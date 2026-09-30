@@ -480,6 +480,40 @@ export const chatService = {
     });
   },
 
+  sendBroadcast(channel, event, payload) {
+    if (!channel) return;
+
+    const doSend = () => {
+      try {
+        channel.send({
+          type: 'broadcast',
+          event,
+          payload,
+        }).catch((err) => {
+          console.warn(`[REALTIME] Broadcast failed for ${event}:`, err);
+        });
+      } catch (e) {
+        console.warn(`[REALTIME] Broadcast exception for ${event}:`, e);
+      }
+    };
+
+    if (channel.state === 'joined') {
+      doSend();
+    } else {
+      channel.subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          doSend();
+        }
+      });
+      // Safety net: in case channel is already transitioned or transitioning
+      setTimeout(() => {
+        if (channel.state === 'joined') {
+          doSend();
+        }
+      }, 300);
+    }
+  },
+
   /**
    * Broadcast real-time new message event across WebSocket channel
    */
@@ -493,30 +527,9 @@ export const chatService = {
         ...(convMeta || {}),
       };
 
-      const sendAction = (channel) => {
-        if (!channel) return;
-        if (channel.state === 'joined') {
-          channel.send({
-            type: 'broadcast',
-            event: 'new_message',
-            payload,
-          });
-        } else {
-          channel.subscribe((status) => {
-            if (status === 'SUBSCRIBED') {
-              channel.send({
-                type: 'broadcast',
-                event: 'new_message',
-                payload,
-              });
-            }
-          });
-        }
-      };
-
       // 1. Broadcast securely on the conversation channel (subscribed by participants of this conversation)
       const channel = this.getOrCreateChannel(conversationId);
-      sendAction(channel);
+      this.sendBroadcast(channel, 'new_message', payload);
 
       // 2. Broadcast securely to the specific recipient's private inbox channel (if known)
       let recipientId = null;
@@ -525,7 +538,7 @@ export const chatService = {
       }
       if (recipientId) {
         const recipientChannel = this.getOrCreateUserChannel(recipientId);
-        sendAction(recipientChannel);
+        this.sendBroadcast(recipientChannel, 'new_message', payload);
       }
     } catch (err) {
       console.warn('Realtime new message broadcast notice:', err);
@@ -656,7 +669,7 @@ export const chatService = {
   /**
    * Broadcast real-time message deletion event across WebSocket channel and local tabs
    */
-  broadcastUnsend(conversationId, messageId, newLastMsg = '', hasRemaining = false, recipientId = null) {
+  broadcastUnsend(conversationId, messageId, newLastMsg = '', hasRemaining = false, recipientId = null, participantIds = []) {
     if (!messageId) return;
 
     const payload = {
@@ -676,32 +689,26 @@ export const chatService = {
       bc.close();
     } catch (e) {}
 
-    if (!isSupabaseConfigured || !conversationId) return;
+    if (!isSupabaseConfigured) return;
 
     try {
       // 1. Broadcast securely on the conversation-specific channel
-      const convChannel = this.getOrCreateChannel(conversationId);
-      if (convChannel) {
-        if (convChannel.state === 'closed') convChannel.subscribe();
-        convChannel.send({
-          type: 'broadcast',
-          event: 'unsend_message',
-          payload,
-        }).catch(() => {});
+      if (conversationId) {
+        const convChannel = this.getOrCreateChannel(conversationId);
+        this.sendBroadcast(convChannel, 'unsend_message', payload);
       }
 
-      // 2. Broadcast securely to the specific recipient's private inbox channel (if known)
-      if (recipientId) {
-        const userChannel = this.getOrCreateUserChannel(recipientId);
-        if (userChannel) {
-          if (userChannel.state === 'closed') userChannel.subscribe();
-          userChannel.send({
-            type: 'broadcast',
-            event: 'unsend_message',
-            payload,
-          }).catch(() => {});
-        }
+      // 2. Broadcast securely to the specific recipient's and participants' private inbox channels
+      const targetUserIds = new Set();
+      if (recipientId) targetUserIds.add(String(recipientId));
+      if (Array.isArray(participantIds)) {
+        participantIds.forEach((pid) => pid && targetUserIds.add(String(pid)));
       }
+
+      targetUserIds.forEach((uid) => {
+        const userChannel = this.getOrCreateUserChannel(uid);
+        this.sendBroadcast(userChannel, 'unsend_message', payload);
+      });
     } catch (err) {
       console.warn('Realtime unsend broadcast notice:', err);
     }
@@ -716,7 +723,7 @@ export const chatService = {
     const strId = String(messageId);
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strId);
 
-    // 1. Immediately remember in persistent unsent cache so reload never resurrects this message
+    // 1. Immediately remember in persistent unsent cache so reload never resurrects this message on this client
     this.rememberUnsentMessageId(strId);
 
     if (!isSupabaseConfigured) {
@@ -725,19 +732,7 @@ export const chatService = {
     }
 
     try {
-      // 2. Primary attempt: Server-side SECURITY DEFINER RPC unsend_message
-      if (isUuid) {
-        try {
-          const { data: rpcSuccess, error: rpcErr } = await supabase.rpc('unsend_message', { p_message_id: strId });
-          if (!rpcErr && rpcSuccess) {
-            console.log('[CHAT] Message successfully unsent via Supabase RPC');
-          }
-        } catch (rpcEx) {
-          console.warn('[CHAT] RPC unsend attempt notice:', rpcEx);
-        }
-      }
-
-      // 3. Fallback: Query conversation_id and verify sender authorization
+      // 2. Query conversation_id and verify sender authorization
       const { data: targetMsg } = await supabase
         .from('messages')
         .select('conversation_id, sender_id')
@@ -745,10 +740,19 @@ export const chatService = {
         .maybeSingle();
 
       // Authorization guard: Only the original sender may unsend their message
-      if (targetMsg?.sender_id && currentUserId) {
+      let activeAuthId = currentUserId;
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (sessionData?.session?.user?.id) {
+          activeAuthId = sessionData.session.user.id;
+        }
+      } catch (e) {}
+
+      if (targetMsg?.sender_id && (activeAuthId || currentUserId)) {
         const msgSender = String(targetMsg.sender_id).trim().toLowerCase();
-        const sessionUser = String(currentUserId).trim().toLowerCase();
-        if (msgSender !== sessionUser) {
+        const sessionUser = String(activeAuthId || currentUserId).trim().toLowerCase();
+        const fallbackUser = String(currentUserId || '').trim().toLowerCase();
+        if (msgSender !== sessionUser && msgSender !== fallbackUser) {
           console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
           return false;
         }
@@ -756,14 +760,31 @@ export const chatService = {
 
       const convId = targetMsg?.conversation_id || fallbackConvId;
 
-      // 4. Fallback direct DELETE and UPDATE
+      // 3. Primary attempt: Server-side SECURITY DEFINER RPC unsend_message
       if (isUuid) {
         try {
-          await supabase
+          const { data: rpcSuccess, error: rpcErr } = await supabase.rpc('unsend_message', { p_message_id: strId });
+          if (!rpcErr && rpcSuccess) {
+            console.log('[CHAT] Message successfully unsent via Supabase RPC');
+          }
+        } catch (rpcEx) {}
+      }
+
+      // 4. Direct DELETE and fallback UPDATE on messages table
+      if (isUuid) {
+        try {
+          const { error: delErr } = await supabase
             .from('messages')
             .delete()
             .eq('id', strId);
-        } catch (e) {}
+          if (delErr) {
+            console.warn('[CHAT] Supabase delete notice:', delErr.message);
+          } else {
+            console.log('[CHAT] Message deleted successfully from Supabase:', strId);
+          }
+        } catch (delEx) {
+          console.warn('[CHAT] Supabase delete exception:', delEx);
+        }
 
         try {
           await supabase
@@ -835,7 +856,9 @@ export const chatService = {
             .catch(() => {});
         }
 
-        // Broadcast to conversation channel and BOTH participants to guarantee counterpart delivery
+        // Determine recipient & participants from conversation
+        let recipientId = null;
+        let participantIds = [];
         try {
           const { data: convData } = await supabase
             .from('conversations')
@@ -844,34 +867,15 @@ export const chatService = {
             .maybeSingle();
 
           if (convData) {
-            const isSellerMe = String(currentUserId).trim().toLowerCase() === String(convData.seller_id).trim().toLowerCase();
-            const recipientId = isSellerMe ? convData.buyer_id : convData.seller_id;
-
-            // Broadcast on conversation channel
-            this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId);
-
-            // Also explicitly broadcast to the other user's inbox
-            if (recipientId) {
-              const userChan = this.getOrCreateUserChannel(recipientId);
-              if (userChan) {
-                userChan.send({
-                  type: 'broadcast',
-                  event: 'unsend_message',
-                  payload: {
-                    messageId: strId,
-                    conversationId: String(convId),
-                    lastMessage: newLastMsg,
-                    hasRemaining: Boolean(hasRemaining),
-                  },
-                }).catch(() => {});
-              }
-            }
-            return true;
+            participantIds = [convData.buyer_id, convData.seller_id];
+            const myIdStr = String(activeAuthId || currentUserId).trim().toLowerCase();
+            const isSellerMe = myIdStr === String(convData.seller_id).trim().toLowerCase();
+            recipientId = isSellerMe ? convData.buyer_id : convData.seller_id;
           }
         } catch (e) {}
 
-        // Fallback broadcast
-        this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, null);
+        // Broadcast to conversation channel and BOTH participants to guarantee counterpart delivery
+        this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds);
       } else {
         this.broadcastUnsend(fallbackConvId, strId, '', false, null);
       }
@@ -901,26 +905,12 @@ export const chatService = {
 
       // 1. Broadcast on the conversation channel (for participants actively viewing this chat)
       const convChannel = this.getOrCreateChannel(conversationId);
-      if (convChannel) {
-        if (convChannel.state === 'closed') convChannel.subscribe();
-        convChannel.send({
-          type: 'broadcast',
-          event: 'messages_read',
-          payload,
-        }).catch(() => {});
-      }
+      this.sendBroadcast(convChannel, 'messages_read', payload);
 
       // 2. Broadcast on the recipient's private user channel (if known)
       if (otherUserId && String(otherUserId) !== String(readerId)) {
         const userChannel = this.getOrCreateUserChannel(otherUserId);
-        if (userChannel) {
-          if (userChannel.state === 'closed') userChannel.subscribe();
-          userChannel.send({
-            type: 'broadcast',
-            event: 'messages_read',
-            payload,
-          }).catch(() => {});
-        }
+        this.sendBroadcast(userChannel, 'messages_read', payload);
       }
     } catch (err) {
       console.warn('Realtime messages_read broadcast notice:', err);
@@ -943,8 +933,24 @@ export const chatService = {
       console.warn('Notice marking messages read:', error.message);
     }
 
+    let recipientId = otherUserId;
+    if (!recipientId) {
+      try {
+        const { data: convData } = await supabase
+          .from('conversations')
+          .select('buyer_id, seller_id')
+          .eq('id', conversationId)
+          .maybeSingle();
+        if (convData) {
+          recipientId = String(currentUserId).trim().toLowerCase() === String(convData.seller_id).trim().toLowerCase()
+            ? convData.buyer_id
+            : convData.seller_id;
+        }
+      } catch (e) {}
+    }
+
     // Broadcast instant real-time read event over WebSocket
-    this.broadcastMessagesRead(conversationId, currentUserId, otherUserId);
+    this.broadcastMessagesRead(conversationId, currentUserId, recipientId);
 
     try {
       await notificationService.markConversationNotificationsRead(conversationId, currentUserId);

@@ -339,15 +339,15 @@ export default function ChatDrawer({ onNavigate }) {
       // 1. Fetch message history if UUID
       if (isUuid) {
         chatService.getMessages(currentConvId, currentUser.id).then((fetchedMsgs) => {
-          if (fetchedMsgs && Array.isArray(fetchedMsgs) && fetchedMsgs.length > 0) {
+          if (fetchedMsgs && Array.isArray(fetchedMsgs)) {
             const filtered = fetchedMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages(filtered);
-          } else if (currentConv?.messages && currentConv.messages.length > 0) {
+          } else if (currentConv?.messages) {
             const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages(filtered);
           }
         });
-      } else if (currentConv?.messages && currentConv.messages.length > 0) {
+      } else if (currentConv?.messages) {
         const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
         setActiveMessages(filtered);
       }
@@ -455,7 +455,7 @@ export default function ChatDrawer({ onNavigate }) {
       if (isUuid) {
         pollInterval = setInterval(() => {
           chatService.getMessages(currentConvId, currentUser.id).then((freshMsgs) => {
-            if (freshMsgs && Array.isArray(freshMsgs) && freshMsgs.length > 0) {
+            if (freshMsgs && Array.isArray(freshMsgs)) {
               setActiveMessages((prev) => {
                 const freshIds = new Set(freshMsgs.map((m) => String(m.id)));
                 const optimisticOnly = prev.filter(
@@ -540,7 +540,7 @@ export default function ChatDrawer({ onNavigate }) {
           }
           if (currentConvId && currentUser?.id && isSupabaseConfigured) {
             chatService.getMessages(currentConvId, currentUser.id).then((fresh) => {
-              if (fresh && fresh.length > 0) {
+              if (fresh && Array.isArray(fresh)) {
                 setActiveMessages(fresh.filter((m) => !deletedMsgIdsRef.current.has(String(m.id))));
               }
             }).catch(() => {});

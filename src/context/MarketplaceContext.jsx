@@ -135,15 +135,21 @@ export function MarketplaceProvider({ children }) {
           const mergedMsgs = Array.from(msgMap.values()).filter(
             (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
           );
+          if (mergedMsgs.length === 0 && (!fresh.lastMessage || fresh.lastMessage === '[UNSENT]' || !fresh.messages || fresh.messages.length === 0)) {
+            continue;
+          }
           merged.push({
             ...existing,
             ...fresh,
-            messages: mergedMsgs.length > 0 ? mergedMsgs : (fresh.messages || existing.messages || []),
+            messages: mergedMsgs,
           });
         } else {
           const filteredMsgs = (fresh.messages || []).filter(
             (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
           );
+          if (filteredMsgs.length === 0 && (!fresh.lastMessage || fresh.lastMessage === '[UNSENT]')) {
+            continue;
+          }
           merged.push({
             ...fresh,
             messages: filteredMsgs,
