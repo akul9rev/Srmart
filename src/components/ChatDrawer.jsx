@@ -611,7 +611,8 @@ export default function ChatDrawer({ onNavigate }) {
 
   // Live active-chat heartbeat: ensures unsent messages and read status synchronize reliably across clients
   useEffect(() => {
-    if (!currentConvId || !isChatDrawerOpen || !isUuid || !isSupabaseConfigured || !currentUser?.id) return;
+    const isCurrentConvUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(currentConvId));
+    if (!currentConvId || !isChatDrawerOpen || !isCurrentConvUuid || !isSupabaseConfigured || !currentUser?.id) return;
 
     const interval = setInterval(() => {
       chatService.getMessages(currentConvId, currentUser.id).then((freshMsgs) => {
@@ -636,7 +637,7 @@ export default function ChatDrawer({ onNavigate }) {
     }, 1800);
 
     return () => clearInterval(interval);
-  }, [currentConvId, isChatDrawerOpen, isUuid, currentUser?.id]);
+  }, [currentConvId, isChatDrawerOpen, currentUser?.id]);
 
   // Close message action menu when clicking outside
   useEffect(() => {
@@ -1461,69 +1462,7 @@ export default function ChatDrawer({ onNavigate }) {
                         } ${isLatestMsg ? (isMe ? 'animate-message-smooth origin-bottom-right' : 'animate-message-smooth origin-bottom-left') : ''}`}
                       >
                         <div className="relative flex items-end gap-1.5 max-w-[85%] sm:max-w-[80%] min-w-0">
-                          {/* Action Menu / Unsend Pill for Sent Messages - Anchored directly next to the bubble */}
-                          {isMe && (
-                            <div className="flex-shrink-0 self-center">
-                              {activeMenuMsgId === msg.id ? (
-                                <div 
-                                  className="flex items-center gap-1.5 bg-[#171914] border border-red-500/40 rounded-xl px-2.5 py-1.5 shadow-2xl animate-fadeIn whitespace-nowrap text-xs touch-manipulation z-30 mr-1"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setActiveMenuMsgId(null);
-                                      handleUnsendMessage(msg.id);
-                                    }}
-                                    disabled={deletingMsgId === msg.id}
-                                    className="text-red-400 hover:text-red-300 font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 touch-manipulation"
-                                  >
-                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                      <path d="M3 6h18" />
-                                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                                    </svg>
-                                    <span>{deletingMsgId === msg.id ? 'Unsending...' : 'Unsend'}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setActiveMenuMsgId(null);
-                                    }}
-                                    className="text-white/40 hover:text-white p-1 rounded-md cursor-pointer hover:bg-white/10 transition-colors"
-                                    aria-label="Cancel"
-                                    title="Cancel"
-                                  >
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                      <line x1="18" y1="6" x2="6" y2="18"></line>
-                                      <line x1="6" y1="6" x2="18" y2="18"></line>
-                                    </svg>
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
-                                  }}
-                                  className="opacity-90 sm:opacity-0 sm:group-hover:opacity-100 p-2 -m-1 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer touch-manipulation"
-                                  title="Message options"
-                                  aria-label="Message options"
-                                >
-                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <circle cx="12" cy="12" r="1.5" />
-                                    <circle cx="19" cy="12" r="1.5" />
-                                    <circle cx="5" cy="12" r="1.5" />
-                                  </svg>
-                                </button>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Message Bubble Wrapper with Clean Attached Menu */}
+                          {/* Message Bubble Wrapper — unsend overlay lives INSIDE */}
                           <div className="relative min-w-0">
                             {/* Message Bubble */}
                             <div
@@ -1567,6 +1506,47 @@ export default function ChatDrawer({ onNavigate }) {
                               </div>
                             )}
                           </div>
+
+                            {/* ── Unsend Overlay — directly ON TOP of the message bubble ── */}
+                            {isMe && activeMenuMsgId === msg.id && (
+                              <div
+                                className={`absolute inset-0 ${bubbleCorners} bg-black/80 backdrop-blur-sm flex items-center justify-center gap-3 z-30 animate-fadeIn touch-manipulation`}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveMenuMsgId(null);
+                                    handleUnsendMessage(msg.id);
+                                  }}
+                                  disabled={deletingMsgId === msg.id}
+                                  className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold uppercase tracking-wider rounded-full transition-all cursor-pointer disabled:opacity-50 shadow-lg active:scale-95 touch-manipulation"
+                                >
+                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M3 6h18" />
+                                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                                  </svg>
+                                  <span>{deletingMsgId === msg.id ? 'Unsending…' : 'Unsend'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveMenuMsgId(null);
+                                  }}
+                                  className="flex items-center gap-1 px-3 py-2 bg-white/15 hover:bg-white/25 text-white text-xs font-medium rounded-full transition-all cursor-pointer active:scale-95 touch-manipulation"
+                                  aria-label="Cancel"
+                                >
+                                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                                  </svg>
+                                  <span>Cancel</span>
+                                </button>
+                              </div>
+                            )}
                         </div>
                       </div>
 

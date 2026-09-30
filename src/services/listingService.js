@@ -201,10 +201,27 @@ export const listingService = {
         fileToUpload = await compressImage(item);
       } else if (typeof item === 'string' && item.startsWith('data:image')) {
         // Convert Base64 dataUrl to File blob
-        const res = await fetch(item);
-        const blob = await res.blob();
-        const rawFile = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: blob.type || 'image/webp' });
-        fileToUpload = await compressImage(rawFile);
+        try {
+          const res = await fetch(item);
+          const blob = await res.blob();
+          if (!blob || blob.size === 0) throw new Error('Empty blob from fetch');
+          const rawFile = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: blob.type || 'image/webp' });
+          fileToUpload = await compressImage(rawFile);
+        } catch (fetchErr) {
+          // Manual base64 decode fallback (handles mobile browsers where fetch(dataUrl) fails)
+          try {
+            const [header, b64] = item.split(',');
+            const mime = (header.match(/:(.*?);/) || [])[1] || 'image/webp';
+            const binary = atob(b64);
+            const arr = new Uint8Array(binary.length);
+            for (let j = 0; j < binary.length; j++) arr[j] = binary.charCodeAt(j);
+            const blob = new Blob([arr], { type: mime });
+            const rawFile = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: mime });
+            fileToUpload = await compressImage(rawFile);
+          } catch (decodeErr) {
+            console.warn('Failed to decode data URL image:', decodeErr);
+          }
+        }
       }
 
       if (!fileToUpload) continue;

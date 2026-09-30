@@ -1,10 +1,12 @@
 /**
  * Client-Side HTML5 Canvas Image Compressor
- * Resizes images to max 850px dimension and converts to WebP/JPEG blob (~35-50KB)
+ * Resizes images to max dimension and converts to WebP/JPEG blob (~35-50KB)
  * Prevents exceeding Supabase Storage free-tier 1GB limit.
+ * 
+ * IMPORTANT: Falls back to JPEG on browsers that don't support WebP (older iOS Safari, etc.)
  */
 export async function compressImage(file, maxWidth = 850, quality = 0.72) {
-  if (!file || !file.type.startsWith('image/')) {
+  if (!file || (typeof file.type === 'string' && !file.type.startsWith('image/'))) {
     return file;
   }
 
@@ -37,22 +39,32 @@ export async function compressImage(file, maxWidth = 850, quality = 0.72) {
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Prefer image/webp if supported, fallback to image/jpeg
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) {
-              resolve(file);
-              return;
-            }
-            const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, "") + ".webp", {
-              type: "image/webp",
-              lastModified: Date.now(),
-            });
-            resolve(compressedFile);
-          },
-          'image/webp',
-          quality
-        );
+        // Try WebP first, fall back to JPEG if canvas.toBlob returns null
+        const tryExport = (format, ext, q) => {
+          canvas.toBlob(
+            (blob) => {
+              if (blob && blob.size > 0) {
+                const compressedFile = new File(
+                  [blob],
+                  file.name.replace(/\.[^/.]+$/, '') + '.' + ext,
+                  { type: format, lastModified: Date.now() }
+                );
+                resolve(compressedFile);
+              } else if (format === 'image/webp') {
+                // WebP not supported — fallback to JPEG
+                tryExport('image/jpeg', 'jpg', quality);
+              } else {
+                // Both WebP and JPEG failed — return original file
+                console.warn('[compressImage] Canvas export failed, returning original file');
+                resolve(file);
+              }
+            },
+            format,
+            q
+          );
+        };
+
+        tryExport('image/webp', 'webp', quality);
       };
 
       img.onerror = () => resolve(file);

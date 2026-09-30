@@ -402,9 +402,7 @@ export function MarketplaceProvider({ children }) {
           if (!parsed.full_name && parsed.name) parsed.full_name = parsed.name;
           if (!parsed.year && parsed.year_of_study) parsed.year = parsed.year_of_study;
           if (!parsed.year_of_study && parsed.year) parsed.year_of_study = parsed.year;
-          if (parsed?.avatar && parsed.avatar.includes('googleusercontent.com')) {
-            parsed.avatar = null;
-          }
+          // Keep user avatar as-is (custom avatars may be Supabase-hosted)
         }
         return parsed;
       }
@@ -565,9 +563,6 @@ export function MarketplaceProvider({ children }) {
     const fallbackName = emailName.charAt(0).toUpperCase() + emailName.slice(1);
 
     let rawAvatar = profile?.avatar_url || sessionUser.user_metadata?.avatar_url || null;
-    if (rawAvatar && rawAvatar.includes('googleusercontent.com')) {
-      rawAvatar = null;
-    }
 
     const userObj = {
       id: sessionUser.id,
@@ -1084,6 +1079,29 @@ export function MarketplaceProvider({ children }) {
     return () => clearInterval(interval);
   }, [currentUser?.id]);
 
+  // Helper: propagate avatar change to all conversations where current user participates
+  const propagateAvatarToConversations = (userId, newAvatar) => {
+    if (!userId) return;
+    const uid = String(userId).trim().toLowerCase();
+    setConversations((prev) =>
+      prev.map((conv) => {
+        let updated = false;
+        const patch = { ...conv };
+        if (conv.sellerId && String(conv.sellerId).trim().toLowerCase() === uid) {
+          patch.sellerAvatar = newAvatar;
+          if (patch.seller) patch.seller = { ...patch.seller, avatar_url: newAvatar };
+          updated = true;
+        }
+        if (conv.buyerId && String(conv.buyerId).trim().toLowerCase() === uid) {
+          patch.buyerAvatar = newAvatar;
+          if (patch.buyer) patch.buyer = { ...patch.buyer, avatar_url: newAvatar };
+          updated = true;
+        }
+        return updated ? patch : conv;
+      })
+    );
+  };
+
   const updateUserProfile = async (updatedData) => {
     if (!currentUser?.id) {
       setCurrentUser((prev) => {
@@ -1106,6 +1124,7 @@ export function MarketplaceProvider({ children }) {
             return p;
           })
         );
+        propagateAvatarToConversations(currentUser?.id, updatedData.avatar);
       }
       return;
     }
@@ -1151,6 +1170,7 @@ export function MarketplaceProvider({ children }) {
             return p;
           })
         );
+        propagateAvatarToConversations(currentUser.id, finalAvatar);
         return;
       } catch (err) {
         console.warn('Notice updating Supabase profile database, applying locally:', err);
@@ -1184,6 +1204,7 @@ export function MarketplaceProvider({ children }) {
             return p;
           })
         );
+        propagateAvatarToConversations(currentUser.id, finalAvatar);
         return;
       }
     }
@@ -1206,6 +1227,7 @@ export function MarketplaceProvider({ children }) {
           return p;
         })
       );
+      propagateAvatarToConversations(currentUser?.id, updatedData.avatar);
     }
   };
 
