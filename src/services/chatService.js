@@ -194,7 +194,7 @@ export const chatService = {
 
           // Filter, format, and sort delivered messages ascending by time
           const validMsgs = (conv.messages || [])
-            .filter((m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]'))
+            .filter((m) => m && !unsentIds.has(String(m.id)) && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]'))
             .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0))
             .map((m) => {
               const parsed = this.parseMessageContent(m.text);
@@ -462,6 +462,7 @@ export const chatService = {
     if (existing) return existing;
     return supabase.channel(channelName, {
       config: {
+        private: true,
         broadcast: { self: false },
       },
     });
@@ -475,6 +476,7 @@ export const chatService = {
     if (existing) return existing;
     return supabase.channel(channelName, {
       config: {
+        private: true,
         broadcast: { self: false },
       },
     });
@@ -489,6 +491,10 @@ export const chatService = {
           type: 'broadcast',
           event,
           payload,
+        }).then((res) => {
+          if (res !== 'ok') {
+            console.warn(`[REALTIME] Broadcast ${event} status:`, res);
+          }
         }).catch((err) => {
           console.warn(`[REALTIME] Broadcast failed for ${event}:`, err);
         });
@@ -510,7 +516,7 @@ export const chatService = {
         if (channel.state === 'joined') {
           doSend();
         }
-      }, 300);
+      }, 350);
     }
   },
 
@@ -750,9 +756,9 @@ export const chatService = {
 
       if (targetMsg?.sender_id && (activeAuthId || currentUserId)) {
         const msgSender = String(targetMsg.sender_id).trim().toLowerCase();
-        const sessionUser = String(activeAuthId || currentUserId).trim().toLowerCase();
+        const sessionUser = String(activeAuthId || '').trim().toLowerCase();
         const fallbackUser = String(currentUserId || '').trim().toLowerCase();
-        if (msgSender !== sessionUser && msgSender !== fallbackUser) {
+        if (sessionUser && fallbackUser && msgSender !== sessionUser && msgSender !== fallbackUser) {
           console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
           return false;
         }
@@ -773,14 +779,15 @@ export const chatService = {
       // 4. Direct DELETE and fallback UPDATE on messages table
       if (isUuid) {
         try {
-          const { error: delErr } = await supabase
+          const { data: delRows, error: delErr } = await supabase
             .from('messages')
             .delete()
-            .eq('id', strId);
+            .eq('id', strId)
+            .select();
           if (delErr) {
             console.warn('[CHAT] Supabase delete notice:', delErr.message);
           } else {
-            console.log('[CHAT] Message deleted successfully from Supabase:', strId);
+            console.log('[CHAT] Message deleted successfully from Supabase:', strId, delRows?.length);
           }
         } catch (delEx) {
           console.warn('[CHAT] Supabase delete exception:', delEx);

@@ -1429,30 +1429,12 @@ export default function ChatDrawer({ onNavigate }) {
                         } ${isLatestMsg ? (isMe ? 'animate-message-smooth origin-bottom-right' : 'animate-message-smooth origin-bottom-left') : ''}`}
                       >
                         <div className="relative flex items-end gap-1.5 max-w-[85%] sm:max-w-[80%] min-w-0">
-                          {/* 3-Dot Action Menu Trigger for Sent Messages */}
+                          {/* Action Menu / Unsend Pill for Sent Messages - Anchored directly next to the bubble */}
                           {isMe && (
-                            <div className="relative flex-shrink-0 self-center">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
-                                }}
-                                className="opacity-90 sm:opacity-0 sm:group-hover:opacity-100 p-2 -m-1 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer touch-manipulation"
-                                title="Message options"
-                                aria-label="Message options"
-                              >
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                  <circle cx="12" cy="12" r="1.5" />
-                                  <circle cx="19" cy="12" r="1.5" />
-                                  <circle cx="5" cy="12" r="1.5" />
-                                </svg>
-                              </button>
-
-                              {/* Contextual Popover - Anchored directly NEXT TO the message bubble (to its left, not on top of it) */}
-                              {activeMenuMsgId === msg.id && (
+                            <div className="flex-shrink-0 self-center">
+                              {activeMenuMsgId === msg.id ? (
                                 <div 
-                                  className="absolute right-full top-1/2 -translate-y-1/2 mr-1.5 z-50 flex items-center gap-1 bg-[#171914] border border-white/20 rounded-xl px-2.5 py-1.5 shadow-2xl animate-fadeIn whitespace-nowrap text-xs touch-manipulation"
+                                  className="flex items-center gap-1.5 bg-[#171914] border border-red-500/40 rounded-xl px-2.5 py-1.5 shadow-2xl animate-fadeIn whitespace-nowrap text-xs touch-manipulation z-30 mr-1"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <button
@@ -1463,7 +1445,7 @@ export default function ChatDrawer({ onNavigate }) {
                                       handleUnsendMessage(msg.id);
                                     }}
                                     disabled={deletingMsgId === msg.id}
-                                    className="text-red-400 hover:text-red-300 hover:bg-red-500/10 px-2 py-1 rounded-lg font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 touch-manipulation"
+                                    className="text-red-400 hover:text-red-300 font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 touch-manipulation"
                                   >
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                       <path d="M3 6h18" />
@@ -1488,6 +1470,23 @@ export default function ChatDrawer({ onNavigate }) {
                                     </svg>
                                   </button>
                                 </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
+                                  }}
+                                  className="opacity-90 sm:opacity-0 sm:group-hover:opacity-100 p-2 -m-1 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer touch-manipulation"
+                                  title="Message options"
+                                  aria-label="Message options"
+                                >
+                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                    <circle cx="12" cy="12" r="1.5" />
+                                    <circle cx="19" cy="12" r="1.5" />
+                                    <circle cx="5" cy="12" r="1.5" />
+                                  </svg>
+                                </button>
                               )}
                             </div>
                           )}

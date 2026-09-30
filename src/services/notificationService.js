@@ -137,7 +137,11 @@ export const notificationService = {
     const channelName = `notifications:user=${userId}`;
 
     const channel = supabase
-      .channel(channelName)
+      .channel(channelName, {
+        config: {
+          private: true,
+        },
+      })
       .on(
         'postgres_changes',
         {
