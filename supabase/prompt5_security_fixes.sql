@@ -113,3 +113,11 @@ CREATE TRIGGER trg_enforce_notification_immutability
   BEFORE UPDATE ON public.notifications
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_notification_immutability();
+
+
+-- 5. MESSAGES: ENSURE AUTHENTICATED SENDERS CAN DELETE THEIR OWN MESSAGES (UNSEND)
+DROP POLICY IF EXISTS "Senders can delete their own messages" ON public.messages;
+CREATE POLICY "Senders can delete their own messages"
+  ON public.messages FOR DELETE TO authenticated
+  USING (auth.uid() = sender_id);
+

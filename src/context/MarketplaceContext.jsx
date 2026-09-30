@@ -6,6 +6,7 @@ import { listingService } from '../services/listingService';
 import { savedService } from '../services/savedService';
 import { chatService } from '../services/chatService';
 import { notificationService } from '../services/notificationService';
+import { generateUUID } from '../utils/uuid';
 
 const MarketplaceContext = createContext();
 
@@ -399,6 +400,53 @@ export function MarketplaceProvider({ children }) {
             chatService.getConversations(currentUser.id).then((fresh) => {
               if (fresh && fresh.length > 0) mergeConversations(fresh);
             }).catch(() => {});
+          }
+        } else if (event.data?.type === 'UNSEND_MESSAGE') {
+          const unsendMsgId = String(event.data.messageId || '');
+          const targetConvId = String(event.data.conversationId || '');
+          const newLastMsg = event.data.lastMessage ?? '';
+          const hasRemaining = event.data.hasRemaining ?? false;
+
+          if (unsendMsgId || targetConvId) {
+            setConversations((prev) =>
+              prev
+                .map((conv) => {
+                  const matches =
+                    String(conv.id) === targetConvId ||
+                    (conv.messages && conv.messages.some((m) => String(m.id) === unsendMsgId));
+
+                  if (matches) {
+                    const updatedMsgs = (conv.messages || []).filter(
+                      (m) => String(m.id) !== unsendMsgId && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+                    );
+
+                    if (!hasRemaining || updatedMsgs.length === 0) {
+                      return null;
+                    }
+
+                    const lastMsg = updatedMsgs[updatedMsgs.length - 1];
+                    const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
+                    const newSnippet = newLastMsg || (parsed.imageUrl
+                      ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+                      : (parsed.text || ''));
+
+                    const unreadMsgs = updatedMsgs.filter(
+                      (m) => String(m.sender_id) !== String(currentUser?.id) && !m.read
+                    );
+
+                    return {
+                      ...conv,
+                      lastMessage: newSnippet,
+                      lastTime: lastMsg?.time || 'Recently',
+                      messages: updatedMsgs,
+                      unread: unreadMsgs.length > 0,
+                      unreadCount: unreadMsgs.length,
+                    };
+                  }
+                  return conv;
+                })
+                .filter(Boolean)
+            );
           }
         }
       };
@@ -1147,10 +1195,7 @@ export function MarketplaceProvider({ children }) {
 
     const previewSnippet = imageUrl ? (trimmed ? `📷 Photo: ${trimmed}` : '📷 Photo') : trimmed;
 
-    const clientMsgId =
-      typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const clientMsgId = generateUUID();
 
     const optimisticSentMsg = {
       id: clientMsgId,

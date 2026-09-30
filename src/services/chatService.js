@@ -167,12 +167,33 @@ export const chatService = {
           }
           const primaryPhoto = imageList[0] || '/images/placeholder.svg';
 
-          // Filter and sort delivered messages ascending by time
+          // Filter, format, and sort delivered messages ascending by time
           const validMsgs = (conv.messages || [])
             .filter((m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]'))
-            .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+            .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0))
+            .map((m) => {
+              const parsed = this.parseMessageContent(m.text);
+              const isSenderMe = userId && m.sender_id
+                ? String(m.sender_id).trim().toLowerCase() === String(userId).trim().toLowerCase()
+                : false;
+              return {
+                id: String(m.id),
+                sender: isSenderMe ? 'me' : 'seller',
+                sender_id: m.sender_id ? String(m.sender_id) : null,
+                text: parsed.text,
+                imageUrl: parsed.imageUrl,
+                read: Boolean(m.read),
+                createdAt: m.created_at || new Date().toISOString(),
+                time: m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recently',
+              };
+            });
 
-          const unreadMsgs = validMsgs.filter((m) => String(m.sender_id) !== String(userId) && !m.read);
+          const unreadMsgs = validMsgs.filter((m) => {
+            const isMe = userId && m.sender_id
+              ? String(m.sender_id).trim().toLowerCase() === String(userId).trim().toLowerCase()
+              : m.sender === 'me';
+            return !isMe && !m.read;
+          });
           const unreadCount = unreadMsgs.length;
 
           // Compute actual snippet from the latest valid message
@@ -185,8 +206,8 @@ export const chatService = {
             actualLastMessage = parsed.imageUrl
               ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
               : (parsed.text || '');
-            if (latestMsg.created_at) {
-              actualLastTime = new Date(latestMsg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            if (latestMsg.createdAt) {
+              actualLastTime = new Date(latestMsg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             }
           } else if (conv.last_message) {
             const parsed = this.parseMessageContent(conv.last_message);
@@ -249,12 +270,16 @@ export const chatService = {
         .filter((msg) => msg.text !== '[UNSENT]' && !msg.text?.startsWith('[UNSENT]'))
         .map((msg) => {
           const parsed = this.parseMessageContent(msg.text);
+          const isSenderMe = currentUserId && msg.sender_id
+            ? String(msg.sender_id).trim().toLowerCase() === String(currentUserId).trim().toLowerCase()
+            : false;
           return {
             id: String(msg.id),
-            sender: String(msg.sender_id) === String(currentUserId) ? 'me' : 'seller',
+            sender: isSenderMe ? 'me' : 'seller',
+            sender_id: msg.sender_id ? String(msg.sender_id) : null,
             text: parsed.text,
             imageUrl: parsed.imageUrl,
-            read: msg.read,
+            read: Boolean(msg.read),
             createdAt: msg.created_at || new Date().toISOString(),
             time: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           };
@@ -604,19 +629,31 @@ export const chatService = {
   },
 
   /**
-   * Broadcast real-time message deletion event across WebSocket channel
+   * Broadcast real-time message deletion event across WebSocket channel and local tabs
    */
   broadcastUnsend(conversationId, messageId, newLastMsg = '', hasRemaining = false, recipientId = null) {
-    if (!isSupabaseConfigured || !conversationId || !messageId) return;
+    if (!messageId) return;
+
+    const payload = {
+      messageId: String(messageId),
+      conversationId: conversationId ? String(conversationId) : null,
+      lastMessage: newLastMsg,
+      hasRemaining: Boolean(hasRemaining),
+    };
+
+    // Cross-tab broadcast for the same browser
+    try {
+      const bc = new BroadcastChannel('srmart_chat_sync_channel');
+      bc.postMessage({
+        type: 'UNSEND_MESSAGE',
+        ...payload,
+      });
+      bc.close();
+    } catch (e) {}
+
+    if (!isSupabaseConfigured || !conversationId) return;
 
     try {
-      const payload = {
-        messageId: String(messageId),
-        conversationId: String(conversationId),
-        lastMessage: newLastMsg,
-        hasRemaining: Boolean(hasRemaining),
-      };
-
       const sendOnChannel = (channel) => {
         if (!channel) return;
         if (channel.state === 'joined') {
@@ -670,9 +707,13 @@ export const chatService = {
         .maybeSingle();
 
       // Authorization guard: Only the original sender may unsend their message
-      if (targetMsg?.sender_id && currentUserId && String(targetMsg.sender_id) !== String(currentUserId)) {
-        console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
-        return false;
+      if (targetMsg?.sender_id && currentUserId) {
+        const msgSender = String(targetMsg.sender_id).trim().toLowerCase();
+        const sessionUser = String(currentUserId).trim().toLowerCase();
+        if (msgSender !== sessionUser) {
+          console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
+          return false;
+        }
       }
 
       const convId = targetMsg?.conversation_id || fallbackConvId;
@@ -695,6 +736,7 @@ export const chatService = {
           .from('messages')
           .select('text, created_at')
           .eq('conversation_id', convId)
+          .neq('id', strId)
           .neq('text', '[UNSENT]')
           .not('text', 'like', '[UNSENT]%')
           .order('created_at', { ascending: false });

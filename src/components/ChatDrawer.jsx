@@ -154,10 +154,13 @@ export default function ChatDrawer({ onNavigate }) {
 
   const checkIsMe = (m) => {
     if (!m) return false;
-    if (m.sender_id && currentUser?.id) {
-      return String(m.sender_id) === String(currentUser.id);
+    if (m.sender === 'me') return true;
+    const sId = m.sender_id || m.senderId;
+    const uId = currentUser?.id;
+    if (sId && uId) {
+      return String(sId).trim().toLowerCase() === String(uId).trim().toLowerCase();
     }
-    return m.sender === 'me';
+    return false;
   };
 
   // Capture unread status when switching conversation
@@ -377,17 +380,20 @@ export default function ChatDrawer({ onNavigate }) {
       const unsubscribe = chatService.subscribeToMessages(
         currentConvId,
         (newMsgRow) => {
-          const isMe = String(newMsgRow.sender_id) === String(currentUser.id);
+          const isMe = newMsgRow.sender_id && currentUser?.id
+            ? String(newMsgRow.sender_id).trim().toLowerCase() === String(currentUser.id).trim().toLowerCase()
+            : false;
           // The sender already added their message locally in addMessageToActiveChat
           if (isMe) return;
 
           const parsed = chatService.parseMessageContent(newMsgRow.text);
           const formatted = {
             id: String(newMsgRow.id),
-            sender: 'seller',
+            sender: isMe ? 'me' : 'seller',
+            sender_id: newMsgRow.sender_id ? String(newMsgRow.sender_id) : null,
             text: parsed.text,
             imageUrl: parsed.imageUrl,
-            read: newMsgRow.read,
+            read: Boolean(newMsgRow.read),
             createdAt: newMsgRow.created_at || new Date().toISOString(),
             time: new Date(newMsgRow.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           };
@@ -549,6 +555,16 @@ export default function ChatDrawer({ onNavigate }) {
             setActiveMessages((prev) =>
               prev.map((m) => (checkIsMe(m) ? { ...m, read: true } : m))
             );
+          }
+        } else if (event.data?.type === 'UNSEND_MESSAGE') {
+          const unsendId = String(event.data.messageId || '');
+          if (unsendId) {
+            deletedMsgIdsRef.current.add(unsendId);
+            setActiveMessages((prev) => {
+              const remaining = prev.filter((m) => String(m.id) !== unsendId);
+              updateConvFromLastMessage(currentConvId, remaining);
+              return remaining;
+            });
           }
         }
       };
@@ -1412,7 +1428,7 @@ export default function ChatDrawer({ onNavigate }) {
                                   e.stopPropagation();
                                   setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
                                 }}
-                                className="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 p-1.5 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                                className="opacity-90 sm:opacity-0 sm:group-hover:opacity-100 p-2 -m-1 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer touch-manipulation"
                                 title="Message options"
                                 aria-label="Message options"
                               >
@@ -1426,7 +1442,7 @@ export default function ChatDrawer({ onNavigate }) {
                               {/* Clean Contextual Menu Popover */}
                               {activeMenuMsgId === msg.id && (
                                 <div 
-                                  className="absolute right-0 bottom-full mb-1.5 z-30 min-w-[130px] bg-[#171914] border border-white/20 rounded-xl p-1 shadow-2xl animate-fadeIn text-xs"
+                                  className="absolute right-0 bottom-full mb-2 z-50 min-w-[130px] bg-[#171914] border border-white/20 rounded-xl p-1 shadow-2xl animate-fadeIn text-xs touch-manipulation"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <button
@@ -1437,7 +1453,7 @@ export default function ChatDrawer({ onNavigate }) {
                                       handleUnsendMessage(msg.id);
                                     }}
                                     disabled={deletingMsgId === msg.id}
-                                    className="w-full text-left px-3 py-2 rounded-lg text-red-400 hover:bg-red-500/15 font-medium flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                                    className="w-full text-left px-3 py-2 rounded-lg text-red-400 hover:bg-red-500/15 font-medium flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 touch-manipulation"
                                   >
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                       <path d="M3 6h18" />
