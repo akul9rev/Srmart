@@ -444,6 +444,24 @@ export function MarketplaceProvider({ children }) {
               if (fresh && fresh.length > 0) mergeConversations(fresh);
             }).catch(() => {});
           }
+        } else if (event.data?.type === 'MESSAGES_READ') {
+          const convId = event.data.conversationId;
+          if (convId) {
+            setConversations((prev) =>
+              prev.map((c) =>
+                String(c.id) === String(convId)
+                  ? {
+                      ...c,
+                      messages: (c.messages || []).map((m) =>
+                        String(m.sender_id) === String(currentUser?.id) || m.sender === 'me'
+                          ? { ...m, read: true }
+                          : m
+                      ),
+                    }
+                  : c
+              )
+            );
+          }
         } else if (event.data?.type === 'UNSEND_MESSAGE') {
           const unsendMsgId = String(event.data.messageId || '');
           const targetConvId = String(event.data.conversationId || '');

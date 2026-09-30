@@ -23,3 +23,18 @@ export const supabase = isSupabaseConfigured
       },
     })
   : null;
+
+if (supabase) {
+  // Sync Supabase Auth JWT with Realtime WebSocket client for private channels authorization
+  supabase.auth.getSession().then(({ data }) => {
+    if (data?.session?.access_token && typeof supabase.realtime?.setAuth === 'function') {
+      supabase.realtime.setAuth(data.session.access_token);
+    }
+  }).catch(() => {});
+
+  supabase.auth.onAuthStateChange((_event, session) => {
+    if (session?.access_token && typeof supabase.realtime?.setAuth === 'function') {
+      supabase.realtime.setAuth(session.access_token);
+    }
+  });
+}

@@ -27,6 +27,30 @@ export const chatService = {
   },
 
   /**
+   * Helpers to decode and encode unsent message IDs inside conversation last_message snippet
+   */
+  decodeConversationLastMessage(raw) {
+    if (!raw || typeof raw !== 'string') {
+      return { text: '', unsentIds: new Set() };
+    }
+    const unsentIds = new Set();
+    const match = raw.match(/<!--unsent:([^>]+)-->/);
+    let cleanText = raw;
+    if (match) {
+      cleanText = raw.replace(match[0], '').trim();
+      const ids = match[1].split(',').map((s) => s.trim()).filter(Boolean);
+      ids.forEach((id) => unsentIds.add(id));
+    }
+    return { text: cleanText, unsentIds };
+  },
+
+  encodeConversationLastMessage(cleanSnippet, unsentIds) {
+    const idsArr = Array.from(unsentIds || []).filter(Boolean);
+    const tag = idsArr.length > 0 ? ` <!--unsent:${idsArr.join(',')}-->` : '';
+    return `${cleanSnippet || ''}${tag}`.trim();
+  },
+
+  /**
    * Helper: Validate that a chat image URL originates from trusted storage domains
    */
   isTrustedImageUrl(url) {
@@ -162,25 +186,33 @@ export const chatService = {
         return [];
       }
 
-      const unsentIds = this.getUnsentMessageIds();
+      const localUnsentIds = this.getUnsentMessageIds();
 
       return (data || [])
         .filter((conv) => {
+          const { text: cleanLastMsg, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
+          convUnsentIds.forEach((id) => {
+            this.rememberUnsentMessageId(id);
+            localUnsentIds.add(String(id));
+          });
+
           // Filter out any messages that are marked as [UNSENT] or cached locally as unsent
           const validMsgs = (conv.messages || []).filter(
-            (m) => m && !unsentIds.has(String(m.id)) && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]')
+            (m) => m && !localUnsentIds.has(String(m.id)) && !convUnsentIds.has(String(m.id)) && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]')
           );
 
           const hasValidLast =
-            conv.last_message &&
-            conv.last_message.trim() !== '' &&
-            conv.last_message !== '[UNSENT]' &&
-            !conv.last_message.startsWith('[UNSENT]') &&
-            conv.last_message !== 'Started a new campus inquiry.';
+            cleanLastMsg !== '' &&
+            cleanLastMsg !== '[UNSENT]' &&
+            !cleanLastMsg.startsWith('[UNSENT]') &&
+            cleanLastMsg !== 'Started a new campus inquiry.';
 
           return validMsgs.length > 0 || hasValidLast;
         })
         .map((conv) => {
+          const { text: cleanLastSnippet, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
+          convUnsentIds.forEach((id) => localUnsentIds.add(String(id)));
+
           const isSeller = conv.seller_id === userId;
           const otherUser = isSeller ? conv.buyer : conv.seller;
 
@@ -194,7 +226,7 @@ export const chatService = {
 
           // Filter, format, and sort delivered messages ascending by time
           const validMsgs = (conv.messages || [])
-            .filter((m) => m && !unsentIds.has(String(m.id)) && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]'))
+            .filter((m) => m && !localUnsentIds.has(String(m.id)) && !convUnsentIds.has(String(m.id)) && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]'))
             .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0))
             .map((m) => {
               const parsed = this.parseMessageContent(m.text);
@@ -234,8 +266,8 @@ export const chatService = {
             if (latestMsg.createdAt) {
               actualLastTime = new Date(latestMsg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             }
-          } else if (conv.last_message) {
-            const parsed = this.parseMessageContent(conv.last_message);
+          } else if (cleanLastSnippet) {
+            const parsed = this.parseMessageContent(cleanLastSnippet);
             actualLastMessage = parsed.imageUrl
               ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
               : (parsed.text || '');
@@ -282,6 +314,22 @@ export const chatService = {
     if (!isUuid) return null;
 
     try {
+      // 1. Fetch conversation last_message to decode any server-synced unsent IDs
+      let serverUnsentIds = new Set();
+      try {
+        const { data: convRow } = await supabase
+          .from('conversations')
+          .select('last_message')
+          .eq('id', conversationId)
+          .maybeSingle();
+
+        if (convRow?.last_message) {
+          const decoded = this.decodeConversationLastMessage(convRow.last_message);
+          serverUnsentIds = decoded.unsentIds;
+          serverUnsentIds.forEach((id) => this.rememberUnsentMessageId(id));
+        }
+      } catch (cErr) {}
+
       const { data, error } = await supabase
         .from('messages')
         .select('*')
@@ -292,6 +340,7 @@ export const chatService = {
       if (error) throw error;
 
       const unsentIds = this.getUnsentMessageIds();
+      serverUnsentIds.forEach((id) => unsentIds.add(String(id)));
 
       return (data || [])
         .filter((msg) => !unsentIds.has(String(msg.id)) && msg.text !== '[UNSENT]' && !msg.text?.startsWith('[UNSENT]'))
@@ -454,8 +503,19 @@ export const chatService = {
     }
   },
 
+  async ensureRealtimeAuth() {
+    if (!supabase || typeof supabase.realtime?.setAuth !== 'function') return;
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.access_token) {
+        supabase.realtime.setAuth(data.session.access_token);
+      }
+    } catch (e) {}
+  },
+
   getOrCreateChannel(conversationId) {
     if (!conversationId) return null;
+    this.ensureRealtimeAuth();
     const channelName = `chat_${conversationId}`;
     const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
     const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
@@ -470,6 +530,7 @@ export const chatService = {
 
   getOrCreateUserChannel(userId) {
     if (!userId) return null;
+    this.ensureRealtimeAuth();
     const channelName = `user_inbox_${userId}`;
     const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
     const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
@@ -624,11 +685,27 @@ export const chatService = {
         ? (trimmedText ? `📷 Photo: ${trimmedText}` : '📷 Photo')
         : trimmedText;
 
+      // Preserve existing unsent IDs in conversations.last_message
+      let existingUnsentIds = new Set();
+      try {
+        const { data: convData } = await supabase
+          .from('conversations')
+          .select('last_message')
+          .eq('id', conversationId)
+          .maybeSingle();
+        if (convData?.last_message) {
+          const decoded = this.decodeConversationLastMessage(convData.last_message);
+          existingUnsentIds = decoded.unsentIds;
+        }
+      } catch (e) {}
+
+      const encodedLastMsg = this.encodeConversationLastMessage(lastMsgSnippet, existingUnsentIds);
+
       // Update conversation last message timestamp
       await supabase
         .from('conversations')
         .update({
-          last_message: lastMsgSnippet,
+          last_message: encodedLastMsg,
           last_message_at: new Date().toISOString(),
         })
         .eq('id', conversationId);
@@ -803,14 +880,40 @@ export const chatService = {
 
       // 5. Update conversation last_message snippet and broadcast exact new state in real time
       if (convId) {
-        const { data: remaining } = await supabase
+        let recipientId = null;
+        let participantIds = [];
+        let existingUnsentIds = new Set([strId]);
+
+        try {
+          const { data: convData } = await supabase
+            .from('conversations')
+            .select('buyer_id, seller_id, last_message')
+            .eq('id', convId)
+            .maybeSingle();
+
+          if (convData) {
+            participantIds = [convData.buyer_id, convData.seller_id];
+            const myIdStr = String(activeAuthId || currentUserId).trim().toLowerCase();
+            const isSellerMe = myIdStr === String(convData.seller_id).trim().toLowerCase();
+            recipientId = isSellerMe ? convData.buyer_id : convData.seller_id;
+
+            if (convData.last_message) {
+              const decoded = this.decodeConversationLastMessage(convData.last_message);
+              decoded.unsentIds.forEach((id) => existingUnsentIds.add(id));
+            }
+          }
+        } catch (e) {}
+
+        const { data: remainingRows } = await supabase
           .from('messages')
-          .select('text, created_at')
+          .select('id, text, created_at')
           .eq('conversation_id', convId)
           .neq('id', strId)
           .neq('text', '[UNSENT]')
           .not('text', 'like', '[UNSENT]%')
           .order('created_at', { ascending: false });
+
+        const remaining = (remainingRows || []).filter((m) => !existingUnsentIds.has(String(m.id)));
 
         let newLastMsg = '';
         let hasRemaining = false;
@@ -823,19 +926,22 @@ export const chatService = {
           const newLastTime = remaining[0].created_at;
           hasRemaining = true;
 
+          const encodedLastMsg = this.encodeConversationLastMessage(newLastMsg, existingUnsentIds);
+
           await supabase
             .from('conversations')
             .update({
-              last_message: newLastMsg,
+              last_message: encodedLastMsg,
               last_message_at: newLastTime,
             })
             .eq('id', convId);
         } else {
-          // If no messages remain, clear last_message and attempt delete
+          // If no messages remain, mark conversation empty with unsent tag
+          const encodedEmpty = this.encodeConversationLastMessage('', existingUnsentIds);
           await supabase
             .from('conversations')
             .update({
-              last_message: '',
+              last_message: encodedEmpty,
               last_message_at: null,
             })
             .eq('id', convId);
@@ -843,7 +949,8 @@ export const chatService = {
           await supabase
             .from('conversations')
             .delete()
-            .eq('id', convId);
+            .eq('id', convId)
+            .catch(() => {});
         }
 
         // Clean up unread notifications associated with this conversation
@@ -862,24 +969,6 @@ export const chatService = {
             .then(() => {})
             .catch(() => {});
         }
-
-        // Determine recipient & participants from conversation
-        let recipientId = null;
-        let participantIds = [];
-        try {
-          const { data: convData } = await supabase
-            .from('conversations')
-            .select('buyer_id, seller_id')
-            .eq('id', convId)
-            .maybeSingle();
-
-          if (convData) {
-            participantIds = [convData.buyer_id, convData.seller_id];
-            const myIdStr = String(activeAuthId || currentUserId).trim().toLowerCase();
-            const isSellerMe = myIdStr === String(convData.seller_id).trim().toLowerCase();
-            recipientId = isSellerMe ? convData.buyer_id : convData.seller_id;
-          }
-        } catch (e) {}
 
         // Broadcast to conversation channel and BOTH participants to guarantee counterpart delivery
         this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds);
