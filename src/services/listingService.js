@@ -93,7 +93,7 @@ export const listingService = {
     if (error) throw error;
 
     // Transform DB snake_case to frontend camelCase
-    const transformed = (data || []).map(this.transformListing);
+    const transformed = (data || []).map((row) => listingService.transformListing(row));
     return { data: transformed, count: count || transformed.length };
   },
 
@@ -125,7 +125,7 @@ export const listingService = {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    return (data || []).map(this.transformListing);
+    return (data || []).map((row) => listingService.transformListing(row));
   },
 
   /**
@@ -169,7 +169,7 @@ export const listingService = {
         console.warn('Supabase listing fetch notice:', error);
         return null;
       }
-      return data ? this.transformListing(data) : null;
+      return data ? listingService.transformListing(data) : null;
     } catch (err) {
       console.warn('Error fetching listing by slug:', err);
       return null;
@@ -518,7 +518,7 @@ export const listingService = {
       imageList = [...row.images]
         .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
         .map((img) => (typeof img === 'string' ? img : img.image_url || ''))
-        .filter((url) => this.isTrustedImageUrl(url));
+        .filter((url) => listingService.isTrustedImageUrl(url));
     }
 
     const mainImage = imageList[0] || '/images/placeholder.svg';
