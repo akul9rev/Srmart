@@ -1,9 +1,9 @@
 /**
  * Client-Side HTML5 Canvas Image Compressor
- * Resizes images to max 1200px dimension and converts to WebP/JPEG blob (~150KB)
+ * Resizes images to max 850px dimension and converts to WebP/JPEG blob (~35-50KB)
  * Prevents exceeding Supabase Storage free-tier 1GB limit.
  */
-export async function compressImage(file, maxWidth = 1200, quality = 0.82) {
+export async function compressImage(file, maxWidth = 850, quality = 0.72) {
   if (!file || !file.type.startsWith('image/')) {
     return file;
   }

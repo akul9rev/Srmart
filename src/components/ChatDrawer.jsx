@@ -53,6 +53,20 @@ export default function ChatDrawer({ onNavigate }) {
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
   const fileInputRef = useRef(null);
 
+  // Mobile Viewport and Keyboard Tracking
+  const [viewportHeight, setViewportHeight] = useState(() =>
+    typeof window !== 'undefined' ? (window.visualViewport?.height || window.innerHeight) : 800
+  );
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+
+  // Browser History Management for Mobile Phone Back Button
+  const historyDepthRef = useRef(0);
+  const ignorePopCountRef = useRef(0);
+  const lastTrackedConvIdRef = useRef(null);
+
   // Report User State
   const [reportUserModalOpen, setReportUserModalOpen] = useState(false);
   const [reportUserReason, setReportUserReason] = useState('Harassment or offensive behavior');
@@ -577,7 +591,127 @@ export default function ChatDrawer({ onNavigate }) {
     return () => window.removeEventListener('click', handleClickOutside);
   }, [activeMenuMsgId]);
 
-  // Lock body scroll completely while chat drawer is open
+  // Check for mobile screen breakpoint
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 640);
+    };
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
+  // Track visual viewport (virtual keyboard on iOS/Android) to keep input dock visible
+  useEffect(() => {
+    if (!isChatDrawerOpen) {
+      setKeyboardOffset(0);
+      return;
+    }
+
+    const handleViewportChange = () => {
+      if (window.visualViewport) {
+        const vv = window.visualViewport;
+        const winHeight = window.innerHeight;
+        // The difference between full window height and visual viewport height indicates keyboard
+        const kbHeight = Math.max(0, winHeight - (vv.height + vv.offsetTop));
+        setKeyboardOffset(kbHeight);
+        setViewportHeight(vv.height);
+      } else {
+        setKeyboardOffset(0);
+        setViewportHeight(window.innerHeight);
+      }
+    };
+
+    handleViewportChange();
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', handleViewportChange);
+      window.visualViewport.addEventListener('scroll', handleViewportChange);
+    }
+    window.addEventListener('resize', handleViewportChange);
+
+    return () => {
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', handleViewportChange);
+        window.visualViewport.removeEventListener('scroll', handleViewportChange);
+      }
+      window.removeEventListener('resize', handleViewportChange);
+    };
+  }, [isChatDrawerOpen]);
+
+  // Trap and handle mobile phone back button / gesture navigation
+  useEffect(() => {
+    if (!isChatDrawerOpen) {
+      if (historyDepthRef.current > 0) {
+        const count = historyDepthRef.current;
+        historyDepthRef.current = 0;
+        lastTrackedConvIdRef.current = null;
+        ignorePopCountRef.current = count;
+        window.history.go(-count);
+      }
+      return;
+    }
+
+    // Chat is OPEN:
+    if (historyDepthRef.current === 0) {
+      // First entry when chat opens
+      if (currentConvId) {
+        window.history.pushState({ srmart_chat: true, level: 'conv_direct' }, '', window.location.href);
+        historyDepthRef.current = 1;
+        lastTrackedConvIdRef.current = currentConvId;
+      } else {
+        window.history.pushState({ srmart_chat: true, level: 'inbox' }, '', window.location.href);
+        historyDepthRef.current = 1;
+        lastTrackedConvIdRef.current = null;
+      }
+    } else if (historyDepthRef.current === 1 && !lastTrackedConvIdRef.current && currentConvId) {
+      // Transition from inbox list to a conversation
+      window.history.pushState({ srmart_chat: true, level: 'conv', convId: currentConvId }, '', window.location.href);
+      historyDepthRef.current = 2;
+      lastTrackedConvIdRef.current = currentConvId;
+    }
+  }, [isChatDrawerOpen, currentConvId]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (ignorePopCountRef.current > 0) {
+        ignorePopCountRef.current -= 1;
+        return;
+      }
+
+      if (historyDepthRef.current === 2) {
+        // User pressed phone back while in a conversation that was opened from inbox
+        historyDepthRef.current = 1;
+        lastTrackedConvIdRef.current = null;
+        // Restrict navigation: Stay inside chat, return to inbox
+        setSelectedConvId(null);
+        setActiveConversationId(null);
+        setActiveChatProduct(null);
+        setActiveMessages([]);
+        return;
+      }
+
+      if (historyDepthRef.current === 1) {
+        // User pressed phone back while on inbox or direct conversation
+        historyDepthRef.current = 0;
+        lastTrackedConvIdRef.current = null;
+        // Restrict navigation: Close chat drawer without leaving the current page!
+        setIsChatDrawerOpen(false);
+        setActiveChatProduct(null);
+        setActiveConversationId(null);
+        setSelectedConvId(null);
+        setActiveMessages([]);
+        return;
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [setIsChatDrawerOpen, setActiveChatProduct, setActiveConversationId]);
+
+  // Lock body scroll while chat drawer is open (without touchAction none)
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && isChatDrawerOpen) {
@@ -587,16 +721,13 @@ export default function ChatDrawer({ onNavigate }) {
 
     if (isChatDrawerOpen) {
       document.body.style.overflow = 'hidden';
-      document.body.style.touchAction = 'none';
       window.addEventListener('keydown', handleKeyDown);
     } else {
       document.body.style.overflow = '';
-      document.body.style.touchAction = '';
     }
 
     return () => {
       document.body.style.overflow = '';
-      document.body.style.touchAction = '';
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isChatDrawerOpen]);
@@ -863,6 +994,12 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleBackToConversations = () => {
+    if (historyDepthRef.current === 2) {
+      historyDepthRef.current = 1;
+      lastTrackedConvIdRef.current = null;
+      ignorePopCountRef.current += 1;
+      window.history.back();
+    }
     setSelectedConvId(null);
     setActiveConversationId(null);
     setActiveChatProduct(null);
@@ -870,6 +1007,13 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleClose = () => {
+    if (historyDepthRef.current > 0) {
+      const count = historyDepthRef.current;
+      historyDepthRef.current = 0;
+      lastTrackedConvIdRef.current = null;
+      ignorePopCountRef.current += count;
+      window.history.go(-count);
+    }
     setIsChatDrawerOpen(false);
     setActiveChatProduct(null);
     setActiveConversationId(null);
@@ -926,7 +1070,15 @@ export default function ChatDrawer({ onNavigate }) {
 
       {/* FLOATING CHAT DRAWER PANEL */}
       <div 
-        className={`fixed inset-x-0 bottom-0 top-10 sm:top-6 sm:bottom-6 sm:left-auto sm:right-6 z-50 w-full sm:w-[410px] h-[calc(100vh-40px)] sm:h-[calc(100vh-48px)] bg-[#0f110d] text-white border-t sm:border border-white/15 rounded-t-[28px] sm:rounded-[24px] shadow-2xl overflow-hidden flex flex-col transition-transform duration-300 ease-out ${
+        style={{
+          ...(isMobile && isChatDrawerOpen ? {
+            height: `${Math.max(200, Math.floor(viewportHeight - (keyboardOffset > 0 ? 12 : 36)))}px`,
+            bottom: `${keyboardOffset}px`,
+            top: keyboardOffset > 0 ? '10px' : '2.5rem',
+            transition: keyboardOffset > 0 ? 'none' : undefined,
+          } : {})
+        }}
+        className={`fixed inset-x-0 bottom-0 top-10 sm:top-6 sm:bottom-6 sm:left-auto sm:right-6 z-50 w-full sm:w-[410px] h-[calc(100dvh-40px)] sm:h-[calc(100vh-48px)] bg-[#0f110d] text-white border-t sm:border border-white/15 rounded-t-[28px] sm:rounded-[24px] shadow-2xl overflow-hidden flex flex-col overscroll-contain transition-transform duration-300 ease-out ${
           isChatDrawerOpen ? 'translate-y-0 sm:translate-x-0 opacity-100' : 'translate-y-full sm:translate-y-0 sm:translate-x-[110%] opacity-0 pointer-events-none'
         }`}
       >
@@ -1390,7 +1542,10 @@ export default function ChatDrawer({ onNavigate }) {
             </div>
 
             {/* MESSAGE INPUT DOCK */}
-            <form onSubmit={handleSend} className="p-3.5 sm:p-4 bg-black border-t border-white/10 flex flex-col gap-2.5 flex-shrink-0">
+            <form 
+              onSubmit={handleSend} 
+              className="p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-black border-t border-white/10 flex flex-col gap-2 sm:gap-2.5 flex-shrink-0 relative z-20"
+            >
               {/* Image Preview Bar before sending */}
               {imagePreviewUrl && (
                 <div className="flex items-center justify-between p-2 sm:p-2.5 bg-[#171914] border border-[#70D100]/40 rounded-xl animate-fadeIn">
@@ -1455,9 +1610,14 @@ export default function ChatDrawer({ onNavigate }) {
                   type="text"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
+                  onFocus={() => {
+                    setTimeout(() => {
+                      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                    }, 250);
+                  }}
                   placeholder={uploadingImage ? 'Sending photo...' : 'Type a message...'}
                   disabled={uploadingImage}
-                  className="flex-1 bg-[#171914] border border-white/20 rounded-full px-4 sm:px-5 py-3 text-sm sm:text-base text-white placeholder:text-white/40 outline-none focus:border-[#70D100]"
+                  className="flex-1 bg-[#171914] border border-white/20 rounded-full px-4 sm:px-5 py-2.5 sm:py-3 text-sm sm:text-base text-white placeholder:text-white/40 outline-none focus:border-[#70D100]"
                 />
 
                 {/* Send Button */}
