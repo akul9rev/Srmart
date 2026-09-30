@@ -17,94 +17,22 @@ const loadInitialProducts = () => {
     if (saved) {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed)) {
-        return parsed;
+        // Purge any legacy dummy mock items (e.g. calculator-001, labcoat-002, etc.)
+        const realItemsOnly = parsed.filter(p => p && p.id && !String(p.id).includes('-00'));
+        if (realItemsOnly.length !== parsed.length) {
+          localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(realItemsOnly));
+        }
+        return realItemsOnly;
       }
     }
   } catch (err) {
     console.warn('Error loading products from local storage:', err);
   }
-  return INITIAL_PRODUCTS;
+  return [];
 };
 
 export function MarketplaceProvider({ children }) {
-  const INITIAL_CONVERSATIONS = [
-    {
-      id: 'chat-001',
-      role: 'buying',
-      productId: 'calculator-001',
-      productTitle: 'Casio FX-991ES Plus Scientific Calculator',
-      productPrice: 650,
-      productImage: 'https://images.unsplash.com/photo-1594980596870-8aa52a78d8cd?auto=format&fit=crop&w=800&q=80',
-      sellerName: 'Rahul Sharma',
-      sellerDepartment: 'Mechanical Engineering',
-      sellerYear: '2nd Year',
-      lastMessage: 'Sounds good! I can meet you near Tech Park between classes.',
-      lastTime: '10m ago',
-      unread: true,
-      messages: [
-        { sender: 'me', text: 'Hi Rahul! Is the calculator still available for pickup at Tech Park?' },
-        { sender: 'seller', text: 'Yes, it is! Battery holds full charge.' },
-        { sender: 'me', text: 'Great! Can we meet today around 2 PM?' },
-        { sender: 'seller', text: 'Sounds good! I can meet you near Tech Park between classes.' }
-      ]
-    },
-    {
-      id: 'chat-002',
-      role: 'buying',
-      productId: 'book-003',
-      productTitle: 'Higher Engineering Mathematics - B.S. Grewal',
-      productPrice: 300,
-      productImage: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=800&q=80',
-      sellerName: 'Priya Nair',
-      sellerDepartment: 'Computer Science',
-      sellerYear: '2nd Year',
-      lastMessage: 'I have included handwritten summary notes in the back cover too.',
-      lastTime: '1h ago',
-      unread: false,
-      messages: [
-        { sender: 'me', text: 'Hello Priya, does this book include formula cheat sheets?' },
-        { sender: 'seller', text: 'I have included handwritten summary notes in the back cover too.' }
-      ]
-    },
-    {
-      id: 'chat-003',
-      role: 'selling',
-      productId: 'table-004',
-      productTitle: 'Ergonomic Wooden Study Table & Chair Combo',
-      productPrice: 1200,
-      productImage: 'https://images.unsplash.com/photo-1518455027359-f3f8164ba6bd?auto=format&fit=crop&w=800&q=80',
-      sellerName: 'Karan Patel (Buyer)',
-      sellerDepartment: 'Electrical Engineering',
-      sellerYear: '3rd Year',
-      lastMessage: 'Can you hold the table for me until 5 PM today?',
-      lastTime: '25m ago',
-      unread: true,
-      messages: [
-        { sender: 'buyer', text: 'Hi! Is your study table still available at Abode Valley?' },
-        { sender: 'me', text: 'Yes! Dismantled and ready for transport.' },
-        { sender: 'buyer', text: 'Can you hold the table for me until 5 PM today?' }
-      ]
-    },
-    {
-      id: 'chat-004',
-      role: 'selling',
-      productId: 'labcoat-002',
-      productTitle: 'Official Engineering Lab Coat (Size L)',
-      productPrice: 250,
-      productImage: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=800&q=80',
-      sellerName: 'Sneha Verma (Buyer)',
-      sellerDepartment: 'Biotechnology',
-      sellerYear: '1st Year',
-      lastMessage: 'I can collect it right after my chemistry lab class.',
-      lastTime: '2h ago',
-      unread: false,
-      messages: [
-        { sender: 'buyer', text: 'Hi, does the lab coat have any stains?' },
-        { sender: 'me', text: 'No stains at all, washed and ironed.' },
-        { sender: 'buyer', text: 'I can collect it right after my chemistry lab class.' }
-      ]
-    }
-  ];
+  const INITIAL_CONVERSATIONS = [];
 
   const [products, setProducts] = useState(loadInitialProducts);
 
@@ -154,17 +82,23 @@ export function MarketplaceProvider({ children }) {
       const savedLocal = localStorage.getItem('srmart_conversations');
       if (savedLocal) {
         const parsed = JSON.parse(savedLocal);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const clean = parsed.filter(c => c && c.id && !String(c.id).startsWith('chat-00'));
+          return clean;
+        }
       }
       const savedSession = sessionStorage.getItem('srmart_cached_conversations');
       if (savedSession) {
         const parsed = JSON.parse(savedSession);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const clean = parsed.filter(c => c && c.id && !String(c.id).startsWith('chat-00'));
+          return clean;
+        }
       }
     } catch (err) {
       console.warn('Error loading conversations cache:', err);
     }
-    return INITIAL_CONVERSATIONS;
+    return [];
   });
 
   const mergeConversations = (freshList) => {
