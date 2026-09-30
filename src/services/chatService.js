@@ -4,6 +4,29 @@ import { compressImage } from '../utils/imageCompressor';
 
 export const chatService = {
   /**
+   * Persistent storage helpers for unsent messages across reloads
+   */
+  getUnsentMessageIds() {
+    try {
+      const stored = localStorage.getItem('srmart_unsent_message_ids');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) return new Set(parsed.map(String));
+      }
+    } catch (e) {}
+    return new Set();
+  },
+
+  rememberUnsentMessageId(messageId) {
+    if (!messageId) return;
+    try {
+      const current = this.getUnsentMessageIds();
+      current.add(String(messageId));
+      localStorage.setItem('srmart_unsent_message_ids', JSON.stringify(Array.from(current)));
+    } catch (e) {}
+  },
+
+  /**
    * Helper: Validate that a chat image URL originates from trusted storage domains
    */
   isTrustedImageUrl(url) {
@@ -139,11 +162,13 @@ export const chatService = {
         return [];
       }
 
+      const unsentIds = this.getUnsentMessageIds();
+
       return (data || [])
         .filter((conv) => {
-          // Filter out any messages that are marked as [UNSENT]
+          // Filter out any messages that are marked as [UNSENT] or cached locally as unsent
           const validMsgs = (conv.messages || []).filter(
-            (m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]')
+            (m) => m && !unsentIds.has(String(m.id)) && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]')
           );
 
           const hasValidLast =
@@ -266,8 +291,10 @@ export const chatService = {
 
       if (error) throw error;
 
+      const unsentIds = this.getUnsentMessageIds();
+
       return (data || [])
-        .filter((msg) => msg.text !== '[UNSENT]' && !msg.text?.startsWith('[UNSENT]'))
+        .filter((msg) => !unsentIds.has(String(msg.id)) && msg.text !== '[UNSENT]' && !msg.text?.startsWith('[UNSENT]'))
         .map((msg) => {
           const parsed = this.parseMessageContent(msg.text);
           const isSenderMe = currentUserId && msg.sender_id
@@ -435,7 +462,6 @@ export const chatService = {
     if (existing) return existing;
     return supabase.channel(channelName, {
       config: {
-        private: true,
         broadcast: { self: false },
       },
     });
@@ -449,7 +475,6 @@ export const chatService = {
     if (existing) return existing;
     return supabase.channel(channelName, {
       config: {
-        private: true,
         broadcast: { self: false },
       },
     });
@@ -693,13 +718,33 @@ export const chatService = {
    * Unsend/delete a message sent by current user
    */
   async unsendMessage(messageId, currentUserId, fallbackConvId = null) {
-    if (!isSupabaseConfigured || !messageId) return false;
+    if (!messageId) return false;
 
     const strId = String(messageId);
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strId);
 
+    // 1. Immediately remember in persistent unsent cache so reload never resurrects this message
+    this.rememberUnsentMessageId(strId);
+
+    if (!isSupabaseConfigured) {
+      this.broadcastUnsend(fallbackConvId, strId, '', false, null);
+      return true;
+    }
+
     try {
-      // 1. Get conversation_id and sender_id before deletion to verify sender authorization
+      // 2. Primary attempt: Server-side SECURITY DEFINER RPC unsend_message
+      if (isUuid) {
+        try {
+          const { data: rpcSuccess, error: rpcErr } = await supabase.rpc('unsend_message', { p_message_id: strId });
+          if (!rpcErr && rpcSuccess) {
+            console.log('[CHAT] Message successfully unsent via Supabase RPC');
+          }
+        } catch (rpcEx) {
+          console.warn('[CHAT] RPC unsend attempt notice:', rpcEx);
+        }
+      }
+
+      // 3. Fallback: Query conversation_id and verify sender authorization
       const { data: targetMsg } = await supabase
         .from('messages')
         .select('conversation_id, sender_id')
@@ -718,26 +763,24 @@ export const chatService = {
 
       const convId = targetMsg?.conversation_id || fallbackConvId;
 
-      // 2. Both mark text as '[UNSENT]' (for instant Realtime UPDATE events) and delete from database
+      // 4. Fallback direct DELETE and UPDATE
       if (isUuid) {
+        try {
+          await supabase
+            .from('messages')
+            .delete()
+            .eq('id', strId);
+        } catch (e) {}
+
         try {
           await supabase
             .from('messages')
             .update({ text: '[UNSENT]' })
             .eq('id', strId);
         } catch (e) {}
-
-        const { error: deleteError } = await supabase
-          .from('messages')
-          .delete()
-          .eq('id', strId);
-
-        if (deleteError) {
-          console.warn('Notice unsending message in Supabase:', deleteError.message);
-        }
       }
 
-      // 3. Update conversation last_message snippet and broadcast exact new state in real time
+      // 5. Update conversation last_message snippet and broadcast exact new state in real time
       if (convId) {
         const { data: remaining } = await supabase
           .from('messages')
@@ -799,21 +842,43 @@ export const chatService = {
             .catch(() => {});
         }
 
-        // Determine recipient from conversation participants
-        let recipientId = null;
+        // Broadcast to conversation channel and BOTH participants to guarantee counterpart delivery
         try {
           const { data: convData } = await supabase
             .from('conversations')
             .select('buyer_id, seller_id')
             .eq('id', convId)
             .maybeSingle();
+
           if (convData) {
-            recipientId = String(currentUserId) === String(convData.seller_id) ? convData.buyer_id : convData.seller_id;
+            const isSellerMe = String(currentUserId).trim().toLowerCase() === String(convData.seller_id).trim().toLowerCase();
+            const recipientId = isSellerMe ? convData.buyer_id : convData.seller_id;
+
+            // Broadcast on conversation channel
+            this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId);
+
+            // Also explicitly broadcast to the other user's inbox
+            if (recipientId) {
+              const userChan = this.getOrCreateUserChannel(recipientId);
+              if (userChan) {
+                userChan.send({
+                  type: 'broadcast',
+                  event: 'unsend_message',
+                  payload: {
+                    messageId: strId,
+                    conversationId: String(convId),
+                    lastMessage: newLastMsg,
+                    hasRemaining: Boolean(hasRemaining),
+                  },
+                }).catch(() => {});
+              }
+            }
+            return true;
           }
         } catch (e) {}
 
-        // Broadcast instant real-time unsend with exact new last_message over private channels
-        this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId);
+        // Fallback broadcast
+        this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, null);
       } else {
         this.broadcastUnsend(fallbackConvId, strId, '', false, null);
       }

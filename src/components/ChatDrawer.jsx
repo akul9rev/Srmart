@@ -112,7 +112,7 @@ export default function ChatDrawer({ onNavigate }) {
     }
   };
 
-  const deletedMsgIdsRef = useRef(new Set());
+  const deletedMsgIdsRef = useRef(chatService.getUnsentMessageIds());
 
   const draftConv = activeChatProduct
     ? {
@@ -417,6 +417,7 @@ export default function ChatDrawer({ onNavigate }) {
           if (targetId) {
             const strId = String(targetId);
             deletedMsgIdsRef.current.add(strId);
+            chatService.rememberUnsentMessageId(strId);
             setActiveMessages((prev) => {
               const remaining = prev.filter((m) => String(m.id) !== strId);
               updateConvFromLastMessage(currentConvId, remaining);
@@ -437,6 +438,7 @@ export default function ChatDrawer({ onNavigate }) {
           if (updatedMsgRow?.text === '[UNSENT]' || updatedMsgRow?.text?.startsWith?.('[UNSENT]')) {
             const strId = String(updatedMsgRow.id);
             deletedMsgIdsRef.current.add(strId);
+            chatService.rememberUnsentMessageId(strId);
             setActiveMessages((prev) => {
               const remaining = prev.filter((m) => String(m.id) !== strId);
               updateConvFromLastMessage(currentConvId, remaining);
@@ -560,6 +562,7 @@ export default function ChatDrawer({ onNavigate }) {
           const unsendId = String(event.data.messageId || '');
           if (unsendId) {
             deletedMsgIdsRef.current.add(unsendId);
+            chatService.rememberUnsentMessageId(unsendId);
             setActiveMessages((prev) => {
               const remaining = prev.filter((m) => String(m.id) !== unsendId);
               updateConvFromLastMessage(currentConvId, remaining);
@@ -892,6 +895,7 @@ export default function ChatDrawer({ onNavigate }) {
 
     const strMsgId = String(msgId);
     deletedMsgIdsRef.current.add(strMsgId);
+    chatService.rememberUnsentMessageId(strMsgId);
 
     // Calculate remaining active messages
     const remaining = activeMessages.filter((m) => String(m.id) !== strMsgId);
@@ -1443,10 +1447,10 @@ export default function ChatDrawer({ onNavigate }) {
 
                           {/* Message Bubble Wrapper with Clean Attached Menu */}
                           <div className="relative min-w-0">
-                            {/* Contextual Popover - Anchored to Message Bubble */}
+                            {/* Contextual Popover - Anchored directly IN FRONT OF the message bubble */}
                             {activeMenuMsgId === msg.id && isMe && (
                               <div 
-                                className="absolute right-0 bottom-full mb-1.5 z-50 min-w-[130px] bg-[#171914] border border-white/20 rounded-xl p-1.5 shadow-2xl animate-fadeIn text-xs touch-manipulation"
+                                className="absolute top-0 bottom-0 right-0 min-w-[136px] w-full max-w-[280px] min-h-[38px] z-50 bg-[#171914]/95 backdrop-blur-md border border-red-500/50 rounded-2xl flex items-center justify-between px-3 shadow-2xl animate-fadeIn text-xs touch-manipulation"
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <button
@@ -1457,14 +1461,29 @@ export default function ChatDrawer({ onNavigate }) {
                                     handleUnsendMessage(msg.id);
                                   }}
                                   disabled={deletingMsgId === msg.id}
-                                  className="w-full text-left px-3 py-2 rounded-lg text-red-400 hover:bg-red-500/15 font-medium flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 touch-manipulation"
+                                  className="text-red-400 hover:text-red-300 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 touch-manipulation py-1"
                                 >
-                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M3 6h18" />
                                     <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                                     <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
                                   </svg>
                                   <span>{deletingMsgId === msg.id ? 'Unsending...' : 'Unsend'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveMenuMsgId(null);
+                                  }}
+                                  className="text-white/60 hover:text-white p-1 rounded-full cursor-pointer ml-1 hover:bg-white/10 transition-colors"
+                                  aria-label="Cancel"
+                                  title="Cancel"
+                                >
+                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                                  </svg>
                                 </button>
                               </div>
                             )}

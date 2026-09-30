@@ -121,3 +121,80 @@ CREATE POLICY "Senders can delete their own messages"
   ON public.messages FOR DELETE TO authenticated
   USING (auth.uid() = sender_id);
 
+
+-- 6. MESSAGES: SERVER-SIDE SECURE UNSEND RPC (SECURITY DEFINER)
+CREATE OR REPLACE FUNCTION public.unsend_message(p_message_id UUID)
+RETURNS boolean AS $$
+DECLARE
+  v_sender_id UUID;
+  v_conv_id UUID;
+  v_last_text TEXT;
+  v_last_time TIMESTAMPTZ;
+BEGIN
+  -- Verify message existence and sender ownership
+  SELECT sender_id, conversation_id INTO v_sender_id, v_conv_id
+  FROM public.messages
+  WHERE id = p_message_id;
+
+  IF NOT FOUND THEN
+    RETURN true; -- Already unsent or doesn't exist
+  END IF;
+
+  IF v_sender_id <> auth.uid() THEN
+    RAISE EXCEPTION 'Unauthorized: only the original sender can unsend this message.';
+  END IF;
+
+  -- Delete message permanently
+  DELETE FROM public.messages WHERE id = p_message_id;
+
+  -- Update conversation last_message snippet
+  SELECT text, created_at INTO v_last_text, v_last_time
+  FROM public.messages
+  WHERE conversation_id = v_conv_id
+    AND text <> '[UNSENT]'
+    AND text NOT LIKE '[UNSENT]%'
+  ORDER BY created_at DESC
+  LIMIT 1;
+
+  IF FOUND THEN
+    UPDATE public.conversations
+    SET last_message = v_last_text,
+        last_message_at = v_last_time
+    WHERE id = v_conv_id;
+  ELSE
+    UPDATE public.conversations
+    SET last_message = '',
+        last_message_at = NULL
+    WHERE id = v_conv_id;
+  END IF;
+
+  RETURN true;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+GRANT EXECUTE ON FUNCTION public.unsend_message(UUID) TO authenticated;
+
+
+-- 7. MESSAGES: ALLOW SENDER TO MARK AS [UNSENT] IN IMMUTABILITY TRIGGER
+CREATE OR REPLACE FUNCTION public.enforce_message_immutability()
+RETURNS TRIGGER AS $$
+BEGIN
+  -- Allow marking as [UNSENT] by sender
+  IF NEW.text = '[UNSENT]' AND (auth.uid() = OLD.sender_id OR auth.uid() IS NULL) THEN
+    RETURN NEW;
+  END IF;
+
+  -- Prevent altering message identity, conversation, or sender provenance
+  IF NEW.id <> OLD.id OR NEW.conversation_id <> OLD.conversation_id OR NEW.sender_id <> OLD.sender_id OR NEW.created_at <> OLD.created_at THEN
+    RAISE EXCEPTION 'Message identity, sender, and conversation provenance cannot be altered.';
+  END IF;
+
+  -- Prevent altering message content/text
+  IF NEW.text <> OLD.text THEN
+    RAISE EXCEPTION 'Message text is immutable once sent.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+

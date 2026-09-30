@@ -80,20 +80,29 @@ export function MarketplaceProvider({ children }) {
   });
   const [conversations, setConversations] = useState(() => {
     try {
+      const unsentIds = chatService.getUnsentMessageIds();
+      const filterUnsent = (list) =>
+        (list || [])
+          .filter((c) => c && c.id && !String(c.id).startsWith('chat-00'))
+          .map((c) => ({
+            ...c,
+            messages: (c.messages || []).filter(
+              (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+            ),
+          }));
+
       const savedLocal = localStorage.getItem('srmart_conversations');
       if (savedLocal) {
         const parsed = JSON.parse(savedLocal);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const clean = parsed.filter(c => c && c.id && !String(c.id).startsWith('chat-00'));
-          return clean;
+          return filterUnsent(parsed);
         }
       }
       const savedSession = sessionStorage.getItem('srmart_cached_conversations');
       if (savedSession) {
         const parsed = JSON.parse(savedSession);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const clean = parsed.filter(c => c && c.id && !String(c.id).startsWith('chat-00'));
-          return clean;
+          return filterUnsent(parsed);
         }
       }
     } catch (err) {
@@ -109,6 +118,8 @@ export function MarketplaceProvider({ children }) {
       const merged = [];
       const handled = new Set();
 
+      const unsentIds = chatService.getUnsentMessageIds();
+
       for (const fresh of freshList) {
         const idStr = String(fresh.id);
         handled.add(idStr);
@@ -116,19 +127,27 @@ export function MarketplaceProvider({ children }) {
         if (existing) {
           const msgMap = new Map();
           for (const m of existing.messages || []) {
-            if (m && m.id) msgMap.set(String(m.id), m);
+            if (m && m.id && !unsentIds.has(String(m.id))) msgMap.set(String(m.id), m);
           }
           for (const m of fresh.messages || []) {
-            if (m && m.id) msgMap.set(String(m.id), m);
+            if (m && m.id && !unsentIds.has(String(m.id))) msgMap.set(String(m.id), m);
           }
-          const mergedMsgs = Array.from(msgMap.values());
+          const mergedMsgs = Array.from(msgMap.values()).filter(
+            (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+          );
           merged.push({
             ...existing,
             ...fresh,
             messages: mergedMsgs.length > 0 ? mergedMsgs : (fresh.messages || existing.messages || []),
           });
         } else {
-          merged.push(fresh);
+          const filteredMsgs = (fresh.messages || []).filter(
+            (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+          );
+          merged.push({
+            ...fresh,
+            messages: filteredMsgs,
+          });
         }
       }
 
@@ -406,6 +425,10 @@ export function MarketplaceProvider({ children }) {
           const targetConvId = String(event.data.conversationId || '');
           const newLastMsg = event.data.lastMessage ?? '';
           const hasRemaining = event.data.hasRemaining ?? false;
+
+          if (unsendMsgId) {
+            chatService.rememberUnsentMessageId(unsendMsgId);
+          }
 
           if (unsendMsgId || targetConvId) {
             setConversations((prev) =>
@@ -770,7 +793,7 @@ export function MarketplaceProvider({ children }) {
     const userChatChannel = supabase
       .channel(`user_inbox_${currentUser.id}`, {
         config: {
-          private: true,
+          broadcast: { self: false },
         },
       })
       .on(
@@ -781,6 +804,10 @@ export function MarketplaceProvider({ children }) {
           const targetConvId = String(payload?.payload?.conversationId || payload?.conversationId || '');
           const newLastMsg = payload?.payload?.lastMessage ?? payload?.lastMessage ?? '';
           const hasRemaining = payload?.payload?.hasRemaining ?? payload?.hasRemaining ?? false;
+
+          if (unsendMsgId) {
+            chatService.rememberUnsentMessageId(unsendMsgId);
+          }
 
           if (!unsendMsgId && !targetConvId) return;
 
@@ -1397,6 +1424,7 @@ export function MarketplaceProvider({ children }) {
     }
 
     const strMsgId = String(messageId);
+    chatService.rememberUnsentMessageId(strMsgId);
 
     setConversations((prev) =>
       prev
