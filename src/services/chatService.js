@@ -679,35 +679,28 @@ export const chatService = {
     if (!isSupabaseConfigured || !conversationId) return;
 
     try {
-      const sendOnChannel = (channel) => {
-        if (!channel) return;
-        if (channel.state === 'joined') {
-          channel.send({
-            type: 'broadcast',
-            event: 'unsend_message',
-            payload,
-          });
-        } else {
-          channel.subscribe((status) => {
-            if (status === 'SUBSCRIBED') {
-              channel.send({
-                type: 'broadcast',
-                event: 'unsend_message',
-                payload,
-              });
-            }
-          });
-        }
-      };
-
       // 1. Broadcast securely on the conversation-specific channel
       const convChannel = this.getOrCreateChannel(conversationId);
-      sendOnChannel(convChannel);
+      if (convChannel) {
+        if (convChannel.state === 'closed') convChannel.subscribe();
+        convChannel.send({
+          type: 'broadcast',
+          event: 'unsend_message',
+          payload,
+        }).catch(() => {});
+      }
 
       // 2. Broadcast securely to the specific recipient's private inbox channel (if known)
       if (recipientId) {
         const userChannel = this.getOrCreateUserChannel(recipientId);
-        sendOnChannel(userChannel);
+        if (userChannel) {
+          if (userChannel.state === 'closed') userChannel.subscribe();
+          userChannel.send({
+            type: 'broadcast',
+            event: 'unsend_message',
+            payload,
+          }).catch(() => {});
+        }
       }
     } catch (err) {
       console.warn('Realtime unsend broadcast notice:', err);
@@ -906,35 +899,28 @@ export const chatService = {
     try {
       const payload = { readerId: String(readerId), conversationId: String(conversationId) };
 
-      const sendToChannel = (channel) => {
-        if (!channel) return;
-        const doSend = () => {
-          channel.send({
-            type: 'broadcast',
-            event: 'messages_read',
-            payload,
-          }).catch(() => {});
-        };
-
-        if (channel.state === 'joined') {
-          doSend();
-        } else {
-          channel.subscribe((status) => {
-            if (status === 'SUBSCRIBED') {
-              doSend();
-            }
-          });
-        }
-      };
-
       // 1. Broadcast on the conversation channel (for participants actively viewing this chat)
       const convChannel = this.getOrCreateChannel(conversationId);
-      sendToChannel(convChannel);
+      if (convChannel) {
+        if (convChannel.state === 'closed') convChannel.subscribe();
+        convChannel.send({
+          type: 'broadcast',
+          event: 'messages_read',
+          payload,
+        }).catch(() => {});
+      }
 
       // 2. Broadcast on the recipient's private user channel (if known)
       if (otherUserId && String(otherUserId) !== String(readerId)) {
         const userChannel = this.getOrCreateUserChannel(otherUserId);
-        sendToChannel(userChannel);
+        if (userChannel) {
+          if (userChannel.state === 'closed') userChannel.subscribe();
+          userChannel.send({
+            type: 'broadcast',
+            event: 'messages_read',
+            payload,
+          }).catch(() => {});
+        }
       }
     } catch (err) {
       console.warn('Realtime messages_read broadcast notice:', err);

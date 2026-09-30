@@ -313,23 +313,6 @@ export default function ChatDrawer({ onNavigate }) {
         })
         .filter(Boolean)
     );
-
-    if (currentUser?.id) {
-      chatService.getConversations(currentUser.id).then((fresh) => {
-        if (fresh && Array.isArray(fresh) && fresh.length > 0) {
-          setConversations((prev) => {
-            const freshMap = new Map(fresh.map((c) => [String(c.id), c]));
-            const merged = fresh.slice();
-            for (const c of prev) {
-              if (!freshMap.has(String(c.id))) {
-                merged.push(c);
-              }
-            }
-            return merged;
-          });
-        }
-      });
-    }
   };
 
   // Fetch messages & subscribe to Supabase Realtime channel for active conversation
@@ -428,9 +411,20 @@ export default function ChatDrawer({ onNavigate }) {
         (updatedMsgRow) => {
           if (updatedMsgRow?.allSent) {
             const readerId = updatedMsgRow?.readerId;
-            if (readerId && String(readerId) !== String(currentUser.id)) {
+            const isReaderMe = readerId && currentUser?.id && String(readerId).trim().toLowerCase() === String(currentUser.id).trim().toLowerCase();
+            if (!isReaderMe) {
               setActiveMessages((prev) =>
                 prev.map((m) => (checkIsMe(m) ? { ...m, read: true } : m))
+              );
+              setConversations((prev) =>
+                prev.map((c) =>
+                  String(c.id) === String(currentConvId)
+                    ? {
+                        ...c,
+                        messages: (c.messages || []).map((m) => (checkIsMe(m) ? { ...m, read: true } : m)),
+                      }
+                    : c
+                )
               );
             }
             return;
@@ -500,8 +494,9 @@ export default function ChatDrawer({ onNavigate }) {
   // Live synchronization: if currentConv.messages receives new messages or updated read status from context, sync immediately into activeMessages
   useEffect(() => {
     if (!currentConv?.messages || currentConv.messages.length === 0) return;
+    const unsentIds = chatService.getUnsentMessageIds();
     setActiveMessages((prev) => {
-      const convMsgs = currentConv.messages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+      const convMsgs = currentConv.messages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)) && !unsentIds.has(String(m.id)));
       let changed = false;
       const merged = prev.map((m) => {
         const fresh = convMsgs.find((cm) => String(cm.id) === String(m.id));
@@ -553,9 +548,20 @@ export default function ChatDrawer({ onNavigate }) {
         } else if (event.data?.type === 'MESSAGES_READ') {
           const incomingConvId = String(event.data.conversationId || '');
           const readerId = event.data.readerId;
-          if (String(currentConvId) === incomingConvId && readerId && String(readerId) !== String(currentUser?.id)) {
+          const isReaderMe = readerId && currentUser?.id && String(readerId).trim().toLowerCase() === String(currentUser.id).trim().toLowerCase();
+          if (String(currentConvId) === incomingConvId && !isReaderMe) {
             setActiveMessages((prev) =>
               prev.map((m) => (checkIsMe(m) ? { ...m, read: true } : m))
+            );
+            setConversations((prev) =>
+              prev.map((c) =>
+                String(c.id) === String(currentConvId)
+                  ? {
+                      ...c,
+                      messages: (c.messages || []).map((m) => (checkIsMe(m) ? { ...m, read: true } : m)),
+                    }
+                  : c
+              )
             );
           }
         } else if (event.data?.type === 'UNSEND_MESSAGE') {
@@ -1425,7 +1431,7 @@ export default function ChatDrawer({ onNavigate }) {
                         <div className="relative flex items-end gap-1.5 max-w-[85%] sm:max-w-[80%] min-w-0">
                           {/* 3-Dot Action Menu Trigger for Sent Messages */}
                           {isMe && (
-                            <div className="relative flex-shrink-0 self-end mb-1">
+                            <div className="relative flex-shrink-0 self-center">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1442,52 +1448,52 @@ export default function ChatDrawer({ onNavigate }) {
                                   <circle cx="5" cy="12" r="1.5" />
                                 </svg>
                               </button>
+
+                              {/* Contextual Popover - Anchored directly NEXT TO the message bubble (to its left, not on top of it) */}
+                              {activeMenuMsgId === msg.id && (
+                                <div 
+                                  className="absolute right-full top-1/2 -translate-y-1/2 mr-1.5 z-50 flex items-center gap-1 bg-[#171914] border border-white/20 rounded-xl px-2.5 py-1.5 shadow-2xl animate-fadeIn whitespace-nowrap text-xs touch-manipulation"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setActiveMenuMsgId(null);
+                                      handleUnsendMessage(msg.id);
+                                    }}
+                                    disabled={deletingMsgId === msg.id}
+                                    className="text-red-400 hover:text-red-300 hover:bg-red-500/10 px-2 py-1 rounded-lg font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 touch-manipulation"
+                                  >
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                      <path d="M3 6h18" />
+                                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                                    </svg>
+                                    <span>{deletingMsgId === msg.id ? 'Unsending...' : 'Unsend'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setActiveMenuMsgId(null);
+                                    }}
+                                    className="text-white/40 hover:text-white p-1 rounded-md cursor-pointer hover:bg-white/10 transition-colors"
+                                    aria-label="Cancel"
+                                    title="Cancel"
+                                  >
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                                    </svg>
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           )}
 
                           {/* Message Bubble Wrapper with Clean Attached Menu */}
                           <div className="relative min-w-0">
-                            {/* Contextual Popover - Anchored directly IN FRONT OF the message bubble */}
-                            {activeMenuMsgId === msg.id && isMe && (
-                              <div 
-                                className="absolute top-0 bottom-0 right-0 min-w-[136px] w-full max-w-[280px] min-h-[38px] z-50 bg-[#171914]/95 backdrop-blur-md border border-red-500/50 rounded-2xl flex items-center justify-between px-3 shadow-2xl animate-fadeIn text-xs touch-manipulation"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveMenuMsgId(null);
-                                    handleUnsendMessage(msg.id);
-                                  }}
-                                  disabled={deletingMsgId === msg.id}
-                                  className="text-red-400 hover:text-red-300 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 touch-manipulation py-1"
-                                >
-                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M3 6h18" />
-                                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                                  </svg>
-                                  <span>{deletingMsgId === msg.id ? 'Unsending...' : 'Unsend'}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveMenuMsgId(null);
-                                  }}
-                                  className="text-white/60 hover:text-white p-1 rounded-full cursor-pointer ml-1 hover:bg-white/10 transition-colors"
-                                  aria-label="Cancel"
-                                  title="Cancel"
-                                >
-                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                                  </svg>
-                                </button>
-                              </div>
-                            )}
-
                             {/* Message Bubble */}
                             <div
                               onClick={(e) => {
