@@ -18,9 +18,14 @@ export default function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname || '/');
 
   useEffect(() => {
-    // Clean up any stale password recovery flags
-    sessionStorage.removeItem('isPasswordRecovery');
-    sessionStorage.removeItem('recoveryEmail');
+    // Only clean up recovery flags if URL does not indicate an active password recovery flow
+    const hash = window.location.hash || '';
+    const search = window.location.search || '';
+    const isRecoveryIncoming = hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token');
+    if (!isRecoveryIncoming) {
+      sessionStorage.removeItem('isPasswordRecovery');
+      sessionStorage.removeItem('recoveryEmail');
+    }
 
     const handlePopState = () => {
       setCurrentPath(window.location.pathname || '/');
@@ -54,7 +59,9 @@ export default function App() {
     switch (cleanPath) {
       case '/login':
       case '/register':
+      case '/signup':
       case '/auth':
+      case '/forgot-password':
         return <AuthPage currentPath={cleanPath} onNavigate={navigate} />;
       case '/publish':
       case '/sell':
@@ -79,7 +86,7 @@ export default function App() {
   };
 
   const cleanPath = currentPath.split('?')[0];
-  const isAuthPage = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/auth';
+  const isAuthPage = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
   const isProductPage = cleanPath.startsWith('/product/');
 
   return (

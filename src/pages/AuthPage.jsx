@@ -2,12 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 
 export default function AuthPage({ currentPath, onNavigate }) {
-  const isInitialRegister = currentPath === '/register';
+  const isInitialRegister = currentPath === '/register' || currentPath === '/signup';
   const [isRegister, setIsRegister] = useState(isInitialRegister);
   const [showPassword, setShowPassword] = useState(false);
 
   // Password Recovery States (Clean Supabase Auth Recovery Flow)
-  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [isForgotPassword, setIsForgotPassword] = useState(currentPath === '/forgot-password');
   const [recoveryStage, setRecoveryStage] = useState('request'); // 'request' | 'confirm' | 'reset' | 'success'
   const [forgotEmail, setForgotEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -28,22 +28,25 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const { loginUser, registerUser, loginWithGoogle, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, isPasswordRecoveryMode, setIsPasswordRecoveryMode } = useMarketplace();
 
   useEffect(() => {
-    setIsRegister(currentPath === '/register');
+    setIsRegister(currentPath === '/register' || currentPath === '/signup');
     const hash = window.location.hash || '';
     const search = window.location.search || '';
     const isRecovery =
       isPasswordRecoveryMode ||
       sessionStorage.getItem('isPasswordRecovery') === 'true' ||
       hash.includes('type=recovery') ||
-      search.includes('type=recovery');
+      search.includes('type=recovery') ||
+      hash.includes('access_token');
 
     if (isRecovery) {
-      sessionStorage.removeItem('isPasswordRecovery');
       const recEmail = sessionStorage.getItem('recoveryEmail') || '';
       if (recEmail) setForgotEmail(recEmail);
       setIsForgotPassword(true);
       setRecoveryStage('reset');
       setSuccessMessage('Secure recovery session established. Please set your new password below.');
+    } else if (currentPath === '/forgot-password') {
+      setIsForgotPassword(true);
+      setRecoveryStage('request');
     }
   }, [currentPath, isPasswordRecoveryMode]);
 
@@ -53,7 +56,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setRecoveryStage('request');
     setErrorMessage('');
     setSuccessMessage('');
-    if (toRegister && currentPath !== '/register') {
+    if (toRegister && currentPath !== '/register' && currentPath !== '/signup') {
       window.history.pushState({}, '', '/register');
     } else if (!toRegister && currentPath !== '/login') {
       window.history.pushState({}, '', '/login');
@@ -1118,21 +1121,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
         </div>
 
       </main>
-
-      {/* Footer */}
-      <footer className="w-full py-4 text-center text-xs text-gray-400 flex items-center justify-center gap-2">
-        <span>© 2026 SR<span className="text-[#70D100]">MART</span></span>
-        <span>•</span>
-        <span className="text-gray-500">Peer-to-peer student marketplace</span>
-        <span>•</span>
-        <span className="text-gray-500 flex items-center gap-1">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-            <circle cx="12" cy="10" r="3" />
-          </svg>
-          SRM Kattankulathur
-        </span>
-      </footer>
 
     </div>
   );

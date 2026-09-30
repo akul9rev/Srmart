@@ -375,8 +375,12 @@ export const authService = {
       throw new Error('Please enter your registered email address.');
     }
 
+    // Determine redirect origin: prioritize current domain, defaulting to live production domain
+    const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    const origin = isLocal ? window.location.origin : (typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'https://srmart.pages.dev');
+
     const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-      redirectTo: `${window.location.origin}/login?type=recovery`,
+      redirectTo: `${origin}/login?type=recovery`,
     });
 
     if (error) {
