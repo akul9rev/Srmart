@@ -1,0 +1,110 @@
+/**
+ * SRMART Campus Marketplace — Algorithmic Ranking Strategy
+ * 
+ * Bounded 50-point scoring model (₹0 cost, client-side, zero runaway effect):
+ * 1. Availability  -> Mandatory tier (Available items bucket 1, Sold bucket 2)
+ * 2. Freshness     -> 0 to 15 pts (linear decay over 7 days / 168 hours)
+ * 3. Saves         -> 0 to 15 pts (3 pts per save, capped at 15)
+ * 4. Inquiries     -> 0 to 15 pts (5 pts per active chat inquiry, capped at 15)
+ * 5. Photo Quality -> 0 to 5 pts (2+ real photos = 5, 1 photo = 3, placeholder = 0)
+ * ─────────────────────────────────────────────────────────────
+ * Maximum Score    -> 50 pts
+ */
+
+export const SORT_OPTIONS = [
+  { value: 'recommended', label: '⭐ Recommended' },
+  { value: 'recent', label: 'Newly Listed' },
+  { value: 'price-asc', label: 'Price: Low to High' },
+  { value: 'price-desc', label: 'Price: High to Low' },
+];
+
+export function calculateRecommendedScore(product, { conversations = [], savedProductIds = [] } = {}) {
+  if (!product) return 0;
+
+  // 1. Freshness (0–15 pts decaying over 7 days = 168 hours)
+  const now = Date.now();
+  const createdAt = new Date(product.created_at || product.createdAt || now).getTime();
+  const ageHours = Math.max(0, (now - createdAt) / (1000 * 60 * 60));
+  const freshnessScore = Math.max(0, 15 - (ageHours / 168) * 15);
+
+  // 2. Saves (0–15 pts: 3 pts per save, capped at 15)
+  const isSavedByUser = (savedProductIds || []).some(
+    (id) => String(id) === String(product.id) || String(id) === String(product.slug)
+  );
+  const baseSaves = Number(product.specifications?.saves_count || product.saves || product.save_count || 0);
+  const totalSaves = baseSaves + (isSavedByUser ? 1 : 0);
+  const savesScore = Math.min(15, totalSaves * 3);
+
+  // 3. Inquiries / Active chats (0–15 pts: 5 pts per inquiry, capped at 15)
+  const matchingChats = (conversations || []).filter((c) => {
+    if (!c) return false;
+    if (c.productId && (String(c.productId) === String(product.id) || String(c.productId) === String(product.slug))) {
+      return true;
+    }
+    if (c.productTitle && product.title && c.productTitle.trim().toLowerCase() === product.title.trim().toLowerCase()) {
+      return true;
+    }
+    return false;
+  }).length;
+  const baseInquiries = Number(product.specifications?.inquiries || product.inquiries || 0);
+  const totalInquiries = matchingChats + baseInquiries;
+  const inquiriesScore = Math.min(15, totalInquiries * 5);
+
+  // 4. Photo Quality (0–5 pts: 2+ valid photos = 5, 1 photo = 3, placeholder = 0)
+  const rawImages = Array.isArray(product.images)
+    ? product.images
+    : product.image
+    ? [product.image]
+    : [];
+  const validPhotos = rawImages.filter((img) => {
+    const url = typeof img === 'string' ? img : img?.image_url;
+    return url && url !== '/images/placeholder.svg' && !url.includes('placeholder');
+  });
+  let photoScore = 0;
+  if (validPhotos.length >= 2) {
+    photoScore = 5;
+  } else if (validPhotos.length === 1) {
+    photoScore = 3;
+  }
+
+  // Bounded total out of 50
+  return freshnessScore + savesScore + inquiriesScore + photoScore;
+}
+
+export function sortProducts(products, sortBy = 'recommended', { conversations = [], savedProductIds = [] } = {}) {
+  if (!Array.isArray(products)) return [];
+
+  return [...products].sort((a, b) => {
+    // 1. Mandatory Availability Tier: Available items always appear before Sold items
+    const aAvailable = a.status !== 'sold';
+    const bAvailable = b.status !== 'sold';
+    if (aAvailable && !bAvailable) return -1;
+    if (!aAvailable && bAvailable) return 1;
+
+    // 2. Explicit sort options
+    if (sortBy === 'price-asc') {
+      return Number(a.price || 0) - Number(b.price || 0);
+    }
+    if (sortBy === 'price-desc') {
+      return Number(b.price || 0) - Number(a.price || 0);
+    }
+    if (sortBy === 'recent') {
+      const timeA = new Date(a.created_at || a.createdAt || 0).getTime();
+      const timeB = new Date(b.created_at || b.createdAt || 0).getTime();
+      return timeB - timeA;
+    }
+
+    // 3. Default: ⭐ Recommended (Bounded 50-point score)
+    const scoreA = calculateRecommendedScore(a, { conversations, savedProductIds });
+    const scoreB = calculateRecommendedScore(b, { conversations, savedProductIds });
+
+    if (Math.abs(scoreB - scoreA) > 0.001) {
+      return scoreB - scoreA;
+    }
+
+    // Tie-breaker: newest first
+    const timeA = new Date(a.created_at || a.createdAt || 0).getTime();
+    const timeB = new Date(b.created_at || b.createdAt || 0).getTime();
+    return timeB - timeA;
+  });
+}

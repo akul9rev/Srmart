@@ -1,0 +1,40 @@
+{
+  "name": "SRMART — Campus Marketplace",
+  "short_name": "SRMART",
+  "description": "Peer-to-peer campus marketplace for SRM students to buy, sell, and rent essentials.",
+  "start_url": "/",
+  "id": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f110d",
+  "theme_color": "#70D100",
+  "scope": "/",
+  "lang": "en",
+  "categories": ["shopping", "education"],
+  "icons": [
+    {
+      "src": "/images/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/images/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/images/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/images/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

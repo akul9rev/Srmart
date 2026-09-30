@@ -1,0 +1,1671 @@
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { useMarketplace } from '../context/MarketplaceContext';
+import { CATEGORIES } from '../data/products';
+import { compressImage } from '../utils/imageCompressor';
+import ImageCropModal from '../components/ImageCropModal';
+import AppSelect from '../components/AppSelect';
+
+export default function PublishPage({ onNavigate, currentPath }) {
+  const { addProduct, updateProduct, products, currentUser } = useMarketplace();
+
+  const MAX_IMAGES = 5;
+
+  // Edit Mode state
+  const querySearch = typeof window !== 'undefined'
+    ? (currentPath && currentPath.includes('?') ? '?' + currentPath.split('?')[1] : window.location.search)
+    : '';
+  const editId = new URLSearchParams(querySearch).get('edit');
+  const [editingItem, setEditingItem] = useState(null);
+
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('');
+  const [price, setPrice] = useState('');
+  const [condition, setCondition] = useState('Good');
+  const [description, setDescription] = useState('');
+  const [locationSelect, setLocationSelect] = useState('Abode Valley');
+  const [customLocation, setCustomLocation] = useState('');
+  const [isNegotiable, setIsNegotiable] = useState(true);
+
+  // Dynamic Category-Specific Specifications State
+  const [brand, setBrand] = useState('');
+  const [model, setModel] = useState('');
+  const [usageDuration, setUsageDuration] = useState('');
+  const [accessories, setAccessories] = useState('');
+  const [projectCourse, setProjectCourse] = useState('');
+  const [components, setComponents] = useState('');
+  const [projectStatus, setProjectStatus] = useState('Tested & Working');
+  const [gearCount, setGearCount] = useState('');
+  const [engine, setEngine] = useState('');
+  const [age, setAge] = useState('');
+  const [material, setMaterial] = useState('');
+  const [dimensions, setDimensions] = useState('');
+  const [size, setSize] = useState('L');
+  const [departmentSpec, setDepartmentSpec] = useState('');
+  const [author, setAuthor] = useState('');
+  const [edition, setEdition] = useState('');
+  const [subject, setSubject] = useState('');
+  const [notesIncluded, setNotesIncluded] = useState('');
+
+  // Flat Deals Specific Specifications State
+  const [brokerage, setBrokerage] = useState('0');
+  const [securityDeposit, setSecurityDeposit] = useState('');
+  const [peopleCount, setPeopleCount] = useState('1 BHK (2 Members)');
+
+  // Drag and drop image upload & cover state
+  const [images, setImages] = useState([]);
+  const [originalImages, setOriginalImages] = useState([]);
+  const [coverIndex, setCoverIndex] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isCompressing, setIsCompressing] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [cropTargetIndex, setCropTargetIndex] = useState(null); // index or null
+  const [cropSuccessToast, setCropSuccessToast] = useState(false);
+  const [savedCropConfigs, setSavedCropConfigs] = useState({});
+
+  // Preview fit mode state (was missing, causing crash)
+  const [previewFitMode, setPreviewFitMode] = useState('cover');
+
+  const handleSaveCrop = (croppedDataUrl, targetIdx, cropConfig) => {
+    if (targetIdx === null || targetIdx === undefined) return;
+    setImages((prev) => {
+      const copy = [...prev];
+      if (copy[targetIdx] !== undefined) {
+        copy[targetIdx] = croppedDataUrl;
+      }
+      return copy;
+    });
+    if (cropConfig) {
+      setSavedCropConfigs((prev) => ({
+        ...prev,
+        [targetIdx]: cropConfig,
+      }));
+    }
+    setCropSuccessToast(true);
+    setTimeout(() => setCropSuccessToast(false), 2800);
+  };
+
+  // Preview Mode state
+  const [showPreview, setShowPreview] = useState(false);
+  const [previewActiveImageIndex, setPreviewActiveImageIndex] = useState(0);
+
+  // Validation & Success state
+  const [errors, setErrors] = useState({});
+  const [publishedItem, setPublishedItem] = useState(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  // --- SessionStorage Persistence: Save form data so reload doesn't lose it ---
+  const STORAGE_KEY = 'srmart_publish_draft';
+
+  // Restore from sessionStorage on mount (only for new listings, not edits)
+  useEffect(() => {
+    if (editId) return; // Don't restore draft when editing existing listing
+    try {
+      const saved = sessionStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const d = JSON.parse(saved);
+        if (d.title) setTitle(d.title);
+        if (d.category) setCategory(d.category);
+        if (d.price) setPrice(d.price);
+        if (d.condition) setCondition(d.condition);
+        if (d.description) setDescription(d.description);
+        if (d.locationSelect) setLocationSelect(d.locationSelect);
+        if (d.customLocation) setCustomLocation(d.customLocation);
+        if (d.isNegotiable !== undefined) setIsNegotiable(d.isNegotiable);
+        if (d.brand) setBrand(d.brand);
+        if (d.model) setModel(d.model);
+        if (d.usageDuration) setUsageDuration(d.usageDuration);
+        if (d.accessories) setAccessories(d.accessories);
+        if (d.projectCourse) setProjectCourse(d.projectCourse);
+        if (d.components) setComponents(d.components);
+        if (d.projectStatus) setProjectStatus(d.projectStatus);
+        if (d.gearCount) setGearCount(d.gearCount);
+        if (d.engine) setEngine(d.engine);
+        if (d.age) setAge(d.age);
+        if (d.material) setMaterial(d.material);
+        if (d.dimensions) setDimensions(d.dimensions);
+        if (d.size) setSize(d.size);
+        if (d.departmentSpec) setDepartmentSpec(d.departmentSpec);
+        if (d.author) setAuthor(d.author);
+        if (d.edition) setEdition(d.edition);
+        if (d.subject) setSubject(d.subject);
+        if (d.notesIncluded) setNotesIncluded(d.notesIncluded);
+        if (d.brokerage !== undefined) setBrokerage(d.brokerage);
+        if (d.securityDeposit) setSecurityDeposit(d.securityDeposit);
+        if (d.peopleCount) setPeopleCount(d.peopleCount);
+        if (d.previewFitMode) setPreviewFitMode(d.previewFitMode);
+        if (d.images && d.images.length > 0) setImages(d.images);
+        if (d.originalImages && d.originalImages.length > 0) {
+          setOriginalImages(d.originalImages);
+        } else if (d.images && d.images.length > 0) {
+          setOriginalImages(d.images);
+        }
+        if (d.savedCropConfigs) setSavedCropConfigs(d.savedCropConfigs);
+        if (d.coverIndex !== undefined) setCoverIndex(d.coverIndex);
+      }
+    } catch (e) {
+      // Ignore parse errors
+    }
+  }, []);
+
+  // Auto-save to sessionStorage whenever form data changes (debounced via effect)
+  useEffect(() => {
+    if (editId || publishedItem) return; // Don't persist during edit mode or after publish
+    try {
+      const draft = {
+        title, category, price, condition, description,
+        locationSelect, customLocation, isNegotiable,
+        brand, model, usageDuration, accessories,
+        projectCourse, components, projectStatus,
+        gearCount, age, material, dimensions, size,
+        departmentSpec, author, edition, subject, notesIncluded,
+        brokerage, securityDeposit, peopleCount, previewFitMode,
+        images, originalImages, savedCropConfigs, coverIndex,
+      };
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+    } catch (e) {
+      // Storage full or unavailable — ignore silently
+    }
+  }, [
+    title, category, price, condition, description,
+    locationSelect, customLocation, isNegotiable,
+    brand, model, usageDuration, accessories,
+    projectCourse, components, projectStatus,
+    gearCount, age, material, dimensions, size,
+    departmentSpec, author, edition, subject, notesIncluded,
+    brokerage, securityDeposit, peopleCount, previewFitMode,
+    images, originalImages, savedCropConfigs, coverIndex, editId, publishedItem,
+  ]);
+
+  const handleCopyLink = () => {
+    if (!publishedItem) return;
+    const url = `${window.location.origin}/product/${publishedItem.slug || publishedItem.id}`;
+    navigator.clipboard.writeText(url);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  // Load existing item for Edit Mode
+  useEffect(() => {
+    if (editId && products && products.length > 0) {
+      const cleanEdit = decodeURIComponent(String(editId)).trim().toLowerCase();
+      const found = products.find(
+        (p) =>
+          p &&
+          (String(p.id).toLowerCase() === cleanEdit ||
+           (p.slug && p.slug.toLowerCase() === cleanEdit))
+      );
+      if (found) {
+        const sellerId = found.seller?.id || found.seller_id;
+        const isOwner = Boolean(
+          currentUser?.id &&
+          sellerId &&
+          String(currentUser.id) === String(sellerId)
+        );
+
+        if (!isOwner) {
+          // Unauthorized: Cannot edit another user's listing (IDOR Protection)
+          setEditingItem(null);
+          if (onNavigate) {
+            onNavigate('/browse');
+          } else {
+            window.history.pushState({}, '', '/browse');
+            window.dispatchEvent(new Event('popstate'));
+          }
+          return;
+        }
+
+        setEditingItem(found);
+        setTitle(found.title || '');
+        setCategory(found.category || '');
+        setPrice(found.price ? String(found.price) : '');
+        setCondition(found.condition || 'Good');
+        setDescription(found.description || '');
+        const standardLocs = ['Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Arch Gate', 'Potheri Station Area'];
+        if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
+          setLocationSelect(found.pickupLocation);
+          setCustomLocation('');
+        } else if (found.pickupLocation) {
+          setLocationSelect('Custom');
+          setCustomLocation(found.pickupLocation);
+        }
+        setIsNegotiable(found.negotiable ?? true);
+        if (found.brand) setBrand(found.brand);
+        if (found.model) setModel(found.model);
+        if (found.gearCount || found.engine) setGearCount(found.gearCount || found.engine);
+        if (found.projectCourse || found.projectType) setProjectCourse(found.projectCourse || found.projectType);
+        if (found.components) setComponents(found.components);
+        if (found.projectStatus) setProjectStatus(found.projectStatus);
+        if (found.securityDeposit !== undefined && found.securityDeposit !== null) setSecurityDeposit(String(found.securityDeposit));
+        if (found.peopleCount) setPeopleCount(found.peopleCount);
+        if (found.images && found.images.length > 0) {
+          const loadedImgs = found.images.slice(0, MAX_IMAGES);
+          setImages(loadedImgs);
+          setOriginalImages(loadedImgs);
+        } else if (found.image) {
+          setImages([found.image]);
+          setOriginalImages([found.image]);
+        }
+        if (found.fitMode || found.fit_mode || found.specifications?.fitMode) {
+          setPreviewFitMode(found.fitMode || found.fit_mode || found.specifications?.fitMode);
+        }
+        setCoverIndex(0);
+      }
+    } else if (!editId) {
+      setEditingItem(null);
+    }
+  }, [editId, products, currentUser]);
+
+  const handleNav = (path, e) => {
+    if (e) e.preventDefault();
+    onNavigate(path);
+  };
+
+  const handleImageFiles = async (files) => {
+    if (!files || files.length === 0) return;
+    const validFiles = Array.from(files).filter((file) => file.type.startsWith('image/'));
+    
+    if (validFiles.length === 0) {
+      setErrors((prev) => ({ ...prev, images: 'Please select valid image files (PNG, JPG, JPEG, WEBP, HEIC).' }));
+      return;
+    }
+
+    const currentCount = images.length;
+    const availableSlots = MAX_IMAGES - currentCount;
+
+    if (availableSlots <= 0) {
+      setErrors((prev) => ({
+        ...prev,
+        images: `Maximum limit of ${MAX_IMAGES} photos reached. Remove a photo to upload another.`
+      }));
+      return;
+    }
+
+    let filesToProcess = validFiles;
+    if (validFiles.length > availableSlots) {
+      filesToProcess = validFiles.slice(0, availableSlots);
+      setErrors((prev) => ({
+        ...prev,
+        images: `Maximum ${MAX_IMAGES} photos allowed per listing. Added ${availableSlots} of ${validFiles.length} selected photos.`
+      }));
+    } else {
+      setErrors((prev) => ({ ...prev, images: null }));
+    }
+
+    setIsCompressing(true);
+    let newlyAddedIndex = null;
+    try {
+      for (const file of filesToProcess) {
+        // Automatic client-side compression (max 1200px, WebP format, quality 0.82)
+        const compressed = await compressImage(file, 1200, 0.82);
+        await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const dataUrl = e.target.result;
+            setImages((prev) => {
+              if (prev.length >= MAX_IMAGES) return prev;
+              if (newlyAddedIndex === null) {
+                newlyAddedIndex = prev.length;
+              }
+              return [...prev, dataUrl];
+            });
+            setOriginalImages((prev) => {
+              if (prev.length >= MAX_IMAGES) return prev;
+              return [...prev, dataUrl];
+            });
+            resolve();
+          };
+          reader.onerror = resolve;
+          reader.readAsDataURL(compressed);
+        });
+      }
+    } catch (err) {
+      console.error('Error compressing selected photos:', err);
+    } finally {
+      setIsCompressing(false);
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      handleImageFiles(e.dataTransfer.files);
+    }
+  };
+
+  const handleFileInput = (e) => {
+    if (e.target.files && e.target.files.length > 0) {
+      handleImageFiles(e.target.files);
+    }
+  };
+
+  const removeImage = (indexToRemove) => {
+    setImages((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+    setOriginalImages((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+    setSavedCropConfigs((prev) => {
+      const next = {};
+      Object.keys(prev).forEach((key) => {
+        const k = Number(key);
+        if (k < indexToRemove) {
+          next[k] = prev[k];
+        } else if (k > indexToRemove) {
+          next[k - 1] = prev[k];
+        }
+      });
+      return next;
+    });
+    setCoverIndex((prev) => {
+      if (indexToRemove === prev) return 0;
+      if (indexToRemove < prev) return prev - 1;
+      return prev;
+    });
+    setErrors((prev) => ({ ...prev, images: null }));
+  };
+
+  const handleSetCover = (index) => {
+    setCoverIndex(index);
+  };
+
+  const getReorderedImages = () => {
+    if (!images || images.length === 0) return [];
+    const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
+    const cover = images[safeCoverIndex];
+    const others = images.filter((_, idx) => idx !== safeCoverIndex);
+    return [cover, ...others];
+  };
+
+  const getTitleFieldInfo = (cat) => {
+    switch (cat) {
+      case 'Flat Deals':
+        return {
+          label: 'Flat / Listing Title *',
+          placeholder: 'e.g. 2 BHK Semi-Furnished Flat in Estancia / Abode Valley',
+          errorMsg: 'Please provide a title for this flat / listing.'
+        };
+      case 'Bike & Scooty':
+        return {
+          label: 'Bike / Scooty Title *',
+          placeholder: 'e.g. TVS Jupiter 110cc / Royal Enfield Classic 350',
+          errorMsg: 'Please provide a title for your bike or scooty.'
+        };
+      case 'Books':
+        return {
+          label: 'Book Title *',
+          placeholder: 'e.g. Higher Engineering Mathematics - B.S. Grewal',
+          errorMsg: 'Please provide the book title.'
+        };
+      case 'Calculators':
+        return {
+          label: 'Calculator Model / Title *',
+          placeholder: 'e.g. Casio FX-991ES Plus Scientific Calculator',
+          errorMsg: 'Please specify the calculator model.'
+        };
+      case 'Projects':
+        return {
+          label: 'Project Title *',
+          placeholder: 'e.g. IoT Smart Home Automation Kit using ESP32',
+          errorMsg: 'Please provide a project title.'
+        };
+      case 'Electronics':
+        return {
+          label: 'Gadget / Item Title *',
+          placeholder: 'e.g. Sony WH-CH720N Wireless ANC Headphones',
+          errorMsg: 'Please provide a title for this electronic item.'
+        };
+      case 'Furniture':
+        return {
+          label: 'Furniture Title *',
+          placeholder: 'e.g. Ergonomic Study Chair / Foldable Study Table',
+          errorMsg: 'Please provide a title for this furniture item.'
+        };
+      case 'Lab & Uniforms':
+        return {
+          label: 'Uniform / Lab Item Title *',
+          placeholder: 'e.g. SRM Mechanical Lab Coat & Goggles (Size L)',
+          errorMsg: 'Please provide a title for this uniform or lab item.'
+        };
+      case 'Hostel Essentials':
+        return {
+          label: 'Hostel Item Title *',
+          placeholder: 'e.g. High-Density Single Bed Hostel Foam Mattress',
+          errorMsg: 'Please provide a title for this hostel essential.'
+        };
+      case 'Flat Essentials':
+        return {
+          label: 'Flat Essential Title *',
+          placeholder: 'e.g. Multi-tier Shoe Rack & Utensils Set',
+          errorMsg: 'Please provide a title for this flat essential.'
+        };
+      default:
+        return {
+          label: 'Product Title *',
+          placeholder: 'e.g. Casio FX-991ES Plus Scientific Calculator',
+          errorMsg: 'Please provide a clear title.'
+        };
+    }
+  };
+
+  const titleFieldInfo = getTitleFieldInfo(category);
+
+  const validateForm = () => {
+    const errs = {};
+
+    if (!images || images.length === 0) {
+      errs.images = 'At least one photo is required to list your item on the marketplace.';
+    }
+
+    if (!title.trim()) {
+      errs.title = titleFieldInfo.errorMsg;
+    } else if (title.trim().length < 4) {
+      errs.title = 'Title must be at least 4 characters long.';
+    }
+
+    if (!category || category === 'All') {
+      errs.category = 'Please select a valid category.';
+    }
+
+    if (!price || isNaN(price) || Number(price) <= 0) {
+      errs.price = 'Please enter a valid price in ₹.';
+    }
+
+    if (!description.trim()) {
+      errs.description = 'Please write a brief description of your item.';
+    } else if (description.trim().length < 10) {
+      errs.description = 'Description should be at least 10 characters long.';
+    }
+
+    if (locationSelect === 'Custom' && !customLocation.trim()) {
+      errs.location = 'Please specify your custom pickup location.';
+    }
+
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const executePublish = async () => {
+    if (!validateForm()) {
+      setShowPreview(false);
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const reorderedImages = getReorderedImages();
+      const defaultImage = reorderedImages.length > 0 
+        ? reorderedImages[0] 
+        : '/images/placeholder.svg';
+
+      const finalPickupLocation = locationSelect === 'Custom'
+        ? customLocation.trim()
+        : locationSelect;
+
+      const payload = {
+        title: title.trim(),
+        category,
+        price: Number(price),
+        condition,
+        description: description.trim(),
+        pickupLocation: finalPickupLocation,
+        negotiable: isNegotiable,
+        image: defaultImage,
+        images: reorderedImages,
+        fitMode: previewFitMode,
+        fit_mode: previewFitMode,
+        specifications: {
+          fitMode: previewFitMode,
+        },
+
+        // Category specific properties
+        ...(brand && { brand }),
+        ...(model && { model }),
+        ...(usageDuration && { usageDuration }),
+        ...(accessories && { accessories }),
+        ...(category === 'Projects' && { projectCourse, components, projectStatus }),
+        ...(category === 'Bike & Scooty' && { brand, gearCount, age }),
+        ...(category === 'Furniture' && { material, dimensions, age }),
+        ...(category === 'Lab & Uniforms' && { size, department: departmentSpec, usageDuration }),
+        ...(category === 'Flat Deals' && {
+          brokerage: brokerage !== '' && !isNaN(brokerage) ? Number(brokerage) : 0,
+          securityDeposit: securityDeposit !== '' && !isNaN(securityDeposit) ? Number(securityDeposit) : null,
+          peopleCount,
+        }),
+      };
+
+      if (editingItem) {
+        const sellerId = editingItem.seller?.id || editingItem.seller_id;
+        const isOwner = Boolean(
+          currentUser?.id &&
+          sellerId &&
+          String(currentUser.id) === String(sellerId)
+        );
+
+        if (!isOwner) {
+          setErrors((prev) => ({ ...prev, general: 'Unauthorized: You can only edit your own listings.' }));
+          setIsSubmitting(false);
+          return;
+        }
+
+        await updateProduct(editingItem.id, payload);
+        setPublishedItem({ ...editingItem, ...payload });
+      } else {
+        const newItem = await addProduct(payload);
+        setPublishedItem(newItem);
+      }
+      setShowPreview(false);
+      // Clear draft from sessionStorage after successful publish
+      try { sessionStorage.removeItem(STORAGE_KEY); } catch(e) {}
+    } catch (err) {
+      console.error('Error publishing listing:', err);
+      setErrors((prev) => ({ ...prev, general: 'Failed to publish listing. Please try again.' }));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSubmit = (e) => {
+    if (e) e.preventDefault();
+    executePublish();
+  };
+
+  const handleOpenPreview = () => {
+    if (!validateForm()) {
+      window.scrollTo({ top: 300, behavior: 'smooth' });
+      return;
+    }
+    setPreviewActiveImageIndex(0);
+    setShowPreview(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const resetForm = () => {
+    setTitle('');
+    setCategory('');
+    setPrice('');
+    setCondition('Good');
+    setDescription('');
+    setLocationSelect('Abode Valley');
+    setCustomLocation('');
+    setProjectCourse('');
+    setBrokerage('0');
+    setSecurityDeposit('');
+    setPeopleCount('1 BHK (2 Members)');
+    setImages([]);
+    setCoverIndex(0);
+    setShowPreview(false);
+    setPreviewActiveImageIndex(0);
+    setErrors({});
+    setPublishedItem(null);
+    setPreviewFitMode('cover');
+    // Clear draft from sessionStorage on reset
+    try { sessionStorage.removeItem(STORAGE_KEY); } catch(e) {}
+  };
+
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen bg-off-white font-supreme pt-28 sm:pt-36 lg:pt-40 pb-28 relative flex flex-col items-center justify-center px-4 text-center">
+        <div className="bg-black text-white max-w-md w-full rounded-[32px] border border-white/15 p-8 sm:p-10 shadow-2xl space-y-6 animate-fadeIn relative overflow-hidden">
+          <div className="w-20 h-20 rounded-full bg-[#70D100]/20 border border-[#70D100]/50 text-[#70D100] flex items-center justify-center mx-auto text-3xl shadow-[0_0_30px_rgba(112,209,0,0.25)]">
+            🔒
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="font-unica text-3xl uppercase tracking-wider text-white">
+              Sell Item Locked
+            </h2>
+            <p className="text-white/70 text-sm leading-relaxed">
+              Please sign in to publish your item on the SRM student marketplace.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3 pt-2">
+            <button
+              onClick={() => onNavigate('/login')}
+              className="w-full py-3.5 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-[1.02]"
+            >
+              Sign In to Sell
+            </button>
+            <button
+              onClick={() => onNavigate('/')}
+              className="w-full py-3 bg-white/10 text-white hover:bg-white/20 border border-white/15 font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer"
+            >
+              ← Back to Marketplace
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-off-white pt-14 sm:pt-36 lg:pt-40 pb-20 relative overflow-hidden">
+      {/* Background Matrix Pattern */}
+      <div className="absolute inset-x-0 top-0 h-[450px] pointer-events-none opacity-50 scale-y-[-1]">
+        <img 
+          alt="LED matrix pattern background" 
+          src="/images/led-matrix.png" 
+          className="w-full h-full object-cover" 
+        />
+      </div>
+
+      <div className={`relative z-10 mx-auto px-4 sm:px-6 transition-all duration-300 ${showPreview ? 'max-w-6xl' : 'max-w-4xl'}`}>
+        
+        {/* Header (Only shown during draft mode, NOT in preview or published) */}
+        {!publishedItem && !showPreview && (
+          <div className="text-center mb-8 sm:mb-12 pt-2 sm:pt-0 px-2">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-medium text-black leading-tight mb-3">
+              {editingItem ? 'Edit Your Listing' : (
+                <>
+                  Publish An <span className="text-[#3F7700]">Item</span>
+                </>
+              )}
+            </h1>
+            <p className="text-dark-grey text-base sm:text-lg max-w-xl mx-auto">
+              {editingItem
+                ? 'Update your product details, photos, or pricing on the SRMART marketplace.'
+                : 'Create a marketplace listing to sell textbooks, calculators, lab coats, or equipment directly around campus.'}
+            </p>
+          </div>
+        )}
+
+        {/* ELEGANT, MINIMAL & PROFESSIONAL SUCCESS STATE */}
+        {publishedItem ? (
+          <div className="bg-[#141612] border border-white/10 rounded-2xl p-6 sm:p-8 text-center text-white max-w-lg mx-auto shadow-xl animate-fadeIn">
+            {/* Simple Minimal Check Icon */}
+            <div className="w-12 h-12 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 flex items-center justify-center mx-auto mb-3.5">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </div>
+
+            {/* Title & Subtitle */}
+            <h2 className="text-xl sm:text-2xl font-medium text-white tracking-tight">
+              {editingItem ? 'Listing Updated' : 'Listing Published'}
+            </h2>
+            <p className="text-white/60 text-xs sm:text-sm mt-1 max-w-sm mx-auto">
+              Your item is now live and visible to students across campus.
+            </p>
+
+            {/* Minimal Product Summary Row */}
+            <div className="my-5 p-3.5 bg-black/40 rounded-xl border border-white/10 flex items-center gap-3.5 text-left">
+              <div className="w-14 h-14 rounded-lg bg-black/60 border border-white/10 overflow-hidden shrink-0">
+                <img 
+                  src={(publishedItem.images && publishedItem.images[0]) || publishedItem.image || '/images/placeholder.svg'} 
+                  alt={publishedItem.title} 
+                  className="w-full h-full object-cover" 
+                />
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5 text-[11px] text-white/50 mb-0.5">
+                  <span className="text-[#70D100] font-medium">{publishedItem.category}</span>
+                  {publishedItem.condition && <span>• {publishedItem.condition}</span>}
+                </div>
+                <h3 className="font-medium text-white text-sm truncate">
+                  {publishedItem.title}
+                </h3>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <span className="font-unica text-base text-[#70D100] font-normal">
+                    ₹{publishedItem.price}
+                  </span>
+                  {publishedItem.pickupLocation && (
+                    <span className="text-white/40 text-xs truncate">
+                      • {publishedItem.pickupLocation}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Clean Professional Action Buttons */}
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => onNavigate(`/product/${publishedItem.slug || publishedItem.id}`)}
+                className="w-full sm:w-auto px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black text-xs font-semibold uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md active:scale-95"
+              >
+                View Listing
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="w-full sm:w-auto px-5 py-2.5 bg-white/10 hover:bg-white/15 text-white text-xs font-medium uppercase tracking-wider rounded-full transition-all cursor-pointer border border-white/15 flex items-center justify-center gap-1.5 active:scale-95"
+              >
+                {copiedLink ? (
+                  <span className="text-[#70D100]">✓ Copied</span>
+                ) : (
+                  <span>Share Link</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={resetForm}
+                className="w-full sm:w-auto px-4 py-2.5 text-white/60 hover:text-white text-xs font-medium transition-colors cursor-pointer"
+              >
+                + List Another
+              </button>
+            </div>
+          </div>
+        ) : showPreview ? (
+          /* BUYER VIEW PREVIEW MODE */
+          <div className="space-y-8 animate-fadeIn">
+            {/* Top Quick Back Link */}
+            <div className="flex items-center justify-between pb-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPreview(false);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex items-center gap-1.5 text-xs text-black/60 hover:text-black font-medium transition-colors cursor-pointer"
+              >
+                ← Back to edit form
+              </button>
+              <span className="text-[11px] uppercase tracking-wider text-black/40 font-mono">
+                Preview Mode
+              </span>
+            </div>
+
+            {/* 12-Column Product Detail Layout (Identical to ProductDetailPage) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+              {/* LEFT: GALLERY & THUMBNAILS (7 columns on desktop) */}
+              <div className="lg:col-span-7 space-y-4">
+                {/* Main Product Image */}
+                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[24px] bg-[#0b0d09] border border-white/15 shadow-2xl group flex items-center justify-center">
+                  <img
+                    src={getReorderedImages()[previewActiveImageIndex] || getReorderedImages()[0] || '/images/placeholder.svg'}
+                    alt={title || 'Product'}
+                    className={`w-full h-full ${previewFitMode === 'cover' ? 'object-cover' : 'object-contain p-2'} transition-all duration-300 select-none`}
+                  />
+
+                  {previewActiveImageIndex === 0 && (
+                    <div className="absolute top-4 left-4 bg-[#70D100] text-black text-xs font-bold px-3 py-1 rounded-full shadow-lg flex items-center gap-1.5 uppercase tracking-wider select-none z-10">
+                      <span>★</span>
+                      <span>Cover Image</span>
+                    </div>
+                  )}
+
+                  {/* Photo Display & Crop Actions */}
+                  <div className="absolute bottom-3 left-3 flex items-center gap-2 z-10">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewFitMode((prev) => (prev === 'contain' ? 'cover' : 'contain'))}
+                      className="bg-black/80 hover:bg-white/20 backdrop-blur-md px-3 py-1.5 rounded-full text-white text-xs font-medium border border-white/15 flex items-center gap-1.5 transition-colors cursor-pointer shadow"
+                      title={previewFitMode === 'contain' ? 'Switch to Fill Frame' : 'Switch to Full Photo (Fit)'}
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                        <line x1="9" y1="3" x2="9" y2="21" />
+                      </svg>
+                      <span>{previewFitMode === 'contain' ? 'Full Photo (Fit)' : 'Fill Frame'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const reordered = getReorderedImages();
+                        const activeImg = reordered[previewActiveImageIndex] || reordered[0];
+                        const origIdx = images.indexOf(activeImg);
+                        setCropTargetIndex(origIdx >= 0 ? origIdx : 0);
+                      }}
+                      className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-medium border border-white/15 flex items-center gap-1.5 transition-colors cursor-pointer shadow"
+                      title="Crop & adjust this photo"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="6" cy="6" r="3" />
+                        <circle cx="6" cy="18" r="3" />
+                        <line x1="20" y1="4" x2="8.12" y2="15.88" />
+                        <line x1="14.47" y1="14.48" x2="20" y2="20" />
+                        <line x1="8.12" y1="8.12" x2="12" y2="12" />
+                      </svg>
+                      <span>Crop Photo</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Thumbnail Switcher Row */}
+                {getReorderedImages().length > 1 && (
+                  <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
+                    {getReorderedImages().map((img, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setPreviewActiveImageIndex(idx)}
+                        className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
+                          previewActiveImageIndex === idx
+                            ? 'border-[#70D100] scale-105 shadow-md'
+                            : 'border-white/15 opacity-60 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={img}
+                          alt={`Thumbnail ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        {idx === 0 && (
+                          <span className="absolute bottom-0.5 inset-x-0.5 bg-black/80 text-[#70D100] text-[8px] font-bold py-0.5 text-center uppercase tracking-tighter">
+                            Cover
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* RIGHT: BUYER DETAILS & INFO (5 columns on desktop) */}
+              <div className="lg:col-span-5 bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-8 text-white shadow-2xl space-y-6">
+                {/* Category & Condition Badges */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-white/10 text-white border border-white/20">
+                    {category || 'Category'}
+                  </span>
+
+                  <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40">
+                    {condition}
+                  </span>
+                </div>
+
+                {/* Title & Price */}
+                <div>
+                  <h1 className="text-2xl sm:text-3xl font-medium leading-tight text-white mb-3">
+                    {title || 'Listing Title'}
+                  </h1>
+                  <div className="font-unica text-4xl text-[#70D100] font-normal">
+                    ₹{price ? Number(price).toLocaleString('en-IN') : '0'}
+                    {category === 'Flat Deals' && (
+                      <span className="text-base text-white/70 font-sans tracking-normal ml-1.5 font-normal">
+                        / mo (Rent)
+                      </span>
+                    )}
+                    {isNegotiable && (
+                      <span className="text-xs text-white/50 font-supreme ml-3 font-normal">
+                        (Negotiable)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Description */}
+                <div className="pt-2 border-t border-white/10">
+                  <h4 className="text-xs uppercase tracking-wider text-white/50 mb-2 font-medium">Description</h4>
+                  <p className="text-sm text-white/80 leading-relaxed whitespace-pre-line">
+                    {description || 'No description provided.'}
+                  </p>
+                </div>
+
+                {/* Seller Info Card */}
+                <div className="bg-[#171914] rounded-2xl p-4 border border-white/10 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-[#70D100]/20 text-[#70D100] font-bold text-base flex items-center justify-center border border-[#70D100]/30 select-none overflow-hidden relative flex-shrink-0">
+                      {currentUser?.avatar ? (
+                        <img
+                          src={currentUser.avatar}
+                          alt={currentUser.name || 'Seller'}
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            e.target.style.display = 'none';
+                            if (e.target.nextElementSibling) {
+                              e.target.nextElementSibling.style.display = 'flex';
+                            }
+                          }}
+                        />
+                      ) : null}
+                      <span
+                        style={{ display: currentUser?.avatar ? 'none' : 'flex' }}
+                        className="w-full h-full items-center justify-center leading-none"
+                      >
+                        {currentUser?.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'S'}
+                      </span>
+                    </div>
+                    <div>
+                      <h4 className="font-medium text-sm text-white">{currentUser?.name || 'SRM Student'}</h4>
+                      <p className="text-xs text-white/50">
+                        {currentUser?.year || 'Student'} • {currentUser?.department || 'Engineering'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Core Info Badges */}
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="bg-[#171914] p-3 rounded-xl border border-white/10">
+                    <span className="text-white/40 block">
+                      {category === 'Flat Deals' ? 'Flat Location' : 'Pickup Location'}
+                    </span>
+                    <span className="font-semibold text-white truncate block mt-0.5">
+                      {locationSelect === 'Custom' ? (customLocation || 'Custom Location') : locationSelect}
+                    </span>
+                  </div>
+
+                  <div className="bg-[#171914] p-3 rounded-xl border border-white/10">
+                    <span className="text-white/40 block">Listed Date</span>
+                    <span className="font-semibold text-white block mt-0.5">
+                      Today (Preview)
+                    </span>
+                  </div>
+                </div>
+
+                {/* Normal "Chat with Seller" Button (Unclickable / Disabled in Preview Mode) */}
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full py-4 bg-[#70D100] text-black font-semibold text-sm rounded-[39px] uppercase tracking-wider select-none shadow-xl flex items-center justify-center gap-2 cursor-not-allowed opacity-90"
+                    title="Buyer view preview: Chat is disabled in preview mode"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                    <span>Chat with Seller</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* DYNAMIC ITEM SPECIFICATIONS TABLE (MATCHING PRODUCTDETAILPAGE) */}
+            <div className="bg-white rounded-[24px] border border-black/10 p-6 sm:p-10 shadow-md text-black">
+              <h3 className="text-xl sm:text-2xl font-medium text-black mb-6">
+                Item Specifications
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 text-sm">
+                <div>
+                  <span className="text-dark-grey/60 text-xs block uppercase font-medium">Category</span>
+                  <span className="font-semibold text-black">{category}</span>
+                </div>
+
+                <div>
+                  <span className="text-dark-grey/60 text-xs block uppercase font-medium">Condition</span>
+                  <span className="font-semibold text-black">{condition}</span>
+                </div>
+
+                <div>
+                  <span className="text-dark-grey/60 text-xs block uppercase font-medium">
+                    {category === 'Flat Deals' ? 'Flat Location' : 'Pickup Location'}
+                  </span>
+                  <span className="font-semibold text-black">
+                    {locationSelect === 'Custom' ? (customLocation || 'Custom Location') : locationSelect}
+                  </span>
+                </div>
+
+                {/* Dynamic Specifications according to Category */}
+                {category === 'Calculators' && (
+                  <>
+                    {brand && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Brand</span><span className="font-semibold text-black">{brand}</span></div>}
+                    {usageDuration && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Usage Duration</span><span className="font-semibold text-black">{usageDuration}</span></div>}
+                    {accessories && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Accessories</span><span className="font-semibold text-black">{accessories}</span></div>}
+                  </>
+                )}
+
+                {category === 'Projects' && (
+                  <>
+                    {projectCourse && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Project Course</span><span className="font-semibold text-black">{projectCourse}</span></div>}
+                    {components && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Components</span><span className="font-semibold text-black">{components}</span></div>}
+                    {projectStatus && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Project Status</span><span className="font-semibold text-black">{projectStatus}</span></div>}
+                  </>
+                )}
+
+                {category === 'Bike & Scooty' && (
+                  <>
+                    {brand && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Brand</span><span className="font-semibold text-black">{brand}</span></div>}
+                    {gearCount && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Engine Capacity</span><span className="font-semibold text-black">{gearCount}</span></div>}
+                    {age && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Age</span><span className="font-semibold text-black">{age}</span></div>}
+                  </>
+                )}
+
+                {category === 'Furniture' && (
+                  <>
+                    {material && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Material</span><span className="font-semibold text-black">{material}</span></div>}
+                    {dimensions && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Dimensions</span><span className="font-semibold text-black">{dimensions}</span></div>}
+                    {age && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Age</span><span className="font-semibold text-black">{age}</span></div>}
+                  </>
+                )}
+
+                {category === 'Lab & Uniforms' && (
+                  <>
+                    {size && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Size</span><span className="font-semibold text-black">{size}</span></div>}
+                    {departmentSpec && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Department</span><span className="font-semibold text-black">{departmentSpec}</span></div>}
+                    {usageDuration && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Usage</span><span className="font-semibold text-black">{usageDuration}</span></div>}
+                  </>
+                )}
+
+                {category === 'Flat Deals' && (
+                  <>
+                    {(brokerage !== undefined && brokerage !== null && brokerage !== '') && (
+                      <div>
+                        <span className="text-dark-grey/60 text-xs block uppercase font-medium">Brokerage</span>
+                        <span className="font-semibold text-black">
+                          {Number(brokerage) === 0 || String(brokerage).toLowerCase().includes('zero') || String(brokerage).toLowerCase().includes('no')
+                            ? 'Zero Brokerage'
+                            : !isNaN(Number(brokerage))
+                              ? `₹${Number(brokerage).toLocaleString('en-IN')}`
+                              : brokerage}
+                        </span>
+                      </div>
+                    )}
+                    {securityDeposit && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Security Deposit</span><span className="font-semibold text-black">₹{Number(securityDeposit).toLocaleString('en-IN')}</span></div>}
+                    {peopleCount && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">BHK Configuration</span><span className="font-semibold text-black">{peopleCount}</span></div>}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Bottom Confirmation Action Bar (Moved to last, minimal, less text & neat buttons) */}
+            <div className="bg-[#141612] rounded-2xl border border-white/15 p-4 sm:p-5 text-white shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 mt-8">
+              <div className="text-center sm:text-left">
+                <h4 className="text-base sm:text-lg font-medium text-white">
+                  {editingItem ? 'Save changes?' : 'Publish listing?'}
+                </h4>
+                <p className="text-xs text-white/50 mt-0.5">
+                  Everything looks ready for campus.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5 w-full sm:w-auto justify-center sm:justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPreview(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="px-4 py-2 bg-white/10 hover:bg-white/15 text-white/90 text-[11px] sm:text-xs font-medium rounded-full border border-white/15 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
+                >
+                  ← Back to Edit
+                </button>
+
+                <button
+                  type="button"
+                  onClick={executePublish}
+                  disabled={isSubmitting}
+                  className="px-5 py-2 bg-[#70D100] hover:bg-[#7ce600] text-black text-[11px] sm:text-xs font-semibold rounded-full whitespace-nowrap active:scale-95 transition-all cursor-pointer shadow-md flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <svg className="animate-spin h-3.5 w-3.5 text-black" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                      </svg>
+                      <span>Publishing...</span>
+                    </>
+                  ) : (
+                    <span>{editingItem ? 'Update Listing →' : 'Publish Item →'}</span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+          </div>
+        ) : (
+          /* FORM STATE */
+          <form onSubmit={handleSubmit} className="bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-10 text-white shadow-2xl space-y-6 sm:space-y-8">
+            
+            {/* 1. Drag & Drop Image Uploader */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-xs uppercase tracking-wider text-white/70 font-medium">
+                  Item Photos <span className="text-white/40 normal-case font-normal">(Add up to {MAX_IMAGES} photos)</span>
+                </label>
+                <span className={`text-xs font-mono font-medium ${images.length >= MAX_IMAGES ? 'text-[#70D100]' : 'text-white/50'}`}>
+                  {images.length} / {MAX_IMAGES} photos
+                </span>
+              </div>
+
+              {images.length < MAX_IMAGES ? (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={handleDrop}
+                  className={`relative border-2 border-dashed rounded-[16px] p-6 sm:p-8 text-center transition-all cursor-pointer ${
+                    isDragging
+                      ? 'border-[#70D100] bg-[#70D100]/10'
+                      : 'border-white/20 bg-[#171914] hover:border-[#70D100]/50'
+                  }`}
+                >
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*"
+                    onChange={handleFileInput}
+                    disabled={isCompressing}
+                    className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-20"
+                  />
+
+                  <div className="flex flex-col items-center justify-center space-y-2 pointer-events-none">
+                    <div className="w-12 h-12 rounded-full bg-black border border-white/10 text-[#70D100] flex items-center justify-center">
+                      {isCompressing ? (
+                        <svg className="animate-spin h-6 w-6 text-[#70D100]" viewBox="0 0 24 24" fill="none">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                        </svg>
+                      ) : (
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                          <circle cx="8.5" cy="8.5" r="1.5" />
+                          <polyline points="21 15 16 10 5 21" />
+                        </svg>
+                      )}
+                    </div>
+                    <p className="text-sm font-medium text-white">
+                      {isCompressing ? 'Compressing photos client-side...' : (
+                        <>Drop photos here <span className="text-[#70D100]">or click to browse</span></>
+                      )}
+                    </p>
+                    <p className="text-xs text-white/50">
+                      Add up to {MAX_IMAGES} photos • Auto-compressed for fast loading • No originals uploaded
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="border border-[#70D100]/40 bg-[#70D100]/10 rounded-[16px] p-4 text-center flex items-center justify-center gap-2 text-xs text-[#70D100] font-medium">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                  <span>Maximum limit of {MAX_IMAGES} photos reached. Remove a photo to upload a different one.</span>
+                </div>
+              )}
+
+              {/* Thumbnails preview, Frame Size / Fit & Custom Crop selector */}
+              {images.length > 0 && (
+                <div className="mt-4 space-y-3">
+                  {/* Toast notification when image cropped */}
+                  {cropSuccessToast && (
+                    <div className="p-2.5 rounded-xl bg-[#70D100]/15 border border-[#70D100]/40 text-[#70D100] text-xs font-medium flex items-center gap-2 animate-fadeIn">
+                      <span>✓</span>
+                      <span>Photo cropped & updated successfully!</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-white/60">
+                    <span className="flex items-center gap-1.5 text-white/80">
+                      <span className="text-[#70D100] font-bold">✓</span> {images.length} of {MAX_IMAGES} photos added
+                    </span>
+                    <span className="text-white/40">Hover over photo to Crop • Click "Set as cover" for main photo</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                    {images.map((imgSrc, index) => {
+                      const isCover = index === coverIndex;
+                      return (
+                        <div
+                          key={index}
+                          className={`relative aspect-square rounded-2xl overflow-hidden group transition-all bg-[#0b0d09] ${
+                            isCover
+                              ? 'border-2 border-[#70D100] shadow-[0_0_15px_rgba(112,209,0,0.3)] scale-[1.02]'
+                              : 'border border-white/15 hover:border-white/40'
+                          }`}
+                        >
+                          <img
+                            src={imgSrc}
+                            alt={`Photo ${index + 1}`}
+                            onClick={() => setCropTargetIndex(index)}
+                            className="w-full h-full object-cover select-none transition-all duration-300 group-hover:scale-105 cursor-pointer"
+                            title="Click to crop photo"
+                          />
+
+                          {/* Cover Badge */}
+                          {isCover && (
+                            <div className="absolute top-2 left-2 bg-[#70D100] text-black text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md flex items-center gap-1 uppercase tracking-wider select-none z-10">
+                              <span>★</span>
+                              <span>Cover</span>
+                            </div>
+                          )}
+
+                          {/* Top-Right: Remove button only on hover */}
+                          <div className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeImage(index);
+                              }}
+                              className="w-6 h-6 bg-black/85 hover:bg-red-600 text-white/80 hover:text-white rounded-full flex items-center justify-center transition-colors cursor-pointer shadow border border-white/20 text-xs font-bold"
+                              title="Remove photo"
+                              aria-label="Remove photo"
+                            >
+                              ✕
+                            </button>
+                          </div>
+
+                          {/* Bottom Action Bar on Hover: Crop button & Set Cover button */}
+                          <div className="absolute bottom-2 inset-x-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCropTargetIndex(index);
+                              }}
+                              className="flex-1 py-1 bg-black/85 hover:bg-[#70D100] text-white hover:text-black font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/20 shadow-md"
+                            >
+                              Crop
+                            </button>
+                            {!isCover && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSetCover(index);
+                                }}
+                                className="flex-1 py-1 bg-black/80 hover:bg-white text-white hover:text-black font-medium text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/15 shadow-md"
+                                title="Set as cover image"
+                              >
+                                Set cover
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {errors.images && <p className="text-red-400 text-xs mt-2 font-medium">⚠️ {errors.images}</p>}
+            </div>
+
+            {/* 2. Title & Category */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
+                  {titleFieldInfo.label}
+                </label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={titleFieldInfo.placeholder}
+                  className={`w-full bg-[#171914] border rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${
+                    errors.title ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
+                  }`}
+                />
+                {errors.title && <p className="text-red-400 text-xs mt-1">⚠️ {errors.title}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
+                  Category *
+                </label>
+                <AppSelect
+                  value={category}
+                  placeholder="Select category..."
+                  error={!!errors.category}
+                  options={CATEGORIES.filter(c => c !== 'All')}
+                  onChange={(newCat) => {
+                    setCategory(newCat);
+                    if (newCat === 'Flat Deals') {
+                      if (['Like New', 'Excellent', 'Good', 'Fair', 'Used'].includes(condition)) {
+                        setCondition('Furnished');
+                      }
+                    } else {
+                      if (['Furnished', 'Semi-Furnished', 'Ultra-Furnished', 'Unfurnished'].includes(condition)) {
+                        setCondition('Good');
+                      }
+                    }
+                    if (errors.category) setErrors((prev) => ({ ...prev, category: null }));
+                  }}
+                />
+                {errors.category && <p className="text-red-400 text-xs mt-1">⚠️ {errors.category}</p>}
+              </div>
+            </div>
+
+            {/* 3. Price & Condition */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
+                  {category === 'Flat Deals' ? 'Monthly Rent (₹ / mo) *' : 'Price (₹) *'}
+                </label>
+                <div className="relative">
+                  <span className="absolute left-4 top-3 text-white/50 font-unica">₹</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={price !== '' && price !== null && price !== undefined ? Number(String(price).replace(/\D/g, '')).toLocaleString('en-IN') : ''}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '');
+                      setPrice(digits);
+                    }}
+                    placeholder={category === 'Flat Deals' ? '12000' : '650'}
+                    className={`w-full bg-[#171914] border rounded-xl pl-8 pr-4 py-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${
+                      errors.price ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
+                    }`}
+                  />
+                </div>
+                {errors.price && <p className="text-red-400 text-xs mt-1">⚠️ {errors.price}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
+                  {category === 'Flat Deals' ? 'Furnishing Condition *' : 'Condition *'}
+                </label>
+                {category === 'Flat Deals' ? (
+                  <AppSelect
+                    value={condition}
+                    options={['Furnished', 'Semi-Furnished', 'Ultra-Furnished', 'Unfurnished']}
+                    onChange={(val) => setCondition(val)}
+                  />
+                ) : (
+                  <AppSelect
+                    value={condition}
+                    options={['Like New', 'Excellent', 'Good', 'Fair', 'Used']}
+                    onChange={(val) => setCondition(val)}
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
+                  {category === 'Flat Deals' ? 'Flat Location *' : 'Pickup Location *'}
+                </label>
+                <AppSelect
+                  value={locationSelect}
+                  options={[
+                    { value: 'Abode Valley', label: 'Abode Valley' },
+                    { value: 'Estancia', label: 'Estancia Apartments' },
+                    { value: 'Tech Park / Java Canteen', label: 'Tech Park / Java Canteen' },
+                    { value: 'UB Building Main Entrance', label: 'UB Building Main Entrance' },
+                    { value: 'Clock Tower Area', label: 'Clock Tower Area' },
+                    { value: 'Boys Hostel', label: 'Boys Hostel' },
+                    { value: 'Girls Hostel', label: 'Girls Hostel' },
+                    { value: 'Arch Gate', label: 'Arch Gate' },
+                    { value: 'Custom', label: '✍️ Custom Location (Type below...)' },
+                  ]}
+                  onChange={(val) => {
+                    setLocationSelect(val);
+                    if (errors.location) setErrors((prev) => ({ ...prev, location: null }));
+                  }}
+                />
+
+                {locationSelect === 'Custom' && (
+                  <div className="mt-2.5 animate-fadeIn">
+                    <input
+                      type="text"
+                      value={customLocation}
+                      onChange={(e) => setCustomLocation(e.target.value)}
+                      placeholder={category === 'Flat Deals' ? "Enter flat address / building (e.g. Abode Valley Tower 3, Estancia Block B...)" : "Enter custom location (e.g. Abode Valley Block B, Potheri Gate 1...)"}
+                      className={`w-full bg-[#171914] border rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${
+                        errors.location ? 'border-red-500' : 'border-[#70D100]/60 focus:border-[#70D100]'
+                      }`}
+                    />
+                  </div>
+                )}
+                {errors.location && <p className="text-red-400 text-xs mt-1">⚠️ {errors.location}</p>}
+              </div>
+            </div>
+
+            {/* DYNAMIC CATEGORY SPECIFICATIONS */}
+            {category === 'Calculators' && (
+              <div className="space-y-2 animate-fadeIn">
+                <label className="block text-xs uppercase tracking-wider text-[#70D100] font-mono">Category Specifications</label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#171914] p-4 rounded-2xl border border-white/10">
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Brand</label>
+                    <input type="text" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Casio, Texas Instruments" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Usage Duration</label>
+                    <input type="text" value={usageDuration} onChange={(e) => setUsageDuration(e.target.value)} placeholder="2 Semesters" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Accessories</label>
+                    <input type="text" value={accessories} onChange={(e) => setAccessories(e.target.value)} placeholder="Slide cover, extra battery" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {category === 'Projects' && (
+              <div className="space-y-2 animate-fadeIn">
+                <label className="block text-xs uppercase tracking-wider text-[#70D100] font-mono">Project Specifications</label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#171914] p-4 rounded-2xl border border-white/10">
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Project Course</label>
+                    <input type="text" value={projectCourse} onChange={(e) => setProjectCourse(e.target.value)} placeholder="Smart Sensor Project" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Hardware Components</label>
+                    <input type="text" value={components} onChange={(e) => setComponents(e.target.value)} placeholder="Sensors, Display, Relay Board" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Project Status</label>
+                    <AppSelect
+                      size="sm"
+                      value={projectStatus}
+                      options={[
+                        'Tested & Working',
+                        'Working + Code & Report',
+                        'Minor Fixes Needed',
+                        'Partially Complete',
+                        'Components Only'
+                      ]}
+                      onChange={(val) => setProjectStatus(val)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {category === 'Bike & Scooty' && (
+              <div className="space-y-2 animate-fadeIn">
+                <label className="block text-xs uppercase tracking-wider text-[#70D100] font-mono">Bike & Scooty Specifications</label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#171914] p-4 rounded-2xl border border-white/10">
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Brand</label>
+                    <input type="text" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Hero, Honda, TVS, Yamaha, Royal Enfield" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Engine Capacity</label>
+                    <input type="text" value={gearCount} onChange={(e) => setGearCount(e.target.value)} placeholder="125cc" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Age</label>
+                    <input type="text" value={age} onChange={(e) => setAge(e.target.value)} placeholder="1.5 Years" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {category === 'Furniture' && (
+              <div className="space-y-2 animate-fadeIn">
+                <label className="block text-xs uppercase tracking-wider text-[#70D100] font-mono">Furniture Specifications</label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#171914] p-4 rounded-2xl border border-white/10">
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Material</label>
+                    <input type="text" value={material} onChange={(e) => setMaterial(e.target.value)} placeholder="Wood, Steel, Mesh" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Dimensions</label>
+                    <input type="text" value={dimensions} onChange={(e) => setDimensions(e.target.value)} placeholder="3ft x 2ft" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Age</label>
+                    <input type="text" value={age} onChange={(e) => setAge(e.target.value)} placeholder="8 Months" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {category === 'Lab & Uniforms' && (
+              <div className="space-y-2 animate-fadeIn">
+                <label className="block text-xs uppercase tracking-wider text-[#70D100] font-mono">Uniform / Lab Specifications</label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#171914] p-4 rounded-2xl border border-white/10">
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Size</label>
+                    <AppSelect
+                      size="sm"
+                      value={size}
+                      options={[
+                        { value: 'S', label: 'Small (S)' },
+                        { value: 'M', label: 'Medium (M)' },
+                        { value: 'L', label: 'Large (L)' },
+                        { value: 'XL', label: 'Extra Large (XL)' },
+                      ]}
+                      onChange={(val) => setSize(val)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Department</label>
+                    <input type="text" value={departmentSpec} onChange={(e) => setDepartmentSpec(e.target.value)} placeholder="Mechanical, Biotech, Chemistry" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Usage</label>
+                    <input type="text" value={usageDuration} onChange={(e) => setUsageDuration(e.target.value)} placeholder="1 Semester" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {category === 'Flat Deals' && (
+              <div className="space-y-2 animate-fadeIn">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs uppercase tracking-wider text-[#70D100] font-mono">
+                    🏢 Flat Deal Specifications
+                  </label>
+                  <span className="text-[11px] text-white/50">Brokerage, Security Deposit & People Count</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#171914] p-4 rounded-2xl border border-white/10">
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1.5 font-medium">Brokerage (₹) *</label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-white/40 text-xs font-unica">₹</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={brokerage !== '' && brokerage !== null && brokerage !== undefined ? Number(String(brokerage).replace(/\D/g, '')).toLocaleString('en-IN') : ''}
+                        onChange={(e) => setBrokerage(e.target.value.replace(/\D/g, ''))}
+                        placeholder="0"
+                        className="w-full bg-black border border-white/15 rounded-xl pl-7 pr-3 py-2 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#70D100]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1.5 font-medium">Security Deposit (₹)</label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-white/40 text-xs font-unica">₹</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={securityDeposit !== '' && securityDeposit !== null && securityDeposit !== undefined ? Number(String(securityDeposit).replace(/\D/g, '')).toLocaleString('en-IN') : ''}
+                        onChange={(e) => setSecurityDeposit(e.target.value.replace(/\D/g, ''))}
+                        placeholder="e.g. 25000"
+                        className="w-full bg-black border border-white/15 rounded-xl pl-7 pr-3 py-2 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#70D100]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1.5 font-medium">BHK Configuration *</label>
+                    <AppSelect
+                      size="sm"
+                      value={peopleCount}
+                      options={[
+                        '1 BHK (2 Members)',
+                        '2 BHK (4 Members)',
+                        '2.5 BHK (5 Members)',
+                        '2.75 BHK (5 Members)',
+                        '3 BHK (6 Members)'
+                      ]}
+                      onChange={(val) => setPeopleCount(val)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 4. Description */}
+            <div>
+              <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
+                Description *
+              </label>
+              <textarea
+                rows="4"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder={
+                  category === 'Flat Deals'
+                    ? "Describe your flat deal (e.g. room amenities, AC/WiFi, kitchen setup, balcony, flatmates, nearby landmarks like Abode/Estancia, rules)."
+                    : "Describe your item (usage duration, semester details, included accessories, reason for selling)."
+                }
+                className={`w-full bg-[#171914] border rounded-xl p-4 text-sm text-white placeholder:text-white/30 outline-none transition-colors resize-none ${
+                  errors.description ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
+                }`}
+              />
+              {errors.description && <p className="text-red-400 text-xs mt-1">⚠️ {errors.description}</p>}
+            </div>
+
+            {/* 5. Negotiable Checkbox */}
+            <div className="flex items-center gap-3 bg-[#171914] p-4 rounded-xl border border-white/10">
+              <input
+                type="checkbox"
+                id="negotiable"
+                checked={isNegotiable}
+                onChange={(e) => setIsNegotiable(e.target.checked)}
+                className="w-4 h-4 accent-[#70D100] cursor-pointer"
+              />
+              <label htmlFor="negotiable" className="text-xs sm:text-sm text-white cursor-pointer select-none">
+                Price is negotiable
+              </label>
+            </div>
+
+            {/* Submit & Preview CTAs */}
+            <div className="pt-4 flex flex-col sm:flex-row gap-3 sm:gap-4">
+              <button
+                type="button"
+                onClick={handleOpenPreview}
+                disabled={isCompressing || isSubmitting}
+                className="flex-1 py-4 bg-white/10 hover:bg-white/20 text-white font-semibold text-base rounded-[39px] uppercase tracking-wider transition-all cursor-pointer border border-white/20 flex items-center justify-center gap-2 shadow-lg hover:border-white/40 group"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="group-hover:scale-110 transition-transform">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <span>Preview Listing</span>
+              </button>
+
+              <button
+                type="submit"
+                disabled={isCompressing || isSubmitting}
+                className="flex-1 py-4 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-semibold text-base rounded-[39px] uppercase tracking-wider transition-all cursor-pointer shadow-xl flex items-center justify-center gap-2 hover:scale-[1.01] disabled:opacity-50"
+              >
+                {isSubmitting ? (
+                  <span>Publishing...</span>
+                ) : (
+                  <>
+                    <span>{editingItem ? 'Save & Update Listing' : 'Publish Item'}</span>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                      <polyline points="12 5 19 12 12 19" />
+                    </svg>
+                  </>
+                )}
+              </button>
+            </div>
+
+          </form>
+        )}
+
+
+      </div>
+
+      {/* Image Crop & Custom Size Modal */}
+      <ImageCropModal
+        isOpen={cropTargetIndex !== null && cropTargetIndex >= 0 && cropTargetIndex < images.length}
+        imageUrl={
+          cropTargetIndex !== null
+            ? (originalImages[cropTargetIndex] || images[cropTargetIndex])
+            : null
+        }
+        imageIndex={cropTargetIndex ?? 0}
+        savedCropConfig={cropTargetIndex !== null ? savedCropConfigs[cropTargetIndex] : null}
+        totalImages={images.length}
+        onClose={() => setCropTargetIndex(null)}
+        onSaveCrop={handleSaveCrop}
+      />
+    </div>
+  );
+}

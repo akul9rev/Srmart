@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" fill="none">
+  <rect width="800" height="600" fill="#141612"/>
+  <g transform="translate(350, 230)" opacity="0.4">
+    <rect x="10" y="20" width="80" height="60" rx="10" stroke="#70D100" stroke-width="4" fill="none"/>
+    <circle cx="35" cy="42" r="9" fill="#70D100"/>
+    <path d="M18 70 L38 48 L55 65 L68 52 L82 70" stroke="#70D100" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+  <text x="400" y="340" fill="#70D100" font-family="monospace" font-size="14" font-weight="700" text-anchor="middle" letter-spacing="2" opacity="0.6">SRMART • IMAGE UNAVAILABLE</text>
+</svg>

@@ -1,0 +1,2015 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { useMarketplace } from '../context/MarketplaceContext';
+import { chatService } from '../services/chatService';
+
+export default function ChatDrawer({ onNavigate }) {
+  const {
+    isChatDrawerOpen,
+    setIsChatDrawerOpen,
+    toggleChatDrawer,
+    conversations,
+    setConversations,
+    activeConversationId,
+    setActiveConversationId,
+    activeChatProduct,
+    setActiveChatProduct,
+    products,
+    addMessageToActiveChat,
+    unsendMessage,
+    currentUser,
+    isSupabaseConfigured,
+    unreadConversationsCount,
+    unreadUsersCount,
+    markConversationNotificationsRead,
+    activeRoleFilter,
+    setActiveRoleFilter,
+    selectedItemFilter,
+    setSelectedItemFilter,
+    pinnedConvIds,
+    togglePinConv,
+    spamConvIds = [],
+    toggleSpamConv,
+    markConvAsSpam,
+    unmarkConvSpam,
+    submitReport,
+    submitUserReport,
+    openUserProfileModal,
+  } = useMarketplace();
+
+  const [inputText, setInputText] = useState('');
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [deletingMsgId, setDeletingMsgId] = useState(null);
+  const [activeMenuMsgId, setActiveMenuMsgId] = useState(null);
+  const [lightboxImage, setLightboxImage] = useState(null);
+  const [selectedConvId, setSelectedConvId] = useState(() => activeConversationId || null);
+  const [activeMessages, setActiveMessages] = useState([]);
+  const messagesEndRef = useRef(null);
+  const messagesContainerRef = useRef(null);
+  const firstUnreadRef = useRef(null);
+  const lastScrolledConvIdRef = useRef(null);
+  const initialUnreadRef = useRef(false);
+  const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
+  const fileInputRef = useRef(null);
+
+  // Report User State
+  const [reportUserModalOpen, setReportUserModalOpen] = useState(false);
+  const [reportUserReason, setReportUserReason] = useState('Harassment or offensive behavior');
+  const [reportUserDescription, setReportUserDescription] = useState('');
+  const [submittingUserReport, setSubmittingUserReport] = useState(false);
+  const [toastMessage, setToastMessage] = useState(null);
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const handleOpenUserReportModal = () => {
+    setReportUserReason('Harassment or offensive behavior');
+    setReportUserDescription('');
+    setReportUserModalOpen(true);
+  };
+
+  const handleSubmitUserReport = async (e) => {
+    e.preventDefault();
+    if (!currentConv) return;
+
+    setSubmittingUserReport(true);
+    try {
+      const targetUserId = currentConv.sellerId || currentConv.buyerId || currentConv.otherUserId;
+      const res = await submitReport(
+        { reportedUserId: targetUserId, listingId: currentConv.productId },
+        reportUserReason,
+        reportUserDescription
+      );
+
+      if (res && res.success !== false) {
+        setReportUserModalOpen(false);
+        setReportUserDescription('');
+        showToast('User report submitted! Our campus moderation team will review this student within 24 hours.');
+      } else {
+        showToast("Couldn't submit the user report. Please try again.");
+      }
+    } catch (err) {
+      console.error('User report submission error:', err);
+      showToast("Couldn't submit the user report. Please try again.");
+    } finally {
+      setSubmittingUserReport(false);
+    }
+  };
+
+  const deletedMsgIdsRef = useRef(new Set());
+
+  const draftConv = activeChatProduct
+    ? {
+        id: activeConversationId || `draft-${activeChatProduct.id}`,
+        role: 'buying',
+        productId: activeChatProduct.id,
+        productTitle: activeChatProduct.title,
+        productPrice: activeChatProduct.price,
+        productImage: activeChatProduct.images?.[0] || activeChatProduct.image,
+        sellerName: activeChatProduct.seller?.name || 'Seller',
+        sellerAvatar: activeChatProduct.seller?.avatar || null,
+        sellerId: activeChatProduct.seller?.id || activeChatProduct.seller_id || null,
+        sellerDepartment: activeChatProduct.seller?.department || 'Student',
+        sellerYear: activeChatProduct.seller?.year || 'Student',
+        lastMessage: '',
+        lastTime: 'Just now',
+        unread: false,
+        messages: activeMessages,
+      }
+    : null;
+
+  const currentConvId = selectedConvId || activeConversationId || (activeChatProduct ? `draft-${activeChatProduct.id}` : null);
+  const currentConv = conversations.find((c) => c.id === currentConvId) || (activeChatProduct ? draftConv : null);
+
+  // Sync selected conversation when opened from product or active state
+  useEffect(() => {
+    if (activeChatProduct) {
+      const existing = conversations.find((c) => c.productId === activeChatProduct.id || c.productId === activeChatProduct.slug);
+      if (existing) {
+        setSelectedConvId(existing.id);
+      } else {
+        setSelectedConvId(activeConversationId || `draft-${activeChatProduct.id}`);
+      }
+    } else if (activeConversationId) {
+      setSelectedConvId(activeConversationId);
+    }
+  }, [activeChatProduct, activeConversationId, conversations]);
+
+
+  const checkIsMe = (m) => {
+    if (!m) return false;
+    if (m.sender_id && currentUser?.id) {
+      return String(m.sender_id) === String(currentUser.id);
+    }
+    return m.sender === 'me';
+  };
+
+  // Capture unread status when switching conversation
+  useEffect(() => {
+    lastScrolledConvIdRef.current = null;
+    setShowScrollBottomBtn(false);
+    if (currentConv) {
+      initialUnreadRef.current = Boolean(currentConv.unread || (currentConv.unreadCount && currentConv.unreadCount > 0));
+    } else {
+      initialUnreadRef.current = false;
+    }
+  }, [currentConvId]);
+
+  // Reliable bottom scroll: directly scrolls container without dual-engine fighting
+  const scrollToBottom = (behavior = 'auto') => {
+    const el = messagesContainerRef.current;
+    if (el) {
+      if (behavior === 'smooth') {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      } else {
+        el.scrollTop = el.scrollHeight;
+      }
+    } else {
+      try {
+        messagesEndRef.current?.scrollIntoView({ behavior, block: 'end' });
+      } catch {}
+    }
+  };
+
+  const hasUnread = initialUnreadRef.current || Boolean(currentConv?.unread || (currentConv?.unreadCount && currentConv.unreadCount > 0));
+  const firstUnreadIdx = hasUnread
+    ? activeMessages.findIndex((m) => !checkIsMe(m) && (!m.read || m.read === false))
+    : -1;
+
+  // Automatically scroll ONCE when a conversation is opened or loaded:
+  // - If conversation has unread messages, scroll directly to the first unread message
+  // - If conversation has no unread messages, scroll directly to the latest message at the bottom
+  useEffect(() => {
+    if (!currentConvId || !isChatDrawerOpen || activeMessages.length === 0) return;
+
+    // Only run multi-frame settling once per conversation opening
+    if (lastScrolledConvIdRef.current === currentConvId) return;
+    lastScrolledConvIdRef.current = currentConvId;
+
+    const scrollToInitialTarget = () => {
+      // If there are unread messages, position the view at the first unread message
+      if (firstUnreadIdx >= 0) {
+        if (firstUnreadRef.current) {
+          try {
+            firstUnreadRef.current.scrollIntoView({ behavior: 'auto', block: 'start' });
+          } catch {}
+        }
+        return;
+      }
+      // If all messages are read, position directly at the latest message
+      scrollToBottom('auto');
+    };
+
+    // Immediately jump without animation so opening is instant
+    scrollToInitialTarget();
+
+    // Multi-frame settling guarantee for initial drawer animation & font loading
+    const t1 = setTimeout(scrollToInitialTarget, 50);
+    const t2 = setTimeout(scrollToInitialTarget, 150);
+    const t3 = setTimeout(scrollToInitialTarget, 300);
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+  }, [currentConvId, isChatDrawerOpen, activeMessages.length, firstUnreadIdx]);
+
+  // Buttery-smooth, uninterrupted scroll when sending a new message or when at bottom and new message arrives
+  const prevMsgCountRef = useRef(activeMessages.length);
+  useEffect(() => {
+    if (activeMessages.length > prevMsgCountRef.current && prevMsgCountRef.current > 0) {
+      const lastMsg = activeMessages[activeMessages.length - 1];
+      const isSentByMe = checkIsMe(lastMsg);
+
+      if (isSentByMe) {
+        // User just sent a message: do a clean, uninterrupted smooth scroll
+        requestAnimationFrame(() => {
+          scrollToBottom('smooth');
+        });
+      } else {
+        // Incoming message from other user: only auto-scroll if user is already near bottom
+        const el = messagesContainerRef.current;
+        if (!el || el.scrollHeight - el.scrollTop - el.clientHeight < 250) {
+          requestAnimationFrame(() => {
+            scrollToBottom('smooth');
+          });
+        }
+      }
+    }
+    prevMsgCountRef.current = activeMessages.length;
+  }, [activeMessages]);
+
+  const handleContainerScroll = () => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+    setShowScrollBottomBtn(!isNearBottom);
+  };
+
+  const handleJumpToRelevant = () => {
+    const el = messagesContainerRef.current;
+    if (firstUnreadIdx >= 0 && firstUnreadRef.current && el) {
+      const dividerTop = firstUnreadRef.current.offsetTop;
+      if (el.scrollTop < dividerTop - 50) {
+        firstUnreadRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+    scrollToBottom('smooth');
+  };
+
+  // Real-time helper: update conversation card snippet and unread status directly from last message
+  const updateConvFromLastMessage = (convId, remainingMsgs) => {
+    if (!convId) return;
+    setConversations((prevConvs) =>
+      prevConvs
+        .map((conv) => {
+          if (String(conv.id) === String(convId)) {
+            const valid = (remainingMsgs || []).filter(
+              (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+            );
+            if (valid.length === 0) {
+              return null; // All messages unsent: remove conversation card immediately
+            }
+            const lastMsg = valid[valid.length - 1];
+            const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
+            const newSnippet = parsed.imageUrl
+              ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+              : (parsed.text || '');
+            const newTime = lastMsg.time || 'Just now';
+            const unreadMsgs = valid.filter(
+              (m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id)) && !m.read
+            );
+            return {
+              ...conv,
+              lastMessage: newSnippet,
+              lastTime: newTime,
+              messages: valid,
+              unread: unreadMsgs.length > 0,
+              unreadCount: unreadMsgs.length,
+            };
+          }
+          return conv;
+        })
+        .filter(Boolean)
+    );
+
+    if (currentUser?.id) {
+      chatService.getConversations(currentUser.id).then((fresh) => {
+        if (fresh && Array.isArray(fresh) && fresh.length > 0) {
+          setConversations((prev) => {
+            const freshMap = new Map(fresh.map((c) => [String(c.id), c]));
+            const merged = fresh.slice();
+            for (const c of prev) {
+              if (!freshMap.has(String(c.id))) {
+                merged.push(c);
+              }
+            }
+            return merged;
+          });
+        }
+      });
+    }
+  };
+
+  // Fetch messages & subscribe to Supabase Realtime channel for active conversation
+  useEffect(() => {
+    // A conversation's messages are ONLY marked as seen when user opens that specific chat detail page in an open drawer (just like Instagram)
+    if (!currentConvId || !isChatDrawerOpen) return;
+
+    if (String(currentConvId).startsWith('draft-')) {
+      setActiveMessages([]);
+      return;
+    }
+
+    // Immediately load existing messages from currentConv so the screen is NEVER blank
+    if (currentConv?.messages && currentConv.messages.length > 0) {
+      const filtered = currentConv.messages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+      setActiveMessages(filtered);
+    } else {
+      setActiveMessages([]);
+    }
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(currentConvId));
+
+    if (isSupabaseConfigured && currentUser?.id && currentConvId && !String(currentConvId).startsWith('draft-')) {
+      // 1. Fetch message history if UUID
+      if (isUuid) {
+        chatService.getMessages(currentConvId, currentUser.id).then((fetchedMsgs) => {
+          if (fetchedMsgs && Array.isArray(fetchedMsgs) && fetchedMsgs.length > 0) {
+            const filtered = fetchedMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+            setActiveMessages(filtered);
+          } else if (currentConv?.messages && currentConv.messages.length > 0) {
+            const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+            setActiveMessages(filtered);
+          }
+        });
+      } else if (currentConv?.messages && currentConv.messages.length > 0) {
+        const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+        setActiveMessages(filtered);
+      }
+
+      // 2. Mark messages as read ONLY because user opened this specific chat detail page
+      const otherUserId = currentConv?.sellerId && currentConv?.buyerId
+        ? (String(currentUser?.id) === String(currentConv.sellerId) ? currentConv.buyerId : currentConv.sellerId)
+        : (currentConv?.sellerId || currentConv?.buyerId || null);
+      chatService.markMessagesRead(currentConvId, currentUser.id, otherUserId);
+      markConversationNotificationsRead(currentConvId);
+
+      // 3. Subscribe to Realtime incoming, deleted & updated messages
+      const unsubscribe = chatService.subscribeToMessages(
+        currentConvId,
+        (newMsgRow) => {
+          const isMe = String(newMsgRow.sender_id) === String(currentUser.id);
+          // The sender already added their message locally in addMessageToActiveChat
+          if (isMe) return;
+
+          const parsed = chatService.parseMessageContent(newMsgRow.text);
+          const formatted = {
+            id: String(newMsgRow.id),
+            sender: 'seller',
+            text: parsed.text,
+            imageUrl: parsed.imageUrl,
+            read: newMsgRow.read,
+            createdAt: newMsgRow.created_at || new Date().toISOString(),
+            time: new Date(newMsgRow.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          };
+
+          if (deletedMsgIdsRef.current.has(formatted.id)) return;
+          if (formatted.text === '[UNSENT]' || formatted.text?.startsWith?.('[UNSENT]')) return;
+
+          setActiveMessages((prev) => {
+            if (prev.some((m) => String(m.id) === String(formatted.id))) return prev;
+            return [...prev, formatted];
+          });
+
+          // Mark incoming message read ONLY if user is actively viewing this specific chat detail page inside open drawer
+          if (isChatDrawerOpen && String(currentConvId) === String(newMsgRow.conversation_id)) {
+            chatService.markMessagesRead(currentConvId, currentUser.id, newMsgRow.sender_id);
+            markConversationNotificationsRead(currentConvId);
+          }
+        },
+        (deletedMsgRow) => {
+          const targetId = deletedMsgRow?.id || deletedMsgRow?.messageId;
+          if (targetId) {
+            const strId = String(targetId);
+            deletedMsgIdsRef.current.add(strId);
+            setActiveMessages((prev) => {
+              const remaining = prev.filter((m) => String(m.id) !== strId);
+              updateConvFromLastMessage(currentConvId, remaining);
+              return remaining;
+            });
+          }
+        },
+        (updatedMsgRow) => {
+          if (updatedMsgRow?.allSent) {
+            const readerId = updatedMsgRow?.readerId;
+            if (readerId && String(readerId) !== String(currentUser.id)) {
+              setActiveMessages((prev) =>
+                prev.map((m) => (checkIsMe(m) ? { ...m, read: true } : m))
+              );
+            }
+            return;
+          }
+          if (updatedMsgRow?.text === '[UNSENT]' || updatedMsgRow?.text?.startsWith?.('[UNSENT]')) {
+            const strId = String(updatedMsgRow.id);
+            deletedMsgIdsRef.current.add(strId);
+            setActiveMessages((prev) => {
+              const remaining = prev.filter((m) => String(m.id) !== strId);
+              updateConvFromLastMessage(currentConvId, remaining);
+              return remaining;
+            });
+            return;
+          }
+          if (updatedMsgRow?.id) {
+            const strId = String(updatedMsgRow.id);
+            if (deletedMsgIdsRef.current.has(strId)) return;
+            setActiveMessages((prev) =>
+              prev.map((m) => (String(m.id) === strId ? { ...m, read: Boolean(updatedMsgRow.read) } : m))
+            );
+          }
+        }
+      );
+
+      // 4. Fallback polling (15s) while viewing this conversation to guarantee live message sync (for DB UUIDs)
+      let pollInterval = null;
+      if (isUuid) {
+        pollInterval = setInterval(() => {
+          chatService.getMessages(currentConvId, currentUser.id).then((freshMsgs) => {
+            if (freshMsgs && Array.isArray(freshMsgs) && freshMsgs.length > 0) {
+              setActiveMessages((prev) => {
+                const freshIds = new Set(freshMsgs.map((m) => String(m.id)));
+                const optimisticOnly = prev.filter(
+                  (m) => !freshIds.has(String(m.id)) && !deletedMsgIdsRef.current.has(String(m.id))
+                );
+                const filteredFresh = freshMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+                if (
+                  prev.length === filteredFresh.length + optimisticOnly.length &&
+                  prev.every((m, idx) => {
+                    const match = filteredFresh[idx] || optimisticOnly[idx - filteredFresh.length];
+                    return m.id === match?.id && Boolean(m.read) === Boolean(match?.read);
+                  })
+                ) {
+                  return prev;
+                }
+                return [...filteredFresh, ...optimisticOnly];
+              });
+            }
+          }).catch(() => {});
+        }, 15000);
+      }
+
+      return () => {
+        if (pollInterval) clearInterval(pollInterval);
+        unsubscribe();
+      };
+    } else if (currentConv) {
+      const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+      setActiveMessages(filtered);
+      if (isChatDrawerOpen && currentConv.unread) {
+        currentConv.unread = false;
+      }
+    }
+  }, [currentConvId, isChatDrawerOpen, isSupabaseConfigured, currentUser?.id]);
+
+  // Live synchronization: if currentConv.messages receives new messages or updated read status from context, sync immediately into activeMessages
+  useEffect(() => {
+    if (!currentConv?.messages || currentConv.messages.length === 0) return;
+    setActiveMessages((prev) => {
+      const convMsgs = currentConv.messages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+      let changed = false;
+      const merged = prev.map((m) => {
+        const fresh = convMsgs.find((cm) => String(cm.id) === String(m.id));
+        if (fresh && Boolean(fresh.read) !== Boolean(m.read)) {
+          changed = true;
+          return { ...m, read: Boolean(fresh.read) };
+        }
+        return m;
+      });
+
+      const prevIds = new Set(prev.map((m) => String(m.id)));
+      const toAdd = convMsgs.filter((m) => !prevIds.has(String(m.id)));
+      if (toAdd.length > 0) {
+        changed = true;
+        merged.push(...toAdd);
+      }
+
+      return changed ? merged : prev;
+    });
+  }, [currentConv?.messages]);
+
+  // Cross-tab real-time sync for open conversation
+  useEffect(() => {
+    let bc = null;
+    try {
+      bc = new BroadcastChannel('srmart_chat_sync_channel');
+      bc.onmessage = (event) => {
+        if (event.data?.type === 'NEW_CHAT_MESSAGE') {
+          const incomingConvId = String(event.data.conversationId || '');
+          const newMsg = event.data.message;
+          if (newMsg && String(currentConvId) === incomingConvId) {
+            setActiveMessages((prev) => {
+              if (prev.some((m) => String(m.id) === String(newMsg.id))) return prev;
+              return [...prev, newMsg];
+            });
+            // If recipient is viewing this chat drawer, mark as read immediately
+            if (isChatDrawerOpen && !checkIsMe(newMsg) && currentUser?.id && isSupabaseConfigured) {
+              chatService.markMessagesRead(currentConvId, currentUser.id, newMsg.sender_id || newMsg.sender);
+              markConversationNotificationsRead(currentConvId);
+            }
+          }
+          if (currentConvId && currentUser?.id && isSupabaseConfigured) {
+            chatService.getMessages(currentConvId, currentUser.id).then((fresh) => {
+              if (fresh && fresh.length > 0) {
+                setActiveMessages(fresh.filter((m) => !deletedMsgIdsRef.current.has(String(m.id))));
+              }
+            }).catch(() => {});
+          }
+        } else if (event.data?.type === 'MESSAGES_READ') {
+          const incomingConvId = String(event.data.conversationId || '');
+          const readerId = event.data.readerId;
+          if (String(currentConvId) === incomingConvId && readerId && String(readerId) !== String(currentUser?.id)) {
+            setActiveMessages((prev) =>
+              prev.map((m) => (checkIsMe(m) ? { ...m, read: true } : m))
+            );
+          }
+        }
+      };
+    } catch {}
+
+    return () => {
+      if (bc) bc.close();
+    };
+  }, [currentConvId, currentUser?.id, isSupabaseConfigured, isChatDrawerOpen]);
+
+  // Instantly mark messages read when window gains focus or visibility with chat drawer open
+  useEffect(() => {
+    if (!currentConvId || !isChatDrawerOpen || !currentUser?.id || !isSupabaseConfigured) return;
+
+    const handleFocusOrVisible = () => {
+      if (document.visibilityState === 'visible' && !String(currentConvId).startsWith('draft-')) {
+        const otherUserId = currentConv?.sellerId && currentConv?.buyerId
+          ? (String(currentUser?.id) === String(currentConv.sellerId) ? currentConv.buyerId : currentConv.sellerId)
+          : (currentConv?.sellerId || currentConv?.buyerId || null);
+        chatService.markMessagesRead(currentConvId, currentUser.id, otherUserId);
+        markConversationNotificationsRead(currentConvId);
+      }
+    };
+
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+    };
+  }, [currentConvId, isChatDrawerOpen, currentUser?.id, isSupabaseConfigured]);
+
+  // Close message action menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = () => setActiveMenuMsgId(null);
+    if (activeMenuMsgId) {
+      window.addEventListener('click', handleClickOutside);
+    }
+    return () => window.removeEventListener('click', handleClickOutside);
+  }, [activeMenuMsgId]);
+
+  // Lock body scroll completely while chat drawer is open
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isChatDrawerOpen) {
+        handleClose();
+      }
+    };
+
+    if (isChatDrawerOpen) {
+      document.body.style.overflow = 'hidden';
+      document.body.style.touchAction = 'none';
+      window.addEventListener('keydown', handleKeyDown);
+    } else {
+      document.body.style.overflow = '';
+      document.body.style.touchAction = '';
+    }
+
+    return () => {
+      document.body.style.overflow = '';
+      document.body.style.touchAction = '';
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isChatDrawerOpen]);
+
+  const convProduct = currentConv ? products.find((p) => p.id === currentConv.productId || p.slug === currentConv.productId) : null;
+
+  // Seller's listed products
+  const myProducts = products.filter((p) => {
+    if (!currentUser) return false;
+    return (
+      (p.seller?.id && p.seller.id === currentUser.id) ||
+      (p.seller_id && p.seller_id === currentUser.id) ||
+      (p.seller?.email && p.seller.email === currentUser.email) ||
+      (currentUser.name && p.seller?.name && currentUser.name.trim().toLowerCase() === p.seller.name.trim().toLowerCase())
+    );
+  });
+
+  // Valid delivered conversations (excluding empty chats, placeholder inquiries, and unsent messages)
+  const deliveredConversations = React.useMemo(() => {
+    return conversations.filter((c) => {
+      if (!c) return false;
+      const validMsgs = (c.messages || []).filter(
+        (m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]')
+      );
+      if (Array.isArray(c.messages) && c.messages.length > 0) {
+        return validMsgs.length > 0;
+      }
+      const cleanLastMsg = (c.lastMessage || c.last_message || '').trim();
+      const hasValidLast =
+        cleanLastMsg !== '' &&
+        cleanLastMsg !== 'Started a new campus inquiry.' &&
+        cleanLastMsg !== '[UNSENT]' &&
+        !cleanLastMsg.startsWith('[UNSENT]');
+      return hasValidLast;
+    });
+  }, [conversations]);
+
+  // Seller's listed products (strictly based on actual products listed by this user)
+  const myListedItemsList = myProducts;
+  const hasListedItems = myListedItemsList.length > 0;
+
+  // If user has no listed items, show only SELLERS (buying conversations), no need of 'all' or 'selling'
+  useEffect(() => {
+    if (!hasListedItems && activeRoleFilter !== 'spam' && activeRoleFilter !== 'buying') {
+      setActiveRoleFilter('buying');
+    }
+  }, [hasListedItems, activeRoleFilter, setActiveRoleFilter]);
+
+  // Non-spam conversations
+  const regularConversations = React.useMemo(() => {
+    return deliveredConversations.filter((c) => !spamConvIds.includes(c.id));
+  }, [deliveredConversations, spamConvIds]);
+
+  // Spam conversations
+  const spamConversations = React.useMemo(() => {
+    return deliveredConversations.filter((c) => spamConvIds.includes(c.id));
+  }, [deliveredConversations, spamConvIds]);
+
+  const getConvCountForItem = (item) => {
+    const targetId = item.id || item.slug;
+    const targetSlug = item.slug || item.id;
+    const targetTitle = item.title;
+    return regularConversations.filter(
+      (c) =>
+        c.role === 'selling' &&
+        (c.productId === targetId ||
+          c.productId === targetSlug ||
+          (targetTitle && c.productTitle === targetTitle))
+    ).length;
+  };
+
+  const getUnreadCountForItem = (item) => {
+    const targetId = item.id || item.slug;
+    const targetSlug = item.slug || item.id;
+    const targetTitle = item.title;
+    return regularConversations.filter(
+      (c) =>
+        c.role === 'selling' &&
+        c.unread &&
+        (c.productId === targetId ||
+          c.productId === targetSlug ||
+          (targetTitle && c.productTitle === targetTitle))
+    ).length;
+  };
+
+  // Filter conversations by role & selected item (supporting SPAM box tab)
+  const filteredConversations = React.useMemo(() => {
+    if (activeRoleFilter === 'spam') {
+      return spamConversations;
+    }
+
+    if (!hasListedItems) {
+      return regularConversations;
+    }
+
+    return regularConversations.filter((conv) => {
+      if (activeRoleFilter === 'buying' && conv.role !== 'buying') return false;
+      if (activeRoleFilter === 'selling' && conv.role !== 'selling') return false;
+
+      // Filter by item under selling (MY ITEMS) tab
+      if (activeRoleFilter === 'selling' && selectedItemFilter && selectedItemFilter !== 'all' && selectedItemFilter !== 'show_all_selling') {
+        const targetProduct = products.find((p) => p.id === selectedItemFilter || p.slug === selectedItemFilter);
+        const targetId = targetProduct?.id || selectedItemFilter;
+        const targetSlug = targetProduct?.slug || selectedItemFilter;
+        const targetTitle = targetProduct?.title;
+
+        if (
+          conv.productId !== targetId &&
+          conv.productId !== targetSlug &&
+          (!targetTitle || conv.productTitle !== targetTitle)
+        ) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [activeRoleFilter, spamConversations, regularConversations, selectedItemFilter, products, hasListedItems]);
+
+  // Sort conversations: Pinned chats first, then order
+  const sortedConversations = [...filteredConversations].sort((a, b) => {
+    const aPinned = pinnedConvIds.includes(a.id);
+    const bPinned = pinnedConvIds.includes(b.id);
+    if (aPinned && !bPinned) return -1;
+    if (!aPinned && bPinned) return 1;
+    return 0;
+  });
+
+  const countAll = regularConversations.length;
+  const countBuying = regularConversations.filter((c) => c.role === 'buying').length;
+  const countSelling = hasListedItems ? regularConversations.filter((c) => c.role === 'selling').length : 0;
+  const countSpam = spamConversations.length;
+  const unreadCount = (unreadUsersCount !== undefined ? unreadUsersCount : unreadConversationsCount) || 0;
+
+  // Auto-switch away from spam tab when spam list becomes empty
+  useEffect(() => {
+    if (activeRoleFilter === 'spam' && countSpam === 0) {
+      setActiveRoleFilter(hasListedItems ? 'all' : 'buying');
+    }
+  }, [activeRoleFilter, countSpam, hasListedItems, setActiveRoleFilter]);
+
+  const handleUnsendMessage = async (msgId) => {
+    if (!msgId || deletingMsgId) return;
+    setDeletingMsgId(msgId);
+    setActiveMenuMsgId(null);
+
+    const strMsgId = String(msgId);
+    deletedMsgIdsRef.current.add(strMsgId);
+
+    // Calculate remaining active messages
+    const remaining = activeMessages.filter((m) => String(m.id) !== strMsgId);
+    setActiveMessages(remaining);
+
+    // Immediately update or remove the conversation card in the inbox list!
+    if (currentConvId) {
+      if (remaining.length === 0) {
+        // Zero messages left: immediately delete this conversation from the inbox list
+        setConversations((prev) => prev.filter((c) => c.id !== currentConvId));
+        handleBackToConversations();
+      } else {
+        // Other messages remain: immediately update snippet to the last remaining message
+        const lastMsg = remaining[remaining.length - 1];
+        const newSnippet = lastMsg.imageUrl
+          ? (lastMsg.text ? `📷 Photo: ${lastMsg.text}` : '📷 Photo')
+          : (lastMsg.text || '');
+        const newTime = lastMsg.time || 'Just now';
+
+        const unreadMsgs = remaining.filter(
+          (m) => (m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser?.id))) && !m.read
+        );
+
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === currentConvId
+              ? {
+                  ...c,
+                  lastMessage: newSnippet,
+                  lastTime: newTime,
+                  messages: remaining,
+                  unread: unreadMsgs.length > 0,
+                  unreadCount: unreadMsgs.length,
+                }
+              : c
+          )
+        );
+      }
+    }
+
+    try {
+      await unsendMessage(msgId, currentConvId);
+    } catch (err) {
+      console.warn('Failed to unsend message on backend:', err);
+    } finally {
+      setDeletingMsgId(null);
+    }
+  };
+
+  const handleFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      alert('Please select an image file (JPEG, PNG, WebP, etc.). Videos and other file types are not supported.');
+      return;
+    }
+
+    if (imagePreviewUrl) {
+      URL.revokeObjectURL(imagePreviewUrl);
+    }
+
+    setSelectedFile(file);
+    setImagePreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleRemoveImagePreview = () => {
+    if (imagePreviewUrl) {
+      URL.revokeObjectURL(imagePreviewUrl);
+    }
+    setSelectedFile(null);
+    setImagePreviewUrl(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleSend = async (e) => {
+    e.preventDefault();
+    if (!inputText.trim() && !selectedFile) return;
+
+    const textToSend = inputText.trim();
+    const fileToSend = selectedFile;
+
+    // Reset input fields immediately
+    setInputText('');
+    setSelectedFile(null);
+    if (imagePreviewUrl) {
+      URL.revokeObjectURL(imagePreviewUrl);
+      setImagePreviewUrl(null);
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+
+    let uploadedUrl = null;
+
+    if (fileToSend) {
+      setUploadingImage(true);
+      try {
+        uploadedUrl = await chatService.uploadChatImage(currentUser?.id, fileToSend);
+      } catch (err) {
+        console.error('Error uploading chat image:', err);
+      } finally {
+        setUploadingImage(false);
+      }
+    }
+
+    const sentMsg = await addMessageToActiveChat(textToSend, uploadedUrl);
+    if (sentMsg) {
+      setActiveMessages((prev) => {
+        if (prev.some((m) => m.id === sentMsg.id)) return prev;
+        return [...prev, sentMsg];
+      });
+    }
+  };
+
+  const handleBackToConversations = () => {
+    setSelectedConvId(null);
+    setActiveConversationId(null);
+    setActiveChatProduct(null);
+    setActiveMessages([]);
+  };
+
+  const handleClose = () => {
+    setIsChatDrawerOpen(false);
+    setActiveChatProduct(null);
+    setActiveConversationId(null);
+    setSelectedConvId(null);
+    setActiveMessages([]);
+  };
+
+  const handleViewProduct = (productId) => {
+    handleClose();
+    if (onNavigate && productId) {
+      onNavigate(`/product/${productId}`);
+    }
+  };
+
+  return (
+    <>
+      {/* FLOATING CHAT BUTTON */}
+      <button
+        onClick={toggleChatDrawer}
+        aria-label="Open messages"
+        className="hidden md:flex fixed bottom-6 right-6 z-40 items-center justify-center w-12 h-12 sm:w-14 sm:h-14 bg-[#0f110d] text-white border border-[#70D100]/60 rounded-full shadow-2xl hover:border-[#70D100] hover:scale-105 hover:shadow-[0_0_25px_rgba(112,209,0,0.35)] transition-all duration-300 ease-out cursor-pointer group"
+      >
+        <div className="relative flex items-center justify-center">
+          <svg 
+            width="24" 
+            height="24" 
+            viewBox="0 0 24 24" 
+            fill="none" 
+            stroke="currentColor" 
+            strokeWidth="2" 
+            strokeLinecap="round" 
+            strokeLinejoin="round" 
+            className="text-[#70D100] -rotate-12 group-hover:rotate-0 group-hover:scale-110 transition-all duration-300"
+          >
+            <path d="M22 2L11 13" />
+            <path d="M22 2L15 22L11 13L2 9L22 2Z" />
+          </svg>
+
+          {unreadCount > 0 && (
+            <span className="absolute -top-3 -right-3 min-w-[20px] h-5 px-1.5 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full border-2 border-[#0f110d] shadow-lg">
+              {unreadCount}
+            </span>
+          )}
+        </div>
+      </button>
+
+      {/* SUBTLE BACKDROP OVERLAY */}
+      {isChatDrawerOpen && (
+        <div 
+          onClick={handleClose}
+          className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[2px] transition-opacity duration-300 animate-fadeIn" 
+        />
+      )}
+
+      {/* FLOATING CHAT DRAWER PANEL */}
+      <div 
+        className={`fixed inset-x-0 bottom-0 top-10 sm:top-6 sm:bottom-6 sm:left-auto sm:right-6 z-50 w-full sm:w-[410px] h-[calc(100vh-40px)] sm:h-[calc(100vh-48px)] bg-[#0f110d] text-white border-t sm:border border-white/15 rounded-t-[28px] sm:rounded-[24px] shadow-2xl overflow-hidden flex flex-col transition-transform duration-300 ease-out ${
+          isChatDrawerOpen ? 'translate-y-0 sm:translate-x-0 opacity-100' : 'translate-y-full sm:translate-y-0 sm:translate-x-[110%] opacity-0 pointer-events-none'
+        }`}
+      >
+        {/* Mobile Drag Indicator Bar */}
+        <div className="w-12 h-1 bg-white/20 rounded-full mx-auto mt-2.5 mb-1 sm:hidden flex-shrink-0" />
+        
+        {!currentUser ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-5 my-auto">
+            <div className="w-16 h-16 rounded-full bg-[#70D100]/20 border border-[#70D100]/50 text-[#70D100] flex items-center justify-center text-2xl shadow-[0_0_25px_rgba(112,209,0,0.25)]">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-unica text-2xl text-white uppercase tracking-wider">Sign In to Chat</h3>
+              <p className="text-white/70 text-xs leading-relaxed max-w-xs mx-auto">
+                Campus chats and seller inquiries require an active student account.
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                handleClose();
+                if (onNavigate) onNavigate('/login');
+                else {
+                  window.history.pushState({}, '', '/login');
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                }
+              }}
+              className="w-full max-w-xs py-3 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-lg hover:scale-105"
+            >
+              Sign In / Register
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* PANEL HEADER */}
+            <div className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between bg-black/60 flex-shrink-0">
+          {currentConvId && currentConv ? (
+            <div className="flex items-center gap-3">
+              <button
+                onClick={handleBackToConversations}
+                className="text-white/60 hover:text-white transition-colors cursor-pointer text-base font-bold p-1.5"
+                aria-label="Back to conversations"
+              >
+                ←
+              </button>
+              {(() => {
+                const isSellingCurrent = currentConv.role === 'selling' || (currentConv.sellerId && currentUser?.id && String(currentConv.sellerId) === String(currentUser.id));
+                const currentOtherName = isSellingCurrent
+                  ? (currentConv.buyerName || currentConv.buyer?.full_name || 'Buyer')
+                  : (currentConv.sellerName || currentConv.seller?.full_name || 'Seller');
+                const currentOtherAvatar = isSellingCurrent
+                  ? (currentConv.buyerAvatar || currentConv.buyer?.avatar_url || null)
+                  : (currentConv.sellerAvatar || currentConv.seller?.avatar_url || null);
+                const currentOtherId = isSellingCurrent
+                  ? (currentConv.buyerId || currentConv.buyer?.id || null)
+                  : (currentConv.sellerId || currentConv.seller?.id || null);
+
+                return (
+                  <div 
+                    onClick={() => {
+                      if (openUserProfileModal) {
+                        openUserProfileModal({
+                          id: currentOtherId,
+                          name: currentOtherName,
+                          avatar: currentOtherAvatar,
+                          year: currentConv.sellerYear,
+                          department: currentConv.sellerDepartment,
+                        });
+                      }
+                    }}
+                    className="flex items-center gap-2.5 cursor-pointer hover:opacity-90 group/convuser"
+                    title="Click to view profile"
+                  >
+                    {currentOtherAvatar ? (
+                      <img
+                        src={currentOtherAvatar}
+                        alt={currentOtherName}
+                        onError={(e) => {
+                          e.target.style.display = 'none';
+                          if (e.target.nextElementSibling) {
+                            e.target.nextElementSibling.style.display = 'flex';
+                          }
+                        }}
+                        className="w-10 h-10 rounded-full object-cover border-2 border-[#70D100] shadow-[0_0_14px_rgba(112,209,0,0.35)] group-hover/convuser:scale-105 transition-transform"
+                      />
+                    ) : null}
+                    <div 
+                      style={{ display: currentOtherAvatar ? 'none' : 'flex' }}
+                      className="w-10 h-10 rounded-full bg-[#70D100] text-black border-2 border-[#70D100] items-center justify-center font-unica text-base font-bold uppercase shadow-[0_0_14px_rgba(112,209,0,0.35)] flex-shrink-0 group-hover/convuser:scale-105 transition-transform"
+                    >
+                      {currentOtherName ? currentOtherName.trim().charAt(0).toUpperCase() : 'U'}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-base sm:text-lg text-white group-hover/convuser:text-[#70D100] transition-colors truncate max-w-[140px] sm:max-w-[180px]">
+                        {currentOtherName}
+                      </h3>
+                      {isSellingCurrent && (
+                        <span className="inline-flex items-center gap-1 text-[9px] font-extrabold font-mono px-2 py-0.5 rounded-full bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 uppercase tracking-wider flex-shrink-0 shadow-xs">
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                            <line x1="3" y1="6" x2="21" y2="6" />
+                            <path d="M16 10a4 4 0 0 1-8 0" />
+                          </svg>
+                          BUYER
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5">
+              <h3 className="font-unica text-2xl sm:text-3xl text-white uppercase tracking-wider">
+                MESSAGES
+              </h3>
+              <span className="text-xs sm:text-sm text-[#70D100] font-mono font-bold bg-[#70D100]/10 px-2.5 py-0.5 rounded-full border border-[#70D100]/20">
+                {conversations.length}
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2">
+            {currentConvId && currentConv && (
+              <>
+                {spamConvIds.includes(currentConv.id) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      unmarkConvSpam(currentConv.id);
+                      showToast('Restored chat from Spam');
+                    }}
+                    className="px-2.5 py-1 text-xs rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/30 transition-colors cursor-pointer font-medium flex items-center gap-1"
+                    title="Restore chat to regular inbox"
+                  >
+                    <span>✓ Not Spam</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      markConvAsSpam(currentConv.id);
+                      showToast('Moved chat to Spam');
+                      handleBackToConversations();
+                    }}
+                    className="p-2 rounded-full text-white/50 hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
+                    title="Mark chat as Spam"
+                    aria-label="Mark as Spam"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleOpenUserReportModal}
+                  className="p-2 rounded-full text-white/50 hover:text-red-400 hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
+                  title={`Report ${currentConv.sellerName}`}
+                  aria-label="Report User"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                    <line x1="4" y1="22" x2="4" y2="15" />
+                  </svg>
+                </button>
+              </>
+            )}
+            <button
+              onClick={handleClose}
+              aria-label="Close messages"
+              className="text-white/60 hover:text-white p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors cursor-pointer text-base font-bold"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        {/* PANEL BODY CONTENT */}
+        {currentConvId && currentConv ? (
+          
+          /* CONVERSATION CHAT VIEW */
+          <div className="flex-1 flex flex-col min-h-0 bg-[#0f110d]">
+
+            {/* ITEM SOLD ALERT BANNER */}
+            {(convProduct?.status === 'sold' || currentConv?.status === 'sold') && (
+              <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-amber-300 font-medium flex-shrink-0 animate-fadeIn">
+                <div className="flex items-center gap-2">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="text-amber-400 flex-shrink-0">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                    <line x1="12" y1="9" x2="12" y2="13" />
+                    <line x1="12" y1="17" x2="12.01" y2="17" />
+                  </svg>
+                  <span>Notice: This item has been marked as <strong className="font-bold underline">SOLD</strong> by the seller.</span>
+                </div>
+                <span className="text-[10px] uppercase font-mono font-bold px-2 py-0.5 rounded bg-amber-400/20 text-amber-200 border border-amber-400/30 flex-shrink-0">
+                  Sold Out
+                </span>
+              </div>
+            )}
+
+            {/* MESSAGES FEED WRAPPER */}
+            <div className="relative flex-1 min-h-0 flex flex-col">
+              <div 
+                ref={messagesContainerRef}
+                onScroll={handleContainerScroll}
+                className="flex-1 p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
+              >
+                {/* STATIONARY PRODUCT CONTEXT ITEM CARD AT TOP OF CHAT SCROLL */}
+                <div className="bg-[#171914] border border-white/10 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-between text-xs shadow-sm">
+                  <div 
+                    onClick={() => handleViewProduct(currentConv.productId)}
+                    className="flex items-center gap-3 truncate cursor-pointer group"
+                  >
+                    <img 
+                      src={currentConv.productImage} 
+                      alt={currentConv.productTitle}
+                      onError={(e) => {
+                        e.target.onerror = null;
+                        e.target.src = '/images/placeholder.svg';
+                      }}
+                      className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors" 
+                    />
+                    <div className="truncate space-y-0.5">
+                      <div className="font-unica text-base text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
+                        {currentConv.productTitle}
+                      </div>
+                      <div className="font-unica text-base text-[#70D100]">
+                        ₹{currentConv.productPrice}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleViewProduct(currentConv.productId)}
+                    className="text-xs font-bold uppercase tracking-wider text-black bg-[#70D100] px-3.5 py-1.5 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-md"
+                  >
+                    View Item
+                  </button>
+                </div>
+
+                {activeMessages.length === 0 ? (
+                  <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto text-white/50 space-y-2.5 select-none animate-fadeIn">
+                    <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-xl text-[#70D100]">
+                      💬
+                    </div>
+                    <p className="text-xs text-white/70 max-w-xs leading-relaxed">
+                      Say hello to {currentConv.sellerName || 'the seller'}! Ask any questions or propose a meetup place on campus.
+                    </p>
+                  </div>
+                ) : (() => {
+                  const sentMessages = activeMessages.filter((m) => checkIsMe(m));
+                  const lastSentMsg = sentMessages[sentMessages.length - 1];
+
+                  // Reset ref before render
+                  firstUnreadRef.current = null;
+
+                  return activeMessages.map((msg, idx) => {
+                    const isMe = checkIsMe(msg);
+                    const isLatestMsg = idx === activeMessages.length - 1;
+                    const nextMsg = activeMessages[idx + 1];
+
+                    // Check if sent together with the next message (same sender, within 2 minutes or same timestamp)
+                    const nextIsMe = nextMsg ? checkIsMe(nextMsg) : false;
+                    const isSameSenderAsNext = Boolean(nextMsg && nextIsMe === isMe);
+
+                    let isTogetherWithNext = false;
+                    if (isSameSenderAsNext) {
+                      if (msg.createdAt && nextMsg.createdAt) {
+                        const timeDiff = Math.abs(
+                          new Date(nextMsg.createdAt).getTime() - new Date(msg.createdAt).getTime()
+                        );
+                        isTogetherWithNext = timeDiff <= 2 * 60 * 1000;
+                      } else {
+                        isTogetherWithNext =
+                          msg.time === nextMsg.time ||
+                          msg.time === 'Just now' ||
+                          nextMsg.time === 'Just now';
+                      }
+                    }
+
+                    // Only the last message of the cluster displays the common timestamp & seen indicator
+                    const isLastInGroup = !isTogetherWithNext;
+
+                    // "Seen" shows strictly on the latest message of the conversation when sent by current user AND read by recipient.
+                    // If the recipient replies, this is no longer the latest message, so "Seen" automatically disappears.
+                    const shouldShowSeen = isMe && isLatestMsg && Boolean(msg.read);
+
+                    // Is this the first unread message?
+                    const isFirstUnread = idx === firstUnreadIdx;
+
+                    const bubbleCorners = isMe
+                      ? 'rounded-2xl rounded-tr-xs'
+                      : 'rounded-2xl rounded-tl-xs';
+
+                    return (
+                      <React.Fragment key={msg.id || idx}>
+                        {/* Unread divider above first unread message */}
+                        {isFirstUnread && (
+                          <div
+                            ref={firstUnreadRef}
+                            className="flex items-center gap-2 my-3 px-1"
+                          >
+                            <div className="flex-1 h-px bg-[#70D100]/30" />
+                            <span className="text-[10px] font-mono font-bold text-[#70D100]/70 uppercase tracking-wider flex-shrink-0">
+                              New
+                            </span>
+                            <div className="flex-1 h-px bg-[#70D100]/30" />
+                          </div>
+                        )}
+                      <div
+                        className={`flex flex-col group ${isMe ? 'items-end' : 'items-start'} transition-[margin] duration-200 ease-out ${
+                          isLastInGroup ? 'mb-2.5' : 'mb-1'
+                        } ${isLatestMsg ? (isMe ? 'animate-message-smooth origin-bottom-right' : 'animate-message-smooth origin-bottom-left') : ''}`}
+                      >
+                        <div className="relative flex items-end gap-1.5 max-w-[85%] sm:max-w-[80%] min-w-0">
+                          {/* 3-Dot Action Menu Trigger for Sent Messages */}
+                          {isMe && (
+                            <div className="relative flex-shrink-0 self-end mb-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
+                                }}
+                                className="opacity-0 group-hover:opacity-100 sm:opacity-0 opacity-70 p-1 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                                title="Message options"
+                                aria-label="Message options"
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                  <circle cx="12" cy="12" r="1.5" />
+                                  <circle cx="19" cy="12" r="1.5" />
+                                  <circle cx="5" cy="12" r="1.5" />
+                                </svg>
+                              </button>
+
+                              {/* Clean Contextual Menu Popover */}
+                              {activeMenuMsgId === msg.id && (
+                                <div 
+                                  className="absolute right-0 bottom-full mb-1.5 z-30 min-w-[130px] bg-[#171914] border border-white/20 rounded-xl p-1 shadow-2xl animate-fadeIn text-xs"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveMenuMsgId(null);
+                                      handleUnsendMessage(msg.id);
+                                    }}
+                                    disabled={deletingMsgId === msg.id}
+                                    className="w-full text-left px-3 py-2 rounded-lg text-red-400 hover:bg-red-500/15 font-medium flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                                  >
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                      <path d="M3 6h18" />
+                                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                                    </svg>
+                                    <span>{deletingMsgId === msg.id ? 'Unsending...' : 'Unsend'}</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Message Bubble */}
+                          <div
+                            onClick={() => {
+                              if (isMe) {
+                                setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
+                              }
+                            }}
+                            title={msg.time}
+                            className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:anywhere] ${
+                              isMe
+                                ? 'bg-[#70D100] text-black font-normal shadow-md cursor-pointer'
+                                : 'bg-[#171914] text-white font-normal border border-white/10 shadow-sm'
+                            }`}
+                          >
+                            {/* Image Attachment in Chat Bubble */}
+                            {msg.imageUrl && (
+                              <div className="relative rounded-xl overflow-hidden border border-black/10 max-w-[240px] sm:max-w-[280px]">
+                                <img
+                                  src={msg.imageUrl}
+                                  alt="Attached photo"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setLightboxImage(msg.imageUrl);
+                                  }}
+                                  onError={(e) => {
+                                    e.target.onerror = null;
+                                    e.target.src = '/images/placeholder.svg';
+                                  }}
+                                  className="w-full h-auto max-h-[220px] object-cover rounded-xl cursor-zoom-in hover:opacity-95 transition-opacity"
+                                  loading="lazy"
+                                />
+                              </div>
+                            )}
+
+                            {/* Optional Caption Text */}
+                            {msg.text && (
+                              <div className="px-0.5 text-left font-normal break-words break-all [overflow-wrap:anywhere] whitespace-pre-wrap leading-relaxed select-text">
+                                {msg.text}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Subtle Compact Timestamp & Seen Indicator (Common for messages sent together) */}
+                        <div
+                          className={`flex items-center gap-1.5 px-1 text-[10px] font-mono text-white/35 tracking-tight transition-all duration-200 ease-out overflow-hidden select-none ${
+                            isMe ? 'justify-end' : 'justify-start'
+                          } ${
+                            isLastInGroup
+                              ? 'max-h-6 opacity-100 mt-1'
+                              : 'max-h-0 opacity-0 mt-0 pointer-events-none'
+                          }`}
+                        >
+                          <span>{msg.time}</span>
+                          {shouldShowSeen && (
+                            <span className="text-[#70D100]/90 font-medium flex items-center gap-1 tracking-tight">
+                              <span>·</span>
+                              <span>Seen</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      </React.Fragment>
+                    );
+                  });
+                })()}
+                <div ref={messagesEndRef} />
+              </div>
+
+              {/* FLOATING QUICK-JUMP BUTTON (Positioned cleanly outside scroll content) */}
+              {showScrollBottomBtn && (
+                <button
+                  type="button"
+                  onClick={handleJumpToRelevant}
+                  className="absolute bottom-3 right-4 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#171914]/95 text-white text-xs font-medium border border-white/20 shadow-2xl backdrop-blur-md hover:bg-[#20241b] hover:border-[#70D100]/60 transition-all cursor-pointer group animate-fadeIn"
+                  aria-label="Scroll to relevant message"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-[#70D100] group-hover:translate-y-0.5 transition-transform">
+                    <path d="M12 5v14M19 12l-7 7-7-7" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  {firstUnreadIdx >= 0 && messagesContainerRef.current && firstUnreadRef.current && messagesContainerRef.current.scrollTop < firstUnreadRef.current.offsetTop - 50 ? (
+                    <span className="text-[#70D100] font-bold text-[11px] tracking-wide">
+                      New messages
+                    </span>
+                  ) : (
+                    <span className="text-white/80 font-medium text-[11px]">
+                      Latest message
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
+
+            {/* MESSAGE INPUT DOCK */}
+            <form onSubmit={handleSend} className="p-3.5 sm:p-4 bg-black border-t border-white/10 flex flex-col gap-2.5 flex-shrink-0">
+              {/* Image Preview Bar before sending */}
+              {imagePreviewUrl && (
+                <div className="flex items-center justify-between p-2 sm:p-2.5 bg-[#171914] border border-[#70D100]/40 rounded-xl animate-fadeIn">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <img src={imagePreviewUrl} alt="Upload preview" className="w-12 h-12 rounded-lg object-cover border border-white/15 shadow-sm flex-shrink-0" />
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-white text-xs font-medium truncate max-w-[170px] sm:max-w-[220px]">
+                        {selectedFile?.name || 'Selected Image'}
+                      </div>
+                      <div className="text-[#70D100] text-[10px] font-mono">
+                        Photo attached
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRemoveImagePreview}
+                    className="p-1.5 rounded-full bg-white/10 hover:bg-red-500/20 text-white/60 hover:text-red-400 transition-colors cursor-pointer"
+                    title="Remove photo"
+                    aria-label="Remove photo"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 sm:gap-2.5">
+                {/* Hidden File Input */}
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileSelect}
+                  accept="image/*"
+                  className="hidden"
+                />
+
+                {/* Attachment / Image Icon Button */}
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingImage}
+                  className={`p-2.5 sm:p-3 rounded-full border transition-all cursor-pointer flex-shrink-0 flex items-center justify-center ${
+                    selectedFile || imagePreviewUrl
+                      ? 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/60 shadow-sm'
+                      : 'bg-[#171914] text-white/60 hover:text-white border-white/20 hover:border-white/40'
+                  }`}
+                  title="Attach image"
+                  aria-label="Attach image"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                </button>
+
+                {/* Text Input */}
+                <input
+                  type="text"
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  placeholder={uploadingImage ? 'Sending photo...' : 'Type a message...'}
+                  disabled={uploadingImage}
+                  className="flex-1 bg-[#171914] border border-white/20 rounded-full px-4 sm:px-5 py-3 text-sm sm:text-base text-white placeholder:text-white/40 outline-none focus:border-[#70D100]"
+                />
+
+                {/* Send Button */}
+                <button
+                  type="submit"
+                  disabled={uploadingImage || (!inputText.trim() && !selectedFile)}
+                  className="w-11 h-11 rounded-full bg-[#70D100] text-black font-bold flex items-center justify-center hover:bg-[#70D100]/90 hover:scale-105 active:scale-95 transition-all cursor-pointer shadow-md flex-shrink-0 disabled:opacity-40 disabled:hover:scale-100 group"
+                  aria-label="Send message"
+                >
+                  {uploadingImage ? (
+                    <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <svg 
+                      width="18" 
+                      height="18" 
+                      viewBox="0 0 24 24" 
+                      fill="none" 
+                      stroke="currentColor" 
+                      strokeWidth="2.5" 
+                      strokeLinecap="round" 
+                      strokeLinejoin="round" 
+                      className="text-black transform -rotate-12 translate-x-0.5 group-hover:scale-110 transition-transform"
+                    >
+                      <path d="M22 2L11 13" />
+                      <path d="M22 2L15 22L11 13L2 9L22 2Z" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+            </form>
+
+          </div>
+
+        ) : (
+
+          /* CONVERSATIONS LIST VIEW WITH ROLE CATEGORIZATION TABS */
+          <div className="flex-1 flex flex-col min-h-0 bg-[#0f110d]">
+            
+            {/* ROLE FILTER TAB BAR - Show ALL, MY ITEMS, SELLERS only if user has listed items; otherwise just show chats */}
+            {hasListedItems ? (
+              <div className="p-2.5 bg-black/70 border-b border-white/10 flex items-center justify-around gap-1 flex-shrink-0 animate-fadeIn">
+                <button
+                  onClick={() => {
+                    setActiveRoleFilter('all');
+                    setSelectedItemFilter('all');
+                  }}
+                  className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                    activeRoleFilter === 'all'
+                      ? 'bg-[#70D100] text-black shadow-md font-bold'
+                      : 'text-white/70 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  <span>ALL</span>
+                  <span className="text-[10px] opacity-80 font-mono">({countAll})</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveRoleFilter('selling');
+                    setSelectedItemFilter('all');
+                  }}
+                  className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                    activeRoleFilter === 'selling'
+                      ? 'bg-[#70D100] text-black shadow-md font-bold'
+                      : 'text-white/70 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  <span>MY ITEMS</span>
+                  <span className="text-[10px] opacity-80 font-mono">({countSelling})</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveRoleFilter('buying');
+                    setSelectedItemFilter('all');
+                  }}
+                  className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                    activeRoleFilter === 'buying'
+                      ? 'bg-[#70D100] text-black shadow-md font-bold'
+                      : 'text-white/70 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  <span>SELLERS</span>
+                  <span className="text-[10px] opacity-80 font-mono">({countBuying})</span>
+                </button>
+
+                {countSpam > 0 && (
+                  <button
+                    onClick={() => {
+                      setActiveRoleFilter('spam');
+                      setSelectedItemFilter('all');
+                    }}
+                    className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                      activeRoleFilter === 'spam'
+                        ? 'bg-amber-400 text-black shadow-md font-bold'
+                        : 'text-amber-400 hover:text-amber-300 hover:bg-amber-500/10'
+                    }`}
+                    title="View spam conversations"
+                  >
+                    <span>SPAM</span>
+                    <span className="text-[10px] opacity-80 font-mono">({countSpam})</span>
+                  </button>
+                )}
+              </div>
+            ) : countSpam > 0 ? (
+              <div className="p-2.5 bg-black/70 border-b border-white/10 flex items-center justify-around gap-1 flex-shrink-0 animate-fadeIn">
+                <button
+                  onClick={() => {
+                    setActiveRoleFilter('buying');
+                    setSelectedItemFilter('all');
+                  }}
+                  className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                    activeRoleFilter !== 'spam'
+                      ? 'bg-[#70D100] text-black shadow-md font-bold'
+                      : 'text-white/70 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  <span>CHATS</span>
+                  <span className="text-[10px] opacity-80 font-mono">({countBuying})</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setActiveRoleFilter('spam');
+                    setSelectedItemFilter('all');
+                  }}
+                  className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                    activeRoleFilter === 'spam'
+                      ? 'bg-amber-400 text-black shadow-md font-bold'
+                      : 'text-amber-400 hover:text-amber-300 hover:bg-amber-500/10'
+                  }`}
+                >
+                  <span>SPAM</span>
+                  <span className="text-[10px] opacity-80 font-mono">({countSpam})</span>
+                </button>
+              </div>
+            ) : null}
+
+            {/* SELLER ITEM SELECTION VIEW OR CONVERSATIONS LIST */}
+            {activeRoleFilter === 'selling' && (selectedItemFilter === 'all' || !selectedItemFilter) ? (
+              /* CHATS BY ITEM SELECTION LIST */
+              <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3 no-scrollbar animate-fadeIn">
+                {/* Section Header */}
+                <div className="flex items-center justify-between px-1 pb-1">
+                  <div>
+                    <h4 className="font-unica text-sm sm:text-base text-white uppercase tracking-wider">
+                      My Listed Items
+                    </h4>
+                    <p className="text-[11px] text-white/50 font-mono">
+                      Select an item to view inquiries
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono text-[#70D100] bg-[#70D100]/10 px-2.5 py-0.5 rounded-full border border-[#70D100]/20 font-bold">
+                    {myListedItemsList.length} {myListedItemsList.length === 1 ? 'Item' : 'Items'}
+                  </span>
+                </div>
+
+                {/* Items List */}
+                {myListedItemsList.length > 0 ? (
+                  <div className="space-y-2.5">
+                    {myListedItemsList.map((item) => {
+                      const itemKey = item.id || item.slug;
+                      const chatCount = getConvCountForItem(item);
+                      const unreadCount = getUnreadCountForItem(item);
+                      const itemImg = item.images?.[0] || item.image || '/images/placeholder.svg';
+
+                      return (
+                        <div
+                          key={itemKey}
+                          onClick={() => setSelectedItemFilter(itemKey)}
+                          className="p-3 sm:p-3.5 bg-[#171914] hover:bg-white/10 border border-white/10 hover:border-[#70D100]/60 rounded-2xl flex items-center justify-between gap-3 transition-all cursor-pointer group shadow-sm"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <img
+                              src={itemImg}
+                              alt={item.title}
+                              onError={(e) => {
+                                e.target.onerror = null;
+                                e.target.src = '/images/placeholder.svg';
+                              }}
+                              className="w-12 h-12 rounded-xl object-cover border border-white/15 shadow-md flex-shrink-0"
+                            />
+                            <div className="min-w-0 space-y-0.5">
+                              <h5 className="font-medium text-xs sm:text-sm text-white group-hover:text-[#70D100] transition-colors truncate max-w-[160px] sm:max-w-[190px]">
+                                {item.title}
+                              </h5>
+                              <div className="font-unica text-sm text-[#70D100]">
+                                ₹{Number(item.price || 0).toLocaleString('en-IN')}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-shrink-0">
+                            {unreadCount > 0 && (
+                              <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30">
+                                {unreadCount} {unreadCount === 1 ? 'chat' : 'chats'}
+                              </span>
+                            )}
+                            <span className="text-white/40 group-hover:text-white group-hover:translate-x-1 transition-all text-sm font-bold">
+                              →
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-center py-12 px-6 text-white/70 space-y-3 bg-[#171914] rounded-2xl border border-white/10 my-4">
+                    <div className="w-12 h-12 rounded-full bg-[#70D100]/10 border border-[#70D100]/30 text-[#70D100] flex items-center justify-center mx-auto">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <line x1="16.5" y1="9.4" x2="7.5" y2="4.21" />
+                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                        <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                        <line x1="12" y1="22.08" x2="12" y2="12" />
+                      </svg>
+                    </div>
+                    <div className="font-unica text-xl text-white uppercase tracking-wider">
+                      NO LISTINGS YET
+                    </div>
+                    <p className="text-xs text-white/50 max-w-xs mx-auto leading-relaxed">
+                      Items you post on the marketplace will appear here so you can view buyer chats per item.
+                    </p>
+                    <button
+                      onClick={() => {
+                        handleClose();
+                        if (onNavigate) onNavigate('/publish');
+                        else {
+                          window.history.pushState({}, '', '/publish');
+                          window.dispatchEvent(new PopStateEvent('popstate'));
+                        }
+                      }}
+                      className="px-5 py-2.5 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md inline-block"
+                    >
+                      + Publish an Item
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* CONVERSATION ITEMS FEED */
+              <div className="flex-1 flex flex-col min-h-0">
+                {/* Back to Items Bar when an item is selected in MY ITEMS tab */}
+                {activeRoleFilter === 'selling' && selectedItemFilter && selectedItemFilter !== 'all' && (
+                  <div className="px-4 py-2.5 bg-[#171914] border-b border-white/10 flex items-center justify-between text-xs flex-shrink-0 animate-fadeIn">
+                    <button
+                      onClick={() => setSelectedItemFilter('all')}
+                      className="text-xs text-[#70D100] hover:text-[#70D100]/80 font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <span>←</span>
+                      <span>Back to Chats by Item</span>
+                    </button>
+                    <div className="text-[11px] text-white/50 font-mono truncate max-w-[170px]">
+                      {selectedItemFilter === 'show_all_selling'
+                        ? 'All Item Chats'
+                        : (products.find((p) => p.id === selectedItemFilter || p.slug === selectedItemFilter)?.title || 'Item Chats')}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex-1 overflow-y-auto divide-y divide-white/10 no-scrollbar">
+                  {sortedConversations.length > 0 ? (
+                    sortedConversations.map((conv) => {
+                      const isPinned = pinnedConvIds.includes(conv.id);
+                      const validMsgs = (conv.messages || []).filter(
+                        (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+                      );
+                      const lastMsg = validMsgs.length > 0 ? validMsgs[validMsgs.length - 1] : null;
+                      const isFromMe = lastMsg
+                        ? (lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id))
+                        : false;
+                      const unreadFromValid = validMsgs.filter(
+                        (m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id)) && !m.read
+                      );
+                      const isUnread = unreadFromValid.length > 0;
+                      const unreadCount = unreadFromValid.length;
+
+                      let rawSnippet = '';
+                      if (lastMsg) {
+                        const parsed = chatService.parseMessageContent(lastMsg.text);
+                        rawSnippet = parsed.imageUrl
+                          ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+                          : (parsed.text || '');
+                      } else {
+                        rawSnippet = (conv.lastMessage || '').replace(/\s+/g, ' ').trim();
+                      }
+                      if (rawSnippet === '[UNSENT]' || rawSnippet.startsWith('[UNSENT]')) {
+                        rawSnippet = '';
+                      }
+
+                      return (
+                        <div
+                          key={conv.id}
+                          onClick={() => {
+                            setSelectedConvId(conv.id);
+                            setActiveConversationId(conv.id);
+                          }}
+                          className={`p-4 sm:p-5 flex items-center gap-4 hover:bg-[#171914] transition-colors cursor-pointer group relative ${
+                            isPinned ? 'bg-[#70D100]/5 border-l-2 border-[#70D100]' : ''
+                          }`}
+                        >
+                          {/* User Profile Avatar - Circular (consistent with profile page) */}
+                          {(() => {
+                            const isSellingConv = conv.role === 'selling' || (conv.sellerId && currentUser?.id && String(conv.sellerId) === String(currentUser.id));
+                            const cardOtherName = isSellingConv
+                              ? (conv.buyerName || conv.buyer?.full_name || 'Buyer')
+                              : (conv.sellerName || conv.seller?.full_name || 'Seller');
+                            const cardOtherAvatar = isSellingConv
+                              ? (conv.buyerAvatar || conv.buyer?.avatar_url || null)
+                              : (conv.sellerAvatar || conv.seller?.avatar_url || null);
+
+                            return (
+                              <>
+                                <div className="relative flex-shrink-0">
+                                  {cardOtherAvatar ? (
+                                    <img
+                                      src={cardOtherAvatar}
+                                      alt={cardOtherName}
+                                      onError={(e) => {
+                                        e.target.style.display = 'none';
+                                        if (e.target.nextElementSibling) e.target.nextElementSibling.style.display = 'flex';
+                                      }}
+                                      className={`w-14 h-14 rounded-full object-cover border-2 shadow-md transition-all ${
+                                        isUnread 
+                                          ? 'border-[#70D100] ring-2 ring-[#70D100]/40 shadow-[0_0_18px_rgba(112,209,0,0.45)]' 
+                                          : 'border-[#70D100] shadow-[0_0_10px_rgba(112,209,0,0.2)] hover:shadow-[0_0_18px_rgba(112,209,0,0.4)]'
+                                      }`}
+                                    />
+                                  ) : null}
+
+                                  <div 
+                                    style={{ display: cardOtherAvatar ? 'none' : 'flex' }}
+                                    className="w-14 h-14 rounded-full items-center justify-center font-unica text-xl font-bold uppercase border-2 border-[#70D100] bg-[#70D100] text-black shadow-[0_0_18px_rgba(112,209,0,0.45)] flex-shrink-0 transition-all"
+                                  >
+                                    {cardOtherName ? cardOtherName.trim().charAt(0).toUpperCase() : 'U'}
+                                  </div>
+                                </div>
+
+                                {/* Info & Last Snippet */}
+                                <div className="flex-1 min-w-0 space-y-1">
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-1.5 truncate pr-2">
+                                      <span className={`text-base truncate transition-colors ${isUnread ? 'font-black text-white' : 'font-bold text-white/90 group-hover:text-[#70D100]'}`}>
+                                        {cardOtherName}
+                                      </span>
+                                      {isSellingConv && (
+                                        <span className="inline-flex items-center gap-1 text-[9px] font-extrabold font-mono px-2 py-0.5 rounded-full bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 uppercase tracking-wider flex-shrink-0 shadow-xs">
+                                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                                            <line x1="3" y1="6" x2="21" y2="6" />
+                                            <path d="M16 10a4 4 0 0 1-8 0" />
+                                          </svg>
+                                          BUYER
+                                        </span>
+                                      )}
+                                {isPinned && (
+                                  <span className="inline-flex items-center gap-1 text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 flex-shrink-0 uppercase">
+                                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                      <line x1="12" y1="17" x2="12" y2="22" />
+                                      <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+                                    </svg>
+                                    PINNED
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5 flex-shrink-0">
+                                <span className={`text-xs font-mono ${isUnread ? 'text-[#70D100] font-bold' : 'text-white/50'}`}>
+                                  {conv.lastTime}
+                                </span>
+                                <button
+                                  onClick={(e) => togglePinConv(conv.id, e)}
+                                  className={`p-1.5 rounded-full transition-all cursor-pointer text-xs flex items-center justify-center ${
+                                    isPinned
+                                      ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 shadow-sm'
+                                      : 'text-white/30 hover:text-white hover:bg-white/10'
+                                  }`}
+                                  title={isPinned ? 'Unpin chat' : 'Pin chat to top'}
+                                  aria-label="Pin conversation"
+                                >
+                                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                    <line x1="12" y1="17" x2="12" y2="22" />
+                                    <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+                                  </svg>
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="text-xs font-mono text-[#70D100] truncate font-medium pr-3 tracking-tight">
+                              {conv.productTitle}
+                            </div>
+
+                              <p className={`text-xs truncate pr-3 break-all [overflow-wrap:anywhere] leading-snug ${isUnread ? 'font-medium text-white' : 'font-normal text-white/55 group-hover:text-white/75'} transition-colors`}>
+                                {isUnread ? (
+                                  unreadCount > 1
+                                    ? `${unreadCount} new messages · ${rawSnippet}`
+                                    : `1 new message · ${rawSnippet}`
+                                ) : (
+                                  <>
+                                    {isFromMe && <span className="text-white/40 font-normal">You: </span>}
+                                    {rawSnippet}
+                                  </>
+                                )}
+                              </p>
+                            </div>
+                          </>);
+                        })()}
+                      </div>
+                    );
+                    })
+                  ) : (
+                    <div className="text-center py-16 px-6 text-white/70 space-y-2">
+                      <div className="font-unica text-2xl uppercase tracking-wider text-white">NO CONVERSATIONS YET</div>
+                      <p className="text-xs text-white/50">
+                        {activeRoleFilter === 'selling' && selectedItemFilter !== 'all'
+                          ? 'No buyer inquiries for this specific item yet.'
+                          : 'Start a conversation from a listing.'}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+          </div>
+
+        )}
+
+        </>
+        )}
+
+      </div>
+
+      {/* Lightbox Modal for Chat Image Zoom */}
+      {lightboxImage && (
+        <div className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+          <button
+            onClick={() => setLightboxImage(null)}
+            className="absolute top-6 right-6 text-white/80 hover:text-white bg-white/10 rounded-full p-3 cursor-pointer"
+            aria-label="Close Lightbox"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+          <img
+            src={lightboxImage}
+            alt="Full view"
+            className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl"
+          />
+        </div>
+      )}
+
+      {/* Toast Feedback Notification Banner */}
+      {toastMessage && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[70] bg-[#171914] text-white border border-[#70D100]/60 px-5 py-3 rounded-full shadow-2xl text-xs font-medium flex items-center gap-2.5 animate-fadeIn">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#70D100] animate-pulse flex-shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Compact Aesthetic Report User Modal Popup */}
+      {reportUserModalOpen && currentConv && (
+        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <h3 className="font-unica text-xl text-white uppercase tracking-wider">
+                  Report User
+                </h3>
+                <p className="text-white/50 text-[11px] font-mono mt-0.5">
+                  Student: <strong className="text-white">{currentConv.sellerName}</strong>
+                </p>
+              </div>
+              <button
+                onClick={() => setReportUserModalOpen(false)}
+                className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitUserReport} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block text-white/60 mb-2 font-mono text-[11px] uppercase tracking-wider">
+                  Reason for reporting user
+                </label>
+                <div className="space-y-1.5">
+                  {[
+                    'Harassment or offensive behavior',
+                    'Fraudulent or scam activity',
+                    'No-show or abusive communication',
+                    'Fake profile or impersonation',
+                    'Other campus safety concern',
+                  ].map((reason) => (
+                    <label
+                      key={reason}
+                      onClick={() => setReportUserReason(reason)}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border cursor-pointer transition-all ${
+                        reportUserReason === reason
+                          ? 'bg-[#70D100]/10 border-[#70D100] text-white'
+                          : 'bg-[#171914] border-white/10 text-white/70 hover:border-white/20 hover:text-white'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="reportUserReason"
+                        checked={reportUserReason === reason}
+                        onChange={() => setReportUserReason(reason)}
+                        className="w-3.5 h-3.5 accent-[#70D100] cursor-pointer"
+                      />
+                      <span className="font-medium text-xs">{reason}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-white/60 mb-1 font-mono text-[11px] uppercase tracking-wider">
+                  Description *
+                </label>
+                <textarea
+                  value={reportUserDescription}
+                  onChange={(e) => setReportUserDescription(e.target.value)}
+                  placeholder="Please describe the reason for reporting this student..."
+                  rows="2.5"
+                  required
+                  className="w-full bg-[#171914] border border-white/15 rounded-lg p-2.5 text-white placeholder:text-white/30 outline-none focus:border-[#70D100] resize-none text-xs transition-colors"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setReportUserModalOpen(false)}
+                  className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingUserReport}
+                  className="px-5 py-2 bg-red-500 text-white font-bold uppercase text-[11px] tracking-wider rounded-full hover:bg-red-600 transition-all cursor-pointer shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {submittingUserReport ? 'Submitting...' : 'Submit Report'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

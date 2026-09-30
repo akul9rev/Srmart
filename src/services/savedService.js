@@ -1,0 +1,104 @@
+import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { listingService } from './listingService';
+
+export const savedService = {
+  /**
+   * Fetch list of saved listing IDs for current authenticated user
+   */
+  async getSavedListingIds(userId) {
+    if (!isSupabaseConfigured || !userId) return [];
+
+    try {
+      const { data, error } = await supabase
+        .from('saved_items')
+        .select('listing_id')
+        .eq('user_id', userId);
+
+      if (error) {
+        console.warn('Supabase getSavedListingIds notice:', error.message);
+        return [];
+      }
+      return (data || []).map((item) => item.listing_id);
+    } catch (err) {
+      console.warn('getSavedListingIds warning:', err);
+      return [];
+    }
+  },
+
+  /**
+   * Fetch full saved listings for user
+   */
+  async getSavedListings(userId) {
+    if (!isSupabaseConfigured || !userId) return [];
+
+    try {
+      const { data, error } = await supabase
+        .from('saved_items')
+        .select(`
+          listing_id,
+          listing:listings!listing_id (
+            *,
+            seller:profiles!seller_id (
+              id,
+              full_name,
+              year_of_study,
+              department
+            )
+          )
+        `)
+        .eq('user_id', userId);
+
+      if (error) throw error;
+      return (data || [])
+        .filter((item) => item.listing)
+        .map((item) => listingService.transformListing(item.listing));
+    } catch (err) {
+      console.warn('getSavedListings warning:', err);
+      return [];
+    }
+  },
+
+  /**
+   * Toggle save / unsave item
+   */
+  async toggleSaveListing(userId, listingId, isCurrentlySaved) {
+    if (!isSupabaseConfigured || !userId) return !isCurrentlySaved;
+
+    // Validate if listingId is a valid UUID format for PostgreSQL foreign key
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId);
+    if (!isUuid) {
+      // Mock listing (non-UUID), maintain local state without throwing DB exception
+      return !isCurrentlySaved;
+    }
+
+    if (isCurrentlySaved) {
+      const { error } = await supabase
+        .from('saved_items')
+        .delete()
+        .eq('user_id', userId)
+        .eq('listing_id', listingId);
+
+      if (error) {
+        console.warn('Supabase unsave notice:', error.message);
+      }
+      return false;
+    } else {
+      const { error } = await supabase
+        .from('saved_items')
+        .upsert(
+          { user_id: userId, listing_id: listingId },
+          { onConflict: 'user_id, listing_id' }
+        );
+
+      if (error) {
+        console.warn('Supabase save notice:', error.message);
+        // If error is foreign key constraint (listing not in DB), keep local save active
+        if (error.code === '23503' || error.message.includes('foreign key constraint') || error.message.includes('invalid input syntax')) {
+          return true;
+        }
+        throw error;
+      }
+      return true;
+    }
+  },
+};

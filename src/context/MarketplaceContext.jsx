@@ -1,0 +1,2227 @@
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { INITIAL_PRODUCTS } from '../data/products';
+import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { authService } from '../services/authService';
+import { listingService } from '../services/listingService';
+import { savedService } from '../services/savedService';
+import { chatService } from '../services/chatService';
+import { notificationService } from '../services/notificationService';
+
+const MarketplaceContext = createContext();
+
+const PRODUCTS_STORAGE_KEY = 'srmart_local_published_products';
+
+const loadInitialProducts = () => {
+  try {
+    const saved = localStorage.getItem(PRODUCTS_STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.warn('Error loading products from local storage:', err);
+  }
+  return INITIAL_PRODUCTS;
+};
+
+export function MarketplaceProvider({ children }) {
+  const INITIAL_CONVERSATIONS = [
+    {
+      id: 'chat-001',
+      role: 'buying',
+      productId: 'calculator-001',
+      productTitle: 'Casio FX-991ES Plus Scientific Calculator',
+      productPrice: 650,
+      productImage: 'https://images.unsplash.com/photo-1594980596870-8aa52a78d8cd?auto=format&fit=crop&w=800&q=80',
+      sellerName: 'Rahul Sharma',
+      sellerDepartment: 'Mechanical Engineering',
+      sellerYear: '2nd Year',
+      lastMessage: 'Sounds good! I can meet you near Tech Park between classes.',
+      lastTime: '10m ago',
+      unread: true,
+      messages: [
+        { sender: 'me', text: 'Hi Rahul! Is the calculator still available for pickup at Tech Park?' },
+        { sender: 'seller', text: 'Yes, it is! Battery holds full charge.' },
+        { sender: 'me', text: 'Great! Can we meet today around 2 PM?' },
+        { sender: 'seller', text: 'Sounds good! I can meet you near Tech Park between classes.' }
+      ]
+    },
+    {
+      id: 'chat-002',
+      role: 'buying',
+      productId: 'book-003',
+      productTitle: 'Higher Engineering Mathematics - B.S. Grewal',
+      productPrice: 300,
+      productImage: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=800&q=80',
+      sellerName: 'Priya Nair',
+      sellerDepartment: 'Computer Science',
+      sellerYear: '2nd Year',
+      lastMessage: 'I have included handwritten summary notes in the back cover too.',
+      lastTime: '1h ago',
+      unread: false,
+      messages: [
+        { sender: 'me', text: 'Hello Priya, does this book include formula cheat sheets?' },
+        { sender: 'seller', text: 'I have included handwritten summary notes in the back cover too.' }
+      ]
+    },
+    {
+      id: 'chat-003',
+      role: 'selling',
+      productId: 'table-004',
+      productTitle: 'Ergonomic Wooden Study Table & Chair Combo',
+      productPrice: 1200,
+      productImage: 'https://images.unsplash.com/photo-1518455027359-f3f8164ba6bd?auto=format&fit=crop&w=800&q=80',
+      sellerName: 'Karan Patel (Buyer)',
+      sellerDepartment: 'Electrical Engineering',
+      sellerYear: '3rd Year',
+      lastMessage: 'Can you hold the table for me until 5 PM today?',
+      lastTime: '25m ago',
+      unread: true,
+      messages: [
+        { sender: 'buyer', text: 'Hi! Is your study table still available at Abode Valley?' },
+        { sender: 'me', text: 'Yes! Dismantled and ready for transport.' },
+        { sender: 'buyer', text: 'Can you hold the table for me until 5 PM today?' }
+      ]
+    },
+    {
+      id: 'chat-004',
+      role: 'selling',
+      productId: 'labcoat-002',
+      productTitle: 'Official Engineering Lab Coat (Size L)',
+      productPrice: 250,
+      productImage: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=800&q=80',
+      sellerName: 'Sneha Verma (Buyer)',
+      sellerDepartment: 'Biotechnology',
+      sellerYear: '1st Year',
+      lastMessage: 'I can collect it right after my chemistry lab class.',
+      lastTime: '2h ago',
+      unread: false,
+      messages: [
+        { sender: 'buyer', text: 'Hi, does the lab coat have any stains?' },
+        { sender: 'me', text: 'No stains at all, washed and ironed.' },
+        { sender: 'buyer', text: 'I can collect it right after my chemistry lab class.' }
+      ]
+    }
+  ];
+
+  const [products, setProducts] = useState(loadInitialProducts);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(products));
+    } catch (err) {
+      console.warn('Error persisting products state:', err);
+    }
+  }, [products]);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [savedProductIds, setSavedProductIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('srmart_saved_product_ids');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('srmart_saved_product_ids', JSON.stringify(savedProductIds));
+    } catch (err) {
+      console.warn('Error persisting savedProductIds:', err);
+    }
+  }, [savedProductIds]);
+  const [activeChatProduct, setActiveChatProduct] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('srmart_active_chat_product');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [isChatDrawerOpen, setIsChatDrawerOpen] = useState(() => {
+    try {
+      return sessionStorage.getItem('srmart_chat_drawer_open') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [conversations, setConversations] = useState(() => {
+    try {
+      const savedLocal = localStorage.getItem('srmart_conversations');
+      if (savedLocal) {
+        const parsed = JSON.parse(savedLocal);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+      const savedSession = sessionStorage.getItem('srmart_cached_conversations');
+      if (savedSession) {
+        const parsed = JSON.parse(savedSession);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (err) {
+      console.warn('Error loading conversations cache:', err);
+    }
+    return INITIAL_CONVERSATIONS;
+  });
+
+  const mergeConversations = (freshList) => {
+    if (!freshList || !Array.isArray(freshList) || freshList.length === 0) return;
+    setConversations((prev) => {
+      const prevMap = new Map(prev.map((c) => [String(c.id), c]));
+      const merged = [];
+      const handled = new Set();
+
+      for (const fresh of freshList) {
+        const idStr = String(fresh.id);
+        handled.add(idStr);
+        const existing = prevMap.get(idStr);
+        if (existing) {
+          const msgMap = new Map();
+          for (const m of existing.messages || []) {
+            if (m && m.id) msgMap.set(String(m.id), m);
+          }
+          for (const m of fresh.messages || []) {
+            if (m && m.id) msgMap.set(String(m.id), m);
+          }
+          const mergedMsgs = Array.from(msgMap.values());
+          merged.push({
+            ...existing,
+            ...fresh,
+            messages: mergedMsgs.length > 0 ? mergedMsgs : (fresh.messages || existing.messages || []),
+          });
+        } else {
+          merged.push(fresh);
+        }
+      }
+
+      for (const c of prev) {
+        if (!handled.has(String(c.id))) {
+          merged.push(c);
+        }
+      }
+      return merged;
+    });
+  };
+
+  useEffect(() => {
+    try {
+      if (conversations && conversations.length > 0) {
+        localStorage.setItem('srmart_conversations', JSON.stringify(conversations));
+        sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(conversations));
+      }
+    } catch {}
+  }, [conversations]);
+
+
+
+  const [activeConversationId, setActiveConversationId] = useState(() => {
+    try {
+      return sessionStorage.getItem('srmart_active_conv_id') || null;
+    } catch {
+      return null;
+    }
+  });
+
+  // Persist chat drawer state across page reloads in the current session
+  useEffect(() => {
+    try {
+      if (isChatDrawerOpen) {
+        sessionStorage.setItem('srmart_chat_drawer_open', 'true');
+      } else {
+        sessionStorage.removeItem('srmart_chat_drawer_open');
+      }
+    } catch {}
+  }, [isChatDrawerOpen]);
+
+  useEffect(() => {
+    try {
+      if (activeConversationId) {
+        sessionStorage.setItem('srmart_active_conv_id', activeConversationId);
+      } else {
+        sessionStorage.removeItem('srmart_active_conv_id');
+      }
+    } catch {}
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    try {
+      if (activeChatProduct) {
+        sessionStorage.setItem('srmart_active_chat_product', JSON.stringify(activeChatProduct));
+      } else {
+        sessionStorage.removeItem('srmart_active_chat_product');
+      }
+    } catch {}
+  }, [activeChatProduct]);
+
+  const [activeRoleFilter, setActiveRoleFilter] = useState(() => {
+    try {
+      return sessionStorage.getItem('srmart_active_role_filter') || 'all';
+    } catch {
+      return 'all';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('srmart_active_role_filter', activeRoleFilter);
+    } catch {}
+  }, [activeRoleFilter]);
+  const [selectedItemFilter, setSelectedItemFilter] = useState('all'); // 'all' | productId
+  const [pinnedConvIds, setPinnedConvIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('srmart_pinned_conv_ids');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('srmart_pinned_conv_ids', JSON.stringify(pinnedConvIds));
+    } catch (err) {
+      console.warn('Error persisting pinned conversations:', err);
+    }
+  }, [pinnedConvIds]);
+
+  const togglePinConv = (convId, e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    setPinnedConvIds((prev) =>
+      prev.includes(convId) ? prev.filter((id) => id !== convId) : [...prev, convId]
+    );
+  };
+
+  const [spamConvIds, setSpamConvIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('srmart_spam_conv_ids');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(spamConvIds));
+    } catch (err) {
+      console.warn('Error persisting spam conversations:', err);
+    }
+  }, [spamConvIds]);
+
+  const toggleSpamConv = (convId, e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    if (!convId) return;
+    const strId = String(convId);
+    let willBeSpam = false;
+    setSpamConvIds((prev) => {
+      const isSpam = prev.some((id) => String(id) === strId);
+      willBeSpam = !isSpam;
+      if (isSpam) {
+        return prev.filter((id) => String(id) !== strId);
+      } else {
+        setPinnedConvIds((p) => p.filter((id) => String(id) !== strId));
+        return [...prev, strId];
+      }
+    });
+
+    if (willBeSpam) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          String(c.id) === strId
+            ? {
+                ...c,
+                unread: false,
+                unreadCount: 0,
+                messages: (c.messages || []).map((m) => ({ ...m, read: true })),
+              }
+            : c
+        )
+      );
+      setNotifications((prev) =>
+        prev.map((n) =>
+          String(n.conversationId) === strId ? { ...n, read: true } : n
+        )
+      );
+      if (isSupabaseConfigured && currentUser?.id) {
+        chatService.markMessagesRead(strId, currentUser.id).catch(() => {});
+        notificationService.markConversationNotificationsRead(strId, currentUser.id).catch(() => {});
+      }
+    }
+  };
+
+  const markConvAsSpam = (convId) => {
+    if (!convId) return;
+    const strId = String(convId);
+    setSpamConvIds((prev) => (prev.some((id) => String(id) === strId) ? prev : [...prev, strId]));
+    setPinnedConvIds((prev) => prev.filter((id) => String(id) !== strId));
+
+    setConversations((prev) =>
+      prev.map((c) =>
+        String(c.id) === strId
+          ? {
+              ...c,
+              unread: false,
+              unreadCount: 0,
+              messages: (c.messages || []).map((m) => ({ ...m, read: true })),
+            }
+          : c
+      )
+    );
+    setNotifications((prev) =>
+      prev.map((n) =>
+        String(n.conversationId) === strId ? { ...n, read: true } : n
+      )
+    );
+    if (isSupabaseConfigured && currentUser?.id) {
+      chatService.markMessagesRead(strId, currentUser.id).catch(() => {});
+      notificationService.markConversationNotificationsRead(strId, currentUser.id).catch(() => {});
+    }
+  };
+
+  const unmarkConvSpam = (convId) => {
+    if (!convId) return;
+    const strId = String(convId);
+    setSpamConvIds((prev) => prev.filter((id) => String(id) !== strId));
+  };
+
+  const openOwnerRequestsForProduct = (product) => {
+    if (!product) return;
+    setActiveChatProduct(product);
+    setActiveRoleFilter('selling');
+    setSelectedItemFilter(product.id || product.slug || 'all');
+    setActiveConversationId(null);
+    setIsChatDrawerOpen(true);
+  };
+
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  // User auth state (persisted across reloads until token expiry or explicit logout)
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('srmart_auth_session');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed) {
+          if (!parsed.name && parsed.full_name) parsed.name = parsed.full_name;
+          if (!parsed.full_name && parsed.name) parsed.full_name = parsed.name;
+          if (!parsed.year && parsed.year_of_study) parsed.year = parsed.year_of_study;
+          if (!parsed.year_of_study && parsed.year) parsed.year_of_study = parsed.year;
+          if (parsed?.avatar && parsed.avatar.includes('googleusercontent.com')) {
+            parsed.avatar = null;
+          }
+        }
+        return parsed;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    if (currentUser) {
+      try {
+        localStorage.setItem('srmart_auth_session', JSON.stringify(currentUser));
+      } catch (err) {
+        console.warn('Session save error:', err);
+      }
+    } else {
+      localStorage.removeItem('srmart_auth_session');
+    }
+  }, [currentUser]);
+
+  // Realtime cross-tab & multi-window instant synchronization
+  useEffect(() => {
+    const handleStorageChange = (e) => {
+      if (e.key === 'srmart_conversations' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            mergeConversations(parsed);
+          }
+        } catch {}
+      }
+    };
+
+    let bc = null;
+    try {
+      bc = new BroadcastChannel('srmart_chat_sync_channel');
+      bc.onmessage = (event) => {
+        if (event.data?.type === 'NEW_CHAT_MESSAGE' || event.data?.type === 'SYNC_CONVERSATIONS') {
+          try {
+            const raw = localStorage.getItem('srmart_conversations');
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed)) mergeConversations(parsed);
+            }
+          } catch {}
+          if (currentUser?.id && isSupabaseConfigured) {
+            chatService.getConversations(currentUser.id).then((fresh) => {
+              if (fresh && fresh.length > 0) mergeConversations(fresh);
+            }).catch(() => {});
+          }
+        }
+      };
+    } catch {}
+
+    window.addEventListener('storage', handleStorageChange);
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      if (bc) bc.close();
+    };
+  }, [currentUser?.id]);
+
+  // Helper to load user profile, saved items, & conversations
+  const syncUserData = async (sessionUser) => {
+    if (!sessionUser) {
+      setCurrentUser(null);
+      setSavedProductIds([]);
+      setConversations([]);
+      setNotifications([]);
+      return;
+    }
+
+    let profile = null;
+    try {
+      profile = await authService.getProfile(sessionUser.id);
+    } catch (err) {
+      console.warn('Profile fetch warning:', err);
+    }
+
+    if (!profile) {
+      try {
+        profile = await authService.ensureProfile(sessionUser);
+      } catch (err) {
+        console.warn('Profile creation warning:', err);
+      }
+    }
+
+    const emailName = sessionUser.email ? sessionUser.email.split('@')[0] : 'Student';
+    const fallbackName = emailName.charAt(0).toUpperCase() + emailName.slice(1);
+
+    let rawAvatar = profile?.avatar_url || sessionUser.user_metadata?.avatar_url || null;
+    if (rawAvatar && rawAvatar.includes('googleusercontent.com')) {
+      rawAvatar = null;
+    }
+
+    const userObj = {
+      id: sessionUser.id,
+      name: profile?.full_name || sessionUser.user_metadata?.full_name || fallbackName,
+      email: sessionUser.email,
+      year: profile?.year_of_study || sessionUser.user_metadata?.year_of_study || 'Student',
+      department: profile?.department || sessionUser.user_metadata?.department || 'Engineering',
+      avatar: rawAvatar,
+    };
+    
+    setCurrentUser(userObj);
+
+    try {
+      const [savedIds, userConvs, userNotifs] = await Promise.all([
+        savedService.getSavedListingIds(sessionUser.id),
+        chatService.getConversations(sessionUser.id),
+        notificationService.getNotifications(sessionUser.id, 20),
+      ]);
+      if (savedIds && savedIds.length > 0) {
+        setSavedProductIds((prev) => Array.from(new Set([...prev, ...savedIds])));
+      }
+      if (userConvs && Array.isArray(userConvs) && userConvs.length > 0) {
+        mergeConversations(userConvs);
+      }
+      if (userNotifs) setNotifications(userNotifs);
+    } catch (err) {
+      console.warn('User sub-data sync warning:', err);
+    }
+  };
+
+  // Supabase Auth & Initial Data Fetching
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
+    const initAuthAndData = async () => {
+      try {
+        setLoading(true);
+
+        // Fetch auth session
+        const session = await authService.getSession();
+        if (session?.user) {
+          await syncUserData(session.user);
+        }
+
+        // Fetch initial listings from Supabase (authoritative single source of truth for everyone)
+        const { data: dbListings } = await listingService.getListings();
+
+        if (dbListings !== null && dbListings !== undefined && Array.isArray(dbListings)) {
+          setProducts(dbListings);
+          try {
+            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
+          } catch (e) {}
+        }
+      } catch (err) {
+        console.error('Error fetching Supabase initial data:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    initAuthAndData();
+
+    // Central listener for Supabase Auth Events
+    const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
+      const hash = window.location.hash || '';
+      const search = window.location.search || '';
+      const isRecovery = event === 'PASSWORD_RECOVERY' || hash.includes('type=recovery') || search.includes('type=recovery');
+
+      if (isRecovery) {
+        sessionStorage.setItem('isPasswordRecovery', 'true');
+        if (session?.user?.email) {
+          sessionStorage.setItem('recoveryEmail', session.user.email);
+        }
+        setIsPasswordRecoveryMode(true);
+        if (window.location.pathname !== '/login') {
+          window.history.pushState({}, '', '/login?type=recovery');
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+      } else if (session?.user && sessionStorage.getItem('isPasswordRecovery') !== 'true') {
+        await syncUserData(session.user);
+        setSelectedCategory('All');
+        setSearchQuery('');
+        try {
+          const { data: dbListings } = await listingService.getListings();
+          if (dbListings && Array.isArray(dbListings)) {
+            setProducts(dbListings);
+            try {
+              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
+            } catch (e) {}
+          }
+        } catch (e) {}
+      } else if (event === 'SIGNED_OUT') {
+        setCurrentUser(null);
+        setSavedProductIds([]);
+        setConversations([]);
+        setNotifications([]);
+        setSelectedCategory('All');
+        setSearchQuery('');
+        try {
+          const { data: dbListings } = await listingService.getListings();
+          if (dbListings && Array.isArray(dbListings)) {
+            setProducts(dbListings);
+            try {
+              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
+            } catch (e) {}
+          }
+        } catch (e) {}
+      }
+    });
+
+    return () => {
+      authListener?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  // Realtime Listings Subscription (Live broadcasting of Deletes, Inserts, & Updates across all connected users)
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
+    const channel = supabase
+      .channel('public:listings')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'listings' },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const deletedId = payload.old?.id;
+            if (deletedId) {
+              setProducts((prev) => {
+                const filtered = prev.filter((p) => p.id !== deletedId && p.slug !== deletedId);
+                try {
+                  localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(filtered));
+                } catch (e) {}
+                return filtered;
+              });
+              setSavedProductIds((prev) => {
+                const filteredSaved = prev.filter((id) => id !== deletedId);
+                try {
+                  localStorage.setItem('srmart_saved_product_ids', JSON.stringify(filteredSaved));
+                } catch (e) {}
+                return filteredSaved;
+              });
+            } else {
+              listingService.getListings().then(({ data }) => {
+                if (data !== null && data !== undefined) {
+                  setProducts(data);
+                  try {
+                    localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(data));
+                  } catch (e) {}
+                }
+              });
+            }
+          } else if (payload.eventType === 'INSERT') {
+            const newId = payload.new?.id;
+            if (!newId) return;
+
+            // Fetch only the newly created listing instead of refetching the entire 100-listing dataset
+            setTimeout(async () => {
+              try {
+                const freshListing = await listingService.getListingBySlug(newId);
+                if (freshListing && (freshListing.status === 'available' || freshListing.status === 'sold')) {
+                  // If listing only has placeholder image, images might still be uploading; schedule a single retry
+                  if (freshListing.images?.length === 1 && freshListing.images[0] === '/images/placeholder.svg') {
+                    setTimeout(async () => {
+                      try {
+                        const retried = await listingService.getListingBySlug(newId);
+                        if (retried && retried.images && retried.images[0] !== '/images/placeholder.svg') {
+                          setProducts((prev) =>
+                            prev.map((p) => (p.id === retried.id || p.slug === retried.slug ? retried : p))
+                          );
+                        }
+                      } catch (e) {}
+                    }, 1200);
+                  }
+
+                  setProducts((prev) => {
+                    const existsIndex = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
+                    let next;
+                    if (existsIndex !== -1) {
+                      next = [...prev];
+                      next[existsIndex] = freshListing;
+                    } else {
+                      next = [freshListing, ...prev];
+                    }
+                    try {
+                      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
+                    } catch (e) {}
+                    return next;
+                  });
+                }
+              } catch (err) {
+                console.warn('Notice handling Realtime listing INSERT:', err);
+              }
+            }, 350);
+          } else if (payload.eventType === 'UPDATE') {
+            const updatedId = payload.new?.id;
+            if (!updatedId) return;
+
+            // Fetch only the single updated listing instead of refetching the entire 100-listing dataset
+            (async () => {
+              try {
+                const freshListing = await listingService.getListingBySlug(updatedId);
+                if (freshListing) {
+                  setProducts((prev) => {
+                    let next;
+                    // If listing status is no longer available or sold (e.g., hidden or deleted), remove from state
+                    if (freshListing.status !== 'available' && freshListing.status !== 'sold') {
+                      next = prev.filter((p) => p.id !== freshListing.id && p.slug !== freshListing.slug);
+                    } else {
+                      const existsIndex = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
+                      if (existsIndex !== -1) {
+                        next = [...prev];
+                        next[existsIndex] = freshListing;
+                      } else {
+                        next = [freshListing, ...prev];
+                      }
+                    }
+                    try {
+                      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
+                    } catch (e) {}
+                    return next;
+                  });
+                }
+              } catch (err) {
+                console.warn('Notice handling Realtime listing UPDATE:', err);
+              }
+            })();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  // Realtime Notifications & Conversations Live Synchronization
+  useEffect(() => {
+    if (!currentUser?.id || !isSupabaseConfigured) return;
+
+    const notifUnsubscribe = notificationService.subscribeToNotifications(
+      currentUser.id,
+      (newNotif) => {
+        setNotifications((prev) => [newNotif, ...prev.filter((n) => n.id !== newNotif.id)]);
+
+        if (newNotif.conversationId) {
+          chatService.getConversations(currentUser.id).then((updatedConvs) => {
+            if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
+          });
+        }
+      }
+    );
+
+    const convChannel = supabase
+      .channel(`user_chat_sync_${currentUser.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'conversations' },
+        () => {
+          chatService.getConversations(currentUser.id).then((updatedConvs) => {
+            if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'messages' },
+        () => {
+          chatService.getConversations(currentUser.id).then((updatedConvs) => {
+            if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
+          });
+        }
+      )
+      .subscribe();
+
+    const userChatChannel = supabase
+      .channel(`user_inbox_${currentUser.id}`, {
+        config: {
+          private: true,
+        },
+      })
+      .on(
+        'broadcast',
+        { event: 'unsend_message' },
+        (payload) => {
+          const unsendMsgId = String(payload?.payload?.messageId || payload?.messageId || '');
+          const targetConvId = String(payload?.payload?.conversationId || payload?.conversationId || '');
+          const newLastMsg = payload?.payload?.lastMessage ?? payload?.lastMessage ?? '';
+          const hasRemaining = payload?.payload?.hasRemaining ?? payload?.hasRemaining ?? false;
+
+          if (!unsendMsgId && !targetConvId) return;
+
+          // INSTANT optimistic real-time update to conversation cards in inbox!
+          setConversations((prev) =>
+            prev
+              .map((conv) => {
+                const matches =
+                  String(conv.id) === targetConvId ||
+                  (conv.messages && conv.messages.some((m) => String(m.id) === unsendMsgId));
+
+                if (matches) {
+                  const updatedMsgs = (conv.messages || []).filter(
+                    (m) => String(m.id) !== unsendMsgId && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+                  );
+
+                  if (!hasRemaining || updatedMsgs.length === 0) {
+                    return null; // Empty: conversation card disappears completely
+                  }
+
+                  const lastMsg = updatedMsgs[updatedMsgs.length - 1];
+                  const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
+                  const newSnippet = newLastMsg || (parsed.imageUrl
+                    ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+                    : (parsed.text || ''));
+
+                  const unreadMsgs = updatedMsgs.filter(
+                    (m) => String(m.sender_id) !== String(currentUser.id) && !m.read
+                  );
+
+                  return {
+                    ...conv,
+                    lastMessage: newSnippet,
+                    unread: unreadMsgs.length > 0,
+                    unreadCount: unreadMsgs.length,
+                    messages: updatedMsgs,
+                  };
+                }
+                return conv;
+              })
+              .filter(Boolean)
+          );
+
+          // Clear any notification associated with this conversation
+          setNotifications((prev) =>
+            prev.filter((n) => n.conversationId !== targetConvId)
+          );
+
+          // And background refresh from server to confirm
+          chatService.getConversations(currentUser.id).then((updatedConvs) => {
+            if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
+          });
+        }
+      )
+      .on(
+        'broadcast',
+        { event: 'messages_read' },
+        (payload) => {
+          const p = payload?.payload || payload;
+          const targetConvId = String(p?.conversationId || '');
+          const readerId = p?.readerId;
+          if (targetConvId && readerId && String(readerId) !== String(currentUser?.id)) {
+            setConversations((prev) =>
+              prev.map((c) => {
+                if (String(c.id) === targetConvId) {
+                  return {
+                    ...c,
+                    messages: (c.messages || []).map((m) =>
+                      String(m.sender_id) === String(currentUser?.id) || m.sender === 'me'
+                        ? { ...m, read: true }
+                        : m
+                    ),
+                  };
+                }
+                return c;
+              })
+            );
+          }
+        }
+      )
+      .on(
+        'broadcast',
+        { event: 'new_message' },
+        (payload) => {
+          const p = payload?.payload || payload;
+          const newRow = p?.newMsgRow;
+          const targetConvId = String(p?.conversationId || '');
+          const sellerId = String(p?.sellerId || '');
+          const buyerId = String(p?.buyerId || '');
+          const myId = String(currentUser?.id || '');
+
+          if (newRow && targetConvId) {
+            const isMe = String(newRow.sender_id) === myId;
+            // The sender already added their message locally in addMessageToActiveChat
+            if (isMe) return;
+
+            const isRecipient = myId && (myId === sellerId || myId === buyerId);
+            const parsed = chatService.parseMessageContent(newRow.text);
+            const formattedMsg = {
+              id: String(newRow.id),
+              sender: isMe ? 'me' : 'seller',
+              sender_id: newRow.sender_id,
+              text: parsed.text,
+              imageUrl: parsed.imageUrl,
+              read: Boolean(newRow.read),
+              createdAt: newRow.created_at || new Date().toISOString(),
+              time: new Date(newRow.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            };
+            const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
+
+            setConversations((prev) => {
+              const idx = prev.findIndex(
+                (c) =>
+                  String(c.id) === targetConvId ||
+                  (p.productId && (String(c.productId) === String(p.productId) && ((c.buyerId && c.buyerId === buyerId) || (c.sellerId && c.sellerId === sellerId))))
+              );
+
+              if (idx >= 0) {
+                const updated = [...prev];
+                const conv = updated[idx];
+                const msgs = conv.messages || [];
+                if (!msgs.some((m) => String(m.id) === String(formattedMsg.id))) {
+                  updated[idx] = {
+                    ...conv,
+                    id: targetConvId || conv.id,
+                    lastMessage: previewSnippet,
+                    lastTime: formattedMsg.time,
+                    unread: !isMe,
+                    unreadCount: !isMe ? (conv.unreadCount || 0) + 1 : conv.unreadCount,
+                    messages: [...msgs, formattedMsg],
+                  };
+                  const [moved] = updated.splice(idx, 1);
+                  return [moved, ...updated];
+                }
+                return prev;
+              }
+
+              // If conversation doesn't exist yet in recipient's inbox and user is the recipient:
+              if (isRecipient && !isMe) {
+                const amISeller = myId === sellerId;
+                const otherName = amISeller ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller');
+
+                const newConv = {
+                  id: targetConvId,
+                  role: amISeller ? 'selling' : 'buying',
+                  productId: p.productId,
+                  productTitle: p.productTitle || 'Campus Item',
+                  productPrice: Number(p.productPrice || 0),
+                  productImage: p.productImage || '/images/placeholder.svg',
+                  sellerName: otherName,
+                  sellerAvatar: null,
+                  sellerId: p.sellerId,
+                  buyerId: p.buyerId,
+                  buyerName: p.buyerName,
+                  lastMessage: previewSnippet,
+                  lastTime: formattedMsg.time,
+                  unread: true,
+                  unreadCount: 1,
+                  messages: [formattedMsg],
+                };
+
+                return [newConv, ...prev];
+              }
+
+              return prev;
+            });
+
+            // Also add a live notification if incoming message is not from me and intended for me
+            if (!isMe && isRecipient) {
+              const amISeller = myId === sellerId;
+              const senderDisplayName = amISeller ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller');
+              setNotifications((prev) => [
+                {
+                  id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+                  type: 'chat',
+                  conversationId: targetConvId,
+                  title: senderDisplayName,
+                  message: previewSnippet,
+                  created_at: new Date().toISOString(),
+                  read: false,
+                },
+                ...prev,
+              ]);
+            }
+          }
+
+          if (currentUser?.id) {
+            chatService.getConversations(currentUser.id).then((updatedConvs) => {
+              if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
+            }).catch(() => {});
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      notifUnsubscribe();
+      supabase.removeChannel(convChannel);
+      supabase.removeChannel(userChatChannel);
+    };
+  }, [currentUser?.id]);
+
+  // Fast background polling (3s) so conversation snippet and unread badges ALWAYS stay 100% accurate
+  useEffect(() => {
+    if (!currentUser?.id || !isSupabaseConfigured) return;
+
+    const interval = setInterval(() => {
+      chatService.getConversations(currentUser.id).then((freshConvs) => {
+        if (freshConvs && Array.isArray(freshConvs) && freshConvs.length > 0) {
+          mergeConversations(freshConvs);
+        }
+      }).catch(() => {});
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [currentUser?.id]);
+
+  const updateUserProfile = async (updatedData) => {
+    if (!currentUser?.id) {
+      setCurrentUser((prev) => {
+        const next = { ...prev, ...updatedData };
+        return next;
+      });
+      if ('avatar' in updatedData) {
+        setProducts((prev) =>
+          prev.map((p) => {
+            if (
+              p.seller_id === currentUser?.id ||
+              p.seller?.id === currentUser?.id ||
+              (p.seller?.name && currentUser?.name && p.seller.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase())
+            ) {
+              return {
+                ...p,
+                seller: { ...p.seller, avatar: updatedData.avatar },
+              };
+            }
+            return p;
+          })
+        );
+      }
+      return;
+    }
+
+    const payload = {};
+    if (updatedData.name !== undefined) payload.full_name = updatedData.name;
+    if (updatedData.year !== undefined) payload.year_of_study = updatedData.year;
+    if (updatedData.department !== undefined) payload.department = updatedData.department;
+    if ('avatar' in updatedData) payload.avatar_url = updatedData.avatar;
+
+    if (isSupabaseConfigured) {
+      try {
+        const dbProfile = await authService.updateProfile(currentUser.id, payload);
+        const finalAvatar = 'avatar' in updatedData ? updatedData.avatar : (dbProfile?.avatar_url ?? currentUser.avatar);
+
+        setCurrentUser((prev) => ({
+          ...prev,
+          name: dbProfile?.full_name || updatedData.name || prev.name,
+          full_name: dbProfile?.full_name || updatedData.name || prev.full_name || prev.name,
+          department: dbProfile?.department || updatedData.department || prev.department,
+          year: dbProfile?.year_of_study || updatedData.year || prev.year,
+          year_of_study: dbProfile?.year_of_study || updatedData.year || prev.year_of_study || prev.year,
+          avatar: finalAvatar,
+        }));
+
+        setProducts((prev) =>
+          prev.map((p) => {
+            if (
+              p.seller_id === currentUser.id ||
+              p.seller?.id === currentUser.id ||
+              (p.seller?.email && currentUser.email && p.seller.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+              (p.seller?.name && (currentUser.name || currentUser.full_name) && p.seller.name.trim().toLowerCase() === (currentUser.name || currentUser.full_name).trim().toLowerCase())
+            ) {
+              return {
+                ...p,
+                seller: {
+                  ...p.seller,
+                  name: dbProfile?.full_name || updatedData.name || p.seller?.name,
+                  avatar: finalAvatar,
+                },
+              };
+            }
+            return p;
+          })
+        );
+        return;
+      } catch (err) {
+        console.warn('Notice updating Supabase profile database, applying locally:', err);
+        const finalAvatar = 'avatar' in updatedData ? updatedData.avatar : currentUser.avatar;
+        setCurrentUser((prev) => ({
+          ...prev,
+          ...updatedData,
+          name: updatedData.name || prev?.name || prev?.full_name,
+          full_name: updatedData.name || prev?.full_name || prev?.name,
+          department: updatedData.department || prev?.department,
+          year: updatedData.year || prev?.year || prev?.year_of_study,
+          year_of_study: updatedData.year || prev?.year_of_study || prev?.year,
+          avatar: finalAvatar,
+        }));
+        setProducts((prev) =>
+          prev.map((p) => {
+            if (
+              p.seller_id === currentUser.id ||
+              p.seller?.id === currentUser.id ||
+              (p.seller?.name && (currentUser.name || currentUser.full_name) && p.seller.name.trim().toLowerCase() === (currentUser.name || currentUser.full_name).trim().toLowerCase())
+            ) {
+              return {
+                ...p,
+                seller: {
+                  ...p.seller,
+                  name: updatedData.name || p.seller?.name,
+                  avatar: finalAvatar,
+                },
+              };
+            }
+            return p;
+          })
+        );
+        return;
+      }
+    }
+
+    // Local fallback
+    setCurrentUser((prev) => ({ ...prev, ...updatedData }));
+    if ('avatar' in updatedData) {
+      setProducts((prev) =>
+        prev.map((p) => {
+          if (
+            p.seller_id === currentUser?.id ||
+            p.seller?.id === currentUser?.id ||
+            (p.seller?.name && currentUser?.name && p.seller.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase())
+          ) {
+            return {
+              ...p,
+              seller: { ...p.seller, avatar: updatedData.avatar },
+            };
+          }
+          return p;
+        })
+      );
+    }
+  };
+
+  const [viewingProfile, setViewingProfile] = useState(null);
+
+  const openUserProfileModal = (profile) => {
+    if (!profile) return;
+    setViewingProfile({
+      name: profile.name || profile.full_name || 'SRM Student',
+      avatar: profile.avatar || profile.avatar_url || null,
+      year: profile.year || profile.year_of_study || 'Student',
+      department: profile.department || 'Engineering',
+      email: profile.email || null,
+      id: profile.id || profile.seller_id || null,
+    });
+  };
+
+  const closeUserProfileModal = () => {
+    setViewingProfile(null);
+  };
+
+  const openAuthModal = (returnPath) => {
+    const targetPath = returnPath || window.location.pathname || '/';
+    if (targetPath !== '/login' && targetPath !== '/register') {
+      sessionStorage.setItem('authRedirectUrl', targetPath);
+    }
+    window.history.pushState({}, '', '/login');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+  const closeAuthModal = () => setIsAuthModalOpen(false);
+  const toggleChatDrawer = () => {
+    setIsChatDrawerOpen((prev) => {
+      if (!prev) {
+        setActiveConversationId(null);
+        setActiveChatProduct(null);
+        setActiveRoleFilter('all');
+        setSelectedItemFilter('all');
+      }
+      return !prev;
+    });
+  };
+
+  const openChatForProduct = async (product) => {
+    if (!currentUser) {
+      const productPath = product?.slug ? `/product/${product.slug}` : (product?.id ? `/product/${product.id}` : window.location.pathname);
+      openAuthModal(productPath);
+      return;
+    }
+
+    const sellerId = product.seller?.id || product.seller_id;
+    if (currentUser.id === sellerId) {
+      // Seller clicking own item
+      return;
+    }
+
+    setActiveChatProduct(product);
+
+    // Look for an existing conversation thread for this product
+    const existing = conversations.find((c) => c.productId === product.id || c.productId === product.slug);
+    if (existing) {
+      setActiveConversationId(existing.id);
+    } else {
+      // It's a draft! Use draft ID so the chat drawer opens the chat view immediately
+      setActiveConversationId(`draft-${product.id}`);
+    }
+
+    setIsChatDrawerOpen(true);
+  };
+
+  const addMessageToActiveChat = async (text = '', imageUrl = null) => {
+    const trimmed = text ? text.trim() : '';
+    if (!trimmed && !imageUrl) return null;
+
+    const previewSnippet = imageUrl ? (trimmed ? `📷 Photo: ${trimmed}` : '📷 Photo') : trimmed;
+
+    const clientMsgId =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+
+    const optimisticSentMsg = {
+      id: clientMsgId,
+      sender: 'me',
+      sender_id: currentUser?.id || null,
+      text: trimmed,
+      imageUrl: imageUrl,
+      read: false,
+      time: 'Just now',
+      createdAt: new Date().toISOString(),
+    };
+
+    const targetConvId =
+      activeConversationId && !String(activeConversationId).startsWith('draft-')
+        ? activeConversationId
+        : activeChatProduct
+        ? `local-conv-${activeChatProduct.id}-${currentUser?.id}`
+        : `chat-${Date.now()}`;
+
+    // Helper: upsert conversation in state & ensure it is at the top of inbox
+    const upsertConversation = (convId, msg) => {
+      setConversations((prev) => {
+        const existingIdx = prev.findIndex(
+          (c) =>
+            String(c.id) === String(convId) ||
+            (activeChatProduct &&
+              (String(c.productId) === String(activeChatProduct.id) ||
+                String(c.productId) === String(activeChatProduct.slug)))
+        );
+
+        if (existingIdx >= 0) {
+          const updated = [...prev];
+          const conv = updated[existingIdx];
+          const msgs = conv.messages || [];
+          const hasMsg = msgs.some((m) => String(m.id) === String(msg.id));
+          const newMsgs = hasMsg ? msgs.map((m) => (String(m.id) === String(msg.id) ? msg : m)) : [...msgs, msg];
+          updated[existingIdx] = {
+            ...conv,
+            id: convId || conv.id,
+            lastMessage: previewSnippet,
+            lastTime: 'Just now',
+            messages: newMsgs,
+          };
+          const [moved] = updated.splice(existingIdx, 1);
+          return [moved, ...updated];
+        }
+
+        const isCurrentSeller = (activeChatProduct?.seller_id && activeChatProduct.seller_id === currentUser?.id) ||
+          (activeChatProduct?.seller?.id && activeChatProduct.seller?.id === currentUser?.id);
+
+        const newDelivered = {
+          id: convId,
+          role: isCurrentSeller ? 'selling' : 'buying',
+          productId: activeChatProduct?.id || activeChatProduct?.slug,
+          productTitle: activeChatProduct?.title || 'Campus Item',
+          productPrice: activeChatProduct?.price || 0,
+          productImage:
+            activeChatProduct?.images?.[0] || activeChatProduct?.image || '/images/placeholder.svg',
+          sellerName:
+            activeChatProduct?.seller?.name ||
+            activeChatProduct?.specifications?.seller_name ||
+            'Student Seller',
+          sellerAvatar: activeChatProduct?.seller?.avatar || null,
+          sellerId: activeChatProduct?.seller?.id || activeChatProduct?.seller_id || null,
+          sellerDepartment: activeChatProduct?.seller?.department || 'Student',
+          sellerYear: activeChatProduct?.seller?.year || 'Student',
+          buyerId: currentUser?.id || null,
+          buyerName: currentUser?.name || currentUser?.full_name || 'Buyer',
+          buyerAvatar: currentUser?.avatar || null,
+          lastMessage: previewSnippet,
+          lastTime: 'Just now',
+          unread: false,
+          messages: [msg],
+        };
+        return [newDelivered, ...prev];
+      });
+
+      if (!activeConversationId || String(activeConversationId).startsWith('draft-')) {
+        setActiveConversationId(convId);
+      }
+    };
+
+    // Optimistically insert conversation & message into inbox immediately
+    upsertConversation(targetConvId, optimisticSentMsg);
+
+    try {
+      const bc = new BroadcastChannel('srmart_chat_sync_channel');
+      bc.postMessage({ type: 'NEW_CHAT_MESSAGE', conversationId: targetConvId, message: optimisticSentMsg });
+      bc.close();
+    } catch (e) {}
+
+    if (isSupabaseConfigured && currentUser?.id) {
+      try {
+        let convId = activeConversationId;
+        const isDraft = !convId || String(convId).startsWith('draft-');
+
+        const targetProduct = activeChatProduct || (() => {
+          const match = conversations.find(
+            (c) => String(c.id) === String(convId) || String(c.id) === String(activeConversationId)
+          );
+          if (!match) return null;
+          return {
+            id: match.productId,
+            slug: match.productId,
+            title: match.productTitle,
+            price: match.productPrice,
+            image: match.productImage,
+            seller: { id: match.sellerId, name: match.sellerName },
+            seller_id: match.sellerId,
+            buyerId: match.buyerId,
+            buyerName: match.buyerName,
+          };
+        })();
+
+        // Only create conversation if this is a brand new draft conversation!
+        if (isDraft && targetProduct) {
+          try {
+            console.log('[CHAT] addMessage: Creating/getting conversation for product:', targetProduct.id);
+            const newConvId = await chatService.createOrGetConversation(targetProduct, currentUser.id);
+            console.log('[CHAT] addMessage: createOrGetConversation returned:', newConvId);
+            if (newConvId) {
+              const oldId = convId;
+              convId = newConvId;
+              setActiveConversationId(convId);
+              if (oldId && oldId !== newConvId) {
+                setConversations((prev) =>
+                  prev.map((c) => (String(c.id) === String(oldId) ? { ...c, id: newConvId } : c))
+                );
+              }
+            }
+          } catch (createErr) {
+            console.error('[CHAT] addMessage: Conversation creation notice:', createErr);
+          }
+        }
+
+        const effectiveConvId = convId || targetConvId;
+
+        // Build rich convMeta for live websocket broadcasting
+        const convMeta = {
+          productId: targetProduct?.id || activeChatProduct?.id,
+          productTitle: targetProduct?.title || activeChatProduct?.title || 'Campus Item',
+          productPrice: targetProduct?.price || activeChatProduct?.price || 0,
+          productImage: targetProduct?.image || activeChatProduct?.images?.[0] || activeChatProduct?.image || '/images/placeholder.svg',
+          sellerId: targetProduct?.seller_id || targetProduct?.seller?.id || activeChatProduct?.seller_id || activeChatProduct?.seller?.id,
+          sellerName: targetProduct?.seller?.name || activeChatProduct?.seller?.name || 'Seller',
+          buyerId: currentUser?.id,
+          buyerName: currentUser?.name || currentUser?.full_name || 'Buyer',
+        };
+
+        const sentMsg = await chatService.sendMessage(effectiveConvId, currentUser.id, trimmed, imageUrl, convMeta, clientMsgId);
+        if (sentMsg) {
+          upsertConversation(effectiveConvId, sentMsg);
+          // Sending a message confirms that the user has seen earlier messages in this chat
+          chatService.markMessagesRead(effectiveConvId, currentUser.id);
+          markConversationNotificationsRead(effectiveConvId);
+          try {
+            const bc = new BroadcastChannel('srmart_chat_sync_channel');
+            bc.postMessage({ type: 'NEW_CHAT_MESSAGE', conversationId: effectiveConvId, message: sentMsg });
+            bc.close();
+          } catch (e) {}
+
+          try {
+            const freshConvs = await chatService.getConversations(currentUser.id);
+            if (freshConvs && Array.isArray(freshConvs) && freshConvs.length > 0) {
+              mergeConversations(freshConvs);
+            }
+          } catch (e) {}
+          return sentMsg;
+        }
+
+        return optimisticSentMsg;
+      } catch (err) {
+        console.error('[CHAT] addMessage: FAILED:', err);
+        return optimisticSentMsg;
+      }
+    } else {
+      console.warn('[CHAT] addMessage: Supabase not configured or no user, using local only');
+      return optimisticSentMsg;
+    }
+  };
+
+  const unsendMessage = async (messageId, targetConvId = null) => {
+    if (!messageId) return false;
+
+    const convId = targetConvId || activeConversationId;
+
+    if (isSupabaseConfigured) {
+      try {
+        const session = await authService.getSession();
+        const userId = session?.user?.id || currentUser?.id;
+        await chatService.unsendMessage(messageId, userId, convId);
+        // NOTE: Do NOT re-fetch conversations here — the optimistic local update
+        // below handles the UI immediately. The backend already updates
+        // last_message on the conversation row. Re-fetching would overwrite
+        // the local state with potentially stale server data.
+      } catch (err) {
+        console.warn('Error unsending message in Supabase:', err);
+      }
+    }
+
+    const strMsgId = String(messageId);
+
+    setConversations((prev) =>
+      prev
+        .map((conv) => {
+          const matchesConv =
+            (convId && String(conv.id) === String(convId)) ||
+            (activeConversationId && String(conv.id) === String(activeConversationId)) ||
+            (conv.messages && conv.messages.some((m) => String(m.id) === strMsgId));
+
+          if (matchesConv) {
+            const currentMsgs = (conv.messages || []).filter(
+              (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+            );
+            const updatedMsgs = currentMsgs.filter((m) => String(m.id) !== strMsgId);
+            if (updatedMsgs.length === 0) {
+              return null; // All messages removed: remove conversation completely from inbox!
+            }
+            const lastMsgObj = updatedMsgs[updatedMsgs.length - 1];
+            let lastMsgSnippet = '';
+            if (lastMsgObj) {
+              lastMsgSnippet = lastMsgObj.imageUrl
+                ? (lastMsgObj.text ? `📷 Photo: ${lastMsgObj.text}` : '📷 Photo')
+                : (lastMsgObj.text || '');
+            }
+            if (!lastMsgSnippet || lastMsgSnippet === '[UNSENT]') {
+              return null;
+            }
+            const unreadMsgs = updatedMsgs.filter(
+              (m) => (m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))) && !m.read
+            );
+
+            return {
+              ...conv,
+              messages: updatedMsgs,
+              lastMessage: lastMsgSnippet,
+              unread: unreadMsgs.length > 0,
+              unreadCount: unreadMsgs.length,
+            };
+          }
+          return conv;
+        })
+        .filter(Boolean)
+    );
+
+    // Clear or mark read any notification associated with this conversation
+    setNotifications((prev) =>
+      prev.filter((n) => {
+        if (convId && String(n.conversationId) === String(convId)) return false;
+        if (targetConvId && String(n.conversationId) === String(targetConvId)) return false;
+        return true;
+      })
+    );
+
+    return true;
+  };
+
+  const addProduct = async (newProduct) => {
+    let created = null;
+
+    if (isSupabaseConfigured) {
+      try {
+        const session = await authService.getSession();
+        const sellerId = session?.user?.id || currentUser?.id;
+        created = await listingService.createListing(sellerId, {
+          ...newProduct,
+          sellerName: currentUser?.name,
+          sellerDepartment: currentUser?.department,
+          sellerYear: currentUser?.year,
+        });
+      } catch (err) {
+        console.error('Error adding product to Supabase:', err);
+      }
+    }
+
+    if (!created) {
+      // Offline / Local fallback only if Supabase is unavailable
+      const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+      const slug = `${(newProduct.title || 'campus-item').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
+      const mainImg = newProduct.images && newProduct.images.length > 0 ? newProduct.images[0] : (newProduct.image || '/images/placeholder.svg');
+      created = {
+        id: `prod-${Date.now()}`,
+        slug: slug,
+        listedDate: todayStr,
+        status: 'available',
+        image: mainImg,
+        images: newProduct.images && newProduct.images.length > 0 ? newProduct.images : [mainImg],
+        seller: {
+          id: currentUser?.id || 'demo-user',
+          name: currentUser?.name || 'Student Seller',
+          year: currentUser?.year || 'Student',
+          department: currentUser?.department || 'Engineering',
+          avatar: currentUser?.avatar || null,
+        },
+        ...newProduct,
+      };
+    }
+
+    setProducts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+
+    if (isSupabaseConfigured) {
+      listingService.getListings().then(({ data }) => {
+        if (data && data.length > 0) {
+          setProducts((prev) => {
+            const map = new Map();
+            data.forEach((p) => {
+              if (p && (p.id || p.slug)) {
+                map.set(p.id || p.slug, p);
+              }
+            });
+            prev.forEach((p) => {
+              if (p && (p.id || p.slug) && !map.has(p.id || p.slug)) {
+                map.set(p.id || p.slug, p);
+              }
+            });
+            return Array.from(map.values());
+          });
+        }
+      });
+    }
+
+    return created;
+  };
+
+  const toggleSaveProduct = async (productId) => {
+    if (!currentUser) {
+      openAuthModal();
+      return;
+    }
+
+    const isSaved = savedProductIds.includes(productId);
+    setSavedProductIds((prev) =>
+      isSaved ? prev.filter((id) => id !== productId) : [...prev, productId]
+    );
+
+    if (isSupabaseConfigured && currentUser?.id) {
+      try {
+        await savedService.toggleSaveListing(currentUser.id, productId, isSaved);
+      } catch (err) {
+        console.error('Error toggling save in Supabase:', err);
+        // Rollback state if DB write fails
+        setSavedProductIds((prev) =>
+          isSaved ? [...prev, productId] : prev.filter((id) => id !== productId)
+        );
+      }
+    }
+  };
+
+  const toggleSoldStatus = async (productId) => {
+    const target = products.find((p) => p.id === productId || p.slug === productId);
+    const targetId = target?.id || productId;
+    const newStatus = target?.status === 'sold' ? 'available' : 'sold';
+    const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === targetId || p.slug === targetId
+          ? {
+              ...p,
+              status: newStatus,
+              lastUpdated: todayStr,
+            }
+          : p
+      )
+    );
+
+    if (isSupabaseConfigured) {
+      try {
+        await listingService.toggleSoldStatus(targetId, target?.status);
+      } catch (err) {
+        console.error('Error updating sold status in Supabase:', err);
+      }
+    }
+  };
+
+  const updateProduct = async (productId, updatedFields) => {
+    const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    setProducts((prev) =>
+      prev.map((p) => {
+        if (p.id === productId || p.slug === productId) {
+          const updated = {
+            ...p,
+            ...updatedFields,
+            isEdited: true,
+            lastUpdated: todayStr,
+          };
+          if (updatedFields.images && updatedFields.images.length > 0) {
+            updated.images = updatedFields.images;
+            updated.image = updatedFields.images[0];
+          }
+          return updated;
+        }
+        return p;
+      })
+    );
+
+    if (isSupabaseConfigured) {
+      try {
+        await listingService.updateListing(productId, updatedFields);
+      } catch (err) {
+        console.error('Error updating listing in Supabase:', err);
+      }
+    }
+  };
+
+  const deleteListing = async (listingId) => {
+    const target = products.find((p) => p.id === listingId || p.slug === listingId);
+    const targetId = target?.id || listingId;
+    const targetSlug = target?.slug || listingId;
+    const targetTitle = target?.title;
+
+    // 1. Immediately purge from local state and local storage
+    setProducts((prev) => {
+      const updated = prev.filter(
+        (p) =>
+          p.id !== targetId &&
+          p.slug !== targetId &&
+          p.id !== targetSlug &&
+          p.slug !== targetSlug &&
+          (!targetTitle || p.title !== targetTitle)
+      );
+      try {
+        localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+
+    setSavedProductIds((prev) => {
+      const updatedSaved = prev.filter((id) => id !== targetId && id !== targetSlug);
+      try {
+        localStorage.setItem('srmart_saved_product_ids', JSON.stringify(updatedSaved));
+      } catch (e) {}
+      return updatedSaved;
+    });
+
+    // 2. Delete permanently from Supabase DB by ID, Slug, and Title
+    if (isSupabaseConfigured) {
+      try {
+        await listingService.deleteListing(targetId);
+        if (targetSlug && targetSlug !== targetId) {
+          await listingService.deleteListing(targetSlug);
+        }
+        if (targetTitle) {
+          await supabase.from('listings').delete().eq('title', targetTitle);
+        }
+
+        if (targetId) {
+          await supabase.from('saved_items').delete().eq('listing_id', targetId);
+          await supabase.from('conversations').delete().eq('listing_id', targetId);
+        }
+
+        // 3. Re-sync clean list from Supabase DB to guarantee total removal for all clients
+        const { data } = await listingService.getListings();
+        if (data !== null && data !== undefined) {
+          setProducts(data);
+          try {
+            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(data));
+          } catch (e) {}
+        }
+      } catch (err) {
+        console.error('Error deleting listing in Supabase:', err);
+      }
+    }
+  };
+
+  const getProductBySlug = (slug) => {
+    if (!slug) return null;
+    try {
+      const clean = decodeURIComponent(String(slug)).replace(/\/+$/, '').trim().toLowerCase();
+      return products.find(
+        (p) =>
+          p &&
+          ((p.slug && p.slug.toLowerCase() === clean) ||
+           (p.id && String(p.id).toLowerCase() === clean) ||
+           (p.title && p.title.toLowerCase().trim() === clean))
+      );
+    } catch (e) {
+      return products.find((p) => p && (p.slug === slug || String(p.id) === String(slug)));
+    }
+  };
+
+  const loginUser = async (email, password) => {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      return { user: null, error: 'Please enter your email address.' };
+    }
+    if (!password) {
+      return { user: null, error: 'Please enter your password.' };
+    }
+
+    if (!isSupabaseConfigured) {
+      return { user: null, error: 'Authentication service is unavailable. Please check your connection.' };
+    }
+
+    try {
+      console.log('🌐 Context: Calling authService.signIn for:', cleanEmail);
+      const user = await authService.signIn({ email: cleanEmail, password });
+
+      if (user) {
+        console.log('🌐 Context: Syncing authenticated user data');
+        await syncUserData(user);
+        setSelectedCategory('All');
+        setSearchQuery('');
+        try {
+          const { data: dbListings } = await listingService.getListings();
+          if (dbListings && Array.isArray(dbListings)) {
+            setProducts(dbListings);
+            try {
+              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
+            } catch (e) {}
+          }
+        } catch (e) {}
+        console.log('✅ Context: Login successful');
+        return { user, error: null };
+      } else {
+        return { user: null, error: 'Incorrect email or password. Please try again.' };
+      }
+    } catch (err) {
+      console.error('❌ Context: Login error caught:', err);
+      return { user: null, error: err.message || 'Incorrect email or password. Please try again.' };
+    }
+  };
+
+  const registerUser = async (name, email, departmentOrPassword, yearOfStudyOrPhone, password, phone) => {
+    let dept = 'Engineering';
+    let year = 'Student';
+    let pwd = password;
+    let ph = phone;
+
+    if (password !== undefined) {
+      dept = departmentOrPassword || 'Engineering';
+      year = yearOfStudyOrPhone || 'Student';
+      pwd = password;
+      ph = phone || null;
+    } else {
+      pwd = departmentOrPassword;
+      ph = yearOfStudyOrPhone || null;
+    }
+
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      return { user: null, error: 'Please enter a valid email address.' };
+    }
+    if (!name || name.trim().length < 2) {
+      return { user: null, error: 'Please enter your full name (minimum 2 characters).' };
+    }
+    if (!pwd || pwd.length < 6) {
+      return { user: null, error: 'Password must be at least 6 characters long.' };
+    }
+
+    if (!isSupabaseConfigured) {
+      return { user: null, error: 'Registration service is unavailable. Please check your connection.' };
+    }
+
+    try {
+      const user = await authService.signUp({
+        name: name.trim(),
+        email: cleanEmail,
+        department: dept,
+        yearOfStudy: year,
+        phone: ph,
+        password: pwd,
+      });
+
+      if (user) {
+        await syncUserData(user);
+        setSelectedCategory('All');
+        setSearchQuery('');
+        try {
+          const { data: dbListings } = await listingService.getListings();
+          if (dbListings && Array.isArray(dbListings)) {
+            setProducts(dbListings);
+            try {
+              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
+            } catch (e) {}
+          }
+        } catch (e) {}
+        return { user, error: null };
+      } else {
+        return { user: null, error: 'Could not complete registration. Please check your details.' };
+      }
+    } catch (err) {
+      console.error('Supabase registration error:', err);
+      return { user: null, error: err.message || 'Registration failed.' };
+    }
+  };
+
+  const loginWithGoogle = async () => {
+    if (!isSupabaseConfigured) {
+      return { user: null, error: 'Google sign-in is currently unavailable.' };
+    }
+
+    try {
+      const data = await authService.signInWithGoogle();
+      return { data, error: null };
+    } catch (err) {
+      console.error('Google Sign-In Error:', err);
+      return { user: null, error: err.message || 'Google sign-in could not be completed.' };
+    }
+  };
+
+  const logoutUser = async () => {
+    if (isSupabaseConfigured) {
+      try {
+        await authService.signOut();
+      } catch (err) {
+        console.error('Logout error:', err);
+      }
+    }
+    localStorage.removeItem('srmart_saved_product_ids');
+    localStorage.removeItem('srmart_auth_session');
+    setCurrentUser(null);
+    setSavedProductIds([]);
+    setConversations([]);
+    setNotifications([]);
+    setSelectedCategory('All');
+    setSearchQuery('');
+    if (isSupabaseConfigured) {
+      try {
+        const { data: dbListings } = await listingService.getListings();
+        if (dbListings && Array.isArray(dbListings)) {
+          setProducts(dbListings);
+          try {
+            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
+          } catch (e) {}
+        }
+      } catch (e) {}
+    }
+    // Direct directly to login page on logout
+    if (window.location.pathname !== '/login') {
+      window.history.pushState({}, '', '/login');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
+  const sendPasswordResetEmail = async (email) => {
+    if (!isSupabaseConfigured) {
+      throw new Error('Password reset requires Supabase configuration.');
+    }
+    try {
+      const res = await authService.sendPasswordRecovery(email);
+      return { success: true, message: res?.message, error: null };
+    } catch (err) {
+      const isRate = err?.message?.toLowerCase().includes('rate') ||
+        err?.message?.toLowerCase().includes('request') ||
+        err?.message?.toLowerCase().includes('wait') ||
+        err?.message?.toLowerCase().includes('security');
+      return {
+        success: false,
+        error: isRate ? 'Too many requests, try again after some time.' : (err.message || 'Mail not received, try again later.'),
+      };
+    }
+  };
+
+  const verifyRecoveryOtp = async (email, token) => {
+    if (!isSupabaseConfigured) {
+      throw new Error('Password recovery requires Supabase configuration.');
+    }
+    try {
+      const session = await authService.verifyRecoveryOtp(email, token);
+      setIsPasswordRecoveryMode(true);
+      return { success: true, session, error: null };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  };
+
+  const updateUserPassword = async (newPassword) => {
+    if (!isSupabaseConfigured) {
+      throw new Error('Supabase is not configured.');
+    }
+    const user = await authService.updatePassword(newPassword);
+    // Cleanly clear recovery state and sign out temporary recovery session
+    sessionStorage.removeItem('isPasswordRecovery');
+    sessionStorage.removeItem('recoveryEmail');
+    setIsPasswordRecoveryMode(false);
+    try {
+      await logoutUser();
+    } catch (e) {}
+    setCurrentUser(null);
+    return user;
+  };
+
+  const submitReport = async (target, reason, description) => {
+    if (!currentUser) {
+      openAuthModal();
+      return { success: false, error: 'Authentication required' };
+    }
+
+    if (!isSupabaseConfigured) {
+      return { success: true };
+    }
+
+    try {
+      if (target && typeof target === 'object') {
+        const { listingId, reportedUserId } = target;
+        await listingService.submitReport(currentUser.id, listingId || null, reason, description, reportedUserId || null);
+      } else {
+        await listingService.submitReport(currentUser.id, target, reason, description);
+      }
+      return { success: true };
+    } catch (err) {
+      console.error('Error submitting report:', err);
+      return { success: false, error: err.message || 'Submission failed' };
+    }
+  };
+
+  const submitUserReport = async (reportedUserId, reason, description) => {
+    return submitReport({ reportedUserId }, reason, description);
+  };
+
+  const unreadNotificationCount = useMemo(() => {
+    const spamSet = new Set((spamConvIds || []).map((id) => String(id)));
+    return notifications.filter(
+      (n) => !n.read && (!n.conversationId || !spamSet.has(String(n.conversationId)))
+    ).length;
+  }, [notifications, spamConvIds]);
+
+  // Only distinct unread users are counted in chat notification badge (excluding spam)
+  const unreadUsersCount = useMemo(() => {
+    const unreadUsersSet = new Set();
+    const spamSet = new Set((spamConvIds || []).map((id) => String(id)));
+
+    conversations.forEach((c) => {
+      if (!c) return;
+
+      // If user marks as spam then don't count that message in notification count
+      if (spamSet.has(String(c.id))) {
+        return;
+      }
+
+      const validMsgs = (c.messages || []).filter(
+        (m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
+      );
+
+      // If conversation has no valid messages or empty/unsent last message, skip
+      if (validMsgs.length === 0 && (!c.lastMessage || c.lastMessage === '[UNSENT]')) {
+        return;
+      }
+
+      // Check if any unread messages are from someone other than the current user
+      const unreadFromOther = validMsgs.filter(
+        (m) =>
+          !m.read &&
+          m.sender !== 'me' &&
+          (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+      );
+
+      const isUnreadDirect = c.unread === true || (c.unreadCount && Number(c.unreadCount) > 0);
+      const hasUnread = isUnreadDirect || unreadFromOther.length > 0;
+      if (!hasUnread) return;
+
+      // Identify the other user uniquely
+      let otherUserKey = null;
+
+      // Check sender_id on unread messages first
+      const msgFromOther = unreadFromOther.find(
+        (m) => m.sender_id && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+      );
+      if (msgFromOther?.sender_id) {
+        otherUserKey = `id:${msgFromOther.sender_id}`;
+      }
+
+      // If not determined by message sender_id, check conversation buyer/seller IDs
+      if (!otherUserKey) {
+        const isCurrentBuyer = currentUser?.id && String(c.buyerId) === String(currentUser.id);
+        const isCurrentSeller =
+          currentUser?.id &&
+          (String(c.sellerId) === String(currentUser.id) ||
+            String(c.seller?.id) === String(currentUser.id));
+
+        if (isCurrentBuyer) {
+          const sId = c.sellerId || c.seller?.id;
+          const sName = c.sellerName || c.seller?.name;
+          if (sId && (!currentUser?.id || String(sId) !== String(currentUser.id))) {
+            otherUserKey = `id:${sId}`;
+          } else if (sName) {
+            otherUserKey = `name:${sName.trim().toLowerCase()}`;
+          }
+        } else if (isCurrentSeller) {
+          const bId = c.buyerId;
+          const bName = c.buyerName;
+          if (bId && (!currentUser?.id || String(bId) !== String(currentUser.id))) {
+            otherUserKey = `id:${bId}`;
+          } else if (bName) {
+            otherUserKey = `name:${bName.trim().toLowerCase()}`;
+          }
+        } else {
+          // If role is set directly
+          if (c.role === 'buying') {
+            const sId = c.sellerId || c.seller?.id;
+            const sName = c.sellerName || c.seller?.name;
+            if (sId) otherUserKey = `id:${sId}`;
+            else if (sName) otherUserKey = `name:${sName.trim().toLowerCase()}`;
+          } else if (c.role === 'selling') {
+            const bId = c.buyerId;
+            const bName = c.buyerName;
+            if (bId) otherUserKey = `id:${bId}`;
+            else if (bName) otherUserKey = `name:${bName.trim().toLowerCase()}`;
+          }
+        }
+      }
+
+      // Fallback to whichever participant is not current user
+      if (!otherUserKey) {
+        if (c.sellerId && (!currentUser?.id || String(c.sellerId) !== String(currentUser.id))) {
+          otherUserKey = `id:${c.sellerId}`;
+        } else if (c.buyerId && (!currentUser?.id || String(c.buyerId) !== String(currentUser.id))) {
+          otherUserKey = `id:${c.buyerId}`;
+        } else if (c.sellerName) {
+          otherUserKey = `name:${c.sellerName.trim().toLowerCase()}`;
+        } else if (c.buyerName) {
+          otherUserKey = `name:${c.buyerName.trim().toLowerCase()}`;
+        } else {
+          otherUserKey = `conv:${c.id}`;
+        }
+      }
+
+      if (otherUserKey) {
+        unreadUsersSet.add(otherUserKey);
+      }
+    });
+
+    // Also factor in unread notifications to identify distinct users
+    notifications
+      .filter((n) => !n.read)
+      .forEach((n) => {
+        const convId = n.conversationId || n.conversation_id;
+        // Exclude notifications belonging to spam conversations
+        if (convId && spamSet.has(String(convId))) {
+          return;
+        }
+
+        if (convId) {
+          const matchingConv = conversations.find((c) => String(c.id) === String(convId));
+          if (matchingConv) {
+            if (spamSet.has(String(matchingConv.id))) {
+              return;
+            }
+            const isCurrentBuyer = currentUser?.id && String(matchingConv.buyerId) === String(currentUser.id);
+            const otherId = isCurrentBuyer
+              ? (matchingConv.sellerId || matchingConv.seller?.id)
+              : matchingConv.buyerId;
+            const otherName = isCurrentBuyer
+              ? (matchingConv.sellerName || matchingConv.seller?.name)
+              : matchingConv.buyerName;
+
+            if (otherId && (!currentUser?.id || String(otherId) !== String(currentUser.id))) {
+              unreadUsersSet.add(`id:${otherId}`);
+              return;
+            }
+            if (otherName) {
+              unreadUsersSet.add(`name:${otherName.trim().toLowerCase()}`);
+              return;
+            }
+          }
+        }
+
+        const senderId = n.senderId || n.sender_id;
+        if (senderId && (!currentUser?.id || String(senderId) !== String(currentUser.id))) {
+          unreadUsersSet.add(`id:${senderId}`);
+          return;
+        }
+
+        // If conversation ID exists, group by conversation so multiple notifications from same chat count as 1 user
+        if (convId) {
+          unreadUsersSet.add(`conv:${convId}`);
+        } else {
+          unreadUsersSet.add(`notif:${n.id}`);
+        }
+      });
+
+    return unreadUsersSet.size;
+  }, [conversations, notifications, spamConvIds, currentUser?.id]);
+
+  const unreadConversationsCount = unreadUsersCount;
+
+  const markNotificationRead = async (notificationId) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
+    );
+    if (isSupabaseConfigured && currentUser?.id) {
+      await notificationService.markNotificationRead(notificationId, currentUser.id);
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    if (isSupabaseConfigured && currentUser?.id) {
+      await notificationService.markAllNotificationsRead(currentUser.id);
+    }
+  };
+
+  const markConversationNotificationsRead = async (conversationId) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.conversationId === conversationId ? { ...n, read: true } : n))
+    );
+    if (isSupabaseConfigured && currentUser?.id) {
+      await notificationService.markConversationNotificationsRead(conversationId, currentUser.id);
+    }
+  };
+
+  // Filtered products calculation
+  const filteredProducts = useMemo(() => {
+    return products.filter((product) => {
+      if (!product) return false;
+      const matchesCategory =
+        selectedCategory === 'All' ||
+        (product.category && product.category.toLowerCase() === selectedCategory.toLowerCase());
+
+      const q = searchQuery.toLowerCase().trim();
+      const matchesSearch =
+        !q ||
+        (product.title && product.title.toLowerCase().includes(q)) ||
+        (product.description && product.description.toLowerCase().includes(q)) ||
+        (product.category && product.category.toLowerCase().includes(q)) ||
+        (product.seller?.name && product.seller.name.toLowerCase().includes(q)) ||
+        (product.seller?.department && product.seller.department.toLowerCase().includes(q)) ||
+        (product.pickupLocation && product.pickupLocation.toLowerCase().includes(q));
+
+      return matchesCategory && matchesSearch;
+    });
+  }, [products, selectedCategory, searchQuery]);
+
+  return (
+    <MarketplaceContext.Provider
+      value={{
+        products,
+        filteredProducts,
+        searchQuery,
+        setSearchQuery,
+        selectedCategory,
+        setSelectedCategory,
+        savedProductIds,
+        toggleSaveProduct,
+        toggleSoldStatus,
+        updateProduct,
+        deleteListing,
+        getProductBySlug,
+        activeChatProduct,
+        setActiveChatProduct,
+        isChatDrawerOpen,
+        setIsChatDrawerOpen,
+        toggleChatDrawer,
+        conversations,
+        setConversations,
+        activeConversationId,
+        setActiveConversationId,
+        activeRoleFilter,
+        setActiveRoleFilter,
+        selectedItemFilter,
+        setSelectedItemFilter,
+        pinnedConvIds,
+        setPinnedConvIds,
+        togglePinConv,
+        spamConvIds,
+        setSpamConvIds,
+        toggleSpamConv,
+        markConvAsSpam,
+        unmarkConvSpam,
+        openOwnerRequestsForProduct,
+        openChatForProduct,
+        addMessageToActiveChat,
+        unsendMessage,
+        isAuthModalOpen,
+        setIsAuthModalOpen,
+        openAuthModal,
+        closeAuthModal,
+        currentUser,
+        viewingProfile,
+        openUserProfileModal,
+        closeUserProfileModal,
+        updateUserProfile,
+        addProduct,
+        loginUser,
+        registerUser,
+        loginWithGoogle,
+        logoutUser,
+        sendPasswordResetEmail,
+        verifyRecoveryOtp,
+        updateUserPassword,
+        isPasswordRecoveryMode,
+        setIsPasswordRecoveryMode,
+        submitReport,
+        submitUserReport,
+        notifications,
+        unreadNotificationCount,
+        unreadConversationsCount,
+        unreadUsersCount,
+        markNotificationRead,
+        markAllNotificationsRead,
+        markConversationNotificationsRead,
+        loading,
+        isSupabaseConfigured,
+      }}
+    >
+      {children}
+    </MarketplaceContext.Provider>
+  );
+}
+
+export function useMarketplace() {
+  const context = useContext(MarketplaceContext);
+  if (!context) {
+    throw new Error('useMarketplace must be used within a MarketplaceProvider');
+  }
+  return context;
+}

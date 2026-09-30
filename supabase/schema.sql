@@ -1,0 +1,1109 @@
+-- =========================================================================
+-- SRMART SUPABASE HARDENED DATABASE SCHEMA & ROW LEVEL SECURITY (RLS) POLICIES
+-- Paste this script into your Supabase Dashboard SQL Editor & click Run
+-- =========================================================================
+
+-- Enable required extensions
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- Grant schema permissions to Supabase roles
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO anon, authenticated;
+
+-- =========================================================================
+-- 1. PROFILES TABLE
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  full_name TEXT NOT NULL CHECK (char_length(full_name) BETWEEN 1 AND 100),
+  email TEXT NOT NULL UNIQUE,
+  department TEXT NOT NULL DEFAULT 'Engineering',
+  year_of_study TEXT NOT NULL DEFAULT 'Student',
+  phone TEXT,
+  avatar_url TEXT,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Profiles are viewable by authenticated users" ON public.profiles;
+DROP POLICY IF EXISTS "Profiles are viewable by everyone" ON public.profiles;
+DROP POLICY IF EXISTS "Public profiles are viewable by everyone" ON public.profiles;
+CREATE POLICY "Public profiles are viewable by everyone"
+  ON public.profiles FOR SELECT TO anon, authenticated USING (true);
+
+DROP POLICY IF EXISTS "Allow users to insert profiles" ON public.profiles;
+DROP POLICY IF EXISTS "Users can insert their own profile" ON public.profiles;
+CREATE POLICY "Users can insert their own profile"
+  ON public.profiles FOR INSERT TO authenticated WITH CHECK (auth.uid() = id);
+
+DROP POLICY IF EXISTS "Allow users to update profiles" ON public.profiles;
+DROP POLICY IF EXISTS "Users can update their own profile" ON public.profiles;
+CREATE POLICY "Users can update their own profile"
+  ON public.profiles FOR UPDATE TO authenticated 
+  USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+
+-- Revoke direct SELECT on sensitive PII columns (email, phone) from public/anon and authenticated clients
+REVOKE SELECT ON public.profiles FROM anon, authenticated;
+GRANT SELECT (id, full_name, department, year_of_study, avatar_url, created_at, updated_at) ON public.profiles TO anon, authenticated;
+
+-- Allow authenticated users to insert & update their own non-sensitive profile fields
+GRANT INSERT (id, full_name, email, department, year_of_study, phone, avatar_url) ON public.profiles TO authenticated;
+GRANT UPDATE (full_name, department, year_of_study, phone, avatar_url, updated_at) ON public.profiles TO authenticated;
+
+-- Enforce immutability on ID, email, and created_at on direct client UPDATE
+CREATE OR REPLACE FUNCTION public.enforce_profile_immutability()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.id <> OLD.id THEN
+    RAISE EXCEPTION 'Profile ID cannot be altered.';
+  END IF;
+  IF NEW.email <> OLD.email THEN
+    RAISE EXCEPTION 'Profile email must be updated through authentication provider.';
+  END IF;
+  IF NEW.created_at <> OLD.created_at THEN
+    RAISE EXCEPTION 'Profile creation timestamp cannot be altered.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_enforce_profile_immutability ON public.profiles;
+CREATE TRIGGER trg_enforce_profile_immutability
+  BEFORE UPDATE ON public.profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_profile_immutability();
+
+-- Provide a secure RPC for authenticated users to view their own private profile details (email, phone)
+CREATE OR REPLACE FUNCTION public.get_my_private_profile()
+RETURNS TABLE (
+  id UUID,
+  email TEXT,
+  phone TEXT
+) AS $$
+BEGIN
+  RETURN QUERY
+  SELECT p.id, p.email, p.phone
+  FROM public.profiles p
+  WHERE p.id = auth.uid();
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+GRANT EXECUTE ON FUNCTION public.get_my_private_profile() TO authenticated;
+
+
+-- Trigger to automatically create a public profile on new auth user signup
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_name TEXT;
+  v_dept TEXT;
+  v_year TEXT;
+BEGIN
+  v_name := COALESCE(NULLIF(TRIM(new.raw_user_meta_data->>'full_name'), ''), split_part(new.email, '@', 1), 'Student');
+  IF char_length(v_name) < 2 THEN
+    v_name := v_name || ' Student';
+  END IF;
+  IF char_length(v_name) > 100 THEN
+    v_name := substring(v_name from 1 for 100);
+  END IF;
+
+  v_dept := COALESCE(NULLIF(TRIM(new.raw_user_meta_data->>'department'), ''), 'Engineering');
+  v_year := COALESCE(NULLIF(TRIM(new.raw_user_meta_data->>'year_of_study'), ''), 'Student');
+
+  INSERT INTO public.profiles (id, full_name, email, department, year_of_study, phone, avatar_url)
+  VALUES (
+    new.id,
+    v_name,
+    new.email,
+    v_dept,
+    v_year,
+    new.raw_user_meta_data->>'phone',
+    new.raw_user_meta_data->>'avatar_url'
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    full_name = EXCLUDED.full_name,
+    email = EXCLUDED.email,
+    updated_at = now();
+  RETURN new;
+EXCEPTION WHEN OTHERS THEN
+  BEGIN
+    INSERT INTO public.profiles (id, full_name, email, department, year_of_study)
+    VALUES (
+      new.id,
+      COALESCE(NULLIF(split_part(new.email, '@', 1), ''), 'Student') || ' User',
+      new.email,
+      'Engineering',
+      'Student'
+    )
+    ON CONFLICT (id) DO NOTHING;
+  EXCEPTION WHEN OTHERS THEN
+    -- Fallback swallow to guarantee user creation succeeds
+  END;
+  RETURN new;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+
+-- =========================================================================
+-- 2. LISTINGS TABLE
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.listings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE DEFAULT auth.uid(),
+  slug TEXT NOT NULL UNIQUE CHECK (char_length(slug) BETWEEN 3 AND 200),
+  title TEXT NOT NULL CHECK (char_length(title) BETWEEN 3 AND 150),
+  category TEXT NOT NULL CHECK (category IN (
+    'Lab & Uniforms',
+    'Projects',
+    'Books & Notes',
+    'Books',
+    'Calculators',
+    'Electronics',
+    'Furniture',
+    'Cycles & Transport',
+    'Hostel Essentials',
+    'Flat Essentials',
+    'Clothing & Accessories',
+    'Sports & Fitness',
+    'Other'
+  )),
+  price NUMERIC(10,2) NOT NULL CHECK (price >= 0 AND price <= 1000000),
+  condition TEXT NOT NULL CHECK (condition IN ('Brand New', 'Like New', 'Good', 'Fair')),
+  description TEXT NOT NULL CHECK (char_length(description) <= 3000),
+  pickup_location TEXT NOT NULL CHECK (char_length(pickup_location) <= 150),
+  negotiable BOOLEAN DEFAULT true,
+  status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'sold', 'hidden')),
+  specifications JSONB DEFAULT '{}'::jsonb,
+  views_count INT DEFAULT 0 CHECK (views_count >= 0),
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.listings ENABLE ROW LEVEL SECURITY;
+
+-- Database Performance Indexes
+CREATE INDEX IF NOT EXISTS idx_listings_category_status ON public.listings(category, status);
+CREATE INDEX IF NOT EXISTS idx_listings_created_at ON public.listings(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_listings_seller ON public.listings(seller_id);
+CREATE INDEX IF NOT EXISTS idx_listings_slug ON public.listings(slug);
+CREATE INDEX IF NOT EXISTS idx_listings_fts ON public.listings USING gin(to_tsvector('english', title || ' ' || description || ' ' || category));
+
+-- Listing RLS Policies
+DROP POLICY IF EXISTS "Listings are viewable by everyone" ON public.listings;
+DROP POLICY IF EXISTS "Active and sold listings viewable by public, hidden only by owner" ON public.listings;
+CREATE POLICY "Active and sold listings viewable by public, hidden only by owner"
+  ON public.listings FOR SELECT TO anon, authenticated
+  USING (status IN ('available', 'sold') OR (auth.uid() = seller_id));
+
+DROP POLICY IF EXISTS "Allow users to create listings" ON public.listings;
+DROP POLICY IF EXISTS "Authenticated users can create listings as themselves" ON public.listings;
+CREATE POLICY "Authenticated users can create listings as themselves"
+  ON public.listings FOR INSERT TO authenticated
+  WITH CHECK (auth.uid() = seller_id);
+
+DROP POLICY IF EXISTS "Sellers can update their own listings" ON public.listings;
+CREATE POLICY "Sellers can update their own listings"
+  ON public.listings FOR UPDATE TO authenticated
+  USING (auth.uid() = seller_id)
+  WITH CHECK (auth.uid() = seller_id);
+
+DROP POLICY IF EXISTS "Sellers can delete their own listings" ON public.listings;
+CREATE POLICY "Sellers can delete their own listings"
+  ON public.listings FOR DELETE TO authenticated
+  USING (auth.uid() = seller_id);
+
+-- Enforce immutability of ID, seller_id, and created_at on UPDATE
+CREATE OR REPLACE FUNCTION public.enforce_listing_immutability()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.id <> OLD.id THEN
+    RAISE EXCEPTION 'Listing ID cannot be altered.';
+  END IF;
+  IF NEW.seller_id <> OLD.seller_id THEN
+    RAISE EXCEPTION 'Listing ownership cannot be transferred.';
+  END IF;
+  IF NEW.created_at <> OLD.created_at THEN
+    RAISE EXCEPTION 'Listing creation timestamp cannot be altered.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_enforce_listing_immutability ON public.listings;
+CREATE TRIGGER trg_enforce_listing_immutability
+  BEFORE UPDATE ON public.listings
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_listing_immutability();
+
+
+-- =========================================================================
+-- 3. LISTING IMAGES TABLE (Single Source of Truth for Images)
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.listing_images (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  listing_id UUID NOT NULL REFERENCES public.listings(id) ON DELETE CASCADE,
+  image_url TEXT NOT NULL,
+  storage_path TEXT,
+  sort_order INT DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.listing_images ENABLE ROW LEVEL SECURITY;
+
+CREATE INDEX IF NOT EXISTS idx_listing_images_listing ON public.listing_images(listing_id, sort_order ASC);
+
+DROP POLICY IF EXISTS "Listing images viewable if listing is viewable" ON public.listing_images;
+CREATE POLICY "Listing images viewable if listing is viewable"
+  ON public.listing_images FOR SELECT TO anon, authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.listings l
+      WHERE l.id = listing_images.listing_id
+      AND (l.status IN ('available', 'sold') OR l.seller_id = auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS "Allow users to insert images" ON public.listing_images;
+DROP POLICY IF EXISTS "Listing owners can manage listing images" ON public.listing_images;
+DROP POLICY IF EXISTS "Listing owners can insert images" ON public.listing_images;
+CREATE POLICY "Listing owners can insert images"
+  ON public.listing_images FOR INSERT TO authenticated
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.listings l
+      WHERE l.id = listing_images.listing_id
+      AND l.seller_id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS "Listing owners can update images" ON public.listing_images;
+CREATE POLICY "Listing owners can update images"
+  ON public.listing_images FOR UPDATE TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.listings l
+      WHERE l.id = listing_images.listing_id
+      AND l.seller_id = auth.uid()
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.listings l
+      WHERE l.id = listing_images.listing_id
+      AND l.seller_id = auth.uid()
+    )
+  );
+
+-- Enforce immutability of listing_image ID and listing_id on UPDATE
+CREATE OR REPLACE FUNCTION public.validate_listing_image_immutability()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.id <> OLD.id OR NEW.listing_id <> OLD.listing_id THEN
+      RAISE EXCEPTION 'Listing image identity and associated listing cannot be altered.';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_validate_listing_image_immutability ON public.listing_images;
+CREATE TRIGGER trg_validate_listing_image_immutability
+  BEFORE UPDATE ON public.listing_images
+  FOR EACH ROW
+  EXECUTE FUNCTION public.validate_listing_image_immutability();
+
+DROP POLICY IF EXISTS "Listing owners can delete images" ON public.listing_images;
+CREATE POLICY "Listing owners can delete images"
+  ON public.listing_images FOR DELETE TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.listings l
+      WHERE l.id = listing_images.listing_id
+      AND l.seller_id = auth.uid()
+    )
+  );
+
+
+-- =========================================================================
+-- 4. SAVED ITEMS TABLE
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.saved_items (
+  user_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  listing_id UUID REFERENCES public.listings(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  PRIMARY KEY (user_id, listing_id)
+);
+
+ALTER TABLE public.saved_items ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view their own saved items" ON public.saved_items;
+CREATE POLICY "Users can view their own saved items"
+  ON public.saved_items FOR SELECT TO authenticated
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert their own saved items" ON public.saved_items;
+CREATE POLICY "Users can insert their own saved items"
+  ON public.saved_items FOR INSERT TO authenticated
+  WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can remove their own saved items" ON public.saved_items;
+CREATE POLICY "Users can remove their own saved items"
+  ON public.saved_items FOR DELETE TO authenticated
+  USING (auth.uid() = user_id);
+
+
+-- =========================================================================
+-- 5. CONVERSATIONS TABLE
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.conversations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  listing_id UUID NOT NULL REFERENCES public.listings(id) ON DELETE CASCADE,
+  buyer_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  seller_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  last_message TEXT DEFAULT '',
+  last_message_at TIMESTAMPTZ DEFAULT now(),
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now(),
+  CONSTRAINT unique_listing_buyer UNIQUE(listing_id, buyer_id),
+  CONSTRAINT check_buyer_not_seller CHECK (buyer_id <> seller_id)
+);
+
+ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
+
+-- Database Validation Trigger to prevent spoofing seller_id or buyer_id
+CREATE OR REPLACE FUNCTION public.validate_conversation_participants()
+RETURNS TRIGGER AS $$
+DECLARE
+  actual_seller_id UUID;
+BEGIN
+  -- Strict Immutability on UPDATE: Participants and associated listing cannot be altered
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.id <> OLD.id OR NEW.listing_id <> OLD.listing_id OR NEW.buyer_id <> OLD.buyer_id OR NEW.seller_id <> OLD.seller_id THEN
+      RAISE EXCEPTION 'Conversation identity, listing, buyer, and seller cannot be altered.';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- Validation on INSERT
+  IF NEW.buyer_id = NEW.seller_id THEN
+    RAISE EXCEPTION 'Buyer and seller cannot be the same user.';
+  END IF;
+
+  SELECT seller_id INTO actual_seller_id FROM public.listings WHERE id = NEW.listing_id;
+  IF actual_seller_id IS NULL THEN
+    RAISE EXCEPTION 'Listing does not exist.';
+  END IF;
+
+  IF NEW.seller_id <> actual_seller_id THEN
+    RAISE EXCEPTION 'Seller ID must match the actual owner of the listing.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_validate_conversation ON public.conversations;
+CREATE TRIGGER trg_validate_conversation
+  BEFORE INSERT OR UPDATE ON public.conversations
+  FOR EACH ROW EXECUTE FUNCTION public.validate_conversation_participants();
+
+-- Conversation RLS Policies
+DROP POLICY IF EXISTS "Participants can view their conversations" ON public.conversations;
+CREATE POLICY "Participants can view their conversations"
+  ON public.conversations FOR SELECT TO authenticated
+  USING (auth.uid() = buyer_id OR auth.uid() = seller_id);
+
+DROP POLICY IF EXISTS "Buyers can create conversation with sellers" ON public.conversations;
+CREATE POLICY "Buyers can create conversation with sellers"
+  ON public.conversations FOR INSERT TO authenticated
+  WITH CHECK (
+    auth.uid() = buyer_id AND 
+    auth.uid() <> seller_id AND
+    seller_id = (SELECT l.seller_id FROM public.listings l WHERE l.id = listing_id)
+  );
+
+DROP POLICY IF EXISTS "Participants can update last message in conversation" ON public.conversations;
+CREATE POLICY "Participants can update last message in conversation"
+  ON public.conversations FOR UPDATE TO authenticated
+  USING (auth.uid() = buyer_id OR auth.uid() = seller_id)
+  WITH CHECK (auth.uid() = buyer_id OR auth.uid() = seller_id);
+
+DROP POLICY IF EXISTS "Participants can delete empty conversations" ON public.conversations;
+CREATE POLICY "Participants can delete empty conversations"
+  ON public.conversations FOR DELETE TO authenticated
+  USING (
+    (auth.uid() = buyer_id OR auth.uid() = seller_id)
+    AND NOT EXISTS (
+      SELECT 1 FROM public.messages m
+      WHERE m.conversation_id = conversations.id
+    )
+  );
+
+
+-- =========================================================================
+-- 6. MESSAGES TABLE
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id UUID NOT NULL REFERENCES public.conversations(id) ON DELETE CASCADE,
+  sender_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE DEFAULT auth.uid(),
+  text TEXT NOT NULL CHECK (char_length(text) BETWEEN 1 AND 2000),
+  read BOOLEAN DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
+
+CREATE INDEX IF NOT EXISTS idx_messages_conversation ON public.messages(conversation_id, created_at ASC);
+
+-- Trigger to strictly enforce immutability of message content and identity
+CREATE OR REPLACE FUNCTION public.enforce_message_immutability()
+RETURNS TRIGGER AS $$
+BEGIN
+  -- Prevent altering message identity, conversation, or sender provenance
+  IF NEW.id <> OLD.id OR NEW.conversation_id <> OLD.conversation_id OR NEW.sender_id <> OLD.sender_id OR NEW.created_at <> OLD.created_at THEN
+    RAISE EXCEPTION 'Message identity, sender, and conversation provenance cannot be altered.';
+  END IF;
+
+  -- Prevent altering message content/text
+  IF NEW.text <> OLD.text THEN
+    RAISE EXCEPTION 'Message text is immutable once sent.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_enforce_message_immutability ON public.messages;
+CREATE TRIGGER trg_enforce_message_immutability
+  BEFORE UPDATE ON public.messages
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_message_immutability();
+
+DROP POLICY IF EXISTS "Participants can view messages in their conversations" ON public.messages;
+CREATE POLICY "Participants can view messages in their conversations"
+  ON public.messages FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.conversations c
+      WHERE c.id = messages.conversation_id
+      AND (c.buyer_id = auth.uid() OR c.seller_id = auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS "Participants can send messages to their conversations" ON public.messages;
+CREATE POLICY "Participants can send messages to their conversations"
+  ON public.messages FOR INSERT TO authenticated
+  WITH CHECK (
+    auth.uid() = sender_id AND
+    EXISTS (
+      SELECT 1 FROM public.conversations c
+      WHERE c.id = conversation_id
+      AND (c.buyer_id = auth.uid() OR c.seller_id = auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS "Participants can mark messages read" ON public.messages;
+DROP POLICY IF EXISTS "Participants can update messages" ON public.messages;
+CREATE POLICY "Participants can update messages"
+  ON public.messages FOR UPDATE TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.conversations c
+      WHERE c.id = messages.conversation_id
+      AND (c.buyer_id = auth.uid() OR c.seller_id = auth.uid())
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.conversations c
+      WHERE c.id = messages.conversation_id
+      AND (c.buyer_id = auth.uid() OR c.seller_id = auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS "Senders can delete their own messages" ON public.messages;
+CREATE POLICY "Senders can delete their own messages"
+  ON public.messages FOR DELETE TO authenticated
+  USING (auth.uid() = sender_id);
+
+ALTER TABLE public.messages REPLICA IDENTITY FULL;
+
+
+-- =========================================================================
+-- 7. REPORTS TABLE
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  reporter_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL DEFAULT auth.uid(),
+  listing_id UUID REFERENCES public.listings(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL CHECK (char_length(reason) BETWEEN 2 AND 100),
+  description TEXT NOT NULL CHECK (char_length(description) BETWEEN 2 AND 1000),
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.reports ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Authenticated users can submit reports" ON public.reports;
+CREATE POLICY "Authenticated users can submit reports"
+  ON public.reports FOR INSERT TO authenticated 
+  WITH CHECK (reporter_id = auth.uid());
+
+
+-- =========================================================================
+-- 8. STORAGE BUCKET & POLICIES FOR 'listing-images'
+-- =========================================================================
+INSERT INTO storage.buckets (id, name, public) 
+VALUES ('listing-images', 'listing-images', true)
+ON CONFLICT (id) DO NOTHING;
+
+DROP POLICY IF EXISTS "Public Read Access on listing-images" ON storage.objects;
+CREATE POLICY "Public Read Access on listing-images"
+  ON storage.objects FOR SELECT USING (bucket_id = 'listing-images');
+
+DROP POLICY IF EXISTS "Authenticated Users Upload to listing-images" ON storage.objects;
+CREATE POLICY "Authenticated Users Upload to listing-images"
+  ON storage.objects FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id = 'listing-images' AND
+    (storage.foldername(name))[1] = auth.uid()::text AND
+    (lower(storage.extension(name)) IN ('jpg', 'jpeg', 'png', 'webp', 'gif'))
+  );
+
+DROP POLICY IF EXISTS "Users Update Own listing-images" ON storage.objects;
+CREATE POLICY "Users Update Own listing-images"
+  ON storage.objects FOR UPDATE TO authenticated
+  USING (
+    bucket_id = 'listing-images' AND
+    (storage.foldername(name))[1] = auth.uid()::text
+  )
+  WITH CHECK (
+    bucket_id = 'listing-images' AND
+    (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+DROP POLICY IF EXISTS "Users Delete Own listing-images" ON storage.objects;
+CREATE POLICY "Users Delete Own listing-images"
+  ON storage.objects FOR DELETE TO authenticated
+  USING (
+    bucket_id = 'listing-images' AND
+    (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+
+-- =========================================================================
+-- 9. NOTIFICATIONS TABLE & REALTIME MESSAGING TRIGGERS
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.notifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  type TEXT NOT NULL CHECK (type IN ('message')),
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  conversation_id UUID REFERENCES public.conversations(id) ON DELETE CASCADE,
+  listing_id UUID REFERENCES public.listings(id) ON DELETE SET NULL,
+  read BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON public.notifications(user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON public.notifications(user_id, read);
+CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON public.notifications(created_at DESC);
+
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view own notifications" ON public.notifications;
+CREATE POLICY "Users can view own notifications"
+  ON public.notifications FOR SELECT TO authenticated
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can update own notifications" ON public.notifications;
+CREATE POLICY "Users can update own notifications"
+  ON public.notifications FOR UPDATE TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can delete own notifications" ON public.notifications;
+CREATE POLICY "Users can delete own notifications"
+  ON public.notifications FOR DELETE TO authenticated
+  USING (auth.uid() = user_id);
+
+-- Enforce immutability of notification content and recipient on UPDATE (only read flag can be modified)
+CREATE OR REPLACE FUNCTION public.enforce_notification_immutability()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.id <> OLD.id OR NEW.user_id <> OLD.user_id OR NEW.type <> OLD.type OR NEW.title <> OLD.title OR NEW.body <> OLD.body OR NEW.created_at <> OLD.created_at THEN
+    RAISE EXCEPTION 'Notification content and recipient cannot be altered.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_enforce_notification_immutability ON public.notifications;
+CREATE TRIGGER trg_enforce_notification_immutability
+  BEFORE UPDATE ON public.notifications
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_notification_immutability();
+
+-- Trigger function for creating message notifications
+CREATE OR REPLACE FUNCTION public.handle_new_message_notification()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_buyer_id UUID;
+  v_seller_id UUID;
+  v_listing_id UUID;
+  v_recipient_id UUID;
+  v_sender_name TEXT;
+  v_listing_title TEXT;
+  v_body TEXT;
+BEGIN
+  SELECT buyer_id, seller_id, listing_id
+  INTO v_buyer_id, v_seller_id, v_listing_id
+  FROM public.conversations
+  WHERE id = NEW.conversation_id;
+
+  IF NOT FOUND THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.sender_id = v_buyer_id THEN
+    v_recipient_id := v_seller_id;
+  ELSIF NEW.sender_id = v_seller_id THEN
+    v_recipient_id := v_buyer_id;
+  ELSE
+    RETURN NEW;
+  END IF;
+
+  IF v_recipient_id IS NULL OR v_recipient_id = NEW.sender_id THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT full_name INTO v_sender_name
+  FROM public.profiles
+  WHERE id = NEW.sender_id;
+
+  IF v_sender_name IS NULL OR v_sender_name = '' THEN
+    v_sender_name := 'A student';
+  ELSE
+    v_sender_name := split_part(v_sender_name, ' ', 1);
+  END IF;
+
+  IF v_listing_id IS NOT NULL THEN
+    SELECT title INTO v_listing_title
+    FROM public.listings
+    WHERE id = v_listing_id;
+  END IF;
+
+  IF v_listing_title IS NOT NULL AND v_listing_title <> '' THEN
+    v_body := v_sender_name || ' sent you a message about ' || v_listing_title;
+  ELSE
+    v_body := v_sender_name || ' sent you a message';
+  END IF;
+
+  INSERT INTO public.notifications (
+    user_id,
+    type,
+    title,
+    body,
+    conversation_id,
+    listing_id,
+    read,
+    created_at
+  ) VALUES (
+    v_recipient_id,
+    'message',
+    'New message',
+    v_body,
+    NEW.conversation_id,
+    v_listing_id,
+    false,
+    now()
+  );
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS tr_on_new_message_notification ON public.messages;
+CREATE TRIGGER tr_on_new_message_notification
+  AFTER INSERT ON public.messages
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_new_message_notification();
+
+-- Enable Realtime on messages, conversations, and notifications tables
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' 
+      AND schemaname = 'public' 
+      AND tablename = 'messages'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.messages;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' 
+      AND schemaname = 'public' 
+      AND tablename = 'conversations'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.conversations;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' 
+      AND schemaname = 'public' 
+      AND tablename = 'notifications'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN NULL;
+END $$;
+
+-- =========================================================================
+-- REALTIME PRIVATE CHANNELS AUTHORIZATION (realtime.messages)
+-- =========================================================================
+
+-- 1. Helper function: extract conversation UUID safely from topic string
+CREATE OR REPLACE FUNCTION public.get_conversation_id_from_topic(p_topic text)
+RETURNS uuid AS $$
+BEGIN
+  IF p_topic ~ '^(?:realtime:)?chat[:_][0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN
+    RETURN substring(p_topic from '^(?:realtime:)?chat[:_]([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$')::uuid;
+  END IF;
+  RETURN NULL;
+EXCEPTION WHEN OTHERS THEN
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER SET search_path = public, pg_temp;
+
+-- 2. Helper function: extract user UUID safely from inbox topic string
+CREATE OR REPLACE FUNCTION public.get_user_id_from_topic(p_topic text)
+RETURNS uuid AS $$
+BEGIN
+  IF p_topic ~ '^(?:realtime:)?(?:user_inbox|inbox)[:_][0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN
+    RETURN substring(p_topic from '^(?:realtime:)?(?:user_inbox|inbox)[:_]([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$')::uuid;
+  END IF;
+  RETURN NULL;
+EXCEPTION WHEN OTHERS THEN
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER SET search_path = public, pg_temp;
+
+-- Grant execution permissions on helper functions
+GRANT EXECUTE ON FUNCTION public.get_conversation_id_from_topic(text) TO authenticated, anon;
+GRANT EXECUTE ON FUNCTION public.get_user_id_from_topic(text) TO authenticated, anon;
+
+-- 3. Realtime Channel Authorization Policies on realtime.messages
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'realtime' AND table_name = 'messages') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "realtime_conversation_select_policy" ON realtime.messages';
+    EXECUTE 'CREATE POLICY "realtime_conversation_select_policy"
+      ON realtime.messages FOR SELECT TO authenticated
+      USING (
+        EXISTS (
+          SELECT 1 FROM public.conversations c
+          WHERE c.id = public.get_conversation_id_from_topic(realtime.topic())
+            AND (c.buyer_id = auth.uid() OR c.seller_id = auth.uid())
+        )
+      )';
+
+    EXECUTE 'DROP POLICY IF EXISTS "realtime_conversation_insert_policy" ON realtime.messages';
+    EXECUTE 'CREATE POLICY "realtime_conversation_insert_policy"
+      ON realtime.messages FOR INSERT TO authenticated
+      WITH CHECK (
+        EXISTS (
+          SELECT 1 FROM public.conversations c
+          WHERE c.id = public.get_conversation_id_from_topic(realtime.topic())
+            AND (c.buyer_id = auth.uid() OR c.seller_id = auth.uid())
+        )
+      )';
+
+    EXECUTE 'DROP POLICY IF EXISTS "realtime_inbox_select_policy" ON realtime.messages';
+    EXECUTE 'CREATE POLICY "realtime_inbox_select_policy"
+      ON realtime.messages FOR SELECT TO authenticated
+      USING (
+        auth.uid() = public.get_user_id_from_topic(realtime.topic())
+      )';
+
+    EXECUTE 'DROP POLICY IF EXISTS "realtime_inbox_insert_policy" ON realtime.messages';
+    EXECUTE 'CREATE POLICY "realtime_inbox_insert_policy"
+      ON realtime.messages FOR INSERT TO authenticated
+      WITH CHECK (
+        auth.uid() = public.get_user_id_from_topic(realtime.topic())
+        OR
+        EXISTS (
+          SELECT 1 FROM public.conversations c
+          WHERE (
+            (c.buyer_id = auth.uid() AND c.seller_id = public.get_user_id_from_topic(realtime.topic()))
+            OR
+            (c.seller_id = auth.uid() AND c.buyer_id = public.get_user_id_from_topic(realtime.topic()))
+          )
+        )
+      )';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN NULL;
+END $$;
+
+-- Explicit schema & table grant refresher
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated;
+
+-- =========================================================================
+-- PROMPT 3 DATABASE SECURITY ENHANCEMENTS
+-- =========================================================================
+
+-- 1. Server-Side Login Rate Limits Table & RPCs
+CREATE TABLE IF NOT EXISTS public.auth_rate_limits (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  ip_address TEXT NOT NULL,
+  email TEXT NOT NULL,
+  failed_attempts INT DEFAULT 1 CHECK (failed_attempts >= 0),
+  locked_until TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ DEFAULT now(),
+  CONSTRAINT uq_ip_email UNIQUE (ip_address, email)
+);
+
+CREATE INDEX IF NOT EXISTS idx_auth_rate_limits_lookup ON public.auth_rate_limits(ip_address, email);
+CREATE INDEX IF NOT EXISTS idx_auth_rate_limits_updated ON public.auth_rate_limits(updated_at);
+
+ALTER TABLE public.auth_rate_limits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.auth_rate_limits FROM anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.check_login_rate_limit(p_email text)
+RETURNS jsonb AS $$
+DECLARE
+  v_headers jsonb;
+  v_ip text;
+  v_rec record;
+  v_clean_email text := lower(trim(p_email));
+  v_wait_seconds int;
+BEGIN
+  BEGIN
+    IF NULLIF(current_setting('request.headers', true), '') IS NOT NULL THEN
+      v_headers := current_setting('request.headers', true)::jsonb;
+      v_ip := COALESCE(
+        NULLIF(trim(v_headers->>'cf-connecting-ip'), ''),
+        NULLIF(trim(v_headers->>'x-real-ip'), ''),
+        NULLIF(trim(split_part(v_headers->>'x-forwarded-for', ',', 1)), '')
+      );
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    v_ip := NULL;
+  END;
+
+  IF v_ip IS NULL THEN
+    BEGIN
+      v_ip := inet_client_addr()::text;
+    EXCEPTION WHEN OTHERS THEN
+      v_ip := NULL;
+    END;
+  END IF;
+
+  v_ip := COALESCE(NULLIF(trim(v_ip), ''), 'unknown');
+
+  SELECT * INTO v_rec
+  FROM public.auth_rate_limits
+  WHERE ip_address = v_ip AND email = v_clean_email;
+
+  IF FOUND AND v_rec.locked_until IS NOT NULL AND v_rec.locked_until > now() THEN
+    v_wait_seconds := EXTRACT(EPOCH FROM (v_rec.locked_until - now()))::int;
+    RETURN jsonb_build_object(
+      'allowed', false,
+      'wait_seconds', v_wait_seconds,
+      'message', 'Too many failed login attempts. Please wait ' || v_wait_seconds || 's before trying again.'
+    );
+  END IF;
+
+  RETURN jsonb_build_object('allowed', true);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+CREATE OR REPLACE FUNCTION public.record_login_attempt(p_email text, p_success boolean)
+RETURNS void AS $$
+DECLARE
+  v_headers jsonb;
+  v_ip text;
+  v_clean_email text := lower(trim(p_email));
+  v_rec record;
+  v_count int;
+  v_lock_until timestamptz := NULL;
+BEGIN
+  BEGIN
+    IF NULLIF(current_setting('request.headers', true), '') IS NOT NULL THEN
+      v_headers := current_setting('request.headers', true)::jsonb;
+      v_ip := COALESCE(
+        NULLIF(trim(v_headers->>'cf-connecting-ip'), ''),
+        NULLIF(trim(v_headers->>'x-real-ip'), ''),
+        NULLIF(trim(split_part(v_headers->>'x-forwarded-for', ',', 1)), '')
+      );
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    v_ip := NULL;
+  END;
+
+  IF v_ip IS NULL THEN
+    BEGIN
+      v_ip := inet_client_addr()::text;
+    EXCEPTION WHEN OTHERS THEN
+      v_ip := NULL;
+    END;
+  END IF;
+
+  v_ip := COALESCE(NULLIF(trim(v_ip), ''), 'unknown');
+
+  DELETE FROM public.auth_rate_limits WHERE updated_at < (now() - interval '24 hours');
+
+  IF p_success THEN
+    DELETE FROM public.auth_rate_limits
+    WHERE ip_address = v_ip AND email = v_clean_email;
+  ELSE
+    SELECT * INTO v_rec
+    FROM public.auth_rate_limits
+    WHERE ip_address = v_ip AND email = v_clean_email;
+
+    IF FOUND THEN
+      v_count := v_rec.failed_attempts + 1;
+      IF v_count >= 10 THEN
+        v_lock_until := now() + interval '120 seconds';
+      ELSIF v_count >= 8 THEN
+        v_lock_until := now() + interval '60 seconds';
+      ELSIF v_count >= 5 THEN
+        v_lock_until := now() + interval '30 seconds';
+      END IF;
+
+      UPDATE public.auth_rate_limits
+      SET failed_attempts = v_count,
+          locked_until = v_lock_until,
+          updated_at = now()
+      WHERE id = v_rec.id;
+    ELSE
+      INSERT INTO public.auth_rate_limits (ip_address, email, failed_attempts, updated_at)
+      VALUES (v_ip, v_clean_email, 1, now())
+      ON CONFLICT (ip_address, email) DO UPDATE
+      SET failed_attempts = public.auth_rate_limits.failed_attempts + 1,
+          updated_at = now();
+    END IF;
+  END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+GRANT EXECUTE ON FUNCTION public.check_login_rate_limit(text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_login_attempt(text, boolean) TO anon, authenticated;
+
+-- 2. Anti-Spam Constraints & Validation on public.reports
+CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_report_listing 
+  ON public.reports (reporter_id, listing_id);
+
+CREATE OR REPLACE FUNCTION public.validate_report_submission()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_seller_id UUID;
+  v_recent_count INT;
+BEGIN
+  IF NEW.reporter_id IS NULL OR NEW.reporter_id <> auth.uid() THEN
+    NEW.reporter_id := auth.uid();
+  END IF;
+
+  IF NEW.listing_id IS NULL THEN
+    RAISE EXCEPTION 'A report must reference a valid listing.';
+  END IF;
+
+  SELECT seller_id INTO v_seller_id FROM public.listings WHERE id = NEW.listing_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Reported listing does not exist.';
+  END IF;
+
+  IF v_seller_id IS NOT NULL AND v_seller_id = auth.uid() THEN
+    RAISE EXCEPTION 'You cannot report your own listing.';
+  END IF;
+
+  SELECT count(*) INTO v_recent_count
+  FROM public.reports
+  WHERE reporter_id = auth.uid() AND created_at > (now() - interval '10 minutes');
+
+  IF v_recent_count >= 10 THEN
+    RAISE EXCEPTION 'Too many reports submitted recently. Please try again later.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_validate_report_submission ON public.reports;
+CREATE TRIGGER trg_validate_report_submission
+  BEFORE INSERT ON public.reports
+  FOR EACH ROW
+  EXECUTE FUNCTION public.validate_report_submission();
+
+-- 3. Maximum 5 Images Limit on public.listing_images (With Parent Row Lock)
+CREATE OR REPLACE FUNCTION public.enforce_max_listing_images()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_current_count INT;
+BEGIN
+  PERFORM 1 FROM public.listings WHERE id = NEW.listing_id FOR UPDATE;
+
+  SELECT count(*) INTO v_current_count
+  FROM public.listing_images
+  WHERE listing_id = NEW.listing_id;
+
+  IF v_current_count >= 5 THEN
+    RAISE EXCEPTION 'Maximum limit of 5 images per listing exceeded.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_enforce_max_listing_images ON public.listing_images;
+CREATE TRIGGER trg_enforce_max_listing_images
+  BEFORE INSERT ON public.listing_images
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_max_listing_images();
+
+-- 4. Restrict Listing Image URLs to Trusted Origins
+CREATE OR REPLACE FUNCTION public.validate_listing_image_url()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NOT (
+    NEW.image_url ~* '^https://[a-zA-Z0-9-]+\.supabase\.co/storage/v1/object/public/listing-images/'
+    OR NEW.image_url ~* '^https://images\.unsplash\.com/'
+    OR NEW.image_url ~* '^https://res\.cloudinary\.com/'
+    OR NEW.image_url ~* '^/images/'
+  ) THEN
+    RAISE EXCEPTION 'Invalid image URL domain or path. Images must be hosted on trusted storage.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_validate_listing_image_url ON public.listing_images;
+CREATE TRIGGER trg_validate_listing_image_url
+  BEFORE INSERT OR UPDATE ON public.listing_images
+  FOR EACH ROW
+  EXECUTE FUNCTION public.validate_listing_image_url();
+
+

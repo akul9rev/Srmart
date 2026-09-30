@@ -1,0 +1,116 @@
+import React, { useRef } from 'react';
+import { useMarketplace } from '../context/MarketplaceContext';
+import { CATEGORIES } from '../data/products';
+
+export default function SearchBar({ placeholder, showCount = true }) {
+  const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, filteredProducts } = useMarketplace();
+  const pillsRef = useRef(null);
+
+  const scrollPills = (direction) => {
+    if (pillsRef.current) {
+      const scrollAmount = direction === 'left' ? -220 : 220;
+      pillsRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+    }
+  };
+
+  return (
+    <div className="w-full max-w-4xl mx-auto space-y-4 sm:space-y-5">
+      {/* Search Input Box */}
+      <div className="relative group">
+        <div className="absolute inset-y-0 left-0 pl-4 sm:pl-6 flex items-center pointer-events-none text-black/40 group-focus-within:text-[#3F7700] transition-colors">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+        </div>
+
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={placeholder || "Search items, projects, calculators, uniforms..."}
+          className="w-full pl-12 sm:pl-16 pr-12 py-3 sm:py-4 bg-white border border-black/15 rounded-full text-sm sm:text-lg text-black placeholder:text-black/40 outline-none focus:border-[#70D100] focus:ring-4 focus:ring-[#70D100]/20 shadow-md transition-all font-medium"
+        />
+
+        {searchQuery && (
+          <button
+            onClick={() => setSearchQuery('')}
+            className="absolute inset-y-0 right-0 pr-4 sm:pr-6 flex items-center text-black/40 hover:text-black cursor-pointer"
+            aria-label="Clear search"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        )}
+      </div>
+
+      {/* Category Pills Row with Non-Overlapping Inline Scroll Arrows */}
+      <div className="flex items-center gap-2">
+        {/* Inline Left Arrow (Desktop Only) */}
+        <button
+          type="button"
+          onClick={() => scrollPills('left')}
+          className="hidden sm:flex flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-md text-black hover:bg-black hover:text-white transition-all cursor-pointer border border-black/15 text-lg font-bold"
+          aria-label="Scroll categories left"
+        >
+          ‹
+        </button>
+
+        {/* Scrollable Container (No Overlap) */}
+        <div
+          ref={pillsRef}
+          className="flex-1 flex items-center gap-2 overflow-x-auto py-1 no-scrollbar scroll-smooth"
+          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+        >
+          {CATEGORIES.map((category) => {
+            const isActive = selectedCategory === category;
+            return (
+              <button
+                key={category}
+                onClick={() => setSelectedCategory(category)}
+                className={`px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer flex-shrink-0 ${
+                  isActive
+                    ? 'bg-black text-[#70D100] shadow-md scale-105 border border-black font-semibold'
+                    : 'bg-white text-black/70 hover:text-black border border-black/10 hover:border-black/30'
+                }`}
+              >
+                {category}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Inline Right Arrow (Desktop Only) */}
+        <button
+          type="button"
+          onClick={() => scrollPills('right')}
+          className="hidden sm:flex flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-md text-black hover:bg-black hover:text-white transition-all cursor-pointer border border-black/15 text-lg font-bold"
+          aria-label="Scroll categories right"
+        >
+          ›
+        </button>
+      </div>
+
+      {/* Results Count Banner */}
+      {showCount && (
+        <div className="flex items-center justify-between text-xs sm:text-sm text-dark-grey px-2 font-medium">
+          <span>
+            Showing <strong className="text-black font-semibold">{filteredProducts.length}</strong> items listed on campus
+          </span>
+          {(searchQuery || selectedCategory !== 'All') && (
+            <button
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedCategory('All');
+              }}
+              className="text-[#3F7700] hover:underline font-semibold cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

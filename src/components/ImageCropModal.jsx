@@ -1,0 +1,788 @@
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+
+/**
+ * Pure helper: compute normalized crop rect for a given mode.
+ * Lives OUTSIDE the component to avoid hook dependency cycles.
+ */
+function computeCropForMode(mode, img, currentNormCrop) {
+  if (!img || !img.naturalWidth || !img.naturalHeight) {
+    return { x: 0, y: 0, width: 1, height: 1 };
+  }
+
+  if (mode === 'default') {
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    if (nh > nw) {
+      const ratio = nw / nh;
+      return { x: 0, y: (1 - ratio) / 2, width: 1, height: ratio };
+    } else if (nw > nh) {
+      const ratio = nh / nw;
+      return { x: (1 - ratio) / 2, y: 0, width: ratio, height: 1 };
+    } else {
+      return { x: 0, y: 0, width: 1, height: 1 };
+    }
+  }
+
+  if (mode === 'full') {
+    return { x: 0, y: 0, width: 1, height: 1 };
+  }
+
+  if (mode === 'custom') {
+    return currentNormCrop || { x: 0, y: 0, width: 1, height: 1 };
+  }
+
+  return { x: 0, y: 0, width: 1, height: 1 };
+}
+
+/**
+ * ImageCropModal
+ * Zero-scroll, single-screen professional crop modal.
+ * - Normalized coordinate system: Entire image is 100% visible, never cut in half or distorted.
+ * - Defaults to 'Default' (1:1 square) selected on open.
+ * - Order: Default -> Fit to Full -> Custom -> Reset.
+ * - Accurate 1:1 Listing Preview in real-time (without any "1:1" badge).
+ */
+export default function ImageCropModal({
+  isOpen,
+  imageUrl,
+  imageIndex = 0,
+  savedCropConfig = null,
+  onClose,
+  onSaveCrop,
+}) {
+  // Modes: 'default' (1:1 square) | 'full' (Fit to Full - entire image) | 'custom' (Custom Sizing - freeform resize)
+  const [cropMode, setCropMode] = useState('default');
+  // Normalized crop box: { x: 0..1, y: 0..1, width: 0..1, height: 0..1 } relative to natural image
+  const [normCrop, setNormCrop] = useState({ x: 0, y: 0, width: 1, height: 1 });
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  const canvasRef = useRef(null);
+  const previewCanvasRef = useRef(null);
+  const imgRef = useRef(null);
+  const dragActionRef = useRef(null);
+  // Keep a ref for normCrop so event handlers always read the latest value
+  const normCropRef = useRef(normCrop);
+  normCropRef.current = normCrop;
+
+  // Lock body scroll when modal is open
+  useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isOpen]);
+
+  // Compute image placement inside canvas (fully visible, centered with safe padding)
+  const getImageDrawRect = useCallback((canvasW, canvasH) => {
+    const img = imgRef.current;
+    if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+
+    // Responsive padding: 14px on mobile phones, 24px on desktop screens
+    const pad = canvasW < 520 ? 14 : 24;
+    const maxW = Math.max(10, canvasW - pad * 2);
+    const maxH = Math.max(10, canvasH - pad * 2);
+
+    const baseScale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+    const drawW = Math.round(img.naturalWidth * baseScale);
+    const drawH = Math.round(img.naturalHeight * baseScale);
+
+    const drawX = Math.round((canvasW - drawW) / 2);
+    const drawY = Math.round((canvasH - drawH) / 2);
+
+    return { x: drawX, y: drawY, width: drawW, height: drawH, baseScale };
+  }, []);
+
+  // Load image on open and restore saved preference (e.g. custom sizing) if available
+  useEffect(() => {
+    if (isOpen && imageUrl) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        imgRef.current = img;
+        const initialMode = savedCropConfig?.mode || 'default';
+        setCropMode(initialMode);
+        if (initialMode === 'custom' && savedCropConfig?.normCrop) {
+          setNormCrop(savedCropConfig.normCrop);
+        } else if (initialMode === 'full') {
+          setNormCrop({ x: 0, y: 0, width: 1, height: 1 });
+        } else {
+          setNormCrop(computeCropForMode('default', img, null));
+        }
+      };
+      img.src = imageUrl;
+    }
+  }, [isOpen, imageUrl, savedCropConfig]);
+
+  // Handle mode switches
+  const handleModeChange = (mode) => {
+    setCropMode(mode);
+    if (mode === 'default') {
+      // Pristine original default 1:1 centered crop
+      setNormCrop(computeCropForMode('default', imgRef.current, null));
+    } else if (mode === 'full') {
+      // Fit to Full frame
+      setNormCrop({ x: 0, y: 0, width: 1, height: 1 });
+    } else if (mode === 'custom') {
+      // Custom Sizing: restore saved custom crop if available, otherwise current crop or default
+      const savedNorm = savedCropConfig?.mode === 'custom' ? savedCropConfig.normCrop : null;
+      setNormCrop(savedNorm || normCropRef.current || computeCropForMode('default', imgRef.current, null));
+    }
+  };
+
+  // Reset to default 1:1 view
+  const handleReset = () => {
+    setCropMode('default');
+    setNormCrop(computeCropForMode('default', imgRef.current, null));
+  };
+
+  // Get pixel coordinates of crop box on the canvas
+  const getCanvasCropBox = (draw) => {
+    if (!draw || !normCrop) return null;
+    return {
+      x: draw.x + normCrop.x * draw.width,
+      y: draw.y + normCrop.y * draw.height,
+      width: normCrop.width * draw.width,
+      height: normCrop.height * draw.height,
+    };
+  };
+
+  // Calculate 8 handle coordinates for custom mode
+  const getHandleCoordinates = (box) => {
+    if (!box) return {};
+    const { x, y, width: w, height: h } = box;
+    return {
+      nw: { x, y },
+      n:  { x: x + w / 2, y },
+      ne: { x: x + w, y },
+      e:  { x: x + w, y: y + h / 2 },
+      se: { x: x + w, y: y + h },
+      s:  { x: x + w / 2, y: y + h },
+      sw: { x, y: y + h },
+      w:  { x, y: y + h / 2 },
+    };
+  };
+
+  // Draw the preview canvas and the live listing preview
+  const drawPreview = useCallback(() => {
+    const canvas = canvasRef.current;
+    const img = imgRef.current;
+    if (!canvas || !img || !img.naturalWidth) return;
+
+    const ctx = canvas.getContext('2d');
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+    if (w <= 0 || h <= 0) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    // Dark canvas background
+    ctx.fillStyle = '#080906';
+    ctx.fillRect(0, 0, w, h);
+
+    const draw = getImageDrawRect(w, h);
+    if (!draw) {
+      ctx.restore();
+      return;
+    }
+
+    // 1. Draw the ENTIRE full image clearly at 100% opacity
+    ctx.drawImage(img, draw.x, draw.y, draw.width, draw.height);
+
+    const box = getCanvasCropBox(draw);
+    if (!box) {
+      ctx.restore();
+      return;
+    }
+
+    // 2. Draw subtle dark tint OUTSIDE the crop box so the whole image is visible while the crop area is clear
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    // Top
+    if (box.y > draw.y) {
+      ctx.fillRect(draw.x, draw.y, draw.width, box.y - draw.y);
+    }
+    // Bottom
+    const boxBottom = box.y + box.height;
+    const drawBottom = draw.y + draw.height;
+    if (drawBottom > boxBottom) {
+      ctx.fillRect(draw.x, boxBottom, draw.width, drawBottom - boxBottom);
+    }
+    // Left
+    if (box.x > draw.x) {
+      ctx.fillRect(draw.x, box.y, box.x - draw.x, box.height);
+    }
+    // Right
+    const boxRight = box.x + box.width;
+    const drawRight = draw.x + draw.width;
+    if (drawRight > boxRight) {
+      ctx.fillRect(boxRight, box.y, drawRight - boxRight, box.height);
+    }
+
+    // 3. Subtle 3x3 grid inside the crop window
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+
+    for (let i = 1; i <= 2; i++) {
+      const gx = box.x + (box.width / 3) * i;
+      ctx.beginPath();
+      ctx.moveTo(gx, box.y);
+      ctx.lineTo(gx, box.y + box.height);
+      ctx.stroke();
+
+      const gy = box.y + (box.height / 3) * i;
+      ctx.beginPath();
+      ctx.moveTo(box.x, gy);
+      ctx.lineTo(box.x + box.width, gy);
+      ctx.stroke();
+    }
+
+    // 4. Vibrant green crop border
+    ctx.setLineDash([]);
+    ctx.strokeStyle = '#70D100';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(box.x, box.y, box.width, box.height);
+
+    // 5. Handles in custom mode
+    if (cropMode === 'custom') {
+      const handles = getHandleCoordinates(box);
+      Object.values(handles).forEach((pt) => {
+        ctx.fillStyle = '#70D100';
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+    }
+
+    ctx.restore();
+
+    // 6. Update Live Listing Preview (100% accurate)
+    const prevCanvas = previewCanvasRef.current;
+    if (prevCanvas && img && img.naturalWidth) {
+      const pCtx = prevCanvas.getContext('2d');
+      const pw = prevCanvas.width;
+      const ph = prevCanvas.height;
+      pCtx.clearRect(0, 0, pw, ph);
+
+      // Card container background matching SRMart listing card (#12140f)
+      pCtx.fillStyle = '#12140f';
+      pCtx.fillRect(0, 0, pw, ph);
+
+      // Natural image slice based on normCrop
+      const srcX = Math.round(normCrop.x * img.naturalWidth);
+      const srcY = Math.round(normCrop.y * img.naturalHeight);
+      const srcW = Math.max(1, Math.round(normCrop.width * img.naturalWidth));
+      const srcH = Math.max(1, Math.round(normCrop.height * img.naturalHeight));
+
+      // Scaling logic:
+      // 'default' (1:1 square): fills card edge-to-edge
+      // 'full' (Fit to Full): fits ENTIRE photo inside the square card with no edges cut off
+      // 'custom': fits user's custom crop selection inside the square card with no edges cut off
+      let scale;
+      if (cropMode === 'default') {
+        scale = Math.max(pw / srcW, ph / srcH);
+      } else {
+        scale = Math.min(pw / srcW, ph / srcH);
+      }
+
+      const dw = srcW * scale;
+      const dh = srcH * scale;
+      const dx = (pw - dw) / 2;
+      const dy = (ph - dh) / 2;
+
+      pCtx.imageSmoothingEnabled = true;
+      pCtx.imageSmoothingQuality = 'high';
+      pCtx.drawImage(img, srcX, srcY, srcW, srcH, dx, dy, dw, dh);
+    }
+  }, [normCrop, cropMode, getImageDrawRect]);
+
+  // Redraw loop
+  useEffect(() => {
+    let animId;
+    const render = () => {
+      drawPreview();
+      animId = requestAnimationFrame(render);
+    };
+    animId = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(animId);
+  }, [drawPreview]);
+
+// Helper to identify what part of the crop box the pointer is interacting with
+function getPointerTarget(x, y, box, cropMode) {
+  if (!box) return null;
+
+  // 'default' and 'full' modes are FOREVER FIXED: no resizing, no moving!
+  // ONLY 'custom' (Custom Sizing) mode allows resizing and moving.
+  if (cropMode !== 'custom') {
+    return null;
+  }
+
+  const cornerRadius = 18;
+  const edgeThreshold = 14;
+
+  // 1. Corners (highest priority)
+  const corners = {
+    nw: { x: box.x, y: box.y },
+    ne: { x: box.x + box.width, y: box.y },
+    se: { x: box.x + box.width, y: box.y + box.height },
+    sw: { x: box.x, y: box.y + box.height },
+  };
+  for (const [name, pt] of Object.entries(corners)) {
+    if (Math.hypot(x - pt.x, y - pt.y) <= cornerRadius) {
+      return { type: 'handle', handle: name };
+    }
+  }
+
+  // 2. Edges (allows dragging anywhere along top, bottom, left, or right edges)
+  // Top edge (n)
+  if (
+    Math.abs(y - box.y) <= edgeThreshold &&
+    x >= box.x - edgeThreshold &&
+    x <= box.x + box.width + edgeThreshold
+  ) {
+    return { type: 'handle', handle: 'n' };
+  }
+  // Bottom edge (s)
+  if (
+    Math.abs(y - (box.y + box.height)) <= edgeThreshold &&
+    x >= box.x - edgeThreshold &&
+    x <= box.x + box.width + edgeThreshold
+  ) {
+    return { type: 'handle', handle: 's' };
+  }
+  // Left edge (w)
+  if (
+    Math.abs(x - box.x) <= edgeThreshold &&
+    y >= box.y - edgeThreshold &&
+    y <= box.y + box.height + edgeThreshold
+  ) {
+    return { type: 'handle', handle: 'w' };
+  }
+  // Right edge (e)
+  if (
+    Math.abs(x - (box.x + box.width)) <= edgeThreshold &&
+    y >= box.y - edgeThreshold &&
+    y <= box.y + box.height + edgeThreshold
+  ) {
+    return { type: 'handle', handle: 'e' };
+  }
+
+  // 3. Inside crop box -> move
+  if (
+    x >= box.x &&
+    x <= box.x + box.width &&
+    y >= box.y &&
+    y <= box.y + box.height
+  ) {
+    return { type: 'move' };
+  }
+
+  return null;
+}
+
+function getCursorForTarget(target) {
+  if (!target) return 'default';
+  if (target.type === 'move') return 'move';
+  if (target.type === 'handle') {
+    const map = {
+      nw: 'nwse-resize',
+      se: 'nwse-resize',
+      ne: 'nesw-resize',
+      sw: 'nesw-resize',
+      n: 'ns-resize',
+      s: 'ns-resize',
+      w: 'ew-resize',
+      e: 'ew-resize',
+    };
+    return map[target.handle] || 'pointer';
+  }
+  return 'default';
+}
+
+  // Pointer interactions: dragging & resizing
+  // Uses window-level events so drag continues smoothly even when mouse leaves the canvas
+  const handlePointerDown = useCallback((clientX, clientY) => {
+    const canvas = canvasRef.current;
+    const currentNorm = normCropRef.current;
+    if (!canvas || !currentNorm) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const draw = getImageDrawRect(rect.width, rect.height);
+    if (!draw) return;
+
+    const box = {
+      x: draw.x + currentNorm.x * draw.width,
+      y: draw.y + currentNorm.y * draw.height,
+      width: currentNorm.width * draw.width,
+      height: currentNorm.height * draw.height,
+    };
+
+    const target = getPointerTarget(x, y, box, cropMode);
+    if (!target) return;
+
+    dragActionRef.current = {
+      type: target.type,
+      handle: target.handle,
+      startX: x,
+      startY: y,
+      origNorm: { ...currentNorm },
+      canvasRect: rect,
+      drawRect: draw,
+    };
+  }, [cropMode, getImageDrawRect]);
+
+  const handlePointerMove = useCallback((clientX, clientY) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    // Hover mode: update cursor style
+    if (!dragActionRef.current) {
+      const currentNorm = normCropRef.current;
+      if (!currentNorm) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      const draw = getImageDrawRect(rect.width, rect.height);
+      if (!draw) return;
+
+      const box = {
+        x: draw.x + currentNorm.x * draw.width,
+        y: draw.y + currentNorm.y * draw.height,
+        width: currentNorm.width * draw.width,
+        height: currentNorm.height * draw.height,
+      };
+
+      const target = getPointerTarget(x, y, box, cropMode);
+      canvas.style.cursor = getCursorForTarget(target);
+      return;
+    }
+
+    // Active drag: calculate deltas against snapshot from drag start
+    const { type, handle, startX, startY, origNorm, canvasRect, drawRect } = dragActionRef.current;
+    const x = clientX - canvasRect.left;
+    const y = clientY - canvasRect.top;
+    const dx = x - startX;
+    const dy = y - startY;
+
+    const dxNorm = dx / drawRect.width;
+    const dyNorm = dy / drawRect.height;
+
+    if (type === 'move') {
+      const nx = Math.max(0, Math.min(1 - origNorm.width, origNorm.x + dxNorm));
+      const ny = Math.max(0, Math.min(1 - origNorm.height, origNorm.y + dyNorm));
+
+      setNormCrop({
+        ...origNorm,
+        x: nx,
+        y: ny,
+      });
+    } else if (type === 'handle') {
+      const origRight = origNorm.x + origNorm.width;
+      const origBottom = origNorm.y + origNorm.height;
+      const minSize = 0.04;
+
+      let nx = origNorm.x;
+      let ny = origNorm.y;
+      let nw = origNorm.width;
+      let nh = origNorm.height;
+
+      // Vertical resizing (n or s)
+      // For 'n': anchor bottom at origBottom, clamp top between 0 and origBottom - minSize
+      if (handle.includes('n')) {
+        ny = Math.max(0, Math.min(origBottom - minSize, origNorm.y + dyNorm));
+        nh = origBottom - ny;
+      } else if (handle.includes('s')) {
+        // For 's': anchor top at origNorm.y, clamp height between minSize and 1 - origNorm.y
+        nh = Math.max(minSize, Math.min(1 - origNorm.y, origNorm.height + dyNorm));
+      }
+
+      // Horizontal resizing (w or e)
+      // For 'w': anchor right at origRight, clamp left between 0 and origRight - minSize
+      if (handle.includes('w')) {
+        nx = Math.max(0, Math.min(origRight - minSize, origNorm.x + dxNorm));
+        nw = origRight - nx;
+      } else if (handle.includes('e')) {
+        // For 'e': anchor left at origNorm.x, clamp width between minSize and 1 - origNorm.x
+        nw = Math.max(minSize, Math.min(1 - origNorm.x, origNorm.width + dxNorm));
+      }
+
+      setNormCrop({ x: nx, y: ny, width: nw, height: nh });
+    }
+  }, [cropMode, getImageDrawRect]);
+
+  const handlePointerUp = useCallback(() => {
+    dragActionRef.current = null;
+    if (canvasRef.current) {
+      canvasRef.current.style.cursor = 'default';
+    }
+  }, []);
+
+  // Register window-level mouse and touch events during active drag
+  useEffect(() => {
+    const onDocMouseMove = (e) => {
+      if (dragActionRef.current) {
+        e.preventDefault();
+        handlePointerMove(e.clientX, e.clientY);
+      }
+    };
+    const onDocMouseUp = () => {
+      if (dragActionRef.current) {
+        handlePointerUp();
+      }
+    };
+    const onDocTouchMove = (e) => {
+      if (dragActionRef.current && e.touches[0]) {
+        e.preventDefault();
+        handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
+    const onDocTouchEnd = () => {
+      if (dragActionRef.current) {
+        handlePointerUp();
+      }
+    };
+
+    window.addEventListener('mousemove', onDocMouseMove);
+    window.addEventListener('mouseup', onDocMouseUp);
+    window.addEventListener('touchmove', onDocTouchMove, { passive: false });
+    window.addEventListener('touchend', onDocTouchEnd);
+    window.addEventListener('touchcancel', onDocTouchEnd);
+    return () => {
+      window.removeEventListener('mousemove', onDocMouseMove);
+      window.removeEventListener('mouseup', onDocMouseUp);
+      window.removeEventListener('touchmove', onDocTouchMove);
+      window.removeEventListener('touchend', onDocTouchEnd);
+      window.removeEventListener('touchcancel', onDocTouchEnd);
+    };
+  }, [handlePointerMove, handlePointerUp]);
+
+  // Apply Crop & Save
+  const handleApplyCrop = async () => {
+    const img = imgRef.current;
+    if (!img || !img.naturalWidth || !img.naturalHeight || !normCrop) return;
+
+    setIsProcessing(true);
+
+    try {
+      // Natural pixel slice derived directly from normalized crop
+      const srcX = Math.round(normCrop.x * img.naturalWidth);
+      const srcY = Math.round(normCrop.y * img.naturalHeight);
+      const srcW = Math.max(10, Math.round(normCrop.width * img.naturalWidth));
+      const srcH = Math.max(10, Math.round(normCrop.height * img.naturalHeight));
+
+      // Master 1200x1200 square output canvas matching the listing preview exactly
+      const maxDim = 1200;
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = maxDim;
+      exportCanvas.height = maxDim;
+      const exportCtx = exportCanvas.getContext('2d');
+
+      exportCtx.imageSmoothingEnabled = true;
+      exportCtx.imageSmoothingQuality = 'high';
+
+      // Fill with card background color #12140f
+      exportCtx.fillStyle = '#12140f';
+      exportCtx.fillRect(0, 0, maxDim, maxDim);
+
+      let scale;
+      if (cropMode === 'default') {
+        scale = Math.max(maxDim / srcW, maxDim / srcH);
+      } else {
+        // Fit to Full / Custom: fits entire photo with zero cropping
+        scale = Math.min(maxDim / srcW, maxDim / srcH);
+      }
+
+      const dw = srcW * scale;
+      const dh = srcH * scale;
+      const dx = (maxDim - dw) / 2;
+      const dy = (maxDim - dh) / 2;
+
+      exportCtx.drawImage(
+        img,
+        srcX,
+        srcY,
+        srcW,
+        srcH,
+        dx,
+        dy,
+        dw,
+        dh
+      );
+
+      let croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.88);
+      if (!croppedDataUrl.startsWith('data:image/webp')) {
+        croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.88);
+      }
+
+      onSaveCrop(croppedDataUrl, imageIndex, {
+        mode: cropMode,
+        normCrop: { ...normCrop },
+      });
+      onClose();
+    } catch (err) {
+      console.error('Error applying crop:', err);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/90 backdrop-blur-sm overflow-hidden animate-fadeIn"
+      onClick={onClose}
+    >
+      <div
+        className="relative w-full sm:max-w-5xl h-full sm:h-[88vh] sm:max-h-[640px] bg-[#11130d] sm:border sm:border-white/15 sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top Bar: Options order (Default -> Fit to Full -> Custom Sizing), Reset and Close */}
+        <div className="flex-shrink-0 flex items-center justify-between px-3 sm:px-4 py-2 sm:py-2.5 border-b border-white/10 bg-[#0d0f09]">
+          <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto scrollbar-none py-0.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => handleModeChange('default')}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                cropMode === 'default'
+                  ? 'bg-[#70D100] text-black font-semibold'
+                  : 'text-white/70 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              Default
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleModeChange('full')}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                cropMode === 'full'
+                  ? 'bg-[#70D100] text-black font-semibold'
+                  : 'text-white/70 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              Fit to Full
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleModeChange('custom')}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                cropMode === 'custom'
+                  ? 'bg-[#70D100] text-black font-semibold'
+                  : 'text-white/70 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              Custom Sizing
+            </button>
+
+            <div className="w-[1px] h-3.5 sm:h-4 bg-white/15 mx-0.5 sm:mx-1 flex-shrink-0" />
+
+            <button
+              type="button"
+              onClick={handleReset}
+              className="px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs text-white/60 hover:text-white hover:bg-white/10 transition-all cursor-pointer whitespace-nowrap"
+            >
+              Reset
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-white/50 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer text-sm flex-shrink-0 ml-1.5"
+            aria-label="Close"
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Center: Zero-Scroll Content (Column on mobile app, Row on desktop website) */}
+        <div className="flex-1 min-h-0 flex flex-col sm:flex-row overflow-hidden">
+          {/* Main Interactive Canvas Editor (Whole image 100% visible) */}
+          <div className="flex-1 min-h-0 w-full h-full bg-[#070805] relative overflow-hidden flex items-center justify-center select-none">
+            <canvas
+              ref={canvasRef}
+              onMouseDown={(e) => { e.preventDefault(); handlePointerDown(e.clientX, e.clientY); }}
+              onMouseMove={(e) => {
+                if (!dragActionRef.current) {
+                  handlePointerMove(e.clientX, e.clientY);
+                }
+              }}
+              onTouchStart={(e) => {
+                if (e.touches[0]) handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+              }}
+              onTouchMove={(e) => {
+                if (dragActionRef.current && e.touches[0]) {
+                  e.preventDefault();
+                  handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+                }
+              }}
+              onTouchEnd={handlePointerUp}
+              className="w-full h-full block touch-none"
+            />
+          </div>
+
+          {/* Right (Mobile: Sleek Horizontal Preview Bar; Desktop: Dedicated Right Panel) */}
+          <div className="flex-shrink-0 bg-[#0d0f09] border-t sm:border-t-0 sm:border-l border-white/10 p-2 sm:p-3.5 flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2 sm:gap-2.5 overflow-hidden select-none w-full sm:w-[220px] md:w-[270px] sm:h-full">
+            <div className="flex flex-col sm:items-center text-left sm:text-center min-w-0">
+              <span className="text-[10px] sm:text-xs uppercase tracking-wider text-white/80 font-bold whitespace-nowrap">
+                Listing Preview
+              </span>
+              <span className="text-[9px] sm:text-[10px] text-white/40 font-mono leading-tight truncate sm:whitespace-normal">
+                Card view in marketplace
+              </span>
+            </div>
+
+            {/* Accurate Preview Card */}
+            <div className="w-12 h-12 sm:w-44 sm:h-44 md:w-52 md:h-52 aspect-square rounded-[10px] sm:rounded-[18px] bg-[#12140f] border border-white/20 sm:border-2 shadow-xl overflow-hidden relative flex items-center justify-center flex-shrink-0">
+              <canvas
+                ref={previewCanvasRef}
+                width={320}
+                height={320}
+                className="w-full h-full block"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Bar: Cancel & Save */}
+        <div className="flex-shrink-0 flex items-center justify-end gap-2 px-3 sm:px-4 py-2 sm:py-2.5 border-t border-white/10 bg-[#0d0f09]">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isProcessing}
+            className="px-3.5 py-1.5 rounded-lg text-xs text-white/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer font-medium"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleApplyCrop}
+            disabled={isProcessing}
+            className="px-5 py-1.5 rounded-lg bg-[#70D100] hover:bg-[#5eb000] text-black text-xs font-bold transition-all cursor-pointer disabled:opacity-50 shadow-md active:scale-95"
+          >
+            {isProcessing ? 'Saving...' : 'Save'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,166 @@
+import React from 'react';
+import { useMarketplace } from '../context/MarketplaceContext';
+
+export default function MobileNav({ currentPath, onNavigate }) {
+  const { unreadUsersCount, unreadConversationsCount, toggleChatDrawer, currentUser } = useMarketplace();
+  const unreadCount = (unreadUsersCount !== undefined ? unreadUsersCount : unreadConversationsCount) || 0;
+
+  const navItems = [
+    {
+      id: 'home',
+      label: 'Home',
+      path: '/',
+      icon: (active) => (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
+          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <polyline points="9 22 9 12 15 12 15 22" />
+        </svg>
+      ),
+    },
+    {
+      id: 'browse',
+      label: 'Browse',
+      path: '/browse',
+      icon: (active) => (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? "2.5" : "2"}>
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+      ),
+    },
+    {
+      id: 'publish',
+      label: 'Sell',
+      path: '/publish',
+      isPlus: true,
+      icon: () => (
+        <div className="w-10 h-10 rounded-full bg-[#70D100] text-black font-bold flex items-center justify-center shadow-[0_0_15px_rgba(112,209,0,0.4)] -translate-y-2 border-2 border-[#0f110d] active:scale-95 transition-transform">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+        </div>
+      ),
+    },
+    {
+      id: 'myspace',
+      label: 'MySpace',
+      path: '/myspace',
+      icon: (active) => (
+        currentUser?.avatar ? (
+          <div className={`w-5 h-5 rounded-full overflow-hidden border ${active ? 'border-[#70D100] ring-1 ring-[#70D100]' : 'border-white/30'} flex-shrink-0 relative`}>
+            <img
+              src={currentUser.avatar}
+              alt="Profile"
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                e.target.style.display = 'none';
+                if (e.target.nextElementSibling) {
+                  e.target.nextElementSibling.style.display = 'block';
+                }
+              }}
+            />
+            <svg
+              style={{ display: 'none' }}
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill={active ? 'currentColor' : 'none'}
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </div>
+        ) : (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+        )
+      ),
+    },
+    {
+      id: 'messages',
+      label: 'Chat',
+      isChat: true,
+      icon: () => (
+        <div className="relative">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="-rotate-12">
+            <path d="M22 2L11 13" />
+            <path d="M22 2L15 22L11 13L2 9L22 2Z" />
+          </svg>
+          {unreadCount > 0 && (
+            <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-bold text-black bg-[#70D100] rounded-full">
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0f110d]/95 backdrop-blur-xl border-t border-white/10 px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-[0_-10px_30px_rgba(0,0,0,0.5)]">
+      {navItems.map((item) => {
+        if (item.isPlus) {
+          return (
+            <button
+              key={item.id}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(item.path);
+              }}
+              className="flex flex-col items-center justify-center text-center cursor-pointer group"
+              aria-label="Sell an item"
+            >
+              {item.icon()}
+              <span className="text-[10px] font-medium text-white/70 group-hover:text-white -mt-1 font-unica tracking-wider">
+                {item.label}
+              </span>
+            </button>
+          );
+        }
+
+        if (item.isChat) {
+          return (
+            <button
+              key={item.id}
+              onClick={toggleChatDrawer}
+              className="flex flex-col items-center justify-center text-center cursor-pointer py-1 px-3 text-white/70 hover:text-[#70D100] transition-colors"
+              aria-label="Open messages"
+            >
+              {item.icon()}
+              <span className="text-[10px] font-medium text-white/70 hover:text-[#70D100] font-unica tracking-wider mt-1">
+                {item.label}
+              </span>
+            </button>
+          );
+        }
+
+        const isActive = currentPath === item.path || (item.path !== '/' && currentPath.startsWith(item.path));
+
+        return (
+          <button
+            key={item.id}
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate(item.path);
+            }}
+            className={`flex flex-col items-center justify-center text-center cursor-pointer py-1 px-3 transition-colors ${
+              isActive ? 'text-[#70D100]' : 'text-white/60 hover:text-white'
+            }`}
+          >
+            {item.icon(isActive)}
+            <span className={`text-[10px] font-medium font-unica tracking-wider mt-1 ${
+              isActive ? 'text-[#70D100]' : 'text-white/60'
+            }`}>
+              {item.label}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

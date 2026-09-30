@@ -1,0 +1,945 @@
+import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { notificationService } from './notificationService';
+import { compressImage } from '../utils/imageCompressor';
+
+export const chatService = {
+  /**
+   * Helper: Validate that a chat image URL originates from trusted storage domains
+   */
+  isTrustedImageUrl(url) {
+    if (!url || typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    if (trimmed.startsWith('/images/')) return true;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+      const host = parsed.hostname.toLowerCase();
+      const pathname = parsed.pathname.toLowerCase();
+      if (host.endsWith('.supabase.co') && pathname.startsWith('/storage/v1/object/public/listing-images/')) {
+        return true;
+      }
+      if (host === 'images.unsplash.com') return true;
+      if (host === 'res.cloudinary.com' || host.endsWith('.cloudinary.com')) return true;
+      return false;
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * Helper: Parse raw DB message text into text caption and image URL if present
+   */
+  parseMessageContent(rawText) {
+    if (!rawText) return { text: '', imageUrl: null };
+    const match = String(rawText).match(/^\[IMAGE:\s*([^\]]+)\](?:\s*([\s\S]*))?$/);
+    if (match) {
+      const rawUrl = match[1].trim();
+      const validUrl = this.isTrustedImageUrl(rawUrl) ? rawUrl : '/images/placeholder.svg';
+      return {
+        imageUrl: validUrl,
+        text: match[2] ? match[2].trim() : '',
+      };
+    }
+    return { text: rawText, imageUrl: null };
+  },
+
+  /**
+   * Client-side compress image and upload to Supabase Storage bucket 'listing-images' under user's isolated folder
+   */
+  async uploadChatImage(userId, file) {
+    if (!isSupabaseConfigured || !file) return null;
+
+    try {
+      // 1. Compress image client-side via imageCompressor.js
+      const compressed = await compressImage(file, 1200, 0.82);
+
+      // 2. Generate file path under top-level userId folder for Supabase Storage RLS compliance
+      const fileExt = (compressed.name || 'photo.webp').split('.').pop() || 'webp';
+      const folderUser = userId || 'public';
+      const fileName = `${folderUser}/chat/${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
+
+      // 3. Upload to storage bucket
+      const { error: uploadError } = await supabase.storage
+        .from('listing-images')
+        .upload(fileName, compressed, {
+          cacheControl: '3600',
+          upsert: false,
+        });
+
+      if (uploadError) {
+        console.error('Chat image upload error:', uploadError);
+        return null;
+      }
+
+      const { data: publicUrlData } = supabase.storage
+        .from('listing-images')
+        .getPublicUrl(fileName);
+
+      return publicUrlData?.publicUrl || null;
+    } catch (err) {
+      console.error('Failed to compress or upload chat image:', err);
+      return null;
+    }
+  },
+
+  /**
+   * Fetch all conversations for user (both buying and selling roles)
+   */
+  async getConversations(userId) {
+    if (!isSupabaseConfigured || !userId) return [];
+
+    try {
+      const { data, error } = await supabase
+        .from('conversations')
+        .select(`
+          id,
+          listing_id,
+          buyer_id,
+          seller_id,
+          last_message,
+          last_message_at,
+          created_at,
+          messages (
+            id,
+            text,
+            sender_id,
+            read,
+            created_at
+          ),
+          listing:listings!listing_id!left (
+            id,
+            title,
+            price,
+            status,
+            images:listing_images (
+              image_url,
+              sort_order
+            )
+          ),
+          buyer:profiles!buyer_id!left (
+            id,
+            full_name,
+            year_of_study,
+            department,
+            avatar_url
+          ),
+          seller:profiles!seller_id!left (
+            id,
+            full_name,
+            year_of_study,
+            department,
+            avatar_url
+          )
+        `)
+        .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`)
+        .order('last_message_at', { ascending: false });
+
+      if (error) {
+        console.warn('Supabase getConversations notice:', error);
+        return [];
+      }
+
+      return (data || [])
+        .filter((conv) => {
+          // Filter out any messages that are marked as [UNSENT]
+          const validMsgs = (conv.messages || []).filter(
+            (m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]')
+          );
+
+          const hasValidLast =
+            conv.last_message &&
+            conv.last_message.trim() !== '' &&
+            conv.last_message !== '[UNSENT]' &&
+            !conv.last_message.startsWith('[UNSENT]') &&
+            conv.last_message !== 'Started a new campus inquiry.';
+
+          return validMsgs.length > 0 || hasValidLast;
+        })
+        .map((conv) => {
+          const isSeller = conv.seller_id === userId;
+          const otherUser = isSeller ? conv.buyer : conv.seller;
+
+          let imageList = [];
+          if (Array.isArray(conv.listing?.images)) {
+            imageList = [...conv.listing.images]
+              .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+              .map((img) => (typeof img === 'string' ? img : img.image_url || ''));
+          }
+          const primaryPhoto = imageList[0] || '/images/placeholder.svg';
+
+          // Filter and sort delivered messages ascending by time
+          const validMsgs = (conv.messages || [])
+            .filter((m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]'))
+            .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+
+          const unreadMsgs = validMsgs.filter((m) => String(m.sender_id) !== String(userId) && !m.read);
+          const unreadCount = unreadMsgs.length;
+
+          // Compute actual snippet from the latest valid message
+          const latestMsg = validMsgs[validMsgs.length - 1];
+          let actualLastMessage = '';
+          let actualLastTime = 'Recently';
+
+          if (latestMsg) {
+            const parsed = this.parseMessageContent(latestMsg.text);
+            actualLastMessage = parsed.imageUrl
+              ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+              : (parsed.text || '');
+            if (latestMsg.created_at) {
+              actualLastTime = new Date(latestMsg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            }
+          } else if (conv.last_message) {
+            const parsed = this.parseMessageContent(conv.last_message);
+            actualLastMessage = parsed.imageUrl
+              ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+              : (parsed.text || '');
+            if (conv.last_message_at) {
+              actualLastTime = new Date(conv.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            }
+          }
+
+          return {
+            id: conv.id,
+            role: isSeller ? 'selling' : 'buying',
+            productId: conv.listing_id,
+            productTitle: conv.listing?.title || 'Campus Item',
+            productPrice: Number(conv.listing?.price || 0),
+            productImage: primaryPhoto,
+            sellerName: otherUser?.full_name || 'Campus Student',
+            sellerAvatar: otherUser?.avatar_url || null,
+            sellerDepartment: otherUser?.department || 'Engineering',
+            sellerYear: otherUser?.year_of_study || 'Student',
+            sellerId: conv.seller_id,
+            buyerId: conv.buyer_id,
+            buyerName: conv.buyer?.full_name || null,
+            lastMessage: actualLastMessage,
+            lastTime: actualLastTime,
+            messages: validMsgs,
+            unread: unreadCount > 0,
+            unreadCount: unreadCount,
+            status: conv.listing?.status || 'available',
+          };
+        });
+    } catch (err) {
+      console.warn('Error in getConversations:', err);
+      return [];
+    }
+  },
+
+  /**
+   * Fetch message history for a conversation
+   */
+  async getMessages(conversationId, currentUserId) {
+    if (!isSupabaseConfigured || !conversationId) return [];
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(conversationId));
+    if (!isUuid) return null;
+
+    try {
+      const { data, error } = await supabase
+        .from('messages')
+        .select('*')
+        .eq('conversation_id', conversationId)
+        .neq('text', '[UNSENT]')
+        .order('created_at', { ascending: true });
+
+      if (error) throw error;
+
+      return (data || [])
+        .filter((msg) => msg.text !== '[UNSENT]' && !msg.text?.startsWith('[UNSENT]'))
+        .map((msg) => {
+          const parsed = this.parseMessageContent(msg.text);
+          return {
+            id: String(msg.id),
+            sender: String(msg.sender_id) === String(currentUserId) ? 'me' : 'seller',
+            text: parsed.text,
+            imageUrl: parsed.imageUrl,
+            read: msg.read,
+            createdAt: msg.created_at || new Date().toISOString(),
+            time: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          };
+        });
+    } catch (err) {
+      console.warn('Error fetching Supabase messages:', err);
+      return null;
+    }
+  },
+
+  /**
+   * Create or fetch existing conversation thread for an item
+   */
+  async createOrGetConversation(listing, buyerId) {
+    if (!isSupabaseConfigured || !listing || !buyerId) return null;
+
+    let listingUuid = listing.id;
+    let sellerUuid = listing.seller?.id || listing.seller_id;
+
+    const isListingUuid = listingUuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(listingUuid));
+
+    // If listing.id is a slug or not a UUID, query Supabase to find real listing UUID and seller_id
+    if (!isListingUuid && (listing.slug || listing.id)) {
+      try {
+        const searchSlug = listing.slug || listing.id;
+        const { data: dbItem } = await supabase
+          .from('listings')
+          .select('id, seller_id')
+          .or(`slug.eq.${searchSlug},id.eq.${searchSlug}`)
+          .maybeSingle();
+
+        if (dbItem?.id) {
+          listingUuid = dbItem.id;
+          if (!sellerUuid) sellerUuid = dbItem.seller_id;
+        }
+      } catch (e) {
+        console.warn('Listing UUID lookup notice:', e);
+      }
+    }
+
+    if (sellerUuid === buyerId) {
+      return `self-chat-${listingUuid || listing.id}`;
+    }
+
+    const canQuerySupabase =
+      listingUuid &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(listingUuid)) &&
+      buyerId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(buyerId));
+
+    if (!canQuerySupabase) {
+      return `local-conv-${listing.id}-${buyerId}`;
+    }
+
+    try {
+      // Check if conversation already exists
+      const { data: existing } = await supabase
+        .from('conversations')
+        .select('id')
+        .eq('listing_id', listingUuid)
+        .eq('buyer_id', buyerId)
+        .maybeSingle();
+
+      if (existing?.id) {
+        return existing.id;
+      }
+
+      // Ensure buyer profile exists (authenticated user can upsert their own profile)
+      try {
+        const { data: session } = await supabase.auth.getSession();
+        if (session?.session?.user) {
+          const authUser = session.session.user;
+          const buyerName = authUser.user_metadata?.full_name || (authUser.email ? authUser.email.split('@')[0] : 'Student');
+          const { error: buyerProfErr } = await supabase.from('profiles').upsert({
+            id: buyerId,
+            full_name: buyerName.length >= 2 ? buyerName : buyerName + ' User',
+            email: authUser.email || `${buyerId}@campus.edu`,
+            department: authUser.user_metadata?.department || 'Engineering',
+            year_of_study: authUser.user_metadata?.year_of_study || 'Student',
+          }, { onConflict: 'id' });
+          if (buyerProfErr) {
+            console.error('[CHAT] Buyer profile upsert FAILED:', buyerProfErr.code, buyerProfErr.message);
+          } else {
+            console.log('[CHAT] Buyer profile ensured OK for', buyerId);
+          }
+        } else {
+          console.warn('[CHAT] No auth session found for buyer profile upsert');
+        }
+      } catch (profileErr) {
+        console.error('[CHAT] Buyer profile ensure exception:', profileErr);
+      }
+
+      // Ensure seller profile exists (use listing data as fallback)
+      if (sellerUuid && sellerUuid !== buyerId) {
+        try {
+          const { data: sellerProfile } = await supabase
+            .from('profiles')
+            .select('id')
+            .eq('id', sellerUuid)
+            .maybeSingle();
+
+          if (!sellerProfile) {
+            const sellerName = listing.seller?.name || listing.specifications?.seller_name || 'Student Seller';
+            const { error: sellerProfErr } = await supabase.from('profiles').upsert({
+              id: sellerUuid,
+              full_name: sellerName.length >= 2 ? sellerName : sellerName + ' User',
+              email: `${sellerUuid.substring(0, 8)}@campus.edu`,
+              department: listing.seller?.department || 'Engineering',
+              year_of_study: listing.seller?.year || 'Student',
+            }, { onConflict: 'id' });
+            if (sellerProfErr) {
+              console.error('[CHAT] Seller profile upsert FAILED:', sellerProfErr.code, sellerProfErr.message);
+            } else {
+              console.log('[CHAT] Seller profile ensured OK for', sellerUuid);
+            }
+          }
+        } catch (sellerProfileErr) {
+          console.error('[CHAT] Seller profile ensure exception:', sellerProfileErr);
+        }
+      }
+
+      // Create new conversation
+      console.log('[CHAT] Creating conversation:', { listing_id: listingUuid, buyer_id: buyerId, seller_id: sellerUuid });
+      const { data, error } = await supabase
+        .from('conversations')
+        .insert({
+          listing_id: listingUuid,
+          buyer_id: buyerId,
+          seller_id: sellerUuid || null,
+          last_message: null,
+        })
+        .select('id')
+        .single();
+
+      if (error) {
+        console.error('[CHAT] Conversation INSERT FAILED:', error.code, error.message, error.details, error.hint);
+        return `local-conv-${listingUuid || listing.id}-${buyerId}`;
+      }
+
+      console.log('[CHAT] Conversation created OK:', data.id);
+      return data.id;
+    } catch (err) {
+      console.warn('Error in createOrGetConversation, using local ID:', err);
+      return `local-conv-${listingUuid || listing.id}-${buyerId}`;
+    }
+  },
+
+  getOrCreateChannel(conversationId) {
+    if (!conversationId) return null;
+    const channelName = `chat_${conversationId}`;
+    const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+    const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
+    if (existing) return existing;
+    return supabase.channel(channelName, {
+      config: {
+        private: true,
+        broadcast: { self: false },
+      },
+    });
+  },
+
+  getOrCreateUserChannel(userId) {
+    if (!userId) return null;
+    const channelName = `user_inbox_${userId}`;
+    const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+    const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
+    if (existing) return existing;
+    return supabase.channel(channelName, {
+      config: {
+        private: true,
+        broadcast: { self: false },
+      },
+    });
+  },
+
+  /**
+   * Broadcast real-time new message event across WebSocket channel
+   */
+  broadcastNewMessage(conversationId, msgRow, convMeta = null) {
+    if (!isSupabaseConfigured || !conversationId || !msgRow) return;
+
+    try {
+      const payload = {
+        newMsgRow: msgRow,
+        conversationId: String(conversationId),
+        ...(convMeta || {}),
+      };
+
+      const sendAction = (channel) => {
+        if (!channel) return;
+        if (channel.state === 'joined') {
+          channel.send({
+            type: 'broadcast',
+            event: 'new_message',
+            payload,
+          });
+        } else {
+          channel.subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              channel.send({
+                type: 'broadcast',
+                event: 'new_message',
+                payload,
+              });
+            }
+          });
+        }
+      };
+
+      // 1. Broadcast securely on the conversation channel (subscribed by participants of this conversation)
+      const channel = this.getOrCreateChannel(conversationId);
+      sendAction(channel);
+
+      // 2. Broadcast securely to the specific recipient's private inbox channel (if known)
+      let recipientId = null;
+      if (convMeta?.sellerId && convMeta?.buyerId) {
+        recipientId = String(msgRow.sender_id) === String(convMeta.sellerId) ? convMeta.buyerId : convMeta.sellerId;
+      }
+      if (recipientId) {
+        const recipientChannel = this.getOrCreateUserChannel(recipientId);
+        sendAction(recipientChannel);
+      }
+    } catch (err) {
+      console.warn('Realtime new message broadcast notice:', err);
+    }
+  },
+
+  /**
+   * Send a text and/or image message in a conversation thread
+   */
+  async sendMessage(conversationId, senderId, text = '', imageUrl = null, convMeta = null, customMsgId = null) {
+    if (!conversationId) return null;
+
+    const trimmedText = text ? text.trim() : '';
+    let dbText = trimmedText;
+
+    if (imageUrl) {
+      dbText = `[IMAGE: ${imageUrl}]${trimmedText ? ' ' + trimmedText : ''}`;
+    }
+
+    if (!dbText) return null;
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(conversationId));
+
+    if (!isSupabaseConfigured || !isUuid) {
+      const parsed = this.parseMessageContent(dbText);
+      const fallbackMsg = {
+        id: customMsgId || ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`),
+        sender: 'me',
+        sender_id: senderId,
+        text: parsed.text,
+        imageUrl: parsed.imageUrl,
+        read: false,
+        createdAt: new Date().toISOString(),
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      if (isSupabaseConfigured) {
+        this.broadcastNewMessage(conversationId, {
+          id: fallbackMsg.id,
+          conversation_id: String(conversationId),
+          sender_id: senderId,
+          text: dbText,
+          created_at: fallbackMsg.createdAt,
+          read: false,
+        }, convMeta);
+      }
+      return fallbackMsg;
+    }
+
+    try {
+      // Insert message
+      console.log('[CHAT] Sending message to conv:', conversationId, 'sender:', senderId);
+      const insertPayload = {
+        conversation_id: conversationId,
+        sender_id: senderId,
+        text: dbText,
+      };
+      if (customMsgId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(customMsgId))) {
+        insertPayload.id = customMsgId;
+      }
+
+      const { data: msgData, error: msgError } = await supabase
+        .from('messages')
+        .insert(insertPayload)
+        .select('*')
+        .single();
+
+      if (msgError) {
+        console.error('[CHAT] Message INSERT FAILED:', msgError.code, msgError.message);
+        throw msgError;
+      }
+      console.log('[CHAT] Message sent OK:', msgData.id);
+
+      // Broadcast instant real-time new message over WebSocket channel
+      this.broadcastNewMessage(conversationId, msgData, convMeta);
+
+      const lastMsgSnippet = imageUrl
+        ? (trimmedText ? `📷 Photo: ${trimmedText}` : '📷 Photo')
+        : trimmedText;
+
+      // Update conversation last message timestamp
+      await supabase
+        .from('conversations')
+        .update({
+          last_message: lastMsgSnippet,
+          last_message_at: new Date().toISOString(),
+        })
+        .eq('id', conversationId);
+
+      const parsed = this.parseMessageContent(msgData.text);
+
+      return {
+        id: String(msgData.id),
+        sender: 'me',
+        sender_id: senderId,
+        text: parsed.text,
+        imageUrl: parsed.imageUrl,
+        read: Boolean(msgData.read),
+        createdAt: msgData.created_at || new Date().toISOString(),
+        time: new Date(msgData.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+    } catch (err) {
+      console.error('[CHAT] sendMessage FAILED, falling back to local & broadcasting:', err.code || err.message || err);
+      const parsed = this.parseMessageContent(dbText);
+      const fallbackMsg = {
+        id: customMsgId || ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`),
+        sender: 'me',
+        sender_id: senderId,
+        text: parsed.text,
+        imageUrl: parsed.imageUrl,
+        read: false,
+        createdAt: new Date().toISOString(),
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      if (isSupabaseConfigured) {
+        this.broadcastNewMessage(conversationId, {
+          id: fallbackMsg.id,
+          conversation_id: String(conversationId),
+          sender_id: senderId,
+          text: dbText,
+          created_at: fallbackMsg.createdAt,
+          read: false,
+        }, convMeta);
+      }
+      return fallbackMsg;
+    }
+  },
+
+  /**
+   * Broadcast real-time message deletion event across WebSocket channel
+   */
+  broadcastUnsend(conversationId, messageId, newLastMsg = '', hasRemaining = false, recipientId = null) {
+    if (!isSupabaseConfigured || !conversationId || !messageId) return;
+
+    try {
+      const payload = {
+        messageId: String(messageId),
+        conversationId: String(conversationId),
+        lastMessage: newLastMsg,
+        hasRemaining: Boolean(hasRemaining),
+      };
+
+      const sendOnChannel = (channel) => {
+        if (!channel) return;
+        if (channel.state === 'joined') {
+          channel.send({
+            type: 'broadcast',
+            event: 'unsend_message',
+            payload,
+          });
+        } else {
+          channel.subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              channel.send({
+                type: 'broadcast',
+                event: 'unsend_message',
+                payload,
+              });
+            }
+          });
+        }
+      };
+
+      // 1. Broadcast securely on the conversation-specific channel
+      const convChannel = this.getOrCreateChannel(conversationId);
+      sendOnChannel(convChannel);
+
+      // 2. Broadcast securely to the specific recipient's private inbox channel (if known)
+      if (recipientId) {
+        const userChannel = this.getOrCreateUserChannel(recipientId);
+        sendOnChannel(userChannel);
+      }
+    } catch (err) {
+      console.warn('Realtime unsend broadcast notice:', err);
+    }
+  },
+
+  /**
+   * Unsend/delete a message sent by current user
+   */
+  async unsendMessage(messageId, currentUserId, fallbackConvId = null) {
+    if (!isSupabaseConfigured || !messageId) return false;
+
+    const strId = String(messageId);
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strId);
+
+    try {
+      // 1. Get conversation_id and sender_id before deletion to verify sender authorization
+      const { data: targetMsg } = await supabase
+        .from('messages')
+        .select('conversation_id, sender_id')
+        .eq('id', strId)
+        .maybeSingle();
+
+      // Authorization guard: Only the original sender may unsend their message
+      if (targetMsg?.sender_id && currentUserId && String(targetMsg.sender_id) !== String(currentUserId)) {
+        console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
+        return false;
+      }
+
+      const convId = targetMsg?.conversation_id || fallbackConvId;
+
+      // 2. Update text to '[UNSENT]' and attempt DELETE
+      if (isUuid) {
+        await supabase
+          .from('messages')
+          .update({ text: '[UNSENT]' })
+          .eq('id', strId);
+
+        const { error: deleteError } = await supabase
+          .from('messages')
+          .delete()
+          .eq('id', strId);
+
+        if (deleteError) {
+          console.warn('Notice unsending message in Supabase:', deleteError.message);
+        }
+      }
+
+      // 3. Update conversation last_message snippet and broadcast exact new state in real time
+      if (convId) {
+        const { data: remaining } = await supabase
+          .from('messages')
+          .select('text, created_at')
+          .eq('conversation_id', convId)
+          .neq('text', '[UNSENT]')
+          .not('text', 'like', '[UNSENT]%')
+          .order('created_at', { ascending: false });
+
+        let newLastMsg = '';
+        let hasRemaining = false;
+
+        if (remaining && remaining.length > 0) {
+          const parsed = this.parseMessageContent(remaining[0].text);
+          newLastMsg = parsed.imageUrl
+            ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+            : (parsed.text || '');
+          const newLastTime = remaining[0].created_at;
+          hasRemaining = true;
+
+          await supabase
+            .from('conversations')
+            .update({
+              last_message: newLastMsg,
+              last_message_at: newLastTime,
+            })
+            .eq('id', convId);
+        } else {
+          // If no messages remain, clear last_message and attempt delete
+          await supabase
+            .from('conversations')
+            .update({
+              last_message: '',
+              last_message_at: null,
+            })
+            .eq('id', convId);
+
+          await supabase
+            .from('conversations')
+            .delete()
+            .eq('id', convId);
+        }
+
+        // Clean up unread notifications associated with this conversation
+        if (!hasRemaining) {
+          supabase
+            .from('notifications')
+            .delete()
+            .eq('conversation_id', convId)
+            .then(() => {})
+            .catch(() => {});
+        } else {
+          supabase
+            .from('notifications')
+            .update({ read: true })
+            .eq('conversation_id', convId)
+            .then(() => {})
+            .catch(() => {});
+        }
+
+        // Determine recipient from conversation participants
+        let recipientId = null;
+        try {
+          const { data: convData } = await supabase
+            .from('conversations')
+            .select('buyer_id, seller_id')
+            .eq('id', convId)
+            .maybeSingle();
+          if (convData) {
+            recipientId = String(currentUserId) === String(convData.seller_id) ? convData.buyer_id : convData.seller_id;
+          }
+        } catch (e) {}
+
+        // Broadcast instant real-time unsend with exact new last_message over private channels
+        this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId);
+      }
+    } catch (err) {
+      console.warn('Unsend chat operation notice:', err);
+    }
+
+    return true;
+  },
+
+  /**
+   * Broadcast real-time message read event across WebSocket channel
+   */
+  broadcastMessagesRead(conversationId, readerId, otherUserId = null) {
+    if (!conversationId || !readerId) return;
+
+    try {
+      const bc = new BroadcastChannel('srmart_chat_sync_channel');
+      bc.postMessage({ type: 'MESSAGES_READ', conversationId: String(conversationId), readerId: String(readerId) });
+      bc.close();
+    } catch (e) {}
+
+    if (!isSupabaseConfigured) return;
+
+    try {
+      const payload = { readerId: String(readerId), conversationId: String(conversationId) };
+
+      const sendToChannel = (channel) => {
+        if (!channel) return;
+        const doSend = () => {
+          channel.send({
+            type: 'broadcast',
+            event: 'messages_read',
+            payload,
+          }).catch(() => {});
+        };
+
+        if (channel.state === 'joined') {
+          doSend();
+        } else {
+          channel.subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              doSend();
+            }
+          });
+        }
+      };
+
+      // 1. Broadcast on the conversation channel (for participants actively viewing this chat)
+      const convChannel = this.getOrCreateChannel(conversationId);
+      sendToChannel(convChannel);
+
+      // 2. Broadcast on the recipient's private user channel (if known)
+      if (otherUserId && String(otherUserId) !== String(readerId)) {
+        const userChannel = this.getOrCreateUserChannel(otherUserId);
+        sendToChannel(userChannel);
+      }
+    } catch (err) {
+      console.warn('Realtime messages_read broadcast notice:', err);
+    }
+  },
+
+  /**
+   * Mark unread messages in conversation as read for current user
+   */
+  async markMessagesRead(conversationId, currentUserId, otherUserId = null) {
+    if (!isSupabaseConfigured || !conversationId || !currentUserId) return;
+
+    const { error } = await supabase
+      .from('messages')
+      .update({ read: true })
+      .eq('conversation_id', conversationId)
+      .neq('sender_id', currentUserId);
+
+    if (error) {
+      console.warn('Notice marking messages read:', error.message);
+    }
+
+    // Broadcast instant real-time read event over WebSocket
+    this.broadcastMessagesRead(conversationId, currentUserId, otherUserId);
+
+    try {
+      await notificationService.markConversationNotificationsRead(conversationId, currentUserId);
+    } catch (err) {
+      console.error('Error marking notifications read for conversation:', err);
+    }
+  },
+
+  /**
+   * Subscribe to Supabase Realtime changes (INSERT, DELETE, UPDATE, BROADCAST) on messages for active conversation
+   */
+  subscribeToMessages(conversationId, onNewMessage, onDeleteMessage, onUpdateMessage) {
+    if (!isSupabaseConfigured || !conversationId) return () => {};
+
+    const channel = this.getOrCreateChannel(conversationId);
+    channel
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          if (onNewMessage && payload.new) {
+            onNewMessage(payload.new);
+          }
+        }
+      )
+      .on(
+        'broadcast',
+        { event: 'new_message' },
+        (payload) => {
+          const newRow = payload?.payload?.newMsgRow || payload?.newMsgRow;
+          if (onNewMessage && newRow) {
+            onNewMessage(newRow);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'messages',
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          if (onUpdateMessage && payload.new) {
+            onUpdateMessage(payload.new);
+          }
+        }
+      )
+      .on(
+        'broadcast',
+        { event: 'messages_read' },
+        (payload) => {
+          const readerId = payload?.payload?.readerId || payload?.readerId;
+          if (onUpdateMessage && readerId) {
+            onUpdateMessage({ allSent: true, readerId });
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'messages',
+        },
+        (payload) => {
+          const targetId = payload?.old?.id || payload?.old?.messageId;
+          if (onDeleteMessage && targetId) {
+            onDeleteMessage({ id: String(targetId) });
+          }
+        }
+      )
+      .on(
+        'broadcast',
+        { event: 'unsend_message' },
+        (payload) => {
+          const targetId = payload?.payload?.messageId || payload?.messageId || payload?.id;
+          if (onDeleteMessage && targetId) {
+            onDeleteMessage({ id: String(targetId) });
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
+};

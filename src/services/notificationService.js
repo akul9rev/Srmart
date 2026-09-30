@@ -1,0 +1,176 @@
+import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+
+export const notificationService = {
+  /**
+   * Fetch recent notifications for authenticated user
+   */
+  async getNotifications(userId, limit = 20) {
+    if (!isSupabaseConfigured || !userId) return [];
+
+    try {
+      const { data, error } = await supabase
+        .from('notifications')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+
+      if (error) {
+        console.error('Error fetching notifications:', error);
+        return [];
+      }
+
+      return (data || []).map((n) => ({
+        id: n.id,
+        userId: n.user_id,
+        type: n.type,
+        title: n.title,
+        body: n.body,
+        conversationId: n.conversation_id,
+        listingId: n.listing_id,
+        read: n.read,
+        createdAt: n.created_at,
+      }));
+    } catch (err) {
+      console.error('Failed to fetch notifications:', err);
+      return [];
+    }
+  },
+
+  /**
+   * Get unread notification count
+   */
+  async getUnreadCount(userId) {
+    if (!isSupabaseConfigured || !userId) return 0;
+
+    try {
+      const { count, error } = await supabase
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .eq('read', false);
+
+      if (error) {
+        console.error('Error fetching unread count:', error);
+        return 0;
+      }
+
+      return count || 0;
+    } catch (err) {
+      console.error('Failed to fetch unread count:', err);
+      return 0;
+    }
+  },
+
+  /**
+   * Mark a single notification as read
+   */
+  async markNotificationRead(notificationId, userId) {
+    if (!isSupabaseConfigured || !notificationId || !userId) return false;
+
+    try {
+      const { error } = await supabase
+        .from('notifications')
+        .update({ read: true })
+        .eq('id', notificationId)
+        .eq('user_id', userId);
+
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('Error marking notification read:', err);
+      return false;
+    }
+  },
+
+  /**
+   * Mark all notifications as read for a user
+   */
+  async markAllNotificationsRead(userId) {
+    if (!isSupabaseConfigured || !userId) return false;
+
+    try {
+      const { error } = await supabase
+        .from('notifications')
+        .update({ read: true })
+        .eq('user_id', userId)
+        .eq('read', false);
+
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('Error marking all notifications read:', err);
+      return false;
+    }
+  },
+
+  /**
+   * Mark notifications related to a specific conversation as read
+   */
+  async markConversationNotificationsRead(conversationId, userId) {
+    if (!isSupabaseConfigured || !conversationId || !userId) return false;
+
+    try {
+      const { error } = await supabase
+        .from('notifications')
+        .update({ read: true })
+        .eq('conversation_id', conversationId)
+        .eq('user_id', userId)
+        .eq('read', false);
+
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('Error marking conversation notifications read:', err);
+      return false;
+    }
+  },
+
+  /**
+   * Subscribe to realtime notifications for the current authenticated user
+   */
+  subscribeToNotifications(userId, onNotificationReceived) {
+    if (!isSupabaseConfigured || !userId) {
+      return () => {};
+    }
+
+    const channelName = `notifications:user=${userId}`;
+
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${userId}`,
+        },
+        (payload) => {
+          if (payload.new) {
+            const newNotif = {
+              id: payload.new.id,
+              userId: payload.new.user_id,
+              type: payload.new.type,
+              title: payload.new.title,
+              body: payload.new.body,
+              conversationId: payload.new.conversation_id,
+              listingId: payload.new.listing_id,
+              read: payload.new.read,
+              createdAt: payload.new.created_at,
+            };
+            onNotificationReceived(newNotif);
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          // Connected
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  },
+};

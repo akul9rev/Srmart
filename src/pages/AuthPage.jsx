@@ -1,0 +1,1139 @@
+import React, { useState, useEffect } from 'react';
+import { useMarketplace } from '../context/MarketplaceContext';
+
+export default function AuthPage({ currentPath, onNavigate }) {
+  const isInitialRegister = currentPath === '/register';
+  const [isRegister, setIsRegister] = useState(isInitialRegister);
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Password Recovery States (Clean Supabase Auth Recovery Flow)
+  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [recoveryStage, setRecoveryStage] = useState('request'); // 'request' | 'confirm' | 'reset' | 'success'
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setCooldownSeconds((prev) => prev - 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownSeconds]);
+
+  const { loginUser, registerUser, loginWithGoogle, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, isPasswordRecoveryMode, setIsPasswordRecoveryMode } = useMarketplace();
+
+  useEffect(() => {
+    setIsRegister(currentPath === '/register');
+    const hash = window.location.hash || '';
+    const search = window.location.search || '';
+    const isRecovery =
+      isPasswordRecoveryMode ||
+      sessionStorage.getItem('isPasswordRecovery') === 'true' ||
+      hash.includes('type=recovery') ||
+      search.includes('type=recovery');
+
+    if (isRecovery) {
+      sessionStorage.removeItem('isPasswordRecovery');
+      const recEmail = sessionStorage.getItem('recoveryEmail') || '';
+      if (recEmail) setForgotEmail(recEmail);
+      setIsForgotPassword(true);
+      setRecoveryStage('reset');
+      setSuccessMessage('Secure recovery session established. Please set your new password below.');
+    }
+  }, [currentPath, isPasswordRecoveryMode]);
+
+  const handleTabSwitch = (toRegister) => {
+    setIsRegister(toRegister);
+    setIsForgotPassword(false);
+    setRecoveryStage('request');
+    setErrorMessage('');
+    setSuccessMessage('');
+    if (toRegister && currentPath !== '/register') {
+      window.history.pushState({}, '', '/register');
+    } else if (!toRegister && currentPath !== '/login') {
+      window.history.pushState({}, '', '/login');
+    }
+  };
+
+  // Form states
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regDepartment, setRegDepartment] = useState('Computer Science');
+  const [regYear, setRegYear] = useState('3rd Year');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
+
+  const [errorMessage, setErrorMessage] = useState('');
+  const [errorShakeKey, setErrorShakeKey] = useState(0);
+  const [successMessage, setSuccessMessage] = useState('');
+
+  const showError = (msg) => {
+    setErrorMessage(msg);
+    setErrorShakeKey((prev) => prev + 1);
+  };
+
+  const finishAuthAndRedirect = () => {
+    const redirectUrl = sessionStorage.getItem('authRedirectUrl') || '/';
+    sessionStorage.removeItem('authRedirectUrl');
+    onNavigate(redirectUrl);
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (isSubmitting) return;
+    setErrorMessage('');
+    setSuccessMessage('');
+    try {
+      setIsSubmitting(true);
+      const res = await loginWithGoogle();
+      if (res && res.error) {
+        showError(res.error);
+        return;
+      }
+      if (res?.fallback || !isSupabaseConfigured) {
+        setSuccessMessage('Successfully signed in with Google!');
+        setTimeout(() => {
+          finishAuthAndRedirect();
+        }, 900);
+      }
+    } catch (err) {
+      showError(err.message || 'Failed to initialize Google sign-in.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const isValidEmail = (email) => {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim());
+  };
+
+  const handleLoginSubmit = async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setErrorMessage('');
+    setSuccessMessage('');
+
+    // Basic validation
+    if (!loginEmail.trim()) {
+      showError('Please enter your email address.');
+      return;
+    }
+    if (!isValidEmail(loginEmail)) {
+      showError('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+      return;
+    }
+    if (!loginPassword) {
+      showError('Please enter your password.');
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      const res = await loginUser(loginEmail.trim(), loginPassword);
+
+      if (res?.error) {
+        showError(res.error);
+        return;
+      }
+
+      if (res?.user) {
+        setSuccessMessage('Welcome back! Logging you in...');
+        setTimeout(() => finishAuthAndRedirect(), 900);
+      }
+    } catch (err) {
+      showError(err.message || 'Incorrect email or password. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setErrorMessage('');
+    setSuccessMessage('');
+
+    if (!regName.trim()) {
+      showError('Please enter your full name.');
+      return;
+    }
+    if (regName.trim().length < 2) {
+      showError('Full name must be at least 2 characters long.');
+      return;
+    }
+    if (regName.trim().length > 100) {
+      showError('Full name cannot exceed 100 characters.');
+      return;
+    }
+    if (!regEmail.trim()) {
+      showError('Please enter your email address.');
+      return;
+    }
+    if (!isValidEmail(regEmail)) {
+      showError('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+      return;
+    }
+    if (!regDepartment.trim()) {
+      showError('Please select your academic department.');
+      return;
+    }
+    if (!regPassword) {
+      showError('Please enter a password.');
+      return;
+    }
+    if (regPassword.length < 6) {
+      showError('Password must be at least 6 characters long.');
+      return;
+    }
+    if (regPassword !== regConfirmPassword) {
+      showError('Passwords do not match. Please re-enter matching passwords.');
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      const res = await registerUser(regName, regEmail, regDepartment, regYear, regPassword);
+      if (res && res.error) {
+        showError(res.error);
+        return;
+      }
+
+      setSuccessMessage(`Account created for ${regName} (${regYear} · ${regDepartment})! Welcome to SRMART.`);
+      setTimeout(() => {
+        finishAuthAndRedirect();
+      }, 900);
+    } catch (err) {
+      setErrorMessage(err.message || 'Registration failed. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Password Recovery Handlers (Link-based Supabase Auth Flow)
+  const handleSendRecoveryEmail = async (e) => {
+    if (e) e.preventDefault();
+    setErrorMessage('');
+    setSuccessMessage('');
+
+    if (cooldownSeconds > 0) {
+      showError('Too many requests, try again after some time.');
+      return;
+    }
+
+    const email = forgotEmail.trim().toLowerCase();
+    if (!email) {
+      showError('Please enter your registered email address.');
+      return;
+    }
+    if (!isValidEmail(email)) {
+      showError('Please enter a valid email address.');
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      const result = await sendPasswordResetEmail(email);
+      if (!result.success) {
+        setCooldownSeconds(60);
+        const isRate = result.error?.toLowerCase().includes('rate') ||
+          result.error?.toLowerCase().includes('request') ||
+          result.error?.toLowerCase().includes('wait');
+        showError(isRate ? 'Too many requests, try again after some time.' : (result.error || 'Mail not received, try again later.'));
+        return;
+      }
+
+      setRecoveryStage('confirm');
+      setCooldownSeconds(60);
+      setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
+    } catch (err) {
+      setCooldownSeconds(60);
+      const isRate = err?.message?.toLowerCase().includes('rate') ||
+        err?.message?.toLowerCase().includes('request') ||
+        err?.message?.toLowerCase().includes('wait');
+      showError(isRate ? 'Too many requests, try again after some time.' : (err?.message || 'Mail not received, try again later.'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResendRecoveryEmail = async () => {
+    if (cooldownSeconds > 0) {
+      showError('Too many requests, try again after some time.');
+      return;
+    }
+    if (isSubmitting) return;
+    setErrorMessage('');
+    setSuccessMessage('');
+    try {
+      setIsSubmitting(true);
+      const result = await sendPasswordResetEmail(forgotEmail.trim().toLowerCase());
+      if (!result.success) {
+        setCooldownSeconds(60);
+        const isRate = result.error?.toLowerCase().includes('rate') ||
+          result.error?.toLowerCase().includes('request') ||
+          result.error?.toLowerCase().includes('wait');
+        showError(isRate ? 'Too many requests, try again after some time.' : (result.error || 'Mail not received, try again later.'));
+        return;
+      }
+
+      setCooldownSeconds(60);
+      setSuccessMessage(result.message || 'A fresh password reset link has been sent.');
+    } catch (err) {
+      setCooldownSeconds(60);
+      const isRate = err?.message?.toLowerCase().includes('rate') ||
+        err?.message?.toLowerCase().includes('request') ||
+        err?.message?.toLowerCase().includes('wait');
+      showError(isRate ? 'Too many requests, try again after some time.' : (err?.message || 'Mail not received, try again later.'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleUpdatePassword = async (e) => {
+    e.preventDefault();
+    setErrorMessage('');
+    setSuccessMessage('');
+
+    if (!newPassword || newPassword.length < 6) {
+      showError('New password must be at least 6 characters long.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      showError('Passwords do not match. Please re-enter matching passwords.');
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      await updateUserPassword(newPassword);
+
+      // Clean recovery state and strip URL parameters
+      sessionStorage.removeItem('isPasswordRecovery');
+      sessionStorage.removeItem('recoveryEmail');
+      if (setIsPasswordRecoveryMode) {
+        setIsPasswordRecoveryMode(false);
+      }
+      window.history.replaceState(null, '', '/login');
+
+      // Preserve email for easy sign-in
+      const userEmail = forgotEmail.trim() || loginEmail.trim();
+      if (userEmail) {
+        setLoginEmail(userEmail);
+      }
+
+      setRecoveryStage('success');
+      setSuccessMessage('Password updated successfully! Redirecting to login...');
+
+      // Smooth auto-redirect to login after short delay so user sees confirmation
+      setTimeout(() => {
+        setIsForgotPassword(false);
+        setRecoveryStage('request');
+        setIsRegister(false);
+        setNewPassword('');
+        setConfirmNewPassword('');
+        setSuccessMessage('Password updated successfully! Please sign in with your new password.');
+        if (onNavigate) {
+          onNavigate('/login');
+        }
+      }, 1500);
+    } catch (err) {
+      showError(err.message || 'Failed to update password. Your recovery link may have expired.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleReturnToLogin = async () => {
+    setIsForgotPassword(false);
+    setRecoveryStage('request');
+    setForgotEmail('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setErrorMessage('');
+    setIsRegister(false);
+    sessionStorage.removeItem('isPasswordRecovery');
+    sessionStorage.removeItem('recoveryEmail');
+    if (setIsPasswordRecoveryMode) {
+      setIsPasswordRecoveryMode(false);
+    }
+    if (currentUser) {
+      try {
+        await logoutUser();
+      } catch (err) {
+        console.error('Logout error on returning to login:', err);
+      }
+    }
+    window.history.replaceState(null, '', '/login');
+    if (onNavigate) {
+      onNavigate('/login');
+    }
+  };
+
+  if (currentUser && !isForgotPassword && recoveryStage !== 'reset') {
+    return (
+      <div className="min-h-screen bg-off-white text-black flex flex-col justify-between items-center selection:bg-[#70D100]/30 font-supreme">
+        {/* Top Header Bar (Identical to Login / Register Page) */}
+        <header className="w-full max-w-6xl px-6 sm:px-10 py-6 flex items-center justify-between">
+          <a
+            href="/"
+            onClick={(e) => { e.preventDefault(); onNavigate('/'); }}
+            className="flex items-center gap-2.5 group cursor-pointer"
+          >
+            <img
+              src="/images/logo-icon.png"
+              alt="SRMART Logo"
+              className="w-8 h-8 object-contain transition-transform group-hover:scale-105"
+            />
+            <span className="font-unica text-2xl sm:text-[26px] leading-none text-black tracking-wider uppercase font-normal">
+              SR<span className="text-[#70D100]">MART</span>
+            </span>
+          </a>
+
+          <button
+            onClick={() => onNavigate('/')}
+            className="text-xs font-semibold text-black bg-white/90 hover:bg-white px-4 py-2 rounded-full border border-black/10 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+          >
+            <span>← Back to Marketplace</span>
+          </button>
+        </header>
+
+        {/* Main Content Area - Centered Box */}
+        <main className="w-full max-w-md px-4 py-4 sm:py-6 my-auto">
+          <div className="bg-[#0F1115] text-white rounded-2xl sm:rounded-[28px] border border-white/15 p-6 sm:p-10 shadow-2xl text-center space-y-5 sm:space-y-6">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#70D100] text-black font-unica text-2xl sm:text-3xl font-bold flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(112,209,0,0.35)] select-none overflow-hidden relative">
+              {currentUser.avatar ? (
+                <img
+                  src={currentUser.avatar}
+                  alt={currentUser.name || 'User'}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    e.target.style.display = 'none';
+                    if (e.target.nextElementSibling) {
+                      e.target.nextElementSibling.style.display = 'flex';
+                    }
+                  }}
+                />
+              ) : null}
+              <span
+                style={{ display: currentUser.avatar ? 'none' : 'flex' }}
+                className="w-full h-full items-center justify-center leading-none"
+              >
+                {currentUser.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'S'}
+              </span>
+            </div>
+
+            <div>
+              <h2 className="font-unica text-2xl uppercase tracking-wider text-white">
+                {currentUser.name}
+              </h2>
+              <p className="text-white/60 text-xs mt-1 font-mono">{currentUser.email}</p>
+            </div>
+
+            <div className="flex flex-col gap-2.5 sm:gap-3 pt-2">
+
+              <button
+                onClick={() => onNavigate('/myspace')}
+                className="w-full py-3 sm:py-3.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer"
+              >
+                Go to MySpace
+              </button>
+              <button
+                onClick={async () => {
+                  await logoutUser();
+                  window.history.pushState({}, '', '/login');
+                  onNavigate('/login');
+                }}
+                className="w-full py-3 sm:py-3.5 bg-white/5 text-white hover:bg-red-500/20 hover:text-red-400 border border-white/10 hover:border-red-500/40 font-bold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+                <span>Sign Out / Logout</span>
+              </button>
+            </div>
+          </div>
+        </main>
+
+        <footer className="text-xs text-black/40 font-mono py-3 sm:py-4">
+          SR<span className="text-[#70D100]">MART</span> Student Marketplace
+        </footer>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-off-white text-black flex flex-col justify-between items-center selection:bg-[#70D100]/30 font-supreme">
+      
+      {/* Top Header Bar (Exact Homepage Logo & Styling) */}
+      <header className="w-full max-w-6xl px-6 sm:px-10 py-6 flex items-center justify-between">
+        <a 
+          href="/" 
+          onClick={(e) => { e.preventDefault(); onNavigate('/'); }} 
+          className="flex items-center gap-2.5 group cursor-pointer"
+        >
+          <img 
+            src="/images/logo-icon.png" 
+            alt="SRMART Logo" 
+            className="w-8 h-8 object-contain transition-transform group-hover:scale-105" 
+          />
+          <span className="font-unica text-2xl sm:text-[26px] leading-none text-black tracking-wider uppercase font-normal">
+            SR<span className="text-[#70D100]">MART</span>
+          </span>
+        </a>
+
+        <button 
+          onClick={() => onNavigate('/')}
+          className="text-xs font-semibold text-black bg-white/90 hover:bg-white px-4 py-2 rounded-full border border-black/10 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+        >
+          <span>← Back to Marketplace</span>
+        </button>
+      </header>
+
+      {/* Main Container - Spacious Glass Floating Card */}
+      <main className="w-full max-w-2xl px-4 py-6 my-auto">
+        
+        <div className="bg-white/95 backdrop-blur-[16px] rounded-3xl p-5 sm:p-7 border border-white/80 shadow-[0_10px_35px_rgba(0,0,0,0.06)] relative">
+          
+          {/* Horizontal Slider Tab Switcher with SOLID BLACK Active Indicator */}
+          <div className="relative bg-gray-100 p-1.5 rounded-2xl flex items-center mb-4 sm:mb-5 border border-black/5 shadow-inner max-w-xs mx-auto">
+            <div 
+              className={`absolute top-1.5 bottom-1.5 w-[calc(50%-6px)] bg-black rounded-xl shadow-md transition-all duration-300 ease-out ${
+                isRegister ? 'left-[calc(50%+3px)]' : 'left-1.5'
+              }`}
+            />
+            <button
+              type="button"
+              onClick={() => handleTabSwitch(false)}
+              className={`relative z-10 w-1/2 py-2 text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer text-center ${
+                !isRegister ? 'text-white' : 'text-gray-600 hover:text-black'
+              }`}
+            >
+              Log In
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTabSwitch(true)}
+              className={`relative z-10 w-1/2 py-2 text-xs sm:text-sm font-bold rounded-xl transition-colors cursor-pointer text-center ${
+                isRegister ? 'text-white' : 'text-gray-600 hover:text-black'
+              }`}
+            >
+              Sign Up
+            </button>
+          </div>
+
+
+          {/* FORGOT PASSWORD RECOVERY FLOW (Clean Supabase Auth Flow) */}
+          {isForgotPassword ? (
+            <div className="p-2 animate-fadeIn max-w-md mx-auto">
+              {recoveryStage === 'request' && (
+                <div className="space-y-5">
+                  <div className="text-center mb-6">
+                    <h2 className="font-unica text-3xl sm:text-4xl font-bold text-black tracking-tight">Forgot Password</h2>
+                    <p className="text-sm text-gray-500 mt-1.5">Enter your registered email address to receive password reset instructions.</p>
+                  </div>
+
+                  <form onSubmit={handleSendRecoveryEmail} className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                        Email Address
+                      </label>
+                      <input
+                        type="email"
+                        value={forgotEmail}
+                        onChange={(e) => setForgotEmail(e.target.value)}
+                        placeholder="your@email.com"
+                        required
+                        className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3.5 text-sm font-medium text-black placeholder:text-gray-400 outline-none transition-all"
+                      />
+                    </div>
+
+                    {/* High-Visibility Error/Success Banner directly above Send Recovery Button */}
+                    {errorMessage && isForgotPassword && (
+                      <div 
+                        key={errorShakeKey}
+                        role="alert" 
+                        className="p-2.5 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex items-center gap-2 shadow-xs"
+                      >
+                        <span className="text-base flex-shrink-0">⚠️</span>
+                        <span>{errorMessage}</span>
+                      </div>
+                    )}
+                    {successMessage && isForgotPassword && (
+                      <div role="status" className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs">
+                        <span className="text-base flex-shrink-0">✓</span>
+                        <span>{successMessage}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className={`w-full py-3 bg-black text-white font-bold rounded-xl text-sm transition-all shadow-md mt-1 ${
+                        isSubmitting ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
+                      }`}
+                    >
+                      {isSubmitting ? 'Sending Recovery Email...' : 'Send Recovery Email'}
+                    </button>
+
+                    <div className="text-center pt-2">
+                      <button
+                        type="button"
+                        onClick={handleReturnToLogin}
+                        className="text-xs font-semibold text-gray-500 hover:text-black cursor-pointer"
+                      >
+                        ← Back to Sign In
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {recoveryStage === 'confirm' && (
+                <div className="space-y-4 text-center">
+                  <h2 className="font-unica text-3xl font-bold text-black tracking-tight">Check your email</h2>
+                  <p className="text-sm text-gray-600 mt-1 leading-relaxed">
+                    We've sent a password reset link to <span className="font-semibold text-black">{forgotEmail}</span>.
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    Click the link in your email to reset your password.
+                  </p>
+
+                  {/* Resend Error Alert if any */}
+                  {errorMessage && (
+                    <div 
+                      key={errorShakeKey}
+                      role="alert" 
+                      className="p-2.5 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex items-center gap-2 shadow-xs text-left"
+                    >
+                      <span className="text-base flex-shrink-0">⚠️</span>
+                      <span>{errorMessage}</span>
+                    </div>
+                  )}
+
+                  <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-xl text-left space-y-1.5 shadow-xs">
+                    <p className="font-semibold flex items-center gap-1.5 text-amber-900">
+                      <span>💡</span> Didn't see the email yet?
+                    </p>
+                    <ul className="list-disc list-inside text-amber-800 space-y-1 text-[11px] leading-relaxed">
+                      <li>Check your <strong>Spam / Junk</strong> folder (automated emails often land there).</li>
+                      <li>Make sure your account was already registered with <strong className="text-amber-900">{forgotEmail}</strong>.</li>
+                      <li>Campus firewalls may take 1–2 minutes to process incoming messages.</li>
+                    </ul>
+                  </div>
+
+                  <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
+                    <button
+                      type="button"
+                      disabled={cooldownSeconds > 0 || isSubmitting}
+                      onClick={handleResendRecoveryEmail}
+                      className={`text-xs font-semibold py-2.5 px-4 rounded-xl transition-all ${
+                        cooldownSeconds > 0
+                          ? 'text-gray-400 bg-gray-100 cursor-not-allowed'
+                          : 'text-black bg-gray-100 hover:bg-gray-200 cursor-pointer'
+                      }`}
+                    >
+                      {cooldownSeconds > 0 ? `Resend link in ${cooldownSeconds}s` : "Didn't receive email? Resend link"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleReturnToLogin}
+                      className="text-xs text-gray-500 hover:text-black cursor-pointer pt-1"
+                    >
+                      ← Back to Sign In
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {recoveryStage === 'reset' && (
+                <div className="space-y-5">
+                  <div className="text-center mb-6">
+                    <h2 className="font-unica text-3xl sm:text-4xl font-bold text-black tracking-tight">Set New Password</h2>
+                    <p className="text-sm text-gray-500 mt-1.5">Please choose a new password of at least 6 characters.</p>
+                  </div>
+
+                  <form onSubmit={handleUpdatePassword} className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                        New Password
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showNewPassword ? 'text' : 'password'}
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder="••••••••"
+                          required
+                          className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3.5 pr-12 text-sm font-medium text-black placeholder:text-gray-400 outline-none transition-all"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPassword(!showNewPassword)}
+                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black cursor-pointer p-1.5 rounded-lg transition-colors flex items-center justify-center"
+                          aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showNewPassword ? (
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                              <line x1="1" y1="1" x2="23" y2="23" />
+                            </svg>
+                          ) : (
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                        Confirm New Password
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          value={confirmNewPassword}
+                          onChange={(e) => setConfirmNewPassword(e.target.value)}
+                          placeholder="••••••••"
+                          required
+                          className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3.5 pr-12 text-sm font-medium text-black placeholder:text-gray-400 outline-none transition-all"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black cursor-pointer p-1.5 rounded-lg transition-colors flex items-center justify-center"
+                          aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showConfirmPassword ? (
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                              <line x1="1" y1="1" x2="23" y2="23" />
+                            </svg>
+                          ) : (
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* High-Visibility Error/Success Banner directly above Update Password Button */}
+                    {errorMessage && isForgotPassword && (
+                      <div 
+                        key={errorShakeKey}
+                        role="alert" 
+                        className="p-3 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex flex-col gap-1.5 shadow-xs text-left"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="text-base flex-shrink-0">⚠️</span>
+                          <span>{errorMessage}</span>
+                        </div>
+                        {(errorMessage.toLowerCase().includes('expired') || errorMessage.toLowerCase().includes('session') || errorMessage.toLowerCase().includes('invalid')) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRecoveryStage('request');
+                              setErrorMessage('');
+                              setNewPassword('');
+                              setConfirmNewPassword('');
+                            }}
+                            className="mt-1 text-xs font-bold text-red-800 underline hover:text-black text-left cursor-pointer"
+                          >
+                            → Send a fresh password reset email
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {successMessage && isForgotPassword && (
+                      <div role="status" className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs">
+                        <span className="text-base flex-shrink-0">✓</span>
+                        <span>{successMessage}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className={`w-full py-3 bg-black text-white font-bold rounded-xl text-sm transition-all shadow-md mt-1 ${
+                        isSubmitting ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
+                      }`}
+                    >
+                      {isSubmitting ? 'Updating Password...' : 'Update Password'}
+                    </button>
+
+                    <div className="text-center pt-2">
+                      <button
+                        type="button"
+                        onClick={handleReturnToLogin}
+                        className="text-xs font-semibold text-gray-500 hover:text-black cursor-pointer"
+                      >
+                        ← Cancel and back to Sign In
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {recoveryStage === 'success' && (
+                <div className="text-center space-y-5 py-4">
+                  <div className="w-14 h-14 rounded-full bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 flex items-center justify-center mx-auto text-2xl font-bold shadow-sm">
+                    ✓
+                  </div>
+
+                  <div>
+                    <h2 className="font-unica text-3xl font-bold text-black tracking-tight">Password Updated!</h2>
+                    <p className="text-sm text-gray-600 mt-2 max-w-sm mx-auto leading-relaxed">
+                      Your password has been changed successfully. Redirecting you to login...
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleReturnToLogin}
+                    className="w-full py-3.5 bg-black hover:bg-black/85 text-white font-bold rounded-2xl text-sm transition-all cursor-pointer shadow-md"
+                  >
+                    Go to Login Now →
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Overflow Container for Horizontal Sliding Pages */
+            <div className="overflow-hidden w-full">
+              <div 
+                className={`flex w-[200%] transition-transform duration-500 ease-in-out ${
+                  isRegister ? '-translate-x-1/2' : 'translate-x-0'
+                }`}
+              >
+                {/* PANEL 1: LOG IN (COMPACT & NOTICEABLE ERRORS) */}
+                <div className="w-1/2 px-1 sm:px-4">
+                  <div className="max-w-md mx-auto space-y-3.5">
+                    
+                    <div className="text-center mb-3 sm:mb-4">
+                      <h2 className="font-unica text-2xl sm:text-3xl font-bold text-black tracking-tight">Welcome back</h2>
+                      <p className="text-xs sm:text-sm text-gray-500 mt-1">Sign in to manage your campus listings on SRMART</p>
+                    </div>
+
+                    {/* Google Sign In Button */}
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={handleGoogleSignIn}
+                      className={`w-full flex items-center justify-center gap-2.5 bg-white hover:bg-gray-50 border border-gray-300 text-gray-800 rounded-xl py-2.5 px-4 text-xs sm:text-sm font-semibold transition-all shadow-xs ${
+                        isSubmitting ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                      }`}
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                      </svg>
+                      <span>Continue with Google</span>
+                    </button>
+
+                    <div className="relative flex items-center justify-center my-3 sm:my-3.5">
+                      <div className="border-t border-gray-200 w-full" />
+                      <span className="bg-white px-3 text-[11px] font-semibold text-gray-400 absolute">or</span>
+                    </div>
+
+                    <form onSubmit={handleLoginSubmit} className="space-y-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-800 mb-1">
+                          Email
+                        </label>
+                        <input
+                          type="email"
+                          value={loginEmail}
+                          onChange={(e) => setLoginEmail(e.target.value)}
+                          placeholder="your@email.com"
+                          required
+                          className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-medium text-black placeholder:text-gray-400 outline-none transition-all"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-xs font-semibold text-gray-800">
+                            Password
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => { setIsForgotPassword(true); setErrorMessage(''); setSuccessMessage(''); }}
+                            className="text-xs font-semibold text-black hover:underline cursor-pointer"
+                          >
+                            Forgot password?
+                          </button>
+                        </div>
+                        <div className="relative">
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            value={loginPassword}
+                            onChange={(e) => setLoginPassword(e.target.value)}
+                            placeholder="••••••••"
+                            required
+                            className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-xl pl-3.5 pr-10 py-2.5 text-sm font-medium text-black placeholder:text-gray-400 outline-none transition-all"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(!showPassword)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                          >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              {showPassword ? (
+                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22" />
+                              ) : (
+                                <>
+                                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                  <circle cx="12" cy="12" r="3" />
+                                </>
+                              )}
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Noticeable Error Alert directly above Log In button */}
+                      {errorMessage && !isRegister && (
+                        <div 
+                          key={errorShakeKey}
+                          role="alert" 
+                          className="p-2.5 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex items-center gap-2 shadow-xs"
+                        >
+                          <span className="text-base flex-shrink-0">⚠️</span>
+                          <span>{errorMessage}</span>
+                        </div>
+                      )}
+
+                      {successMessage && !isRegister && (
+                        <div 
+                          role="status" 
+                          className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs"
+                        >
+                          <span className="text-base flex-shrink-0">✓</span>
+                          <span>{successMessage}</span>
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        className={`w-full py-3 bg-black text-white font-bold rounded-xl text-sm transition-all shadow-md mt-1.5 ${
+                          isSubmitting ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
+                        }`}
+                      >
+                        {isSubmitting ? 'Signing In...' : 'Log In'}
+                      </button>
+                    </form>
+
+                  </div>
+                </div>
+
+                {/* PANEL 2: REGISTRATION (CLEAN 2-COLUMN GRID WITH NORMAL EMAIL LABEL) */}
+                <div className="w-1/2 px-2 sm:px-4">
+                  
+                  {/* Top Header Row with Title & Google OAuth */}
+                  <div className="text-center mb-5">
+                    <h2 className="font-unica text-3xl font-bold text-black tracking-tight">Create an account</h2>
+                    <p className="text-sm text-gray-500 mt-1">Join the student marketplace at SRM</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={handleGoogleSignIn}
+                    className={`w-full max-w-sm mx-auto flex items-center justify-center gap-3 bg-white hover:bg-gray-50 border border-gray-300 text-gray-800 rounded-2xl py-3 px-4 text-xs font-semibold transition-all shadow-sm mb-4 ${
+                      isSubmitting ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                    }`}
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24">
+                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                    </svg>
+                    <span>Sign up with Google</span>
+                  </button>
+
+                  <div className="relative flex items-center justify-center my-4 max-w-sm mx-auto">
+                    <div className="border-t border-gray-200 w-full" />
+                    <span className="bg-white px-3 text-xs font-semibold text-gray-400 absolute">or</span>
+                  </div>
+
+                  {/* 2-COLUMN GRID FOR ALL 6 REGISTRATION FIELDS */}
+                  <form onSubmit={handleRegisterSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3.5">
+                    
+                    {/* 1. Full Name */}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                        Full Name
+                      </label>
+                      <input
+                        type="text"
+                        value={regName}
+                        onChange={(e) => setRegName(e.target.value)}
+                        placeholder="e.g. Rahul Sharma"
+                        required
+                        className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black placeholder:text-gray-400 outline-none transition-all"
+                      />
+                    </div>
+
+                    {/* 2. Email */}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                        Email
+                      </label>
+                      <input
+                        type="email"
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
+                        placeholder="your@email.com"
+                        required
+                        className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black placeholder:text-gray-400 outline-none transition-all"
+                      />
+                    </div>
+
+                    {/* 3. Department */}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                        Department
+                      </label>
+                      <select
+                        value={regDepartment}
+                        onChange={(e) => setRegDepartment(e.target.value)}
+                        className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black outline-none transition-all cursor-pointer"
+                      >
+                        <option value="Computer Science">Computer Science & Eng (CSE)</option>
+                        <option value="Mechanical Engineering">Mechanical Engineering</option>
+                        <option value="ECE">Electronics & Communication (ECE)</option>
+                        <option value="Biotechnology">Biotechnology</option>
+                        <option value="Electrical & Electronics">Electrical & Electronics (EEE)</option>
+                        <option value="Civil Engineering">Civil Engineering</option>
+                        <option value="Information Technology">Information Technology (IT)</option>
+                        <option value="Automobile Engineering">Automobile Engineering</option>
+                        <option value="Aerospace Engineering">Aerospace Engineering</option>
+                      </select>
+                    </div>
+
+                    {/* 4. Year of Study */}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                        Year of Study
+                      </label>
+                      <select
+                        value={regYear}
+                        onChange={(e) => setRegYear(e.target.value)}
+                        className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black outline-none transition-all cursor-pointer"
+                      >
+                        <option value="1st Year">1st Year</option>
+                        <option value="2nd Year">2nd Year</option>
+                        <option value="3rd Year">3rd Year</option>
+                        <option value="4th Year">4th Year</option>
+                        <option value="Post Graduate">Post Graduate / PhD</option>
+                      </select>
+                    </div>
+
+                    {/* 5. Password */}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                        Password
+                      </label>
+                      <input
+                        type="password"
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        placeholder="••••••••"
+                        required
+                        className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black placeholder:text-gray-400 outline-none transition-all"
+                      />
+                    </div>
+
+                    {/* 6. Confirm Password */}
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                        Confirm Password
+                      </label>
+                      <input
+                        type="password"
+                        value={regConfirmPassword}
+                        onChange={(e) => setRegConfirmPassword(e.target.value)}
+                        placeholder="re-enter password"
+                        required
+                        className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black placeholder:text-gray-400 outline-none transition-all"
+                      />
+                    </div>
+
+                    {/* Action Button Spanning Both Columns */}
+                    <div className="col-span-1 sm:col-span-2 pt-1 space-y-2">
+                      {errorMessage && isRegister && (
+                        <div 
+                          key={errorShakeKey}
+                          role="alert" 
+                          className="p-2.5 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex items-center gap-2 shadow-xs"
+                        >
+                          <span className="text-base flex-shrink-0">⚠️</span>
+                          <span>{errorMessage}</span>
+                        </div>
+                      )}
+                      {successMessage && isRegister && (
+                        <div 
+                          role="status" 
+                          className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs"
+                        >
+                          <span className="text-base flex-shrink-0">✓</span>
+                          <span>{successMessage}</span>
+                        </div>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        className={`w-full py-3 bg-black text-white font-bold rounded-xl text-sm transition-all shadow-md ${
+                          isSubmitting ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
+                        }`}
+                      >
+                        {isSubmitting ? 'Creating Account...' : 'Create Account'}
+                      </button>
+                    </div>
+
+                  </form>
+                </div>
+              </div>
+            </div>
+          )}
+
+        </div>
+
+      </main>
+
+      {/* Footer */}
+      <footer className="w-full py-4 text-center text-xs text-gray-400 flex items-center justify-center gap-2">
+        <span>© 2026 SR<span className="text-[#70D100]">MART</span></span>
+        <span>•</span>
+        <span className="text-gray-500">Peer-to-peer student marketplace</span>
+        <span>•</span>
+        <span className="text-gray-500 flex items-center gap-1">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+            <circle cx="12" cy="10" r="3" />
+          </svg>
+          SRM Kattankulathur
+        </span>
+      </footer>
+
+    </div>
+  );
+}

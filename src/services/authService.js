@@ -1,0 +1,481 @@
+import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+
+/**
+ * Helper: Map raw Supabase auth errors to friendly user-facing messages
+ */
+export function formatAuthError(error) {
+  if (!error) return 'An unexpected authentication error occurred.';
+  console.error('Supabase Auth Detailed Error:', error);
+
+  const msg = error.message || error.error_description || String(error);
+  const status = error.status || error.statusCode || 0;
+
+  // Rate Limiting (HTTP 429 or text)
+  if (
+    status === 429 ||
+    msg.includes('rate limit') ||
+    msg.includes('over_email_send_rate_limit') ||
+    msg.includes('over_request_rate_limit') ||
+    msg.includes('security purposes') ||
+    msg.includes('Too many requests')
+  ) {
+    return 'Too many requests, try again after some time.';
+  }
+
+  // Invalid Credentials
+  if (msg.includes('Invalid login credentials') || msg.includes('invalid_credentials')) {
+    return 'Incorrect email or password. Please double-check your credentials and try again.';
+  }
+
+  // Account Existence / Duplicate
+  if (msg.includes('User already registered') || msg.includes('user_already_exists')) {
+    return 'An account with this email address already exists. Try signing in instead.';
+  }
+
+  // Password Requirements
+  if (msg.includes('Password should be at least')) {
+    return 'Password must be at least 6 characters long.';
+  }
+  if (msg.includes('weak_password') || msg.includes('Password is too weak') || msg.includes('pwned')) {
+    return 'Password is too weak. Please use at least 6 characters with a combination of letters and numbers.';
+  }
+
+  // Email Validation
+  if (
+    msg.includes('Unable to validate email address') ||
+    msg.includes('invalid_email') ||
+    msg.includes('invalid email')
+  ) {
+    return 'Please enter a valid email address format (e.g. student@srmist.edu.in or user@gmail.com).';
+  }
+
+  // User Not Found
+  if (msg.includes('User not found') || msg.includes('user_not_found')) {
+    return 'No account was found with this email address. Please check the spelling or sign up.';
+  }
+
+  // Email Confirmation
+  if (msg.includes('Email not confirmed')) {
+    return 'Email address is not confirmed. Please check your inbox for the confirmation email.';
+  }
+
+  // Token / OTP / Recovery Link Expiration
+  if (
+    msg.includes('otp_expired') ||
+    msg.includes('Token has expired') ||
+    msg.includes('token is expired') ||
+    msg.includes('invalid_token') ||
+    msg.includes('bad_jwt') ||
+    msg.includes('token is invalid') ||
+    msg.includes('Auth session missing') ||
+    msg.includes('session missing')
+  ) {
+    return 'Your password reset link has expired or is invalid. Please request a new one.';
+  }
+
+  // Network / Offline Errors
+  if (
+    msg.includes('Failed to fetch') ||
+    msg.includes('NetworkError') ||
+    msg.includes('network') ||
+    msg.includes('fetch failed')
+  ) {
+    return 'Network connection error. Please check your internet connection and try again.';
+  }
+
+  // Database / Permissions
+  if (msg.includes('Database error saving new user') || msg.includes('database error saving new user')) {
+    return 'Database trigger error saving new user. Please contact campus admin.';
+  }
+  if (msg.includes('permission denied for table') || msg.includes('permission denied')) {
+    return 'Permission denied for table. Please contact campus admin.';
+  }
+
+  // OAuth Providers
+  if (msg.includes('provider') || msg.includes('Unsupported provider') || msg.includes('provider_not_enabled') || msg.includes('OAuth')) {
+    return 'Google Sign-In is currently not available. Please sign in using your email and password.';
+  }
+
+  return msg;
+}
+
+export const authService = {
+  /**
+   * Helper: Check if email/client is currently rate-limited by server
+   */
+  async checkLoginRateLimit(email) {
+    if (!email || !isSupabaseConfigured) return;
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      const { data, error } = await supabase.rpc('check_login_rate_limit', {
+        p_email: cleanEmail,
+      });
+      if (!error && data && data.allowed === false) {
+        throw new Error(data.message || 'Too many failed login attempts. Please wait before trying again.');
+      }
+    } catch (e) {
+      if (e.message?.includes('Too many failed login attempts')) throw e;
+      // Fail open if RPC is not yet deployed so valid logins are never blocked
+      console.warn('Login rate limit check notice:', e.message);
+    }
+  },
+
+  /**
+   * Helper: Record login outcome to server-side rate limit table
+   */
+  async recordLoginAttempt(email, success) {
+    if (!email || !isSupabaseConfigured) return;
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      await supabase.rpc('record_login_attempt', {
+        p_email: cleanEmail,
+        p_success: Boolean(success),
+      });
+    } catch (e) {
+      console.warn('Record login attempt notice:', e.message);
+    }
+  },
+
+  /**
+   * Register new account with email and password
+   */
+  async signUp({ name, email, department, yearOfStudy, phone, password }) {
+    if (!isSupabaseConfigured) {
+      throw new Error('Registration service is unavailable. Please check your connection.');
+    }
+
+    const cleanEmail = (email || '').trim().toLowerCase();
+
+    const { data, error } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: {
+          full_name: name,
+          department: department || 'Engineering',
+          year_of_study: yearOfStudy || 'Student',
+          phone: phone || null,
+        },
+      },
+    });
+
+    if (error) throw new Error(formatAuthError(error));
+
+    // Ensure profile entry exists
+    if (data.user) {
+      await this.ensureProfile(data.user, {
+        name,
+        department,
+        yearOfStudy,
+        phone,
+      });
+    }
+
+    return data.user;
+  },
+
+  /**
+   * Log in with email and password (with security rate-limiting and audit)
+   */
+  async signIn({ email, password }) {
+    if (!isSupabaseConfigured) {
+      throw new Error('Authentication service is unavailable. Please check your configuration.');
+    }
+
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      throw new Error('Please enter your email address.');
+    }
+    if (!password) {
+      throw new Error('Please enter your password.');
+    }
+
+    // Security: Check if user is locked out due to repeated failed attempts
+    await this.checkLoginRateLimit(cleanEmail);
+
+    console.log('🔑 AuthService: Attempting sign in for:', cleanEmail);
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
+    });
+
+    if (error) {
+      await this.recordLoginAttempt(cleanEmail, false);
+      console.error('🔑 AuthService: Sign in error:', error);
+      const msg = error.message || error.error_description || String(error);
+      if (msg.includes('Password should be at least') || msg.includes('Invalid login credentials') || msg.includes('invalid_credentials')) {
+        throw new Error('Incorrect email or password. Please try again.');
+      }
+      throw new Error(formatAuthError(error));
+    }
+
+    // Success: clear failed attempts
+    await this.recordLoginAttempt(cleanEmail, true);
+
+    console.log('🔑 AuthService: Sign in successful via Supabase, user:', data.user);
+    return data.user;
+  },
+
+  /**
+   * Sign in with Google OAuth
+   */
+  async signInWithGoogle() {
+    if (!isSupabaseConfigured) return null;
+
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
+
+    if (error) throw new Error(formatAuthError(error));
+    return data;
+  },
+
+  /**
+   * Sign out current user
+   */
+  async signOut() {
+    if (!isSupabaseConfigured) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) throw new Error(formatAuthError(error));
+  },
+
+  /**
+   * Get active authenticated user session
+   */
+  async getSession() {
+    if (!isSupabaseConfigured) return null;
+    const { data } = await supabase.auth.getSession();
+    return data.session;
+  },
+
+  /**
+   * Fetch profile for a user ID
+   */
+  async getProfile(userId) {
+    if (!isSupabaseConfigured || !userId) return null;
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
+      .eq('id', userId)
+      .single();
+
+    if (error && error.code !== 'PGRST116') throw error;
+    return data;
+  },
+
+  /**
+   * Ensure profile exists for auth user (Idempotent)
+   */
+  async ensureProfile(authUser, extraMetaData = {}) {
+    if (!isSupabaseConfigured || !authUser) return null;
+
+    let name = extraMetaData.name || authUser.user_metadata?.full_name || (authUser.email ? authUser.email.split('@')[0] : 'Student');
+    if (!name || name.trim().length < 2) {
+      name = (name || 'Student') + ' User';
+    }
+    const department = extraMetaData.department || authUser.user_metadata?.department || 'Engineering';
+    const yearOfStudy = extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || 'Student';
+    let avatarUrl = authUser.user_metadata?.avatar_url || authUser.user_metadata?.picture || null;
+    if (avatarUrl && avatarUrl.includes('googleusercontent.com')) {
+      avatarUrl = null;
+    }
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .upsert(
+        {
+          id: authUser.id,
+          full_name: name,
+          email: authUser.email,
+          department: department,
+          year_of_study: yearOfStudy,
+          avatar_url: avatarUrl,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      )
+      .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
+      .single();
+
+    if (error) {
+      console.warn('Profile sync notice:', error.message);
+    }
+
+    return data;
+  },
+
+  /**
+   * Update profile information in database & auth metadata
+   */
+  async updateProfile(userId, profileData) {
+    if (!isSupabaseConfigured || !userId) return null;
+
+    const payload = {
+      ...profileData,
+      updated_at: new Date().toISOString(),
+    };
+
+    // 1. Try UPDATE on public.profiles PostgreSQL table
+    let { data, error } = await supabase
+      .from('profiles')
+      .update(payload)
+      .eq('id', userId)
+      .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
+      .maybeSingle();
+
+    if (error || !data) {
+      // Fallback to UPSERT if profile row does not exist yet
+      const upsertPayload = { id: userId, ...payload };
+      const { data: upsertData, error: upsertError } = await supabase
+        .from('profiles')
+        .upsert(upsertPayload, { onConflict: 'id' })
+        .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
+        .single();
+
+      if (upsertError) {
+        console.error('Supabase database profile update error:', upsertError);
+        throw new Error(formatAuthError(upsertError));
+      }
+      data = upsertData;
+    }
+
+    // 2. Sync to Supabase Auth User Metadata
+    try {
+      const metaUpdates = {};
+      if (profileData.full_name !== undefined) metaUpdates.full_name = profileData.full_name;
+      if (profileData.department !== undefined) metaUpdates.department = profileData.department;
+      if (profileData.year_of_study !== undefined) metaUpdates.year_of_study = profileData.year_of_study;
+      if ('avatar_url' in profileData) metaUpdates.avatar_url = profileData.avatar_url;
+
+      await supabase.auth.updateUser({
+        data: metaUpdates,
+      });
+    } catch (metaErr) {
+      console.warn('Auth metadata update notice:', metaErr);
+    }
+
+    return data;
+  },
+
+  /**
+   * Send password recovery email via Supabase Auth
+   */
+  async sendPasswordRecovery(email) {
+    if (!isSupabaseConfigured) {
+      throw new Error('Supabase is not configured.');
+    }
+
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      throw new Error('Please enter your registered email address.');
+    }
+
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+      redirectTo: `${window.location.origin}/login?type=recovery`,
+    });
+
+    if (error) {
+      const msg = error.message || error.error_description || String(error);
+      const isRateLimit = error.status === 429 ||
+        error.code === 'over_email_send_rate_limit' ||
+        msg.includes('rate limit') ||
+        msg.includes('wait') ||
+        msg.includes('once every') ||
+        msg.includes('security purposes');
+
+      if (isRateLimit) {
+        throw new Error('Too many requests, try again after some time.');
+      }
+
+      // Security: never disclose whether an email address exists or not
+      if (msg.includes('User not found') || msg.includes('user_not_found')) {
+        return {
+          success: true,
+          message: 'If an account exists with this email, a password recovery link has been sent to your inbox.',
+        };
+      }
+
+      throw new Error(formatAuthError(error));
+    }
+
+    return {
+      success: true,
+      message: 'If an account exists with this email, a password recovery link has been sent to your inbox.',
+    };
+  },
+
+  /**
+   * Verify 6-digit recovery OTP token sent by Supabase Auth to user's email
+   * Establishes a verified Supabase recovery session.
+   */
+  async verifyRecoveryOtp(email, token) {
+    if (!isSupabaseConfigured) {
+      throw new Error('Supabase is not configured.');
+    }
+
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanToken = (token || '').trim();
+
+    if (!cleanToken) {
+      throw new Error('Please enter the 6-digit verification code sent to your email.');
+    }
+
+    let { data, error } = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanToken,
+      type: 'recovery',
+    });
+
+    if (error) {
+      const emailRes = await supabase.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanToken,
+        type: 'email',
+      });
+      if (emailRes.error) {
+        throw new Error(formatAuthError(error));
+      }
+      data = emailRes.data;
+    }
+
+    if (!data?.session) {
+      throw new Error('Could not establish recovery session. The code may be expired or invalid.');
+    }
+
+    return data.session;
+  },
+
+  /**
+   * Update password for user with active Supabase recovery session
+   */
+  async updatePassword(newPassword) {
+    if (!isSupabaseConfigured) {
+      throw new Error('Supabase is not configured.');
+    }
+
+    if (!newPassword || newPassword.length < 6) {
+      throw new Error('New password must be at least 6 characters long.');
+    }
+
+    const { data, error } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+
+    if (error) {
+      throw new Error(formatAuthError(error));
+    }
+
+    return data.user;
+  },
+};
+
+function split_name(email) {
+  if (!email) return 'Student';
+  const prefix = email.split('@')[0];
+  return prefix.charAt(0).toUpperCase() + prefix.slice(1);
+}

@@ -1,0 +1,188 @@
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { useMarketplace } from '../context/MarketplaceContext';
+import SearchBar from '../components/SearchBar';
+import ProductCard from '../components/ProductCard';
+import { SORT_OPTIONS, sortProducts } from '../utils/productRanking';
+
+export default function BrowsePage({ onNavigate }) {
+  const {
+    filteredProducts,
+    searchQuery,
+    setSearchQuery,
+    selectedCategory,
+    setSelectedCategory,
+    conversations,
+    savedProductIds,
+  } = useMarketplace();
+  const [sortBy, setSortBy] = useState('recommended'); // 'recommended' | 'recent' | 'price-asc' | 'price-desc'
+  const [isSortOpen, setIsSortOpen] = useState(false);
+  const sortRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (sortRef.current && !sortRef.current.contains(e.target)) {
+        setIsSortOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, []);
+
+  const sortedProducts = useMemo(() => {
+    return sortProducts(filteredProducts, sortBy, { conversations, savedProductIds });
+  }, [filteredProducts, sortBy, conversations, savedProductIds]);
+
+  const handleClearSearch = () => {
+    setSearchQuery('');
+    setSelectedCategory('All');
+  };
+
+  return (
+    <div className="pt-8 sm:pt-36 lg:pt-40 pb-24 bg-off-white min-h-screen font-supreme relative overflow-hidden">
+      {/* Background Matrix Pattern Header */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[520px] pointer-events-none opacity-50 z-0">
+        <img 
+          alt="LED Matrix pattern" 
+          src="/images/led-matrix.png" 
+          className="w-full h-full object-cover scale-y-[-1]" 
+        />
+      </div>
+
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6">
+        {/* Header */}
+        <div className="text-center mb-10 max-w-2xl mx-auto">
+          <span className="text-[#3F7700] text-xs font-semibold uppercase tracking-widest bg-[#70D100]/15 border border-[#70D100]/30 px-3.5 py-1 rounded-full inline-block mb-3 shadow-sm">
+            Campus Marketplace Feed
+          </span>
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-medium text-black mb-3">
+            Browse All <span className="text-[#3F7700]">Campus Items</span>
+          </h1>
+          <p className="text-dark-grey text-base sm:text-lg">
+            Campus deals on projects, uniforms, calculators, and everyday essentials.
+          </p>
+        </div>
+
+        {/* SearchBar */}
+        <SearchBar showCount={false} />
+
+        {/* Sorting and Controls Bar - Single Line on Mobile & Desktop */}
+        <div className="mt-5 flex items-center justify-between gap-2 border-b border-black/10 pb-3 font-medium">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-black/75 truncate text-[11px] min-[360px]:text-xs sm:text-sm">
+              Showing <strong className="text-black font-semibold">{sortedProducts.length}</strong> items listed on campus
+            </span>
+            {(searchQuery || selectedCategory !== 'All') && (
+              <button
+                onClick={handleClearSearch}
+                className="text-[#3F7700] hover:underline font-semibold cursor-pointer shrink-0 text-[11px] min-[360px]:text-xs sm:text-sm ml-1"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          {/* Custom Web App Dropdown for mobile (md:hidden) */}
+          <div className="relative md:hidden" ref={sortRef}>
+            <button
+              type="button"
+              onClick={() => setIsSortOpen(prev => !prev)}
+              className={`inline-flex items-center gap-2 bg-white hover:bg-black/[0.03] border ${
+                isSortOpen ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-black/20'
+              } rounded-full px-3.5 py-1.5 text-xs text-black font-semibold shadow-xs transition-all cursor-pointer`}
+            >
+              <span>{SORT_OPTIONS.find(o => o.value === sortBy)?.label || '⭐ Recommended'}</span>
+              <svg
+                width="10"
+                height="6"
+                viewBox="0 0 12 8"
+                fill="none"
+                className={`text-black/60 transition-transform duration-200 ${isSortOpen ? 'rotate-180 text-[#70D100]' : ''}`}
+              >
+                <path d="M1.5 2L6 6.5L10.5 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+
+            {/* Custom Perfectly Sized Dropdown Popup */}
+            {isSortOpen && (
+              <div className="absolute right-0 top-full mt-2 w-52 z-50 bg-[#161813] border border-white/20 rounded-2xl shadow-[0_15px_35px_rgba(0,0,0,0.85)] p-1.5 space-y-0.5 backdrop-blur-xl animate-fadeIn">
+                {SORT_OPTIONS.map((opt) => {
+                  const isSelected = sortBy === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setSortBy(opt.value);
+                        setIsSortOpen(false);
+                      }}
+                      className={`w-full text-left px-3 py-2.5 rounded-xl text-xs transition-all flex items-center justify-between cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#70D100]/20 text-[#70D100] font-semibold'
+                          : 'text-white/80 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {isSelected && <span className="text-[#70D100] font-bold text-xs">✓</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Website (100% Original & Locked: hidden md:flex) */}
+          <div className="hidden md:flex items-center gap-2">
+            <label className="text-dark-grey/70 text-xs sm:text-sm">Sort by:</label>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="bg-white border border-black/15 rounded-full px-4 py-1.5 text-xs sm:text-sm text-black font-medium outline-none focus:border-[#70D100] cursor-pointer shadow-sm"
+            >
+              {SORT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Product Cards Grid */}
+        <div className="mt-8">
+          {sortedProducts.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start md:items-stretch">
+              {sortedProducts.map((product) => (
+                <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-16 bg-[#0f110d] rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6">
+              <div className="w-14 h-14 rounded-2xl bg-[#70D100]/10 text-[#70D100] flex items-center justify-center mx-auto text-xl font-bold border border-[#70D100]/30">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="8"/>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+              </div>
+              <h3 className="font-unica text-3xl text-white uppercase tracking-wider">NO RESULTS FOUND</h3>
+              <p className="text-white/60 text-sm max-w-md mx-auto">
+                Try another search or category.
+              </p>
+              <div className="pt-2">
+                <button
+                  onClick={handleClearSearch}
+                  className="px-7 py-3 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-lg"
+                >
+                  Clear Search
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
