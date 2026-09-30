@@ -1135,6 +1135,27 @@ export const chatService = {
           }
         }
       )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'conversations',
+          filter: `id=eq.${conversationId}`,
+        },
+        (payload) => {
+          const rawLast = payload?.new?.last_message;
+          if (rawLast) {
+            const { unsentIds } = this.decodeConversationLastMessage(rawLast);
+            unsentIds.forEach((id) => {
+              this.rememberUnsentMessageId(id);
+              if (onDeleteMessage) {
+                onDeleteMessage({ id: String(id) });
+              }
+            });
+          }
+        }
+      )
       .subscribe();
 
     return () => {

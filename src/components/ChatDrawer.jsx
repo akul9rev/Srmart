@@ -339,9 +339,12 @@ export default function ChatDrawer({ onNavigate }) {
       // 1. Fetch message history if UUID
       if (isUuid) {
         chatService.getMessages(currentConvId, currentUser.id).then((fetchedMsgs) => {
+          const freshUnsent = chatService.getUnsentMessageIds();
+          freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
           if (fetchedMsgs && Array.isArray(fetchedMsgs)) {
             const filtered = fetchedMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages(filtered);
+            updateConvFromLastMessage(currentConvId, filtered);
           } else if (currentConv?.messages) {
             const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages(filtered);
@@ -605,6 +608,35 @@ export default function ChatDrawer({ onNavigate }) {
       document.removeEventListener('visibilitychange', handleFocusOrVisible);
     };
   }, [currentConvId, isChatDrawerOpen, currentUser?.id, isSupabaseConfigured]);
+
+  // Live active-chat heartbeat: ensures unsent messages and read status synchronize reliably across clients
+  useEffect(() => {
+    if (!currentConvId || !isChatDrawerOpen || !isUuid || !isSupabaseConfigured || !currentUser?.id) return;
+
+    const interval = setInterval(() => {
+      chatService.getMessages(currentConvId, currentUser.id).then((freshMsgs) => {
+        if (!freshMsgs || !Array.isArray(freshMsgs)) return;
+        const freshUnsent = chatService.getUnsentMessageIds();
+        freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
+        const filtered = freshMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+
+        setActiveMessages((prev) => {
+          const hasLengthDiff = prev.length !== filtered.length;
+          const hasContentDiff = prev.some((m, idx) => {
+            const f = filtered[idx];
+            return !f || String(m.id) !== String(f.id) || Boolean(m.read) !== Boolean(f.read);
+          });
+          if (hasLengthDiff || hasContentDiff) {
+            updateConvFromLastMessage(currentConvId, filtered);
+            return filtered;
+          }
+          return prev;
+        });
+      }).catch(() => {});
+    }, 1800);
+
+    return () => clearInterval(interval);
+  }, [currentConvId, isChatDrawerOpen, isUuid, currentUser?.id]);
 
   // Close message action menu when clicking outside
   useEffect(() => {

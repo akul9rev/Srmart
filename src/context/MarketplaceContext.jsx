@@ -112,8 +112,11 @@ export function MarketplaceProvider({ children }) {
   });
 
   const mergeConversations = (freshList) => {
-    if (!freshList || !Array.isArray(freshList) || freshList.length === 0) return;
+    if (!freshList || !Array.isArray(freshList)) return;
     setConversations((prev) => {
+      if (freshList.length === 0) {
+        return prev.filter((c) => String(c.id).startsWith('draft-') || String(c.id).startsWith('local-'));
+      }
       const prevMap = new Map(prev.map((c) => [String(c.id), c]));
       const merged = [];
       const handled = new Set();
@@ -125,12 +128,18 @@ export function MarketplaceProvider({ children }) {
         handled.add(idStr);
         const existing = prevMap.get(idStr);
         if (existing) {
+          // Fresh messages from server are the authoritative source of truth.
+          // Only preserve genuinely pending local optimistic messages (starting with 'msg-')
+          const pendingLocal = (existing.messages || []).filter(
+            (m) => m && m.id && String(m.id).startsWith('msg-') && !unsentIds.has(String(m.id))
+          );
+          const serverMsgs = (fresh.messages || []).filter(
+            (m) => m && m.id && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+          );
           const msgMap = new Map();
-          for (const m of existing.messages || []) {
-            if (m && m.id && !unsentIds.has(String(m.id))) msgMap.set(String(m.id), m);
-          }
-          for (const m of fresh.messages || []) {
-            if (m && m.id && !unsentIds.has(String(m.id))) msgMap.set(String(m.id), m);
+          for (const m of serverMsgs) msgMap.set(String(m.id), m);
+          for (const m of pendingLocal) {
+            if (!msgMap.has(String(m.id))) msgMap.set(String(m.id), m);
           }
           const mergedMsgs = Array.from(msgMap.values()).filter(
             (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
@@ -177,7 +186,10 @@ export function MarketplaceProvider({ children }) {
 
       for (const c of prev) {
         if (!handled.has(String(c.id))) {
-          merged.push(c);
+          // Only keep local drafts that are not yet on the server
+          if (String(c.id).startsWith('draft-') || String(c.id).startsWith('local-')) {
+            merged.push(c);
+          }
         }
       }
       return merged;
@@ -821,7 +833,7 @@ export function MarketplaceProvider({ children }) {
         { event: '*', schema: 'public', table: 'conversations' },
         () => {
           chatService.getConversations(currentUser.id).then((updatedConvs) => {
-            if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
+            if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
           });
         }
       )
@@ -830,7 +842,7 @@ export function MarketplaceProvider({ children }) {
         { event: '*', schema: 'public', table: 'messages' },
         () => {
           chatService.getConversations(currentUser.id).then((updatedConvs) => {
-            if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
+            if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
           });
         }
       )
