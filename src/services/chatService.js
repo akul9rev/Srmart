@@ -718,8 +718,15 @@ export const chatService = {
 
       const convId = targetMsg?.conversation_id || fallbackConvId;
 
-      // 2. Delete message directly from database (avoiding update trigger on message text)
+      // 2. Both mark text as '[UNSENT]' (for instant Realtime UPDATE events) and delete from database
       if (isUuid) {
+        try {
+          await supabase
+            .from('messages')
+            .update({ text: '[UNSENT]' })
+            .eq('id', strId);
+        } catch (e) {}
+
         const { error: deleteError } = await supabase
           .from('messages')
           .delete()
@@ -807,6 +814,8 @@ export const chatService = {
 
         // Broadcast instant real-time unsend with exact new last_message over private channels
         this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId);
+      } else {
+        this.broadcastUnsend(fallbackConvId, strId, '', false, null);
       }
     } catch (err) {
       console.warn('Unsend chat operation notice:', err);

@@ -1438,50 +1438,52 @@ export default function ChatDrawer({ onNavigate }) {
                                   <circle cx="5" cy="12" r="1.5" />
                                 </svg>
                               </button>
-
-                              {/* Clean Contextual Menu Popover */}
-                              {activeMenuMsgId === msg.id && (
-                                <div 
-                                  className="absolute right-0 bottom-full mb-2 z-50 min-w-[130px] bg-[#171914] border border-white/20 rounded-xl p-1 shadow-2xl animate-fadeIn text-xs touch-manipulation"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setActiveMenuMsgId(null);
-                                      handleUnsendMessage(msg.id);
-                                    }}
-                                    disabled={deletingMsgId === msg.id}
-                                    className="w-full text-left px-3 py-2 rounded-lg text-red-400 hover:bg-red-500/15 font-medium flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 touch-manipulation"
-                                  >
-                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                      <path d="M3 6h18" />
-                                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                                    </svg>
-                                    <span>{deletingMsgId === msg.id ? 'Unsending...' : 'Unsend'}</span>
-                                  </button>
-                                </div>
-                              )}
                             </div>
                           )}
 
-                          {/* Message Bubble */}
-                          <div
-                            onClick={(e) => {
-                              if (isMe) {
-                                e.stopPropagation();
-                                setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
-                              }
-                            }}
-                            title={msg.time}
-                            className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:anywhere] ${
-                              isMe
-                                ? 'bg-[#70D100] text-black font-normal shadow-md cursor-pointer'
-                                : 'bg-[#171914] text-white font-normal border border-white/10 shadow-sm'
-                            }`}
-                          >
+                          {/* Message Bubble Wrapper with Clean Attached Menu */}
+                          <div className="relative min-w-0">
+                            {/* Contextual Popover - Anchored to Message Bubble */}
+                            {activeMenuMsgId === msg.id && isMe && (
+                              <div 
+                                className="absolute right-0 bottom-full mb-1.5 z-50 min-w-[130px] bg-[#171914] border border-white/20 rounded-xl p-1.5 shadow-2xl animate-fadeIn text-xs touch-manipulation"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveMenuMsgId(null);
+                                    handleUnsendMessage(msg.id);
+                                  }}
+                                  disabled={deletingMsgId === msg.id}
+                                  className="w-full text-left px-3 py-2 rounded-lg text-red-400 hover:bg-red-500/15 font-medium flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 touch-manipulation"
+                                >
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M3 6h18" />
+                                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                                  </svg>
+                                  <span>{deletingMsgId === msg.id ? 'Unsending...' : 'Unsend'}</span>
+                                </button>
+                              </div>
+                            )}
+
+                            {/* Message Bubble */}
+                            <div
+                              onClick={(e) => {
+                                if (isMe) {
+                                  e.stopPropagation();
+                                  setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
+                                }
+                              }}
+                              title={msg.time}
+                              className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:anywhere] ${
+                                isMe
+                                  ? 'bg-[#70D100] text-black font-normal shadow-md cursor-pointer'
+                                  : 'bg-[#171914] text-white font-normal border border-white/10 shadow-sm'
+                              }`}
+                            >
                             {/* Image Attachment in Chat Bubble */}
                             {msg.imageUrl && (
                               <div className="relative rounded-xl overflow-hidden border border-black/10 max-w-[240px] sm:max-w-[280px]">
@@ -1510,6 +1512,7 @@ export default function ChatDrawer({ onNavigate }) {
                             )}
                           </div>
                         </div>
+                      </div>
 
                         {/* Subtle Compact Timestamp & Seen Indicator (Common for messages sent together) */}
                         <div
