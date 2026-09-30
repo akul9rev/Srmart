@@ -677,13 +677,8 @@ export const chatService = {
 
       const convId = targetMsg?.conversation_id || fallbackConvId;
 
-      // 2. Update text to '[UNSENT]' and attempt DELETE
+      // 2. Delete message directly from database (avoiding update trigger on message text)
       if (isUuid) {
-        await supabase
-          .from('messages')
-          .update({ text: '[UNSENT]' })
-          .eq('id', strId);
-
         const { error: deleteError } = await supabase
           .from('messages')
           .delete()

@@ -62,10 +62,9 @@ export default function ChatDrawer({ onNavigate }) {
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
   );
 
-  // Browser History Management for Mobile Phone Back Button
-  const historyDepthRef = useRef(0);
-  const ignorePopCountRef = useRef(0);
-  const lastTrackedConvIdRef = useRef(null);
+  // Browser History Management for Mobile Phone Back Button & Gestures
+  const chatPushesRef = useRef(0);
+  const isNavigatingRef = useRef(false);
 
   // Report User State
   const [reportUserModalOpen, setReportUserModalOpen] = useState(false);
@@ -639,75 +638,76 @@ export default function ChatDrawer({ onNavigate }) {
     };
   }, [isChatDrawerOpen]);
 
-  // Trap and handle mobile phone back button / gesture navigation
+  // Mobile phone back button & gesture navigation trap using URL hash
+  // Sync browser history hash with chat drawer open / conversation state
   useEffect(() => {
     if (!isChatDrawerOpen) {
-      if (historyDepthRef.current > 0) {
-        const count = historyDepthRef.current;
-        historyDepthRef.current = 0;
-        lastTrackedConvIdRef.current = null;
-        ignorePopCountRef.current = count;
-        window.history.go(-count);
+      if (window.location.hash.includes('chat')) {
+        const count = chatPushesRef.current;
+        chatPushesRef.current = 0;
+        if (count > 0) {
+          isNavigatingRef.current = true;
+          window.history.go(-count);
+        } else {
+          window.history.replaceState({}, '', window.location.pathname + window.location.search);
+        }
       }
       return;
     }
 
-    // Chat is OPEN:
-    if (historyDepthRef.current === 0) {
-      // First entry when chat opens
-      if (currentConvId) {
-        window.history.pushState({ srmart_chat: true, level: 'conv_direct' }, '', window.location.href);
-        historyDepthRef.current = 1;
-        lastTrackedConvIdRef.current = currentConvId;
-      } else {
-        window.history.pushState({ srmart_chat: true, level: 'inbox' }, '', window.location.href);
-        historyDepthRef.current = 1;
-        lastTrackedConvIdRef.current = null;
-      }
-    } else if (historyDepthRef.current === 1 && !lastTrackedConvIdRef.current && currentConvId) {
-      // Transition from inbox list to a conversation
-      window.history.pushState({ srmart_chat: true, level: 'conv', convId: currentConvId }, '', window.location.href);
-      historyDepthRef.current = 2;
-      lastTrackedConvIdRef.current = currentConvId;
+    // Chat IS OPEN:
+    const hash = window.location.hash;
+    if (!hash.includes('chat')) {
+      const targetHash = currentConvId ? '#chat-conv' : '#chat';
+      window.history.pushState(
+        { srmart_chat: true, direct: Boolean(currentConvId) },
+        '',
+        window.location.pathname + window.location.search + targetHash
+      );
+      chatPushesRef.current = 1;
+    } else if (hash === '#chat' && currentConvId) {
+      window.history.pushState(
+        { srmart_chat: true, direct: false },
+        '',
+        window.location.pathname + window.location.search + '#chat-conv'
+      );
+      chatPushesRef.current = 2;
     }
   }, [isChatDrawerOpen, currentConvId]);
 
+  // Handle hardware Back button, browser Back, and phone swipe-back gestures
   useEffect(() => {
     const handlePopState = () => {
-      if (ignorePopCountRef.current > 0) {
-        ignorePopCountRef.current -= 1;
+      if (isNavigatingRef.current) {
+        isNavigatingRef.current = false;
         return;
       }
 
-      if (historyDepthRef.current === 2) {
-        // User pressed phone back while in a conversation that was opened from inbox
-        historyDepthRef.current = 1;
-        lastTrackedConvIdRef.current = null;
-        // Restrict navigation: Stay inside chat, return to inbox
-        setSelectedConvId(null);
-        setActiveConversationId(null);
-        setActiveChatProduct(null);
-        setActiveMessages([]);
-        return;
-      }
+      const hash = window.location.hash;
 
-      if (historyDepthRef.current === 1) {
-        // User pressed phone back while on inbox or direct conversation
-        historyDepthRef.current = 0;
-        lastTrackedConvIdRef.current = null;
-        // Restrict navigation: Close chat drawer without leaving the current page!
+      if (!hash.includes('chat')) {
+        // User backed out of chat completely
+        chatPushesRef.current = 0;
         setIsChatDrawerOpen(false);
         setActiveChatProduct(null);
         setActiveConversationId(null);
         setSelectedConvId(null);
         setActiveMessages([]);
-        return;
+      } else if (hash === '#chat') {
+        // User backed out of conversation into inbox list
+        chatPushesRef.current = 1;
+        setSelectedConvId(null);
+        setActiveConversationId(null);
+        setActiveChatProduct(null);
+        setActiveMessages([]);
       }
     };
 
     window.addEventListener('popstate', handlePopState);
+    window.addEventListener('hashchange', handlePopState);
     return () => {
       window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('hashchange', handlePopState);
     };
   }, [setIsChatDrawerOpen, setActiveChatProduct, setActiveConversationId]);
 
@@ -916,6 +916,8 @@ export default function ChatDrawer({ onNavigate }) {
       }
     }
 
+    showToast('Message unsent');
+
     try {
       await unsendMessage(msgId, currentConvId);
     } catch (err) {
@@ -994,10 +996,9 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleBackToConversations = () => {
-    if (historyDepthRef.current === 2) {
-      historyDepthRef.current = 1;
-      lastTrackedConvIdRef.current = null;
-      ignorePopCountRef.current += 1;
+    if (window.location.hash === '#chat-conv') {
+      chatPushesRef.current = 1;
+      isNavigatingRef.current = true;
       window.history.back();
     }
     setSelectedConvId(null);
@@ -1007,12 +1008,13 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleClose = () => {
-    if (historyDepthRef.current > 0) {
-      const count = historyDepthRef.current;
-      historyDepthRef.current = 0;
-      lastTrackedConvIdRef.current = null;
-      ignorePopCountRef.current += count;
+    if (chatPushesRef.current > 0) {
+      const count = chatPushesRef.current;
+      chatPushesRef.current = 0;
+      isNavigatingRef.current = true;
       window.history.go(-count);
+    } else if (window.location.hash.includes('chat')) {
+      window.history.replaceState({}, '', window.location.pathname + window.location.search);
     }
     setIsChatDrawerOpen(false);
     setActiveChatProduct(null);
@@ -1410,7 +1412,7 @@ export default function ChatDrawer({ onNavigate }) {
                                   e.stopPropagation();
                                   setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
                                 }}
-                                className="opacity-0 group-hover:opacity-100 sm:opacity-0 opacity-70 p-1 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                                className="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 p-1.5 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
                                 title="Message options"
                                 aria-label="Message options"
                               >
@@ -1429,7 +1431,8 @@ export default function ChatDrawer({ onNavigate }) {
                                 >
                                   <button
                                     type="button"
-                                    onClick={() => {
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       setActiveMenuMsgId(null);
                                       handleUnsendMessage(msg.id);
                                     }}
@@ -1450,8 +1453,9 @@ export default function ChatDrawer({ onNavigate }) {
 
                           {/* Message Bubble */}
                           <div
-                            onClick={() => {
+                            onClick={(e) => {
                               if (isMe) {
+                                e.stopPropagation();
                                 setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
                               }
                             }}
