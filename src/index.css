@@ -125,16 +125,16 @@ html, body {
   backface-visibility: hidden;
 }
 
-/* Sequential Circling Neon Beam for Category Buttons */
+/* Sequential Circling Neon Green Border for Category Buttons (Clean Black & Green) */
 @keyframes circleBeam {
   0% {
     opacity: 0;
     transform: rotate(0deg);
   }
-  1.5% {
+  1% {
     opacity: 1;
   }
-  15% {
+  15.5% {
     opacity: 1;
     transform: rotate(360deg);
   }
@@ -157,18 +157,6 @@ html, body {
   }
   16.66% {
     color: #ffffff;
-  }
-}
-
-@keyframes beamGlowPulse {
-  0%, 100% {
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
-  }
-  1.5%, 15% {
-    box-shadow: 0 0 16px rgba(112, 209, 0, 0.45);
-  }
-  16.66% {
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
   }
 }
 
