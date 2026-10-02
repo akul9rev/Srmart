@@ -227,15 +227,15 @@ export default function HomePage({ onNavigate, scrollToSection }) {
               {displayCategoryTiles.map((tile, idx) => (
                 <div
                   key={tile.name}
-                  className="relative p-[1.2px] rounded-xl overflow-hidden bg-black/80"
+                  className="relative p-[2px] rounded-xl overflow-hidden bg-black/90 shadow-xs"
                 >
-                  {/* Slower, aesthetic circling neon green tracer beam (2.0s per button) */}
+                  {/* Bolder, relaxed circling neon green tracer beam (0.8x speed = 2.5s per button) */}
                   <div 
                     className="absolute inset-[-150%] pointer-events-none"
                     style={{
-                      background: 'conic-gradient(from 0deg, transparent 0deg, transparent 280deg, rgba(112, 209, 0, 0.4) 325deg, #70D100 360deg)',
-                      animation: 'circleBeam 12s linear infinite',
-                      animationDelay: `${idx * 2}s`
+                      background: 'conic-gradient(from 0deg, transparent 0deg, transparent 255deg, rgba(112, 209, 0, 0.5) 295deg, #70D100 360deg)',
+                      animation: 'circleBeam 15s linear infinite',
+                      animationDelay: `${idx * 2.5}s`
                     }}
                   />
 
@@ -246,13 +246,13 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                       setSelectedCategory(tile.category);
                       handleNav('/browse');
                     }}
-                    className="relative z-10 w-full h-full py-3.5 px-1.5 bg-[#0e100c] active:bg-[#141b10] rounded-[10.8px] text-center text-[11px] min-[380px]:text-[12px] sm:text-[13px] font-semibold text-white active:scale-95 transition-all cursor-pointer select-none flex items-center justify-center overflow-hidden"
+                    className="relative z-10 w-full h-full py-3.5 px-1.5 bg-[#0e100c] active:bg-[#141b10] rounded-[10px] text-center text-[11px] min-[380px]:text-[12px] sm:text-[13px] font-semibold text-white active:scale-95 transition-all cursor-pointer select-none flex items-center justify-center overflow-hidden"
                   >
                     <span 
                       className="flex items-center justify-center gap-1 leading-tight tracking-wide transition-colors"
                       style={{
-                        animation: 'beamTextPulse 12s ease-in-out infinite',
-                        animationDelay: `${idx * 2}s`
+                        animation: 'beamTextPulse 15s ease-in-out infinite',
+                        animationDelay: `${idx * 2.5}s`
                       }}
                     >
                       {tile.isMore ? (
