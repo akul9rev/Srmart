@@ -684,6 +684,107 @@ export const chatService = {
   },
 
   /**
+   * Channel management helpers for Realtime WebSocket messaging
+   */
+  getOrCreateChannel(conversationId) {
+    if (!isSupabaseConfigured || !conversationId) return null;
+    const channelName = `chat_${conversationId}`;
+    const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+    const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
+    if (existing) return existing;
+    return supabase.channel(channelName, {
+      config: {
+        broadcast: { self: false },
+      },
+    });
+  },
+
+  getOrCreateUserChannel(userId) {
+    if (!isSupabaseConfigured || !userId) return null;
+    const channelName = `user_inbox_${userId}`;
+    const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+    const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
+    if (existing) return existing;
+    return supabase.channel(channelName, {
+      config: {
+        broadcast: { self: false },
+      },
+    });
+  },
+
+  sendBroadcast(channel, event, payload) {
+    if (!channel) return;
+    const doSend = () => {
+      try {
+        channel.send({
+          type: 'broadcast',
+          event,
+          payload,
+        }).catch((err) => {
+          logger.warn(`[REALTIME] Broadcast ${event} send notice:`, err?.message || err);
+        });
+      } catch (e) {}
+    };
+
+    if (channel.state === 'joined' || channel.state === 'subscribed') {
+      doSend();
+    } else {
+      channel.subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          doSend();
+        }
+      });
+    }
+  },
+
+  /**
+   * Broadcast real-time new message event across WebSocket channel and local tabs
+   */
+  broadcastNewMessage(conversationId, msgRow, convMeta = null) {
+    if (!conversationId || !msgRow) return;
+
+    const payload = {
+      newMsgRow: msgRow,
+      conversationId: String(conversationId),
+      ...(convMeta || {}),
+    };
+
+    // 1. Cross-tab instant local sync
+    try {
+      const bc = new BroadcastChannel('srmart_chat_sync_channel');
+      bc.postMessage({
+        type: 'NEW_CHAT_MESSAGE',
+        conversationId: String(conversationId),
+        message: msgRow,
+        ...payload,
+      });
+      bc.close();
+    } catch (e) {}
+
+    if (!isSupabaseConfigured) return;
+
+    try {
+      // 2. Broadcast on the conversation channel (active chat view)
+      const convChannel = this.getOrCreateChannel(conversationId);
+      this.sendBroadcast(convChannel, 'new_message', payload);
+
+      // 3. Broadcast to recipient's private inbox channel (for instant badge, notifications, and inbox update)
+      let recipientId = null;
+      if (convMeta?.sellerId && convMeta?.buyerId) {
+        recipientId = String(msgRow.sender_id) === String(convMeta.sellerId) ? convMeta.buyerId : convMeta.sellerId;
+      } else if (convMeta?.recipientId) {
+        recipientId = convMeta.recipientId;
+      }
+      if (recipientId) {
+        const userChannel = this.getOrCreateUserChannel(recipientId);
+        this.sendBroadcast(userChannel, 'new_message', payload);
+      }
+    } catch (err) {
+      logger.warn('[REALTIME] Broadcast new message notice:', err?.message || err);
+    }
+  },
+
+  /**
    * Broadcast real-time message deletion event across WebSocket channel and local tabs
    */
   broadcastUnsend(conversationId, messageId, newLastMsg = '', hasRemaining = false, recipientId = null, participantIds = []) {

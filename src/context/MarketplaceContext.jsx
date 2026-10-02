@@ -9,6 +9,7 @@ import { notificationService } from '../services/notificationService';
 import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
 import { normalizeError } from '../utils/errorHandler';
+import { playMessageChime } from '../utils/soundEffects';
 
 const MarketplaceContext = createContext();
 
@@ -870,6 +871,18 @@ export function MarketplaceProvider({ children }) {
         setNotifications((prev) => [newNotif, ...prev.filter((n) => n.id !== newNotif.id)]);
 
         if (newNotif.conversationId) {
+          playMessageChime();
+          if (!isChatDrawerOpen || activeConversationId !== newNotif.conversationId) {
+            showToast({
+              type: 'message',
+              title: newNotif.title || 'New Message',
+              message: newNotif.body || 'You received a new campus message',
+              onClick: () => {
+                setActiveConversationId(newNotif.conversationId);
+                setIsChatDrawerOpen(true);
+              },
+            });
+          }
           chatService.getConversations(currentUser.id).then((updatedConvs) => {
             if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
           });
@@ -878,11 +891,7 @@ export function MarketplaceProvider({ children }) {
     );
 
     const convChannel = supabase
-      .channel(`user_chat_sync_${currentUser.id}`, {
-        config: {
-          private: true,
-        },
-      })
+      .channel(`user_chat_sync_${currentUser.id}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'conversations' },
@@ -910,7 +919,6 @@ export function MarketplaceProvider({ children }) {
     const userChatChannel = supabase
       .channel(`user_inbox_${currentUser.id}`, {
         config: {
-          private: true,
           broadcast: { self: false },
         },
       })
@@ -1097,6 +1105,9 @@ export function MarketplaceProvider({ children }) {
             if (!isMe && isRecipient) {
               const amISeller = myId === sellerId;
               const senderDisplayName = amISeller ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller');
+
+              playMessageChime();
+
               setNotifications((prev) => [
                 {
                   id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
@@ -1109,6 +1120,18 @@ export function MarketplaceProvider({ children }) {
                 },
                 ...prev,
               ]);
+
+              if (!isChatDrawerOpen || activeConversationId !== targetConvId) {
+                showToast({
+                  type: 'message',
+                  title: senderDisplayName,
+                  message: previewSnippet || 'Sent you a campus message',
+                  onClick: () => {
+                    setActiveConversationId(targetConvId);
+                    setIsChatDrawerOpen(true);
+                  },
+                });
+              }
             }
           }
 
