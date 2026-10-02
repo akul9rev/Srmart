@@ -178,6 +178,17 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setToastMessage({
+        type: 'error',
+        title: 'Offline',
+        text: "You're offline. Please check your connection and try again.",
+      });
+      setTimeout(() => setToastMessage(null), 5000);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
     try {
       setIsUploadingAvatar(true);
       setImgError(false);
@@ -223,6 +234,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       await updateUserProfile({ avatar: avatarUrl });
     } catch (err) {
       console.error('Failed to update avatar photo:', err);
+      setToastMessage({
+        type: 'error',
+        title: 'Upload Failed',
+        text: 'Could not update profile photo. Please try again.',
+      });
+      setTimeout(() => setToastMessage(null), 5000);
     } finally {
       setIsUploadingAvatar(false);
       if (fileInputRef.current) {
@@ -243,6 +260,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   };
 
   const handleRemovePhoto = async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setToastMessage({
+        type: 'error',
+        title: 'Offline',
+        text: "You're offline. Please check your connection and try again.",
+      });
+      setTimeout(() => setToastMessage(null), 5000);
+      return;
+    }
+
     try {
       setIsRemovingPhoto(true);
       setImgError(false);
@@ -250,6 +277,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       await updateUserProfile({ avatar: null });
     } catch (err) {
       console.error('Failed to remove avatar photo:', err);
+      setToastMessage({
+        type: 'error',
+        title: 'Removal Failed',
+        text: 'Could not remove profile photo. Please try again.',
+      });
+      setTimeout(() => setToastMessage(null), 5000);
     } finally {
       setIsRemovingPhoto(false);
       if (fileInputRef.current) {
@@ -1061,7 +1094,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               <p className="text-white/80 leading-relaxed">
                 {soldModalItem.status === 'sold'
                   ? `Are you sure you want to re-list "${soldModalItem.title}"? It will become AVAILABLE on the campus marketplace.`
-                  : `Are you sure you want to mark "${soldModalItem.title}" as SOLD? It will update the status across SRMART.`}
+                  : `Are you sure you want to mark "${soldModalItem.title}" as SOLD? Its photos will be automatically removed after 7 days. You can relist it anytime before then.`}
               </p>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
@@ -1075,8 +1108,24 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 <button
                   type="button"
                   onClick={() => {
+                    const wasSold = soldModalItem.status === 'sold';
                     toggleSoldStatus(soldModalItem.id);
                     setSoldModalItem(null);
+                    if (!wasSold) {
+                      setToastMessage({
+                        type: 'success',
+                        title: 'Item Marked as Sold',
+                        text: 'Listing marked as sold. Its photos will be automatically removed after 7 days. You can relist it anytime before then.',
+                      });
+                      setTimeout(() => setToastMessage(null), 6000);
+                    } else {
+                      setToastMessage({
+                        type: 'success',
+                        title: 'Item Relisted',
+                        text: 'Listing re-marked as Available! Photo cleanup has been cancelled.',
+                      });
+                      setTimeout(() => setToastMessage(null), 4000);
+                    }
                   }}
                   className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
                     soldModalItem.status === 'sold'

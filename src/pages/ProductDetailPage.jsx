@@ -237,25 +237,35 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     setSubmittingReport(true);
     try {
       const res = await submitReport(product.id, reportReason, reportDescription);
-      if (res.success) {
+      if (res && res.success !== false) {
         setReportModalOpen(false);
         setReportDescription('');
         showToast('Report submitted! Our campus moderation team will review it within 24 hours.');
       } else {
-        showToast("Couldn't submit the report. Please try again.");
+        showToast(res?.error || "Couldn't submit the report. Please try again.");
       }
     } catch (err) {
-      showToast("Couldn't submit the report. Please try again.");
+      showToast(err?.message || "Couldn't submit the report. Please try again.");
     } finally {
       setSubmittingReport(false);
     }
   };
 
-  const handleConfirmMarkSold = () => {
+  const handleConfirmMarkSold = async () => {
     if (!product) return;
-    toggleSoldStatus(product.id);
-    setConfirmSoldModalOpen(false);
-    showToast(product.status === 'sold' ? 'Listing re-marked as Available!' : 'Item marked as SOLD!');
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast("You're offline. Please check your connection and try again.");
+      setConfirmSoldModalOpen(false);
+      return;
+    }
+    try {
+      await toggleSoldStatus(product.id);
+      setConfirmSoldModalOpen(false);
+      showToast(product.status === 'sold' ? 'Listing re-marked as Available! Photo cleanup has been cancelled.' : 'Listing marked as sold. Its photos will be automatically removed after 7 days. You can relist it anytime before then.');
+    } catch (err) {
+      setConfirmSoldModalOpen(false);
+      showToast("Failed to update listing status. Please try again.");
+    }
   };
 
   if (isDeleting) {
@@ -268,6 +278,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             Deleting item from the campus marketplace and redirecting to your listings...
           </p>
         </div>
+      </div>
+    );
+  }
+
+  if (fetching && !product) {
+    return (
+      <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
+        <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+        <p className="text-dark-grey text-sm font-medium">Loading listing details...</p>
       </div>
     );
   }
@@ -331,7 +350,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               <p className="text-white/80 leading-relaxed">
                 {isSold
                   ? 'Are you sure you want to re-list this item? It will become AVAILABLE on the campus marketplace so buyers can chat with you.'
-                  : 'Are you sure you want to mark this item as SOLD? It will update the status across SRMART and disable new buyer chats.'}
+                  : 'Are you sure you want to mark this item as SOLD? Its photos will be automatically removed after 7 days. You can relist it anytime before then.'}
               </p>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">

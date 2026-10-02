@@ -1,0 +1,163 @@
+/**
+ * SRMART 7-Day Sold Listing Storage Cleanup Runner
+ * Secure ₹0 Server-Side Script
+ * 
+ * - Finds listings marked SOLD whose auto_delete_at has elapsed (7 days).
+ * - Verifies listing is still SOLD immediately before cleanup.
+ * - Deletes physical photo files from Supabase Storage 'listing-images' bucket.
+ * - Deletes corresponding listing_images table records.
+ * - Sets listing status to 'archived'.
+ * - Preserves the listing row and all conversation/chat message history.
+ * - Never touches active or relisted listings.
+ */
+
+import { createClient } from '@supabase/supabase-js';
+
+export async function runSoldListingCleanup(supabaseClient = null) {
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  const client = supabaseClient || (supabaseUrl && serviceRoleKey
+    ? createClient(supabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      })
+    : null);
+
+  if (!client) {
+    throw new Error('Supabase client or SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY is required.');
+  }
+
+  const nowIso = new Date().toISOString();
+  console.log(`[CLEANUP] Starting 7-day sold listing cleanup run at ${nowIso}...`);
+
+  // 1. Fetch expired sold listings with their image references
+  const { data: expiredListings, error: fetchErr } = await client
+    .from('listings')
+    .select(`
+      id,
+      title,
+      status,
+      sold_at,
+      auto_delete_at,
+      images:listing_images (
+        id,
+        image_url
+      )
+    `)
+    .eq('status', 'sold')
+    .not('auto_delete_at', 'is', null)
+    .lte('auto_delete_at', nowIso);
+
+  if (fetchErr) {
+    console.error('[CLEANUP] Failed to query expired sold listings:', fetchErr);
+    throw fetchErr;
+  }
+
+  if (!expiredListings || expiredListings.length === 0) {
+    console.log('[CLEANUP] Zero expired sold listings found. Everything is clean.');
+    return { cleanedCount: 0, photosRemoved: 0 };
+  }
+
+  console.log(`[CLEANUP] Found ${expiredListings.length} expired sold listing(s) eligible for photo cleanup.`);
+
+  let cleanedCount = 0;
+  let totalPhotosRemoved = 0;
+
+  for (const listing of expiredListings) {
+    try {
+      // 2. SAFETY INVARIANT RE-CHECK: Ensure listing is still SOLD
+      if (listing.status !== 'sold') {
+        console.warn(`[CLEANUP] Skipping listing ${listing.id} (${listing.title}): Status is '${listing.status}' (relisted/active).`);
+        continue;
+      }
+
+      // Re-verify auto_delete_at deadline
+      if (!listing.auto_delete_at || new Date(listing.auto_delete_at).getTime() > Date.now()) {
+        console.warn(`[CLEANUP] Skipping listing ${listing.id}: auto_delete_at has not elapsed.`);
+        continue;
+      }
+
+      console.log(`[CLEANUP] Processing expired listing: ${listing.id} ("${listing.title}")`);
+
+      // 3. Collect storage paths from image_url
+      const storagePaths = [];
+      const marker = '/storage/v1/object/public/listing-images/';
+
+      if (Array.isArray(listing.images)) {
+        for (const img of listing.images) {
+          const url = img?.image_url;
+          if (typeof url === 'string') {
+            const idx = url.indexOf(marker);
+            if (idx !== -1) {
+              const clean = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
+              if (clean && !storagePaths.includes(clean)) storagePaths.push(clean);
+            } else if (url.startsWith('listing-images/')) {
+              const clean = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
+              if (clean && !storagePaths.includes(clean)) storagePaths.push(clean);
+            }
+          }
+        }
+      }
+
+      // 4. Remove physical image files from Supabase Storage
+      if (storagePaths.length > 0) {
+        console.log(`[CLEANUP] Deleting ${storagePaths.length} storage object(s) for listing ${listing.id}...`);
+        const { error: storageErr } = await client.storage
+          .from('listing-images')
+          .remove(storagePaths);
+
+        if (storageErr) {
+          console.error(`[CLEANUP] Storage file removal notice for listing ${listing.id}:`, storageErr);
+        } else {
+          totalPhotosRemoved += storagePaths.length;
+          console.log(`[CLEANUP] Successfully deleted storage files:`, storagePaths);
+        }
+      }
+
+      // 5. Delete metadata records from listing_images table
+      const { error: dbImgErr } = await client
+        .from('listing_images')
+        .delete()
+        .eq('listing_id', listing.id);
+
+      if (dbImgErr) {
+        console.error(`[CLEANUP] Error deleting listing_images records for ${listing.id}:`, dbImgErr);
+      }
+
+      // 6. Transition listing status to 'archived' (Preserves listing row and chat conversations!)
+      const { error: updateErr } = await client
+        .from('listings')
+        .update({
+          status: 'archived',
+          auto_delete_at: null,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', listing.id);
+
+      if (updateErr) {
+        console.error(`[CLEANUP] Failed to update listing ${listing.id} to archived:`, updateErr);
+      } else {
+        cleanedCount++;
+        console.log(`[CLEANUP] Successfully archived listing ${listing.id}. Chat history preserved.`);
+      }
+    } catch (itemErr) {
+      console.error(`[CLEANUP] Error cleaning listing ${listing.id}:`, itemErr);
+    }
+  }
+
+  console.log(`[CLEANUP] Finished run. Archived ${cleanedCount} listing(s) and removed ${totalPhotosRemoved} photo(s).`);
+  return { cleanedCount, photosRemoved: totalPhotosRemoved };
+}
+
+// Direct CLI invocation
+if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}`) {
+  runSoldListingCleanup()
+    .then((res) => {
+      console.log('[CLEANUP] Success:', res);
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error('[CLEANUP] Execution failed:', err);
+      process.exit(1);
+    });
+}

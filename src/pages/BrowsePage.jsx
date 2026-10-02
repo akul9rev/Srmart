@@ -13,6 +13,7 @@ export default function BrowsePage({ onNavigate }) {
     setSelectedCategory,
     conversations,
     savedProductIds,
+    loading,
   } = useMarketplace();
   const [sortBy, setSortBy] = useState('recommended'); // 'recommended' | 'recent' | 'price-asc' | 'price-desc'
   const [isSortOpen, setIsSortOpen] = useState(false);
@@ -153,7 +154,12 @@ export default function BrowsePage({ onNavigate }) {
 
         {/* Product Cards Grid */}
         <div className="mt-8">
-          {sortedProducts.length > 0 ? (
+          {loading && sortedProducts.length === 0 ? (
+            <div className="text-center py-20 bg-[#0f110d] rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6 animate-fadeIn">
+              <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-white/60 text-sm font-medium">Loading campus listings...</p>
+            </div>
+          ) : sortedProducts.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start md:items-stretch">
               {sortedProducts.map((product) => (
                 <ProductCard key={product.id} product={product} onNavigate={onNavigate} />

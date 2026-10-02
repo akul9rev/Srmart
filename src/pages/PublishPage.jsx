@@ -528,6 +528,12 @@ export default function PublishPage({ onNavigate, currentPath }) {
       return;
     }
 
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setErrors((prev) => ({ ...prev, general: "You're offline. Please check your connection and try again." }));
+      setShowPreview(false);
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -597,7 +603,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
       try { sessionStorage.removeItem(STORAGE_KEY); } catch(e) {}
     } catch (err) {
       console.error('Error publishing listing:', err);
-      setErrors((prev) => ({ ...prev, general: 'Failed to publish listing. Please try again.' }));
+      setErrors((prev) => ({ ...prev, general: err?.message || 'Failed to publish listing. Please try again.' }));
     } finally {
       setIsSubmitting(false);
     }
@@ -1093,6 +1099,14 @@ export default function PublishPage({ onNavigate, currentPath }) {
               </div>
             </div>
 
+            {/* General Error Notice in Preview Mode */}
+            {errors.general && (
+              <div className="p-4 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-center gap-2.5 mt-6">
+                <span className="text-base">⚠️</span>
+                <span>{errors.general}</span>
+              </div>
+            )}
+
             {/* Bottom Confirmation Action Bar (Moved to last, minimal, less text & neat buttons) */}
             <div className="bg-[#141612] rounded-2xl border border-white/15 p-4 sm:p-5 text-white shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 mt-8">
               <div className="text-center sm:text-left">
@@ -1141,6 +1155,14 @@ export default function PublishPage({ onNavigate, currentPath }) {
         ) : (
           /* FORM STATE */
           <form onSubmit={handleSubmit} className="bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-10 text-white shadow-2xl space-y-6 sm:space-y-8">
+            
+            {/* General Error Notice in Form Mode */}
+            {errors.general && (
+              <div className="p-4 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-center gap-2.5">
+                <span className="text-base">⚠️</span>
+                <span>{errors.general}</span>
+              </div>
+            )}
             
             {/* 1. Drag & Drop Image Uploader */}
             <div>

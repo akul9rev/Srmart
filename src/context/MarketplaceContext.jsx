@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { INITIAL_PRODUCTS } from '../data/products';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { authService } from '../services/authService';
@@ -7,6 +7,7 @@ import { savedService } from '../services/savedService';
 import { chatService } from '../services/chatService';
 import { notificationService } from '../services/notificationService';
 import { generateUUID } from '../utils/uuid';
+import { logger } from '../utils/logger';
 
 const MarketplaceContext = createContext();
 
@@ -128,31 +129,35 @@ export function MarketplaceProvider({ children }) {
         handled.add(idStr);
         const existing = prevMap.get(idStr);
         if (existing) {
-          // Fresh messages from server are the authoritative source of truth.
-          // Only preserve genuinely pending local optimistic messages (starting with 'msg-')
+          // Preserve existing loaded messages or optimistic messages
           const pendingLocal = (existing.messages || []).filter(
             (m) => m && m.id && String(m.id).startsWith('msg-') && !unsentIds.has(String(m.id))
           );
           const serverMsgs = (fresh.messages || []).filter(
             (m) => m && m.id && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
           );
-          const msgMap = new Map();
-          for (const m of serverMsgs) msgMap.set(String(m.id), m);
-          for (const m of pendingLocal) {
-            if (!msgMap.has(String(m.id))) msgMap.set(String(m.id), m);
+          let mergedMsgs = existing.messages || [];
+          if (serverMsgs.length > 0 || pendingLocal.length > 0) {
+            const msgMap = new Map();
+            for (const m of serverMsgs) msgMap.set(String(m.id), m);
+            for (const m of (existing.messages || [])) {
+              if (!msgMap.has(String(m.id))) msgMap.set(String(m.id), m);
+            }
+            mergedMsgs = Array.from(msgMap.values()).filter(
+              (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+            );
           }
-          const mergedMsgs = Array.from(msgMap.values()).filter(
-            (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
-          );
-          if (mergedMsgs.length === 0) {
+
+          const lastMsgObj = mergedMsgs.length > 0 ? mergedMsgs[mergedMsgs.length - 1] : null;
+          const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : null;
+          const actualSnippet = parsedLast
+            ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || ''))
+            : (fresh.lastMessage || existing.lastMessage || '');
+          const actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
+
+          if (!actualSnippet && mergedMsgs.length === 0) {
             continue;
           }
-          const lastMsgObj = mergedMsgs[mergedMsgs.length - 1];
-          const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : { text: '', imageUrl: null };
-          const actualSnippet = parsedLast.imageUrl
-            ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo')
-            : (parsedLast.text || '');
-          const actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
 
           merged.push({
             ...existing,
@@ -165,15 +170,16 @@ export function MarketplaceProvider({ children }) {
           const filteredMsgs = (fresh.messages || []).filter(
             (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
           );
-          if (filteredMsgs.length === 0) {
+          const lastMsgObj = filteredMsgs.length > 0 ? filteredMsgs[filteredMsgs.length - 1] : null;
+          const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : null;
+          const actualSnippet = parsedLast
+            ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || ''))
+            : (fresh.lastMessage || '');
+          const actualTime = lastMsgObj?.time || fresh.lastTime || 'Recently';
+
+          if (!actualSnippet && filteredMsgs.length === 0) {
             continue;
           }
-          const lastMsgObj = filteredMsgs[filteredMsgs.length - 1];
-          const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : { text: '', imageUrl: null };
-          const actualSnippet = parsedLast.imageUrl
-            ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo')
-            : (parsedLast.text || '');
-          const actualTime = lastMsgObj?.time || fresh.lastTime || 'Recently';
 
           merged.push({
             ...fresh,
@@ -594,6 +600,9 @@ export function MarketplaceProvider({ children }) {
   };
 
   // Supabase Auth & Initial Data Fetching
+  const isInitialBootDoneRef = useRef(false);
+  const lastSyncedUserRef = useRef(null);
+
   useEffect(() => {
     if (!isSupabaseConfigured) return;
 
@@ -604,7 +613,18 @@ export function MarketplaceProvider({ children }) {
         // Fetch auth session
         const session = await authService.getSession();
         if (session?.user) {
+          lastSyncedUserRef.current = session.user.id;
           await syncUserData(session.user);
+        } else {
+          // If no active valid session, clear stale cached session from localStorage
+          lastSyncedUserRef.current = null;
+          setCurrentUser(null);
+          setSavedProductIds([]);
+          setConversations([]);
+          setNotifications([]);
+          try {
+            localStorage.removeItem('srmart_auth_session');
+          } catch (e) {}
         }
 
         // Fetch initial listings from Supabase (authoritative single source of truth for everyone)
@@ -619,6 +639,7 @@ export function MarketplaceProvider({ children }) {
       } catch (err) {
         console.error('Error fetching Supabase initial data:', err);
       } finally {
+        isInitialBootDoneRef.current = true;
         setLoading(false);
       }
     };
@@ -642,19 +663,17 @@ export function MarketplaceProvider({ children }) {
           window.dispatchEvent(new PopStateEvent('popstate'));
         }
       } else if (session?.user && sessionStorage.getItem('isPasswordRecovery') !== 'true') {
-        await syncUserData(session.user);
-        setSelectedCategory('All');
-        setSearchQuery('');
-        try {
-          const { data: dbListings } = await listingService.getListings();
-          if (dbListings && Array.isArray(dbListings)) {
-            setProducts(dbListings);
-            try {
-              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
-            } catch (e) {}
-          }
-        } catch (e) {}
-      } else if (event === 'SIGNED_OUT') {
+        const isInitialDuplicate = (event === 'INITIAL_SESSION' || !isInitialBootDoneRef.current) && lastSyncedUserRef.current === session.user.id;
+        const isTokenRefresh = event === 'TOKEN_REFRESHED';
+
+        if (!isInitialDuplicate && !isTokenRefresh) {
+          lastSyncedUserRef.current = session.user.id;
+          await syncUserData(session.user);
+          setSelectedCategory('All');
+          setSearchQuery('');
+        }
+      } else if (event === 'SIGNED_OUT' || (!session?.user && event === 'INITIAL_SESSION')) {
+        lastSyncedUserRef.current = null;
         setCurrentUser(null);
         setSavedProductIds([]);
         setConversations([]);
@@ -662,13 +681,7 @@ export function MarketplaceProvider({ children }) {
         setSelectedCategory('All');
         setSearchQuery('');
         try {
-          const { data: dbListings } = await listingService.getListings();
-          if (dbListings && Array.isArray(dbListings)) {
-            setProducts(dbListings);
-            try {
-              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
-            } catch (e) {}
-          }
+          localStorage.removeItem('srmart_auth_session');
         } catch (e) {}
       }
     });
@@ -793,7 +806,11 @@ export function MarketplaceProvider({ children }) {
           }
         }
       )
-      .subscribe();
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          console.warn('Realtime public:listings status notice:', status, err || '');
+        }
+      });
 
     return () => {
       supabase.removeChannel(channel);
@@ -841,7 +858,11 @@ export function MarketplaceProvider({ children }) {
           });
         }
       )
-      .subscribe();
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          console.warn('Realtime user_chat_sync status notice:', status, err || '');
+        }
+      });
 
     const userChatChannel = supabase
       .channel(`user_inbox_${currentUser.id}`, {
@@ -1055,7 +1076,11 @@ export function MarketplaceProvider({ children }) {
           }
         }
       )
-      .subscribe();
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          console.warn('Realtime user_inbox status notice:', status, err || '');
+        }
+      });
 
     return () => {
       notifUnsubscribe();
@@ -1064,19 +1089,32 @@ export function MarketplaceProvider({ children }) {
     };
   }, [currentUser?.id]);
 
-  // Fast background polling (3s) so conversation snippet and unread badges ALWAYS stay 100% accurate
+  // Handle browser returning online after network loss: refresh listings and conversations safely
   useEffect(() => {
-    if (!currentUser?.id || !isSupabaseConfigured) return;
-
-    const interval = setInterval(() => {
-      chatService.getConversations(currentUser.id).then((freshConvs) => {
-        if (freshConvs && Array.isArray(freshConvs) && freshConvs.length > 0) {
-          mergeConversations(freshConvs);
+    const handleNetworkRecovery = async () => {
+      if (!isSupabaseConfigured) return;
+      try {
+        const { data: dbListings } = await listingService.getListings();
+        if (dbListings && Array.isArray(dbListings) && dbListings.length > 0) {
+          setProducts(dbListings);
+          try {
+            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
+          } catch (e) {}
         }
-      }).catch(() => {});
-    }, 3000);
+      } catch (e) {}
 
-    return () => clearInterval(interval);
+      if (currentUser?.id) {
+        try {
+          const freshConvs = await chatService.getConversations(currentUser.id);
+          if (freshConvs && Array.isArray(freshConvs) && freshConvs.length > 0) {
+            mergeConversations(freshConvs);
+          }
+        } catch (e) {}
+      }
+    };
+
+    window.addEventListener('online', handleNetworkRecovery);
+    return () => window.removeEventListener('online', handleNetworkRecovery);
   }, [currentUser?.id]);
 
   // Helper: propagate avatar change to all conversations where current user participates
@@ -1421,9 +1459,9 @@ export function MarketplaceProvider({ children }) {
         // Only create conversation if this is a brand new draft conversation!
         if (isDraft && targetProduct) {
           try {
-            console.log('[CHAT] addMessage: Creating/getting conversation for product:', targetProduct.id);
+            logger.debug('[CHAT] addMessage: Creating/getting conversation for product:', targetProduct.id);
             const newConvId = await chatService.createOrGetConversation(targetProduct, currentUser.id);
-            console.log('[CHAT] addMessage: createOrGetConversation returned:', newConvId);
+            logger.debug('[CHAT] addMessage: createOrGetConversation returned:', newConvId);
             if (newConvId) {
               const oldId = convId;
               convId = newConvId;
@@ -1477,7 +1515,19 @@ export function MarketplaceProvider({ children }) {
         return optimisticSentMsg;
       } catch (err) {
         console.error('[CHAT] addMessage: FAILED:', err);
-        return optimisticSentMsg;
+        // Rollback optimistic message so failed message is not permanently displayed as sent
+        setConversations((prev) =>
+          prev.map((c) => {
+            if (String(c.id) === String(targetConvId) || String(c.id) === String(effectiveConvId)) {
+              return {
+                ...c,
+                messages: (c.messages || []).filter((m) => String(m.id) !== String(clientMsgId)),
+              };
+            }
+            return c;
+          })
+        );
+        throw err;
       }
     } else {
       console.warn('[CHAT] addMessage: Supabase not configured or no user, using local only');
@@ -1566,22 +1616,20 @@ export function MarketplaceProvider({ children }) {
     let created = null;
 
     if (isSupabaseConfigured) {
-      try {
-        const session = await authService.getSession();
-        const sellerId = session?.user?.id || currentUser?.id;
-        created = await listingService.createListing(sellerId, {
-          ...newProduct,
-          sellerName: currentUser?.name,
-          sellerDepartment: currentUser?.department,
-          sellerYear: currentUser?.year,
-        });
-      } catch (err) {
-        console.error('Error adding product to Supabase:', err);
-      }
-    }
+      const session = await authService.getSession();
+      const sellerId = session?.user?.id || currentUser?.id;
+      created = await listingService.createListing(sellerId, {
+        ...newProduct,
+        sellerName: currentUser?.name,
+        sellerDepartment: currentUser?.department,
+        sellerYear: currentUser?.year,
+      });
 
-    if (!created) {
-      // Offline / Local fallback only if Supabase is unavailable
+      if (!created) {
+        throw new Error("Couldn't save listing to server. Please try again.");
+      }
+    } else {
+      // Offline / Local fallback only if Supabase is completely unconfigured
       const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
       const slug = `${(newProduct.title || 'campus-item').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
       const mainImg = newProduct.images && newProduct.images.length > 0 ? newProduct.images[0] : (newProduct.image || '/images/placeholder.svg');
@@ -1656,7 +1704,8 @@ export function MarketplaceProvider({ children }) {
   const toggleSoldStatus = async (productId) => {
     const target = products.find((p) => p.id === productId || p.slug === productId);
     const targetId = target?.id || productId;
-    const newStatus = target?.status === 'sold' ? 'available' : 'sold';
+    const previousStatus = target?.status || 'available';
+    const newStatus = previousStatus === 'sold' ? 'available' : 'sold';
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
     setProducts((prev) =>
@@ -1676,12 +1725,25 @@ export function MarketplaceProvider({ children }) {
         await listingService.toggleSoldStatus(targetId, target?.status);
       } catch (err) {
         console.error('Error updating sold status in Supabase:', err);
+        // Rollback optimistic state if DB write fails
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.id === targetId || p.slug === targetId
+              ? {
+                  ...p,
+                  status: previousStatus,
+                }
+              : p
+          )
+        );
       }
     }
   };
 
   const updateProduct = async (productId, updatedFields) => {
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const previousProducts = products;
+
     setProducts((prev) =>
       prev.map((p) => {
         if (p.id === productId || p.slug === productId) {
@@ -1706,6 +1768,9 @@ export function MarketplaceProvider({ children }) {
         await listingService.updateListing(productId, updatedFields);
       } catch (err) {
         console.error('Error updating listing in Supabase:', err);
+        // Rollback optimistic state if DB write fails
+        setProducts(previousProducts);
+        throw err;
       }
     }
   };
@@ -1715,8 +1780,10 @@ export function MarketplaceProvider({ children }) {
     const targetId = target?.id || listingId;
     const targetSlug = target?.slug || listingId;
     const targetTitle = target?.title;
+    const previousProducts = products;
+    const previousSaved = savedProductIds;
 
-    // 1. Immediately purge from local state and local storage
+    // 1. Optimistically purge from local state and local storage
     setProducts((prev) => {
       const updated = prev.filter(
         (p) =>
@@ -1740,32 +1807,20 @@ export function MarketplaceProvider({ children }) {
       return updatedSaved;
     });
 
-    // 2. Delete permanently from Supabase DB by ID, Slug, and Title
+    // 2. Delete permanently from Supabase DB (cascades to listing_images, saved_items, conversations)
     if (isSupabaseConfigured) {
       try {
-        await listingService.deleteListing(targetId);
-        if (targetSlug && targetSlug !== targetId) {
-          await listingService.deleteListing(targetSlug);
-        }
-        if (targetTitle) {
-          await supabase.from('listings').delete().eq('title', targetTitle);
-        }
-
-        if (targetId) {
-          await supabase.from('saved_items').delete().eq('listing_id', targetId);
-          await supabase.from('conversations').delete().eq('listing_id', targetId);
-        }
-
-        // 3. Re-sync clean list from Supabase DB to guarantee total removal for all clients
-        const { data } = await listingService.getListings();
-        if (data !== null && data !== undefined) {
-          setProducts(data);
-          try {
-            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(data));
-          } catch (e) {}
-        }
+        await listingService.deleteListing(targetId || targetSlug);
       } catch (err) {
         console.error('Error deleting listing in Supabase:', err);
+        // Rollback state if DB delete fails
+        setProducts(previousProducts);
+        setSavedProductIds(previousSaved);
+        try {
+          localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(previousProducts));
+          localStorage.setItem('srmart_saved_product_ids', JSON.stringify(previousSaved));
+        } catch (e) {}
+        throw err;
       }
     }
   };
@@ -1800,11 +1855,12 @@ export function MarketplaceProvider({ children }) {
     }
 
     try {
-      console.log('🌐 Context: Calling authService.signIn for:', cleanEmail);
+      logger.debug('Context: Calling authService.signIn');
       const user = await authService.signIn({ email: cleanEmail, password });
 
       if (user) {
-        console.log('🌐 Context: Syncing authenticated user data');
+        lastSyncedUserRef.current = user.id;
+        logger.debug('Context: Syncing authenticated user data');
         await syncUserData(user);
         setSelectedCategory('All');
         setSearchQuery('');
@@ -1817,13 +1873,13 @@ export function MarketplaceProvider({ children }) {
             } catch (e) {}
           }
         } catch (e) {}
-        console.log('✅ Context: Login successful');
+        logger.info('Context: Login successful');
         return { user, error: null };
       } else {
         return { user: null, error: 'Incorrect email or password. Please try again.' };
       }
     } catch (err) {
-      console.error('❌ Context: Login error caught:', err);
+      logger.warn('Context: Login failed:', err?.message || err);
       return { user: null, error: err.message || 'Incorrect email or password. Please try again.' };
     }
   };

@@ -80,6 +80,7 @@ export const savedService = {
 
       if (error) {
         console.warn('Supabase unsave notice:', error.message);
+        throw error;
       }
       return false;
     } else {

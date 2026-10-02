@@ -65,6 +65,7 @@ export default function ChatDrawer({ onNavigate }) {
   // Browser History Management for Mobile Phone Back Button & Gestures
   const chatPushesRef = useRef(0);
   const isNavigatingRef = useRef(false);
+  const isSendingMsgRef = useRef(false);
 
   // Report User State
   const [reportUserModalOpen, setReportUserModalOpen] = useState(false);
@@ -102,11 +103,11 @@ export default function ChatDrawer({ onNavigate }) {
         setReportUserDescription('');
         showToast('User report submitted! Our campus moderation team will review this student within 24 hours.');
       } else {
-        showToast("Couldn't submit the user report. Please try again.");
+        showToast(res?.error || "Couldn't submit the user report. Please try again.");
       }
     } catch (err) {
       console.error('User report submission error:', err);
-      showToast("Couldn't submit the user report. Please try again.");
+      showToast(err?.message || "Couldn't submit the user report. Please try again.");
     } finally {
       setSubmittingUserReport(false);
     }
@@ -123,10 +124,13 @@ export default function ChatDrawer({ onNavigate }) {
         productPrice: activeChatProduct.price,
         productImage: activeChatProduct.images?.[0] || activeChatProduct.image,
         sellerName: activeChatProduct.seller?.name || 'Seller',
-        sellerAvatar: activeChatProduct.seller?.avatar || null,
+        sellerAvatar: activeChatProduct.seller?.avatar || activeChatProduct.seller?.avatar_url || null,
         sellerId: activeChatProduct.seller?.id || activeChatProduct.seller_id || null,
         sellerDepartment: activeChatProduct.seller?.department || 'Student',
         sellerYear: activeChatProduct.seller?.year || 'Student',
+        buyerId: currentUser?.id || null,
+        buyerName: currentUser?.name || currentUser?.full_name || 'Buyer',
+        buyerAvatar: currentUser?.avatar || null,
         lastMessage: '',
         lastTime: 'Just now',
         unread: false,
@@ -609,36 +613,6 @@ export default function ChatDrawer({ onNavigate }) {
     };
   }, [currentConvId, isChatDrawerOpen, currentUser?.id, isSupabaseConfigured]);
 
-  // Live active-chat heartbeat: ensures unsent messages and read status synchronize reliably across clients
-  useEffect(() => {
-    const isCurrentConvUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(currentConvId));
-    if (!currentConvId || !isChatDrawerOpen || !isCurrentConvUuid || !isSupabaseConfigured || !currentUser?.id) return;
-
-    const interval = setInterval(() => {
-      chatService.getMessages(currentConvId, currentUser.id).then((freshMsgs) => {
-        if (!freshMsgs || !Array.isArray(freshMsgs)) return;
-        const freshUnsent = chatService.getUnsentMessageIds();
-        freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
-        const filtered = freshMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
-
-        setActiveMessages((prev) => {
-          const hasLengthDiff = prev.length !== filtered.length;
-          const hasContentDiff = prev.some((m, idx) => {
-            const f = filtered[idx];
-            return !f || String(m.id) !== String(f.id) || Boolean(m.read) !== Boolean(f.read);
-          });
-          if (hasLengthDiff || hasContentDiff) {
-            updateConvFromLastMessage(currentConvId, filtered);
-            return filtered;
-          }
-          return prev;
-        });
-      }).catch(() => {});
-    }, 1800);
-
-    return () => clearInterval(interval);
-  }, [currentConvId, isChatDrawerOpen, currentUser?.id]);
-
   // Close message action menu when clicking outside
   useEffect(() => {
     const handleClickOutside = () => setActiveMenuMsgId(null);
@@ -1018,10 +992,36 @@ export default function ChatDrawer({ onNavigate }) {
     e.preventDefault();
     if (!inputText.trim() && !selectedFile) return;
 
+    if (isSendingMsgRef.current || uploadingImage) return;
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast("You're offline. Please check your connection and try again.");
+      return;
+    }
+
     const textToSend = inputText.trim();
     const fileToSend = selectedFile;
 
-    // Reset input fields immediately
+    let uploadedUrl = null;
+
+    if (fileToSend) {
+      setUploadingImage(true);
+      try {
+        uploadedUrl = await chatService.uploadChatImage(currentUser?.id, fileToSend);
+        if (!uploadedUrl) {
+          showToast("Couldn't upload photo. Please check your connection and try again.");
+          return;
+        }
+      } catch (err) {
+        console.error('Error uploading chat image:', err);
+        showToast("Couldn't upload photo. Please check your connection and try again.");
+        return;
+      } finally {
+        setUploadingImage(false);
+      }
+    }
+
+    // Reset input fields now that upload succeeded
     setInputText('');
     setSelectedFile(null);
     if (imagePreviewUrl) {
@@ -1032,25 +1032,20 @@ export default function ChatDrawer({ onNavigate }) {
       fileInputRef.current.value = '';
     }
 
-    let uploadedUrl = null;
-
-    if (fileToSend) {
-      setUploadingImage(true);
-      try {
-        uploadedUrl = await chatService.uploadChatImage(currentUser?.id, fileToSend);
-      } catch (err) {
-        console.error('Error uploading chat image:', err);
-      } finally {
-        setUploadingImage(false);
+    isSendingMsgRef.current = true;
+    try {
+      const sentMsg = await addMessageToActiveChat(textToSend, uploadedUrl);
+      if (sentMsg) {
+        setActiveMessages((prev) => {
+          if (prev.some((m) => m.id === sentMsg.id)) return prev;
+          return [...prev, sentMsg];
+        });
       }
-    }
-
-    const sentMsg = await addMessageToActiveChat(textToSend, uploadedUrl);
-    if (sentMsg) {
-      setActiveMessages((prev) => {
-        if (prev.some((m) => m.id === sentMsg.id)) return prev;
-        return [...prev, sentMsg];
-      });
+    } catch (err) {
+      console.error('Error sending message:', err);
+      showToast("Couldn't send the message. Please try again.");
+    } finally {
+      isSendingMsgRef.current = false;
     }
   };
 
@@ -1949,8 +1944,8 @@ export default function ChatDrawer({ onNavigate }) {
                       const unreadFromValid = validMsgs.filter(
                         (m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id)) && !m.read
                       );
-                      const isUnread = unreadFromValid.length > 0;
-                      const unreadCount = unreadFromValid.length;
+                      const isUnread = Boolean(conv.unread || (conv.unreadCount && conv.unreadCount > 0) || unreadFromValid.length > 0);
+                      const unreadCount = conv.unreadCount || unreadFromValid.length || 0;
 
                       let rawSnippet = '';
                       if (lastMsg) {

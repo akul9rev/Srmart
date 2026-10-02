@@ -91,6 +91,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   const handleGoogleSignIn = async () => {
     if (isSubmitting) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showError("You're offline. Please check your internet connection.");
+      return;
+    }
     setErrorMessage('');
     setSuccessMessage('');
     try {
@@ -120,6 +124,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showError("You're offline. Please check your internet connection.");
+      return;
+    }
     setErrorMessage('');
     setSuccessMessage('');
 
@@ -160,6 +168,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showError("You're offline. Please check your internet connection.");
+      return;
+    }
     setErrorMessage('');
     setSuccessMessage('');
 
@@ -222,6 +234,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
   // Password Recovery Handlers (Link-based Supabase Auth Flow)
   const handleSendRecoveryEmail = async (e) => {
     if (e) e.preventDefault();
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showError("You're offline. Please check your internet connection.");
+      return;
+    }
     setErrorMessage('');
     setSuccessMessage('');
 
@@ -272,6 +288,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
     if (isSubmitting) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showError("You're offline. Please check your internet connection.");
+      return;
+    }
     setErrorMessage('');
     setSuccessMessage('');
     try {
@@ -301,6 +321,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   const handleUpdatePassword = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showError("You're offline. Please check your internet connection.");
+      return;
+    }
     setErrorMessage('');
     setSuccessMessage('');
 

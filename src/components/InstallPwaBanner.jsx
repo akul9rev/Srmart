@@ -33,10 +33,21 @@ export default function InstallPwaBanner() {
       setDeferredPrompt(e);
     };
 
+    const handleAppInstalled = () => {
+      setIsStandalone(true);
+      setIsDismissed(true);
+      setDeferredPrompt(null);
+      try {
+        sessionStorage.setItem('srmart_pwa_dismissed', 'true');
+      } catch (e) {}
+    };
+
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
 

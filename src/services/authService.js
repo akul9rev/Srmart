@@ -1,11 +1,12 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { logger } from '../utils/logger';
 
 /**
  * Helper: Map raw Supabase auth errors to friendly user-facing messages
  */
 export function formatAuthError(error) {
   if (!error) return 'An unexpected authentication error occurred.';
-  console.error('Supabase Auth Detailed Error:', error);
+  logger.error('Supabase Auth error:', error?.message || error);
 
   const msg = error.message || error.error_description || String(error);
   const status = error.status || error.statusCode || 0;
@@ -94,6 +95,25 @@ export function formatAuthError(error) {
   // OAuth Providers
   if (msg.includes('provider') || msg.includes('Unsupported provider') || msg.includes('provider_not_enabled') || msg.includes('OAuth')) {
     return 'Google Sign-In is currently not available. Please sign in using your email and password.';
+  }
+
+  // Sanitize raw database / SQL / schema / token leaks
+  if (
+    msg.includes('syntax error') ||
+    msg.includes('relation') ||
+    msg.includes('column') ||
+    msg.includes('violates foreign key') ||
+    msg.includes('violates not-null') ||
+    msg.includes('violates check constraint') ||
+    msg.includes('duplicate key value') ||
+    msg.includes('JWT') ||
+    msg.includes('bearer') ||
+    msg.includes('apikey') ||
+    msg.includes('postgresql') ||
+    msg.includes('Postgres') ||
+    msg.includes('PGRST')
+  ) {
+    return 'An unexpected system error occurred. Please try again later.';
   }
 
   return msg;
@@ -193,7 +213,7 @@ export const authService = {
     // Security: Check if user is locked out due to repeated failed attempts
     await this.checkLoginRateLimit(cleanEmail);
 
-    console.log('🔑 AuthService: Attempting sign in for:', cleanEmail);
+    logger.debug('AuthService: Attempting sign in');
 
     const { data, error } = await supabase.auth.signInWithPassword({
       email: cleanEmail,
@@ -202,7 +222,7 @@ export const authService = {
 
     if (error) {
       await this.recordLoginAttempt(cleanEmail, false);
-      console.error('🔑 AuthService: Sign in error:', error);
+      logger.warn('AuthService: Sign in error:', error?.message || 'Invalid credentials');
       const msg = error.message || error.error_description || String(error);
       if (msg.includes('Password should be at least') || msg.includes('Invalid login credentials') || msg.includes('invalid_credentials')) {
         throw new Error('Incorrect email or password. Please try again.');
@@ -213,7 +233,7 @@ export const authService = {
     // Success: clear failed attempts
     await this.recordLoginAttempt(cleanEmail, true);
 
-    console.log('🔑 AuthService: Sign in successful via Supabase, user:', data.user);
+    logger.info('AuthService: Sign in successful');
     return data.user;
   },
 

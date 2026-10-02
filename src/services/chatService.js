@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { notificationService } from './notificationService';
 import { compressImage } from '../utils/imageCompressor';
+import { logger } from '../utils/logger';
 
 export const chatService = {
   /**
@@ -146,13 +147,6 @@ export const chatService = {
           last_message,
           last_message_at,
           created_at,
-          messages (
-            id,
-            text,
-            sender_id,
-            read,
-            created_at
-          ),
           listing:listings!listing_id!left (
             id,
             title,
@@ -196,25 +190,19 @@ export const chatService = {
             localUnsentIds.add(String(id));
           });
 
-          // Filter out any messages that are marked as [UNSENT] or cached locally as unsent
-          const validMsgs = (conv.messages || []).filter(
-            (m) => m && !localUnsentIds.has(String(m.id)) && !convUnsentIds.has(String(m.id)) && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]')
-          );
-
           const hasValidLast =
             cleanLastMsg !== '' &&
             cleanLastMsg !== '[UNSENT]' &&
             !cleanLastMsg.startsWith('[UNSENT]') &&
             cleanLastMsg !== 'Started a new campus inquiry.';
 
-          return validMsgs.length > 0 || hasValidLast;
+          return hasValidLast;
         })
         .map((conv) => {
           const { text: cleanLastSnippet, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
           convUnsentIds.forEach((id) => localUnsentIds.add(String(id)));
 
           const isSeller = conv.seller_id === userId;
-          const otherUser = isSeller ? conv.buyer : conv.seller;
 
           let imageList = [];
           if (Array.isArray(conv.listing?.images)) {
@@ -224,49 +212,10 @@ export const chatService = {
           }
           const primaryPhoto = imageList[0] || '/images/placeholder.svg';
 
-          // Filter, format, and sort delivered messages ascending by time
-          const validMsgs = (conv.messages || [])
-            .filter((m) => m && !localUnsentIds.has(String(m.id)) && !convUnsentIds.has(String(m.id)) && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]'))
-            .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0))
-            .map((m) => {
-              const parsed = this.parseMessageContent(m.text);
-              const isSenderMe = userId && m.sender_id
-                ? String(m.sender_id).trim().toLowerCase() === String(userId).trim().toLowerCase()
-                : false;
-              return {
-                id: String(m.id),
-                sender: isSenderMe ? 'me' : 'seller',
-                sender_id: m.sender_id ? String(m.sender_id) : null,
-                text: parsed.text,
-                imageUrl: parsed.imageUrl,
-                read: Boolean(m.read),
-                createdAt: m.created_at || new Date().toISOString(),
-                time: m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recently',
-              };
-            });
-
-          const unreadMsgs = validMsgs.filter((m) => {
-            const isMe = userId && m.sender_id
-              ? String(m.sender_id).trim().toLowerCase() === String(userId).trim().toLowerCase()
-              : m.sender === 'me';
-            return !isMe && !m.read;
-          });
-          const unreadCount = unreadMsgs.length;
-
-          // Compute actual snippet from the latest valid message
-          const latestMsg = validMsgs[validMsgs.length - 1];
           let actualLastMessage = '';
           let actualLastTime = 'Recently';
 
-          if (latestMsg) {
-            const parsed = this.parseMessageContent(latestMsg.text);
-            actualLastMessage = parsed.imageUrl
-              ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
-              : (parsed.text || '');
-            if (latestMsg.createdAt) {
-              actualLastTime = new Date(latestMsg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            }
-          } else if (cleanLastSnippet) {
+          if (cleanLastSnippet) {
             const parsed = this.parseMessageContent(cleanLastSnippet);
             actualLastMessage = parsed.imageUrl
               ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
@@ -283,18 +232,23 @@ export const chatService = {
             productTitle: conv.listing?.title || 'Campus Item',
             productPrice: Number(conv.listing?.price || 0),
             productImage: primaryPhoto,
-            sellerName: otherUser?.full_name || 'Campus Student',
-            sellerAvatar: otherUser?.avatar_url || null,
-            sellerDepartment: otherUser?.department || 'Engineering',
-            sellerYear: otherUser?.year_of_study || 'Student',
+            // Always provide BOTH seller and buyer identities so avatar displays correctly
+            sellerName: conv.seller?.full_name || 'Student Seller',
+            sellerAvatar: conv.seller?.avatar_url || null,
+            sellerDepartment: conv.seller?.department || 'Engineering',
+            sellerYear: conv.seller?.year_of_study || 'Student',
             sellerId: conv.seller_id,
             buyerId: conv.buyer_id,
-            buyerName: conv.buyer?.full_name || null,
+            buyerName: conv.buyer?.full_name || 'Student Buyer',
+            buyerAvatar: conv.buyer?.avatar_url || null,
+            // Include full profile objects for downstream lookups
+            seller: conv.seller || null,
+            buyer: conv.buyer || null,
             lastMessage: actualLastMessage,
             lastTime: actualLastTime,
-            messages: validMsgs,
-            unread: unreadCount > 0,
-            unreadCount: unreadCount,
+            messages: [],
+            unread: false,
+            unreadCount: 0,
             status: conv.listing?.status || 'available',
           };
         });
@@ -335,7 +289,8 @@ export const chatService = {
         .select('*')
         .eq('conversation_id', conversationId)
         .neq('text', '[UNSENT]')
-        .order('created_at', { ascending: true });
+        .order('created_at', { ascending: true })
+        .limit(100);
 
       if (error) throw error;
 
@@ -437,15 +392,15 @@ export const chatService = {
             year_of_study: authUser.user_metadata?.year_of_study || 'Student',
           }, { onConflict: 'id' });
           if (buyerProfErr) {
-            console.error('[CHAT] Buyer profile upsert FAILED:', buyerProfErr.code, buyerProfErr.message);
+            logger.error('[CHAT] Buyer profile upsert FAILED:', buyerProfErr.code, buyerProfErr.message);
           } else {
-            console.log('[CHAT] Buyer profile ensured OK for', buyerId);
+            logger.debug('[CHAT] Buyer profile ensured OK for', buyerId);
           }
         } else {
-          console.warn('[CHAT] No auth session found for buyer profile upsert');
+          logger.warn('[CHAT] No auth session found for buyer profile upsert');
         }
       } catch (profileErr) {
-        console.error('[CHAT] Buyer profile ensure exception:', profileErr);
+        logger.error('[CHAT] Buyer profile ensure exception:', profileErr);
       }
 
       // Ensure seller profile exists (use listing data as fallback)
@@ -467,18 +422,18 @@ export const chatService = {
               year_of_study: listing.seller?.year || 'Student',
             }, { onConflict: 'id' });
             if (sellerProfErr) {
-              console.error('[CHAT] Seller profile upsert FAILED:', sellerProfErr.code, sellerProfErr.message);
+              logger.error('[CHAT] Seller profile upsert FAILED:', sellerProfErr.code, sellerProfErr.message);
             } else {
-              console.log('[CHAT] Seller profile ensured OK for', sellerUuid);
+              logger.debug('[CHAT] Seller profile ensured OK for', sellerUuid);
             }
           }
         } catch (sellerProfileErr) {
-          console.error('[CHAT] Seller profile ensure exception:', sellerProfileErr);
+          logger.error('[CHAT] Seller profile ensure exception:', sellerProfileErr);
         }
       }
 
       // Create new conversation
-      console.log('[CHAT] Creating conversation:', { listing_id: listingUuid, buyer_id: buyerId, seller_id: sellerUuid });
+      logger.debug('[CHAT] Creating conversation:', { listing_id: listingUuid, buyer_id: buyerId, seller_id: sellerUuid });
       const { data, error } = await supabase
         .from('conversations')
         .insert({
@@ -491,11 +446,11 @@ export const chatService = {
         .single();
 
       if (error) {
-        console.error('[CHAT] Conversation INSERT FAILED:', error.code, error.message, error.details, error.hint);
+        logger.error('[CHAT] Conversation INSERT FAILED:', error.code, error.message);
         return `local-conv-${listingUuid || listing.id}-${buyerId}`;
       }
 
-      console.log('[CHAT] Conversation created OK:', data.id);
+      logger.debug('[CHAT] Conversation created OK:', data.id);
       return data.id;
     } catch (err) {
       console.warn('Error in createOrGetConversation, using local ID:', err);
@@ -656,7 +611,7 @@ export const chatService = {
 
     try {
       // Insert message
-      console.log('[CHAT] Sending message to conv:', conversationId, 'sender:', senderId);
+      logger.debug('[CHAT] Sending message to conv:', conversationId);
       const insertPayload = {
         conversation_id: conversationId,
         sender_id: senderId,
@@ -673,10 +628,10 @@ export const chatService = {
         .single();
 
       if (msgError) {
-        console.error('[CHAT] Message INSERT FAILED:', msgError.code, msgError.message);
+        logger.error('[CHAT] Message INSERT FAILED:', msgError.code, msgError.message);
         throw msgError;
       }
-      console.log('[CHAT] Message sent OK:', msgData.id);
+      logger.debug('[CHAT] Message sent OK:', msgData.id);
 
       // Broadcast instant real-time new message over WebSocket channel
       this.broadcastNewMessage(conversationId, msgData, convMeta);
@@ -723,29 +678,8 @@ export const chatService = {
         time: new Date(msgData.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
     } catch (err) {
-      console.error('[CHAT] sendMessage FAILED, falling back to local & broadcasting:', err.code || err.message || err);
-      const parsed = this.parseMessageContent(dbText);
-      const fallbackMsg = {
-        id: customMsgId || ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`),
-        sender: 'me',
-        sender_id: senderId,
-        text: parsed.text,
-        imageUrl: parsed.imageUrl,
-        read: false,
-        createdAt: new Date().toISOString(),
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      if (isSupabaseConfigured) {
-        this.broadcastNewMessage(conversationId, {
-          id: fallbackMsg.id,
-          conversation_id: String(conversationId),
-          sender_id: senderId,
-          text: dbText,
-          created_at: fallbackMsg.createdAt,
-          read: false,
-        }, convMeta);
-      }
-      return fallbackMsg;
+      console.error('[CHAT] sendMessage FAILED:', err.code || err.message || err);
+      throw err;
     }
   },
 
@@ -848,7 +782,7 @@ export const chatService = {
         try {
           const { data: rpcSuccess, error: rpcErr } = await supabase.rpc('unsend_message', { p_message_id: strId });
           if (!rpcErr && rpcSuccess) {
-            console.log('[CHAT] Message successfully unsent via Supabase RPC');
+            logger.debug('[CHAT] Message successfully unsent via Supabase RPC');
           }
         } catch (rpcEx) {}
       }
@@ -862,12 +796,12 @@ export const chatService = {
             .eq('id', strId)
             .select();
           if (delErr) {
-            console.warn('[CHAT] Supabase delete notice:', delErr.message);
+            logger.warn('[CHAT] Supabase delete notice:', delErr.message);
           } else {
-            console.log('[CHAT] Message deleted successfully from Supabase:', strId, delRows?.length);
+            logger.debug('[CHAT] Message deleted successfully from Supabase:', strId, delRows?.length);
           }
         } catch (delEx) {
-          console.warn('[CHAT] Supabase delete exception:', delEx);
+          logger.warn('[CHAT] Supabase delete exception:', delEx?.message || delEx);
         }
 
         try {
@@ -911,7 +845,8 @@ export const chatService = {
           .neq('id', strId)
           .neq('text', '[UNSENT]')
           .not('text', 'like', '[UNSENT]%')
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: false })
+          .limit(10);
 
         const remaining = (remainingRows || []).filter((m) => !existingUnsentIds.has(String(m.id)));
 
@@ -1156,7 +1091,11 @@ export const chatService = {
           }
         }
       )
-      .subscribe();
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          console.warn(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
+        }
+      });
 
     return () => {
       supabase.removeChannel(channel);

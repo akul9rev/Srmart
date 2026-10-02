@@ -62,9 +62,7 @@ export const listingService = {
           department,
           avatar_url
         )
-      `,
-        { count: 'exact' }
-      )
+      `)
       .in('status', ['available', 'sold']);
 
     // Filter by Category
@@ -183,6 +181,7 @@ export const listingService = {
     if (!isSupabaseConfigured || !filesOrDataUrls || filesOrDataUrls.length === 0) return [];
 
     const uploadedUrls = [];
+    const newStoragePaths = [];
 
     for (let i = 0; i < filesOrDataUrls.length; i++) {
       const item = filesOrDataUrls[i];
@@ -237,8 +236,18 @@ export const listingService = {
 
       if (uploadError) {
         console.error('Image upload error:', uploadError);
-        continue;
+        // Clean up any newly uploaded files in this batch to prevent orphan storage leaks
+        if (newStoragePaths.length > 0) {
+          try {
+            await supabase.storage.from('listing-images').remove(newStoragePaths);
+          } catch (cleanErr) {
+            console.warn('Notice cleaning up partial uploads:', cleanErr);
+          }
+        }
+        throw new Error("Couldn't upload photos. Please check your connection and try again.");
       }
+
+      newStoragePaths.push(fileName);
 
       const { data: publicUrlData } = supabase.storage
         .from('listing-images')
@@ -316,36 +325,44 @@ export const listingService = {
       throw insertError;
     }
 
-    // 2. Upload photos to storage and insert into listing_images
+    // 2. Upload photos to storage and insert into listing_images with rollback guarantee
     let finalUrls = [];
     const sourceImages = listingData.images && listingData.images.length > 0 
       ? listingData.images 
       : (listingData.image ? [listingData.image] : []);
 
-    if (sourceImages.length > 0) {
-      try {
+    try {
+      if (sourceImages.length > 0) {
         const imageUrls = await this.uploadImages(effectiveSellerId, sourceImages);
         if (imageUrls && imageUrls.length > 0) {
           finalUrls = imageUrls;
         }
-      } catch (uploadErr) {
-        console.warn('Storage image upload notice:', uploadErr);
       }
+
+      if (finalUrls.length === 0 && listingData.image && this.isTrustedImageUrl(listingData.image)) {
+        finalUrls = [listingData.image];
+      } else if (finalUrls.length === 0) {
+        finalUrls = ['/images/placeholder.svg'];
+      }
+
+      const imageRecords = finalUrls.slice(0, 5).map((url, index) => ({
+        listing_id: newListing.id,
+        image_url: url,
+        sort_order: index,
+      }));
+
+      const { error: imgInsertError } = await supabase.from('listing_images').insert(imageRecords);
+      if (imgInsertError) throw imgInsertError;
+    } catch (step2Err) {
+      console.error('Image handling failed during listing creation:', step2Err);
+      // Roll back the newly created listing row to prevent orphaned headless listings
+      try {
+        await supabase.from('listings').delete().eq('id', newListing.id);
+      } catch (delErr) {
+        console.warn('Listing rollback notice:', delErr);
+      }
+      throw step2Err;
     }
-
-    if (finalUrls.length === 0 && listingData.image && this.isTrustedImageUrl(listingData.image)) {
-      finalUrls = [listingData.image];
-    } else if (finalUrls.length === 0) {
-      finalUrls = ['/images/placeholder.svg'];
-    }
-
-    const imageRecords = finalUrls.slice(0, 5).map((url, index) => ({
-      listing_id: newListing.id,
-      image_url: url,
-      sort_order: index,
-    }));
-
-    await supabase.from('listing_images').insert(imageRecords);
 
     // 3. Hydrate complete listing from DB
     return this.getListingBySlug(newListing.id);
@@ -378,7 +395,8 @@ export const listingService = {
       .eq('id', listingId);
 
     if (error) {
-      console.warn('Supabase updateListing notice:', error);
+      console.error('Supabase updateListing error:', error);
+      throw error;
     }
 
     // Update images if provided
@@ -395,11 +413,13 @@ export const listingService = {
               image_url: url,
               sort_order: index,
             }));
-            await supabase.from('listing_images').insert(imageRecords);
+            const { error: imgInsertErr } = await supabase.from('listing_images').insert(imageRecords);
+            if (imgInsertErr) throw imgInsertErr;
           }
         }
       } catch (imgErr) {
-        console.warn('Listing images update notice:', imgErr);
+        console.error('Listing images update notice:', imgErr);
+        throw imgErr;
       }
     }
 
@@ -481,11 +501,21 @@ export const listingService = {
   },
 
   /**
-   * Toggle or set sold status
+   * Toggle or set sold status (7-day storage lifecycle management)
    */
   async toggleSoldStatus(listingId, currentStatus) {
     const newStatus = currentStatus === 'sold' ? 'available' : 'sold';
-    return this.updateListing(listingId, { status: newStatus });
+    const payload = { status: newStatus };
+    if (newStatus === 'sold') {
+      const now = new Date();
+      const autoDelete = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+      payload.sold_at = now.toISOString();
+      payload.auto_delete_at = autoDelete.toISOString();
+    } else {
+      payload.sold_at = null;
+      payload.auto_delete_at = null;
+    }
+    return this.updateListing(listingId, payload);
   },
 
   /**
@@ -520,7 +550,8 @@ export const listingService = {
       if (error.message?.includes('Too many reports')) {
         throw new Error('Too many reports submitted recently. Please try again later.');
       }
-      throw error;
+      console.error('Supabase submitReport error:', error);
+      throw new Error("Couldn't submit report. Please check your connection and try again.");
     }
   },
 
