@@ -1128,109 +1128,130 @@ export const chatService = {
   subscribeToMessages(conversationId, onNewMessage, onDeleteMessage, onUpdateMessage) {
     if (!isSupabaseConfigured || !conversationId) return () => {};
 
-    const channel = this.getOrCreateChannel(conversationId);
-    channel
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
-          filter: `conversation_id=eq.${conversationId}`,
+    try {
+      const channelName = `chat_${conversationId}`;
+      const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+      const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
+      if (existing) {
+        try {
+          supabase.removeChannel(existing);
+        } catch (e) {}
+      }
+
+      const channel = supabase.channel(channelName, {
+        config: {
+          broadcast: { self: false },
         },
-        (payload) => {
-          if (onNewMessage && payload.new) {
-            onNewMessage(payload.new);
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'new_message' },
-        (payload) => {
-          const newRow = payload?.payload?.newMsgRow || payload?.newMsgRow;
-          if (onNewMessage && newRow) {
-            onNewMessage(newRow);
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'messages',
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          if (onUpdateMessage && payload.new) {
-            onUpdateMessage(payload.new);
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'messages_read' },
-        (payload) => {
-          const readerId = payload?.payload?.readerId || payload?.readerId;
-          if (onUpdateMessage && readerId) {
-            onUpdateMessage({ allSent: true, readerId });
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'DELETE',
-          schema: 'public',
-          table: 'messages',
-        },
-        (payload) => {
-          const targetId = payload?.old?.id || payload?.old?.messageId;
-          if (onDeleteMessage && targetId) {
-            onDeleteMessage({ id: String(targetId) });
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'unsend_message' },
-        (payload) => {
-          const targetId = payload?.payload?.messageId || payload?.messageId || payload?.id;
-          if (onDeleteMessage && targetId) {
-            onDeleteMessage({ id: String(targetId) });
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'conversations',
-          filter: `id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const rawLast = payload?.new?.last_message;
-          if (rawLast) {
-            const { unsentIds } = this.decodeConversationLastMessage(rawLast);
-            unsentIds.forEach((id) => {
-              this.rememberUnsentMessageId(id);
-              if (onDeleteMessage) {
-                onDeleteMessage({ id: String(id) });
-              }
-            });
-          }
-        }
-      )
-      .subscribe((status, err) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          console.warn(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
-        }
       });
 
-    return () => {
-      supabase.removeChannel(channel);
-    };
+      channel
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'messages',
+            filter: `conversation_id=eq.${conversationId}`,
+          },
+          (payload) => {
+            if (onNewMessage && payload.new) {
+              onNewMessage(payload.new);
+            }
+          }
+        )
+        .on(
+          'broadcast',
+          { event: 'new_message' },
+          (payload) => {
+            const newRow = payload?.payload?.newMsgRow || payload?.newMsgRow;
+            if (onNewMessage && newRow) {
+              onNewMessage(newRow);
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'messages',
+            filter: `conversation_id=eq.${conversationId}`,
+          },
+          (payload) => {
+            if (onUpdateMessage && payload.new) {
+              onUpdateMessage(payload.new);
+            }
+          }
+        )
+        .on(
+          'broadcast',
+          { event: 'messages_read' },
+          (payload) => {
+            const readerId = payload?.payload?.readerId || payload?.readerId;
+            if (onUpdateMessage && readerId) {
+              onUpdateMessage({ allSent: true, readerId });
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'DELETE',
+            schema: 'public',
+            table: 'messages',
+          },
+          (payload) => {
+            const targetId = payload?.old?.id || payload?.old?.messageId;
+            if (onDeleteMessage && targetId) {
+              onDeleteMessage({ id: String(targetId) });
+            }
+          }
+        )
+        .on(
+          'broadcast',
+          { event: 'unsend_message' },
+          (payload) => {
+            const targetId = payload?.payload?.messageId || payload?.messageId || payload?.id;
+            if (onDeleteMessage && targetId) {
+              onDeleteMessage({ id: String(targetId) });
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'conversations',
+            filter: `id=eq.${conversationId}`,
+          },
+          (payload) => {
+            const rawLast = payload?.new?.last_message;
+            if (rawLast) {
+              const { unsentIds } = this.decodeConversationLastMessage(rawLast);
+              unsentIds.forEach((id) => {
+                this.rememberUnsentMessageId(id);
+                if (onDeleteMessage) {
+                  onDeleteMessage({ id: String(id) });
+                }
+              });
+            }
+          }
+        )
+        .subscribe((status, err) => {
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            console.warn(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
+          }
+        });
+
+      return () => {
+        try {
+          supabase.removeChannel(channel);
+        } catch (e) {}
+      };
+    } catch (err) {
+      console.warn('Realtime subscribeToMessages notice:', err);
+      return () => {};
+    }
   },
 };
