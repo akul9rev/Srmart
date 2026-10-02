@@ -147,8 +147,75 @@ GRANT UPDATE (full_name, department, year_of_study, phone, avatar_url, updated_a
 REVOKE ALL ON public.auth_rate_limits FROM anon, authenticated;
 
 
--- 6. RPC PERMISSIONS
-GRANT EXECUTE ON FUNCTION public.get_my_private_profile() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.unsend_message(UUID) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.check_login_rate_limit(text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.record_login_attempt(text, boolean) TO anon, authenticated;
+-- 6. MESSAGES: SERVER-SIDE SECURE UNSEND RPC (SECURITY DEFINER)
+CREATE OR REPLACE FUNCTION public.unsend_message(p_message_id UUID)
+RETURNS boolean AS $$
+DECLARE
+  v_sender_id UUID;
+  v_conv_id UUID;
+  v_last_text TEXT;
+  v_last_time TIMESTAMPTZ;
+BEGIN
+  -- Verify message existence and sender ownership
+  SELECT sender_id, conversation_id INTO v_sender_id, v_conv_id
+  FROM public.messages
+  WHERE id = p_message_id;
+
+  IF NOT FOUND THEN
+    RETURN true; -- Already unsent or doesn't exist
+  END IF;
+
+  IF v_sender_id <> auth.uid() THEN
+    RAISE EXCEPTION 'Unauthorized: only the original sender can unsend this message.';
+  END IF;
+
+  -- Delete message permanently
+  DELETE FROM public.messages WHERE id = p_message_id;
+
+  -- Update conversation last_message snippet
+  SELECT text, created_at INTO v_last_text, v_last_time
+  FROM public.messages
+  WHERE conversation_id = v_conv_id
+    AND text <> '[UNSENT]'
+    AND text NOT LIKE '[UNSENT]%'
+  ORDER BY created_at DESC
+  LIMIT 1;
+
+  IF FOUND THEN
+    UPDATE public.conversations
+    SET last_message = v_last_text,
+        last_message_at = v_last_time
+    WHERE id = v_conv_id;
+  ELSE
+    UPDATE public.conversations
+    SET last_message = '',
+        last_message_at = NULL
+    WHERE id = v_conv_id;
+  END IF;
+
+  RETURN true;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+
+-- 7. RPC PERMISSIONS (Safely grant only if functions exist)
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'get_my_private_profile') THEN
+    GRANT EXECUTE ON FUNCTION public.get_my_private_profile() TO authenticated;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'unsend_message') THEN
+    GRANT EXECUTE ON FUNCTION public.unsend_message(UUID) TO authenticated;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'check_login_rate_limit') THEN
+    GRANT EXECUTE ON FUNCTION public.check_login_rate_limit(text) TO anon, authenticated;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'record_login_attempt') THEN
+    GRANT EXECUTE ON FUNCTION public.record_login_attempt(text, boolean) TO anon, authenticated;
+  END IF;
+EXCEPTION WHEN OTHERS THEN
+  RAISE NOTICE 'RPC permission grant notice: %', SQLERRM;
+END $$;
