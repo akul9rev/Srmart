@@ -110,14 +110,23 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     <div className="min-h-screen bg-off-white font-supreme">
       {/* MOBILE APP HOME PAGE (Mobile Only: block md:hidden) */}
       <section className="block md:hidden pt-5 pb-16 px-5 bg-off-white relative overflow-hidden min-h-screen">
-        {/* Background Matrix Pattern Header (exact same as BrowsePage) */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[520px] pointer-events-none opacity-50 z-0">
+        {/* Background Matrix Pattern Header with top and bottom fades */}
+        <div 
+          className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[520px] pointer-events-none opacity-50 z-0"
+          style={{
+            WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.15) 6%, rgba(0,0,0,0.7) 16%, black 28%, black 75%, transparent 100%)',
+            maskImage: 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.15) 6%, rgba(0,0,0,0.7) 16%, black 28%, black 75%, transparent 100%)'
+          }}
+        >
           <img 
             alt="LED Matrix pattern" 
             src="/images/led-matrix.png" 
             className="w-full h-full object-cover scale-y-[-1]" 
           />
         </div>
+
+        {/* Soft top fade overlay near the SRMART pill and profile icon */}
+        <div className="absolute top-0 inset-x-0 h-24 bg-gradient-to-b from-off-white via-off-white/70 to-transparent pointer-events-none z-0" />
 
         <div className="relative z-10">
           {/* Top App Bar: SRMART on left with white navbar pill, Profile avatar on right */}
