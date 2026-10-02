@@ -110,12 +110,12 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     <div className="min-h-screen bg-off-white font-supreme">
       {/* MOBILE APP HOME PAGE (Mobile Only: block md:hidden) */}
       <section className="block md:hidden pt-5 pb-16 px-5 bg-off-white relative overflow-hidden min-h-screen">
-        {/* Background Matrix Pattern Header with very faint top fade */}
+        {/* Background Matrix Pattern Header with balanced (~30%) top fade */}
         <div 
           className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[520px] pointer-events-none opacity-50 z-0"
           style={{
-            WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, black 7%, black 75%, transparent 100%)',
-            maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, black 7%, black 75%, transparent 100%)'
+            WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.4) 6%, black 14%, black 75%, transparent 100%)',
+            maskImage: 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.4) 6%, black 14%, black 75%, transparent 100%)'
           }}
         >
           <img 
