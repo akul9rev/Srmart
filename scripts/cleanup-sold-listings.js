@@ -49,6 +49,7 @@ export async function runSoldListingCleanup(supabaseClient = null) {
     .from('listings')
     .select(`
       id,
+      seller_id,
       title,
       status,
       sold_at,
@@ -93,21 +94,30 @@ export async function runSoldListingCleanup(supabaseClient = null) {
 
       console.log(`[CLEANUP] Processing expired listing: ${listing.id} ("${listing.title}")`);
 
-      // 3. Collect storage paths from image_url
+      // 3. Collect storage paths from image_url (Strictly isolated to seller_id folder)
       const storagePaths = [];
       const marker = '/storage/v1/object/public/listing-images/';
+      const expectedPrefix = listing.seller_id ? `${listing.seller_id}/` : null;
 
       if (Array.isArray(listing.images)) {
         for (const img of listing.images) {
           const url = img?.image_url;
           if (typeof url === 'string') {
+            let clean = null;
             const idx = url.indexOf(marker);
             if (idx !== -1) {
-              const clean = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
-              if (clean && !storagePaths.includes(clean)) storagePaths.push(clean);
+              clean = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
             } else if (url.startsWith('listing-images/')) {
-              const clean = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
-              if (clean && !storagePaths.includes(clean)) storagePaths.push(clean);
+              clean = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
+            }
+
+            // Security: Prevent path traversal and verify path is strictly inside seller's folder
+            if (clean && !clean.includes('..')) {
+              if (expectedPrefix && !clean.startsWith(expectedPrefix)) {
+                console.warn(`[CLEANUP SECURITY] Skipping unauthorized storage path "${clean}" for listing ${listing.id}: does not match seller ${listing.seller_id}`);
+              } else if (!storagePaths.includes(clean)) {
+                storagePaths.push(clean);
+              }
             }
           }
         }

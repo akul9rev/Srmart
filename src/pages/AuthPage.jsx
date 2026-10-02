@@ -1,9 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
+import { useSEO } from '../hooks/useSEO';
+import { normalizeError } from '../utils/errorHandler';
 
 export default function AuthPage({ currentPath, onNavigate }) {
   const isInitialRegister = currentPath === '/register' || currentPath === '/signup';
   const [isRegister, setIsRegister] = useState(isInitialRegister);
+
+  useSEO({
+    title: isRegister ? 'Create Account — SRMART' : 'Sign In — SRMART',
+    canonicalPath: currentPath || '/login',
+    noindex: true,
+  });
   const [showPassword, setShowPassword] = useState(false);
 
   // Password Recovery States (Clean Supabase Auth Recovery Flow)
@@ -101,7 +109,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setIsSubmitting(true);
       const res = await loginWithGoogle();
       if (res && res.error) {
-        showError(res.error);
+        showError(normalizeError(res.error, 'auth').userMessage);
         return;
       }
       if (res?.fallback || !isSupabaseConfigured) {
@@ -111,7 +119,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         }, 900);
       }
     } catch (err) {
-      showError(err.message || 'Failed to initialize Google sign-in.');
+      showError(normalizeError(err, 'auth').userMessage);
     } finally {
       setIsSubmitting(false);
     }
@@ -150,7 +158,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const res = await loginUser(loginEmail.trim(), loginPassword);
 
       if (res?.error) {
-        showError(res.error);
+        showError(normalizeError(res.error, 'auth').userMessage);
         return;
       }
 
@@ -159,7 +167,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         setTimeout(() => finishAuthAndRedirect(), 900);
       }
     } catch (err) {
-      showError(err.message || 'Incorrect email or password. Please try again.');
+      showError(normalizeError(err, 'auth').userMessage);
     } finally {
       setIsSubmitting(false);
     }
@@ -216,7 +224,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setIsSubmitting(true);
       const res = await registerUser(regName, regEmail, regDepartment, regYear, regPassword);
       if (res && res.error) {
-        showError(res.error);
+        showError(normalizeError(res.error, 'auth').userMessage);
         return;
       }
 
@@ -225,7 +233,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         finishAuthAndRedirect();
       }, 900);
     } catch (err) {
-      setErrorMessage(err.message || 'Registration failed. Please try again.');
+      showError(normalizeError(err, 'auth').userMessage);
     } finally {
       setIsSubmitting(false);
     }
@@ -261,10 +269,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const result = await sendPasswordResetEmail(email);
       if (!result.success) {
         setCooldownSeconds(60);
-        const isRate = result.error?.toLowerCase().includes('rate') ||
-          result.error?.toLowerCase().includes('request') ||
-          result.error?.toLowerCase().includes('wait');
-        showError(isRate ? 'Too many requests, try again after some time.' : (result.error || 'Mail not received, try again later.'));
+        const norm = normalizeError(result.error, 'auth');
+        showError(norm.category === 'auth' && norm.userMessage.includes('attempts') 
+          ? 'Too many requests, try again after some time.' 
+          : norm.userMessage || 'Mail not received, try again later.');
         return;
       }
 
@@ -273,10 +281,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
     } catch (err) {
       setCooldownSeconds(60);
-      const isRate = err?.message?.toLowerCase().includes('rate') ||
-        err?.message?.toLowerCase().includes('request') ||
-        err?.message?.toLowerCase().includes('wait');
-      showError(isRate ? 'Too many requests, try again after some time.' : (err?.message || 'Mail not received, try again later.'));
+      const norm = normalizeError(err, 'auth');
+      showError(norm.category === 'auth' && norm.userMessage.includes('attempts')
+        ? 'Too many requests, try again after some time.'
+        : norm.userMessage || 'Mail not received, try again later.');
     } finally {
       setIsSubmitting(false);
     }
@@ -299,10 +307,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const result = await sendPasswordResetEmail(forgotEmail.trim().toLowerCase());
       if (!result.success) {
         setCooldownSeconds(60);
-        const isRate = result.error?.toLowerCase().includes('rate') ||
-          result.error?.toLowerCase().includes('request') ||
-          result.error?.toLowerCase().includes('wait');
-        showError(isRate ? 'Too many requests, try again after some time.' : (result.error || 'Mail not received, try again later.'));
+        const norm = normalizeError(result.error, 'auth');
+        showError(norm.category === 'auth' && norm.userMessage.includes('attempts')
+          ? 'Too many requests, try again after some time.'
+          : norm.userMessage || 'Mail not received, try again later.');
         return;
       }
 
@@ -310,10 +318,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setSuccessMessage(result.message || 'A fresh password reset link has been sent.');
     } catch (err) {
       setCooldownSeconds(60);
-      const isRate = err?.message?.toLowerCase().includes('rate') ||
-        err?.message?.toLowerCase().includes('request') ||
-        err?.message?.toLowerCase().includes('wait');
-      showError(isRate ? 'Too many requests, try again after some time.' : (err?.message || 'Mail not received, try again later.'));
+      const norm = normalizeError(err, 'auth');
+      showError(norm.category === 'auth' && norm.userMessage.includes('attempts')
+        ? 'Too many requests, try again after some time.'
+        : norm.userMessage || 'Mail not received, try again later.');
     } finally {
       setIsSubmitting(false);
     }
@@ -372,7 +380,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         }
       }, 1500);
     } catch (err) {
-      showError(err.message || 'Failed to update password. Your recovery link may have expired.');
+      showError(normalizeError(err, 'auth').userMessage || 'Failed to update password. Your recovery link may have expired.');
     } finally {
       setIsSubmitting(false);
     }

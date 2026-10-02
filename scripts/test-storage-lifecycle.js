@@ -24,17 +24,21 @@ async function runTests() {
   const mockListings = [
     {
       id: 'listing-sold-expired',
+      seller_id: 'user123',
       title: 'Lab Coat - Sold 8 days ago',
       status: 'sold',
       sold_at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
       auto_delete_at: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(), // 1 day expired
       images: [
         { id: 'img-1', image_url: 'https://rnqdoziuhzkwfekkodll.supabase.co/storage/v1/object/public/listing-images/user123/labcoat_1.webp' },
-        { id: 'img-2', image_url: 'https://rnqdoziuhzkwfekkodll.supabase.co/storage/v1/object/public/listing-images/user123/labcoat_2.webp' }
+        { id: 'img-2', image_url: 'https://rnqdoziuhzkwfekkodll.supabase.co/storage/v1/object/public/listing-images/user123/labcoat_2.webp' },
+        // Malicious attack attempt: Attacker listing pointing to victim user's photo
+        { id: 'img-malicious', image_url: 'https://rnqdoziuhzkwfekkodll.supabase.co/storage/v1/object/public/listing-images/victim_user999/victim_private_file.webp' }
       ]
     },
     {
       id: 'listing-sold-recent',
+      seller_id: 'user456',
       title: 'Calculator - Sold 2 days ago',
       status: 'sold',
       sold_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
@@ -45,6 +49,7 @@ async function runTests() {
     },
     {
       id: 'listing-relisted',
+      seller_id: 'user789',
       title: 'Cycle - Sold then Relisted',
       status: 'available', // Relisted!
       sold_at: null,

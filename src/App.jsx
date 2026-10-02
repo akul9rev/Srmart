@@ -12,33 +12,39 @@ import AuthPage from './pages/AuthPage';
 import ChatDrawer from './components/ChatDrawer';
 import UserProfileModal from './components/UserProfileModal';
 import InstallPwaBanner from './components/InstallPwaBanner';
-import { MarketplaceProvider } from './context/MarketplaceContext';
+import Toast from './components/Toast';
+import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
+
+function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isAuthPage, isProductPage }) {
+  const { toast, dismissToast, isOnline } = useMarketplace();
+
+  return (
+    <div className={`min-h-screen flex flex-col justify-between ${isAuthPage ? 'bg-off-white text-black' : 'bg-off-white'} selection:bg-[#70D100]/30 selection:text-black font-supreme`}>
+      {/* Global Toast Notification System */}
+      <Toast toast={toast} onDismiss={dismissToast} />
+
+      {!isOnline && (
+        <div className="bg-amber-500 text-black px-4 py-1.5 text-xs font-semibold text-center z-50 flex items-center justify-center gap-2 shadow-sm sticky top-0">
+          <span className="w-2 h-2 rounded-full bg-black/70 animate-pulse"></span>
+          You are currently offline. Changes will sync when reconnected.
+        </div>
+      )}
+
+      {!isAuthPage && <Navbar currentPath={currentPath} onNavigate={navigate} />}
+      <main className={`flex-1 ${isProductPage ? 'pb-24 lg:pb-0' : 'pb-24 md:pb-0'}`}>
+        {renderPage()}
+      </main>
+      {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
+      {!isAuthPage && <ChatDrawer onNavigate={navigate} />}
+      <UserProfileModal onNavigate={navigate} />
+      {!isAuthPage && <InstallPwaBanner />}
+      {!isAuthPage && <Footer onNavigate={navigate} />}
+    </div>
+  );
+}
 
 export default function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname || '/');
-  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
-  const [showOnlineToast, setShowOnlineToast] = useState(false);
-
-  useEffect(() => {
-    const handleOnline = () => {
-      setIsOnline(true);
-      setShowOnlineToast(true);
-      const timer = setTimeout(() => setShowOnlineToast(false), 3200);
-      return () => clearTimeout(timer);
-    };
-    const handleOffline = () => {
-      setIsOnline(false);
-      setShowOnlineToast(false);
-    };
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
 
   useEffect(() => {
     // Only clean up recovery flags if URL does not indicate an active password recovery flow
@@ -99,8 +105,6 @@ export default function App() {
       case '/process':
         return <ProcessPage onNavigate={navigate} />;
       case '/browse':
-      case '/items':
-      case '/marketplace':
         return <BrowsePage onNavigate={navigate} />;
       case '/':
       default:
@@ -114,30 +118,14 @@ export default function App() {
 
   return (
     <MarketplaceProvider>
-      <div className={`min-h-screen flex flex-col justify-between ${isAuthPage ? 'bg-off-white text-black' : 'bg-off-white'} selection:bg-[#70D100]/30 selection:text-black font-supreme`}>
-        {!isOnline && (
-          <div className="bg-amber-500 text-black px-4 py-1.5 text-xs font-semibold text-center z-50 flex items-center justify-center gap-2 shadow-sm sticky top-0">
-            <span className="w-2 h-2 rounded-full bg-black/70 animate-pulse"></span>
-            You are currently offline. Changes will sync when reconnected.
-          </div>
-        )}
-        {showOnlineToast && (
-          <div className="bg-[#70D100] text-black px-4 py-1.5 text-xs font-semibold text-center z-50 flex items-center justify-center gap-2 shadow-sm sticky top-0 transition-all duration-300">
-            <span className="w-2 h-2 rounded-full bg-black"></span>
-            Back online! Connected to campus marketplace.
-          </div>
-        )}
-        {!isAuthPage && <Navbar currentPath={currentPath} onNavigate={navigate} />}
-        <main className={`flex-1 ${isProductPage ? 'pb-24 lg:pb-0' : 'pb-24 md:pb-0'}`}>
-          {renderPage()}
-        </main>
-        {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
-        {!isAuthPage && <ChatDrawer onNavigate={navigate} />}
-        <UserProfileModal onNavigate={navigate} />
-        {!isAuthPage && <InstallPwaBanner />}
-        {!isAuthPage && <Footer onNavigate={navigate} />}
-      </div>
+      <AppShell
+        currentPath={currentPath}
+        setCurrentPath={setCurrentPath}
+        navigate={navigate}
+        renderPage={renderPage}
+        isAuthPage={isAuthPage}
+        isProductPage={isProductPage}
+      />
     </MarketplaceProvider>
   );
 }
-

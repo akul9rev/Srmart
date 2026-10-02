@@ -84,12 +84,14 @@ export function formatAuthError(error) {
     return 'Network connection error. Please check your internet connection and try again.';
   }
 
-  // Database / Permissions
-  if (msg.includes('Database error saving new user') || msg.includes('database error saving new user')) {
-    return 'Database trigger error saving new user. Please contact campus admin.';
-  }
-  if (msg.includes('permission denied for table') || msg.includes('permission denied')) {
-    return 'Permission denied for table. Please contact campus admin.';
+  // Database / Account setup errors
+  if (
+    msg.includes('Database error saving new user') ||
+    msg.includes('database error saving new user') ||
+    msg.includes('permission denied for table') ||
+    msg.includes('permission denied')
+  ) {
+    return 'Unable to complete account setup right now. Please try again or contact campus support.';
   }
 
   // OAuth Providers

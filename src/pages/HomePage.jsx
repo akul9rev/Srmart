@@ -4,8 +4,16 @@ import { CATEGORIES } from '../data/products';
 import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
 import { sortProducts } from '../utils/productRanking';
+import { useSEO } from '../hooks/useSEO';
 
 export default function HomePage({ onNavigate, scrollToSection }) {
+  useSEO({
+    title: 'SRMART — SRM Student Marketplace | Buy & Sell on Campus',
+    description: 'Buy and sell textbooks, calculators, lab coats, cycles, furniture, and hostel essentials directly with fellow SRM students in Kattankulathur.',
+    canonicalPath: '/',
+    noindex: false,
+  });
+
   const {
     products,
     filteredProducts,
@@ -14,6 +22,8 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     setSelectedCategory,
     conversations,
     savedProductIds,
+    listingsError,
+    refreshListings,
   } = useMarketplace();
   const marketplaceRef = useRef(null);
 
@@ -175,10 +185,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
           {/* Hero Section */}
           <div className="text-center mb-8">
-            <h1 className="text-[34px] font-medium tracking-tight leading-[1.12] text-black mb-3">
+            <h2 className="text-[34px] font-medium tracking-tight leading-[1.12] text-black mb-3">
               Your Campus.<br />
               <span className="text-[#3F7700]">Your Marketplace.</span>
-            </h1>
+            </h2>
             <p className="text-sm text-black/75 leading-relaxed font-normal">
               Buy what you need.<br />
               Sell what you don't.
@@ -240,7 +250,18 @@ export default function HomePage({ onNavigate, scrollToSection }) {
               Campus Deals
             </h2>
 
-            {dealsItems.length > 0 ? (
+            {listingsError ? (
+              <div className="text-center py-6 px-4 bg-white/70 rounded-2xl border border-black/5 shadow-xs">
+                <p className="text-xs text-black/70 mb-2.5">Couldn't load campus deals right now.</p>
+                <button
+                  type="button"
+                  onClick={refreshListings}
+                  className="px-4 py-1.5 bg-black text-white rounded-full text-[11px] font-semibold uppercase tracking-wider hover:bg-[#3F7700] transition-all cursor-pointer"
+                >
+                  Try Again
+                </button>
+              </div>
+            ) : dealsItems.length > 0 ? (
               <div className="grid grid-cols-2 gap-3.5 items-start">
                 {dealsItems.map((product) => (
                   <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
@@ -303,6 +324,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-medium leading-[1.08] tracking-tight text-black mb-3.5 sm:mb-8">
             Your Campus.<br />
             <span className="text-[#3F7700]">Your Marketplace.</span>
+            <span className="sr-only"> — SRM Student Marketplace</span>
           </h1>
 
           <p className="text-sm sm:text-lg md:text-xl lg:text-2xl text-black/90 leading-relaxed max-w-2xl mx-auto">
@@ -359,7 +381,23 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
           {/* Product Cards Grid (Top 6 Items Preview) */}
           <div className="mt-5 sm:mt-12">
-            {filteredProducts.length > 0 ? (
+            {listingsError ? (
+              <div className="text-center py-16 bg-white rounded-card border border-black/10 p-8 max-w-md mx-auto">
+                <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto mb-3 text-xl font-bold">
+                  ⚠️
+                </div>
+                <h3 className="text-xl font-medium text-black mb-1">Couldn't load listings</h3>
+                <p className="text-dark-grey text-sm mb-4">
+                  Please check your connection and try again.
+                </p>
+                <button 
+                  onClick={refreshListings}
+                  className="px-6 py-2.5 bg-black text-white rounded-full text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-black/90 shadow-sm"
+                >
+                  Try Again
+                </button>
+              </div>
+            ) : filteredProducts.length > 0 ? (
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start">
                   {filteredProducts.slice(0, 6).map((product) => (

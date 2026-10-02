@@ -5,8 +5,16 @@ import { CATEGORIES } from '../data/products';
 import { compressImage } from '../utils/imageCompressor';
 import ImageCropModal from '../components/ImageCropModal';
 import AppSelect from '../components/AppSelect';
+import { useSEO } from '../hooks/useSEO';
+import { normalizeError } from '../utils/errorHandler';
 
 export default function PublishPage({ onNavigate, currentPath }) {
+  useSEO({
+    title: 'Sell an Item — SRMART',
+    canonicalPath: '/publish',
+    noindex: true,
+  });
+
   const { addProduct, updateProduct, products, currentUser } = useMarketplace();
 
   const MAX_IMAGES = 5;
@@ -528,6 +536,12 @@ export default function PublishPage({ onNavigate, currentPath }) {
       return;
     }
 
+    if (!currentUser) {
+      setErrors((prev) => ({ ...prev, general: 'Please sign in with your student account to publish an item.' }));
+      setShowPreview(false);
+      return;
+    }
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setErrors((prev) => ({ ...prev, general: "You're offline. Please check your connection and try again." }));
       setShowPreview(false);
@@ -603,7 +617,11 @@ export default function PublishPage({ onNavigate, currentPath }) {
       try { sessionStorage.removeItem(STORAGE_KEY); } catch(e) {}
     } catch (err) {
       console.error('Error publishing listing:', err);
-      setErrors((prev) => ({ ...prev, general: err?.message || 'Failed to publish listing. Please try again.' }));
+      const normalized = normalizeError(err, 'publish');
+      setErrors((prev) => ({
+        ...prev,
+        general: normalized.message || 'Failed to publish listing. Please check your connection and try again.'
+      }));
     } finally {
       setIsSubmitting(false);
     }

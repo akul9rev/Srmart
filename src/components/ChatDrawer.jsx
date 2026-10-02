@@ -949,12 +949,12 @@ export default function ChatDrawer({ onNavigate }) {
       }
     }
 
-    showToast('Message unsent');
-
     try {
       await unsendMessage(msgId, currentConvId);
+      showToast('Message unsent');
     } catch (err) {
       console.warn('Failed to unsend message on backend:', err);
+      showToast("Couldn't remove the message. Please try again.");
     } finally {
       setDeletingMsgId(null);
     }
@@ -965,7 +965,7 @@ export default function ChatDrawer({ onNavigate }) {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Please select an image file (JPEG, PNG, WebP, etc.). Videos and other file types are not supported.');
+      showToast('Please select a valid image (JPEG, PNG, or WebP). Videos and other files are not supported.');
       return;
     }
 

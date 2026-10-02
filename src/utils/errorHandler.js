@@ -1,0 +1,235 @@
+/**
+ * SRMART Centralized User-Facing Error Handler & Normalization Utility
+ * 
+ * Maps any technical failure (PostgREST, Supabase, Network, Auth, Storage, DOM)
+ * into a clean, simple, non-technical message for students.
+ * 
+ * Never exposes raw database errors, SQL syntax, status codes, or stack traces.
+ */
+
+import { logger } from './logger';
+
+export const ERROR_CATEGORIES = {
+  NETWORK: 'network',
+  AUTH: 'auth',
+  PERMISSION: 'permission',
+  VALIDATION: 'validation',
+  NOT_FOUND: 'not_found',
+  UPLOAD: 'upload',
+  DATABASE: 'database',
+  REALTIME: 'realtime',
+  UNKNOWN: 'unknown',
+};
+
+/**
+ * Inspects any error value and extracts a clean, non-technical error object:
+ * {
+ *   title: string,
+ *   message: string,
+ *   category: string,
+ *   isNetwork: boolean
+ * }
+ */
+export function normalizeError(error, context = 'general') {
+  // If no error provided
+  if (!error) {
+    return {
+      title: 'Notice',
+      message: 'Something went wrong. Please try again.',
+      category: ERROR_CATEGORIES.UNKNOWN,
+      isNetwork: false,
+    };
+  }
+
+  // Extract raw message string
+  const rawMsg = typeof error === 'string'
+    ? error
+    : error?.message || error?.error_description || error?.error || '';
+
+  const msgLower = rawMsg.toLowerCase();
+  const code = String(error?.code || '').toLowerCase();
+  const status = error?.status || error?.statusCode;
+
+  // Log sanitized technical details internally for developer diagnosis
+  logger.error(`[ErrorHandler][${context}]`, {
+    rawMessage: rawMsg,
+    code,
+    status,
+    category: context,
+  });
+
+  // 1. Browser Offline / Network Disconnect
+  const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+  if (
+    isOffline ||
+    msgLower.includes('failed to fetch') ||
+    msgLower.includes('network') ||
+    msgLower.includes('offline') ||
+    msgLower.includes('load failed') ||
+    msgLower.includes('connection refused') ||
+    msgLower.includes('timeout') ||
+    msgLower.includes('aborted') ||
+    code === 'econnrefused' ||
+    code === 'etimedout'
+  ) {
+    return {
+      title: "You're offline",
+      message: 'Please check your internet connection and try again.',
+      category: ERROR_CATEGORIES.NETWORK,
+      isNetwork: true,
+    };
+  }
+
+  // 2. Authentication Scenarios
+  if (context === 'auth' || msgLower.includes('auth') || msgLower.includes('password') || msgLower.includes('credentials') || msgLower.includes('login')) {
+    if (msgLower.includes('invalid login credentials') || msgLower.includes('invalid_credentials') || msgLower.includes('wrong password')) {
+      return {
+        title: 'Login failed',
+        message: 'Please check your email and password.',
+        category: ERROR_CATEGORIES.AUTH,
+        isNetwork: false,
+      };
+    }
+    if (msgLower.includes('user already registered') || msgLower.includes('already exists') || msgLower.includes('user_already_exists')) {
+      return {
+        title: 'Account exists',
+        message: 'An account with this email already exists. Try signing in instead.',
+        category: ERROR_CATEGORIES.AUTH,
+        isNetwork: false,
+      };
+    }
+    if (msgLower.includes('too many') || msgLower.includes('rate limit') || msgLower.includes('wait')) {
+      return {
+        title: 'Too many attempts',
+        message: 'Please wait a moment before trying again.',
+        category: ERROR_CATEGORIES.AUTH,
+        isNetwork: false,
+      };
+    }
+    if (msgLower.includes('weak_password') || msgLower.includes('password should be at least')) {
+      return {
+        title: 'Weak password',
+        message: 'Password must be at least 6 characters long.',
+        category: ERROR_CATEGORIES.VALIDATION,
+        isNetwork: false,
+      };
+    }
+    if (msgLower.includes('token') || msgLower.includes('otp') || msgLower.includes('recovery')) {
+      return {
+        title: 'Link expired',
+        message: 'Your reset link has expired. Please request a new one.',
+        category: ERROR_CATEGORIES.AUTH,
+        isNetwork: false,
+      };
+    }
+    if (msgLower.includes('google') || msgLower.includes('oauth') || msgLower.includes('popup')) {
+      return {
+        title: 'Sign in cancelled',
+        message: 'Could not complete Google sign-in. Please try again.',
+        category: ERROR_CATEGORIES.AUTH,
+        isNetwork: false,
+      };
+    }
+  }
+
+  // 3. Storage / File Upload Scenarios
+  if (context === 'upload' || msgLower.includes('storage') || msgLower.includes('bucket') || msgLower.includes('upload') || msgLower.includes('image')) {
+    if (msgLower.includes('too large') || msgLower.includes('file_size_limit') || msgLower.includes('exceeds')) {
+      return {
+        title: 'Photo too large',
+        message: 'Please select an image smaller than 5 MB.',
+        category: ERROR_CATEGORIES.UPLOAD,
+        isNetwork: false,
+      };
+    }
+    if (msgLower.includes('mime') || msgLower.includes('unsupported') || msgLower.includes('type') || msgLower.includes('extension')) {
+      return {
+        title: 'Unsupported photo format',
+        message: 'Please choose a standard image (JPG, PNG, or WebP).',
+        category: ERROR_CATEGORIES.UPLOAD,
+        isNetwork: false,
+      };
+    }
+    return {
+      title: "Couldn't upload photo",
+      message: 'Please try another photo or check your connection.',
+      category: ERROR_CATEGORIES.UPLOAD,
+      isNetwork: false,
+    };
+  }
+
+  // 4. Listing Specific Operations
+  if (context === 'listing' || context === 'publish') {
+    if (msgLower.includes('not found') || code === 'pgrst116') {
+      return {
+        title: 'Listing not found',
+        message: 'This listing may have been removed.',
+        category: ERROR_CATEGORIES.NOT_FOUND,
+        isNetwork: false,
+      };
+    }
+    if (msgLower.includes('permission') || msgLower.includes('unauthorized') || msgLower.includes('forbidden')) {
+      return {
+        title: 'Permission denied',
+        message: 'You can only edit or remove your own listings.',
+        category: ERROR_CATEGORIES.PERMISSION,
+        isNetwork: false,
+      };
+    }
+    return {
+      title: "Couldn't save listing",
+      message: 'Please check your connection and try again.',
+      category: ERROR_CATEGORIES.DATABASE,
+      isNetwork: false,
+    };
+  }
+
+  // 5. Chat & Messaging Scenarios
+  if (context === 'chat') {
+    if (msgLower.includes('unsend') || msgLower.includes('delete')) {
+      return {
+        title: "Couldn't remove message",
+        message: 'Please try again.',
+        category: ERROR_CATEGORIES.DATABASE,
+        isNetwork: false,
+      };
+    }
+    return {
+      title: "Couldn't send message",
+      message: 'Please check your connection and try again.',
+      category: ERROR_CATEGORIES.DATABASE,
+      isNetwork: false,
+    };
+  }
+
+  // 6. Generic Database / PostgREST / RLS Errors Sanitization
+  if (
+    msgLower.includes('postgrest') ||
+    msgLower.includes('pgrst') ||
+    msgLower.includes('relation') ||
+    msgLower.includes('column') ||
+    msgLower.includes('syntax error') ||
+    msgLower.includes('violates') ||
+    msgLower.includes('check constraint') ||
+    msgLower.includes('duplicate key') ||
+    msgLower.includes('jwt') ||
+    msgLower.includes('bearer')
+  ) {
+    return {
+      title: 'Something went wrong',
+      message: 'Please check your connection and try again.',
+      category: ERROR_CATEGORIES.DATABASE,
+      isNetwork: false,
+    };
+  }
+
+  // 7. Fallback Default
+  return {
+    title: 'Something went wrong',
+    message: rawMsg && rawMsg.length < 80 && !rawMsg.includes('{') && !rawMsg.includes('(')
+      ? rawMsg
+      : 'Please check your connection and try again.',
+    category: ERROR_CATEGORIES.UNKNOWN,
+    isNetwork: false,
+  };
+}

@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
+import { useSEO } from '../hooks/useSEO';
 
 export default function ProcessPage({ onNavigate }) {
+  useSEO({
+    title: 'How It Works — SRMART | SRM Student Marketplace',
+    description: 'Learn how to buy, sell, negotiate, and exchange student essentials safely across SRM campus.',
+    canonicalPath: '/process',
+    noindex: false,
+  });
+
   const [activeTab, setActiveTab] = useState(0);
   const [formSubmitted, setFormSubmitted] = useState(false);
 

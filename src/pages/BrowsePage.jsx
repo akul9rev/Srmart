@@ -3,8 +3,16 @@ import { useMarketplace } from '../context/MarketplaceContext';
 import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
 import { SORT_OPTIONS, sortProducts } from '../utils/productRanking';
+import { useSEO } from '../hooks/useSEO';
 
 export default function BrowsePage({ onNavigate }) {
+  useSEO({
+    title: 'Browse Campus Listings — SRMART | SRM Student Marketplace',
+    description: 'Browse used textbooks, lab coats, calculators, electronics, bicycles, and flat essentials listed by SRM students across campus.',
+    canonicalPath: '/browse',
+    noindex: false,
+  });
+
   const {
     filteredProducts,
     searchQuery,
@@ -14,6 +22,8 @@ export default function BrowsePage({ onNavigate }) {
     conversations,
     savedProductIds,
     loading,
+    listingsError,
+    refreshListings,
   } = useMarketplace();
   const [sortBy, setSortBy] = useState('recommended'); // 'recommended' | 'recent' | 'price-asc' | 'price-desc'
   const [isSortOpen, setIsSortOpen] = useState(false);
@@ -159,6 +169,29 @@ export default function BrowsePage({ onNavigate }) {
               <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
               <p className="text-white/60 text-sm font-medium">Loading campus listings...</p>
             </div>
+          ) : listingsError && sortedProducts.length === 0 ? (
+            <div className="text-center py-16 bg-[#0f110d] rounded-3xl border border-red-500/30 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6 animate-fadeIn">
+              <div className="w-14 h-14 rounded-2xl bg-red-500/10 text-red-400 flex items-center justify-center mx-auto text-xl font-bold border border-red-500/30">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="12" y1="8" x2="12" y2="12"/>
+                  <line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+              </div>
+              <h3 className="font-unica text-2xl text-white uppercase tracking-wider">Couldn't Load Listings</h3>
+              <p className="text-white/60 text-sm max-w-md mx-auto">
+                {listingsError}
+              </p>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={refreshListings}
+                  className="px-7 py-3 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-lg"
+                >
+                  Try Again
+                </button>
+              </div>
+            </div>
           ) : sortedProducts.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start md:items-stretch">
               {sortedProducts.map((product) => (
@@ -175,7 +208,7 @@ export default function BrowsePage({ onNavigate }) {
               </div>
               <h3 className="font-unica text-3xl text-white uppercase tracking-wider">NO RESULTS FOUND</h3>
               <p className="text-white/60 text-sm max-w-md mx-auto">
-                Try another search or category.
+                No items match your selected filters. Try a different search or category.
               </p>
               <div className="pt-2">
                 <button

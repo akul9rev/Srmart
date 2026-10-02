@@ -1,0 +1,24 @@
+# robots.txt for SRMART (https://srmart.pages.dev/)
+User-agent: *
+Allow: /
+Allow: /browse
+Allow: /product/
+Allow: /process
+
+# Disallow private user areas, authentication, and user actions
+Disallow: /login
+Disallow: /register
+Disallow: /signup
+Disallow: /auth
+Disallow: /forgot-password
+Disallow: /myspace
+Disallow: /profile
+Disallow: /publish
+Disallow: /sell
+Disallow: /post
+Disallow: /saved
+Disallow: /my-items
+Disallow: /myitems
+
+# Sitemap location
+Sitemap: https://srmart.pages.dev/sitemap.xml

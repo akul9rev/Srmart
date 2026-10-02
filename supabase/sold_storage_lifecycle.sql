@@ -28,8 +28,14 @@ RETURNS TRIGGER AS $$
 BEGIN
   -- When item is marked sold, compute 7-day auto-delete deadline
   IF NEW.status = 'sold' AND (OLD.status IS DISTINCT FROM 'sold') THEN
-    NEW.sold_at := COALESCE(NEW.sold_at, NOW());
-    NEW.auto_delete_at := NEW.sold_at + INTERVAL '7 days';
+    NEW.sold_at := NOW();
+    NEW.auto_delete_at := NOW() + INTERVAL '7 days';
+  -- Protect existing sold timestamps from client tampering while listing remains sold
+  ELSIF NEW.status = 'sold' AND OLD.status = 'sold' THEN
+    IF current_user <> 'service_role' THEN
+      NEW.sold_at := OLD.sold_at;
+      NEW.auto_delete_at := OLD.auto_delete_at;
+    END IF;
   -- When item is relisted back to available, immediately cancel auto-delete
   ELSIF NEW.status = 'available' AND OLD.status = 'sold' THEN
     NEW.sold_at := NULL;

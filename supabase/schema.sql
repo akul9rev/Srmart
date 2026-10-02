@@ -166,22 +166,35 @@ CREATE TABLE IF NOT EXISTS public.listings (
   slug TEXT NOT NULL UNIQUE CHECK (char_length(slug) BETWEEN 3 AND 200),
   title TEXT NOT NULL CHECK (char_length(title) BETWEEN 3 AND 150),
   category TEXT NOT NULL CHECK (category IN (
+    'Flat Deals',
     'Lab & Uniforms',
     'Projects',
     'Books & Notes',
     'Books',
     'Calculators',
-    'Electronics',
-    'Furniture',
+    'Bike & Scooty',
     'Cycles & Transport',
+    'Furniture',
     'Hostel Essentials',
     'Flat Essentials',
+    'Electronics',
     'Clothing & Accessories',
     'Sports & Fitness',
     'Other'
   )),
   price NUMERIC(10,2) NOT NULL CHECK (price >= 0 AND price <= 1000000),
-  condition TEXT NOT NULL CHECK (condition IN ('Brand New', 'Like New', 'Good', 'Fair')),
+  condition TEXT NOT NULL CHECK (condition IN (
+    'Brand New',
+    'Like New',
+    'Excellent',
+    'Good',
+    'Fair',
+    'Used',
+    'Furnished',
+    'Semi-Furnished',
+    'Ultra-Furnished',
+    'Unfurnished'
+  )),
   description TEXT NOT NULL CHECK (char_length(description) <= 3000),
   pickup_location TEXT NOT NULL CHECK (char_length(pickup_location) <= 150),
   negotiable BOOLEAN DEFAULT true,
@@ -567,9 +580,17 @@ CREATE POLICY "Authenticated users can submit reports"
 -- =========================================================================
 -- 8. STORAGE BUCKET & POLICIES FOR 'listing-images'
 -- =========================================================================
-INSERT INTO storage.buckets (id, name, public) 
-VALUES ('listing-images', 'listing-images', true)
-ON CONFLICT (id) DO NOTHING;
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) 
+VALUES (
+  'listing-images',
+  'listing-images',
+  true,
+  5242880,
+  ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+)
+ON CONFLICT (id) DO UPDATE SET
+  file_size_limit = 5242880,
+  allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 DROP POLICY IF EXISTS "Public Read Access on listing-images" ON storage.objects;
 CREATE POLICY "Public Read Access on listing-images"
@@ -1083,9 +1104,11 @@ CREATE TRIGGER trg_enforce_max_listing_images
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_max_listing_images();
 
--- 4. Restrict Listing Image URLs to Trusted Origins
+-- 4. Restrict Listing Image URLs to Trusted Origins & Prevent Cross-User Hijacking
 CREATE OR REPLACE FUNCTION public.validate_listing_image_url()
 RETURNS TRIGGER AS $$
+DECLARE
+  v_seller_id UUID;
 BEGIN
   IF NOT (
     NEW.image_url ~* '^https://[a-zA-Z0-9-]+\.supabase\.co/storage/v1/object/public/listing-images/'
@@ -1094,6 +1117,16 @@ BEGIN
     OR NEW.image_url ~* '^/images/'
   ) THEN
     RAISE EXCEPTION 'Invalid image URL domain or path. Images must be hosted on trusted storage.';
+  END IF;
+
+  -- Ensure Supabase Storage paths strictly match the listing seller ID
+  IF NEW.image_url ~* '^https://[a-zA-Z0-9-]+\.supabase\.co/storage/v1/object/public/listing-images/' THEN
+    SELECT seller_id INTO v_seller_id FROM public.listings WHERE id = NEW.listing_id;
+    IF v_seller_id IS NOT NULL THEN
+      IF NOT (NEW.image_url ~* ('^https://[a-zA-Z0-9-]+\.supabase\.co/storage/v1/object/public/listing-images/' || v_seller_id::text || '/')) THEN
+        RAISE EXCEPTION 'Listing image path must match the listing seller ID.';
+      END IF;
+    END IF;
   END IF;
 
   RETURN NEW;

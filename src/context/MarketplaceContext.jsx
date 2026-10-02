@@ -8,6 +8,7 @@ import { chatService } from '../services/chatService';
 import { notificationService } from '../services/notificationService';
 import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
+import { normalizeError } from '../utils/errorHandler';
 
 const MarketplaceContext = createContext();
 
@@ -396,6 +397,35 @@ export function MarketplaceProvider({ children }) {
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [toast, setToast] = useState(null);
+  const toastTimeoutRef = useRef(null);
+
+  const showToast = (toastInput, duration = 4500) => {
+    if (toastTimeoutRef.current) {
+      clearTimeout(toastTimeoutRef.current);
+    }
+    const formatted = typeof toastInput === 'string'
+      ? { type: 'success', title: 'Update', message: toastInput }
+      : {
+          type: toastInput?.type || 'info',
+          title: toastInput?.title || (toastInput?.type === 'error' ? 'Notice' : toastInput?.type === 'warning' ? 'Warning' : 'Success'),
+          message: toastInput?.message || toastInput?.text || '',
+        };
+    setToast(formatted);
+    if (duration > 0) {
+      toastTimeoutRef.current = setTimeout(() => {
+        setToast(null);
+      }, duration);
+    }
+  };
+
+  const dismissToast = () => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    setToast(null);
+  };
+
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [listingsError, setListingsError] = useState(null);
 
   // User auth state (persisted across reloads until token expiry or explicit logout)
   const [currentUser, setCurrentUser] = useState(() => {
@@ -628,13 +658,21 @@ export function MarketplaceProvider({ children }) {
         }
 
         // Fetch initial listings from Supabase (authoritative single source of truth for everyone)
-        const { data: dbListings } = await listingService.getListings();
+        try {
+          const { data: dbListings, error: fetchErr } = await listingService.getListings();
+          if (fetchErr) throw fetchErr;
 
-        if (dbListings !== null && dbListings !== undefined && Array.isArray(dbListings)) {
-          setProducts(dbListings);
-          try {
-            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
-          } catch (e) {}
+          if (dbListings !== null && dbListings !== undefined && Array.isArray(dbListings)) {
+            setProducts(dbListings);
+            setListingsError(null);
+            try {
+              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
+            } catch (e) {}
+          }
+        } catch (fetchErr) {
+          console.warn('Error fetching Supabase initial listings:', fetchErr);
+          const normalized = normalizeError(fetchErr, 'listing');
+          setListingsError(normalized.message || "Couldn't load campus listings. Please check your connection and try again.");
         }
       } catch (err) {
         console.error('Error fetching Supabase initial data:', err);
@@ -1677,6 +1715,29 @@ export function MarketplaceProvider({ children }) {
     return created;
   };
 
+  const refreshListings = async () => {
+    if (!isSupabaseConfigured) return;
+    try {
+      setLoading(true);
+      setListingsError(null);
+      const { data: dbListings, error: fetchErr } = await listingService.getListings();
+      if (fetchErr) throw fetchErr;
+      if (Array.isArray(dbListings)) {
+        setProducts(dbListings);
+        setListingsError(null);
+        try {
+          localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
+        } catch (e) {}
+      }
+    } catch (err) {
+      console.warn('Listing fetch retry notice:', err);
+      const normalized = normalizeError(err, 'listing');
+      setListingsError(normalized.message || "Couldn't load campus listings. Please check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const toggleSaveProduct = async (productId) => {
     if (!currentUser) {
       openAuthModal();
@@ -1697,6 +1758,11 @@ export function MarketplaceProvider({ children }) {
         setSavedProductIds((prev) =>
           isSaved ? [...prev, productId] : prev.filter((id) => id !== productId)
         );
+        showToast({
+          type: 'error',
+          title: "Couldn't save item",
+          message: 'Please check your connection and try again.',
+        });
       }
     }
   };
@@ -1736,6 +1802,11 @@ export function MarketplaceProvider({ children }) {
               : p
           )
         );
+        showToast({
+          type: 'error',
+          title: 'Update failed',
+          message: 'Failed to update listing status. Please try again.',
+        });
       }
     }
   };
@@ -2355,6 +2426,12 @@ export function MarketplaceProvider({ children }) {
         markConversationNotificationsRead,
         loading,
         isSupabaseConfigured,
+        toast,
+        showToast,
+        dismissToast,
+        isOnline,
+        listingsError,
+        refreshListings,
       }}
     >
       {children}

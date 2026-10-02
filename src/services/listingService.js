@@ -72,8 +72,10 @@ export const listingService = {
 
     // Filter by Search Query
     if (searchQuery && searchQuery.trim()) {
-      const q = searchQuery.trim();
-      query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%,category.ilike.%${q}%,pickup_location.ilike.%${q}%`);
+      const q = searchQuery.trim().replace(/[,()]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (q) {
+        query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%,category.ilike.%${q}%,pickup_location.ilike.%${q}%`);
+      }
     }
 
     // Apply Sorting
@@ -277,21 +279,32 @@ export const listingService = {
       effectiveSellerId = '00000000-0000-0000-0000-000000000001';
     }
 
-    // Ensure seller profile row exists in public.profiles table
+    // Ensure seller profile row exists in public.profiles table (respecting email immutability)
     try {
-      await supabase.from('profiles').upsert(
-        {
+      const { data: existingProf } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('id', effectiveSellerId)
+        .maybeSingle();
+
+      if (!existingProf) {
+        await supabase.from('profiles').insert({
           id: effectiveSellerId,
           full_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'SRM Student',
           email: activeUser?.email || `${effectiveSellerId.slice(0, 8)}@srmist.edu.in`,
           department: listingData.sellerDepartment || 'Engineering',
           year_of_study: listingData.sellerYear || 'Student',
+        });
+      } else {
+        await supabase.from('profiles').update({
+          full_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'SRM Student',
+          department: listingData.sellerDepartment || 'Engineering',
+          year_of_study: listingData.sellerYear || 'Student',
           updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'id' }
-      );
+        }).eq('id', effectiveSellerId);
+      }
     } catch (profErr) {
-      console.warn('Seller profile upsert notice:', profErr);
+      console.warn('Seller profile sync notice:', profErr);
     }
 
     const slug = `${(listingData.title || 'item').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
@@ -405,6 +418,12 @@ export const listingService = {
         const { data: sessionData } = await supabase.auth.getSession();
         const activeUser = sessionData?.session?.user;
         if (activeUser?.id) {
+          // 1. Fetch existing listing images before replacing to detect orphaned/removed photos
+          const { data: existingImgRows } = await supabase
+            .from('listing_images')
+            .select('image_url')
+            .eq('listing_id', listingId);
+
           const finalUrls = await this.uploadImages(activeUser.id, updatedFields.images);
           if (finalUrls && finalUrls.length > 0) {
             await supabase.from('listing_images').delete().eq('listing_id', listingId);
@@ -415,6 +434,47 @@ export const listingService = {
             }));
             const { error: imgInsertErr } = await supabase.from('listing_images').insert(imageRecords);
             if (imgInsertErr) throw imgInsertErr;
+
+            // 2. Safely clean up old physical storage files that are no longer part of this listing
+            if (Array.isArray(existingImgRows) && existingImgRows.length > 0) {
+              const marker = '/storage/v1/object/public/listing-images/';
+              const finalUrlsSet = new Set(finalUrls);
+              const expectedPrefix = `${activeUser.id}/`;
+              const storagePathsToRemove = [];
+
+              existingImgRows.forEach((row) => {
+                const url = row?.image_url;
+                if (url && typeof url === 'string' && !finalUrlsSet.has(url)) {
+                  let cleanPath = null;
+                  const idx = url.indexOf(marker);
+                  if (idx !== -1) {
+                    cleanPath = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
+                  } else if (url.startsWith('listing-images/')) {
+                    cleanPath = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
+                  }
+
+                  // Strict safety: must belong to the active user's folder and contain no traversal
+                  if (cleanPath && !cleanPath.includes('..') && cleanPath.startsWith(expectedPrefix)) {
+                    if (!storagePathsToRemove.includes(cleanPath)) {
+                      storagePathsToRemove.push(cleanPath);
+                    }
+                  }
+                }
+              });
+
+              if (storagePathsToRemove.length > 0) {
+                try {
+                  const { error: removeErr } = await supabase.storage
+                    .from('listing-images')
+                    .remove(storagePathsToRemove);
+                  if (removeErr) {
+                    console.warn('Notice removing replaced listing images from storage:', removeErr);
+                  }
+                } catch (cleanCatchErr) {
+                  console.warn('Storage cleanup catch notice during listing edit:', cleanCatchErr);
+                }
+              }
+            }
           }
         }
       } catch (imgErr) {

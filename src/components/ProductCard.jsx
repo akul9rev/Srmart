@@ -106,7 +106,7 @@ export default function ProductCard({ product, onNavigate }) {
         <div className="relative aspect-square w-full overflow-hidden rounded-[12px] md:rounded-[18px] bg-[#12140f] border border-white/10">
           <img
             src={(product.images && product.images[0]) || product.image}
-            alt={product.title}
+            alt={`${product.title} - ${product.category || 'Item'} on SRMART`}
             onError={(e) => {
               e.target.onerror = null;
               e.target.src = '/images/placeholder.svg';

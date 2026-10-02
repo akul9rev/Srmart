@@ -3,6 +3,8 @@ import { useMarketplace } from '../context/MarketplaceContext';
 import { supabase } from '../lib/supabaseClient';
 import { compressImage } from '../utils/imageCompressor';
 import ProductCard from '../components/ProductCard';
+import { useSEO } from '../hooks/useSEO';
+import { normalizeError } from '../utils/errorHandler';
 
 const DEPARTMENTS = [
   'Computer Science & Eng (CSE)',
@@ -29,6 +31,12 @@ const YEARS_OF_STUDY = [
 ];
 
 export default function MySpacePage({ onNavigate, currentPath }) {
+  useSEO({
+    title: 'My Space — SRMART',
+    canonicalPath: '/myspace',
+    noindex: true,
+  });
+
   const {
     currentUser,
     logoutUser,
@@ -166,7 +174,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         setEditSuccess('');
       }, 800);
     } catch (err) {
-      setEditError(err.message || 'Failed to update profile.');
+      setEditError(normalizeError(err, 'profile').userMessage || 'Failed to update profile.');
     } finally {
       setIsSavingProfile(false);
     }

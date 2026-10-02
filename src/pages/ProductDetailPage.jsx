@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { listingService } from '../services/listingService';
 import ProductCard from '../components/ProductCard';
+import { useSEO } from '../hooks/useSEO';
+import { normalizeError } from '../utils/errorHandler';
 
 export default function ProductDetailPage({ slug, onNavigate }) {
   const {
@@ -26,21 +28,38 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const initialProduct = getProductBySlug(slug);
   const [asyncProduct, setAsyncProduct] = useState(null);
   const [fetching, setFetching] = useState(false);
+  const [fetchError, setFetchError] = useState(null);
+
+  const fetchListing = () => {
+    if (!slug || initialProduct) return;
+    setFetching(true);
+    setFetchError(null);
+    listingService
+      .getListingBySlug(slug)
+      .then((fetched) => {
+        if (fetched) {
+          setAsyncProduct(fetched);
+          setFetchError(null);
+        } else {
+          setAsyncProduct(null);
+        }
+      })
+      .catch((err) => {
+        console.error('Error fetching listing by slug:', err);
+        const normalized = normalizeError(err, 'listing');
+        setFetchError(normalized.message || "Couldn't load listing. Please check your connection and try again.");
+      })
+      .finally(() => setFetching(false));
+  };
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setSelectedImageIndex(0);
     setAsyncProduct(null);
+    setFetchError(null);
 
     if (!initialProduct && isSupabaseConfigured && slug) {
-      setFetching(true);
-      listingService
-        .getListingBySlug(slug)
-        .then((fetched) => {
-          if (fetched) setAsyncProduct(fetched);
-        })
-        .catch((err) => console.error('Error fetching listing by slug:', err))
-        .finally(() => setFetching(false));
+      fetchListing();
     }
   }, [slug, initialProduct, isSupabaseConfigured]);
 
@@ -96,6 +115,35 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       ? [product.image] 
       : ['/images/placeholder.svg'];
   const activeImage = productImages[selectedImageIndex] || productImages[0];
+
+  const productSchema = useMemo(() => {
+    if (!product || !product.title) return null;
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: product.title,
+      description: product.description || `Buy ${product.title} on SRMART`,
+      image: productImages && productImages[0] && !productImages[0].includes('placeholder.svg') ? [productImages[0]] : undefined,
+      category: product.category,
+      itemCondition: product.condition === 'Brand New' ? 'https://schema.org/NewCondition' : 'https://schema.org/UsedCondition',
+      offers: {
+        '@type': 'Offer',
+        price: Number(product.price) || 0,
+        priceCurrency: 'INR',
+        availability: isSold ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+        url: `https://srmart.pages.dev/product/${product.slug || slug}`,
+      },
+    };
+  }, [product, slug, productImages, isSold]);
+
+  useSEO({
+    title: product ? `${product.title} — SRMART | SRM Student Marketplace` : 'Listing Details — SRMART',
+    description: product?.description ? product.description.slice(0, 155) : 'View student listing details on SRMART, the campus marketplace for SRM students.',
+    canonicalPath: `/product/${slug}`,
+    image: activeImage && !activeImage.includes('placeholder.svg') ? activeImage : undefined,
+    noindex: false,
+    structuredData: productSchema,
+  });
 
   const [isPortrait, setIsPortrait] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
@@ -291,20 +339,65 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     );
   }
 
+  if (fetchError && !product) {
+    return (
+      <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
+        <div className="max-w-md w-full mx-auto bg-[#0f110d] text-white rounded-[24px] border border-red-500/30 p-8 shadow-2xl space-y-4 animate-fadeIn">
+          <div className="w-12 h-12 rounded-xl bg-red-500/15 border border-red-500/40 text-red-400 flex items-center justify-center mx-auto text-xl font-bold">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+          </div>
+          <h2 className="text-xl font-unica uppercase tracking-wider text-white">Couldn't Load Listing</h2>
+          <p className="text-white/60 text-xs sm:text-sm">
+            {fetchError}
+          </p>
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={fetchListing}
+              className="w-full sm:w-auto px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md"
+            >
+              Try Again
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('/browse')}
+              className="w-full sm:w-auto px-5 py-2.5 bg-white/10 hover:bg-white/15 text-white/90 font-medium text-xs uppercase tracking-wider rounded-full border border-white/15 transition-all cursor-pointer"
+            >
+              Browse Marketplace
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!product) {
     return (
-      <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4">
-        <div className="max-w-md mx-auto bg-white rounded-card p-8 border border-black/10 shadow-lg">
-          <h2 className="text-2xl font-medium text-black mb-2">Listing Not Found</h2>
-          <p className="text-dark-grey text-sm mb-6">
-            The item listing you're looking for may have been removed or relocated.
+      <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
+        <div className="max-w-md w-full mx-auto bg-[#0f110d] text-white rounded-[24px] border border-white/15 p-8 shadow-2xl space-y-4 animate-fadeIn">
+          <div className="w-12 h-12 rounded-xl bg-white/10 border border-white/15 text-white/70 flex items-center justify-center mx-auto text-xl font-bold">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+          </div>
+          <h2 className="text-xl font-unica uppercase tracking-wider text-white">Listing Not Found</h2>
+          <p className="text-white/60 text-xs sm:text-sm">
+            This listing may have been removed or is no longer available on the campus marketplace.
           </p>
-          <button
-            onClick={() => onNavigate('/browse')}
-            className="px-6 py-2.5 bg-black text-white rounded-full text-xs uppercase tracking-wider font-semibold cursor-pointer"
-          >
-            Back To Marketplace
-          </button>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('/browse')}
+              className="px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md"
+            >
+              Browse Other Listings
+            </button>
+          </div>
         </div>
       </div>
     );
