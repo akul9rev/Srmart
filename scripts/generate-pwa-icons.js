@@ -1,174 +1,164 @@
 import sharp from 'sharp';
 import fs from 'fs';
 
-// Master vector definition of the punchy SRMART Speed Cart (Forward-cant aerodynamic model)
-function getSvg({
-  width = 512,
-  height = 512,
-  color = '#FFFFFF',
-  background = '#000000', // Set to null for transparent
-  scale = 1.0,
-  strokeWidth = 32,
-  wheelRadius = 28,
-  offsetX = 0,
-  offsetY = 0
-}) {
-  const bgRect = background ? `<rect width="${width}" height="${height}" fill="${background}"/>` : '';
-  const halfW = width / 2;
-  const halfH = height / 2;
+async function generateBoldedOriginalAssets() {
+  console.log('Restoring and enhancing original logo (bolded + enlarged)...');
 
-  return `
-<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" xmlns="http://www.w3.org/2000/svg">
-  ${bgRect}
-  <g transform="translate(${halfW}, ${halfH}) scale(${scale}) translate(-256, -256) translate(${offsetX}, ${offsetY})">
-    <!-- 3 Dynamic Speed Trails (High Momentum, Tapered Wake) -->
-    <path d="M 68 176 H 180" stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round"/>
-    <path d="M 98 266 H 170" stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round"/>
-    <path d="M 128 356 H 185" stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round"/>
+  const inputWhite = 'scratch/original-logo-white.png';
+  if (!fs.existsSync(inputWhite)) {
+    throw new Error('Original logo not found');
+  }
 
-    <!-- Aerodynamic Handle: Angled back from top rim with rounded grip -->
-    <path d="M 112 86 H 164 L 206 176" 
-          stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  const baseImg = await sharp(inputWhite).toBuffer();
+  const meta = await sharp(inputWhite).metadata();
 
-    <!-- Forward-Leaning Basket Perimeter (~14° forward tilt) -->
-    <path d="M 206 176 H 462 L 416 356 H 176 Z" 
-          stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  // Multi-pass dilation (thickening strokes by ~2px evenly in all directions)
+  const d = 2;
+  const compositeOffsets = [
+    { input: baseImg, top: -d, left: 0 },
+    { input: baseImg, top: d, left: 0 },
+    { input: baseImg, top: 0, left: -d },
+    { input: baseImg, top: 0, left: d },
+    { input: baseImg, top: -d, left: -d },
+    { input: baseImg, top: -d, left: d },
+    { input: baseImg, top: d, left: -d },
+    { input: baseImg, top: d, left: d },
+    { input: baseImg, top: 0, left: 0 }
+  ];
 
-    <!-- Seamless Undercarriage Loop & Lower Chassis Tray -->
-    <path d="M 176 356 C 152 356 140 376 140 396 C 140 416 156 428 176 428 H 406" 
-          stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  const paddedW = meta.width + 24;
+  const paddedH = meta.height + 24;
 
-    <!-- Internal Basket Lattice Ribs (Clean, high-tech, parallel forward tilt) -->
-    <line x1="191" y1="266" x2="439" y2="266" stroke="${color}" stroke-width="${strokeWidth * 0.76}" stroke-linecap="round"/>
-    <line x1="288" y1="176" x2="254" y2="356" stroke="${color}" stroke-width="${strokeWidth * 0.76}" stroke-linecap="round"/>
-    <line x1="372" y1="176" x2="336" y2="356" stroke="${color}" stroke-width="${strokeWidth * 0.76}" stroke-linecap="round"/>
+  const dilatedBuffer = await sharp({
+    create: {
+      width: paddedW,
+      height: paddedH,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 }
+    }
+  })
+  .composite(compositeOffsets.map(o => ({
+    input: o.input,
+    top: 12 + o.top,
+    left: 12 + o.left
+  })))
+  .png()
+  .toBuffer();
 
-    <!-- Dual Heavy Solid Tech Wheels -->
-    <circle cx="224" cy="460" r="${wheelRadius}" fill="${color}"/>
-    <circle cx="360" cy="460" r="${wheelRadius}" fill="${color}"/>
-  </g>
-</svg>
-`;
-}
+  // 1. Generate Bolded White Logo (Transparent background)
+  const { data: dataW, info: infoW } = await sharp(dilatedBuffer).raw().toBuffer({ resolveWithObject: true });
+  for (let i = 0; i < dataW.length; i += 4) {
+    if (dataW[i + 3] > 25) {
+      dataW[i] = 255;
+      dataW[i + 1] = 255;
+      dataW[i + 2] = 255;
+      dataW[i + 3] = Math.min(255, Math.round(dataW[i + 3] * 1.35));
+    }
+  }
 
-async function generateIcons() {
-  console.log('Generating high-impact, punchy SRMART brand & PWA assets (X-tier styling)...');
+  const boldedWhitePng = await sharp(dataW, {
+    raw: { width: infoW.width, height: infoW.height, channels: 4 }
+  }).trim().png().toBuffer();
 
-  // 1. Transparent high-res master logos (512x512 with tight padding for web navbar/UI)
-  const logoBlackSvg = getSvg({
-    width: 512,
-    height: 512,
-    color: '#000000',
-    background: null,
-    scale: 1.08,
-    strokeWidth: 32,
-    wheelRadius: 28,
-    offsetX: 0,
-    offsetY: -6
-  });
-  await sharp(Buffer.from(logoBlackSvg)).trim().png().toFile('public/images/logo-icon.png');
-  console.log('✓ Created public/images/logo-icon.png (transparent black)');
+  fs.writeFileSync('public/images/logo-icon-white.png', boldedWhitePng);
+  console.log('✓ Created public/images/logo-icon-white.png (bolded white, transparent)');
 
-  const logoWhiteSvg = getSvg({
-    width: 512,
-    height: 512,
-    color: '#FFFFFF',
-    background: null,
-    scale: 1.08,
-    strokeWidth: 32,
-    wheelRadius: 28,
-    offsetX: 0,
-    offsetY: -6
-  });
-  await sharp(Buffer.from(logoWhiteSvg)).trim().png().toFile('public/images/logo-icon-white.png');
-  console.log('✓ Created public/images/logo-icon-white.png (transparent white)');
+  // 2. Generate Bolded Black Logo (Transparent background for Navbar & light UI)
+  const { data: dataB, info: infoB } = await sharp(boldedWhitePng).raw().toBuffer({ resolveWithObject: true });
+  for (let i = 0; i < dataB.length; i += 4) {
+    dataB[i] = 0;
+    dataB[i + 1] = 0;
+    dataB[i + 2] = 0;
+  }
+  const boldedBlackPng = await sharp(dataB, {
+    raw: { width: infoB.width, height: infoB.height, channels: 4 }
+  }).trim().png().toBuffer();
 
-  // 2. Mobile PWA Maskable Icon (512x512 on pure #000000 background, strictly engineered to stay 100% inside 400px safe zone circle)
-  const maskableSvg = getSvg({
-    width: 512,
-    height: 512,
-    color: '#FFFFFF',
-    background: '#000000',
-    scale: 0.94,
-    strokeWidth: 32,
-    wheelRadius: 28,
-    offsetX: 0,
-    offsetY: -10
-  });
-  await sharp(Buffer.from(maskableSvg)).png().toFile('public/images/pwa-maskable-512x512.png');
-  console.log('✓ Created public/images/pwa-maskable-512x512.png (512x512, pure #000000 OLED, safe zone calibrated)');
+  fs.writeFileSync('public/images/logo-icon.png', boldedBlackPng);
+  console.log('✓ Created public/images/logo-icon.png (bolded black, transparent)');
 
-  // 3. Mobile PWA Standard Icon (512x512, maximized bold scale)
-  const standard512Svg = getSvg({
-    width: 512,
-    height: 512,
-    color: '#FFFFFF',
-    background: '#000000',
-    scale: 1.0,
-    strokeWidth: 32,
-    wheelRadius: 28,
-    offsetX: 0,
-    offsetY: -10
-  });
-  await sharp(Buffer.from(standard512Svg)).png().toFile('public/images/pwa-512x512.png');
-  console.log('✓ Created public/images/pwa-512x512.png (512x512 standard icon)');
+  const bgDark = { r: 0, g: 0, b: 0, alpha: 1 }; // Pure pitch-black OLED background
 
-  // 4. 192x192 icons (for Android home screens & manifest)
-  const icon192Svg = getSvg({
-    width: 192,
-    height: 192,
-    color: '#FFFFFF',
-    background: '#000000',
-    scale: 0.94,
-    strokeWidth: 32,
-    wheelRadius: 28,
-    offsetX: 0,
-    offsetY: -10
-  });
-  await sharp(Buffer.from(icon192Svg)).png().toFile('public/images/pwa-192x192.png');
+  // 3. 512x512 maskable icon (safe zone circle 410px -> 0 pixels clipped on any phone launcher)
+  const logo410 = await sharp(boldedWhitePng)
+    .resize(410, 410, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .toBuffer();
+
+  await sharp({
+    create: { width: 512, height: 512, channels: 4, background: bgDark }
+  })
+  .composite([{ input: logo410, gravity: 'center' }])
+  .png()
+  .toFile('public/images/pwa-maskable-512x512.png');
+  console.log('✓ Created public/images/pwa-maskable-512x512.png (410px safe zone)');
+
+  // 4. 512x512 standard icon (enlarged to 435x435 for maximum presence)
+  const logo435 = await sharp(boldedWhitePng)
+    .resize(435, 435, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .toBuffer();
+
+  await sharp({
+    create: { width: 512, height: 512, channels: 4, background: bgDark }
+  })
+  .composite([{ input: logo435, gravity: 'center' }])
+  .png()
+  .toFile('public/images/pwa-512x512.png');
+  console.log('✓ Created public/images/pwa-512x512.png (435px enlarged)');
+
+  // 5. 192x192 icons (enlarged to 160x160 inside 192x192)
+  const logo160 = await sharp(boldedWhitePng)
+    .resize(160, 160, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .toBuffer();
+
+  await sharp({
+    create: { width: 192, height: 192, channels: 4, background: bgDark }
+  })
+  .composite([{ input: logo160, gravity: 'center' }])
+  .png()
+  .toFile('public/images/pwa-192x192.png');
   fs.copyFileSync('public/images/pwa-192x192.png', 'public/images/icon-192.png');
   console.log('✓ Created public/images/pwa-192x192.png & public/images/icon-192.png');
 
-  // 5. Apple Touch Icon (180x180 for iOS Safari home screen bookmarking)
-  const appleTouchSvg = getSvg({
-    width: 180,
-    height: 180,
-    color: '#FFFFFF',
-    background: '#000000',
-    scale: 0.94,
-    strokeWidth: 32,
-    wheelRadius: 28,
-    offsetX: 0,
-    offsetY: -10
-  });
-  await sharp(Buffer.from(appleTouchSvg)).png().toFile('public/images/apple-touch-icon.png');
-  console.log('✓ Created public/images/apple-touch-icon.png (180x180 iOS)');
+  // 6. Apple touch icon (180x180, enlarged to 150x150)
+  const logo150 = await sharp(boldedWhitePng)
+    .resize(150, 150, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .toBuffer();
 
-  // 6. Favicons
-  const faviconSvg = getSvg({
-    width: 128,
-    height: 128,
-    color: '#FFFFFF',
-    background: '#000000',
-    scale: 0.94,
-    strokeWidth: 34,
-    wheelRadius: 30,
-    offsetX: 0,
-    offsetY: -8
-  });
-  await sharp(Buffer.from(faviconSvg)).png().toFile('public/images/favicon.png');
+  await sharp({
+    create: { width: 180, height: 180, channels: 4, background: bgDark }
+  })
+  .composite([{ input: logo150, gravity: 'center' }])
+  .png()
+  .toFile('public/images/apple-touch-icon.png');
+  console.log('✓ Created public/images/apple-touch-icon.png (180x180)');
+
+  // 7. Favicons
+  const logo108 = await sharp(boldedWhitePng)
+    .resize(108, 108, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .toBuffer();
+
+  await sharp({
+    create: { width: 128, height: 128, channels: 4, background: bgDark }
+  })
+  .composite([{ input: logo108, gravity: 'center' }])
+  .png()
+  .toFile('public/images/favicon.png');
   fs.copyFileSync('public/images/favicon.png', 'public/favicon.png');
-  console.log('✓ Created public/images/favicon.png & public/favicon.png');
 
-  // Also generate 48x48 favicon.ico
-  const icoBuffer = await sharp(Buffer.from(faviconSvg)).resize(48, 48).toBuffer();
+  const icoBuffer = await sharp('public/favicon.png').resize(48, 48).toBuffer();
   fs.writeFileSync('public/favicon.ico', icoBuffer);
-  console.log('✓ Created public/favicon.ico');
+  console.log('✓ Created public/favicon.png and public/favicon.ico');
 
-  console.log('🎉 All mobile and web icons regenerated successfully with pure black OLED background and high-impact forward cart!');
+  // 8. Splash screen base64 image
+  const splashThumb = await sharp(boldedWhitePng).resize(96, 96, { fit: 'contain' }).png().toBuffer();
+  const splashBase64 = `data:image/png;base64,${splashThumb.toString('base64')}`;
+  fs.writeFileSync('scratch/splash-base64.txt', splashBase64);
+  console.log('✓ Generated base64 for splash screen');
+
+  console.log('All original logo assets successfully bolded, enlarged, and rendered on pure black OLED background!');
 }
 
-generateIcons().catch((err) => {
-  console.error('Error generating icons:', err);
+generateBoldedOriginalAssets().catch(err => {
+  console.error(err);
   process.exit(1);
 });
