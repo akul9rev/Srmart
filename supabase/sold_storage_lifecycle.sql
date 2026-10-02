@@ -49,3 +49,14 @@ CREATE TRIGGER trg_handle_listing_sold_lifecycle
 CREATE INDEX IF NOT EXISTS idx_listings_sold_auto_delete 
   ON public.listings(status, auto_delete_at) 
   WHERE status = 'sold' AND auto_delete_at IS NOT NULL;
+
+-- 5. Grant required permissions to service_role for backend cleanup runner
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT SELECT, UPDATE ON public.listings TO service_role;
+GRANT SELECT, DELETE ON public.listing_images TO service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL ROUTINES IN SCHEMA public TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO service_role;

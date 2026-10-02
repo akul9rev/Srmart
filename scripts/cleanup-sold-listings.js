@@ -17,6 +17,20 @@ export async function runSoldListingCleanup(supabaseClient = null) {
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
+  if (serviceRoleKey && !supabaseClient) {
+    try {
+      const parts = serviceRoleKey.split('.');
+      if (parts.length === 3) {
+        const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf8'));
+        if (payload?.role === 'anon') {
+          console.error('[CLEANUP CONFIG ERROR] SUPABASE_SERVICE_ROLE_KEY contains an "anon" key! You must set the "service_role" key in GitHub Actions Secrets (Supabase Dashboard -> Project Settings -> API -> service_role secret).');
+        } else if (payload?.role === 'service_role') {
+          console.log('[CLEANUP] Authenticated with valid service_role credentials.');
+        }
+      }
+    } catch (e) {}
+  }
+
   const client = supabaseClient || (supabaseUrl && serviceRoleKey
     ? createClient(supabaseUrl, serviceRoleKey, {
         auth: { persistSession: false, autoRefreshToken: false }
