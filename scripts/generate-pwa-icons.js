@@ -29,41 +29,33 @@ async function generateIcons() {
     .toFile('public/images/pwa-maskable-512x512.png');
   console.log('✓ Created public/images/pwa-maskable-512x512.png (512x512)');
 
-  // 2. Generate 512x512 standard icon (with safe margins on dark bg)
-  const logo400 = await sharp(sourcePath)
-    .resize(400, 400, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .toBuffer();
-
-  await sharp({
-    create: {
-      width: 512,
-      height: 512,
-      channels: 4,
-      background: bgDark,
-    },
-  })
-    .composite([{ input: logo400, gravity: 'center' }])
+  // 2. Generate 512x512 standard icon (transparent background for native Android splash screen)
+  await sharp(sourcePath)
+    .resize(360, 360, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .extend({
+      top: 76,
+      bottom: 76,
+      left: 76,
+      right: 76,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    })
     .png()
     .toFile('public/images/pwa-512x512.png');
-  console.log('✓ Created public/images/pwa-512x512.png (512x512)');
+  console.log('✓ Created public/images/pwa-512x512.png (512x512, transparent)');
 
-  // 3. Generate 192x192 standard icon
-  const logo150 = await sharp(sourcePath)
-    .resize(150, 150, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .toBuffer();
-
-  await sharp({
-    create: {
-      width: 192,
-      height: 192,
-      channels: 4,
-      background: bgDark,
-    },
-  })
-    .composite([{ input: logo150, gravity: 'center' }])
+  // 3. Generate 192x192 standard icon (transparent background)
+  await sharp(sourcePath)
+    .resize(140, 140, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .extend({
+      top: 26,
+      bottom: 26,
+      left: 26,
+      right: 26,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    })
     .png()
     .toFile('public/images/pwa-192x192.png');
-  console.log('✓ Created public/images/pwa-192x192.png (192x192)');
+  console.log('✓ Created public/images/pwa-192x192.png (192x192, transparent)');
 
   // 4. Duplicate to icon-192.png
   fs.copyFileSync('public/images/pwa-192x192.png', 'public/images/icon-192.png');
