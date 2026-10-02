@@ -149,3 +149,15 @@ html, body {
   }
 }
 
+@keyframes categoryTextGreen {
+  0% {
+    color: #ffffff;
+  }
+  0.5%, 15.5% {
+    color: #70D100;
+  }
+  16.66%, 100% {
+    color: #ffffff;
+  }
+}
+
