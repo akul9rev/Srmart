@@ -28,17 +28,65 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   </React.StrictMode>,
 )
 
-// Register PWA Service Worker for home screen installation and fast offline shell in production
+// Register PWA Service Worker with active auto-upgrade and update detection
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then((registration) => {
-        // Silently check for service worker script updates on page load
+        // 1. Silent check on launch
         registration.update().catch(() => {});
+
+        // 2. Auto-check on visibility change (whenever user switches back to the app)
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            registration.update().catch(() => {});
+          }
+        });
+
+        // 3. Auto-check when device reconnects to internet
+        window.addEventListener('online', () => {
+          registration.update().catch(() => {});
+        });
+
+        // 4. Periodic check every 15 minutes while active
+        setInterval(() => {
+          registration.update().catch(() => {});
+        }, 15 * 60 * 1000);
+
+        // 5. Instantly activate any waiting worker
+        if (registration.waiting) {
+          registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+        registration.addEventListener('updatefound', () => {
+          const installingWorker = registration.installing;
+          if (installingWorker) {
+            installingWorker.addEventListener('statechange', () => {
+              if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                installingWorker.postMessage({ type: 'SKIP_WAITING' });
+              }
+            });
+          }
+        });
       })
       .catch((error) => {
         logger.error('Service worker registration failed:', error);
       });
+
+    // 6. Seamless in-place reload when new version takes control
+    let isRefreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!isRefreshing) {
+        isRefreshing = true;
+        window.location.reload();
+      }
+    });
+
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data?.type === 'PWA_AUTO_UPGRADED' && !isRefreshing) {
+        isRefreshing = true;
+        window.location.reload();
+      }
+    });
   });
 }
 

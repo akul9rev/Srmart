@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v7';
+const CACHE_NAME = 'srmart-cache-v8';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -42,7 +42,14 @@ self.addEventListener('activate', (event) => {
           }
         })
       );
-    }).then(() => self.clients.claim())
+    }).then(async () => {
+      await self.clients.claim();
+      // Broadcast update to all active clients for instant seamless auto-upgrade
+      const clientList = await self.clients.matchAll({ type: 'window' });
+      clientList.forEach((client) => {
+        client.postMessage({ type: 'PWA_AUTO_UPGRADED', version: CACHE_NAME });
+      });
+    })
   );
 });
 
@@ -65,7 +72,23 @@ self.addEventListener('fetch', (event) => {
   // 3. Same-origin protection: only apply caching logic to same-origin first-party requests
   if (url.origin !== self.location.origin) return;
 
-  // 4. For SPA navigation requests: Network-First with cached index.html fallback
+  // 4. Manifest must ALWAYS be Network-First so browsers & Android WebAPK detect updates automatically
+  if (url.pathname === '/manifest.json') {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match('/manifest.json'))
+    );
+    return;
+  }
+
+  // 5. For SPA navigation requests: Network-First with cached index.html fallback
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
@@ -89,7 +112,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 5. For static assets (hashed JS/CSS, images, fonts, icons): Cache-first with network revalidation
+  // 6. For static assets (hashed JS/CSS, images, fonts, icons): Cache-first with network revalidation
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request)
@@ -100,8 +123,7 @@ self.addEventListener('fetch', (event) => {
             (url.pathname.startsWith('/assets/') ||
               url.pathname.startsWith('/images/') ||
               url.pathname.startsWith('/fonts/') ||
-              url.pathname === '/favicon.ico' ||
-              url.pathname === '/manifest.json')
+              url.pathname === '/favicon.ico')
           ) {
             const responseToCache = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
