@@ -1396,16 +1396,25 @@ export default function ChatDrawer({ onNavigate }) {
                     </p>
                   </div>
                 ) : (() => {
-                  const sentMessages = activeMessages.filter((m) => checkIsMe(m));
+                  const visibleMessages = activeMessages.filter(
+                    (m) =>
+                      m &&
+                      !deletedMsgIdsRef.current.has(String(m.id)) &&
+                      !chatService.getUnsentMessageIds().has(String(m.id)) &&
+                      m.text !== '[UNSENT]' &&
+                      !m.text?.startsWith?.('[UNSENT]')
+                  );
+
+                  const sentMessages = visibleMessages.filter((m) => checkIsMe(m));
                   const lastSentMsg = sentMessages[sentMessages.length - 1];
 
                   // Reset ref before render
                   firstUnreadRef.current = null;
 
-                  return activeMessages.map((msg, idx) => {
+                  return visibleMessages.map((msg, idx) => {
                     const isMe = checkIsMe(msg);
-                    const isLatestMsg = idx === activeMessages.length - 1;
-                    const nextMsg = activeMessages[idx + 1];
+                    const isLatestMsg = idx === visibleMessages.length - 1;
+                    const nextMsg = visibleMessages[idx + 1];
 
                     // Check if sent together with the next message (same sender, within 2 minutes or same timestamp)
                     const nextIsMe = nextMsg ? checkIsMe(nextMsg) : false;

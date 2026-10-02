@@ -161,12 +161,17 @@ export function MarketplaceProvider({ children }) {
             continue;
           }
 
+          const isUnread = Boolean(existing.unread || fresh.unread || (existing.unreadCount > 0) || (fresh.unreadCount > 0));
+          const unreadCount = Math.max(existing.unreadCount || 0, fresh.unreadCount || 0);
+
           merged.push({
             ...existing,
             ...fresh,
             lastMessage: actualSnippet,
             lastTime: actualTime,
             messages: mergedMsgs,
+            unread: isUnread,
+            unreadCount: unreadCount,
           });
         } else {
           const filteredMsgs = (fresh.messages || []).filter(
@@ -188,6 +193,8 @@ export function MarketplaceProvider({ children }) {
             lastMessage: actualSnippet,
             lastTime: actualTime,
             messages: filteredMsgs,
+            unread: Boolean(fresh.unread || (fresh.unreadCount > 0)),
+            unreadCount: fresh.unreadCount || 0,
           });
         }
       }
@@ -533,15 +540,15 @@ export function MarketplaceProvider({ children }) {
                       (m) => String(m.id) !== unsendMsgId && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                     );
 
-                    if (!hasRemaining || updatedMsgs.length === 0) {
-                      return null;
-                    }
-
                     const lastMsg = updatedMsgs[updatedMsgs.length - 1];
                     const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
                     const newSnippet = newLastMsg || (parsed.imageUrl
                       ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
                       : (parsed.text || ''));
+
+                    if (!newSnippet && updatedMsgs.length === 0) {
+                      return null;
+                    }
 
                     const unreadMsgs = updatedMsgs.filter(
                       (m) => String(m.sender_id) !== String(currentUser?.id) && !m.read
@@ -950,15 +957,15 @@ export function MarketplaceProvider({ children }) {
                     (m) => String(m.id) !== unsendMsgId && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                   );
 
-                  if (!hasRemaining || updatedMsgs.length === 0) {
-                    return null; // Empty: conversation card disappears completely
-                  }
-
                   const lastMsg = updatedMsgs[updatedMsgs.length - 1];
                   const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
                   const newSnippet = newLastMsg || (parsed.imageUrl
                     ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
                     : (parsed.text || ''));
+
+                  if (!newSnippet && updatedMsgs.length === 0) {
+                    return null; // Truly empty: remove conversation card
+                  }
 
                   const unreadMsgs = updatedMsgs.filter(
                     (m) => String(m.sender_id) !== String(currentUser.id) && !m.read
@@ -967,6 +974,7 @@ export function MarketplaceProvider({ children }) {
                   return {
                     ...conv,
                     lastMessage: newSnippet,
+                    lastTime: lastMsg?.time || 'Recently',
                     unread: unreadMsgs.length > 0,
                     unreadCount: unreadMsgs.length,
                     messages: updatedMsgs,
@@ -977,10 +985,12 @@ export function MarketplaceProvider({ children }) {
               .filter(Boolean)
           );
 
-          // Clear any notification associated with this conversation
-          setNotifications((prev) =>
-            prev.filter((n) => n.conversationId !== targetConvId)
-          );
+          // Clear any notification associated with this conversation if no remaining messages
+          if (!hasRemaining && !newLastMsg) {
+            setNotifications((prev) =>
+              prev.filter((n) => String(n.conversationId) !== targetConvId)
+            );
+          }
 
           // And background refresh from server to confirm
           chatService.getConversations(currentUser.id).then((updatedConvs) => {
@@ -1021,8 +1031,6 @@ export function MarketplaceProvider({ children }) {
           const p = payload?.payload || payload;
           const newRow = p?.newMsgRow;
           const targetConvId = String(p?.conversationId || '');
-          const sellerId = String(p?.sellerId || '');
-          const buyerId = String(p?.buyerId || '');
           const myId = String(currentUser?.id || '');
 
           if (newRow && targetConvId) {
@@ -1030,11 +1038,10 @@ export function MarketplaceProvider({ children }) {
             // The sender already added their message locally in addMessageToActiveChat
             if (isMe) return;
 
-            const isRecipient = myId && (myId === sellerId || myId === buyerId);
             const parsed = chatService.parseMessageContent(newRow.text);
             const formattedMsg = {
               id: String(newRow.id),
-              sender: isMe ? 'me' : 'seller',
+              sender: 'seller',
               sender_id: newRow.sender_id,
               text: parsed.text,
               imageUrl: parsed.imageUrl,
@@ -1048,90 +1055,83 @@ export function MarketplaceProvider({ children }) {
               const idx = prev.findIndex(
                 (c) =>
                   String(c.id) === targetConvId ||
-                  (p.productId && (String(c.productId) === String(p.productId) && ((c.buyerId && c.buyerId === buyerId) || (c.sellerId && c.sellerId === sellerId))))
+                  (p.productId && (String(c.productId) === String(p.productId) && ((c.buyerId && c.buyerId === p.buyerId) || (c.sellerId && c.sellerId === p.sellerId))))
               );
 
               if (idx >= 0) {
                 const updated = [...prev];
                 const conv = updated[idx];
                 const msgs = conv.messages || [];
-                if (!msgs.some((m) => String(m.id) === String(formattedMsg.id))) {
-                  updated[idx] = {
-                    ...conv,
-                    id: targetConvId || conv.id,
-                    lastMessage: previewSnippet,
-                    lastTime: formattedMsg.time,
-                    unread: !isMe,
-                    unreadCount: !isMe ? (conv.unreadCount || 0) + 1 : conv.unreadCount,
-                    messages: [...msgs, formattedMsg],
-                  };
-                  const [moved] = updated.splice(idx, 1);
-                  return [moved, ...updated];
-                }
-                return prev;
-              }
+                const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
+                const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
 
-              // If conversation doesn't exist yet in recipient's inbox and user is the recipient:
-              if (isRecipient && !isMe) {
-                const amISeller = myId === sellerId;
-                const otherName = amISeller ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller');
-
-                const newConv = {
-                  id: targetConvId,
-                  role: amISeller ? 'selling' : 'buying',
-                  productId: p.productId,
-                  productTitle: p.productTitle || 'Campus Item',
-                  productPrice: Number(p.productPrice || 0),
-                  productImage: p.productImage || '/images/placeholder.svg',
-                  sellerName: otherName,
-                  sellerAvatar: null,
-                  sellerId: p.sellerId,
-                  buyerId: p.buyerId,
-                  buyerName: p.buyerName,
+                updated[idx] = {
+                  ...conv,
+                  id: targetConvId || conv.id,
                   lastMessage: previewSnippet,
                   lastTime: formattedMsg.time,
                   unread: true,
-                  unreadCount: 1,
-                  messages: [formattedMsg],
+                  unreadCount: (conv.unreadCount || 0) + (alreadyHasMsg ? 0 : 1),
+                  messages: newMsgs,
                 };
-
-                return [newConv, ...prev];
+                const [moved] = updated.splice(idx, 1);
+                return [moved, ...updated];
               }
 
-              return prev;
+              // If conversation doesn't exist yet in recipient's inbox:
+              const amISeller = myId === String(p.sellerId);
+              const otherName = p.senderName || (amISeller ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller'));
+
+              const newConv = {
+                id: targetConvId,
+                role: amISeller ? 'selling' : 'buying',
+                productId: p.productId,
+                productTitle: p.productTitle || 'Campus Item',
+                productPrice: Number(p.productPrice || 0),
+                productImage: p.productImage || '/images/placeholder.svg',
+                sellerName: otherName,
+                sellerAvatar: p.senderAvatar || null,
+                sellerId: p.sellerId || (amISeller ? myId : newRow.sender_id),
+                buyerId: p.buyerId || (amISeller ? newRow.sender_id : myId),
+                buyerName: p.buyerName,
+                lastMessage: previewSnippet,
+                lastTime: formattedMsg.time,
+                unread: true,
+                unreadCount: 1,
+                messages: [formattedMsg],
+              };
+
+              return [newConv, ...prev];
             });
 
-            // Also add a live notification if incoming message is not from me and intended for me
-            if (!isMe && isRecipient) {
-              const amISeller = myId === sellerId;
-              const senderDisplayName = amISeller ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller');
+            // ⚡ Instant live feedback: play chime and add notification
+            playMessageChime();
 
-              playMessageChime();
+            const senderDisplayName = p.senderName || (myId === String(p.sellerId) ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller'));
 
-              setNotifications((prev) => [
-                {
-                  id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-                  type: 'chat',
-                  conversationId: targetConvId,
-                  title: senderDisplayName,
-                  message: previewSnippet,
-                  created_at: new Date().toISOString(),
-                  read: false,
+            setNotifications((prev) => [
+              {
+                id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+                type: 'chat',
+                conversationId: targetConvId,
+                title: senderDisplayName,
+                message: previewSnippet,
+                created_at: new Date().toISOString(),
+                read: false,
+              },
+              ...prev,
+            ]);
+
+            if (!isChatDrawerOpen || activeConversationId !== targetConvId) {
+              showToast({
+                type: 'message',
+                title: senderDisplayName,
+                message: previewSnippet || 'Sent you a campus message',
+                onClick: () => {
+                  setActiveConversationId(targetConvId);
+                  setIsChatDrawerOpen(true);
                 },
-                ...prev,
-              ]);
-
-              if (!isChatDrawerOpen || activeConversationId !== targetConvId) {
-                showToast({
-                  type: 'message',
-                  title: senderDisplayName,
-                  message: previewSnippet || 'Sent you a campus message',
-                  onClick: () => {
-                    setActiveConversationId(targetConvId);
-                    setIsChatDrawerOpen(true);
-                  },
-                });
-              }
+              });
             }
           }
 
@@ -1544,24 +1544,42 @@ export function MarketplaceProvider({ children }) {
         }
 
         const effectiveConvId = convId || targetConvId;
+        const existingConv = conversations.find((c) => String(c.id) === String(effectiveConvId));
+
+        const isMeSeller = currentUser?.id && (
+          String(currentUser.id) === String(targetProduct?.seller_id || targetProduct?.seller?.id || activeChatProduct?.seller_id || activeChatProduct?.seller?.id || existingConv?.sellerId)
+        );
+
+        const recipientId = isMeSeller
+          ? (existingConv?.buyerId || activeChatProduct?.buyerId)
+          : (existingConv?.sellerId || targetProduct?.seller_id || targetProduct?.seller?.id || activeChatProduct?.seller_id);
+
+        const participantIds = [
+          isMeSeller ? currentUser?.id : recipientId,
+          isMeSeller ? recipientId : currentUser?.id,
+        ].filter(Boolean);
 
         // Build rich convMeta for live websocket broadcasting
         const convMeta = {
-          productId: targetProduct?.id || activeChatProduct?.id,
-          productTitle: targetProduct?.title || activeChatProduct?.title || 'Campus Item',
-          productPrice: targetProduct?.price || activeChatProduct?.price || 0,
-          productImage: targetProduct?.image || activeChatProduct?.images?.[0] || activeChatProduct?.image || '/images/placeholder.svg',
-          sellerId: targetProduct?.seller_id || targetProduct?.seller?.id || activeChatProduct?.seller_id || activeChatProduct?.seller?.id,
-          sellerName: targetProduct?.seller?.name || activeChatProduct?.seller?.name || 'Seller',
-          buyerId: currentUser?.id,
-          buyerName: currentUser?.name || currentUser?.full_name || 'Buyer',
+          productId: targetProduct?.id || activeChatProduct?.id || existingConv?.productId,
+          productTitle: targetProduct?.title || activeChatProduct?.title || existingConv?.productTitle || 'Campus Item',
+          productPrice: targetProduct?.price || activeChatProduct?.price || existingConv?.productPrice || 0,
+          productImage: targetProduct?.image || activeChatProduct?.images?.[0] || activeChatProduct?.image || existingConv?.productImage || '/images/placeholder.svg',
+          sellerId: isMeSeller ? currentUser?.id : recipientId,
+          sellerName: isMeSeller ? (currentUser?.name || 'Seller') : (existingConv?.sellerName || targetProduct?.seller?.name || 'Seller'),
+          buyerId: isMeSeller ? recipientId : currentUser?.id,
+          buyerName: isMeSeller ? (existingConv?.buyerName || 'Buyer') : (currentUser?.name || 'Buyer'),
+          recipientId: recipientId,
+          participantIds: participantIds,
+          senderName: currentUser?.name || 'Student',
+          senderAvatar: currentUser?.avatar || null,
         };
 
         const sentMsg = await chatService.sendMessage(effectiveConvId, currentUser.id, trimmed, imageUrl, convMeta, clientMsgId);
         if (sentMsg) {
           upsertConversation(effectiveConvId, sentMsg);
           // Sending a message confirms that the user has seen earlier messages in this chat
-          chatService.markMessagesRead(effectiveConvId, currentUser.id);
+          chatService.markMessagesRead(effectiveConvId, currentUser.id, recipientId);
           markConversationNotificationsRead(effectiveConvId);
           try {
             const bc = new BroadcastChannel('srmart_chat_sync_channel');
@@ -1605,23 +1623,24 @@ export function MarketplaceProvider({ children }) {
     if (!messageId) return false;
 
     const convId = targetConvId || activeConversationId;
+    const strMsgId = String(messageId);
+    chatService.rememberUnsentMessageId(strMsgId);
+
+    const targetConv = conversations.find((c) => String(c.id) === String(convId));
+    const recipientId = targetConv?.buyerId && targetConv?.sellerId
+      ? (String(currentUser?.id) === String(targetConv.sellerId) ? targetConv.buyerId : targetConv.sellerId)
+      : null;
+    const participantIds = [targetConv?.sellerId, targetConv?.buyerId].filter(Boolean);
 
     if (isSupabaseConfigured) {
       try {
         const session = await authService.getSession();
         const userId = session?.user?.id || currentUser?.id;
-        await chatService.unsendMessage(messageId, userId, convId);
-        // NOTE: Do NOT re-fetch conversations here — the optimistic local update
-        // below handles the UI immediately. The backend already updates
-        // last_message on the conversation row. Re-fetching would overwrite
-        // the local state with potentially stale server data.
+        await chatService.unsendMessage(messageId, userId, convId, recipientId, participantIds);
       } catch (err) {
         console.warn('Error unsending message in Supabase:', err);
       }
     }
-
-    const strMsgId = String(messageId);
-    chatService.rememberUnsentMessageId(strMsgId);
 
     setConversations((prev) =>
       prev
@@ -2191,16 +2210,10 @@ export function MarketplaceProvider({ children }) {
         return;
       }
 
+      const isUnreadDirect = c.unread === true || (c.unreadCount && Number(c.unreadCount) > 0);
       const validMsgs = (c.messages || []).filter(
         (m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
       );
-
-      // If conversation has no valid messages or empty/unsent last message, skip
-      if (validMsgs.length === 0 && (!c.lastMessage || c.lastMessage === '[UNSENT]')) {
-        return;
-      }
-
-      // Check if any unread messages are from someone other than the current user
       const unreadFromOther = validMsgs.filter(
         (m) =>
           !m.read &&
@@ -2208,71 +2221,21 @@ export function MarketplaceProvider({ children }) {
           (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
       );
 
-      const isUnreadDirect = c.unread === true || (c.unreadCount && Number(c.unreadCount) > 0);
       const hasUnread = isUnreadDirect || unreadFromOther.length > 0;
       if (!hasUnread) return;
 
       // Identify the other user uniquely
       let otherUserKey = null;
-
-      // Check sender_id on unread messages first
-      const msgFromOther = unreadFromOther.find(
-        (m) => m.sender_id && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
-      );
-      if (msgFromOther?.sender_id) {
-        otherUserKey = `id:${msgFromOther.sender_id}`;
-      }
-
-      // If not determined by message sender_id, check conversation buyer/seller IDs
-      if (!otherUserKey) {
+      if (unreadFromOther.length > 0 && unreadFromOther[0].sender_id) {
+        otherUserKey = `id:${unreadFromOther[0].sender_id}`;
+      } else {
         const isCurrentBuyer = currentUser?.id && String(c.buyerId) === String(currentUser.id);
-        const isCurrentSeller =
-          currentUser?.id &&
-          (String(c.sellerId) === String(currentUser.id) ||
-            String(c.seller?.id) === String(currentUser.id));
-
-        if (isCurrentBuyer) {
-          const sId = c.sellerId || c.seller?.id;
-          const sName = c.sellerName || c.seller?.name;
-          if (sId && (!currentUser?.id || String(sId) !== String(currentUser.id))) {
-            otherUserKey = `id:${sId}`;
-          } else if (sName) {
-            otherUserKey = `name:${sName.trim().toLowerCase()}`;
-          }
-        } else if (isCurrentSeller) {
-          const bId = c.buyerId;
-          const bName = c.buyerName;
-          if (bId && (!currentUser?.id || String(bId) !== String(currentUser.id))) {
-            otherUserKey = `id:${bId}`;
-          } else if (bName) {
-            otherUserKey = `name:${bName.trim().toLowerCase()}`;
-          }
-        } else {
-          // If role is set directly
-          if (c.role === 'buying') {
-            const sId = c.sellerId || c.seller?.id;
-            const sName = c.sellerName || c.seller?.name;
-            if (sId) otherUserKey = `id:${sId}`;
-            else if (sName) otherUserKey = `name:${sName.trim().toLowerCase()}`;
-          } else if (c.role === 'selling') {
-            const bId = c.buyerId;
-            const bName = c.buyerName;
-            if (bId) otherUserKey = `id:${bId}`;
-            else if (bName) otherUserKey = `name:${bName.trim().toLowerCase()}`;
-          }
-        }
-      }
-
-      // Fallback to whichever participant is not current user
-      if (!otherUserKey) {
-        if (c.sellerId && (!currentUser?.id || String(c.sellerId) !== String(currentUser.id))) {
-          otherUserKey = `id:${c.sellerId}`;
-        } else if (c.buyerId && (!currentUser?.id || String(c.buyerId) !== String(currentUser.id))) {
-          otherUserKey = `id:${c.buyerId}`;
-        } else if (c.sellerName) {
-          otherUserKey = `name:${c.sellerName.trim().toLowerCase()}`;
-        } else if (c.buyerName) {
-          otherUserKey = `name:${c.buyerName.trim().toLowerCase()}`;
+        const otherId = isCurrentBuyer ? (c.sellerId || c.seller?.id) : (c.buyerId || c.buyer?.id);
+        const otherName = isCurrentBuyer ? (c.sellerName || c.seller?.name) : (c.buyerName || c.buyer?.name);
+        if (otherId && (!currentUser?.id || String(otherId) !== String(currentUser.id))) {
+          otherUserKey = `id:${otherId}`;
+        } else if (otherName) {
+          otherUserKey = `name:${otherName.trim().toLowerCase()}`;
         } else {
           otherUserKey = `conv:${c.id}`;
         }

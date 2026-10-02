@@ -182,6 +182,24 @@ export const chatService = {
 
       const localUnsentIds = this.getUnsentMessageIds();
 
+      // Fetch unread message counts for this user in one quick query
+      let unreadConvCounts = new Map();
+      try {
+        const { data: unreadRows } = await supabase
+          .from('messages')
+          .select('conversation_id')
+          .eq('read', false)
+          .neq('sender_id', userId);
+        if (Array.isArray(unreadRows)) {
+          for (const row of unreadRows) {
+            if (row.conversation_id) {
+              const cid = String(row.conversation_id);
+              unreadConvCounts.set(cid, (unreadConvCounts.get(cid) || 0) + 1);
+            }
+          }
+        }
+      } catch (uErr) {}
+
       return (data || [])
         .filter((conv) => {
           const { text: cleanLastMsg, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
@@ -225,6 +243,8 @@ export const chatService = {
             }
           }
 
+          const unreadCount = unreadConvCounts.get(String(conv.id)) || 0;
+
           return {
             id: conv.id,
             role: isSeller ? 'selling' : 'buying',
@@ -247,8 +267,8 @@ export const chatService = {
             lastMessage: actualLastMessage,
             lastTime: actualLastTime,
             messages: [],
-            unread: false,
-            unreadCount: 0,
+            unread: unreadCount > 0,
+            unreadCount: unreadCount,
             status: conv.listing?.status || 'available',
           };
         });
@@ -769,16 +789,21 @@ export const chatService = {
       this.sendBroadcast(convChannel, 'new_message', payload);
 
       // 3. Broadcast to recipient's private inbox channel (for instant badge, notifications, and inbox update)
-      let recipientId = null;
+      const targetUserIds = new Set();
+      if (convMeta?.recipientId) targetUserIds.add(String(convMeta.recipientId));
+      if (Array.isArray(convMeta?.participantIds)) {
+        convMeta.participantIds.forEach((pid) => pid && targetUserIds.add(String(pid)));
+      }
       if (convMeta?.sellerId && convMeta?.buyerId) {
-        recipientId = String(msgRow.sender_id) === String(convMeta.sellerId) ? convMeta.buyerId : convMeta.sellerId;
-      } else if (convMeta?.recipientId) {
-        recipientId = convMeta.recipientId;
+        const otherId = String(msgRow.sender_id) === String(convMeta.sellerId) ? convMeta.buyerId : convMeta.sellerId;
+        if (otherId) targetUserIds.add(String(otherId));
       }
-      if (recipientId) {
-        const userChannel = this.getOrCreateUserChannel(recipientId);
+      if (msgRow.sender_id) targetUserIds.delete(String(msgRow.sender_id));
+
+      targetUserIds.forEach((uid) => {
+        const userChannel = this.getOrCreateUserChannel(uid);
         this.sendBroadcast(userChannel, 'new_message', payload);
-      }
+      });
     } catch (err) {
       logger.warn('[REALTIME] Broadcast new message notice:', err?.message || err);
     }
@@ -835,7 +860,7 @@ export const chatService = {
   /**
    * Unsend/delete a message sent by current user
    */
-  async unsendMessage(messageId, currentUserId, fallbackConvId = null) {
+  async unsendMessage(messageId, currentUserId, fallbackConvId = null, initialRecipientId = null, initialParticipantIds = []) {
     if (!messageId) return false;
 
     const strId = String(messageId);
@@ -844,13 +869,15 @@ export const chatService = {
     // 1. Immediately remember in persistent unsent cache so reload never resurrects this message on this client
     this.rememberUnsentMessageId(strId);
 
+    // 2. ⚡ INSTANT 0ms BROADCAST: Notify counterpart immediately before any blocking network DB roundtrips!
+    this.broadcastUnsend(fallbackConvId, strId, '', false, initialRecipientId, initialParticipantIds);
+
     if (!isSupabaseConfigured) {
-      this.broadcastUnsend(fallbackConvId, strId, '', false, null);
       return true;
     }
 
     try {
-      // 2. Query conversation_id and verify sender authorization
+      // 3. Query conversation_id and verify sender authorization
       const { data: targetMsg } = await supabase
         .from('messages')
         .select('conversation_id, sender_id')
@@ -878,7 +905,7 @@ export const chatService = {
 
       const convId = targetMsg?.conversation_id || fallbackConvId;
 
-      // 3. Primary attempt: Server-side SECURITY DEFINER RPC unsend_message
+      // 4. Primary attempt: Server-side SECURITY DEFINER RPC unsend_message
       if (isUuid) {
         try {
           const { data: rpcSuccess, error: rpcErr } = await supabase.rpc('unsend_message', { p_message_id: strId });
@@ -888,7 +915,7 @@ export const chatService = {
         } catch (rpcEx) {}
       }
 
-      // 4. Direct DELETE and fallback UPDATE on messages table
+      // 5. Direct DELETE and fallback UPDATE on messages table
       if (isUuid) {
         try {
           const { data: delRows, error: delErr } = await supabase
@@ -913,10 +940,10 @@ export const chatService = {
         } catch (e) {}
       }
 
-      // 5. Update conversation last_message snippet and broadcast exact new state in real time
+      // 6. Update conversation last_message snippet and broadcast exact new state in real time
       if (convId) {
-        let recipientId = null;
-        let participantIds = [];
+        let recipientId = initialRecipientId;
+        let participantIds = Array.isArray(initialParticipantIds) ? [...initialParticipantIds] : [];
         let existingUnsentIds = new Set([strId]);
 
         try {
@@ -1006,10 +1033,10 @@ export const chatService = {
             .catch(() => {});
         }
 
-        // Broadcast to conversation channel and BOTH participants to guarantee counterpart delivery
+        // Broadcast updated snippet to conversation channel and BOTH participants
         this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds);
       } else {
-        this.broadcastUnsend(fallbackConvId, strId, '', false, null);
+        this.broadcastUnsend(fallbackConvId, strId, '', false, initialRecipientId, initialParticipantIds);
       }
     } catch (err) {
       console.warn('Unsend chat operation notice:', err);
@@ -1053,42 +1080,46 @@ export const chatService = {
    * Mark unread messages in conversation as read for current user
    */
   async markMessagesRead(conversationId, currentUserId, otherUserId = null) {
-    if (!isSupabaseConfigured || !conversationId || !currentUserId) return;
+    if (!conversationId || !currentUserId) return;
 
-    const { error } = await supabase
-      .from('messages')
-      .update({ read: true })
-      .eq('conversation_id', conversationId)
-      .neq('sender_id', currentUserId);
+    // 1. ⚡ INSTANT 0ms BROADCAST: Notify other participant immediately over WebSockets & local tabs!
+    this.broadcastMessagesRead(conversationId, currentUserId, otherUserId);
 
-    if (error) {
-      console.warn('Notice marking messages read:', error.message);
-    }
+    if (!isSupabaseConfigured) return;
 
-    let recipientId = otherUserId;
-    if (!recipientId) {
+    // 2. Run DB updates asynchronously in background without blocking caller
+    (async () => {
       try {
-        const { data: convData } = await supabase
-          .from('conversations')
-          .select('buyer_id, seller_id')
-          .eq('id', conversationId)
-          .maybeSingle();
-        if (convData) {
-          recipientId = String(currentUserId).trim().toLowerCase() === String(convData.seller_id).trim().toLowerCase()
-            ? convData.buyer_id
-            : convData.seller_id;
+        const { error } = await supabase
+          .from('messages')
+          .update({ read: true })
+          .eq('conversation_id', conversationId)
+          .neq('sender_id', currentUserId);
+
+        if (error) {
+          logger.warn('Notice marking messages read:', error.message);
         }
-      } catch (e) {}
-    }
 
-    // Broadcast instant real-time read event over WebSocket
-    this.broadcastMessagesRead(conversationId, currentUserId, recipientId);
+        let recipientId = otherUserId;
+        if (!recipientId) {
+          const { data: convData } = await supabase
+            .from('conversations')
+            .select('buyer_id, seller_id')
+            .eq('id', conversationId)
+            .maybeSingle();
+          if (convData) {
+            recipientId = String(currentUserId).trim().toLowerCase() === String(convData.seller_id).trim().toLowerCase()
+              ? convData.buyer_id
+              : convData.seller_id;
+            this.broadcastMessagesRead(conversationId, currentUserId, recipientId);
+          }
+        }
 
-    try {
-      await notificationService.markConversationNotificationsRead(conversationId, currentUserId);
-    } catch (err) {
-      console.error('Error marking notifications read for conversation:', err);
-    }
+        await notificationService.markConversationNotificationsRead(conversationId, currentUserId);
+      } catch (err) {
+        logger.warn('Background markMessagesRead notice:', err);
+      }
+    })();
   },
 
   /**
