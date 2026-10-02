@@ -27,14 +27,83 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   } = useMarketplace();
   const marketplaceRef = useRef(null);
 
-  // 5 top official campus categories + More (total 6 tiles)
+  // 5 top official campus categories + More (total 6 tiles with theme-aligned icons)
   const displayCategoryTiles = [
-    { name: 'Projects', category: 'Projects' },
-    { name: 'Lab & Uniforms', category: 'Lab & Uniforms' },
-    { name: 'Calculators', category: 'Calculators' },
-    { name: 'Flat Deals', category: 'Flat Deals' },
-    { name: 'Furniture', category: 'Furniture' },
-    { name: 'More →', category: 'All', isMore: true },
+    { 
+      name: 'Projects', 
+      category: 'Projects',
+      icon: (
+        <svg className="w-4 h-4 text-[#70D100]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="4" y="4" width="16" height="16" rx="2"/>
+          <rect x="9" y="9" width="6" height="6"/>
+          <line x1="9" y1="1" x2="9" y2="4"/>
+          <line x1="15" y1="1" x2="15" y2="4"/>
+          <line x1="9" y1="20" x2="9" y2="23"/>
+          <line x1="15" y1="20" x2="15" y2="23"/>
+          <line x1="20" y1="9" x2="23" y2="9"/>
+          <line x1="20" y1="14" x2="23" y2="14"/>
+          <line x1="1" y1="9" x2="4" y2="9"/>
+          <line x1="1" y1="14" x2="4" y2="14"/>
+        </svg>
+      )
+    },
+    { 
+      name: 'Lab & Uniforms', 
+      category: 'Lab & Uniforms',
+      icon: (
+        <svg className="w-4 h-4 text-[#70D100]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M10 2v7.31a2 2 0 0 1-.37 1.17l-5.26 7.89A2 2 0 0 0 6 21h12a2 2 0 0 0 1.63-2.63l-5.26-7.89a2 2 0 0 1-.37-1.17V2"/>
+          <line x1="8.5" y1="2" x2="15.5" y2="2"/>
+          <line x1="7" y1="16" x2="17" y2="16"/>
+        </svg>
+      )
+    },
+    { 
+      name: 'Calculators', 
+      category: 'Calculators',
+      icon: (
+        <svg className="w-4 h-4 text-[#70D100]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="4" y="2" width="16" height="20" rx="2"/>
+          <line x1="8" y1="6" x2="16" y2="6"/>
+          <line x1="16" y1="14" x2="16" y2="18"/>
+          <path d="M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M8 18h.01M12 18h.01"/>
+        </svg>
+      )
+    },
+    { 
+      name: 'Flat Deals', 
+      category: 'Flat Deals',
+      icon: (
+        <svg className="w-4 h-4 text-[#70D100]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+        </svg>
+      )
+    },
+    { 
+      name: 'Furniture', 
+      category: 'Furniture',
+      icon: (
+        <svg className="w-4 h-4 text-[#70D100]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 13h18v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6z"/>
+          <path d="M3 13V8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v5"/>
+          <line x1="6" y1="18" x2="6" y2="21"/>
+          <line x1="18" y1="18" x2="18" y2="21"/>
+        </svg>
+      )
+    },
+    { 
+      name: 'More', 
+      category: 'All', 
+      isMore: true,
+      icon: (
+        <svg className="w-4 h-4 text-[#70D100]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1"/>
+          <rect x="14" y="3" width="7" height="7" rx="1"/>
+          <rect x="14" y="14" width="7" height="7" rx="1"/>
+          <rect x="3" y="14" width="7" height="7" rx="1"/>
+        </svg>
+      )
+    },
   ];
 
   const dealsItems = useMemo(() => {
@@ -219,11 +288,24 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
           {/* WHAT DO YOU NEED? */}
           <div className="mt-10 mb-8">
-            <h2 className="text-[12px] uppercase tracking-[0.18em] font-semibold text-black/60 text-center mb-4">
-              What Do You Need?
-            </h2>
+            <div className="flex items-center justify-between mb-3 px-1">
+              <h2 className="text-[12px] uppercase tracking-[0.18em] font-semibold text-black/60">
+                What Do You Need?
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('All');
+                  handleNav('/browse');
+                }}
+                className="text-[11px] font-semibold text-[#3F7700] active:text-black transition-colors flex items-center gap-0.5 cursor-pointer"
+              >
+                <span>View all</span>
+                <span>→</span>
+              </button>
+            </div>
 
-            <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+            <div className="grid grid-cols-3 gap-2.5">
               {displayCategoryTiles.map((tile) => (
                 <button
                   key={tile.name}
@@ -232,18 +314,19 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                     setSelectedCategory(tile.category);
                     handleNav('/browse');
                   }}
-                  className="group relative flex items-center justify-center py-3.5 px-1.5 bg-[#141611] hover:bg-[#182112] border border-white/15 hover:border-[#70D100] rounded-xl text-center text-[11px] min-[380px]:text-[12px] sm:text-[13px] font-semibold text-white hover:text-[#70D100] hover:scale-105 active:scale-95 active:border-[#70D100] active:text-[#70D100] transition-all duration-200 shadow-md hover:shadow-[0_0_18px_rgba(112,209,0,0.35)] cursor-pointer select-none overflow-hidden"
+                  className="group relative flex flex-col items-center justify-center py-3.5 px-2 bg-gradient-to-b from-[#181b13] to-[#0e100c] border border-white/12 border-t-white/25 rounded-2xl text-center shadow-[0_4px_14px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.1)] active:scale-[0.94] active:border-[#70D100]/80 active:shadow-[0_0_18px_rgba(112,209,0,0.45)] transition-all duration-150 cursor-pointer select-none overflow-hidden min-h-[82px]"
                 >
-                  <div className="absolute inset-0 bg-[#70D100]/10 opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity pointer-events-none" />
-                  <span className="relative z-10 flex items-center justify-center gap-1 leading-tight tracking-wide text-white group-hover:text-[#70D100] group-active:text-[#70D100] transition-colors">
-                    {tile.isMore ? (
-                      <>
-                        <span>More</span>
-                        <span className="text-[#70D100] font-bold group-hover:translate-x-1 group-active:translate-x-1 transition-transform">→</span>
-                      </>
-                    ) : (
-                      <span>{tile.name}</span>
-                    )}
+                  {/* Subtle permanent ambient neon glow bloom at the top edge */}
+                  <div className="absolute inset-x-0 top-0 h-10 bg-[radial-gradient(ellipse_at_top,rgba(112,209,0,0.2),transparent_70%)] pointer-events-none" />
+
+                  {/* Micro-Icon in glowing dark pill container */}
+                  <div className="relative z-10 w-7 h-7 rounded-lg bg-black/60 border border-[#70D100]/30 flex items-center justify-center mb-1.5 shadow-[0_0_10px_rgba(112,209,0,0.22)] group-active:border-[#70D100] group-active:scale-110 transition-all">
+                    {tile.icon}
+                  </div>
+
+                  {/* Category Name Label */}
+                  <span className="relative z-10 text-[11px] sm:text-[12px] font-medium tracking-tight text-white/95 leading-tight group-active:text-[#70D100] transition-colors line-clamp-1">
+                    {tile.name}
                   </span>
                 </button>
               ))}
