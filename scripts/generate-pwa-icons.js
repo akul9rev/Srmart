@@ -10,12 +10,13 @@ async function generateIcons() {
 
   const bgDark = { r: 15, g: 17, b: 13, alpha: 1 }; // #0f110d
 
-  // 1. Generate 512x512 maskable icon with 20% safe zone padding
-  // Canvas: 512x512, Logo inside: 360x360 centered
-  const logo360 = await sharp(sourcePath)
-    .resize(360, 360, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+  // 1. Generate 512x512 standard & maskable icon
+  // Safe zone diameter = 409.6px. Cart size: 310x310 for perfect visual weight & padding.
+  const logo310 = await sharp(sourcePath)
+    .resize(310, 310, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .toBuffer();
 
+  // 512x512 maskable icon
   await sharp({
     create: {
       width: 512,
@@ -24,46 +25,50 @@ async function generateIcons() {
       background: bgDark,
     },
   })
-    .composite([{ input: logo360, gravity: 'center' }])
+    .composite([{ input: logo310, gravity: 'center' }])
     .png()
     .toFile('public/images/pwa-maskable-512x512.png');
-  console.log('✓ Created public/images/pwa-maskable-512x512.png (512x512)');
+  console.log('✓ Created public/images/pwa-maskable-512x512.png (512x512, dark bg)');
 
-  // 2. Generate 512x512 standard icon (transparent background for native Android splash screen)
-  await sharp(sourcePath)
-    .resize(360, 360, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .extend({
-      top: 76,
-      bottom: 76,
-      left: 76,
-      right: 76,
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    })
+  // 512x512 standard icon (also with dark bg so Android/MIUI never places it on a white square)
+  await sharp({
+    create: {
+      width: 512,
+      height: 512,
+      channels: 4,
+      background: bgDark,
+    },
+  })
+    .composite([{ input: logo310, gravity: 'center' }])
     .png()
     .toFile('public/images/pwa-512x512.png');
-  console.log('✓ Created public/images/pwa-512x512.png (512x512, transparent)');
+  console.log('✓ Created public/images/pwa-512x512.png (512x512, dark bg)');
 
-  // 3. Generate 192x192 standard icon (transparent background)
-  await sharp(sourcePath)
-    .resize(140, 140, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .extend({
-      top: 26,
-      bottom: 26,
-      left: 26,
-      right: 26,
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    })
+  // 2. Generate 192x192 standard icon (dark bg, cart 116x116)
+  const logo116 = await sharp(sourcePath)
+    .resize(116, 116, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .toBuffer();
+
+  await sharp({
+    create: {
+      width: 192,
+      height: 192,
+      channels: 4,
+      background: bgDark,
+    },
+  })
+    .composite([{ input: logo116, gravity: 'center' }])
     .png()
     .toFile('public/images/pwa-192x192.png');
-  console.log('✓ Created public/images/pwa-192x192.png (192x192, transparent)');
+  console.log('✓ Created public/images/pwa-192x192.png (192x192, dark bg)');
 
-  // 4. Duplicate to icon-192.png
+  // Duplicate to icon-192.png
   fs.copyFileSync('public/images/pwa-192x192.png', 'public/images/icon-192.png');
   console.log('✓ Updated public/images/icon-192.png');
 
-  // 5. Generate apple-touch-icon.png (180x180)
-  const logo140 = await sharp(sourcePath)
-    .resize(140, 140, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+  // 3. Generate apple-touch-icon.png (180x180, dark bg, cart 110x110)
+  const logo110 = await sharp(sourcePath)
+    .resize(110, 110, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .toBuffer();
 
   await sharp({
@@ -74,14 +79,14 @@ async function generateIcons() {
       background: bgDark,
     },
   })
-    .composite([{ input: logo140, gravity: 'center' }])
+    .composite([{ input: logo110, gravity: 'center' }])
     .png()
     .toFile('public/images/apple-touch-icon.png');
-  console.log('✓ Created public/images/apple-touch-icon.png (180x180)');
+  console.log('✓ Created public/images/apple-touch-icon.png (180x180, dark bg)');
 
-  // 6. Also create a favicon.png
-  const logo96 = await sharp(sourcePath)
-    .resize(96, 96, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+  // 4. Generate favicon.png (128x128, dark bg, cart 78x78)
+  const logo78 = await sharp(sourcePath)
+    .resize(78, 78, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .toBuffer();
 
   await sharp({
@@ -92,12 +97,13 @@ async function generateIcons() {
       background: bgDark,
     },
   })
-    .composite([{ input: logo96, gravity: 'center' }])
+    .composite([{ input: logo78, gravity: 'center' }])
     .png()
-    .toFile('public/favicon.png');
-  console.log('✓ Created public/favicon.png');
+    .toFile('public/images/favicon.png');
+  fs.copyFileSync('public/images/favicon.png', 'public/favicon.png');
+  console.log('✓ Created public/favicon.png (128x128, dark bg)');
 
-  console.log('All PWA mobile icons generated successfully!');
+  console.log('All PWA mobile icons generated successfully with solid dark background!');
 }
 
 generateIcons().catch((err) => {
