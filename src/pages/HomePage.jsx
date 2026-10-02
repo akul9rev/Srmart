@@ -224,28 +224,52 @@ export default function HomePage({ onNavigate, scrollToSection }) {
             </h2>
 
             <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-              {displayCategoryTiles.map((tile) => (
-                <button
+              {displayCategoryTiles.map((tile, idx) => (
+                <div
                   key={tile.name}
-                  type="button"
-                  onClick={() => {
-                    setSelectedCategory(tile.category);
-                    handleNav('/browse');
+                  className="relative p-[1.5px] rounded-xl overflow-hidden bg-white/15 transition-all shadow-sm"
+                  style={{
+                    animation: 'beamGlowPulse 7.2s ease-in-out infinite',
+                    animationDelay: `${idx * 1.2}s`
                   }}
-                  className="group relative flex items-center justify-center py-3.5 px-1.5 bg-[#141611] hover:bg-[#182112] border border-white/15 hover:border-[#70D100] rounded-xl text-center text-[11px] min-[380px]:text-[12px] sm:text-[13px] font-semibold text-white hover:text-[#70D100] hover:scale-105 active:scale-95 active:border-[#70D100] active:text-[#70D100] transition-all duration-200 shadow-md hover:shadow-[0_0_18px_rgba(112,209,0,0.35)] cursor-pointer select-none overflow-hidden"
                 >
-                  <div className="absolute inset-0 bg-[#70D100]/10 opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity pointer-events-none" />
-                  <span className="relative z-10 flex items-center justify-center gap-1 leading-tight tracking-wide text-white group-hover:text-[#70D100] group-active:text-[#70D100] transition-colors">
-                    {tile.isMore ? (
-                      <>
-                        <span>More</span>
-                        <span className="text-[#70D100] font-bold group-hover:translate-x-1 group-active:translate-x-1 transition-transform">→</span>
-                      </>
-                    ) : (
-                      <span>{tile.name}</span>
-                    )}
-                  </span>
-                </button>
+                  {/* Circling Neon Green Runner Beam */}
+                  <div 
+                    className="absolute inset-[-150%] pointer-events-none"
+                    style={{
+                      background: 'conic-gradient(from 0deg, transparent 0deg, transparent 270deg, #70D100 360deg)',
+                      animation: 'circleBeam 7.2s linear infinite',
+                      animationDelay: `${idx * 1.2}s`
+                    }}
+                  />
+
+                  {/* Button Body */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory(tile.category);
+                      handleNav('/browse');
+                    }}
+                    className="relative z-10 w-full h-full py-3.5 px-1.5 bg-[#141611] active:bg-[#182112] rounded-[10.5px] text-center text-[11px] min-[380px]:text-[12px] sm:text-[13px] font-semibold text-white active:scale-95 transition-all cursor-pointer select-none flex items-center justify-center overflow-hidden"
+                  >
+                    <span 
+                      className="flex items-center justify-center gap-1 leading-tight tracking-wide transition-colors"
+                      style={{
+                        animation: 'beamTextPulse 7.2s ease-in-out infinite',
+                        animationDelay: `${idx * 1.2}s`
+                      }}
+                    >
+                      {tile.isMore ? (
+                        <>
+                          <span>More</span>
+                          <span className="text-[#70D100] font-bold">→</span>
+                        </>
+                      ) : (
+                        <span>{tile.name}</span>
+                      )}
+                    </span>
+                  </button>
+                </div>
               ))}
             </div>
           </div>
