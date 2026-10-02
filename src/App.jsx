@@ -13,10 +13,15 @@ import ChatDrawer from './components/ChatDrawer';
 import UserProfileModal from './components/UserProfileModal';
 import InstallPwaBanner from './components/InstallPwaBanner';
 import Toast from './components/Toast';
+import AppLoader from './components/AppLoader';
 import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
 
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isAuthPage, isProductPage }) {
-  const { toast, dismissToast, isOnline } = useMarketplace();
+  const { toast, dismissToast, isOnline, isAppInitializing } = useMarketplace();
+
+  if (isAppInitializing) {
+    return <AppLoader message="Loading Campus Marketplace..." />;
+  }
 
   return (
     <div className={`min-h-screen flex flex-col justify-between ${isAuthPage ? 'bg-off-white text-black' : 'bg-off-white'} selection:bg-[#70D100]/30 selection:text-black font-supreme`}>

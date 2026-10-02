@@ -397,6 +397,7 @@ export function MarketplaceProvider({ children }) {
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [isAppInitializing, setIsAppInitializing] = useState(true);
   const [toast, setToast] = useState(null);
   const toastTimeoutRef = useRef(null);
 
@@ -634,7 +635,10 @@ export function MarketplaceProvider({ children }) {
   const lastSyncedUserRef = useRef(null);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured) {
+      setIsAppInitializing(false);
+      return;
+    }
 
     const initAuthAndData = async () => {
       try {
@@ -679,6 +683,7 @@ export function MarketplaceProvider({ children }) {
       } finally {
         isInitialBootDoneRef.current = true;
         setLoading(false);
+        setIsAppInitializing(false);
       }
     };
 
@@ -2425,6 +2430,7 @@ export function MarketplaceProvider({ children }) {
         markAllNotificationsRead,
         markConversationNotificationsRead,
         loading,
+        isAppInitializing,
         isSupabaseConfigured,
         toast,
         showToast,
