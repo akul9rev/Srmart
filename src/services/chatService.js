@@ -1157,13 +1157,6 @@ export const chatService = {
         } catch (delEx) {
           logger.warn('[CHAT] Supabase delete exception:', delEx?.message || delEx);
         }
-
-        try {
-          await supabase
-            .from('messages')
-            .update({ text: '[UNSENT]' })
-            .eq('id', strId);
-        } catch (e) {}
       }
 
       // 6. Update conversation last_message snippet and broadcast exact new state in real time

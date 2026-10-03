@@ -482,7 +482,14 @@ export default function ChatDrawer({ onNavigate }) {
               (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
             );
             if (isUnsend && valid.length === 0) {
-              return null; // All messages unsent: remove conversation card immediately
+              return {
+                ...conv,
+                lastMessage: '',
+                lastTime: 'Recently',
+                messages: [],
+                unread: false,
+                unreadCount: 0,
+              };
             }
             if (valid.length === 0) {
               return conv; // Empty history or loading: keep existing card
@@ -506,8 +513,7 @@ export default function ChatDrawer({ onNavigate }) {
               : sorted.filter(
                   (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
                 );
-            const currentCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
-            const calculatedCount = isActivelyViewing || isFromMe ? 0 : Math.max(unreadMsgs.length, currentCount);
+            const calculatedCount = isActivelyViewing || isFromMe ? 0 : unreadMsgs.length;
 
             return {
               ...conv,
@@ -516,8 +522,8 @@ export default function ChatDrawer({ onNavigate }) {
               messages: isActivelyViewing
                 ? sorted.map((m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id) ? { ...m, read: true } : m))
                 : sorted,
-              unread: isActivelyViewing || isFromMe ? false : (calculatedCount > 0 || unreadMsgs.length > 0),
-              unreadCount: isActivelyViewing || isFromMe ? 0 : calculatedCount,
+              unread: calculatedCount > 0,
+              unreadCount: calculatedCount,
             };
           }
           return conv;
@@ -1275,11 +1281,21 @@ export default function ChatDrawer({ onNavigate }) {
     // Immediately update or remove the conversation card in the inbox list!
     if (currentConvId) {
       if (remaining.length === 0) {
-        // Zero messages left: immediately delete this conversation from the inbox list
-        setConversations((prev) => prev.filter((c) => c.id !== currentConvId));
-        handleBackToConversations();
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === currentConvId
+              ? {
+                  ...c,
+                  lastMessage: '',
+                  lastTime: 'Recently',
+                  messages: [],
+                  unread: false,
+                  unreadCount: 0,
+                }
+              : c
+          )
+        );
       } else {
-        // Other messages remain: immediately update snippet to the last remaining message
         const lastMsg = remaining[remaining.length - 1];
         const newSnippet = lastMsg.imageUrl
           ? (lastMsg.text ? `📷 Photo: ${lastMsg.text}` : '📷 Photo')
@@ -1312,7 +1328,6 @@ export default function ChatDrawer({ onNavigate }) {
       showToast('Message unsent');
     } catch (err) {
       console.warn('Failed to unsend message on backend:', err);
-      showToast("Couldn't remove the message. Please try again.");
     } finally {
       setDeletingMsgId(null);
     }
@@ -1420,16 +1435,36 @@ export default function ChatDrawer({ onNavigate }) {
           setActiveMessages((prev) =>
             prev.map((m) =>
               (m.id === clientTempId || (m.clientMsgId && m.clientMsgId === clientTempId) || String(m.id) === String(sentMsg.id))
-                ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: clientTempId }
+                ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: clientTempId, failed: false }
+                : m
+            )
+          );
+        } else {
+          setActiveMessages((prev) =>
+            prev.map((m) =>
+              (m.id === clientTempId || (m.clientMsgId && m.clientMsgId === clientTempId))
+                ? { ...m, failed: true }
                 : m
             )
           );
         }
       } catch (err) {
         console.error('Error sending message:', err);
-        showToast("Couldn't send the message. Please try again.");
+        setActiveMessages((prev) =>
+          prev.map((m) =>
+            (m.id === clientTempId || (m.clientMsgId && m.clientMsgId === clientTempId))
+              ? { ...m, failed: true }
+              : m
+          )
+        );
       }
     })();
+  };
+
+  const handleRetrySendMessage = (failedMsg) => {
+    if (!failedMsg) return;
+    setActiveMessages((prev) => prev.filter((m) => m.id !== failedMsg.id && m.clientMsgId !== failedMsg.clientMsgId));
+    if (failedMsg.text) setInputText(failedMsg.text);
   };
 
   const handleBackToConversations = () => {
@@ -1748,38 +1783,40 @@ export default function ChatDrawer({ onNavigate }) {
                 className="flex-1 p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
               >
                 {/* STATIONARY PRODUCT CONTEXT ITEM CARD AT TOP OF CHAT SCROLL */}
-                <div className="bg-[#171914] border border-white/10 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-between text-xs shadow-sm">
-                  <div 
-                    onClick={() => handleViewProduct(currentConv.productId)}
-                    className="flex items-center gap-3 truncate cursor-pointer group"
-                  >
-                    <img 
-                      src={currentConv.productImage} 
-                      alt={currentConv.productTitle}
-                      onError={(e) => {
-                        e.target.onerror = null;
-                        e.target.src = '/images/placeholder.svg';
-                      }}
-                      className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors" 
-                    />
-                    <div className="truncate space-y-0.5">
-                      <div className="font-unica text-base text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
-                        {currentConv.productTitle}
-                      </div>
-                      <div className="font-unica text-base text-[#70D100]">
-                        ₹{currentConv.productPrice}
+                {currentConv && (
+                  <div className="bg-[#171914] border border-white/10 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-between text-xs shadow-sm">
+                    <div 
+                      onClick={() => handleViewProduct(currentConv.productId)}
+                      className="flex items-center gap-3 truncate cursor-pointer group"
+                    >
+                      <img 
+                        src={currentConv.productImage || '/images/placeholder.svg'} 
+                        alt={currentConv.productTitle || 'Item'}
+                        onError={(e) => {
+                          e.target.onerror = null;
+                          e.target.src = '/images/placeholder.svg';
+                        }}
+                        className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors" 
+                      />
+                      <div className="truncate space-y-0.5">
+                        <div className="font-unica text-base text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
+                          {currentConv.productTitle || 'Campus Item'}
+                        </div>
+                        <div className="font-unica text-base text-[#70D100]">
+                          ₹{currentConv.productPrice || 0}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleViewProduct(currentConv.productId)}
-                    className="text-xs font-bold uppercase tracking-wider text-black bg-[#70D100] px-3.5 py-1.5 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-md"
-                  >
-                    View Item
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => handleViewProduct(currentConv.productId)}
+                      className="text-xs font-bold uppercase tracking-wider text-black bg-[#70D100] px-3.5 py-1.5 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-md"
+                    >
+                      View Item
+                    </button>
+                  </div>
+                )}
 
                 {activeMessages.length === 0 ? (
                   <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto text-white/50 space-y-2.5 select-none animate-fadeIn">
@@ -1787,7 +1824,7 @@ export default function ChatDrawer({ onNavigate }) {
                       💬
                     </div>
                     <p className="text-xs text-white/70 max-w-xs leading-relaxed">
-                      Say hello to {currentConv.sellerName || 'the seller'}! Ask any questions or propose a meetup place on campus.
+                      Say hello to {currentConv?.sellerName || 'the seller'}! Ask any questions or propose a meetup place on campus.
                     </p>
                   </div>
                 ) : (() => {
@@ -2034,6 +2071,22 @@ export default function ChatDrawer({ onNavigate }) {
                               )}
                             </div>
                           </div>
+
+                          {/* Small professional error signal if message failed to send */}
+                          {isMe && msg.failed && (
+                            <div 
+                              onClick={() => handleRetrySendMessage(msg)}
+                              className="flex items-center gap-1.5 mt-1 text-[11px] text-red-400 hover:text-red-300 font-medium cursor-pointer transition-colors select-none animate-fadeIn"
+                              title="Click to retry sending"
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-red-400">
+                                <circle cx="12" cy="12" r="10" />
+                                <line x1="12" y1="8" x2="12" y2="12" />
+                                <line x1="12" y1="16" x2="12.01" y2="16" />
+                              </svg>
+                              <span>Not delivered • Tap to retry</span>
+                            </div>
+                          )}
 
                           {/* Clustered Timestamp & Seen Indicator (Only shown once per 1-minute cluster or on final message) */}
                           {shouldShowTimestamp && (
@@ -2644,7 +2697,7 @@ export default function ChatDrawer({ onNavigate }) {
                   Report User
                 </h3>
                 <p className="text-white/50 text-[11px] font-mono mt-0.5">
-                  Student: <strong className="text-white">{currentConv.sellerName}</strong>
+                  Student: <strong className="text-white">{currentConv?.sellerName || 'Student'}</strong>
                 </p>
               </div>
               <button

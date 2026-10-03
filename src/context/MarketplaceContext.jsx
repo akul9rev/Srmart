@@ -193,12 +193,29 @@ export function MarketplaceProvider({ children }) {
           const sortedMsgs = [...mergedMsgs].sort(
             (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
           );
+
+          // Prune trailing unsent messages if server lastMessage doesn't match the trailing message
+          if (fresh.lastMessage !== undefined && fresh.lastMessage !== null) {
+            while (sortedMsgs.length > 0) {
+              const lastItem = sortedMsgs[sortedMsgs.length - 1];
+              const p = chatService.parseMessageContent(lastItem.text);
+              const snip = p.imageUrl ? (p.text ? `📷 Photo: ${p.text}` : '📷 Photo') : (p.text || '');
+              if (snip && fresh.lastMessage && snip !== fresh.lastMessage && !unsentIds.has(String(lastItem.id))) {
+                unsentIds.add(String(lastItem.id));
+                chatService.rememberUnsentMessageId(String(lastItem.id));
+                sortedMsgs.pop();
+              } else {
+                break;
+              }
+            }
+          }
+
           const lastMsgObj = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
           const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : null;
-          const actualSnippet = parsedLast
-            ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || ''))
-            : (fresh.lastMessage !== undefined ? fresh.lastMessage : (existing.lastMessage || ''));
-          const actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
+          const actualSnippet = (fresh.lastMessage !== undefined && fresh.lastMessage !== null)
+            ? fresh.lastMessage
+            : (parsedLast ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || '')) : (existing.lastMessage || ''));
+          const actualTime = fresh.lastTime || lastMsgObj?.time || existing.lastTime || 'Recently';
 
           const isActivelyOpen = isViewingConversation(idStr);
           
@@ -1163,6 +1180,16 @@ export function MarketplaceProvider({ children }) {
                   );
 
                   if (!hasRemaining && !newLastMsg && updatedMsgs.length === 0) {
+                    if (isViewingConversation(String(conv.id))) {
+                      return {
+                        ...conv,
+                        lastMessage: '',
+                        lastTime: 'Recently',
+                        unread: false,
+                        unreadCount: 0,
+                        messages: [],
+                      };
+                    }
                     return null; // Truly empty: remove conversation card
                   }
 
@@ -1192,9 +1219,14 @@ export function MarketplaceProvider({ children }) {
               .filter(Boolean)
           );
 
-          // Clear any notification associated with this conversation if no remaining messages
+          // Clear any notification associated with this unsent message immediately
           setNotifications((prev) =>
-            prev.filter((n) => String(n.messageId) !== unsendMsgId && (!hasRemaining ? String(n.conversationId) !== targetConvId : true))
+            prev.filter((n) => {
+              if (String(n.messageId) === unsendMsgId) return false;
+              if (String(n.id) === unsendMsgId) return false;
+              if (!hasRemaining && targetConvId && (String(n.conversationId) === targetConvId || String(n.conversation_id) === targetConvId)) return false;
+              return true;
+            })
           );
 
           // And background refresh from server to confirm
@@ -1887,19 +1919,21 @@ export function MarketplaceProvider({ children }) {
               (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
             );
             const updatedMsgs = currentMsgs.filter((m) => String(m.id) !== strMsgId);
-            if (updatedMsgs.length === 0) {
-              return null; // All messages removed: remove conversation completely from inbox!
+
+            let lastMsgSnippet = conv.lastMessage || '';
+            let lastMsgTime = conv.lastTime || 'Recently';
+
+            if (updatedMsgs.length > 0) {
+              const lastMsgObj = updatedMsgs[updatedMsgs.length - 1];
+              const parsed = chatService.parseMessageContent(lastMsgObj.text);
+              lastMsgSnippet = parsed.imageUrl
+                ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+                : (parsed.text || '');
+              lastMsgTime = lastMsgObj.time || (lastMsgObj.createdAt ? chatService.formatTimeAmPm(lastMsgObj.createdAt || lastMsgObj.time) : (conv.lastTime || 'Recently'));
+            } else if (currentMsgs.length > 0) {
+              lastMsgSnippet = '';
             }
-            const lastMsgObj = updatedMsgs[updatedMsgs.length - 1];
-            let lastMsgSnippet = '';
-            if (lastMsgObj) {
-              lastMsgSnippet = lastMsgObj.imageUrl
-                ? (lastMsgObj.text ? `📷 Photo: ${lastMsgObj.text}` : '📷 Photo')
-                : (lastMsgObj.text || '');
-            }
-            if (!lastMsgSnippet || lastMsgSnippet === '[UNSENT]') {
-              return null;
-            }
+
             const unreadMsgs = updatedMsgs.filter(
               (m) => (m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))) && !m.read
             );
@@ -1908,6 +1942,7 @@ export function MarketplaceProvider({ children }) {
               ...conv,
               messages: updatedMsgs,
               lastMessage: lastMsgSnippet,
+              lastTime: lastMsgTime,
               unread: unreadMsgs.length > 0,
               unreadCount: unreadMsgs.length,
             };
@@ -1917,11 +1952,11 @@ export function MarketplaceProvider({ children }) {
         .filter(Boolean)
     );
 
-    // Clear or mark read any notification associated with this conversation
+    // Clear or mark read any notification associated with this unsent message
     setNotifications((prev) =>
       prev.filter((n) => {
-        if (convId && String(n.conversationId) === String(convId)) return false;
-        if (targetConvId && String(n.conversationId) === String(targetConvId)) return false;
+        if (String(n.messageId) === strMsgId) return false;
+        if (String(n.id) === strMsgId) return false;
         return true;
       })
     );
@@ -2466,7 +2501,7 @@ export function MarketplaceProvider({ children }) {
         (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
       );
       const effectiveCount = sortedMsgs.length > 0 ? unreadMsgs.length : Number(c.unreadCount || 0);
-      const isConvUnread = effectiveCount > 0 || (Boolean(c.unread) && !isFromMe && effectiveCount > 0);
+      const isConvUnread = effectiveCount > 0 && !isFromMe;
 
       if (isConvUnread) {
         unreadCount += 1;
