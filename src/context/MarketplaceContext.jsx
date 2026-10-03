@@ -893,14 +893,14 @@ export function MarketplaceProvider({ children }) {
       )
       .subscribe((status, err) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          try {
-            supabase.removeChannel(channel);
-          } catch (e) {}
+          console.warn('Realtime public:listings status notice:', status, err || '');
         }
       });
 
     return () => {
-      supabase.removeChannel(channel);
+      try {
+        supabase.removeChannel(channel);
+      } catch (e) {}
     };
   }, []);
 

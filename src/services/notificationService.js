@@ -158,8 +158,8 @@ export const notificationService = {
       const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
       const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
       if (existing) {
-        try { supabase.removeChannel(existing); } catch (e) {}
-      }
+        channel = existing;
+      } else {
 
       channel = supabase
         .channel(channelName, {
@@ -198,6 +198,7 @@ export const notificationService = {
             console.warn('Realtime notifications channel status notice:', status, err || '');
           }
         });
+      }
     })();
 
     return () => {

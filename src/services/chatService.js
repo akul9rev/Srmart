@@ -1244,13 +1244,8 @@ export const chatService = {
         const channelName = `chat_${conversationId}`;
         const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
         const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
-        if (existing) {
-          try {
-            supabase.removeChannel(existing);
-          } catch (e) {}
-        }
 
-        channel = supabase.channel(channelName, {
+        channel = existing || supabase.channel(channelName, {
           config: {
             private: true,
             broadcast: { self: false },
