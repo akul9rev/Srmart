@@ -2262,22 +2262,18 @@ export default function ChatDrawer({ onNavigate }) {
                       let unreadCount = 0;
 
                       if (!isCurrentlyActive && !isExplicitlyRead && !isFromMe) {
+                        const countFromProp = Number(conv.unreadCount || 0);
                         if (validMsgs.length > 0) {
                           const unreadMsgs = validMsgs.filter(
                             (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
                           );
-                          if (unreadMsgs.length > 0) {
-                            isUnread = true;
-                            unreadCount = unreadMsgs.length;
-                          } else if (conv.unread && Number(conv.unreadCount) > 0) {
-                            isUnread = true;
-                            unreadCount = Number(conv.unreadCount);
-                          }
+                          unreadCount = Math.max(unreadMsgs.length, countFromProp);
+                          isUnread = unreadCount > 0 || Boolean(conv.unread);
+                          if (isUnread && unreadCount === 0) unreadCount = 1;
                         } else {
-                          if (conv.unread || (conv.unreadCount && Number(conv.unreadCount) > 0)) {
-                            isUnread = true;
-                            unreadCount = Number(conv.unreadCount) || 1;
-                          }
+                          unreadCount = countFromProp;
+                          isUnread = Boolean(conv.unread) || unreadCount > 0;
+                          if (isUnread && unreadCount === 0) unreadCount = 1;
                         }
                       }
 

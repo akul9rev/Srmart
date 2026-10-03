@@ -221,15 +221,11 @@ export const chatService = {
           .eq('read', false)
           .neq('sender_id', userId);
         if (Array.isArray(unreadRows)) {
-          const now = Date.now();
           for (const row of unreadRows) {
             if (row.conversation_id) {
               const cid = String(row.conversation_id);
-              const readAt = this.recentlyReadConvMap?.get?.(cid);
-              if (readAt && now - readAt < 60000) {
-                continue;
-              }
-              const lastRead = this.getLastReadTimestamp(cid);
+              const readAt = this.recentlyReadConvMap?.get?.(cid) || 0;
+              const lastRead = Math.max(this.getLastReadTimestamp(cid), readAt);
               const msgTime = new Date(row.created_at || 0).getTime();
               // If message was created at or before lastRead timestamp, it's ALREADY READ!
               if (lastRead > 0 && msgTime > 0 && msgTime <= lastRead) {

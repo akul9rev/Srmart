@@ -84,6 +84,36 @@ export function MarketplaceProvider({ children }) {
       return false;
     }
   });
+
+  const [activeConversationId, setActiveConversationId] = useState(() => {
+    try {
+      if (typeof window !== 'undefined' && window.location.hash.includes('chat-conv')) {
+        return sessionStorage.getItem('srmart_active_conv_id') || null;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+
+  // Live refs so long-lived realtime handlers never read stale drawer state
+  const isChatDrawerOpenRef = useRef(isChatDrawerOpen);
+  const activeConversationIdRef = useRef(activeConversationId);
+  const lastChatToastRef = useRef({ convId: null, at: 0 });
+  const notifiedMsgIdsRef = useRef(new Set());
+  useEffect(() => { isChatDrawerOpenRef.current = isChatDrawerOpen; }, [isChatDrawerOpen]);
+  useEffect(() => { activeConversationIdRef.current = activeConversationId; }, [activeConversationId]);
+
+  // Is the user actually looking at this conversation right now?
+  const isViewingConversation = (convId) =>
+    Boolean(
+      isChatDrawerOpenRef.current &&
+      convId &&
+      String(activeConversationIdRef.current) === String(convId) &&
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible'
+    );
+
   const pendingCreationsRef = useRef(new Map());
   const [conversations, setConversations] = useState(() => {
     try {
@@ -161,20 +191,24 @@ export function MarketplaceProvider({ children }) {
           const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : null;
           const actualSnippet = parsedLast
             ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || ''))
-            : (fresh.lastMessage || existing.lastMessage || '');
-          const actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
+            : (existing.lastMessage || fresh.lastMessage || '');
+          const actualTime = lastMsgObj?.time || existing.lastTime || fresh.lastTime || 'Recently';
 
-          const isActivelyOpen = isChatDrawerOpen && String(activeConversationId) === idStr;
-          const isExplicitlyReadLocally = existing.unread === false && (!existing.unreadCount || existing.unreadCount === 0);
+          const isActivelyOpen = isViewingConversation(idStr);
           
           let unreadCount = 0;
           let isUnread = false;
-          if (isActivelyOpen || isExplicitlyReadLocally) {
+          if (isActivelyOpen) {
             unreadCount = 0;
             isUnread = false;
           } else {
-            unreadCount = typeof fresh.unreadCount === 'number' ? fresh.unreadCount : (existing.unreadCount || 0);
-            isUnread = Boolean(fresh.unread !== undefined ? fresh.unread : (unreadCount > 0));
+            const existingCount = Number(existing.unreadCount || 0);
+            const freshCount = typeof fresh.unreadCount === 'number' ? Number(fresh.unreadCount) : 0;
+            unreadCount = Math.max(existingCount, freshCount);
+            if (unreadCount === 0 && (existing.unread || fresh.unread)) {
+              unreadCount = 1;
+            }
+            isUnread = unreadCount > 0;
           }
 
           merged.push({
@@ -197,7 +231,7 @@ export function MarketplaceProvider({ children }) {
             : (fresh.lastMessage || '');
           const actualTime = lastMsgObj?.time || fresh.lastTime || 'Recently';
 
-          const isActivelyOpen = isChatDrawerOpen && String(activeConversationId) === String(fresh.id);
+          const isActivelyOpen = isViewingConversation(fresh.id);
           const unreadCount = isActivelyOpen ? 0 : (fresh.unreadCount || 0);
           const isUnread = isActivelyOpen ? false : Boolean(fresh.unread || (unreadCount > 0));
 
@@ -230,36 +264,6 @@ export function MarketplaceProvider({ children }) {
       }
     } catch {}
   }, [conversations]);
-
-
-
-  const [activeConversationId, setActiveConversationId] = useState(() => {
-    try {
-      if (typeof window !== 'undefined' && window.location.hash.includes('chat-conv')) {
-        return sessionStorage.getItem('srmart_active_conv_id') || null;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  });
-
-  // Live refs so long-lived realtime handlers never read stale drawer state
-  const isChatDrawerOpenRef = useRef(isChatDrawerOpen);
-  const activeConversationIdRef = useRef(activeConversationId);
-  const lastChatToastRef = useRef({ convId: null, at: 0 });
-  useEffect(() => { isChatDrawerOpenRef.current = isChatDrawerOpen; }, [isChatDrawerOpen]);
-  useEffect(() => { activeConversationIdRef.current = activeConversationId; }, [activeConversationId]);
-
-  // Is the user actually looking at this conversation right now?
-  const isViewingConversation = (convId) =>
-    Boolean(
-      isChatDrawerOpenRef.current &&
-      convId &&
-      String(activeConversationIdRef.current) === String(convId) &&
-      typeof document !== 'undefined' &&
-      document.visibilityState === 'visible'
-    );
 
   // Persist chat drawer state across page reloads in the current session
   useEffect(() => {
@@ -930,12 +934,23 @@ export function MarketplaceProvider({ children }) {
 
     // Single entry point for incoming-chat alerts (chime only, no toast notification), deduped because the
     // websocket broadcast AND the DB notification row both arrive for the same message.
-    const notifyIncomingChat = (convId) => {
+    const notifyIncomingChat = (convId, msgId = null) => {
       if (!convId) return;
       const now = Date.now();
-      const last = lastChatToastRef.current;
-      if (last.convId === String(convId) && now - last.at < 4000) return;
-      lastChatToastRef.current = { convId: String(convId), at: now };
+
+      if (msgId) {
+        const strMsgId = String(msgId);
+        if (notifiedMsgIdsRef.current.has(strMsgId)) return;
+        notifiedMsgIdsRef.current.add(strMsgId);
+        if (notifiedMsgIdsRef.current.size > 200) {
+          const arr = Array.from(notifiedMsgIdsRef.current);
+          notifiedMsgIdsRef.current = new Set(arr.slice(-100));
+        }
+      } else {
+        const last = lastChatToastRef.current;
+        if (last.convId === String(convId) && now - last.at < 600) return;
+        lastChatToastRef.current = { convId: String(convId), at: now };
+      }
 
       playMessageChime();
     };
@@ -960,7 +975,7 @@ export function MarketplaceProvider({ children }) {
               if (viewing) {
                 notificationService.markConversationNotificationsRead(newNotif.conversationId, currentUser.id).catch(() => {});
               }
-              notifyIncomingChat(newNotif.conversationId, newNotif.title, newNotif.body);
+              notifyIncomingChat(newNotif.conversationId, newNotif.id);
               chatService.getConversations(currentUser.id).then((updatedConvs) => {
                 if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
               });
@@ -1023,7 +1038,7 @@ export function MarketplaceProvider({ children }) {
                   const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
                   const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
 
-                  const isActivelyOpen = isChatDrawerOpen && String(activeConversationId) === String(newRow.conversation_id);
+                  const isActivelyOpen = isViewingConversation(newRow.conversation_id);
                   updated[idx] = {
                     ...conv,
                     lastMessage: previewSnippet,
@@ -1038,7 +1053,7 @@ export function MarketplaceProvider({ children }) {
                 return prev;
               });
 
-              notifyIncomingChat(newRow.conversation_id);
+              notifyIncomingChat(newRow.conversation_id, newRow.id);
             }
           }
 
@@ -1176,6 +1191,8 @@ export function MarketplaceProvider({ children }) {
                   (p.productId && (String(c.productId) === String(p.productId) && ((c.buyerId && c.buyerId === p.buyerId) || (c.sellerId && c.sellerId === p.sellerId))))
               );
 
+              const isActivelyOpen = isViewingConversation(targetConvId);
+
               if (idx >= 0) {
                 const updated = [...prev];
                 const conv = updated[idx];
@@ -1183,13 +1200,15 @@ export function MarketplaceProvider({ children }) {
                 const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
                 const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
 
+                const newUnreadCount = isActivelyOpen ? 0 : ((conv.unreadCount || 0) + (alreadyHasMsg ? 0 : 1));
+
                 updated[idx] = {
                   ...conv,
                   id: targetConvId || conv.id,
                   lastMessage: previewSnippet,
                   lastTime: formattedMsg.time,
-                  unread: true,
-                  unreadCount: (conv.unreadCount || 0) + (alreadyHasMsg ? 0 : 1),
+                  unread: isActivelyOpen ? false : true,
+                  unreadCount: newUnreadCount,
                   messages: newMsgs,
                 };
                 const [moved] = updated.splice(idx, 1);
@@ -1199,6 +1218,8 @@ export function MarketplaceProvider({ children }) {
               // If conversation doesn't exist yet in recipient's inbox:
               const amISeller = myId === String(p.sellerId);
               const otherName = p.senderName || (amISeller ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller'));
+
+              const isActivelyOpenNew = isViewingConversation(targetConvId);
 
               const newConv = {
                 id: targetConvId,
@@ -1214,15 +1235,15 @@ export function MarketplaceProvider({ children }) {
                 buyerName: p.buyerName,
                 lastMessage: previewSnippet,
                 lastTime: formattedMsg.time,
-                unread: true,
-                unreadCount: 1,
+                unread: isActivelyOpenNew ? false : true,
+                unreadCount: isActivelyOpenNew ? 0 : 1,
                 messages: [formattedMsg],
               };
 
               return [newConv, ...prev];
             });
 
-            // ⚡ Instant live feedback: chime + toast + badge (deduped with DB notification row)
+            // ⚡ Instant live feedback: chime + badge (deduped with DB notification row)
             const senderDisplayName = p.senderName || (myId === String(p.sellerId) ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller'));
             const viewingNow = isViewingConversation(targetConvId);
 
@@ -1241,7 +1262,7 @@ export function MarketplaceProvider({ children }) {
               ]);
             }
 
-            notifyIncomingChat(targetConvId, senderDisplayName, previewSnippet);
+            notifyIncomingChat(targetConvId, newRow?.id);
           }
 
           if (currentUser?.id) {
