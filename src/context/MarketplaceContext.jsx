@@ -908,9 +908,9 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => {
     if (!currentUser?.id || !isSupabaseConfigured) return;
 
-    // Single entry point for incoming-chat alerts (chime + toast), deduped because the
+    // Single entry point for incoming-chat alerts (chime only, no toast notification), deduped because the
     // websocket broadcast AND the DB notification row both arrive for the same message.
-    const notifyIncomingChat = (convId, title, body) => {
+    const notifyIncomingChat = (convId) => {
       if (!convId) return;
       const now = Date.now();
       const last = lastChatToastRef.current;
@@ -918,17 +918,6 @@ export function MarketplaceProvider({ children }) {
       lastChatToastRef.current = { convId: String(convId), at: now };
 
       playMessageChime();
-      if (!isViewingConversation(convId)) {
-        showToast({
-          type: 'message',
-          title: title || 'New Message',
-          message: body || 'Sent you a campus message',
-          onClick: () => {
-            setActiveConversationId(String(convId));
-            setIsChatDrawerOpen(true);
-          },
-        }, 6000);
-      }
     };
 
     let userChatChannel = null;

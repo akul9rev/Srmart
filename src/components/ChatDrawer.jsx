@@ -2236,13 +2236,6 @@ export default function ChatDrawer({ onNavigate }) {
         </div>
       )}
 
-      {/* Toast Feedback Notification Banner */}
-      {toastMessage && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[70] bg-[#171914] text-white border border-[#70D100]/60 px-5 py-3 rounded-full shadow-2xl text-xs font-medium flex items-center gap-2.5 animate-fadeIn">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#70D100] animate-pulse flex-shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Compact Aesthetic Report User Modal Popup */}
       {reportUserModalOpen && currentConv && (
