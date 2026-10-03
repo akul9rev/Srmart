@@ -486,7 +486,7 @@ export default function ChatDrawer({ onNavigate }) {
               });
             }
           }).catch(() => {});
-        }, 15000);
+        }, 3000);
       }
 
       return () => {

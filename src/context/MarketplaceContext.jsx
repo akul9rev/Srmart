@@ -863,7 +863,9 @@ export function MarketplaceProvider({ children }) {
       )
       .subscribe((status, err) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          console.warn('Realtime public:listings status notice:', status, err || '');
+          try {
+            supabase.removeChannel(channel);
+          } catch (e) {}
         }
       });
 
@@ -901,10 +903,11 @@ export function MarketplaceProvider({ children }) {
       }
     );
 
-    const convChannel = supabase
-      .channel(`user_chat_sync_${currentUser.id}`, {
+    const userChatChannel = supabase
+      .channel(`user_inbox_${currentUser.id}`, {
         config: {
           private: true,
+          broadcast: { self: false },
         },
       })
       .on(
@@ -925,19 +928,6 @@ export function MarketplaceProvider({ children }) {
           });
         }
       )
-      .subscribe((status, err) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          console.warn('Realtime user_chat_sync status notice:', status, err || '');
-        }
-      });
-
-    const userChatChannel = supabase
-      .channel(`user_inbox_${currentUser.id}`, {
-        config: {
-          private: true,
-          broadcast: { self: false },
-        },
-      })
       .on(
         'broadcast',
         { event: 'unsend_message' },
@@ -1159,7 +1149,6 @@ export function MarketplaceProvider({ children }) {
 
     return () => {
       notifUnsubscribe();
-      supabase.removeChannel(convChannel);
       supabase.removeChannel(userChatChannel);
     };
   }, [currentUser?.id]);
@@ -1511,7 +1500,8 @@ export function MarketplaceProvider({ children }) {
     if (isSupabaseConfigured && currentUser?.id) {
       try {
         let convId = activeConversationId;
-        const isDraft = !convId || String(convId).startsWith('draft-');
+        const isDraft = !convId || String(convId).startsWith('draft-') || String(convId).startsWith('local-');
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId));
 
         const targetProduct = activeChatProduct || (() => {
           const match = conversations.find(
@@ -1531,13 +1521,13 @@ export function MarketplaceProvider({ children }) {
           };
         })();
 
-        // Only create conversation if this is a brand new draft conversation!
-        if (isDraft && targetProduct) {
+        // Create conversation if this is a draft or not yet a valid database UUID
+        if ((isDraft || !isUuid) && targetProduct) {
           try {
             logger.debug('[CHAT] addMessage: Creating/getting conversation for product:', targetProduct.id);
             const newConvId = await chatService.createOrGetConversation(targetProduct, currentUser.id);
             logger.debug('[CHAT] addMessage: createOrGetConversation returned:', newConvId);
-            if (newConvId) {
+            if (newConvId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(newConvId))) {
               const oldId = convId;
               convId = newConvId;
               setActiveConversationId(convId);
@@ -1608,18 +1598,6 @@ export function MarketplaceProvider({ children }) {
         return optimisticSentMsg;
       } catch (err) {
         console.error('[CHAT] addMessage: FAILED:', err);
-        // Rollback optimistic message so failed message is not permanently displayed as sent
-        setConversations((prev) =>
-          prev.map((c) => {
-            if (String(c.id) === String(targetConvId) || String(c.id) === String(effectiveConvId)) {
-              return {
-                ...c,
-                messages: (c.messages || []).filter((m) => String(m.id) !== String(clientMsgId)),
-              };
-            }
-            return c;
-          })
-        );
         throw err;
       }
     } else {

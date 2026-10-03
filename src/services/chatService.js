@@ -208,13 +208,9 @@ export const chatService = {
             localUnsentIds.add(String(id));
           });
 
-          const hasValidLast =
-            cleanLastMsg !== '' &&
-            cleanLastMsg !== '[UNSENT]' &&
-            !cleanLastMsg.startsWith('[UNSENT]') &&
-            cleanLastMsg !== 'Started a new campus inquiry.';
-
-          return hasValidLast;
+          // Only filter out conversations if explicitly marked unsent
+          const isExplicitlyUnsent = cleanLastMsg === '[UNSENT]' || cleanLastMsg?.startsWith?.('[UNSENT]');
+          return !isExplicitlyUnsent;
         })
         .map((conv) => {
           const { text: cleanLastSnippet, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
@@ -350,28 +346,26 @@ export const chatService = {
     let listingUuid = listing.id;
     let sellerUuid = listing.seller?.id || listing.seller_id;
 
-    const isListingUuid = listingUuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(listingUuid));
-
-    // If listing.id is a slug or not a UUID, query Supabase to find real listing UUID and seller_id
-    if (!isListingUuid && (listing.slug || listing.id)) {
-      try {
-        const searchSlug = listing.slug || listing.id;
+    // Look up actual listing row from Supabase to guarantee exact UUID and exact seller_id
+    try {
+      const queryTerm = listingUuid || listing.slug || listing.id;
+      if (queryTerm) {
         const { data: dbItem } = await supabase
           .from('listings')
           .select('id, seller_id')
-          .or(`slug.eq.${searchSlug},id.eq.${searchSlug}`)
+          .or(`id.eq.${queryTerm},slug.eq.${queryTerm}`)
           .maybeSingle();
 
         if (dbItem?.id) {
           listingUuid = dbItem.id;
-          if (!sellerUuid) sellerUuid = dbItem.seller_id;
+          sellerUuid = dbItem.seller_id;
         }
-      } catch (e) {
-        console.warn('Listing UUID lookup notice:', e);
       }
+    } catch (e) {
+      console.warn('Listing lookup notice:', e);
     }
 
-    if (sellerUuid === buyerId) {
+    if (sellerUuid && String(sellerUuid) === String(buyerId)) {
       return `self-chat-${listingUuid || listing.id}`;
     }
 
@@ -386,7 +380,7 @@ export const chatService = {
     }
 
     try {
-      // Check if conversation already exists
+      // 1. Check if conversation already exists
       const { data: existing } = await supabase
         .from('conversations')
         .select('id')
@@ -398,61 +392,7 @@ export const chatService = {
         return existing.id;
       }
 
-      // Ensure buyer profile exists (authenticated user can upsert their own profile)
-      try {
-        const { data: session } = await supabase.auth.getSession();
-        if (session?.session?.user) {
-          const authUser = session.session.user;
-          const buyerName = authUser.user_metadata?.full_name || (authUser.email ? authUser.email.split('@')[0] : 'Student');
-          const { error: buyerProfErr } = await supabase.from('profiles').upsert({
-            id: buyerId,
-            full_name: buyerName.length >= 2 ? buyerName : buyerName + ' User',
-            email: authUser.email || `${buyerId}@campus.edu`,
-            department: authUser.user_metadata?.department || 'Engineering',
-            year_of_study: authUser.user_metadata?.year_of_study || 'Student',
-          }, { onConflict: 'id' });
-          if (buyerProfErr) {
-            logger.error('[CHAT] Buyer profile upsert FAILED:', buyerProfErr.code, buyerProfErr.message);
-          } else {
-            logger.debug('[CHAT] Buyer profile ensured OK for', buyerId);
-          }
-        } else {
-          logger.warn('[CHAT] No auth session found for buyer profile upsert');
-        }
-      } catch (profileErr) {
-        logger.error('[CHAT] Buyer profile ensure exception:', profileErr);
-      }
-
-      // Ensure seller profile exists (use listing data as fallback)
-      if (sellerUuid && sellerUuid !== buyerId) {
-        try {
-          const { data: sellerProfile } = await supabase
-            .from('profiles')
-            .select('id')
-            .eq('id', sellerUuid)
-            .maybeSingle();
-
-          if (!sellerProfile) {
-            const sellerName = listing.seller?.name || listing.specifications?.seller_name || 'Student Seller';
-            const { error: sellerProfErr } = await supabase.from('profiles').upsert({
-              id: sellerUuid,
-              full_name: sellerName.length >= 2 ? sellerName : sellerName + ' User',
-              email: `${sellerUuid.substring(0, 8)}@campus.edu`,
-              department: listing.seller?.department || 'Engineering',
-              year_of_study: listing.seller?.year || 'Student',
-            }, { onConflict: 'id' });
-            if (sellerProfErr) {
-              logger.error('[CHAT] Seller profile upsert FAILED:', sellerProfErr.code, sellerProfErr.message);
-            } else {
-              logger.debug('[CHAT] Seller profile ensured OK for', sellerUuid);
-            }
-          }
-        } catch (sellerProfileErr) {
-          logger.error('[CHAT] Seller profile ensure exception:', sellerProfileErr);
-        }
-      }
-
-      // Create new conversation
+      // 2. Create new conversation
       logger.debug('[CHAT] Creating conversation:', { listing_id: listingUuid, buyer_id: buyerId, seller_id: sellerUuid });
       const { data, error } = await supabase
         .from('conversations')
@@ -466,6 +406,15 @@ export const chatService = {
         .single();
 
       if (error) {
+        // If conflict or concurrent insert:
+        const { data: retryExisting } = await supabase
+          .from('conversations')
+          .select('id')
+          .eq('listing_id', listingUuid)
+          .eq('buyer_id', buyerId)
+          .maybeSingle();
+        if (retryExisting?.id) return retryExisting.id;
+
         logger.error('[CHAT] Conversation INSERT FAILED:', error.code, error.message);
         return `local-conv-${listingUuid || listing.id}-${buyerId}`;
       }
@@ -522,11 +471,20 @@ export const chatService = {
     }
 
     try {
+      // 1. Ensure sender_id matches active authenticated Supabase user session to satisfy RLS
+      let activeSenderId = senderId;
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (sessionData?.session?.user?.id) {
+          activeSenderId = sessionData.session.user.id;
+        }
+      } catch (e) {}
+
       // Insert message
-      logger.debug('[CHAT] Sending message to conv:', conversationId);
+      logger.debug('[CHAT] Sending message to conv:', conversationId, 'sender:', activeSenderId);
       const insertPayload = {
         conversation_id: conversationId,
-        sender_id: senderId,
+        sender_id: activeSenderId,
         text: dbText,
       };
       if (customMsgId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(customMsgId))) {
@@ -540,7 +498,7 @@ export const chatService = {
         .single();
 
       if (msgError) {
-        logger.error('[CHAT] Message INSERT FAILED:', msgError.code, msgError.message);
+        logger.error('[CHAT] Message INSERT FAILED:', msgError.code, msgError.message, msgError.details);
         throw msgError;
       }
       logger.debug('[CHAT] Message sent OK:', msgData.id);
@@ -568,21 +526,25 @@ export const chatService = {
 
       const encodedLastMsg = this.encodeConversationLastMessage(lastMsgSnippet, existingUnsentIds);
 
-      // Update conversation last message timestamp
-      await supabase
-        .from('conversations')
-        .update({
-          last_message: encodedLastMsg,
-          last_message_at: new Date().toISOString(),
-        })
-        .eq('id', conversationId);
+      // Update conversation last message timestamp safely
+      try {
+        await supabase
+          .from('conversations')
+          .update({
+            last_message: encodedLastMsg,
+            last_message_at: new Date().toISOString(),
+          })
+          .eq('id', conversationId);
+      } catch (updateErr) {
+        console.warn('Last message update notice:', updateErr);
+      }
 
       const parsed = this.parseMessageContent(msgData.text);
 
       return {
         id: String(msgData.id),
         sender: 'me',
-        sender_id: senderId,
+        sender_id: activeSenderId,
         text: parsed.text,
         imageUrl: parsed.imageUrl,
         read: Boolean(msgData.read),
