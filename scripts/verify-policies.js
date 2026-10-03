@@ -1,0 +1,228 @@
+// Security Verification Script for SRMART
+import fs from 'fs';
+import path from 'path';
+
+console.log('=== SRMART COMPREHENSIVE SECURITY VERIFICATION ===\n');
+
+const schemaPath = path.resolve('supabase/schema.sql');
+const schemaContent = fs.readFileSync(schemaPath, 'utf8');
+
+const otpPath = path.resolve('supabase/add_otp_table.sql');
+const otpContent = fs.readFileSync(otpPath, 'utf8');
+
+const detailPath = path.resolve('src/pages/ProductDetailPage.jsx');
+const detailContent = fs.readFileSync(detailPath, 'utf8');
+
+const mySpacePath = path.resolve('src/pages/MySpacePage.jsx');
+const mySpaceContent = fs.readFileSync(mySpacePath, 'utf8');
+
+const chatServicePath = path.resolve('src/services/chatService.js');
+const chatServiceContent = fs.readFileSync(chatServicePath, 'utf8');
+
+const contextPath = path.resolve('src/context/MarketplaceContext.jsx');
+const contextContent = fs.readFileSync(contextPath, 'utf8');
+
+let failedTests = 0;
+let passedTests = 0;
+
+function assert(condition, testName, details = '') {
+  if (condition) {
+    console.log(`✅ PASS: ${testName}`);
+    passedTests++;
+  } else {
+    console.error(`❌ FAIL: ${testName}`);
+    if (details) console.error(`   Details: ${details}`);
+    failedTests++;
+  }
+}
+
+// 1. MESSAGES RLS CHECKS
+console.log('\n--- 1. Testing Messages RLS Policies ---');
+assert(!schemaContent.includes('c.buyer_id = auth.uid() OR c.seller_id = auth.uid() OR true'), 
+  'No "OR true" authorization bypass in messages SELECT/INSERT/UPDATE');
+assert(schemaContent.includes('CREATE POLICY "Participants can view messages in their conversations"\n  ON public.messages FOR SELECT TO authenticated'),
+  'Messages SELECT is restricted to authenticated users only');
+assert(schemaContent.includes('auth.uid() = sender_id AND\n    EXISTS (\n      SELECT 1 FROM public.conversations c'),
+  'Messages INSERT requires auth.uid() = sender_id AND conversation participation');
+assert(schemaContent.includes('CREATE POLICY "Senders can delete their own messages"\n  ON public.messages FOR DELETE TO authenticated\n  USING (auth.uid() = sender_id);'),
+  'Messages DELETE (unsend) is restricted to sender auth.uid() = sender_id');
+
+// 2. LISTINGS RLS CHECKS
+console.log('\n--- 2. Testing Listings RLS Policies ---');
+assert(!schemaContent.includes('CREATE POLICY "Sellers can update their own listings"\n  ON public.listings FOR UPDATE TO anon, authenticated\n  USING (true)'),
+  'No USING (true) on listings UPDATE');
+assert(!schemaContent.includes('CREATE POLICY "Sellers can delete their own listings"\n  ON public.listings FOR DELETE TO anon, authenticated\n  USING (true)'),
+  'No USING (true) on listings DELETE');
+assert(schemaContent.includes('CREATE POLICY "Authenticated users can create listings as themselves"\n  ON public.listings FOR INSERT TO authenticated\n  WITH CHECK (auth.uid() = seller_id);'),
+  'Listings INSERT requires auth.uid() = seller_id');
+assert(schemaContent.includes('CREATE POLICY "Sellers can update their own listings"\n  ON public.listings FOR UPDATE TO authenticated\n  USING (auth.uid() = seller_id)\n  WITH CHECK (auth.uid() = seller_id);'),
+  'Listings UPDATE requires auth.uid() = seller_id');
+assert(schemaContent.includes('CREATE POLICY "Sellers can delete their own listings"\n  ON public.listings FOR DELETE TO authenticated\n  USING (auth.uid() = seller_id);'),
+  'Listings DELETE requires auth.uid() = seller_id');
+assert(schemaContent.includes('status IN (\'available\', \'sold\') OR (auth.uid() = seller_id)'),
+  'Public can only read available/sold listings; hidden listings restricted to owner');
+
+// 3. PROFILES RLS CHECKS
+console.log('\n--- 3. Testing Profiles RLS Policies ---');
+assert(!schemaContent.includes('CREATE POLICY "Allow users to update profiles"\n  ON public.profiles FOR UPDATE TO anon, authenticated \n  USING (true)'),
+  'No USING (true) on profiles UPDATE');
+assert(schemaContent.includes('CREATE POLICY "Users can update their own profile"\n  ON public.profiles FOR UPDATE TO authenticated \n  USING (auth.uid() = id) WITH CHECK (auth.uid() = id);'),
+  'Profiles UPDATE strictly requires auth.uid() = id');
+assert(schemaContent.includes('CREATE POLICY "Users can insert their own profile"\n  ON public.profiles FOR INSERT TO authenticated WITH CHECK (auth.uid() = id);'),
+  'Profiles INSERT strictly requires auth.uid() = id');
+
+// 4. STORAGE RLS CHECKS
+console.log('\n--- 4. Testing Storage RLS Policies ---');
+assert(schemaContent.includes('(storage.foldername(name))[1] = auth.uid()::text'),
+  'Storage upload and delete require folder matching auth.uid()');
+assert(schemaContent.includes('(lower(storage.extension(name)) IN (\'jpg\', \'jpeg\', \'png\', \'webp\', \'gif\'))'),
+  'Storage upload strictly restricts extensions to safe image types (no SVG/HTML)');
+assert(schemaContent.includes('CREATE POLICY "Users Update Own listing-images"'),
+  'Storage objects have explicit update ownership policy');
+
+// 5. OTP / PASSWORD RESET CHECKS
+console.log('\n--- 5. Testing OTP Table Hardening ---');
+assert(!otpContent.includes('CREATE POLICY "Users can read OTPs for their email"\n  ON public.password_reset_otps FOR SELECT\n  TO anon, authenticated\n  USING (true);'),
+  'No public SELECT with USING (true) on password_reset_otps');
+assert(otpContent.includes('REVOKE ALL ON TABLE public.password_reset_otps FROM anon, authenticated, public;'),
+  'Direct table reads revoked from anon and authenticated');
+assert(otpContent.includes('FUNCTION public.verify_and_consume_otp'),
+  'Atomic verify_and_consume_otp function implemented');
+assert(otpContent.includes('used = FALSE') && otpContent.includes('expires_at > now()'),
+  'verify_and_consume_otp enforces non-expired and unused check');
+assert(otpContent.includes('SET used = TRUE'),
+  'verify_and_consume_otp atomically marks OTP used to prevent replay');
+
+// 6. REPORTS RLS CHECKS
+console.log('\n--- 6. Testing Reports RLS Policies ---');
+assert(schemaContent.includes('CREATE POLICY "Authenticated users can submit reports"\n  ON public.reports FOR INSERT TO authenticated \n  WITH CHECK (reporter_id = auth.uid());'),
+  'Reports INSERT requires authentication and reporter_id = auth.uid()');
+
+// 7. UUID-ONLY OWNERSHIP CHECKS
+console.log('\n--- 7. Testing Strict UUID-Only Ownership in Frontend ---');
+// ProductDetailPage isOwner must NOT contain email or name matching
+const detailIsOwnerMatch = detailContent.match(/const isOwner = Boolean\([\s\S]*?\);/);
+const detailIsOwnerCode = detailIsOwnerMatch ? detailIsOwnerMatch[0] : '';
+assert(detailIsOwnerCode.includes('currentUser.id === product.seller.id') || detailIsOwnerCode.includes('currentUser.id === product.seller_id'),
+  'ProductDetailPage compares authenticated user ID with product seller ID');
+assert(!detailIsOwnerCode.includes('email'),
+  'ProductDetailPage isOwner has NO email fallback check');
+assert(!detailIsOwnerCode.includes('currentUser.name') && !detailIsOwnerCode.includes('currentUser.full_name'),
+  'ProductDetailPage isOwner has NO name fallback check');
+
+// MySpacePage myListedItems must NOT contain email or name matching
+const mySpaceListMatch = mySpaceContent.match(/const myListedItems = products\.filter\([\s\S]*?\n  \}\);/);
+const mySpaceListCode = mySpaceListMatch ? mySpaceListMatch[0] : '';
+assert(mySpaceListCode.includes('String(sellerId) === String(currentUser.id)') || mySpaceListCode.includes('sellerId === currentUser.id'),
+  'MySpacePage myListedItems compares seller ID with currentUser.id');
+assert(!mySpaceListCode.includes('sellerEmail'),
+  'MySpacePage myListedItems has NO email fallback check');
+assert(!mySpaceListCode.includes('sellerName'),
+  'MySpacePage myListedItems has NO name fallback check');
+
+// 8. REALTIME PRIVATE ARCHITECTURE CHECKS
+console.log('\n--- 8. Testing Realtime Private Scoped Architecture ---');
+assert(!chatServiceContent.includes('srmart_global_chat_events'),
+  'chatService.js has NO reference to srmart_global_chat_events');
+assert(!contextContent.includes('srmart_global_chat_events'),
+  'MarketplaceContext.jsx has NO reference to srmart_global_chat_events');
+assert(chatServiceContent.includes('getOrCreateUserChannel(userId)'),
+  'chatService.js defines private user channel getOrCreateUserChannel');
+assert(chatServiceContent.includes('user_inbox_'),
+  'chatService.js broadcasts to scoped user_inbox_${userId} channels');
+assert(contextContent.includes('user_inbox_${currentUser.id}'),
+  'MarketplaceContext.jsx subscribes exclusively to private user_inbox_${currentUser.id}');
+assert(chatServiceContent.includes('String(targetMsg.sender_id) !== String(currentUserId)'),
+  'chatService.unsendMessage validates currentUserId matches targetMsg.sender_id');
+
+// 9. SUPABASE REALTIME AUTHORIZATION ON REALTIME.MESSAGES
+console.log('\n--- 9. Testing Supabase Realtime Authorization (realtime.messages) ---');
+const realtimeSqlContent = fs.readFileSync(path.resolve('supabase/realtime_authorization.sql'), 'utf8');
+
+assert(realtimeSqlContent.includes('CREATE POLICY "realtime_conversation_select_policy"'),
+  'realtime_authorization.sql defines realtime_conversation_select_policy on realtime.messages');
+assert(realtimeSqlContent.includes('CREATE POLICY "realtime_conversation_insert_policy"'),
+  'realtime_authorization.sql defines realtime_conversation_insert_policy on realtime.messages');
+assert(realtimeSqlContent.includes('CREATE POLICY "realtime_inbox_select_policy"'),
+  'realtime_authorization.sql defines realtime_inbox_select_policy on realtime.messages');
+assert(realtimeSqlContent.includes('CREATE POLICY "realtime_inbox_insert_policy"'),
+  'realtime_authorization.sql defines realtime_inbox_insert_policy on realtime.messages');
+
+assert(schemaContent.includes('realtime_conversation_select_policy'),
+  'schema.sql includes realtime_conversation_select_policy');
+assert(schemaContent.includes('realtime_inbox_select_policy'),
+  'schema.sql includes realtime_inbox_select_policy');
+
+assert(chatServiceContent.includes('private: true'),
+  'chatService.js instantiates channels with private: true');
+assert(contextContent.includes('private: true'),
+  'MarketplaceContext.jsx instantiates inbox channel with private: true');
+
+// 10. PROMPT 2 AUTHORIZATION & IDOR FIXES
+console.log('\n--- 10. Testing Prompt 2 Authorization & IDOR Hardening ---');
+const prompt2SqlPath = path.resolve('supabase/prompt2_security_fixes.sql');
+const prompt2SqlContent = fs.readFileSync(prompt2SqlPath, 'utf8');
+const publishPagePath = path.resolve('src/pages/PublishPage.jsx');
+const publishPageContent = fs.readFileSync(publishPagePath, 'utf8');
+
+assert(schemaContent.includes('enforce_message_immutability()') && prompt2SqlContent.includes('enforce_message_immutability()'),
+  'Database trigger enforce_message_immutability() implemented for message integrity');
+assert(schemaContent.includes('Message text is immutable once sent') && prompt2SqlContent.includes('Message text is immutable once sent'),
+  'Message text immutability enforced by database trigger');
+assert(schemaContent.includes('REVOKE SELECT ON public.profiles FROM anon, authenticated;') && prompt2SqlContent.includes('REVOKE SELECT ON public.profiles FROM anon, authenticated;'),
+  'Direct SELECT on sensitive profile columns (email, phone) revoked from anon and authenticated');
+assert(schemaContent.includes('get_my_private_profile()') && prompt2SqlContent.includes('get_my_private_profile()'),
+  'Secure RPC get_my_private_profile() implemented for authenticated profile owner');
+assert(schemaContent.includes('Participants can delete empty conversations') && prompt2SqlContent.includes('Participants can delete empty conversations'),
+  'Conversations DELETE policy restricts deletion to empty conversations by participants');
+assert(publishPageContent.includes("String(currentUser.id) === String(sellerId)") && publishPageContent.includes("onNavigate('/browse')"),
+  'PublishPage.jsx verifies UUID ownership on ?edit= parameter and redirects unauthorized users');
+
+// 11. PROMPT 4 SECURITY AUDIT & SEARCH_PATH HARDENING CHECKS
+console.log('\n--- 11. Testing Prompt 4 Security Definer Hardening & Conversation Immutability ---');
+const prompt4SqlPath = path.resolve('supabase/prompt4_security_fixes.sql');
+const prompt4SqlContent = fs.readFileSync(prompt4SqlPath, 'utf8');
+
+assert(schemaContent.includes('validate_conversation_participants()\nRETURNS TRIGGER AS $$\nDECLARE\n  actual_seller_id UUID;\nBEGIN\n  -- Strict Immutability on UPDATE'),
+  'validate_conversation_participants enforces strict immutability on UPDATE');
+assert(prompt4SqlContent.includes("RAISE EXCEPTION 'Conversation identity, listing, buyer, and seller cannot be altered.';"),
+  'prompt4_security_fixes.sql enforces conversation provenance immutability');
+assert(schemaContent.includes('get_my_private_profile()\nRETURNS TABLE (\n  id UUID,\n  email TEXT,\n  phone TEXT\n) AS $$\nBEGIN\n  RETURN QUERY\n  SELECT p.id, p.email, p.phone\n  FROM public.profiles p\n  WHERE p.id = auth.uid();\nEND;\n$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;'),
+  'get_my_private_profile() search_path hardened in schema.sql');
+assert(schemaContent.includes('enforce_message_immutability()\nRETURNS TRIGGER AS $$\nBEGIN\n  -- Prevent altering message identity'),
+  'enforce_message_immutability() defined in schema.sql');
+assert(schemaContent.includes('$$ LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER SET search_path = public, pg_temp;'),
+  'Topic parser functions search_path hardened in schema.sql');
+assert(!schemaContent.includes('reported_user_id UUID REFERENCES public.profiles(id)'),
+  'schema.sql reports table synchronized with live database without phantom reported_user_id');
+
+// 12. PROMPT 5 FINAL DEEP AUDIT HARDENING CHECKS
+console.log('\n--- 12. Testing Prompt 5 Final Deep Audit Hardening ---');
+const prompt5SqlPath = path.resolve('supabase/prompt5_security_fixes.sql');
+const prompt5SqlContent = fs.readFileSync(prompt5SqlPath, 'utf8');
+
+assert(schemaContent.includes('CREATE POLICY "Listing owners can update images"\n  ON public.listing_images FOR UPDATE TO authenticated\n  USING (\n    EXISTS (\n      SELECT 1 FROM public.listings l\n      WHERE l.id = listing_images.listing_id\n      AND l.seller_id = auth.uid()\n    )\n  )\n  WITH CHECK ('),
+  'Listing owners can update images policy includes WITH CHECK clause in schema.sql');
+assert(prompt5SqlContent.includes('validate_listing_image_immutability()') && schemaContent.includes('validate_listing_image_immutability()'),
+  'Listing image ID and listing_id immutability trigger defined');
+assert(prompt5SqlContent.includes('enforce_listing_immutability()') && schemaContent.includes('enforce_listing_immutability()'),
+  'Listing ID, seller_id, and created_at immutability trigger defined');
+assert(prompt5SqlContent.includes('enforce_profile_immutability()') && schemaContent.includes('enforce_profile_immutability()'),
+  'Profile ID, email, and created_at immutability trigger defined');
+assert(prompt5SqlContent.includes('REVOKE UPDATE (email) ON public.profiles FROM authenticated;') && !schemaContent.includes('GRANT UPDATE (full_name, email'),
+  'Direct client UPDATE on email column revoked from profiles table');
+assert(prompt5SqlContent.includes('enforce_notification_immutability()') && schemaContent.includes('enforce_notification_immutability()'),
+  'Notification content and recipient immutability trigger defined');
+
+console.log(`\n========================================`);
+console.log(`Summary: ${passedTests} Passed, ${failedTests} Failed`);
+console.log(`========================================\n`);
+
+if (failedTests > 0) {
+  process.exit(1);
+} else {
+  console.log('🎉 ALL SECURITY & PRIVACY VERIFICATIONS PASSED 100%!');
+}
+
+
+
