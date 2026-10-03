@@ -1198,26 +1198,45 @@ export const chatService = {
   async markMessagesRead(conversationId, currentUserId, otherUserId = null) {
     if (!conversationId || !currentUserId) return;
 
+    // Resolve otherUserId immediately from local cached conversations if not provided
+    let resolvedOtherUserId = otherUserId;
+    if (!resolvedOtherUserId) {
+      try {
+        const raw = localStorage.getItem('srmart_conversations');
+        if (raw) {
+          const list = JSON.parse(raw);
+          const found = list.find((c) => String(c.id) === String(conversationId));
+          if (found) {
+            resolvedOtherUserId =
+              String(currentUserId).trim().toLowerCase() === String(found.sellerId || found.seller_id).trim().toLowerCase()
+                ? (found.buyerId || found.buyer_id)
+                : (found.sellerId || found.seller_id);
+          }
+        }
+      } catch (e) {}
+    }
+
     // 1. ⚡ INSTANT 0ms BROADCAST: Notify other participant immediately over WebSockets & local tabs!
-    this.broadcastMessagesRead(conversationId, currentUserId, otherUserId);
+    this.broadcastMessagesRead(conversationId, currentUserId, resolvedOtherUserId);
 
     if (!isSupabaseConfigured) return;
 
     // 2. Run DB updates asynchronously in background without blocking caller
     (async () => {
       try {
+        const safeUserId = String(currentUserId).trim();
         const { error } = await supabase
           .from('messages')
           .update({ read: true })
           .eq('conversation_id', conversationId)
-          .neq('sender_id', currentUserId)
+          .neq('sender_id', safeUserId)
           .eq('read', false);
 
         if (error) {
           logger.warn('Notice marking messages read:', error.message);
         }
 
-        let recipientId = otherUserId;
+        let recipientId = resolvedOtherUserId;
         if (!recipientId) {
           const { data: convData } = await supabase
             .from('conversations')

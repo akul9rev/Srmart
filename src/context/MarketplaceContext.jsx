@@ -76,7 +76,10 @@ export function MarketplaceProvider({ children }) {
   });
   const [isChatDrawerOpen, setIsChatDrawerOpen] = useState(() => {
     try {
-      return sessionStorage.getItem('srmart_chat_drawer_open') === 'true';
+      if (typeof window !== 'undefined' && window.location.hash.includes('chat')) {
+        return true;
+      }
+      return false;
     } catch {
       return false;
     }
@@ -218,7 +221,10 @@ export function MarketplaceProvider({ children }) {
 
   const [activeConversationId, setActiveConversationId] = useState(() => {
     try {
-      return sessionStorage.getItem('srmart_active_conv_id') || null;
+      if (typeof window !== 'undefined' && window.location.hash.includes('chat-conv')) {
+        return sessionStorage.getItem('srmart_active_conv_id') || null;
+      }
+      return null;
     } catch {
       return null;
     }

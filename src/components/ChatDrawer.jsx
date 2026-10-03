@@ -202,6 +202,46 @@ export default function ChatDrawer({ onNavigate }) {
     return false;
   };
 
+  const getOtherUserId = () => {
+    if (currentConv?.sellerId && currentConv?.buyerId) {
+      return String(currentUser?.id) === String(currentConv.sellerId) ? currentConv.buyerId : currentConv.sellerId;
+    }
+    const otherMsg = activeMessages.find(
+      (m) => m && !checkIsMe(m) && m.sender_id && String(m.sender_id) !== String(currentUser?.id)
+    );
+    if (otherMsg?.sender_id) return String(otherMsg.sender_id);
+    return currentConv?.sellerId || currentConv?.buyerId || null;
+  };
+
+  const handleOpenConversation = (conv) => {
+    if (!conv) return;
+    setActiveChatProduct(null);
+    setActiveConversationId(conv.id);
+
+    // Instantly mark conversation read locally so badge disappears with 0ms lag
+    setConversations((prev) =>
+      prev.map((c) =>
+        String(c.id) === String(conv.id)
+          ? {
+              ...c,
+              unread: false,
+              unreadCount: 0,
+              messages: (c.messages || []).map((m) => (checkIsMe(m) ? m : { ...m, read: true })),
+            }
+          : c
+      )
+    );
+
+    // Instantly dispatch read receipt to other user if tab is visible
+    if (currentUser?.id && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      const otherUserId = conv.sellerId && conv.buyerId
+        ? (String(currentUser.id) === String(conv.sellerId) ? conv.buyerId : conv.sellerId)
+        : (conv.sellerId || conv.buyerId || null);
+      chatService.markMessagesRead(conv.id, currentUser.id, otherUserId);
+      markConversationNotificationsRead(conv.id);
+    }
+  };
+
   const isSameMsg = (a, b) => {
     if (!a || !b) return false;
     if (String(a.id) === String(b.id)) return true;
@@ -444,9 +484,7 @@ export default function ChatDrawer({ onNavigate }) {
       }
 
       // 2. Mark messages as read ONLY because user opened this specific chat detail page
-      const otherUserId = currentConv?.sellerId && currentConv?.buyerId
-        ? (String(currentUser?.id) === String(currentConv.sellerId) ? currentConv.buyerId : currentConv.sellerId)
-        : (currentConv?.sellerId || currentConv?.buyerId || null);
+      const otherUserId = getOtherUserId();
       // Only send a read receipt if the tab is actually visible (otherwise wait for focus/visibilitychange)
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         chatService.markMessagesRead(currentConvId, currentUser.id, otherUserId);
@@ -504,8 +542,10 @@ export default function ChatDrawer({ onNavigate }) {
           playMessageChime();
 
           // Mark incoming message read ONLY if user is actively viewing this specific chat detail page inside open drawer
-          if (isChatDrawerOpen && String(currentConvId) === String(newMsgRow.conversation_id) && document.visibilityState === 'visible') {
-            chatService.markMessagesRead(currentConvId, currentUser.id, newMsgRow.sender_id);
+          const msgConvId = String(newMsgRow.conversation_id || currentConvId);
+          if (isChatDrawerOpen && String(currentConvId) === msgConvId && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+            const senderId = newMsgRow.sender_id || getOtherUserId();
+            chatService.markMessagesRead(currentConvId, currentUser.id, senderId);
             markConversationNotificationsRead(currentConvId);
           }
         },
@@ -557,8 +597,21 @@ export default function ChatDrawer({ onNavigate }) {
           if (updatedMsgRow?.id) {
             const strId = String(updatedMsgRow.id);
             if (deletedMsgIdsRef.current.has(strId)) return;
+            const isRead = Boolean(updatedMsgRow.read);
             setActiveMessages((prev) =>
-              prev.map((m) => (String(m.id) === strId || String(m.clientMsgId) === strId ? { ...m, read: Boolean(updatedMsgRow.read) } : m))
+              prev.map((m) => (isSameMsg(m, updatedMsgRow) || String(m.id) === strId || String(m.clientMsgId) === strId ? { ...m, read: isRead } : m))
+            );
+            setConversations((prev) =>
+              prev.map((c) =>
+                String(c.id) === String(currentConvId)
+                  ? {
+                      ...c,
+                      messages: (c.messages || []).map((m) =>
+                        isSameMsg(m, updatedMsgRow) || String(m.id) === strId || String(m.clientMsgId) === strId ? { ...m, read: isRead } : m
+                      ),
+                    }
+                  : c
+              )
             );
           }
         }
@@ -716,9 +769,7 @@ export default function ChatDrawer({ onNavigate }) {
 
     const handleFocusOrVisible = () => {
       if (document.visibilityState === 'visible' && !String(currentConvId).startsWith('draft-')) {
-        const otherUserId = currentConv?.sellerId && currentConv?.buyerId
-          ? (String(currentUser?.id) === String(currentConv.sellerId) ? currentConv.buyerId : currentConv.sellerId)
-          : (currentConv?.sellerId || currentConv?.buyerId || null);
+        const otherUserId = getOtherUserId();
         chatService.markMessagesRead(currentConvId, currentUser.id, otherUserId);
         markConversationNotificationsRead(currentConvId);
       }
@@ -2181,10 +2232,7 @@ export default function ChatDrawer({ onNavigate }) {
                       return (
                         <div
                           key={conv.id}
-                          onClick={() => {
-                            setActiveChatProduct(null);
-                            setActiveConversationId(conv.id);
-                          }}
+                          onClick={() => handleOpenConversation(conv)}
                           className={`p-4 sm:p-5 flex items-center gap-4 hover:bg-[#171914] transition-colors cursor-pointer group relative ${
                             isPinned ? 'bg-[#70D100]/5 border-l-2 border-[#70D100]' : ''
                           }`}
