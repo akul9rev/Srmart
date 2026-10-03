@@ -194,28 +194,12 @@ export function MarketplaceProvider({ children }) {
             (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
           );
 
-          // Prune trailing unsent messages if server lastMessage doesn't match the trailing message
-          if (fresh.lastMessage !== undefined && fresh.lastMessage !== null) {
-            while (sortedMsgs.length > 0) {
-              const lastItem = sortedMsgs[sortedMsgs.length - 1];
-              const p = chatService.parseMessageContent(lastItem.text);
-              const snip = p.imageUrl ? (p.text ? `📷 Photo: ${p.text}` : '📷 Photo') : (p.text || '');
-              if (snip && fresh.lastMessage && snip !== fresh.lastMessage && !unsentIds.has(String(lastItem.id))) {
-                unsentIds.add(String(lastItem.id));
-                chatService.rememberUnsentMessageId(String(lastItem.id));
-                sortedMsgs.pop();
-              } else {
-                break;
-              }
-            }
-          }
-
           const lastMsgObj = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
           const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : null;
-          const actualSnippet = (fresh.lastMessage !== undefined && fresh.lastMessage !== null)
-            ? fresh.lastMessage
-            : (parsedLast ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || '')) : (existing.lastMessage || ''));
-          const actualTime = fresh.lastTime || lastMsgObj?.time || existing.lastTime || 'Recently';
+          const actualSnippet = parsedLast
+            ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || ''))
+            : (fresh.lastMessage !== undefined && fresh.lastMessage !== null ? fresh.lastMessage : (existing.lastMessage || ''));
+          const actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
 
           const isActivelyOpen = isViewingConversation(idStr);
           

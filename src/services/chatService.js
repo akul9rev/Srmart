@@ -4,6 +4,13 @@ import { authService } from './authService';
 import { compressImage } from '../utils/imageCompressor';
 import { logger } from '../utils/logger';
 
+// Immediately clear any poisoned unsent message cache from localStorage
+try {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    localStorage.removeItem('srmart_unsent_message_ids');
+  }
+} catch (e) {}
+
 export const chatService = {
   recentlyReadConvMap: new Map(),
 
@@ -35,26 +42,26 @@ export const chatService = {
   },
 
   /**
-   * Persistent storage helpers for unsent messages across reloads
+   * Safe in-memory session tracking for unsent messages
    */
   getUnsentMessageIds() {
     try {
-      const stored = localStorage.getItem('srmart_unsent_message_ids');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) return new Set(parsed.map(String));
+      if (typeof window !== 'undefined' && localStorage.getItem('srmart_unsent_message_ids')) {
+        localStorage.removeItem('srmart_unsent_message_ids');
       }
     } catch (e) {}
-    return new Set();
+    if (!this._sessionUnsentIds) {
+      this._sessionUnsentIds = new Set();
+    }
+    return this._sessionUnsentIds;
   },
 
   rememberUnsentMessageId(messageId) {
     if (!messageId) return;
-    try {
-      const current = this.getUnsentMessageIds();
-      current.add(String(messageId));
-      localStorage.setItem('srmart_unsent_message_ids', JSON.stringify(Array.from(current)));
-    } catch (e) {}
+    if (!this._sessionUnsentIds) {
+      this._sessionUnsentIds = new Set();
+    }
+    this._sessionUnsentIds.add(String(messageId));
   },
 
   /**
