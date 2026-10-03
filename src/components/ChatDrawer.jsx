@@ -275,13 +275,15 @@ export default function ChatDrawer({ onNavigate }) {
 
     // Instantly mark conversation read locally so badge disappears with 0ms lag
     setConversations((prev) =>
-      prev.map((c) =>
-        String(c.id) === String(conv.id)
+      (prev || []).map((c) =>
+        c && String(c.id) === String(conv.id)
           ? {
               ...c,
               unread: false,
               unreadCount: 0,
-              messages: (c.messages || []).map((m) => (checkIsMe(m) ? m : { ...m, read: true })),
+              ...(Array.isArray(c.messages)
+                ? { messages: c.messages.map((m) => (checkIsMe(m) ? m : { ...m, read: true })) }
+                : {}),
             }
           : c
       )
@@ -1920,6 +1922,7 @@ export default function ChatDrawer({ onNavigate }) {
                   })();
 
                   // Reset divider flag before rendering messages
+                  firstUnreadRef.current = null;
                   let hasRenderedFirstUnreadDivider = false;
 
                   return visibleMessages.map((msg, idx) => {
@@ -1974,9 +1977,8 @@ export default function ChatDrawer({ onNavigate }) {
                       (String(msg.id) === targetFirstUnread || (msg.clientMsgId && String(msg.clientMsgId) === targetFirstUnread))
                     );
                     const isFirstUnread = isTargetFirstUnread && !hasRenderedFirstUnreadDivider;
-                    if (isFirstUnread && msg?.id) {
+                    if (isFirstUnread) {
                       hasRenderedFirstUnreadDivider = true;
-                      firstUnreadMsgIdRef.current = String(msg.id);
                     }
 
                     // Instagram dynamic rounded corners based on cluster position
