@@ -41,6 +41,26 @@ export const chatService = {
     } catch (e) {}
   },
 
+  formatTimeAmPm(dateInput) {
+    if (!dateInput || dateInput === 'Just now' || dateInput === 'Recently') {
+      return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    }
+    try {
+      const str = String(dateInput).trim();
+      const match = str.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+      if (match) {
+        return `${match[1]}:${match[2]} ${match[3].toUpperCase()}`;
+      }
+      const d = new Date(dateInput);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+      }
+      return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    } catch (e) {
+      return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    }
+  },
+
   /**
    * Safe in-memory session tracking for unsent messages
    */

@@ -114,6 +114,26 @@ export function MarketplaceProvider({ children }) {
       document.visibilityState === 'visible'
     );
 
+  const formatTimeAmPm = (dateInput) => {
+    if (!dateInput || dateInput === 'Just now' || dateInput === 'Recently') {
+      return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    }
+    try {
+      const str = String(dateInput).trim();
+      const match = str.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+      if (match) {
+        return `${match[1]}:${match[2]} ${match[3].toUpperCase()}`;
+      }
+      const d = new Date(dateInput);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+      }
+      return 'Recently';
+    } catch {
+      return 'Recently';
+    }
+  };
+
   const pendingCreationsRef = useRef(new Map());
   const [conversations, setConversations] = useState(() => {
     try {
@@ -602,14 +622,21 @@ export function MarketplaceProvider({ children }) {
                     );
 
                     if (!hasRemaining && !newLastMsg && updatedMsgs.length === 0) {
-                      return null;
+                      return {
+                        ...conv,
+                        lastMessage: '',
+                        lastTime: 'Recently',
+                        unread: false,
+                        unreadCount: 0,
+                        messages: [],
+                      };
                     }
 
                     const lastMsg = updatedMsgs[updatedMsgs.length - 1];
                     const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : null;
                     const fallbackSnippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
                     const newSnippet = newLastMsg || fallbackSnippet;
-                    const formattedTime = newLastTime ? chatService.formatTimeAmPm(newLastTime) : (lastMsg?.time || conv.lastTime || 'Recently');
+                    const formattedTime = newLastTime ? formatTimeAmPm(newLastTime) : (lastMsg?.time || conv.lastTime || 'Recently');
 
                     const isActivelyOpen = isViewingConversation(String(conv.id));
                     const unreadMsgs = updatedMsgs.filter(
@@ -1164,24 +1191,21 @@ export function MarketplaceProvider({ children }) {
                   );
 
                   if (!hasRemaining && !newLastMsg && updatedMsgs.length === 0) {
-                    if (isViewingConversation(String(conv.id))) {
-                      return {
-                        ...conv,
-                        lastMessage: '',
-                        lastTime: 'Recently',
-                        unread: false,
-                        unreadCount: 0,
-                        messages: [],
-                      };
-                    }
-                    return null; // Truly empty: remove conversation card
+                    return {
+                      ...conv,
+                      lastMessage: '',
+                      lastTime: 'Recently',
+                      unread: false,
+                      unreadCount: 0,
+                      messages: [],
+                    };
                   }
 
                   const lastMsg = updatedMsgs[updatedMsgs.length - 1];
                   const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : null;
                   const fallbackSnippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
                   const newSnippet = newLastMsg || fallbackSnippet;
-                  const formattedTime = newLastTime ? chatService.formatTimeAmPm(newLastTime) : (lastMsg?.time || conv.lastTime || 'Recently');
+                  const formattedTime = newLastTime ? formatTimeAmPm(newLastTime) : (lastMsg?.time || conv.lastTime || 'Recently');
 
                   const isActivelyOpen = isViewingConversation(String(conv.id));
                   const unreadMsgs = updatedMsgs.filter(
@@ -1913,7 +1937,7 @@ export function MarketplaceProvider({ children }) {
               lastMsgSnippet = parsed.imageUrl
                 ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
                 : (parsed.text || '');
-              lastMsgTime = lastMsgObj.time || (lastMsgObj.createdAt ? chatService.formatTimeAmPm(lastMsgObj.createdAt || lastMsgObj.time) : (conv.lastTime || 'Recently'));
+              lastMsgTime = lastMsgObj.time || (lastMsgObj.createdAt ? formatTimeAmPm(lastMsgObj.createdAt || lastMsgObj.time) : (conv.lastTime || 'Recently'));
             } else if (currentMsgs.length > 0) {
               lastMsgSnippet = '';
             }

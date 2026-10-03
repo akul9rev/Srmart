@@ -1278,12 +1278,12 @@ export default function ChatDrawer({ onNavigate }) {
     const remaining = activeMessages.filter((m) => String(m.id) !== strMsgId);
     setActiveMessages(remaining);
 
-    // Immediately update or remove the conversation card in the inbox list!
+    // Immediately update the conversation card in the inbox list!
     if (currentConvId) {
       if (remaining.length === 0) {
         setConversations((prev) =>
           prev.map((c) =>
-            c.id === currentConvId
+            String(c.id) === String(currentConvId)
               ? {
                   ...c,
                   lastMessage: '',
@@ -1297,9 +1297,10 @@ export default function ChatDrawer({ onNavigate }) {
         );
       } else {
         const lastMsg = remaining[remaining.length - 1];
-        const newSnippet = lastMsg.imageUrl
-          ? (lastMsg.text ? `📷 Photo: ${lastMsg.text}` : '📷 Photo')
-          : (lastMsg.text || '');
+        const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
+        const newSnippet = parsed.imageUrl
+          ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+          : (parsed.text || '');
         const newTime = formatTimeAmPm(lastMsg?.createdAt || lastMsg?.time);
 
         const unreadMsgs = remaining.filter(
@@ -1308,7 +1309,7 @@ export default function ChatDrawer({ onNavigate }) {
 
         setConversations((prev) =>
           prev.map((c) =>
-            c.id === currentConvId
+            String(c.id) === String(currentConvId)
               ? {
                   ...c,
                   lastMessage: newSnippet,
