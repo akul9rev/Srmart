@@ -52,6 +52,7 @@ export default function ChatDrawer({ onNavigate }) {
   const firstUnreadMsgIdRef = useRef(null);
   const lastScrolledConvIdRef = useRef(null);
   const initialUnreadRef = useRef(false);
+  const trackedConvIdRef = useRef(null);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
   const fileInputRef = useRef(null);
   const animatedMsgIdsRef = useRef(new Set());
@@ -289,15 +290,19 @@ export default function ChatDrawer({ onNavigate }) {
     lastScrolledConvIdRef.current = null;
     setShowScrollBottomBtn(false);
     animatedMsgIdsRef.current = new Set();
-    if (currentConv) {
-      const isUnread = Boolean(currentConv.unread || (currentConv.unreadCount && currentConv.unreadCount > 0));
-      initialUnreadRef.current = isUnread;
-      if (!isUnread) {
-        firstUnreadMsgIdRef.current = null;
+    if (trackedConvIdRef.current !== currentConvId) {
+      trackedConvIdRef.current = currentConvId;
+      // If switching to a new conversation without handleOpenConversation (e.g. direct url or state switch)
+      if (!firstUnreadMsgIdRef.current && currentConv) {
+        const isUnread = Boolean(currentConv.unread || (currentConv.unreadCount && currentConv.unreadCount > 0));
+        initialUnreadRef.current = isUnread;
+        if (isUnread && currentConv.messages) {
+          const unreadIncoming = (currentConv.messages || []).filter((m) => !checkIsMe(m) && (!m.read || m.read === false));
+          if (unreadIncoming.length > 0) {
+            firstUnreadMsgIdRef.current = String(unreadIncoming[0].id);
+          }
+        }
       }
-    } else {
-      initialUnreadRef.current = false;
-      firstUnreadMsgIdRef.current = null;
     }
   }, [currentConvId]);
 
@@ -317,10 +322,20 @@ export default function ChatDrawer({ onNavigate }) {
     }
   };
 
-  const hasUnread = initialUnreadRef.current || Boolean(currentConv?.unread || (currentConv?.unreadCount && currentConv.unreadCount > 0));
-  const firstUnreadIdx = hasUnread
-    ? activeMessages.findIndex((m) => !checkIsMe(m) && (!m.read || m.read === false))
-    : -1;
+  const firstUnreadIdx = (() => {
+    if (firstUnreadMsgIdRef.current) {
+      const idx = activeMessages.findIndex(
+        (m) =>
+          String(m.id) === String(firstUnreadMsgIdRef.current) ||
+          (m.clientMsgId && String(m.clientMsgId) === String(firstUnreadMsgIdRef.current))
+      );
+      if (idx >= 0) return idx;
+    }
+    if (initialUnreadRef.current) {
+      return activeMessages.findIndex((m) => !checkIsMe(m) && (!m.read || m.read === false));
+    }
+    return -1;
+  })();
 
   // Automatically scroll ONCE when a conversation is opened or loaded:
   // - If conversation has unread messages, scroll directly to the first unread message
@@ -503,10 +518,11 @@ export default function ChatDrawer({ onNavigate }) {
             const freshFiltered = fetchedMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
 
             // Capture the first unread message ID when opening an unread conversation
-            if (initialUnreadRef.current && !firstUnreadMsgIdRef.current) {
+            if (!firstUnreadMsgIdRef.current || initialUnreadRef.current) {
               const unread = freshFiltered.filter((m) => !checkIsMe(m) && (!m.read || m.read === false));
-              if (unread.length > 0) {
+              if (unread.length > 0 && (!firstUnreadMsgIdRef.current || initialUnreadRef.current)) {
                 firstUnreadMsgIdRef.current = String(unread[0].id);
+                initialUnreadRef.current = true;
               }
             }
 
@@ -596,6 +612,14 @@ export default function ChatDrawer({ onNavigate }) {
           if (isActivelyViewing) {
             formatted.read = true;
             chatService.setLastReadTimestamp(currentConvId, Date.now());
+          }
+
+          // If user is currently scrolled up reading history, anchor the "New" divider to this incoming message
+          const el = messagesContainerRef.current;
+          const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 160);
+          if (isScrolledUp && !firstUnreadMsgIdRef.current) {
+            firstUnreadMsgIdRef.current = String(newMsgRow.id);
+            initialUnreadRef.current = true;
           }
 
           setActiveMessages((prev) => {
@@ -1343,6 +1367,7 @@ export default function ChatDrawer({ onNavigate }) {
     }
     firstUnreadMsgIdRef.current = null;
     initialUnreadRef.current = false;
+    trackedConvIdRef.current = null;
     setActiveConversationId(null);
     setActiveChatProduct(null);
     setActiveMessages([]);
@@ -1354,6 +1379,7 @@ export default function ChatDrawer({ onNavigate }) {
     } catch {}
     firstUnreadMsgIdRef.current = null;
     initialUnreadRef.current = false;
+    trackedConvIdRef.current = null;
     if (chatPushesRef.current > 0) {
       const count = chatPushesRef.current;
       chatPushesRef.current = 0;
@@ -1797,14 +1823,13 @@ export default function ChatDrawer({ onNavigate }) {
                         {isFirstUnread && (
                           <div
                             ref={firstUnreadRef}
-                            className="flex items-center gap-3 my-4 px-2 select-none animate-fadeIn"
+                            className="flex items-center gap-2 my-3 px-1 select-none animate-fadeIn"
                           >
-                            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-[#70D100]/40 to-[#70D100]/60" />
-                            <span className="text-[10px] sm:text-[11px] font-mono font-bold text-[#70D100] px-3 py-1 rounded-full bg-[#70D100]/15 border border-[#70D100]/40 uppercase tracking-widest flex-shrink-0 shadow-[0_0_15px_rgba(112,209,0,0.25)] flex items-center gap-1.5">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#70D100] animate-pulse" />
-                              New Messages
+                            <div className="flex-1 h-px bg-[#70D100]/30" />
+                            <span className="text-[10px] font-mono font-bold text-[#70D100]/80 uppercase tracking-wider flex-shrink-0">
+                              New
                             </span>
-                            <div className="flex-1 h-px bg-gradient-to-r from-[#70D100]/60 via-[#70D100]/40 to-transparent" />
+                            <div className="flex-1 h-px bg-[#70D100]/30" />
                           </div>
                         )}
                         <div
