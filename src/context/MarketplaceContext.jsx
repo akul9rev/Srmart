@@ -164,8 +164,18 @@ export function MarketplaceProvider({ children }) {
             : (fresh.lastMessage || existing.lastMessage || '');
           const actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
 
-          const unreadCount = typeof fresh.unreadCount === 'number' ? fresh.unreadCount : (existing.unreadCount || 0);
-          const isUnread = Boolean(fresh.unread !== undefined ? fresh.unread : (unreadCount > 0));
+          const isActivelyOpen = isChatDrawerOpen && String(activeConversationId) === idStr;
+          const isExplicitlyReadLocally = existing.unread === false && (!existing.unreadCount || existing.unreadCount === 0);
+          
+          let unreadCount = 0;
+          let isUnread = false;
+          if (isActivelyOpen || isExplicitlyReadLocally) {
+            unreadCount = 0;
+            isUnread = false;
+          } else {
+            unreadCount = typeof fresh.unreadCount === 'number' ? fresh.unreadCount : (existing.unreadCount || 0);
+            isUnread = Boolean(fresh.unread !== undefined ? fresh.unread : (unreadCount > 0));
+          }
 
           merged.push({
             ...existing,
@@ -187,13 +197,17 @@ export function MarketplaceProvider({ children }) {
             : (fresh.lastMessage || '');
           const actualTime = lastMsgObj?.time || fresh.lastTime || 'Recently';
 
+          const isActivelyOpen = isChatDrawerOpen && String(activeConversationId) === String(fresh.id);
+          const unreadCount = isActivelyOpen ? 0 : (fresh.unreadCount || 0);
+          const isUnread = isActivelyOpen ? false : Boolean(fresh.unread || (unreadCount > 0));
+
           merged.push({
             ...fresh,
             lastMessage: actualSnippet,
             lastTime: actualTime,
             messages: filteredMsgs,
-            unread: Boolean(fresh.unread || (fresh.unreadCount > 0)),
-            unreadCount: fresh.unreadCount || 0,
+            unread: isUnread,
+            unreadCount: unreadCount,
           });
         }
       }
@@ -367,7 +381,7 @@ export function MarketplaceProvider({ children }) {
       );
       setNotifications((prev) =>
         prev.map((n) =>
-          String(n.conversationId) === strId ? { ...n, read: true } : n
+          String(n.conversationId || n.conversation_id) === strId ? { ...n, read: true } : n
         )
       );
       if (isSupabaseConfigured && currentUser?.id) {
@@ -399,7 +413,7 @@ export function MarketplaceProvider({ children }) {
     );
     setNotifications((prev) =>
       prev.map((n) =>
-        String(n.conversationId) === strId ? { ...n, read: true } : n
+        String(n.conversationId || n.conversation_id) === strId ? { ...n, read: true } : n
       )
     );
     if (isSupabaseConfigured && currentUser?.id) {
@@ -1009,12 +1023,13 @@ export function MarketplaceProvider({ children }) {
                   const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
                   const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
 
+                  const isActivelyOpen = isChatDrawerOpen && String(activeConversationId) === String(newRow.conversation_id);
                   updated[idx] = {
                     ...conv,
                     lastMessage: previewSnippet,
                     lastTime: formattedMsg.time,
-                    unread: true,
-                    unreadCount: (conv.unreadCount || 0) + (alreadyHasMsg ? 0 : 1),
+                    unread: isActivelyOpen ? false : true,
+                    unreadCount: isActivelyOpen ? 0 : ((conv.unreadCount || 0) + (alreadyHasMsg ? 0 : 1)),
                     messages: newMsgs,
                   };
                   const [moved] = updated.splice(idx, 1);
@@ -2320,20 +2335,26 @@ export function MarketplaceProvider({ children }) {
     ).length;
   }, [notifications, spamConvIds]);
 
-  // Only distinct unread users are counted in chat notification badge (excluding spam)
-  const unreadUsersCount = useMemo(() => {
-    const unreadUsersSet = new Set();
+  // Accurately compute the total number of unseen messages across all unread conversations
+  const unreadMessagesCount = useMemo(() => {
     const spamSet = new Set((spamConvIds || []).map((id) => String(id)));
+    let totalUnseen = 0;
+    const countedConvIds = new Set();
 
     conversations.forEach((c) => {
-      if (!c) return;
+      if (!c || spamSet.has(String(c.id))) return;
+      countedConvIds.add(String(c.id));
 
-      // If user marks as spam then don't count that message in notification count
-      if (spamSet.has(String(c.id))) {
+      // If user is currently viewing this conversation in the open drawer, its unseen count is 0
+      if (isChatDrawerOpen && activeConversationId && String(activeConversationId) === String(c.id)) {
         return;
       }
 
-      const isUnreadDirect = c.unread === true || (c.unreadCount && Number(c.unreadCount) > 0);
+      // If conversation has explicitly been marked read
+      if (c.unread === false && (!c.unreadCount || c.unreadCount === 0)) {
+        return;
+      }
+
       const validMsgs = (c.messages || []).filter(
         (m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
       );
@@ -2344,84 +2365,31 @@ export function MarketplaceProvider({ children }) {
           (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
       );
 
-      const hasUnread = isUnreadDirect || unreadFromOther.length > 0;
-      if (!hasUnread) return;
-
-      // Identify the other user uniquely
-      let otherUserKey = null;
-      if (unreadFromOther.length > 0 && unreadFromOther[0].sender_id) {
-        otherUserKey = `id:${unreadFromOther[0].sender_id}`;
-      } else {
-        const isCurrentBuyer = currentUser?.id && String(c.buyerId) === String(currentUser.id);
-        const otherId = isCurrentBuyer ? (c.sellerId || c.seller?.id) : (c.buyerId || c.buyer?.id);
-        const otherName = isCurrentBuyer ? (c.sellerName || c.seller?.name) : (c.buyerName || c.buyer?.name);
-        if (otherId && (!currentUser?.id || String(otherId) !== String(currentUser.id))) {
-          otherUserKey = `id:${otherId}`;
-        } else if (otherName) {
-          otherUserKey = `name:${otherName.trim().toLowerCase()}`;
-        } else {
-          otherUserKey = `conv:${c.id}`;
-        }
-      }
-
-      if (otherUserKey) {
-        unreadUsersSet.add(otherUserKey);
+      if (unreadFromOther.length > 0) {
+        totalUnseen += unreadFromOther.length;
+      } else if (c.unreadCount && Number(c.unreadCount) > 0) {
+        totalUnseen += Number(c.unreadCount);
+      } else if (c.unread) {
+        totalUnseen += 1;
       }
     });
 
-    // Also factor in unread notifications to identify distinct users
+    // Also account for unread message notifications not yet in loaded conversations list
     notifications
       .filter((n) => !n.read)
       .forEach((n) => {
         const convId = n.conversationId || n.conversation_id;
-        // Exclude notifications belonging to spam conversations
-        if (convId && spamSet.has(String(convId))) {
-          return;
-        }
-
-        if (convId) {
-          const matchingConv = conversations.find((c) => String(c.id) === String(convId));
-          if (matchingConv) {
-            if (spamSet.has(String(matchingConv.id))) {
-              return;
-            }
-            const isCurrentBuyer = currentUser?.id && String(matchingConv.buyerId) === String(currentUser.id);
-            const otherId = isCurrentBuyer
-              ? (matchingConv.sellerId || matchingConv.seller?.id)
-              : matchingConv.buyerId;
-            const otherName = isCurrentBuyer
-              ? (matchingConv.sellerName || matchingConv.seller?.name)
-              : matchingConv.buyerName;
-
-            if (otherId && (!currentUser?.id || String(otherId) !== String(currentUser.id))) {
-              unreadUsersSet.add(`id:${otherId}`);
-              return;
-            }
-            if (otherName) {
-              unreadUsersSet.add(`name:${otherName.trim().toLowerCase()}`);
-              return;
-            }
-          }
-        }
-
-        const senderId = n.senderId || n.sender_id;
-        if (senderId && (!currentUser?.id || String(senderId) !== String(currentUser.id))) {
-          unreadUsersSet.add(`id:${senderId}`);
-          return;
-        }
-
-        // If conversation ID exists, group by conversation so multiple notifications from same chat count as 1 user
-        if (convId) {
-          unreadUsersSet.add(`conv:${convId}`);
-        } else {
-          unreadUsersSet.add(`notif:${n.id}`);
-        }
+        if (convId && spamSet.has(String(convId))) return;
+        if (convId && countedConvIds.has(String(convId))) return; // Already counted via conversations
+        if (isChatDrawerOpen && activeConversationId && convId && String(activeConversationId) === String(convId)) return;
+        totalUnseen += 1;
       });
 
-    return unreadUsersSet.size;
-  }, [conversations, notifications, spamConvIds, currentUser?.id]);
+    return totalUnseen;
+  }, [conversations, notifications, spamConvIds, currentUser?.id, isChatDrawerOpen, activeConversationId]);
 
-  const unreadConversationsCount = unreadUsersCount;
+  const unreadUsersCount = unreadMessagesCount;
+  const unreadConversationsCount = unreadMessagesCount;
 
   const markNotificationRead = async (notificationId) => {
     setNotifications((prev) =>
@@ -2434,14 +2402,44 @@ export function MarketplaceProvider({ children }) {
 
   const markAllNotificationsRead = async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setConversations((prev) =>
+      prev.map((c) => ({
+        ...c,
+        unread: false,
+        unreadCount: 0,
+        messages: (c.messages || []).map((m) =>
+          m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+            ? { ...m, read: true }
+            : m
+        ),
+      }))
+    );
     if (isSupabaseConfigured && currentUser?.id) {
       await notificationService.markAllNotificationsRead(currentUser.id);
     }
   };
 
   const markConversationNotificationsRead = async (conversationId) => {
+    if (!conversationId) return;
+    const strId = String(conversationId);
     setNotifications((prev) =>
-      prev.map((n) => (n.conversationId === conversationId ? { ...n, read: true } : n))
+      prev.map((n) => (String(n.conversationId || n.conversation_id) === strId ? { ...n, read: true } : n))
+    );
+    setConversations((prev) =>
+      prev.map((c) =>
+        String(c.id) === strId
+          ? {
+              ...c,
+              unread: false,
+              unreadCount: 0,
+              messages: (c.messages || []).map((m) =>
+                m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+                  ? { ...m, read: true }
+                  : m
+              ),
+            }
+          : c
+      )
     );
     if (isSupabaseConfigured && currentUser?.id) {
       await notificationService.markConversationNotificationsRead(conversationId, currentUser.id);

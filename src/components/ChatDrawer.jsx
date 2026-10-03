@@ -398,16 +398,21 @@ export default function ChatDrawer({ onNavigate }) {
               ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
               : (parsed.text || '');
             const newTime = formatTimeAmPm(lastMsg?.createdAt || lastMsg?.time);
-            const unreadMsgs = valid.filter(
-              (m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id)) && !m.read
-            );
+            const isActivelyViewing = isChatDrawerOpen && String(currentConvId) === String(conv.id) && (typeof document === 'undefined' || document.visibilityState === 'visible');
+            const unreadMsgs = isActivelyViewing
+              ? []
+              : valid.filter(
+                  (m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id)) && !m.read
+                );
             return {
               ...conv,
               lastMessage: newSnippet || conv.lastMessage || '',
               lastTime: newTime || conv.lastTime || formatTimeAmPm(Date.now()),
-              messages: valid.length > 0 ? valid : (conv.messages || []),
-              unread: unreadMsgs.length > 0,
-              unreadCount: unreadMsgs.length,
+              messages: isActivelyViewing
+                ? valid.map((m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id) ? { ...m, read: true } : m))
+                : (valid.length > 0 ? valid : (conv.messages || [])),
+              unread: isActivelyViewing ? false : (unreadMsgs.length > 0),
+              unreadCount: isActivelyViewing ? 0 : unreadMsgs.length,
             };
           }
           return conv;
@@ -455,7 +460,15 @@ export default function ChatDrawer({ onNavigate }) {
           const freshUnsent = chatService.getUnsentMessageIds();
           freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
           if (fetchedMsgs && Array.isArray(fetchedMsgs) && fetchedMsgs.length > 0) {
-            const filtered = fetchedMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+            const isTabVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
+            const filtered = fetchedMsgs
+              .filter((m) => !deletedMsgIdsRef.current.has(String(m.id)))
+              .map((m) => {
+                if (isTabVisible && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))) {
+                  return { ...m, read: true };
+                }
+                return m;
+              });
             setActiveMessages((prev) => {
               const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
               const combined = [...filtered, ...unconfirmed];
@@ -529,6 +542,11 @@ export default function ChatDrawer({ onNavigate }) {
               return replaced ? next : [...prev, formatted];
             });
             return;
+          }
+
+          const isActivelyViewing = isChatDrawerOpen && String(currentConvId) === String(newMsgRow.conversation_id || currentConvId) && (typeof document === 'undefined' || document.visibilityState === 'visible');
+          if (isActivelyViewing) {
+            formatted.read = true;
           }
 
           setActiveMessages((prev) => {
@@ -772,6 +790,22 @@ export default function ChatDrawer({ onNavigate }) {
         const otherUserId = getOtherUserId();
         chatService.markMessagesRead(currentConvId, currentUser.id, otherUserId);
         markConversationNotificationsRead(currentConvId);
+        setConversations((prev) =>
+          prev.map((c) =>
+            String(c.id) === String(currentConvId)
+              ? {
+                  ...c,
+                  unread: false,
+                  unreadCount: 0,
+                  messages: (c.messages || []).map((m) =>
+                    m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+                      ? { ...m, read: true }
+                      : m
+                  ),
+                }
+              : c
+          )
+        );
       }
     };
 
@@ -2203,6 +2237,9 @@ export default function ChatDrawer({ onNavigate }) {
                   {sortedConversations.length > 0 ? (
                     sortedConversations.map((conv) => {
                       const isPinned = pinnedConvIds.includes(conv.id);
+                      const isCurrentlyActive = isChatDrawerOpen && String(currentConvId) === String(conv.id);
+                      const isExplicitlyRead = conv.unread === false && (!conv.unreadCount || conv.unreadCount === 0);
+
                       const validMsgs = (conv.messages || []).filter(
                         (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                       );
@@ -2210,11 +2247,17 @@ export default function ChatDrawer({ onNavigate }) {
                       const isFromMe = lastMsg
                         ? (lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id))
                         : false;
-                      const unreadFromValid = validMsgs.filter(
-                        (m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id)) && !m.read
+                      const unreadFromValid = isCurrentlyActive || isExplicitlyRead
+                        ? []
+                        : validMsgs.filter(
+                            (m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id)) && !m.read
+                          );
+                      const isUnread = !isCurrentlyActive && !isExplicitlyRead && Boolean(
+                        conv.unread || (conv.unreadCount && Number(conv.unreadCount) > 0) || unreadFromValid.length > 0
                       );
-                      const isUnread = Boolean(conv.unread || (conv.unreadCount && conv.unreadCount > 0) || unreadFromValid.length > 0);
-                      const unreadCount = conv.unreadCount || unreadFromValid.length || 0;
+                      const unreadCount = isUnread
+                        ? (unreadFromValid.length > 0 ? unreadFromValid.length : (Number(conv.unreadCount) || 1))
+                        : 0;
 
                       let rawSnippet = '';
                       if (lastMsg) {
@@ -2329,7 +2372,7 @@ export default function ChatDrawer({ onNavigate }) {
                             </div>
 
                               <p className={`text-xs truncate pr-3 break-all [overflow-wrap:anywhere] leading-snug ${isUnread ? 'font-medium text-white' : 'font-normal text-white/55 group-hover:text-white/75'} transition-colors`}>
-                                {isUnread ? (
+                                {isUnread && unreadCount > 0 ? (
                                   unreadCount > 1
                                     ? `${unreadCount} new messages · ${rawSnippet}`
                                     : `1 new message · ${rawSnippet}`

@@ -5,6 +5,7 @@ import { compressImage } from '../utils/imageCompressor';
 import { logger } from '../utils/logger';
 
 export const chatService = {
+  recentlyReadConvMap: new Map(),
   /**
    * Persistent storage helpers for unsent messages across reloads
    */
@@ -192,9 +193,14 @@ export const chatService = {
           .eq('read', false)
           .neq('sender_id', userId);
         if (Array.isArray(unreadRows)) {
+          const now = Date.now();
           for (const row of unreadRows) {
             if (row.conversation_id) {
               const cid = String(row.conversation_id);
+              const readAt = this.recentlyReadConvMap?.get?.(cid);
+              if (readAt && now - readAt < 60000) {
+                continue;
+              }
               unreadConvCounts.set(cid, (unreadConvCounts.get(cid) || 0) + 1);
             }
           }
@@ -1215,6 +1221,32 @@ export const chatService = {
         }
       } catch (e) {}
     }
+
+    const strConvId = String(conversationId);
+    this.recentlyReadConvMap.set(strConvId, Date.now());
+
+    // Instantly zero out unread in local cache
+    try {
+      const raw = localStorage.getItem('srmart_conversations');
+      if (raw) {
+        const list = JSON.parse(raw);
+        const updated = list.map((c) =>
+          String(c.id) === strConvId
+            ? {
+                ...c,
+                unread: false,
+                unreadCount: 0,
+                messages: (c.messages || []).map((m) =>
+                  String(m.sender_id) === String(currentUserId) || m.sender === 'me'
+                    ? m
+                    : { ...m, read: true }
+                ),
+              }
+            : c
+        );
+        localStorage.setItem('srmart_conversations', JSON.stringify(updated));
+      }
+    } catch (e) {}
 
     // 1. ⚡ INSTANT 0ms BROADCAST: Notify other participant immediately over WebSockets & local tabs!
     this.broadcastMessagesRead(conversationId, currentUserId, resolvedOtherUserId);
