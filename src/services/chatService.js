@@ -478,114 +478,6 @@ export const chatService = {
     }
   },
 
-  async ensureRealtimeAuth() {
-    if (!supabase || typeof supabase.realtime?.setAuth !== 'function') return;
-    try {
-      const { data } = await supabase.auth.getSession();
-      if (data?.session?.access_token) {
-        supabase.realtime.setAuth(data.session.access_token);
-      }
-    } catch (e) {}
-  },
-
-  getOrCreateChannel(conversationId) {
-    if (!conversationId) return null;
-    this.ensureRealtimeAuth();
-    const channelName = `chat_${conversationId}`;
-    const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-    const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
-    if (existing) return existing;
-    return supabase.channel(channelName, {
-      config: {
-        private: true,
-        broadcast: { self: false },
-      },
-    });
-  },
-
-  getOrCreateUserChannel(userId) {
-    if (!userId) return null;
-    this.ensureRealtimeAuth();
-    const channelName = `user_inbox_${userId}`;
-    const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-    const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
-    if (existing) return existing;
-    return supabase.channel(channelName, {
-      config: {
-        private: true,
-        broadcast: { self: false },
-      },
-    });
-  },
-
-  sendBroadcast(channel, event, payload) {
-    if (!channel) return;
-
-    const doSend = () => {
-      try {
-        channel.send({
-          type: 'broadcast',
-          event,
-          payload,
-        }).then((res) => {
-          if (res !== 'ok') {
-            console.warn(`[REALTIME] Broadcast ${event} status:`, res);
-          }
-        }).catch((err) => {
-          console.warn(`[REALTIME] Broadcast failed for ${event}:`, err);
-        });
-      } catch (e) {
-        console.warn(`[REALTIME] Broadcast exception for ${event}:`, e);
-      }
-    };
-
-    if (channel.state === 'joined') {
-      doSend();
-    } else {
-      channel.subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          doSend();
-        }
-      });
-      // Safety net: in case channel is already transitioned or transitioning
-      setTimeout(() => {
-        if (channel.state === 'joined') {
-          doSend();
-        }
-      }, 350);
-    }
-  },
-
-  /**
-   * Broadcast real-time new message event across WebSocket channel
-   */
-  broadcastNewMessage(conversationId, msgRow, convMeta = null) {
-    if (!isSupabaseConfigured || !conversationId || !msgRow) return;
-
-    try {
-      const payload = {
-        newMsgRow: msgRow,
-        conversationId: String(conversationId),
-        ...(convMeta || {}),
-      };
-
-      // 1. Broadcast securely on the conversation channel (subscribed by participants of this conversation)
-      const channel = this.getOrCreateChannel(conversationId);
-      this.sendBroadcast(channel, 'new_message', payload);
-
-      // 2. Broadcast securely to the specific recipient's private inbox channel (if known)
-      let recipientId = null;
-      if (convMeta?.sellerId && convMeta?.buyerId) {
-        recipientId = String(msgRow.sender_id) === String(convMeta.sellerId) ? convMeta.buyerId : convMeta.sellerId;
-      }
-      if (recipientId) {
-        const recipientChannel = this.getOrCreateUserChannel(recipientId);
-        this.sendBroadcast(recipientChannel, 'new_message', payload);
-      }
-    } catch (err) {
-      console.warn('Realtime new message broadcast notice:', err);
-    }
-  },
 
   /**
    * Send a text and/or image message in a conversation thread
@@ -706,14 +598,26 @@ export const chatService = {
   /**
    * Channel management helpers for Realtime WebSocket messaging
    */
+  async ensureRealtimeAuth() {
+    if (!supabase || typeof supabase.realtime?.setAuth !== 'function') return;
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.access_token) {
+        supabase.realtime.setAuth(data.session.access_token);
+      }
+    } catch (e) {}
+  },
+
   getOrCreateChannel(conversationId) {
     if (!isSupabaseConfigured || !conversationId) return null;
+    this.ensureRealtimeAuth();
     const channelName = `chat_${conversationId}`;
     const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
     const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
     if (existing) return existing;
     return supabase.channel(channelName, {
       config: {
+        private: true,
         broadcast: { self: false },
       },
     });
@@ -721,12 +625,14 @@ export const chatService = {
 
   getOrCreateUserChannel(userId) {
     if (!isSupabaseConfigured || !userId) return null;
+    this.ensureRealtimeAuth();
     const channelName = `user_inbox_${userId}`;
     const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
     const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
     if (existing) return existing;
     return supabase.channel(channelName, {
       config: {
+        private: true,
         broadcast: { self: false },
       },
     });
@@ -754,6 +660,11 @@ export const chatService = {
           doSend();
         }
       });
+      setTimeout(() => {
+        if (channel.state === 'joined' || channel.state === 'subscribed') {
+          doSend();
+        }
+      }, 350);
     }
   },
 
@@ -893,11 +804,11 @@ export const chatService = {
         }
       } catch (e) {}
 
-      if (targetMsg?.sender_id && (activeAuthId || currentUserId)) {
+      if (targetMsg?.sender_id) {
         const msgSender = String(targetMsg.sender_id).trim().toLowerCase();
         const sessionUser = String(activeAuthId || '').trim().toLowerCase();
         const fallbackUser = String(currentUserId || '').trim().toLowerCase();
-        if (sessionUser && fallbackUser && msgSender !== sessionUser && msgSender !== fallbackUser) {
+        if (String(targetMsg.sender_id) !== String(currentUserId) && sessionUser && msgSender !== sessionUser && fallbackUser && msgSender !== fallbackUser) {
           console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
           return false;
         }
@@ -1129,6 +1040,7 @@ export const chatService = {
     if (!isSupabaseConfigured || !conversationId) return () => {};
 
     try {
+      this.ensureRealtimeAuth();
       const channelName = `chat_${conversationId}`;
       const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
       const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
@@ -1140,6 +1052,7 @@ export const chatService = {
 
       const channel = supabase.channel(channelName, {
         config: {
+          private: true,
           broadcast: { self: false },
         },
       });

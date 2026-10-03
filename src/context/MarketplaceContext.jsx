@@ -747,7 +747,11 @@ export function MarketplaceProvider({ children }) {
     if (!isSupabaseConfigured) return;
 
     const channel = supabase
-      .channel('public:listings')
+      .channel('public:listings', {
+        config: {
+          private: true,
+        },
+      })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'listings' },
@@ -898,7 +902,11 @@ export function MarketplaceProvider({ children }) {
     );
 
     const convChannel = supabase
-      .channel(`user_chat_sync_${currentUser.id}`)
+      .channel(`user_chat_sync_${currentUser.id}`, {
+        config: {
+          private: true,
+        },
+      })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'conversations' },
@@ -926,6 +934,7 @@ export function MarketplaceProvider({ children }) {
     const userChatChannel = supabase
       .channel(`user_inbox_${currentUser.id}`, {
         config: {
+          private: true,
           broadcast: { self: false },
         },
       })
