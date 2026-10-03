@@ -61,6 +61,7 @@ export default function ChatDrawer({ onNavigate }) {
   const userScrolledRef = useRef(false);
   const fileInputRef = useRef(null);
   const animatedMsgIdsRef = useRef(new Set());
+  const prevMsgCountRef = useRef(0);
 
   const formatTimeAmPm = (dateInput) => {
     if (!dateInput || dateInput === 'Just now') {
@@ -451,7 +452,6 @@ export default function ChatDrawer({ onNavigate }) {
   }, [currentConvId, isChatDrawerOpen, activeMessages.length, firstUnreadIdx]);
 
   // Buttery-smooth, uninterrupted scroll when sending a new message or when at bottom and new message arrives
-  const prevMsgCountRef = useRef(activeMessages.length);
   useEffect(() => {
     // Only handle single new messages arriving or being sent during active chat
     const isSingleNewMsg = activeMessages.length === prevMsgCountRef.current + 1;
@@ -1887,14 +1887,15 @@ export default function ChatDrawer({ onNavigate }) {
                     </p>
                   </div>
                 ) : (() => {
-                  const visibleMessages = activeMessages.filter(
-                    (m) =>
-                      m &&
-                      !deletedMsgIdsRef.current.has(String(m.id)) &&
-                      !chatService.getUnsentMessageIds().has(String(m.id)) &&
-                      m.text !== '[UNSENT]' &&
-                      !m.text?.startsWith?.('[UNSENT]')
-                  );
+                  try {
+                    const visibleMessages = activeMessages.filter(
+                      (m) =>
+                        m &&
+                        !deletedMsgIdsRef.current.has(String(m.id)) &&
+                        !chatService.getUnsentMessageIds().has(String(m.id)) &&
+                        m.text !== '[UNSENT]' &&
+                        !m.text?.startsWith?.('[UNSENT]')
+                    );
 
                   const sentMessages = visibleMessages.filter((m) => checkIsMe(m));
                   const lastSentMsg = sentMessages[sentMessages.length - 1];
@@ -2187,6 +2188,21 @@ export default function ChatDrawer({ onNavigate }) {
                       </React.Fragment>
                     );
                   });
+                  } catch (renderErr) {
+                    console.error('Chat messages render error:', renderErr);
+                    return (
+                      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-white/70 space-y-3 my-auto">
+                        <p className="text-xs text-white/70">Unable to display some messages.</p>
+                        <button
+                          type="button"
+                          onClick={handleBackToConversations}
+                          className="px-4 py-1.5 bg-[#70D100] text-black font-semibold text-xs rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
+                        >
+                          Back to Inbox
+                        </button>
+                      </div>
+                    );
+                  }
                 })()}
                 <div ref={messagesEndRef} />
               </div>
