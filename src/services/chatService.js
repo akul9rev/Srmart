@@ -193,9 +193,12 @@ export const chatService = {
   async getConversations(userId) {
     if (!isSupabaseConfigured || !userId) return [];
 
-    try {
-      await this.syncLocalConversationsToServer(userId);
-    } catch (syncErr) {}
+    // Push device-only chats in the BACKGROUND (never block the inbox fetch)
+    const nowTs = Date.now();
+    if (!this._lastLocalSyncAt || nowTs - this._lastLocalSyncAt > 15000) {
+      this._lastLocalSyncAt = nowTs;
+      this.syncLocalConversationsToServer(userId).catch(() => {});
+    }
 
     try {
       const { data, error } = await supabase
@@ -326,6 +329,7 @@ export const chatService = {
             buyer: conv.buyer || null,
             lastMessage: actualLastMessage,
             lastTime: actualLastTime,
+            lastMessageAt: conv.last_message_at || null,
             messages: [],
             unread: unreadCount > 0,
             unreadCount: unreadCount,
@@ -661,13 +665,24 @@ export const chatService = {
       if (candidates.length === 0) return;
 
       const unsentIds = this.getUnsentMessageIds();
+      let sentMsgIds = new Set();
+      try { sentMsgIds = new Set(JSON.parse(localStorage.getItem('srmart_synced_local_msgs') || '[]') || []); } catch (e) {}
+      if (!this._localSyncFailures) this._localSyncFailures = new Map();
+      let pushedAny = false;
+
       for (const conv of candidates) {
+        const localId = String(conv.id);
+        const lastFail = this._localSyncFailures.get(localId);
+        if (lastFail && Date.now() - lastFail < 120000) continue; // back off 2 min on failure
         try {
           const newId = await this.createOrGetConversation(
             { id: conv.productId, seller_id: conv.sellerId, seller: { id: conv.sellerId } },
             uid
           );
-          if (!newId || !uuidRe.test(String(newId))) continue;
+          if (!newId || !uuidRe.test(String(newId))) {
+            this._localSyncFailures.set(localId, Date.now());
+            continue;
+          }
 
           const myMsgs = (conv.messages || [])
             .filter((m) => m && (m.sender === 'me' || String(m.sender_id) === uid))
@@ -676,15 +691,24 @@ export const chatService = {
 
           let ok = true;
           for (const m of myMsgs) {
+            const key = String(m.clientMsgId || m.id);
+            if (sentMsgIds.has(key)) continue;
             if (!m.text && !m.imageUrl) continue;
             const res = await this.sendMessage(newId, uid, m.text || '', m.imageUrl || null);
             if (!res) { ok = false; break; }
+            sentMsgIds.add(key);
+            pushedAny = true;
+            try { localStorage.setItem('srmart_synced_local_msgs', JSON.stringify(Array.from(sentMsgIds))); } catch (e) {}
           }
           if (ok) {
-            syncedMap[String(conv.id)] = String(newId);
+            syncedMap[localId] = String(newId);
+            this._localSyncFailures.delete(localId);
             try { localStorage.setItem('srmart_synced_local_convs', JSON.stringify(syncedMap)); } catch (e) {}
+          } else {
+            this._localSyncFailures.set(localId, Date.now());
           }
         } catch (convErr) {
+          this._localSyncFailures.set(localId, Date.now());
           console.warn('[CHAT] Local conversation sync notice:', convErr);
         }
       }
@@ -695,6 +719,15 @@ export const chatService = {
         const cleaned = fresh.filter((c) => !(c && c.id && syncedMap[String(c.id)]));
         localStorage.setItem('srmart_conversations', JSON.stringify(cleaned));
       } catch (e) {}
+
+      // Instantly refresh inboxes in this browser once pushed chats exist on the server
+      if (pushedAny) {
+        try {
+          const bc = new BroadcastChannel('srmart_chat_sync_channel');
+          bc.postMessage({ type: 'SYNC_CONVERSATIONS' });
+          bc.close();
+        } catch (e) {}
+      }
     } finally {
       this._syncingLocal = false;
     }
@@ -1058,7 +1091,9 @@ export const chatService = {
         const otherId = String(msgRow.sender_id) === String(convMeta.sellerId) ? convMeta.buyerId : convMeta.sellerId;
         if (otherId) targetUserIds.add(String(otherId));
       }
-      if (msgRow.sender_id) targetUserIds.delete(String(msgRow.sender_id));
+      // Also notify the SENDER's own inbox so their other devices update in realtime.
+      // broadcast.self=false prevents the sending tab from receiving its own echo.
+      if (msgRow.sender_id) targetUserIds.add(String(msgRow.sender_id));
 
       targetUserIds.forEach((uid) => {
         const userChannel = this.getOrCreateUserChannel(uid);

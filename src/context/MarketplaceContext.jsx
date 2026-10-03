@@ -218,10 +218,17 @@ export function MarketplaceProvider({ children }) {
 
           const lastMsgObj = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
           const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : null;
-          const actualSnippet = parsedLast
+          const localLastTs = lastMsgObj ? new Date(lastMsgObj.createdAt || 0).getTime() : 0;
+          const serverLastTs = fresh.lastMessageAt ? new Date(fresh.lastMessageAt).getTime() : 0;
+          const serverIsNewer = Boolean(fresh.lastMessage) && serverLastTs > localLastTs + 1000;
+          let actualSnippet = parsedLast
             ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || ''))
             : (fresh.lastMessage !== undefined && fresh.lastMessage !== null ? fresh.lastMessage : (existing.lastMessage || ''));
-          const actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
+          let actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
+          if (serverIsNewer) {
+            actualSnippet = fresh.lastMessage;
+            actualTime = fresh.lastTime || actualTime;
+          }
 
           const isActivelyOpen = isViewingConversation(idStr);
           
@@ -1118,47 +1125,47 @@ export function MarketplaceProvider({ children }) {
             const newRow = payload?.new;
             if (newRow && newRow.conversation_id) {
               const isMe = String(newRow.sender_id) === String(currentUser?.id);
+              const parsed = chatService.parseMessageContent(newRow.text);
+              const formattedMsg = {
+                id: String(newRow.id),
+                sender: isMe ? 'me' : 'seller',
+                sender_id: newRow.sender_id,
+                text: parsed.text,
+                imageUrl: parsed.imageUrl,
+                read: Boolean(newRow.read),
+                createdAt: newRow.created_at || new Date().toISOString(),
+                time: new Date(newRow.created_at || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
+              };
+              const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
+
+              setConversations((prev) => {
+                const idx = prev.findIndex((c) => String(c.id) === String(newRow.conversation_id));
+                if (idx >= 0) {
+                  const updated = [...prev];
+                  const conv = updated[idx];
+                  const msgs = conv.messages || [];
+                  const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
+                  const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
+
+                  const isActivelyOpen = isViewingConversation(newRow.conversation_id);
+                  const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                  const nextUnreadCount = isMe ? currentUnreadCount : (isActivelyOpen ? 0 : (currentUnreadCount + (alreadyHasMsg ? 0 : 1)));
+
+                  updated[idx] = {
+                    ...conv,
+                    lastMessage: previewSnippet,
+                    lastTime: formattedMsg.time,
+                    unread: isMe ? conv.unread : (isActivelyOpen ? false : true),
+                    unreadCount: nextUnreadCount,
+                    messages: newMsgs,
+                  };
+                  const [moved] = updated.splice(idx, 1);
+                  return [moved, ...updated];
+                }
+                return prev;
+              });
+
               if (!isMe) {
-                const parsed = chatService.parseMessageContent(newRow.text);
-                const formattedMsg = {
-                  id: String(newRow.id),
-                  sender: 'seller',
-                  sender_id: newRow.sender_id,
-                  text: parsed.text,
-                  imageUrl: parsed.imageUrl,
-                  read: Boolean(newRow.read),
-                  createdAt: newRow.created_at || new Date().toISOString(),
-                  time: new Date(newRow.created_at || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
-                };
-                const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
-
-                setConversations((prev) => {
-                  const idx = prev.findIndex((c) => String(c.id) === String(newRow.conversation_id));
-                  if (idx >= 0) {
-                    const updated = [...prev];
-                    const conv = updated[idx];
-                    const msgs = conv.messages || [];
-                    const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
-                    const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
-
-                    const isActivelyOpen = isViewingConversation(newRow.conversation_id);
-                    const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
-                    const nextUnreadCount = isActivelyOpen ? 0 : (currentUnreadCount + (alreadyHasMsg ? 0 : 1));
-
-                    updated[idx] = {
-                      ...conv,
-                      lastMessage: previewSnippet,
-                      lastTime: formattedMsg.time,
-                      unread: isActivelyOpen ? false : true,
-                      unreadCount: nextUnreadCount,
-                      messages: newMsgs,
-                    };
-                    const [moved] = updated.splice(idx, 1);
-                    return [moved, ...updated];
-                  }
-                  return prev;
-                });
-
                 notifyIncomingChat(newRow.conversation_id, newRow.id);
               }
             }
@@ -1316,13 +1323,10 @@ export function MarketplaceProvider({ children }) {
 
           if (newRow && targetConvId) {
             const isMe = String(newRow.sender_id) === myId;
-            // The sender already added their message locally in addMessageToActiveChat
-            if (isMe) return;
-
             const parsed = chatService.parseMessageContent(newRow.text);
             const formattedMsg = {
               id: String(newRow.id),
-              sender: 'seller',
+              sender: isMe ? 'me' : 'seller',
               sender_id: newRow.sender_id,
               text: parsed.text,
               imageUrl: parsed.imageUrl,
@@ -1349,14 +1353,14 @@ export function MarketplaceProvider({ children }) {
                 const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
 
                 const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
-                const newUnreadCount = isActivelyOpen ? 0 : (currentUnreadCount + (alreadyHasMsg ? 0 : 1));
+                const newUnreadCount = isMe ? currentUnreadCount : (isActivelyOpen ? 0 : (currentUnreadCount + (alreadyHasMsg ? 0 : 1)));
 
                 updated[idx] = {
                   ...conv,
                   id: targetConvId || conv.id,
                   lastMessage: previewSnippet,
                   lastTime: formattedMsg.time,
-                  unread: isActivelyOpen ? false : true,
+                  unread: isMe ? conv.unread : (isActivelyOpen ? false : true),
                   unreadCount: newUnreadCount,
                   messages: newMsgs,
                 };
@@ -1384,34 +1388,36 @@ export function MarketplaceProvider({ children }) {
                 buyerName: p.buyerName,
                 lastMessage: previewSnippet,
                 lastTime: formattedMsg.time,
-                unread: isActivelyOpenNew ? false : true,
-                unreadCount: isActivelyOpenNew ? 0 : 1,
+                unread: isMe ? false : (isActivelyOpenNew ? false : true),
+                unreadCount: isMe ? 0 : (isActivelyOpenNew ? 0 : 1),
                 messages: [formattedMsg],
               };
 
               return [newConv, ...prev];
             });
 
-            // ⚡ Instant live feedback: chime + badge (deduped with DB notification row)
-            const senderDisplayName = p.senderName || (myId === String(p.sellerId) ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller'));
-            const viewingNow = isViewingConversation(targetConvId);
+            if (!isMe) {
+              // ⚡ Instant live feedback: chime + badge (deduped with DB notification row)
+              const senderDisplayName = p.senderName || (myId === String(p.sellerId) ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller'));
+              const viewingNow = isViewingConversation(targetConvId);
 
-            if (!viewingNow) {
-              setNotifications((prev) => [
-                {
-                  id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-                  type: 'chat',
-                  conversationId: targetConvId,
-                  title: senderDisplayName,
-                  message: previewSnippet,
-                  created_at: new Date().toISOString(),
-                  read: false,
-                },
-                ...prev,
-              ]);
+              if (!viewingNow) {
+                setNotifications((prev) => [
+                  {
+                    id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+                    type: 'chat',
+                    conversationId: targetConvId,
+                    title: senderDisplayName,
+                    message: previewSnippet,
+                    created_at: new Date().toISOString(),
+                    read: false,
+                  },
+                  ...prev,
+                ]);
+              }
+
+              notifyIncomingChat(targetConvId, newRow?.id);
             }
-
-            notifyIncomingChat(targetConvId, newRow?.id);
           }
 
           if (currentUser?.id) {
