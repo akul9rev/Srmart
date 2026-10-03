@@ -1198,7 +1198,8 @@ export const chatService = {
           .from('messages')
           .update({ read: true })
           .eq('conversation_id', conversationId)
-          .neq('sender_id', currentUserId);
+          .neq('sender_id', currentUserId)
+          .eq('read', false);
 
         if (error) {
           logger.warn('Notice marking messages read:', error.message);

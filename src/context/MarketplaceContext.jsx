@@ -224,6 +224,23 @@ export function MarketplaceProvider({ children }) {
     }
   });
 
+  // Live refs so long-lived realtime handlers never read stale drawer state
+  const isChatDrawerOpenRef = useRef(isChatDrawerOpen);
+  const activeConversationIdRef = useRef(activeConversationId);
+  const lastChatToastRef = useRef({ convId: null, at: 0 });
+  useEffect(() => { isChatDrawerOpenRef.current = isChatDrawerOpen; }, [isChatDrawerOpen]);
+  useEffect(() => { activeConversationIdRef.current = activeConversationId; }, [activeConversationId]);
+
+  // Is the user actually looking at this conversation right now?
+  const isViewingConversation = (convId) =>
+    Boolean(
+      isChatDrawerOpenRef.current &&
+      convId &&
+      String(activeConversationIdRef.current) === String(convId) &&
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible'
+    );
+
   // Persist chat drawer state across page reloads in the current session
   useEffect(() => {
     try {
@@ -334,7 +351,10 @@ export function MarketplaceProvider({ children }) {
                 ...c,
                 unread: false,
                 unreadCount: 0,
-                messages: (c.messages || []).map((m) => ({ ...m, read: true })),
+                // Only incoming messages become read; my own messages stay unseen until the OTHER user views them
+                messages: (c.messages || []).map((m) =>
+                  m.sender === 'me' || String(m.sender_id) === String(currentUser?.id) ? m : { ...m, read: true }
+                ),
               }
             : c
         )
@@ -364,7 +384,9 @@ export function MarketplaceProvider({ children }) {
               ...c,
               unread: false,
               unreadCount: 0,
-              messages: (c.messages || []).map((m) => ({ ...m, read: true })),
+              messages: (c.messages || []).map((m) =>
+                m.sender === 'me' || String(m.sender_id) === String(currentUser?.id) ? m : { ...m, read: true }
+              ),
             }
           : c
       )
@@ -420,6 +442,7 @@ export function MarketplaceProvider({ children }) {
           type: toastInput?.type || 'info',
           title: toastInput?.title || (toastInput?.type === 'error' ? 'Notice' : toastInput?.type === 'warning' ? 'Warning' : 'Success'),
           message: toastInput?.message || toastInput?.text || '',
+          onClick: typeof toastInput?.onClick === 'function' ? toastInput.onClick : undefined,
         };
     setToast(formatted);
     if (duration > 0) {
@@ -502,7 +525,10 @@ export function MarketplaceProvider({ children }) {
           }
         } else if (event.data?.type === 'MESSAGES_READ') {
           const convId = event.data.conversationId;
-          if (convId) {
+          const readerId = event.data.readerId;
+          // Ignore my own read events — "Seen" must only come from the OTHER participant
+          const isReaderMe = !readerId || String(readerId).trim().toLowerCase() === String(currentUser?.id || '').trim().toLowerCase();
+          if (convId && !isReaderMe) {
             setConversations((prev) =>
               prev.map((c) =>
                 String(c.id) === String(convId)
@@ -882,24 +908,41 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => {
     if (!currentUser?.id || !isSupabaseConfigured) return;
 
+    // Single entry point for incoming-chat alerts (chime + toast), deduped because the
+    // websocket broadcast AND the DB notification row both arrive for the same message.
+    const notifyIncomingChat = (convId, title, body) => {
+      if (!convId) return;
+      const now = Date.now();
+      const last = lastChatToastRef.current;
+      if (last.convId === String(convId) && now - last.at < 4000) return;
+      lastChatToastRef.current = { convId: String(convId), at: now };
+
+      playMessageChime();
+      if (!isViewingConversation(convId)) {
+        showToast({
+          type: 'message',
+          title: title || 'New Message',
+          message: body || 'Sent you a campus message',
+          onClick: () => {
+            setActiveConversationId(String(convId));
+            setIsChatDrawerOpen(true);
+          },
+        }, 6000);
+      }
+    };
+
     const notifUnsubscribe = notificationService.subscribeToNotifications(
       currentUser.id,
       (newNotif) => {
-        setNotifications((prev) => [newNotif, ...prev.filter((n) => n.id !== newNotif.id)]);
+        const viewing = newNotif.conversationId && isViewingConversation(newNotif.conversationId);
+        const notifEntry = viewing ? { ...newNotif, read: true } : newNotif;
+        setNotifications((prev) => [notifEntry, ...prev.filter((n) => n.id !== newNotif.id)]);
 
         if (newNotif.conversationId) {
-          playMessageChime();
-          if (!isChatDrawerOpen || activeConversationId !== newNotif.conversationId) {
-            showToast({
-              type: 'message',
-              title: newNotif.title || 'New Message',
-              message: newNotif.body || 'You received a new campus message',
-              onClick: () => {
-                setActiveConversationId(newNotif.conversationId);
-                setIsChatDrawerOpen(true);
-              },
-            });
+          if (viewing) {
+            notificationService.markConversationNotificationsRead(newNotif.conversationId, currentUser.id).catch(() => {});
           }
+          notifyIncomingChat(newNotif.conversationId, newNotif.title, newNotif.body);
           chatService.getConversations(currentUser.id).then((updatedConvs) => {
             if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
           });
@@ -1107,35 +1150,26 @@ export function MarketplaceProvider({ children }) {
               return [newConv, ...prev];
             });
 
-            // ⚡ Instant live feedback: play chime and add notification
-            playMessageChime();
-
+            // ⚡ Instant live feedback: chime + toast + badge (deduped with DB notification row)
             const senderDisplayName = p.senderName || (myId === String(p.sellerId) ? (p.buyerName || 'Buyer') : (p.sellerName || 'Seller'));
+            const viewingNow = isViewingConversation(targetConvId);
 
-            setNotifications((prev) => [
-              {
-                id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-                type: 'chat',
-                conversationId: targetConvId,
-                title: senderDisplayName,
-                message: previewSnippet,
-                created_at: new Date().toISOString(),
-                read: false,
-              },
-              ...prev,
-            ]);
-
-            if (!isChatDrawerOpen || activeConversationId !== targetConvId) {
-              showToast({
-                type: 'message',
-                title: senderDisplayName,
-                message: previewSnippet || 'Sent you a campus message',
-                onClick: () => {
-                  setActiveConversationId(targetConvId);
-                  setIsChatDrawerOpen(true);
+            if (!viewingNow) {
+              setNotifications((prev) => [
+                {
+                  id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+                  type: 'chat',
+                  conversationId: targetConvId,
+                  title: senderDisplayName,
+                  message: previewSnippet,
+                  created_at: new Date().toISOString(),
+                  read: false,
                 },
-              });
+                ...prev,
+              ]);
             }
+
+            notifyIncomingChat(targetConvId, senderDisplayName, previewSnippet);
           }
 
           if (currentUser?.id) {
@@ -1613,8 +1647,7 @@ export function MarketplaceProvider({ children }) {
         const sentMsg = await chatService.sendMessage(effectiveConvId, currentUser.id, trimmed, imageUrl, convMeta, clientMsgId);
         if (sentMsg) {
           upsertConversation(effectiveConvId, sentMsg);
-          // Sending a message confirms that the user has seen earlier messages in this chat
-          chatService.markMessagesRead(effectiveConvId, currentUser.id, recipientId);
+          // NOTE: do NOT call markMessagesRead here — "Seen" must only be triggered by the recipient viewing the chat
           markConversationNotificationsRead(effectiveConvId);
           try {
             const bc = new BroadcastChannel('srmart_chat_sync_channel');

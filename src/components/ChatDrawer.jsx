@@ -416,8 +416,11 @@ export default function ChatDrawer({ onNavigate }) {
       const otherUserId = currentConv?.sellerId && currentConv?.buyerId
         ? (String(currentUser?.id) === String(currentConv.sellerId) ? currentConv.buyerId : currentConv.sellerId)
         : (currentConv?.sellerId || currentConv?.buyerId || null);
-      chatService.markMessagesRead(currentConvId, currentUser.id, otherUserId);
-      markConversationNotificationsRead(currentConvId);
+      // Only send a read receipt if the tab is actually visible (otherwise wait for focus/visibilitychange)
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        chatService.markMessagesRead(currentConvId, currentUser.id, otherUserId);
+        markConversationNotificationsRead(currentConvId);
+      }
 
       // 3. Subscribe to Realtime incoming, deleted & updated messages
       const unsubscribe = chatService.subscribeToMessages(
@@ -470,7 +473,7 @@ export default function ChatDrawer({ onNavigate }) {
           playMessageChime();
 
           // Mark incoming message read ONLY if user is actively viewing this specific chat detail page inside open drawer
-          if (isChatDrawerOpen && String(currentConvId) === String(newMsgRow.conversation_id)) {
+          if (isChatDrawerOpen && String(currentConvId) === String(newMsgRow.conversation_id) && document.visibilityState === 'visible') {
             chatService.markMessagesRead(currentConvId, currentUser.id, newMsgRow.sender_id);
             markConversationNotificationsRead(currentConvId);
           }
@@ -613,7 +616,7 @@ export default function ChatDrawer({ onNavigate }) {
               return [...prev, newMsg];
             });
             // If recipient is viewing this chat drawer, mark as read immediately
-            if (isChatDrawerOpen && !checkIsMe(newMsg) && currentUser?.id && isSupabaseConfigured) {
+            if (isChatDrawerOpen && !checkIsMe(newMsg) && currentUser?.id && isSupabaseConfigured && document.visibilityState === 'visible') {
               chatService.markMessagesRead(currentConvId, currentUser.id, newMsg.sender_id || newMsg.sender);
               markConversationNotificationsRead(currentConvId);
             }

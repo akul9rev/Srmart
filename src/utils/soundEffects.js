@@ -3,8 +3,15 @@
  * Pure Web Audio API synthesis: zero network overhead, zero latency, ₹0 cost.
  */
 
+let lastChimeAt = 0;
+
 export function playMessageChime() {
   if (typeof window === 'undefined') return;
+
+  // Several realtime paths can deliver the same message; play at most once per 1.5s
+  const nowMs = Date.now();
+  if (nowMs - lastChimeAt < 1500) return;
+  lastChimeAt = nowMs;
 
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
