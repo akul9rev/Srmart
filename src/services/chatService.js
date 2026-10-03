@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { notificationService } from './notificationService';
+import { authService } from './authService';
 import { compressImage } from '../utils/imageCompressor';
 import { logger } from '../utils/logger';
 
@@ -379,7 +380,7 @@ export const chatService = {
         const raw = localStorage.getItem('srmart_conversations');
         if (raw) {
           const list = JSON.parse(raw);
-          const found = list.find((c) => String(c.id) === String(conversationId));
+          const found = list.find((c) => String(c.id) === String(conversationId) || (c.productId && String(c.productId) === String(conversationId)));
           if (found && Array.isArray(found.messages) && found.messages.length > 0) {
             const existingIds = new Set(formatted.map((m) => String(m.id)));
             const existingClientIds = new Set(formatted.map((m) => m.clientMsgId).filter(Boolean));
@@ -407,7 +408,7 @@ export const chatService = {
         const raw = localStorage.getItem('srmart_conversations');
         if (raw) {
           const list = JSON.parse(raw);
-          const found = list.find((c) => String(c.id) === String(conversationId));
+          const found = list.find((c) => String(c.id) === String(conversationId) || (c.productId && String(c.productId) === String(conversationId)));
           if (found && Array.isArray(found.messages)) {
             return found.messages;
           }
@@ -488,9 +489,17 @@ export const chatService = {
         return existing.id;
       }
 
+      // Self-heal: ensure buyer profile exists in public.profiles to satisfy FK constraint
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (sessionData?.session?.user) {
+          await authService.ensureProfile(sessionData.session.user);
+        }
+      } catch (e) {}
+
       // 2. Create new conversation
       logger.debug('[CHAT] Creating conversation:', { listing_id: listingUuid, buyer_id: activeBuyerId, seller_id: sellerUuid });
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('conversations')
         .insert({
           listing_id: listingUuid,
@@ -500,6 +509,32 @@ export const chatService = {
         })
         .select('id')
         .single();
+
+      if (error) {
+        // If error was 23503 (foreign key constraint - missing profile), self-heal profile and retry insert
+        if (error.code === '23503' || error.message?.includes('foreign key') || error.message?.includes('profiles')) {
+          try {
+            const { data: sessionData } = await supabase.auth.getSession();
+            if (sessionData?.session?.user) {
+              await authService.ensureProfile(sessionData.session.user);
+              const retryConv = await supabase
+                .from('conversations')
+                .insert({
+                  listing_id: listingUuid,
+                  buyer_id: activeBuyerId,
+                  seller_id: sellerUuid || null,
+                  last_message: null,
+                })
+                .select('id')
+                .single();
+              if (retryConv.data?.id) {
+                data = retryConv.data;
+                error = null;
+              }
+            }
+          } catch (retryFkErr) {}
+        }
+      }
 
       if (error) {
         // If conflict or concurrent insert:
@@ -615,8 +650,26 @@ export const chatService = {
         .single();
 
       if (msgError) {
+        // If error was foreign key constraint (sender_id not in profiles), self-heal profile and retry!
+        if (msgError.code === '23503' || msgError.message?.includes('foreign key') || msgError.message?.includes('profiles')) {
+          try {
+            const { data: sessionData } = await supabase.auth.getSession();
+            if (sessionData?.session?.user) {
+              await authService.ensureProfile(sessionData.session.user);
+              const { data: fkRetryData, error: fkRetryErr } = await supabase
+                .from('messages')
+                .insert(insertPayload)
+                .select('*')
+                .single();
+              if (!fkRetryErr && fkRetryData) {
+                msgData = fkRetryData;
+              }
+            }
+          } catch (e) {}
+        }
+
         // If error was primary key conflict or custom id issue, retry without custom id
-        if (insertPayload.id) {
+        if (!msgData && insertPayload.id) {
           delete insertPayload.id;
           const { data: retryInserted, error: retryError } = await supabase
             .from('messages')
@@ -628,7 +681,7 @@ export const chatService = {
           } else {
             msgData = retryInserted;
           }
-        } else {
+        } else if (!msgData) {
           logger.warn('[CHAT] Message INSERT FAILED, falling back to local persistence:', msgError);
         }
       } else {

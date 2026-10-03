@@ -623,7 +623,7 @@ export default function ChatDrawer({ onNavigate }) {
               if (fresh && Array.isArray(fresh)) {
                 const freshFiltered = fresh.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
                 setActiveMessages((prev) => {
-                  const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !freshFiltered.some((fm) => isSameMsg(pm, fm)));
+                  const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !freshFiltered.some((fm) => isSameMsg(pm, fm)));
                   return [...freshFiltered, ...unconfirmed];
                 });
               }

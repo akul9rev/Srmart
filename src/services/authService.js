@@ -307,28 +307,76 @@ export const authService = {
       avatarUrl = null;
     }
 
-    const { data, error } = await supabase
-      .from('profiles')
-      .upsert(
-        {
+    const safeSelect = 'id, full_name, department, year_of_study, avatar_url, created_at, updated_at';
+
+    // 1. Check if profile already exists using granted columns
+    try {
+      const { data: existing, error: fetchErr } = await supabase
+        .from('profiles')
+        .select(safeSelect)
+        .eq('id', authUser.id)
+        .maybeSingle();
+
+      if (existing?.id) {
+        // Profile already exists: UPDATE only updatable columns (never include email!)
+        const { data: updated, error: updateErr } = await supabase
+          .from('profiles')
+          .update({
+            full_name: name,
+            department: department,
+            year_of_study: yearOfStudy,
+            avatar_url: avatarUrl,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', authUser.id)
+          .select(safeSelect)
+          .maybeSingle();
+
+        if (!updateErr && updated) {
+          return updated;
+        }
+        return existing;
+      }
+    } catch (e) {
+      logger.warn('[AUTH] ensureProfile existing check notice:', e?.message || e);
+    }
+
+    // 2. Profile does not exist yet: INSERT new row (email is allowed on INSERT)
+    const cleanEmail = (authUser.email || `${authUser.id}@user.srmart.campus`).trim().toLowerCase();
+    try {
+      const { data: inserted, error: insertErr } = await supabase
+        .from('profiles')
+        .insert({
           id: authUser.id,
           full_name: name,
-          email: authUser.email,
+          email: cleanEmail,
           department: department,
           year_of_study: yearOfStudy,
           avatar_url: avatarUrl,
           updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'id' }
-      )
-      .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
-      .single();
+        })
+        .select(safeSelect)
+        .maybeSingle();
 
-    if (error) {
-      console.warn('Profile sync notice:', error.message);
+      if (!insertErr && inserted) {
+        return inserted;
+      }
+
+      logger.warn('[AUTH] ensureProfile insert notice:', insertErr?.message || insertErr);
+
+      // Re-fetch in case of concurrent insert
+      const { data: fallbackProf } = await supabase
+        .from('profiles')
+        .select(safeSelect)
+        .eq('id', authUser.id)
+        .maybeSingle();
+
+      if (fallbackProf?.id) return fallbackProf;
+    } catch (e) {
+      logger.warn('[AUTH] ensureProfile insert error:', e?.message || e);
     }
 
-    return data;
+    return null;
   },
 
   /**
@@ -337,33 +385,36 @@ export const authService = {
   async updateProfile(userId, profileData) {
     if (!isSupabaseConfigured || !userId) return null;
 
+    const safeSelect = 'id, full_name, department, year_of_study, avatar_url, created_at, updated_at';
     const payload = {
       ...profileData,
       updated_at: new Date().toISOString(),
     };
+    // Strip sensitive / non-updatable columns to satisfy Postgres RLS
+    delete payload.email;
+    delete payload.id;
+    delete payload.created_at;
 
     // 1. Try UPDATE on public.profiles PostgreSQL table
     let { data, error } = await supabase
       .from('profiles')
       .update(payload)
       .eq('id', userId)
-      .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
+      .select(safeSelect)
       .maybeSingle();
 
     if (error || !data) {
-      // Fallback to UPSERT if profile row does not exist yet
-      const upsertPayload = { id: userId, ...payload };
-      const { data: upsertData, error: upsertError } = await supabase
-        .from('profiles')
-        .upsert(upsertPayload, { onConflict: 'id' })
-        .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
-        .single();
-
-      if (upsertError) {
+      // If profile row doesn't exist yet, fetch user session to insert new row
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const authUser = sessionData?.session?.user;
+        if (authUser && authUser.id === userId) {
+          data = await this.ensureProfile(authUser, profileData);
+        }
+      } catch (upsertError) {
         console.error('Supabase database profile update error:', upsertError);
         throw new Error(formatAuthError(upsertError));
       }
-      data = upsertData;
     }
 
     // 2. Sync to Supabase Auth User Metadata
