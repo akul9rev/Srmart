@@ -1233,23 +1233,29 @@ export const chatService = {
   subscribeToMessages(conversationId, onNewMessage, onDeleteMessage, onUpdateMessage) {
     if (!isSupabaseConfigured || !conversationId) return () => {};
 
-    try {
-      this.ensureRealtimeAuth();
-      const channelName = `chat_${conversationId}`;
-      const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-      const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
-      if (existing) {
-        try {
-          supabase.removeChannel(existing);
-        } catch (e) {}
-      }
+    let channel = null;
+    let isCancelled = false;
 
-      const channel = supabase.channel(channelName, {
-        config: {
-          private: true,
-          broadcast: { self: false },
-        },
-      });
+    (async () => {
+      try {
+        await this.ensureRealtimeAuth();
+        if (isCancelled) return;
+
+        const channelName = `chat_${conversationId}`;
+        const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+        const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
+        if (existing) {
+          try {
+            supabase.removeChannel(existing);
+          } catch (e) {}
+        }
+
+        channel = supabase.channel(channelName, {
+          config: {
+            private: true,
+            broadcast: { self: false },
+          },
+        });
 
       channel
         .on(
@@ -1350,15 +1356,18 @@ export const chatService = {
             console.warn(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
           }
         });
+      } catch (err) {
+        console.warn('Realtime subscribeToMessages notice:', err);
+      }
+    })();
 
-      return () => {
+    return () => {
+      isCancelled = true;
+      if (channel) {
         try {
           supabase.removeChannel(channel);
         } catch (e) {}
-      };
-    } catch (err) {
-      console.warn('Realtime subscribeToMessages notice:', err);
-      return () => {};
-    }
+      }
+    };
   },
 };

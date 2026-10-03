@@ -127,6 +127,19 @@ export const notificationService = {
   },
 
   /**
+   * Ensure Realtime auth token is synchronized before channel subscription
+   */
+  async ensureRealtimeAuth() {
+    if (!supabase || typeof supabase.realtime?.setAuth !== 'function') return;
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.access_token) {
+        await supabase.realtime.setAuth(data.session.access_token);
+      }
+    } catch (e) {}
+  },
+
+  /**
    * Subscribe to realtime notifications for the current authenticated user
    */
   subscribeToNotifications(userId, onNotificationReceived) {
@@ -134,43 +147,66 @@ export const notificationService = {
       return () => {};
     }
 
-    const channelName = `inbox_${userId}`;
+    let channel = null;
+    let isCancelled = false;
 
-    const channel = supabase
-      .channel(channelName)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'notifications',
-          filter: `user_id=eq.${userId}`,
-        },
-        (payload) => {
-          if (payload.new) {
-            const newNotif = {
-              id: payload.new.id,
-              userId: payload.new.user_id,
-              type: payload.new.type,
-              title: payload.new.title,
-              body: payload.new.body,
-              conversationId: payload.new.conversation_id,
-              listingId: payload.new.listing_id,
-              read: payload.new.read,
-              createdAt: payload.new.created_at,
-            };
-            onNotificationReceived(newNotif);
+    (async () => {
+      await this.ensureRealtimeAuth();
+      if (isCancelled) return;
+
+      const channelName = `inbox_${userId}`;
+      const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+      const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
+      if (existing) {
+        try { supabase.removeChannel(existing); } catch (e) {}
+      }
+
+      channel = supabase
+        .channel(channelName, {
+          config: {
+            private: true,
+            broadcast: { self: false },
+          },
+        })
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'notifications',
+            filter: `user_id=eq.${userId}`,
+          },
+          (payload) => {
+            if (payload.new) {
+              const newNotif = {
+                id: payload.new.id,
+                userId: payload.new.user_id,
+                type: payload.new.type,
+                title: payload.new.title,
+                body: payload.new.body,
+                conversationId: payload.new.conversation_id,
+                listingId: payload.new.listing_id,
+                read: payload.new.read,
+                createdAt: payload.new.created_at,
+              };
+              onNotificationReceived(newNotif);
+            }
           }
-        }
-      )
-      .subscribe((status, err) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          console.warn('Realtime notifications channel status notice:', status, err || '');
-        }
-      });
+        )
+        .subscribe((status, err) => {
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            console.warn('Realtime notifications channel status notice:', status, err || '');
+          }
+        });
+    })();
 
     return () => {
-      supabase.removeChannel(channel);
+      isCancelled = true;
+      if (channel) {
+        try {
+          supabase.removeChannel(channel);
+        } catch (e) {}
+      }
     };
   },
 };

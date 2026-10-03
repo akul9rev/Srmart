@@ -161,8 +161,8 @@ export function MarketplaceProvider({ children }) {
             : (fresh.lastMessage || existing.lastMessage || '');
           const actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
 
-          const isUnread = Boolean(existing.unread || fresh.unread || (existing.unreadCount > 0) || (fresh.unreadCount > 0));
-          const unreadCount = Math.max(existing.unreadCount || 0, fresh.unreadCount || 0);
+          const unreadCount = typeof fresh.unreadCount === 'number' ? fresh.unreadCount : (existing.unreadCount || 0);
+          const isUnread = Boolean(fresh.unread !== undefined ? fresh.unread : (unreadCount > 0));
 
           merged.push({
             ...existing,
@@ -931,41 +931,50 @@ export function MarketplaceProvider({ children }) {
       }
     };
 
-    const notifUnsubscribe = notificationService.subscribeToNotifications(
-      currentUser.id,
-      (newNotif) => {
-        const viewing = newNotif.conversationId && isViewingConversation(newNotif.conversationId);
-        const notifEntry = viewing ? { ...newNotif, read: true } : newNotif;
-        setNotifications((prev) => [notifEntry, ...prev.filter((n) => n.id !== newNotif.id)]);
+    let userChatChannel = null;
+    let notifUnsubscribe = () => {};
+    let isCancelled = false;
 
-        if (newNotif.conversationId) {
-          if (viewing) {
-            notificationService.markConversationNotificationsRead(newNotif.conversationId, currentUser.id).catch(() => {});
+    (async () => {
+      try {
+        await chatService.ensureRealtimeAuth();
+        if (isCancelled) return;
+
+        notifUnsubscribe = notificationService.subscribeToNotifications(
+          currentUser.id,
+          (newNotif) => {
+            const viewing = newNotif.conversationId && isViewingConversation(newNotif.conversationId);
+            const notifEntry = viewing ? { ...newNotif, read: true } : newNotif;
+            setNotifications((prev) => [notifEntry, ...prev.filter((n) => n.id !== newNotif.id)]);
+
+            if (newNotif.conversationId) {
+              if (viewing) {
+                notificationService.markConversationNotificationsRead(newNotif.conversationId, currentUser.id).catch(() => {});
+              }
+              notifyIncomingChat(newNotif.conversationId, newNotif.title, newNotif.body);
+              chatService.getConversations(currentUser.id).then((updatedConvs) => {
+                if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
+              });
+            }
           }
-          notifyIncomingChat(newNotif.conversationId, newNotif.title, newNotif.body);
-          chatService.getConversations(currentUser.id).then((updatedConvs) => {
-            if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
-          });
-        }
-      }
-    );
+        );
 
-    const userChatChannel = supabase
-      .channel(`user_inbox_${currentUser.id}`, {
-        config: {
-          private: true,
-          broadcast: { self: false },
-        },
-      })
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'conversations' },
-        () => {
-          chatService.getConversations(currentUser.id).then((updatedConvs) => {
-            if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
-          });
-        }
-      )
+        userChatChannel = supabase
+          .channel(`user_inbox_${currentUser.id}`, {
+            config: {
+              private: true,
+              broadcast: { self: false },
+            },
+          })
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'conversations' },
+            () => {
+              chatService.getConversations(currentUser.id).then((updatedConvs) => {
+                if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
+              });
+            }
+          )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'messages' },
@@ -1179,15 +1188,22 @@ export function MarketplaceProvider({ children }) {
           }
         }
       )
-      .subscribe((status, err) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          console.warn('Realtime user_inbox status notice:', status, err || '');
-        }
-      });
+        .subscribe((status, err) => {
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            console.warn('Realtime user_inbox status notice:', status, err || '');
+          }
+        });
+      } catch (err) {
+        console.warn('Realtime user_inbox setup notice:', err);
+      }
+    })();
 
     return () => {
+      isCancelled = true;
       notifUnsubscribe();
-      supabase.removeChannel(userChatChannel);
+      if (userChatChannel) {
+        supabase.removeChannel(userChatChannel);
+      }
     };
   }, [currentUser?.id]);
 

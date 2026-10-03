@@ -187,6 +187,15 @@ export default function ChatDrawer({ onNavigate }) {
     if (a.clientMsgId && String(a.clientMsgId) === String(b.id)) return true;
     if (b.clientMsgId && String(b.clientMsgId) === String(a.id)) return true;
     if (a.clientMsgId && b.clientMsgId && String(a.clientMsgId) === String(b.clientMsgId)) return true;
+    // Reconcile optimistic sender messages with confirmed server message rows
+    if (checkIsMe(a) && checkIsMe(b) && a.text === b.text) {
+      if (a.createdAt && b.createdAt) {
+        const timeDiff = Math.abs(new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+        if (timeDiff < 60000) return true;
+      } else {
+        return true;
+      }
+    }
     return false;
   };
 
@@ -573,12 +582,12 @@ export default function ChatDrawer({ onNavigate }) {
     }
   }, [currentConvId, isChatDrawerOpen, isSupabaseConfigured, currentUser?.id]);
 
-  // Live synchronization: if currentConv.messages receives new messages or updated read status from context, sync immediately into activeMessages
+  // Live synchronization: if matchedConv.messages receives new messages or updated read status from context, sync immediately into activeMessages
   useEffect(() => {
-    if (!currentConv?.messages || currentConv.messages.length === 0) return;
+    if (!matchedConv?.messages || matchedConv.messages.length === 0) return;
     const unsentIds = chatService.getUnsentMessageIds();
     setActiveMessages((prev) => {
-      const convMsgs = currentConv.messages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)) && !unsentIds.has(String(m.id)));
+      const convMsgs = matchedConv.messages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)) && !unsentIds.has(String(m.id)));
       let changed = false;
       const merged = prev.map((m) => {
         const fresh = convMsgs.find((cm) => isSameMsg(m, cm));
@@ -599,7 +608,7 @@ export default function ChatDrawer({ onNavigate }) {
 
       return changed ? merged : prev;
     });
-  }, [currentConv?.messages]);
+  }, [matchedConv?.messages]);
 
   // Cross-tab real-time sync for open conversation
   useEffect(() => {
@@ -1511,29 +1520,6 @@ export default function ChatDrawer({ onNavigate }) {
                   return visibleMessages.map((msg, idx) => {
                     const isMe = checkIsMe(msg);
                     const isLatestMsg = idx === visibleMessages.length - 1;
-                    const nextMsg = visibleMessages[idx + 1];
-
-                    // Check if sent together with the next message (same sender, within 2 minutes or same timestamp)
-                    const nextIsMe = nextMsg ? checkIsMe(nextMsg) : false;
-                    const isSameSenderAsNext = Boolean(nextMsg && nextIsMe === isMe);
-
-                    let isTogetherWithNext = false;
-                    if (isSameSenderAsNext) {
-                      if (msg.createdAt && nextMsg.createdAt) {
-                        const timeDiff = Math.abs(
-                          new Date(nextMsg.createdAt).getTime() - new Date(msg.createdAt).getTime()
-                        );
-                        isTogetherWithNext = timeDiff <= 2 * 60 * 1000;
-                      } else {
-                        isTogetherWithNext =
-                          msg.time === nextMsg.time ||
-                          msg.time === 'Just now' ||
-                          nextMsg.time === 'Just now';
-                      }
-                    }
-
-                    // Only the last message of the cluster displays the common timestamp & seen indicator
-                    const isLastInGroup = !isTogetherWithNext;
 
                     // "Seen" shows strictly on the latest message of the conversation when sent by current user AND read by recipient.
                     // If the recipient replies, this is no longer the latest message, so "Seen" automatically disappears.
@@ -1545,6 +1531,8 @@ export default function ChatDrawer({ onNavigate }) {
                     const bubbleCorners = isMe
                       ? 'rounded-2xl rounded-tr-xs'
                       : 'rounded-2xl rounded-tl-xs';
+
+                    const formattedTime = msg.time || (msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now');
 
                     return (
                       <React.Fragment key={msg.id || idx}>
@@ -1562,11 +1550,29 @@ export default function ChatDrawer({ onNavigate }) {
                           </div>
                         )}
                       <div
-                        className={`flex flex-col group ${isMe ? 'items-end' : 'items-start'} transition-[margin] duration-200 ease-out ${
-                          isLastInGroup ? 'mb-2.5' : 'mb-1'
-                        } ${isLatestMsg ? (isMe ? 'animate-message-smooth origin-bottom-right' : 'animate-message-smooth origin-bottom-left') : ''}`}
+                        className={`flex flex-col group ${isMe ? 'items-end' : 'items-start'} mb-2.5 ${isLatestMsg ? (isMe ? 'animate-message-smooth origin-bottom-right' : 'animate-message-smooth origin-bottom-left') : ''}`}
                       >
-                        <div className="relative flex items-end gap-1.5 max-w-[85%] sm:max-w-[80%] min-w-0">
+                        <div className="relative flex items-center gap-1.5 max-w-[85%] sm:max-w-[80%] min-w-0">
+                          {/* Unsend trigger button on hover for sender */}
+                          {isMe && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
+                              }}
+                              title="Unsend options"
+                              aria-label="Unsend options"
+                              className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer flex-shrink-0"
+                            >
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                <circle cx="12" cy="12" r="2" />
+                                <circle cx="19" cy="12" r="2" />
+                                <circle cx="5" cy="12" r="2" />
+                              </svg>
+                            </button>
+                          )}
+
                           {/* Message Bubble Wrapper — unsend overlay lives INSIDE */}
                           <div className="relative min-w-0">
                             {/* Message Bubble */}
@@ -1577,7 +1583,7 @@ export default function ChatDrawer({ onNavigate }) {
                                   setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
                                 }
                               }}
-                              title={msg.time}
+                              title={formattedTime}
                               className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:anywhere] ${
                                 isMe
                                   ? 'bg-[#70D100] text-black font-normal shadow-md cursor-pointer'
@@ -1655,19 +1661,15 @@ export default function ChatDrawer({ onNavigate }) {
                         </div>
                       </div>
 
-                        {/* Subtle Compact Timestamp & Seen Indicator (Common for messages sent together) */}
+                        {/* Always visible Timestamp below text & Seen Indicator */}
                         <div
-                          className={`flex items-center gap-1.5 px-1 text-[10px] font-mono text-white/35 tracking-tight transition-all duration-200 ease-out overflow-hidden select-none ${
+                          className={`flex items-center gap-1.5 px-1 mt-1 text-[11px] font-mono text-white/40 tracking-tight select-none ${
                             isMe ? 'justify-end' : 'justify-start'
-                          } ${
-                            isLastInGroup
-                              ? 'max-h-6 opacity-100 mt-1'
-                              : 'max-h-0 opacity-0 mt-0 pointer-events-none'
                           }`}
                         >
-                          <span>{msg.time}</span>
+                          <span>{formattedTime}</span>
                           {shouldShowSeen && (
-                            <span className="text-[#70D100]/90 font-medium flex items-center gap-1 tracking-tight">
+                            <span className="text-[#70D100] font-semibold flex items-center gap-1 tracking-tight">
                               <span>·</span>
                               <span>Seen</span>
                             </span>
