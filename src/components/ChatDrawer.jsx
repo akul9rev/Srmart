@@ -1929,31 +1929,16 @@ export default function ChatDrawer({ onNavigate }) {
                     // Stable React Key to prevent unmounting/remounting flash
                     const stableKey = msg.clientMsgId || msg.id || `msg-${idx}`;
 
-                    // Only animate newly mounted latest messages, never replay on polling or re-render
-                    const isAlreadyAnimated =
-                      (msg.id && animatedMsgIdsRef.current.has(String(msg.id))) ||
-                      (msg.clientMsgId && animatedMsgIdsRef.current.has(String(msg.clientMsgId))) ||
-                      animatedMsgIdsRef.current.has(String(stableKey));
-
-                    const isNewlyAdded = isLatestMsg && !isAlreadyAnimated;
-                    if (isNewlyAdded) {
-                      if (msg.id) animatedMsgIdsRef.current.add(String(msg.id));
-                      if (msg.clientMsgId) animatedMsgIdsRef.current.add(String(msg.clientMsgId));
-                      animatedMsgIdsRef.current.add(String(stableKey));
-                    }
-                    const animClass = isNewlyAdded ? (isMe ? 'animate-message-smooth origin-bottom-right' : 'animate-message-smooth origin-bottom-left') : '';
-
                     return (
                       <React.Fragment key={stableKey}>
                         {/* Unread divider above first unread message */}
                         {isFirstUnread && (
                           <div
                             ref={firstUnreadRef}
-                            className="flex items-center gap-2.5 my-3.5 px-1 select-none animate-fadeIn"
+                            className="flex items-center gap-2.5 my-3.5 px-1 select-none"
                           >
                             <div className="flex-1 h-px bg-[#70D100]/30" />
-                            <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#70D100]/10 border border-[#70D100]/25 shadow-sm">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#70D100] animate-pulse flex-shrink-0" />
+                            <div className="flex items-center px-2.5 py-0.5 rounded-full bg-[#70D100]/10 border border-[#70D100]/25 shadow-sm">
                               <span className="text-[10px] font-mono font-bold text-[#70D100] uppercase tracking-wider flex-shrink-0">
                                 New Messages
                               </span>
@@ -1962,7 +1947,7 @@ export default function ChatDrawer({ onNavigate }) {
                           </div>
                         )}
                         <div
-                          className={`flex flex-col group ${isMe ? 'items-end' : 'items-start'} ${bubbleMargin} ${animClass}`}
+                          className={`flex flex-col group ${isMe ? 'items-end' : 'items-start'} ${bubbleMargin}`}
                         >
                           <div className="relative flex items-center gap-1.5 max-w-[85%] sm:max-w-[80%] min-w-0">
                             {/* Unsend trigger button on hover for sender */}
