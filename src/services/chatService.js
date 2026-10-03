@@ -194,6 +194,10 @@ export const chatService = {
     if (!isSupabaseConfigured || !userId) return [];
 
     try {
+      await this.syncLocalConversationsToServer(userId);
+    } catch (syncErr) {}
+
+    try {
       const { data, error } = await supabase
         .from('conversations')
         .select(`
@@ -628,6 +632,73 @@ export const chatService = {
     }
   },
 
+
+  /**
+   * Self-heal: push device-only (non-UUID) conversations to Supabase so they appear on every device.
+   * Only conversations where the current user is the buyer can be created (RLS), and only the
+   * current user's own messages can be replayed (RLS sender_id = auth.uid()).
+   */
+  async syncLocalConversationsToServer(userId) {
+    if (!isSupabaseConfigured || !userId || this._syncingLocal) return;
+    this._syncingLocal = true;
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    try {
+      let syncedMap = {};
+      try { syncedMap = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}') || {}; } catch (e) {}
+
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem('srmart_conversations') || '[]') || []; } catch (e) {}
+      if (!Array.isArray(list) || list.length === 0) return;
+
+      const uid = String(userId);
+      const candidates = list.filter((c) => {
+        if (!c || !c.id || !c.productId) return false;
+        const idStr = String(c.id);
+        if (uuidRe.test(idStr) || idStr.startsWith('self-chat-') || syncedMap[idStr]) return false;
+        if (String(c.buyerId || '') !== uid) return false;
+        return Array.isArray(c.messages) && c.messages.some((m) => m && (m.sender === 'me' || String(m.sender_id) === uid));
+      });
+      if (candidates.length === 0) return;
+
+      const unsentIds = this.getUnsentMessageIds();
+      for (const conv of candidates) {
+        try {
+          const newId = await this.createOrGetConversation(
+            { id: conv.productId, seller_id: conv.sellerId, seller: { id: conv.sellerId } },
+            uid
+          );
+          if (!newId || !uuidRe.test(String(newId))) continue;
+
+          const myMsgs = (conv.messages || [])
+            .filter((m) => m && (m.sender === 'me' || String(m.sender_id) === uid))
+            .filter((m) => !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]'))
+            .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+
+          let ok = true;
+          for (const m of myMsgs) {
+            if (!m.text && !m.imageUrl) continue;
+            const res = await this.sendMessage(newId, uid, m.text || '', m.imageUrl || null);
+            if (!res) { ok = false; break; }
+          }
+          if (ok) {
+            syncedMap[String(conv.id)] = String(newId);
+            try { localStorage.setItem('srmart_synced_local_convs', JSON.stringify(syncedMap)); } catch (e) {}
+          }
+        } catch (convErr) {
+          console.warn('[CHAT] Local conversation sync notice:', convErr);
+        }
+      }
+
+      // Drop synced local copies from cache; the server copy replaces them
+      try {
+        const fresh = JSON.parse(localStorage.getItem('srmart_conversations') || '[]') || [];
+        const cleaned = fresh.filter((c) => !(c && c.id && syncedMap[String(c.id)]));
+        localStorage.setItem('srmart_conversations', JSON.stringify(cleaned));
+      } catch (e) {}
+    } finally {
+      this._syncingLocal = false;
+    }
+  },
 
   /**
    * Send a text and/or image message in a conversation thread
