@@ -6,6 +6,34 @@ import { logger } from '../utils/logger';
 
 export const chatService = {
   recentlyReadConvMap: new Map(),
+
+  /**
+   * Track conversation read timestamps so previous messages are never counted as new
+   */
+  getLastReadTimestamp(convId) {
+    if (!convId) return 0;
+    try {
+      const raw = localStorage.getItem('srmart_last_read_timestamps');
+      if (raw) {
+        const map = JSON.parse(raw);
+        if (map && map[String(convId)]) {
+          return Number(map[String(convId)]) || 0;
+        }
+      }
+    } catch (e) {}
+    return 0;
+  },
+
+  setLastReadTimestamp(convId, timestamp = Date.now()) {
+    if (!convId) return;
+    try {
+      const raw = localStorage.getItem('srmart_last_read_timestamps');
+      const map = raw ? JSON.parse(raw) : {};
+      map[String(convId)] = Number(timestamp);
+      localStorage.setItem('srmart_last_read_timestamps', JSON.stringify(map));
+    } catch (e) {}
+  },
+
   /**
    * Persistent storage helpers for unsent messages across reloads
    */
@@ -189,7 +217,7 @@ export const chatService = {
       try {
         const { data: unreadRows } = await supabase
           .from('messages')
-          .select('conversation_id')
+          .select('conversation_id, created_at')
           .eq('read', false)
           .neq('sender_id', userId);
         if (Array.isArray(unreadRows)) {
@@ -199,6 +227,12 @@ export const chatService = {
               const cid = String(row.conversation_id);
               const readAt = this.recentlyReadConvMap?.get?.(cid);
               if (readAt && now - readAt < 60000) {
+                continue;
+              }
+              const lastRead = this.getLastReadTimestamp(cid);
+              const msgTime = new Date(row.created_at || 0).getTime();
+              // If message was created at or before lastRead timestamp, it's ALREADY READ!
+              if (lastRead > 0 && msgTime > 0 && msgTime <= lastRead) {
                 continue;
               }
               unreadConvCounts.set(cid, (unreadConvCounts.get(cid) || 0) + 1);
@@ -1224,6 +1258,7 @@ export const chatService = {
 
     const strConvId = String(conversationId);
     this.recentlyReadConvMap.set(strConvId, Date.now());
+    this.setLastReadTimestamp(strConvId, Date.now());
 
     // Instantly zero out unread in local cache
     try {

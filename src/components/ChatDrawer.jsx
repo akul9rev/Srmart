@@ -218,6 +218,9 @@ export default function ChatDrawer({ onNavigate }) {
     setActiveChatProduct(null);
     setActiveConversationId(conv.id);
 
+    // Instantly mark conversation read with timestamp so previous messages are never counted
+    chatService.setLastReadTimestamp(conv.id, Date.now());
+
     // Instantly mark conversation read locally so badge disappears with 0ms lag
     setConversations((prev) =>
       prev.map((c) =>
@@ -399,11 +402,26 @@ export default function ChatDrawer({ onNavigate }) {
               : (parsed.text || '');
             const newTime = formatTimeAmPm(lastMsg?.createdAt || lastMsg?.time);
             const isActivelyViewing = isChatDrawerOpen && String(currentConvId) === String(conv.id) && (typeof document === 'undefined' || document.visibilityState === 'visible');
-            const unreadMsgs = isActivelyViewing
+            if (isActivelyViewing) {
+              chatService.setLastReadTimestamp(conv.id, Date.now());
+            }
+
+            const lastReadTime = chatService.getLastReadTimestamp(conv.id);
+            const isFromMe = lastMsg
+              ? (lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id))
+              : false;
+
+            const unreadMsgs = isActivelyViewing || isFromMe
               ? []
-              : valid.filter(
-                  (m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id)) && !m.read
-                );
+              : valid.filter((m) => {
+                  if (!m || m.read === true) return false;
+                  if (m.sender === 'me' || (currentUser?.id && String(m.sender_id) === String(currentUser.id))) return false;
+                  if (lastReadTime > 0) {
+                    const msgTime = new Date(m.createdAt || m.created_at || 0).getTime();
+                    if (msgTime > 0 && msgTime <= lastReadTime) return false;
+                  }
+                  return true;
+                });
             return {
               ...conv,
               lastMessage: newSnippet || conv.lastMessage || '',
@@ -411,8 +429,8 @@ export default function ChatDrawer({ onNavigate }) {
               messages: isActivelyViewing
                 ? valid.map((m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id) ? { ...m, read: true } : m))
                 : (valid.length > 0 ? valid : (conv.messages || [])),
-              unread: isActivelyViewing ? false : (unreadMsgs.length > 0),
-              unreadCount: isActivelyViewing ? 0 : unreadMsgs.length,
+              unread: isActivelyViewing || isFromMe ? false : (unreadMsgs.length > 0),
+              unreadCount: isActivelyViewing || isFromMe ? 0 : unreadMsgs.length,
             };
           }
           return conv;
@@ -547,6 +565,7 @@ export default function ChatDrawer({ onNavigate }) {
           const isActivelyViewing = isChatDrawerOpen && String(currentConvId) === String(newMsgRow.conversation_id || currentConvId) && (typeof document === 'undefined' || document.visibilityState === 'visible');
           if (isActivelyViewing) {
             formatted.read = true;
+            chatService.setLastReadTimestamp(currentConvId, Date.now());
           }
 
           setActiveMessages((prev) => {
@@ -787,6 +806,7 @@ export default function ChatDrawer({ onNavigate }) {
 
     const handleFocusOrVisible = () => {
       if (document.visibilityState === 'visible' && !String(currentConvId).startsWith('draft-')) {
+        chatService.setLastReadTimestamp(currentConvId, Date.now());
         const otherUserId = getOtherUserId();
         chatService.markMessagesRead(currentConvId, currentUser.id, otherUserId);
         markConversationNotificationsRead(currentConvId);
@@ -2237,7 +2257,8 @@ export default function ChatDrawer({ onNavigate }) {
                   {sortedConversations.length > 0 ? (
                     sortedConversations.map((conv) => {
                       const isPinned = pinnedConvIds.includes(conv.id);
-                      const isCurrentlyActive = isChatDrawerOpen && String(currentConvId) === String(conv.id);
+                      const cid = String(conv.id);
+                      const isCurrentlyActive = isChatDrawerOpen && String(currentConvId) === cid;
                       const isExplicitlyRead = conv.unread === false && (!conv.unreadCount || conv.unreadCount === 0);
 
                       const validMsgs = (conv.messages || []).filter(
@@ -2247,16 +2268,27 @@ export default function ChatDrawer({ onNavigate }) {
                       const isFromMe = lastMsg
                         ? (lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id))
                         : false;
-                      const unreadFromValid = isCurrentlyActive || isExplicitlyRead
+
+                      const lastReadTime = chatService.getLastReadTimestamp(cid);
+
+                      const unreadFromValid = isCurrentlyActive || isExplicitlyRead || isFromMe
                         ? []
-                        : validMsgs.filter(
-                            (m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id)) && !m.read
-                          );
-                      const isUnread = !isCurrentlyActive && !isExplicitlyRead && Boolean(
-                        conv.unread || (conv.unreadCount && Number(conv.unreadCount) > 0) || unreadFromValid.length > 0
+                        : validMsgs.filter((m) => {
+                            if (!m || m.read === true) return false;
+                            if (m.sender === 'me' || (currentUser?.id && String(m.sender_id) === String(currentUser.id))) return false;
+                            if (lastReadTime > 0) {
+                              const msgTime = new Date(m.createdAt || m.created_at || 0).getTime();
+                              if (msgTime > 0 && msgTime <= lastReadTime) return false;
+                            }
+                            return true;
+                          });
+
+                      const isUnread = !isCurrentlyActive && !isExplicitlyRead && !isFromMe && Boolean(
+                        unreadFromValid.length > 0 ||
+                        (lastReadTime === 0 && (conv.unread || (conv.unreadCount && Number(conv.unreadCount) > 0)))
                       );
                       const unreadCount = isUnread
-                        ? (unreadFromValid.length > 0 ? unreadFromValid.length : (Number(conv.unreadCount) || 1))
+                        ? (unreadFromValid.length > 0 ? unreadFromValid.length : (lastReadTime === 0 ? (Number(conv.unreadCount) || 1) : 0))
                         : 0;
 
                       let rawSnippet = '';

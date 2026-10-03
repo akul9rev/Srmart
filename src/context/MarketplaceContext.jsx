@@ -2343,10 +2343,11 @@ export function MarketplaceProvider({ children }) {
 
     conversations.forEach((c) => {
       if (!c || spamSet.has(String(c.id))) return;
-      countedConvIds.add(String(c.id));
+      const cid = String(c.id);
+      countedConvIds.add(cid);
 
       // If user is currently viewing this conversation in the open drawer, its unseen count is 0
-      if (isChatDrawerOpen && activeConversationId && String(activeConversationId) === String(c.id)) {
+      if (isChatDrawerOpen && activeConversationId && String(activeConversationId) === cid) {
         return;
       }
 
@@ -2358,19 +2359,37 @@ export function MarketplaceProvider({ children }) {
       const validMsgs = (c.messages || []).filter(
         (m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
       );
-      const unreadFromOther = validMsgs.filter(
-        (m) =>
-          !m.read &&
-          m.sender !== 'me' &&
-          (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
-      );
+      const lastMsg = validMsgs.length > 0 ? validMsgs[validMsgs.length - 1] : null;
+      const isFromMe = lastMsg
+        ? (lastMsg.sender === 'me' || (currentUser?.id && String(lastMsg.sender_id) === String(currentUser.id)))
+        : false;
+
+      if (isFromMe) {
+        return;
+      }
+
+      const lastReadTime = chatService.getLastReadTimestamp(cid);
+
+      const unreadFromOther = validMsgs.filter((m) => {
+        if (!m || m.read === true) return false;
+        if (m.sender === 'me' || (currentUser?.id && String(m.sender_id) === String(currentUser.id))) return false;
+        if (lastReadTime > 0) {
+          const msgTime = new Date(m.createdAt || m.created_at || 0).getTime();
+          if (msgTime > 0 && msgTime <= lastReadTime) {
+            return false;
+          }
+        }
+        return true;
+      });
 
       if (unreadFromOther.length > 0) {
         totalUnseen += unreadFromOther.length;
-      } else if (c.unreadCount && Number(c.unreadCount) > 0) {
-        totalUnseen += Number(c.unreadCount);
-      } else if (c.unread) {
-        totalUnseen += 1;
+      } else if (lastReadTime === 0) {
+        if (c.unreadCount && Number(c.unreadCount) > 0) {
+          totalUnseen += Number(c.unreadCount);
+        } else if (c.unread) {
+          totalUnseen += 1;
+        }
       }
     });
 
@@ -2422,6 +2441,7 @@ export function MarketplaceProvider({ children }) {
   const markConversationNotificationsRead = async (conversationId) => {
     if (!conversationId) return;
     const strId = String(conversationId);
+    chatService.setLastReadTimestamp(strId, Date.now());
     setNotifications((prev) =>
       prev.map((n) => (String(n.conversationId || n.conversation_id) === strId ? { ...n, read: true } : n))
     );
