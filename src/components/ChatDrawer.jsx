@@ -1974,7 +1974,7 @@ export default function ChatDrawer({ onNavigate }) {
                       targetFirstUnreadId &&
                       msg &&
                       msg.id &&
-                      (String(msg.id) === targetFirstUnread || (msg.clientMsgId && String(msg.clientMsgId) === targetFirstUnread))
+                      (String(msg.id) === targetFirstUnreadId || (msg.clientMsgId && String(msg.clientMsgId) === targetFirstUnreadId))
                     );
                     const isFirstUnread = isTargetFirstUnread && !hasRenderedFirstUnreadDivider;
                     if (isFirstUnread) {
