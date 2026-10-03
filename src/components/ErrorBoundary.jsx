@@ -46,6 +46,17 @@ export class ErrorBoundary extends React.Component {
               An unexpected error occurred while displaying this page. Your listings, account, and messages remain completely safe.
             </p>
 
+            {this.state.error && (
+              <details className="text-left bg-black/50 border border-white/10 rounded-xl p-3 text-xs font-mono text-red-300 max-h-48 overflow-y-auto">
+                <summary className="cursor-pointer text-white/50 hover:text-white select-none">
+                  {this.state.error.message || String(this.state.error)}
+                </summary>
+                <pre className="whitespace-pre-wrap text-[10px] text-white/60 overflow-x-auto mt-2">
+                  {this.state.error.stack || String(this.state.error)}
+                </pre>
+              </details>
+            )}
+
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
               <button
                 type="button"

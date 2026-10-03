@@ -16,6 +16,25 @@ import Toast from './components/Toast';
 import AppLoader from './components/AppLoader';
 import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
 
+class ChatErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true };
+  }
+  componentDidCatch(error, errorInfo) {
+    console.error('ChatDrawer isolated error:', error, errorInfo);
+  }
+  render() {
+    if (this.state.hasError) {
+      return null;
+    }
+    return this.props.children;
+  }
+}
+
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isAuthPage, isProductPage }) {
   const { toast, dismissToast, isOnline, isAppInitializing } = useMarketplace();
 
@@ -40,7 +59,11 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isAuthPag
         {renderPage()}
       </main>
       {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
-      {!isAuthPage && <ChatDrawer onNavigate={navigate} />}
+      {!isAuthPage && (
+        <ChatErrorBoundary key={currentPath}>
+          <ChatDrawer onNavigate={navigate} />
+        </ChatErrorBoundary>
+      )}
       <UserProfileModal onNavigate={navigate} />
       {!isAuthPage && <InstallPwaBanner />}
       {!isAuthPage && <Footer onNavigate={navigate} />}

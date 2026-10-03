@@ -169,12 +169,14 @@ export default function ChatDrawer({ onNavigate }) {
 
   const currentConvId = activeConversationId || (activeChatProduct ? `draft-${activeChatProduct.id}` : null);
 
-  const matchedConv = conversations.find(
+  const matchedConv = (conversations || []).find(
     (c) =>
-      String(c.id) === String(currentConvId) ||
-      (activeChatProduct &&
-        (String(c.productId) === String(activeChatProduct.id) ||
-          String(c.productId) === String(activeChatProduct.slug)))
+      c &&
+      (String(c.id) === String(currentConvId) ||
+        (activeChatProduct &&
+          c.productId &&
+          (String(c.productId) === String(activeChatProduct.id) ||
+            String(c.productId) === String(activeChatProduct.slug))))
   );
 
   const fallbackConv = currentConvId
@@ -213,7 +215,7 @@ export default function ChatDrawer({ onNavigate }) {
     if (currentConv?.sellerId && currentConv?.buyerId) {
       return String(currentUser?.id) === String(currentConv.sellerId) ? currentConv.buyerId : currentConv.sellerId;
     }
-    const otherMsg = activeMessages.find(
+    const otherMsg = (activeMessages || []).find(
       (m) => m && !checkIsMe(m) && m.sender_id && String(m.sender_id) !== String(currentUser?.id)
     );
     if (otherMsg?.sender_id) return String(otherMsg.sender_id);
@@ -297,12 +299,12 @@ export default function ChatDrawer({ onNavigate }) {
 
   const isSameMsg = (a, b) => {
     if (!a || !b) return false;
-    if (String(a.id) === String(b.id)) return true;
-    if (a.clientMsgId && String(a.clientMsgId) === String(b.id)) return true;
-    if (b.clientMsgId && String(b.clientMsgId) === String(a.id)) return true;
+    if (a.id && b.id && String(a.id) === String(b.id)) return true;
+    if (a.clientMsgId && b.id && String(a.clientMsgId) === String(b.id)) return true;
+    if (b.clientMsgId && a.id && String(b.clientMsgId) === String(a.id)) return true;
     if (a.clientMsgId && b.clientMsgId && String(a.clientMsgId) === String(b.clientMsgId)) return true;
     // Reconcile optimistic sender messages with confirmed server message rows
-    if (checkIsMe(a) && checkIsMe(b) && a.text === b.text) {
+    if (checkIsMe(a) && checkIsMe(b) && a.text && b.text && a.text === b.text) {
       if (a.createdAt && b.createdAt) {
         const timeDiff = Math.abs(new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
         if (timeDiff < 60000) return true;
@@ -565,7 +567,7 @@ export default function ChatDrawer({ onNavigate }) {
     lastActiveConvIdRef.current = currentConvId;
 
     if (String(currentConvId).startsWith('draft-')) {
-      const draftMsgs = (currentConv?.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+      const draftMsgs = (currentConv?.messages || []).filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
       if (isConvSwitch || draftMsgs.length > 0) {
         setActiveMessages(draftMsgs);
       }
@@ -574,14 +576,14 @@ export default function ChatDrawer({ onNavigate }) {
 
     // Immediately load existing messages from currentConv so the screen is NEVER blank
     if (currentConv?.messages && currentConv.messages.length > 0) {
-      const filtered = currentConv.messages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+      const filtered = currentConv.messages.filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
       setActiveMessages((prev) => {
-        const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
+        const unconfirmed = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
         return [...filtered, ...unconfirmed];
       });
     } else if (isConvSwitch) {
       setActiveMessages((prev) => {
-        const remaining = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)));
+        const remaining = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)));
         return remaining;
       });
     }
@@ -625,15 +627,15 @@ export default function ChatDrawer({ onNavigate }) {
                 return m;
               });
             setActiveMessages((prev) => {
-              const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
+              const unconfirmed = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
               const combined = [...filtered, ...unconfirmed];
               updateConvFromLastMessage(currentConvId, combined, false);
               return combined;
             });
           } else if (currentConv?.messages && currentConv.messages.length > 0) {
-            const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+            const filtered = (currentConv.messages || []).filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages((prev) => {
-              const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
+              const unconfirmed = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
               return [...filtered, ...unconfirmed];
             });
           }
@@ -642,7 +644,7 @@ export default function ChatDrawer({ onNavigate }) {
         chatService.getMessages(currentConvId, currentUser?.id).then((localMsgs) => {
           const sourceMsgs = (localMsgs && localMsgs.length > 0) ? localMsgs : (currentConv?.messages || []);
           if (sourceMsgs && sourceMsgs.length > 0) {
-            const filtered = sourceMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+            const filtered = sourceMsgs.filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
             if (initialUnreadRef.current || initialUnreadCountRef.current > 0 || !firstUnreadMsgIdRef.current) {
               const unreadId = getFirstUnreadMessageId(filtered, initialUnreadCountRef.current);
               if (unreadId) {
@@ -653,7 +655,7 @@ export default function ChatDrawer({ onNavigate }) {
               }
             }
             setActiveMessages((prev) => {
-              const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
+              const unconfirmed = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
               return [...filtered, ...unconfirmed];
             });
           }
@@ -1152,11 +1154,11 @@ export default function ChatDrawer({ onNavigate }) {
     };
   }, [isChatDrawerOpen]);
 
-  const convProduct = currentConv ? products.find((p) => p.id === currentConv.productId || p.slug === currentConv.productId) : null;
+  const convProduct = currentConv ? (products || []).find((p) => p && (p.id === currentConv.productId || p.slug === currentConv.productId)) : null;
 
   // Seller's listed products
-  const myProducts = products.filter((p) => {
-    if (!currentUser) return false;
+  const myProducts = (products || []).filter((p) => {
+    if (!p || !currentUser) return false;
     return (
       (p.seller?.id && p.seller.id === currentUser.id) ||
       (p.seller_id && p.seller_id === currentUser.id) ||
@@ -1198,12 +1200,12 @@ export default function ChatDrawer({ onNavigate }) {
 
   // Non-spam conversations
   const regularConversations = React.useMemo(() => {
-    return deliveredConversations.filter((c) => !spamConvIds.includes(c.id));
+    return (deliveredConversations || []).filter((c) => c && !(spamConvIds || []).includes(c.id));
   }, [deliveredConversations, spamConvIds]);
 
   // Spam conversations
   const spamConversations = React.useMemo(() => {
-    return deliveredConversations.filter((c) => spamConvIds.includes(c.id));
+    return (deliveredConversations || []).filter((c) => c && (spamConvIds || []).includes(c.id));
   }, [deliveredConversations, spamConvIds]);
 
   const getConvCountForItem = (item) => {
@@ -1268,9 +1270,9 @@ export default function ChatDrawer({ onNavigate }) {
   }, [activeRoleFilter, spamConversations, regularConversations, selectedItemFilter, products, hasListedItems]);
 
   // Sort conversations: Pinned chats first, then order
-  const sortedConversations = [...filteredConversations].sort((a, b) => {
-    const aPinned = pinnedConvIds.includes(a.id);
-    const bPinned = pinnedConvIds.includes(b.id);
+  const sortedConversations = [...(filteredConversations || [])].sort((a, b) => {
+    const aPinned = (pinnedConvIds || []).includes(a?.id);
+    const bPinned = (pinnedConvIds || []).includes(b?.id);
     if (aPinned && !bPinned) return -1;
     if (!aPinned && bPinned) return 1;
     return 0;
@@ -1748,7 +1750,7 @@ export default function ChatDrawer({ onNavigate }) {
           <div className="flex items-center gap-2">
             {currentConvId && currentConv && (
               <>
-                {spamConvIds.includes(currentConv.id) ? (
+                {(spamConvIds || []).includes(currentConv.id) ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -2552,7 +2554,7 @@ export default function ChatDrawer({ onNavigate }) {
                 <div className="flex-1 overflow-y-auto divide-y divide-white/10 no-scrollbar">
                   {sortedConversations.length > 0 ? (
                     sortedConversations.map((conv) => {
-                      const isPinned = pinnedConvIds.includes(conv.id);
+                      const isPinned = (pinnedConvIds || []).includes(conv.id);
                       const cid = String(conv.id);
                       const isCurrentlyActive = isChatDrawerOpen && String(currentConvId) === cid;
                       const isExplicitlyRead = conv.unread === false && (!conv.unreadCount || conv.unreadCount === 0);
