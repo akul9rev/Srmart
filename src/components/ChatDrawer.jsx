@@ -224,6 +224,7 @@ export default function ChatDrawer({ onNavigate }) {
     if (!conv) return;
     setActiveChatProduct(null);
     setActiveConversationId(conv.id);
+    trackedConvIdRef.current = conv.id;
 
     const unreadCountNum = Number(conv.unreadCount) || 0;
     const isConvUnread = Boolean(conv.unread || unreadCountNum > 0);
@@ -235,8 +236,8 @@ export default function ChatDrawer({ onNavigate }) {
     userScrolledRef.current = false;
     firstUnreadMsgIdRef.current = null;
 
-    // Pinpoint the first unread message ID only if we already have the full messages array
-    if (isConvUnread && conv.messages && conv.messages.length > unreadCountNum) {
+    // Pinpoint the first unread message ID if available in conv.messages
+    if (isConvUnread && conv.messages && conv.messages.length > 0) {
       const incoming = conv.messages.filter((m) => !checkIsMe(m));
       const unreadIncoming = incoming.filter((m) => !m.read || m.read === false);
       if (unreadIncoming.length > 0) {
@@ -308,14 +309,15 @@ export default function ChatDrawer({ onNavigate }) {
     prevMsgCountRef.current = 0;
     if (trackedConvIdRef.current !== currentConvId) {
       trackedConvIdRef.current = currentConvId;
-      firstUnreadMsgIdRef.current = null;
       // If switching to a new conversation without handleOpenConversation (e.g. direct url or state switch)
       if (currentConv) {
         const unreadCountNum = Number(currentConv.unreadCount) || 0;
         const isUnread = Boolean(currentConv.unread || unreadCountNum > 0);
-        initialUnreadRef.current = isUnread;
-        initialUnreadCountRef.current = unreadCountNum > 0 ? unreadCountNum : (isUnread ? 1 : 0);
-        if (isUnread && currentConv.messages && currentConv.messages.length > unreadCountNum) {
+        if (!initialUnreadRef.current && isUnread) {
+          initialUnreadRef.current = true;
+          initialUnreadCountRef.current = unreadCountNum > 0 ? unreadCountNum : 1;
+        }
+        if (isUnread && currentConv.messages && currentConv.messages.length > 0 && !firstUnreadMsgIdRef.current) {
           const incoming = (currentConv.messages || []).filter((m) => !checkIsMe(m));
           const unreadIncoming = incoming.filter((m) => !m.read || m.read === false);
           if (unreadIncoming.length > 0) {
@@ -609,6 +611,9 @@ export default function ChatDrawer({ onNavigate }) {
                 const count = Math.min(initialUnreadCountRef.current, incoming.length);
                 firstUnreadMsgIdRef.current = String(incoming[incoming.length - count].id);
                 initialUnreadRef.current = true;
+              } else if (incoming.length > 0) {
+                firstUnreadMsgIdRef.current = String(incoming[incoming.length - 1].id);
+                initialUnreadRef.current = true;
               }
               // Reset scroll state so auto-scroll effect positions directly to the first unread message
               scrolledToUnreadRef.current = false;
@@ -661,6 +666,9 @@ export default function ChatDrawer({ onNavigate }) {
               } else if (incoming.length > 0 && initialUnreadCountRef.current > 0) {
                 const count = Math.min(initialUnreadCountRef.current, incoming.length);
                 firstUnreadMsgIdRef.current = String(incoming[incoming.length - count].id);
+                initialUnreadRef.current = true;
+              } else if (incoming.length > 0) {
+                firstUnreadMsgIdRef.current = String(incoming[incoming.length - 1].id);
                 initialUnreadRef.current = true;
               }
               scrolledToUnreadRef.current = false;
@@ -1922,6 +1930,9 @@ export default function ChatDrawer({ onNavigate }) {
                       if (initialUnreadCountRef.current > 0 && incoming.length > 0) {
                         const count = Math.min(initialUnreadCountRef.current, incoming.length);
                         return String(incoming[incoming.length - count].id);
+                      }
+                      if (incoming.length > 0) {
+                        return String(incoming[incoming.length - 1].id);
                       }
                     }
                     if (firstUnreadIdx >= 0 && activeMessages[firstUnreadIdx]) {
