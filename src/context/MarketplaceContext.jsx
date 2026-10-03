@@ -2335,10 +2335,10 @@ export function MarketplaceProvider({ children }) {
     ).length;
   }, [notifications, spamConvIds]);
 
-  // Accurately compute the total number of unseen messages across all unread conversations
-  const unreadMessagesCount = useMemo(() => {
+  // Number of distinct unread inboxes / conversations (excluding spam)
+  const unreadInboxesCount = useMemo(() => {
     const spamSet = new Set((spamConvIds || []).map((id) => String(id)));
-    let totalUnseen = 0;
+    let unreadCount = 0;
     const countedConvIds = new Set();
 
     conversations.forEach((c) => {
@@ -2368,28 +2368,18 @@ export function MarketplaceProvider({ children }) {
         return;
       }
 
-      const lastReadTime = chatService.getLastReadTimestamp(cid);
+      let isConvUnread = false;
+      if (validMsgs.length > 0) {
+        const hasUnreadMsg = validMsgs.some(
+          (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+        );
+        isConvUnread = hasUnreadMsg || (Boolean(c.unread) && Number(c.unreadCount) > 0);
+      } else {
+        isConvUnread = Boolean(c.unread || (c.unreadCount && Number(c.unreadCount) > 0));
+      }
 
-      const unreadFromOther = validMsgs.filter((m) => {
-        if (!m || m.read === true) return false;
-        if (m.sender === 'me' || (currentUser?.id && String(m.sender_id) === String(currentUser.id))) return false;
-        if (lastReadTime > 0) {
-          const msgTime = new Date(m.createdAt || m.created_at || 0).getTime();
-          if (msgTime > 0 && msgTime <= lastReadTime) {
-            return false;
-          }
-        }
-        return true;
-      });
-
-      if (unreadFromOther.length > 0) {
-        totalUnseen += unreadFromOther.length;
-      } else if (lastReadTime === 0) {
-        if (c.unreadCount && Number(c.unreadCount) > 0) {
-          totalUnseen += Number(c.unreadCount);
-        } else if (c.unread) {
-          totalUnseen += 1;
-        }
+      if (isConvUnread) {
+        unreadCount += 1;
       }
     });
 
@@ -2401,14 +2391,17 @@ export function MarketplaceProvider({ children }) {
         if (convId && spamSet.has(String(convId))) return;
         if (convId && countedConvIds.has(String(convId))) return; // Already counted via conversations
         if (isChatDrawerOpen && activeConversationId && convId && String(activeConversationId) === String(convId)) return;
-        totalUnseen += 1;
+        if (convId) {
+          countedConvIds.add(String(convId));
+          unreadCount += 1;
+        }
       });
 
-    return totalUnseen;
+    return unreadCount;
   }, [conversations, notifications, spamConvIds, currentUser?.id, isChatDrawerOpen, activeConversationId]);
 
-  const unreadUsersCount = unreadMessagesCount;
-  const unreadConversationsCount = unreadMessagesCount;
+  const unreadUsersCount = unreadInboxesCount;
+  const unreadConversationsCount = unreadInboxesCount;
 
   const markNotificationRead = async (notificationId) => {
     setNotifications((prev) =>

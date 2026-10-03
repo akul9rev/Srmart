@@ -402,26 +402,15 @@ export default function ChatDrawer({ onNavigate }) {
               : (parsed.text || '');
             const newTime = formatTimeAmPm(lastMsg?.createdAt || lastMsg?.time);
             const isActivelyViewing = isChatDrawerOpen && String(currentConvId) === String(conv.id) && (typeof document === 'undefined' || document.visibilityState === 'visible');
-            if (isActivelyViewing) {
-              chatService.setLastReadTimestamp(conv.id, Date.now());
-            }
-
-            const lastReadTime = chatService.getLastReadTimestamp(conv.id);
             const isFromMe = lastMsg
               ? (lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id))
               : false;
 
             const unreadMsgs = isActivelyViewing || isFromMe
               ? []
-              : valid.filter((m) => {
-                  if (!m || m.read === true) return false;
-                  if (m.sender === 'me' || (currentUser?.id && String(m.sender_id) === String(currentUser.id))) return false;
-                  if (lastReadTime > 0) {
-                    const msgTime = new Date(m.createdAt || m.created_at || 0).getTime();
-                    if (msgTime > 0 && msgTime <= lastReadTime) return false;
-                  }
-                  return true;
-                });
+              : valid.filter(
+                  (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+                );
             return {
               ...conv,
               lastMessage: newSnippet || conv.lastMessage || '',
@@ -2269,27 +2258,28 @@ export default function ChatDrawer({ onNavigate }) {
                         ? (lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id))
                         : false;
 
-                      const lastReadTime = chatService.getLastReadTimestamp(cid);
+                      let isUnread = false;
+                      let unreadCount = 0;
 
-                      const unreadFromValid = isCurrentlyActive || isExplicitlyRead || isFromMe
-                        ? []
-                        : validMsgs.filter((m) => {
-                            if (!m || m.read === true) return false;
-                            if (m.sender === 'me' || (currentUser?.id && String(m.sender_id) === String(currentUser.id))) return false;
-                            if (lastReadTime > 0) {
-                              const msgTime = new Date(m.createdAt || m.created_at || 0).getTime();
-                              if (msgTime > 0 && msgTime <= lastReadTime) return false;
-                            }
-                            return true;
-                          });
-
-                      const isUnread = !isCurrentlyActive && !isExplicitlyRead && !isFromMe && Boolean(
-                        unreadFromValid.length > 0 ||
-                        (lastReadTime === 0 && (conv.unread || (conv.unreadCount && Number(conv.unreadCount) > 0)))
-                      );
-                      const unreadCount = isUnread
-                        ? (unreadFromValid.length > 0 ? unreadFromValid.length : (lastReadTime === 0 ? (Number(conv.unreadCount) || 1) : 0))
-                        : 0;
+                      if (!isCurrentlyActive && !isExplicitlyRead && !isFromMe) {
+                        if (validMsgs.length > 0) {
+                          const unreadMsgs = validMsgs.filter(
+                            (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+                          );
+                          if (unreadMsgs.length > 0) {
+                            isUnread = true;
+                            unreadCount = unreadMsgs.length;
+                          } else if (conv.unread && Number(conv.unreadCount) > 0) {
+                            isUnread = true;
+                            unreadCount = Number(conv.unreadCount);
+                          }
+                        } else {
+                          if (conv.unread || (conv.unreadCount && Number(conv.unreadCount) > 0)) {
+                            isUnread = true;
+                            unreadCount = Number(conv.unreadCount) || 1;
+                          }
+                        }
+                      }
 
                       let rawSnippet = '';
                       if (lastMsg) {
