@@ -948,8 +948,17 @@ export function MarketplaceProvider({ children }) {
           }
         );
 
+        const inboxChannelName = `user_inbox_${currentUser.id}`;
+        const allExisting = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+        const existingInbox = allExisting.find((c) => c.topic === `realtime:${inboxChannelName}` || c.topic === inboxChannelName);
+        if (existingInbox) {
+          try {
+            supabase.removeChannel(existingInbox);
+          } catch (e) {}
+        }
+
         userChatChannel = supabase
-          .channel(`user_inbox_${currentUser.id}`, {
+          .channel(inboxChannelName, {
             config: {
               private: true,
               broadcast: { self: false },
@@ -967,10 +976,54 @@ export function MarketplaceProvider({ children }) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'messages' },
-        () => {
+        (payload) => {
+          const newRow = payload?.new;
+          if (newRow && newRow.conversation_id && payload.eventType === 'INSERT') {
+            const isMe = String(newRow.sender_id) === String(currentUser?.id);
+            if (!isMe) {
+              const parsed = chatService.parseMessageContent(newRow.text);
+              const formattedMsg = {
+                id: String(newRow.id),
+                sender: 'seller',
+                sender_id: newRow.sender_id,
+                text: parsed.text,
+                imageUrl: parsed.imageUrl,
+                read: Boolean(newRow.read),
+                createdAt: newRow.created_at || new Date().toISOString(),
+                time: new Date(newRow.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              };
+              const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
+
+              setConversations((prev) => {
+                const idx = prev.findIndex((c) => String(c.id) === String(newRow.conversation_id));
+                if (idx >= 0) {
+                  const updated = [...prev];
+                  const conv = updated[idx];
+                  const msgs = conv.messages || [];
+                  const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
+                  const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
+
+                  updated[idx] = {
+                    ...conv,
+                    lastMessage: previewSnippet,
+                    lastTime: formattedMsg.time,
+                    unread: true,
+                    unreadCount: (conv.unreadCount || 0) + (alreadyHasMsg ? 0 : 1),
+                    messages: newMsgs,
+                  };
+                  const [moved] = updated.splice(idx, 1);
+                  return [moved, ...updated];
+                }
+                return prev;
+              });
+
+              notifyIncomingChat(newRow.conversation_id);
+            }
+          }
+
           chatService.getConversations(currentUser.id).then((updatedConvs) => {
             if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
-          });
+          }).catch(() => {});
         }
       )
       .on(
