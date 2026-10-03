@@ -170,8 +170,10 @@ export function MarketplaceProvider({ children }) {
 
   const mergeConversations = (freshList) => {
     if (!freshList || !Array.isArray(freshList)) return;
+    const isAuthoritative = freshList.__fromServer === true;
+    const authUserId = freshList.__userId || null;
     setConversations((prev) => {
-      if (freshList.length === 0) {
+      if (freshList.length === 0 && !isAuthoritative) {
         return prev;
       }
       const prevMap = new Map(prev.map((c) => [String(c.id), c]));
@@ -274,11 +276,20 @@ export function MarketplaceProvider({ children }) {
         }
       }
 
+      const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       for (const c of prev) {
-        if (!handled.has(String(c.id))) {
-          // Keep all previous conversations that weren't in the fresh list
-          merged.push(c);
+        if (!c || handled.has(String(c.id))) continue;
+        if (isAuthoritative) {
+          const idStr = String(c.id);
+          // Server is the source of truth for synced chats: drop stale cached ones
+          if (uuidRe.test(idStr)) continue;
+          // Drop unsynced local chats that belong to a different account
+          if (authUserId && !idStr.startsWith('draft-')) {
+            const owned = String(c.buyerId || '') === authUserId || String(c.sellerId || '') === authUserId;
+            if (!owned) continue;
+          }
         }
+        merged.push(c);
       }
       return merged;
     });
@@ -286,7 +297,7 @@ export function MarketplaceProvider({ children }) {
 
   useEffect(() => {
     try {
-      if (conversations && conversations.length > 0) {
+      if (Array.isArray(conversations)) {
         localStorage.setItem('srmart_conversations', JSON.stringify(conversations));
         sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(conversations));
       }
@@ -544,6 +555,31 @@ export function MarketplaceProvider({ children }) {
       localStorage.removeItem('srmart_auth_session');
     }
   }, [currentUser]);
+
+  // Cross-device sync: refresh the server-authoritative inbox on focus / visibility / reconnect
+  useEffect(() => {
+    if (!isSupabaseConfigured || !currentUser?.id) return;
+    let lastRun = 0;
+    const refresh = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastRun < 3000) return;
+      lastRun = now;
+      chatService.getConversations(currentUser.id).then((fresh) => {
+        if (Array.isArray(fresh) && fresh.__fromServer) mergeConversations(fresh);
+      }).catch(() => {});
+    };
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const interval = setInterval(refresh, 60000);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      clearInterval(interval);
+    };
+  }, [currentUser?.id]);
 
   // Realtime cross-tab & multi-window instant synchronization
   useEffect(() => {

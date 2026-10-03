@@ -329,22 +329,33 @@ export const chatService = {
           };
         });
 
-      // Merge in any locally stored conversations so they are never lost on reload
+      // Merge ONLY unsynced local drafts that belong to THIS user.
+      // Server (UUID) conversations are authoritative and identical on every device,
+      // so stale/other-account cached UUID chats are never re-injected.
       try {
         const raw = localStorage.getItem('srmart_conversations');
         if (raw) {
           const localList = JSON.parse(raw);
           if (Array.isArray(localList)) {
+            const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
             const mappedIds = new Set((data || []).map((c) => String(c.id)));
+            const mappedProducts = new Set((data || []).map((c) => String(c.listing_id)));
+            const uid = String(userId);
             for (const lc of localList) {
-              if (lc && lc.id && !mappedIds.has(String(lc.id))) {
-                mapped.push(lc);
-              }
+              if (!lc || !lc.id) continue;
+              const idStr = String(lc.id);
+              if (mappedIds.has(idStr) || uuidRe.test(idStr)) continue;
+              const ownedByMe = String(lc.buyerId || '') === uid || String(lc.sellerId || '') === uid;
+              if (!ownedByMe) continue;
+              if (lc.productId && mappedProducts.has(String(lc.productId))) continue;
+              mapped.push(lc);
             }
           }
         }
       } catch (e) {}
 
+      mapped.__fromServer = true;
+      mapped.__userId = String(userId);
       return mapped;
     } catch (err) {
       console.warn('Error in getConversations:', err);
