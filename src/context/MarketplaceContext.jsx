@@ -990,7 +990,7 @@ export function MarketplaceProvider({ children }) {
                 imageUrl: parsed.imageUrl,
                 read: Boolean(newRow.read),
                 createdAt: newRow.created_at || new Date().toISOString(),
-                time: new Date(newRow.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                time: new Date(newRow.created_at || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
               };
               const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
 
@@ -1144,7 +1144,7 @@ export function MarketplaceProvider({ children }) {
               imageUrl: parsed.imageUrl,
               read: Boolean(newRow.read),
               createdAt: newRow.created_at || new Date().toISOString(),
-              time: new Date(newRow.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              time: new Date(newRow.created_at || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
             };
             const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
 
@@ -1503,6 +1503,9 @@ export function MarketplaceProvider({ children }) {
 
     const clientMsgId = customClientMsgId || generateUUID();
 
+    const optimisticNowIso = new Date().toISOString();
+    const optimisticNowTime = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+
     const optimisticSentMsg = {
       id: clientMsgId,
       clientMsgId: clientMsgId,
@@ -1511,8 +1514,8 @@ export function MarketplaceProvider({ children }) {
       text: trimmed,
       imageUrl: imageUrl,
       read: false,
-      time: 'Just now',
-      createdAt: new Date().toISOString(),
+      time: optimisticNowTime,
+      createdAt: optimisticNowIso,
     };
 
     const targetConvId =
@@ -1558,7 +1561,7 @@ export function MarketplaceProvider({ children }) {
             ...conv,
             id: convId || conv.id,
             lastMessage: previewSnippet,
-            lastTime: 'Just now',
+            lastTime: optimisticNowTime,
             messages: newMsgs,
           };
           const [moved] = updated.splice(existingIdx, 1);
@@ -1589,7 +1592,7 @@ export function MarketplaceProvider({ children }) {
           buyerName: currentUser?.name || currentUser?.full_name || 'Buyer',
           buyerAvatar: currentUser?.avatar || null,
           lastMessage: previewSnippet,
-          lastTime: 'Just now',
+          lastTime: optimisticNowTime,
           unread: false,
           messages: [msg],
         };

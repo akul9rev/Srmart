@@ -53,6 +53,26 @@ export default function ChatDrawer({ onNavigate }) {
   const initialUnreadRef = useRef(false);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
   const fileInputRef = useRef(null);
+  const animatedMsgIdsRef = useRef(new Set());
+
+  const formatTimeAmPm = (dateInput) => {
+    if (!dateInput || dateInput === 'Just now') {
+      return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    }
+    try {
+      const str = String(dateInput).trim();
+      if (/^\d{1,2}:\d{2}\s*(?:AM|PM)$/i.test(str)) {
+        return str.toUpperCase();
+      }
+      const d = new Date(dateInput);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+      }
+      return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    } catch (e) {
+      return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    }
+  };
 
   // Mobile Viewport and Keyboard Tracking
   const [viewportHeight, setViewportHeight] = useState(() =>
@@ -133,7 +153,7 @@ export default function ChatDrawer({ onNavigate }) {
         buyerName: currentUser?.name || currentUser?.full_name || 'Buyer',
         buyerAvatar: currentUser?.avatar || null,
         lastMessage: '',
-        lastTime: 'Just now',
+        lastTime: formatTimeAmPm(Date.now()),
         unread: false,
         messages: activeMessages,
       }
@@ -162,7 +182,7 @@ export default function ChatDrawer({ onNavigate }) {
         buyerName: currentUser?.name || 'Buyer',
         buyerAvatar: currentUser?.avatar || null,
         lastMessage: '',
-        lastTime: 'Just now',
+        lastTime: formatTimeAmPm(Date.now()),
         unread: false,
         messages: activeMessages,
       }
@@ -203,6 +223,7 @@ export default function ChatDrawer({ onNavigate }) {
   useEffect(() => {
     lastScrolledConvIdRef.current = null;
     setShowScrollBottomBtn(false);
+    animatedMsgIdsRef.current = new Set();
     if (currentConv) {
       initialUnreadRef.current = Boolean(currentConv.unread || (currentConv.unreadCount && currentConv.unreadCount > 0));
     } else {
@@ -335,14 +356,14 @@ export default function ChatDrawer({ onNavigate }) {
             const newSnippet = parsed.imageUrl
               ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
               : (parsed.text || '');
-            const newTime = lastMsg.time || 'Just now';
+            const newTime = formatTimeAmPm(lastMsg?.createdAt || lastMsg?.time);
             const unreadMsgs = valid.filter(
               (m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id)) && !m.read
             );
             return {
               ...conv,
               lastMessage: newSnippet || conv.lastMessage || '',
-              lastTime: newTime || conv.lastTime || 'Just now',
+              lastTime: newTime || conv.lastTime || formatTimeAmPm(Date.now()),
               messages: valid.length > 0 ? valid : (conv.messages || []),
               unread: unreadMsgs.length > 0,
               unreadCount: unreadMsgs.length,
@@ -448,7 +469,7 @@ export default function ChatDrawer({ onNavigate }) {
             imageUrl: parsed.imageUrl,
             read: Boolean(newMsgRow.read),
             createdAt: newMsgRow.created_at || new Date().toISOString(),
-            time: new Date(newMsgRow.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            time: formatTimeAmPm(newMsgRow.created_at || Date.now()),
           };
 
           if (deletedMsgIdsRef.current.has(formatted.id)) return;
@@ -550,17 +571,25 @@ export default function ChatDrawer({ onNavigate }) {
             if (freshMsgs && Array.isArray(freshMsgs)) {
               setActiveMessages((prev) => {
                 const freshFiltered = freshMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
-                const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !freshFiltered.some((fm) => isSameMsg(pm, fm)));
+                // Preserve clientMsgId from optimistic state to keep React keys 100% stable
+                const mergedFresh = freshFiltered.map((fm) => {
+                  const existing = prev.find((pm) => isSameMsg(pm, fm));
+                  if (existing?.clientMsgId) {
+                    return { ...fm, clientMsgId: existing.clientMsgId };
+                  }
+                  return fm;
+                });
+                const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !mergedFresh.some((fm) => isSameMsg(pm, fm)));
                 if (
-                  prev.length === freshFiltered.length + unconfirmed.length &&
+                  prev.length === mergedFresh.length + unconfirmed.length &&
                   prev.every((m, idx) => {
-                    const match = freshFiltered[idx] || unconfirmed[idx - freshFiltered.length];
-                    return m.id === match?.id && Boolean(m.read) === Boolean(match?.read);
+                    const match = mergedFresh[idx] || unconfirmed[idx - mergedFresh.length];
+                    return match && isSameMsg(m, match) && Boolean(m.read) === Boolean(match?.read);
                   })
                 ) {
                   return prev;
                 }
-                const mergedAll = [...freshFiltered, ...unconfirmed];
+                const mergedAll = [...mergedFresh, ...unconfirmed];
                 updateConvFromLastMessage(currentConvId, mergedAll, false);
                 return mergedAll;
               });
@@ -1013,7 +1042,7 @@ export default function ChatDrawer({ onNavigate }) {
         const newSnippet = lastMsg.imageUrl
           ? (lastMsg.text ? `📷 Photo: ${lastMsg.text}` : '📷 Photo')
           : (lastMsg.text || '');
-        const newTime = lastMsg.time || 'Just now';
+        const newTime = formatTimeAmPm(lastMsg?.createdAt || lastMsg?.time);
 
         const unreadMsgs = remaining.filter(
           (m) => (m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser?.id))) && !m.read
@@ -1103,7 +1132,7 @@ export default function ChatDrawer({ onNavigate }) {
     // Instant optimistic message bubble
     const clientTempId = generateUUID();
     const nowIso = new Date().toISOString();
-    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const nowTime = formatTimeAmPm(nowIso);
 
     const optimisticBubble = {
       id: clientTempId,
@@ -1520,22 +1549,88 @@ export default function ChatDrawer({ onNavigate }) {
                   return visibleMessages.map((msg, idx) => {
                     const isMe = checkIsMe(msg);
                     const isLatestMsg = idx === visibleMessages.length - 1;
+                    const prevMsg = visibleMessages[idx - 1];
+                    const nextMsg = visibleMessages[idx + 1];
+                    const prevIsMe = prevMsg ? checkIsMe(prevMsg) : null;
+                    const nextIsMe = nextMsg ? checkIsMe(nextMsg) : null;
+
+                    const isSameSenderAsPrev = Boolean(prevMsg && prevIsMe === isMe);
+                    const isSameSenderAsNext = Boolean(nextMsg && nextIsMe === isMe);
+
+                    const isWithinTimeCluster = (m1, m2) => {
+                      if (!m1 || !m2) return false;
+                      const t1 = m1.createdAt ? new Date(m1.createdAt).getTime() : (m1.time ? new Date(m1.time).getTime() : NaN);
+                      const t2 = m2.createdAt ? new Date(m2.createdAt).getTime() : (m2.time ? new Date(m2.time).getTime() : NaN);
+                      if (!isNaN(t1) && !isNaN(t2)) {
+                        return Math.abs(t2 - t1) < 60000;
+                      }
+                      const f1 = formatTimeAmPm(m1.createdAt || m1.time);
+                      const f2 = formatTimeAmPm(m2.createdAt || m2.time);
+                      return Boolean(f1 && f2 && f1 === f2);
+                    };
+
+                    const hasPrevInCluster = isSameSenderAsPrev && isWithinTimeCluster(prevMsg, msg);
+                    const hasNextInCluster = isSameSenderAsNext && isWithinTimeCluster(msg, nextMsg);
 
                     // "Seen" shows strictly on the latest message of the conversation when sent by current user AND read by recipient.
-                    // If the recipient replies, this is no longer the latest message, so "Seen" automatically disappears.
                     const shouldShowSeen = isMe && isLatestMsg && Boolean(msg.read);
+
+                    // Timestamp clustering rule:
+                    // Hide timestamp if followed by another message from the SAME sender within 1 minute.
+                    // Show timestamp if it's the end of that 1-minute cluster, or next message is from other user, or >1 min away, or is latest message, or has Seen indicator.
+                    const shouldShowTimestamp = !hasNextInCluster || isLatestMsg || shouldShowSeen;
+
+                    const formattedTime = formatTimeAmPm(msg.createdAt || msg.time);
 
                     // Is this the first unread message?
                     const isFirstUnread = idx === firstUnreadIdx;
 
-                    const bubbleCorners = isMe
-                      ? 'rounded-2xl rounded-tr-xs'
-                      : 'rounded-2xl rounded-tl-xs';
+                    // Instagram dynamic rounded corners based on cluster position
+                    let bubbleCorners = 'rounded-2xl';
+                    if (isMe) {
+                      if (hasPrevInCluster && hasNextInCluster) {
+                        bubbleCorners = 'rounded-2xl rounded-tr-md rounded-br-md';
+                      } else if (!hasPrevInCluster && hasNextInCluster) {
+                        bubbleCorners = 'rounded-2xl rounded-br-md';
+                      } else if (hasPrevInCluster && !hasNextInCluster) {
+                        bubbleCorners = 'rounded-2xl rounded-tr-md';
+                      } else {
+                        bubbleCorners = 'rounded-2xl';
+                      }
+                    } else {
+                      if (hasPrevInCluster && hasNextInCluster) {
+                        bubbleCorners = 'rounded-2xl rounded-tl-md rounded-bl-md';
+                      } else if (!hasPrevInCluster && hasNextInCluster) {
+                        bubbleCorners = 'rounded-2xl rounded-bl-md';
+                      } else if (hasPrevInCluster && !hasNextInCluster) {
+                        bubbleCorners = 'rounded-2xl rounded-tl-md';
+                      } else {
+                        bubbleCorners = 'rounded-2xl';
+                      }
+                    }
 
-                    const formattedTime = msg.time || (msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now');
+                    // Spacing: tight between clustered bubbles, relaxed when timestamp appears
+                    const bubbleMargin = shouldShowTimestamp ? 'mb-2.5' : 'mb-1';
+
+                    // Stable React Key to prevent unmounting/remounting flash
+                    const stableKey = msg.clientMsgId || msg.id || `msg-${idx}`;
+
+                    // Only animate newly mounted latest messages, never replay on polling or re-render
+                    const isAlreadyAnimated =
+                      (msg.id && animatedMsgIdsRef.current.has(String(msg.id))) ||
+                      (msg.clientMsgId && animatedMsgIdsRef.current.has(String(msg.clientMsgId))) ||
+                      animatedMsgIdsRef.current.has(String(stableKey));
+
+                    const isNewlyAdded = isLatestMsg && !isAlreadyAnimated;
+                    if (isNewlyAdded) {
+                      if (msg.id) animatedMsgIdsRef.current.add(String(msg.id));
+                      if (msg.clientMsgId) animatedMsgIdsRef.current.add(String(msg.clientMsgId));
+                      animatedMsgIdsRef.current.add(String(stableKey));
+                    }
+                    const animClass = isNewlyAdded ? (isMe ? 'animate-message-smooth origin-bottom-right' : 'animate-message-smooth origin-bottom-left') : '';
 
                     return (
-                      <React.Fragment key={msg.id || idx}>
+                      <React.Fragment key={stableKey}>
                         {/* Unread divider above first unread message */}
                         {isFirstUnread && (
                           <div
@@ -1549,133 +1644,135 @@ export default function ChatDrawer({ onNavigate }) {
                             <div className="flex-1 h-px bg-[#70D100]/30" />
                           </div>
                         )}
-                      <div
-                        className={`flex flex-col group ${isMe ? 'items-end' : 'items-start'} mb-2.5 ${isLatestMsg ? (isMe ? 'animate-message-smooth origin-bottom-right' : 'animate-message-smooth origin-bottom-left') : ''}`}
-                      >
-                        <div className="relative flex items-center gap-1.5 max-w-[85%] sm:max-w-[80%] min-w-0">
-                          {/* Unsend trigger button on hover for sender */}
-                          {isMe && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
-                              }}
-                              title="Unsend options"
-                              aria-label="Unsend options"
-                              className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer flex-shrink-0"
-                            >
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                                <circle cx="12" cy="12" r="2" />
-                                <circle cx="19" cy="12" r="2" />
-                                <circle cx="5" cy="12" r="2" />
-                              </svg>
-                            </button>
-                          )}
-
-                          {/* Message Bubble Wrapper — unsend overlay lives INSIDE */}
-                          <div className="relative min-w-0">
-                            {/* Message Bubble */}
-                            <div
-                              onClick={(e) => {
-                                if (isMe) {
+                        <div
+                          className={`flex flex-col group ${isMe ? 'items-end' : 'items-start'} ${bubbleMargin} ${animClass}`}
+                        >
+                          <div className="relative flex items-center gap-1.5 max-w-[85%] sm:max-w-[80%] min-w-0">
+                            {/* Unsend trigger button on hover for sender */}
+                            {isMe && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
                                   e.stopPropagation();
                                   setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
-                                }
-                              }}
-                              title={formattedTime}
-                              className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:anywhere] ${
-                                isMe
-                                  ? 'bg-[#70D100] text-black font-normal shadow-md cursor-pointer'
-                                  : 'bg-[#171914] text-white font-normal border border-white/10 shadow-sm'
-                              }`}
-                            >
-                            {/* Image Attachment in Chat Bubble */}
-                            {msg.imageUrl && (
-                              <div className="relative rounded-xl overflow-hidden border border-black/10 max-w-[240px] sm:max-w-[280px]">
-                                <img
-                                  src={msg.imageUrl}
-                                  alt="Attached photo"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setLightboxImage(msg.imageUrl);
-                                  }}
-                                  onError={(e) => {
-                                    e.target.onerror = null;
-                                    e.target.src = '/images/placeholder.svg';
-                                  }}
-                                  className="w-full h-auto max-h-[220px] object-cover rounded-xl cursor-zoom-in hover:opacity-95 transition-opacity"
-                                  loading="lazy"
-                                />
-                              </div>
+                                }}
+                                title="Unsend options"
+                                aria-label="Unsend options"
+                                className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer flex-shrink-0"
+                              >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                  <circle cx="12" cy="12" r="2" />
+                                  <circle cx="19" cy="12" r="2" />
+                                  <circle cx="5" cy="12" r="2" />
+                                </svg>
+                              </button>
                             )}
 
-                            {/* Optional Caption Text */}
-                            {msg.text && (
-                              <div className="px-0.5 text-left font-normal break-words break-all [overflow-wrap:anywhere] whitespace-pre-wrap leading-relaxed select-text">
-                                {msg.text}
+                            {/* Message Bubble Wrapper — unsend overlay lives INSIDE */}
+                            <div className="relative min-w-0">
+                              {/* Message Bubble */}
+                              <div
+                                onClick={(e) => {
+                                  if (isMe) {
+                                    e.stopPropagation();
+                                    setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
+                                  }
+                                }}
+                                title={formattedTime}
+                                className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:anywhere] transition-all duration-150 ${
+                                  isMe
+                                    ? 'bg-[#70D100] text-black font-normal shadow-md cursor-pointer'
+                                    : 'bg-[#171914] text-white font-normal border border-white/10 shadow-sm'
+                                }`}
+                              >
+                                {/* Image Attachment in Chat Bubble */}
+                                {msg.imageUrl && (
+                                  <div className="relative rounded-xl overflow-hidden border border-black/10 max-w-[240px] sm:max-w-[280px]">
+                                    <img
+                                      src={msg.imageUrl}
+                                      alt="Attached photo"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setLightboxImage(msg.imageUrl);
+                                      }}
+                                      onError={(e) => {
+                                        e.target.onerror = null;
+                                        e.target.src = '/images/placeholder.svg';
+                                      }}
+                                      className="w-full h-auto max-h-[220px] object-cover rounded-xl cursor-zoom-in hover:opacity-95 transition-opacity"
+                                      loading="lazy"
+                                    />
+                                  </div>
+                                )}
+
+                                {/* Optional Caption Text */}
+                                {msg.text && (
+                                  <div className="px-0.5 text-left font-normal break-words break-all [overflow-wrap:anywhere] whitespace-pre-wrap leading-relaxed select-text">
+                                    {msg.text}
+                                  </div>
+                                )}
                               </div>
-                            )}
+
+                              {/* ── Unsend Overlay — directly ON TOP of the message bubble ── */}
+                              {isMe && activeMenuMsgId === msg.id && (
+                                <div
+                                  className={`absolute inset-0 ${bubbleCorners} bg-black/80 backdrop-blur-sm flex items-center justify-center gap-3 z-30 animate-fadeIn touch-manipulation`}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setActiveMenuMsgId(null);
+                                      handleUnsendMessage(msg.id);
+                                    }}
+                                    disabled={deletingMsgId === msg.id}
+                                    className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold uppercase tracking-wider rounded-full transition-all cursor-pointer disabled:opacity-50 shadow-lg active:scale-95 touch-manipulation"
+                                  >
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                      <path d="M3 6h18" />
+                                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                                    </svg>
+                                    <span>{deletingMsgId === msg.id ? 'Unsending…' : 'Unsend'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setActiveMenuMsgId(null);
+                                    }}
+                                    className="flex items-center gap-1 px-3 py-2 bg-white/15 hover:bg-white/25 text-white text-xs font-medium rounded-full transition-all cursor-pointer active:scale-95 touch-manipulation"
+                                    aria-label="Cancel"
+                                  >
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                                    </svg>
+                                    <span>Cancel</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           </div>
 
-                            {/* ── Unsend Overlay — directly ON TOP of the message bubble ── */}
-                            {isMe && activeMenuMsgId === msg.id && (
-                              <div
-                                className={`absolute inset-0 ${bubbleCorners} bg-black/80 backdrop-blur-sm flex items-center justify-center gap-3 z-30 animate-fadeIn touch-manipulation`}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveMenuMsgId(null);
-                                    handleUnsendMessage(msg.id);
-                                  }}
-                                  disabled={deletingMsgId === msg.id}
-                                  className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold uppercase tracking-wider rounded-full transition-all cursor-pointer disabled:opacity-50 shadow-lg active:scale-95 touch-manipulation"
-                                >
-                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M3 6h18" />
-                                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                                  </svg>
-                                  <span>{deletingMsgId === msg.id ? 'Unsending…' : 'Unsend'}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveMenuMsgId(null);
-                                  }}
-                                  className="flex items-center gap-1 px-3 py-2 bg-white/15 hover:bg-white/25 text-white text-xs font-medium rounded-full transition-all cursor-pointer active:scale-95 touch-manipulation"
-                                  aria-label="Cancel"
-                                >
-                                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                                  </svg>
-                                  <span>Cancel</span>
-                                </button>
-                              </div>
-                            )}
-                        </div>
-                      </div>
-
-                        {/* Always visible Timestamp below text & Seen Indicator */}
-                        <div
-                          className={`flex items-center gap-1.5 px-1 mt-1 text-[11px] font-mono text-white/40 tracking-tight select-none ${
-                            isMe ? 'justify-end' : 'justify-start'
-                          }`}
-                        >
-                          <span>{formattedTime}</span>
-                          {shouldShowSeen && (
-                            <span className="text-[#70D100] font-semibold flex items-center gap-1 tracking-tight">
-                              <span>·</span>
-                              <span>Seen</span>
-                            </span>
+                          {/* Clustered Timestamp & Seen Indicator (Only shown once per 1-minute cluster or on final message) */}
+                          {shouldShowTimestamp && (
+                            <div
+                              className={`flex items-center gap-1.5 px-1 mt-1 text-[11px] font-mono text-white/40 tracking-tight select-none ${
+                                isMe ? 'justify-end' : 'justify-start'
+                              }`}
+                            >
+                              <span>{formattedTime}</span>
+                              {shouldShowSeen && (
+                                <span className="text-[#70D100] font-semibold flex items-center gap-1 tracking-tight">
+                                  <span>·</span>
+                                  <span>Seen</span>
+                                </span>
+                              )}
+                            </div>
                           )}
                         </div>
-                      </div>
                       </React.Fragment>
                     );
                   });

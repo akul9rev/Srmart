@@ -236,7 +236,7 @@ export const chatService = {
               ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
               : (parsed.text || '');
             if (conv.last_message_at) {
-              actualLastTime = new Date(conv.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              actualLastTime = new Date(conv.last_message_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
             }
           }
 
@@ -371,7 +371,7 @@ export const chatService = {
             imageUrl: parsed.imageUrl,
             read: Boolean(msg.read),
             createdAt: msg.created_at || new Date().toISOString(),
-            time: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            time: new Date(msg.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
           };
         });
 
@@ -587,7 +587,7 @@ export const chatService = {
         imageUrl: parsed.imageUrl,
         read: false,
         createdAt: new Date().toISOString(),
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
       };
 
       // Persist fallback message directly to localStorage under srmart_conversations
@@ -700,7 +700,7 @@ export const chatService = {
           imageUrl: parsedFallback.imageUrl,
           read: false,
           createdAt: new Date().toISOString(),
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
         };
 
         try {
@@ -792,7 +792,7 @@ export const chatService = {
         imageUrl: parsed.imageUrl,
         read: Boolean(msgData.read),
         createdAt: msgData.created_at || new Date().toISOString(),
-        time: new Date(msgData.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: new Date(msgData.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
       };
     } catch (err) {
       console.error('[CHAT] sendMessage FAILED:', err.code || err.message || err);
