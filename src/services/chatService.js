@@ -200,7 +200,7 @@ export const chatService = {
         }
       } catch (uErr) {}
 
-      return (data || [])
+      const mapped = (data || [])
         .filter((conv) => {
           const { text: cleanLastMsg, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
           convUnsentIds.forEach((id) => {
@@ -275,7 +275,7 @@ export const chatService = {
         if (raw) {
           const localList = JSON.parse(raw);
           if (Array.isArray(localList)) {
-            const mappedIds = new Set(data.map((c) => String(c.id)));
+            const mappedIds = new Set((data || []).map((c) => String(c.id)));
             for (const lc of localList) {
               if (lc && lc.id && !mappedIds.has(String(lc.id))) {
                 mapped.push(lc);
@@ -374,19 +374,31 @@ export const chatService = {
           };
         });
 
-      // If database returned 0 rows, check local cache to avoid wiping messages that are in storage
-      if (formatted.length === 0) {
-        try {
-          const raw = localStorage.getItem('srmart_conversations');
-          if (raw) {
-            const list = JSON.parse(raw);
-            const found = list.find((c) => String(c.id) === String(conversationId));
-            if (found && Array.isArray(found.messages) && found.messages.length > 0) {
-              return found.messages.filter((m) => !unsentIds.has(String(m.id)));
+      // Merge in any locally stored messages that have not yet synced to Supabase
+      try {
+        const raw = localStorage.getItem('srmart_conversations');
+        if (raw) {
+          const list = JSON.parse(raw);
+          const found = list.find((c) => String(c.id) === String(conversationId));
+          if (found && Array.isArray(found.messages) && found.messages.length > 0) {
+            const existingIds = new Set(formatted.map((m) => String(m.id)));
+            const existingClientIds = new Set(formatted.map((m) => m.clientMsgId).filter(Boolean));
+            for (const lm of found.messages) {
+              if (
+                lm &&
+                lm.id &&
+                !existingIds.has(String(lm.id)) &&
+                (!lm.clientMsgId || !existingClientIds.has(String(lm.clientMsgId))) &&
+                !unsentIds.has(String(lm.id)) &&
+                lm.text !== '[UNSENT]' &&
+                !lm.text?.startsWith?.('[UNSENT]')
+              ) {
+                formatted.push(lm);
+              }
             }
           }
-        } catch (e) {}
-      }
+        }
+      } catch (e) {}
 
       return formatted;
     } catch (err) {

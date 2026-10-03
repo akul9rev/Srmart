@@ -364,16 +364,15 @@ export default function ChatDrawer({ onNavigate }) {
     // Immediately load existing messages from currentConv so the screen is NEVER blank
     if (currentConv?.messages && currentConv.messages.length > 0) {
       const filtered = currentConv.messages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
-      if (isConvSwitch) {
-        setActiveMessages(filtered);
-      } else {
-        setActiveMessages((prev) => {
-          const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
-          return [...filtered, ...unconfirmed];
-        });
-      }
+      setActiveMessages((prev) => {
+        const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
+        return [...filtered, ...unconfirmed];
+      });
     } else if (isConvSwitch) {
-      setActiveMessages([]);
+      setActiveMessages((prev) => {
+        const remaining = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)));
+        return remaining;
+      });
     }
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(currentConvId));
@@ -387,14 +386,15 @@ export default function ChatDrawer({ onNavigate }) {
           if (fetchedMsgs && Array.isArray(fetchedMsgs) && fetchedMsgs.length > 0) {
             const filtered = fetchedMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages((prev) => {
-              const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
-              return [...filtered, ...unconfirmed];
+              const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
+              const combined = [...filtered, ...unconfirmed];
+              updateConvFromLastMessage(currentConvId, combined, false);
+              return combined;
             });
-            updateConvFromLastMessage(currentConvId, filtered, false);
           } else if (currentConv?.messages && currentConv.messages.length > 0) {
             const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages((prev) => {
-              const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
+              const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
               return [...filtered, ...unconfirmed];
             });
           }
@@ -405,7 +405,7 @@ export default function ChatDrawer({ onNavigate }) {
           if (sourceMsgs && sourceMsgs.length > 0) {
             const filtered = sourceMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages((prev) => {
-              const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
+              const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
               return [...filtered, ...unconfirmed];
             });
           }
@@ -538,7 +538,7 @@ export default function ChatDrawer({ onNavigate }) {
             if (freshMsgs && Array.isArray(freshMsgs)) {
               setActiveMessages((prev) => {
                 const freshFiltered = freshMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
-                const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !freshFiltered.some((fm) => isSameMsg(pm, fm)));
+                const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !freshFiltered.some((fm) => isSameMsg(pm, fm)));
                 if (
                   prev.length === freshFiltered.length + unconfirmed.length &&
                   prev.every((m, idx) => {
@@ -548,7 +548,9 @@ export default function ChatDrawer({ onNavigate }) {
                 ) {
                   return prev;
                 }
-                return [...freshFiltered, ...unconfirmed];
+                const mergedAll = [...freshFiltered, ...unconfirmed];
+                updateConvFromLastMessage(currentConvId, mergedAll, false);
+                return mergedAll;
               });
             }
           }).catch(() => {});

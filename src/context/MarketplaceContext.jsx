@@ -130,8 +130,11 @@ export function MarketplaceProvider({ children }) {
       for (const fresh of freshList) {
         const idStr = String(fresh.id);
         handled.add(idStr);
-        const existing = prevMap.get(idStr);
+        const existing = prevMap.get(idStr) || Array.from(prevMap.values()).find(
+          (c) => c && c.productId && String(c.productId) === String(fresh.productId) && (String(c.id).startsWith('draft-') || String(c.id).startsWith('local-'))
+        );
         if (existing) {
+          handled.add(String(existing.id));
           // Preserve existing loaded messages or optimistic messages
           const pendingLocal = (existing.messages || []).filter(
             (m) => m && m.id && (String(m.id).startsWith('msg-') || m.clientMsgId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(m.id))) && !unsentIds.has(String(m.id))
@@ -397,6 +400,13 @@ export function MarketplaceProvider({ children }) {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isAppInitializing, setIsAppInitializing] = useState(true);
+  useEffect(() => {
+    const safetyTimer = setTimeout(() => {
+      setIsAppInitializing(false);
+      setLoading(false);
+    }, 2000);
+    return () => clearTimeout(safetyTimer);
+  }, []);
   const [toast, setToast] = useState(null);
   const toastTimeoutRef = useRef(null);
 
@@ -1548,13 +1558,20 @@ export function MarketplaceProvider({ children }) {
               const oldId = convId;
               convId = newConvId;
               setActiveConversationId(convId);
-              setConversations((prev) =>
-                prev.map((c) =>
+              try {
+                sessionStorage.setItem('srmart_active_conv_id', convId);
+              } catch (e) {}
+              setConversations((prev) => {
+                const updated = prev.map((c) =>
                   String(c.id) === String(oldId) || (oldId && String(c.id) === String(oldId)) || (c.productId && String(c.productId) === productKey && String(c.id).startsWith('draft-'))
                     ? { ...c, id: newConvId }
                     : c
-                )
-              );
+                );
+                try {
+                  localStorage.setItem('srmart_conversations', JSON.stringify(updated));
+                } catch (e) {}
+                return updated;
+              });
             }
           } catch (createErr) {
             console.error('[CHAT] addMessage: Conversation creation notice:', createErr);
