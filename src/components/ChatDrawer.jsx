@@ -49,6 +49,7 @@ export default function ChatDrawer({ onNavigate }) {
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const firstUnreadRef = useRef(null);
+  const firstUnreadMsgIdRef = useRef(null);
   const lastScrolledConvIdRef = useRef(null);
   const initialUnreadRef = useRef(false);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
@@ -218,6 +219,26 @@ export default function ChatDrawer({ onNavigate }) {
     setActiveChatProduct(null);
     setActiveConversationId(conv.id);
 
+    const isConvUnread = Boolean(conv.unread || (conv.unreadCount && Number(conv.unreadCount) > 0));
+    initialUnreadRef.current = isConvUnread;
+
+    // Pinpoint the first unread message ID so the "New Messages" divider renders reliably
+    if (isConvUnread) {
+      const msgs = conv.messages || [];
+      const unreadIncoming = msgs.filter((m) => !checkIsMe(m) && (!m.read || m.read === false));
+      if (unreadIncoming.length > 0) {
+        firstUnreadMsgIdRef.current = String(unreadIncoming[0].id);
+      } else if (Number(conv.unreadCount) > 0 && msgs.length > 0) {
+        const incoming = msgs.filter((m) => !checkIsMe(m));
+        const count = Math.min(Number(conv.unreadCount), incoming.length);
+        if (count > 0) {
+          firstUnreadMsgIdRef.current = String(incoming[incoming.length - count].id);
+        }
+      }
+    } else {
+      firstUnreadMsgIdRef.current = null;
+    }
+
     // Instantly mark conversation read with timestamp so previous messages are never counted
     chatService.setLastReadTimestamp(conv.id, Date.now());
 
@@ -269,9 +290,14 @@ export default function ChatDrawer({ onNavigate }) {
     setShowScrollBottomBtn(false);
     animatedMsgIdsRef.current = new Set();
     if (currentConv) {
-      initialUnreadRef.current = Boolean(currentConv.unread || (currentConv.unreadCount && currentConv.unreadCount > 0));
+      const isUnread = Boolean(currentConv.unread || (currentConv.unreadCount && currentConv.unreadCount > 0));
+      initialUnreadRef.current = isUnread;
+      if (!isUnread) {
+        firstUnreadMsgIdRef.current = null;
+      }
     } else {
       initialUnreadRef.current = false;
+      firstUnreadMsgIdRef.current = null;
     }
   }, [currentConvId]);
 
@@ -474,8 +500,17 @@ export default function ChatDrawer({ onNavigate }) {
           freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
           if (fetchedMsgs && Array.isArray(fetchedMsgs) && fetchedMsgs.length > 0) {
             const isTabVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
-            const filtered = fetchedMsgs
-              .filter((m) => !deletedMsgIdsRef.current.has(String(m.id)))
+            const freshFiltered = fetchedMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+
+            // Capture the first unread message ID when opening an unread conversation
+            if (initialUnreadRef.current && !firstUnreadMsgIdRef.current) {
+              const unread = freshFiltered.filter((m) => !checkIsMe(m) && (!m.read || m.read === false));
+              if (unread.length > 0) {
+                firstUnreadMsgIdRef.current = String(unread[0].id);
+              }
+            }
+
+            const filtered = freshFiltered
               .map((m) => {
                 if (isTabVisible && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))) {
                   return { ...m, read: true };
@@ -1306,6 +1341,8 @@ export default function ChatDrawer({ onNavigate }) {
       isNavigatingRef.current = true;
       window.history.back();
     }
+    firstUnreadMsgIdRef.current = null;
+    initialUnreadRef.current = false;
     setActiveConversationId(null);
     setActiveChatProduct(null);
     setActiveMessages([]);
@@ -1315,6 +1352,8 @@ export default function ChatDrawer({ onNavigate }) {
     try {
       sessionStorage.removeItem('srmart_active_conv_id');
     } catch {}
+    firstUnreadMsgIdRef.current = null;
+    initialUnreadRef.current = false;
     if (chatPushesRef.current > 0) {
       const count = chatPushesRef.current;
       chatPushesRef.current = 0;
@@ -1704,7 +1743,9 @@ export default function ChatDrawer({ onNavigate }) {
                     const formattedTime = formatTimeAmPm(msg.createdAt || msg.time);
 
                     // Is this the first unread message?
-                    const isFirstUnread = idx === firstUnreadIdx;
+                    const isFirstUnread =
+                      (firstUnreadMsgIdRef.current && String(msg.id) === String(firstUnreadMsgIdRef.current)) ||
+                      (firstUnreadIdx >= 0 && idx === firstUnreadIdx);
 
                     // Instagram dynamic rounded corners based on cluster position
                     let bubbleCorners = 'rounded-2xl';
@@ -1756,13 +1797,14 @@ export default function ChatDrawer({ onNavigate }) {
                         {isFirstUnread && (
                           <div
                             ref={firstUnreadRef}
-                            className="flex items-center gap-2 my-3 px-1"
+                            className="flex items-center gap-3 my-4 px-2 select-none animate-fadeIn"
                           >
-                            <div className="flex-1 h-px bg-[#70D100]/30" />
-                            <span className="text-[10px] font-mono font-bold text-[#70D100]/70 uppercase tracking-wider flex-shrink-0">
-                              New
+                            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-[#70D100]/40 to-[#70D100]/60" />
+                            <span className="text-[10px] sm:text-[11px] font-mono font-bold text-[#70D100] px-3 py-1 rounded-full bg-[#70D100]/15 border border-[#70D100]/40 uppercase tracking-widest flex-shrink-0 shadow-[0_0_15px_rgba(112,209,0,0.25)] flex items-center gap-1.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#70D100] animate-pulse" />
+                              New Messages
                             </span>
-                            <div className="flex-1 h-px bg-[#70D100]/30" />
+                            <div className="flex-1 h-px bg-gradient-to-r from-[#70D100]/60 via-[#70D100]/40 to-transparent" />
                           </div>
                         )}
                         <div
@@ -2385,6 +2427,11 @@ export default function ChatDrawer({ onNavigate }) {
                                 <span className={`text-xs font-mono ${isUnread ? 'text-[#70D100] font-bold' : 'text-white/50'}`}>
                                   {conv.lastTime}
                                 </span>
+                                {isUnread && unreadCount > 0 && (
+                                  <span className="min-w-[18px] h-4.5 px-1.5 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full shadow-[0_0_10px_rgba(112,209,0,0.5)] animate-fadeIn">
+                                    {unreadCount}
+                                  </span>
+                                )}
                                 <button
                                   onClick={(e) => togglePinConv(conv.id, e)}
                                   className={`p-1.5 rounded-full transition-all cursor-pointer text-xs flex items-center justify-center ${
