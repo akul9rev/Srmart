@@ -61,8 +61,9 @@ export default function ChatDrawer({ onNavigate }) {
     }
     try {
       const str = String(dateInput).trim();
-      if (/^\d{1,2}:\d{2}\s*(?:AM|PM)$/i.test(str)) {
-        return str.toUpperCase();
+      const match = str.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+      if (match) {
+        return `${match[1]}:${match[2]} ${match[3].toUpperCase()}`;
       }
       const d = new Date(dateInput);
       if (!isNaN(d.getTime())) {
@@ -1559,14 +1560,22 @@ export default function ChatDrawer({ onNavigate }) {
 
                     const isWithinTimeCluster = (m1, m2) => {
                       if (!m1 || !m2) return false;
-                      const t1 = m1.createdAt ? new Date(m1.createdAt).getTime() : (m1.time ? new Date(m1.time).getTime() : NaN);
-                      const t2 = m2.createdAt ? new Date(m2.createdAt).getTime() : (m2.time ? new Date(m2.time).getTime() : NaN);
-                      if (!isNaN(t1) && !isNaN(t2)) {
-                        return Math.abs(t2 - t1) < 60000;
-                      }
+
+                      // 1. Same formatted AM/PM time (e.g., both "11:45 PM") -> ALWAYS group together!
                       const f1 = formatTimeAmPm(m1.createdAt || m1.time);
                       const f2 = formatTimeAmPm(m2.createdAt || m2.time);
-                      return Boolean(f1 && f2 && f1 === f2);
+                      if (f1 && f2 && f1 === f2) {
+                        return true;
+                      }
+
+                      // 2. Sent within 60 seconds (1 minute) of each other -> ALWAYS group together!
+                      const t1 = m1.createdAt ? new Date(m1.createdAt).getTime() : (m1.time ? new Date(m1.time).getTime() : NaN);
+                      const t2 = m2.createdAt ? new Date(m2.createdAt).getTime() : (m2.time ? new Date(m2.time).getTime() : NaN);
+                      if (!isNaN(t1) && !isNaN(t2) && Math.abs(t2 - t1) <= 60000) {
+                        return true;
+                      }
+
+                      return false;
                     };
 
                     const hasPrevInCluster = isSameSenderAsPrev && isWithinTimeCluster(prevMsg, msg);
