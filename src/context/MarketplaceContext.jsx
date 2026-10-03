@@ -169,17 +169,20 @@ export function MarketplaceProvider({ children }) {
         if (existing) {
           handled.add(String(existing.id));
           // Preserve existing loaded messages or optimistic messages
-          const pendingLocal = (existing.messages || []).filter(
-            (m) => m && m.id && (String(m.id).startsWith('msg-') || m.clientMsgId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(m.id))) && !unsentIds.has(String(m.id))
+          const cleanExistingMsgs = (existing.messages || []).filter(
+            (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
           );
           const serverMsgs = (fresh.messages || []).filter(
             (m) => m && m.id && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
           );
-          let mergedMsgs = existing.messages || [];
+          const pendingLocal = cleanExistingMsgs.filter(
+            (m) => m && m.id && (String(m.id).startsWith('msg-') || m.clientMsgId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(m.id)))
+          );
+          let mergedMsgs = cleanExistingMsgs;
           if (serverMsgs.length > 0 || pendingLocal.length > 0) {
             const msgMap = new Map();
             for (const m of serverMsgs) msgMap.set(String(m.id), m);
-            for (const m of (existing.messages || [])) {
+            for (const m of cleanExistingMsgs) {
               if (!msgMap.has(String(m.id))) msgMap.set(String(m.id), m);
             }
             mergedMsgs = Array.from(msgMap.values()).filter(
@@ -194,7 +197,7 @@ export function MarketplaceProvider({ children }) {
           const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : null;
           const actualSnippet = parsedLast
             ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || ''))
-            : (fresh.lastMessage || existing.lastMessage || '');
+            : (fresh.lastMessage !== undefined ? fresh.lastMessage : (existing.lastMessage || ''));
           const actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
 
           const isActivelyOpen = isViewingConversation(idStr);
@@ -205,13 +208,14 @@ export function MarketplaceProvider({ children }) {
             unreadCount = 0;
             isUnread = false;
           } else {
-            const existingCount = Number(existing.unreadCount || (existing.unread ? 1 : 0));
             const freshCount = typeof fresh.unreadCount === 'number' ? Number(fresh.unreadCount) : (fresh.unread ? 1 : 0);
-            unreadCount = Math.max(existingCount, freshCount);
-            if (unreadCount === 0 && (existing.unread || fresh.unread)) {
-              unreadCount = 1;
-            }
+            unreadCount = freshCount;
             isUnread = unreadCount > 0;
+          }
+
+          // If conversation has no messages left and no snippet, skip it
+          if (!actualSnippet && sortedMsgs.length === 0 && !String(existing.id).startsWith('draft-')) {
+            continue;
           }
 
           merged.push({
@@ -575,7 +579,9 @@ export function MarketplaceProvider({ children }) {
           const unsendMsgId = String(event.data.messageId || '');
           const targetConvId = String(event.data.conversationId || '');
           const newLastMsg = event.data.lastMessage ?? '';
+          const newLastTime = event.data.lastTime;
           const hasRemaining = event.data.hasRemaining ?? false;
+          const payloadUnreadCount = event.data.unreadCount;
 
           if (unsendMsgId) {
             chatService.rememberUnsentMessageId(unsendMsgId);
@@ -594,32 +600,39 @@ export function MarketplaceProvider({ children }) {
                       (m) => String(m.id) !== unsendMsgId && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                     );
 
-                    const lastMsg = updatedMsgs[updatedMsgs.length - 1];
-                    const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
-                    const newSnippet = newLastMsg || (parsed.imageUrl
-                      ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
-                      : (parsed.text || ''));
-
-                    if (!newSnippet && updatedMsgs.length === 0) {
+                    if (!hasRemaining && !newLastMsg && updatedMsgs.length === 0) {
                       return null;
                     }
 
+                    const lastMsg = updatedMsgs[updatedMsgs.length - 1];
+                    const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : null;
+                    const fallbackSnippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
+                    const newSnippet = newLastMsg || fallbackSnippet;
+                    const formattedTime = newLastTime ? chatService.formatTimeAmPm(newLastTime) : (lastMsg?.time || conv.lastTime || 'Recently');
+
+                    const isActivelyOpen = isViewingConversation(String(conv.id));
                     const unreadMsgs = updatedMsgs.filter(
                       (m) => String(m.sender_id) !== String(currentUser?.id) && !m.read
                     );
+                    const finalUnreadCount = isActivelyOpen ? 0 : (typeof payloadUnreadCount === 'number' ? payloadUnreadCount : unreadMsgs.length);
 
                     return {
                       ...conv,
                       lastMessage: newSnippet,
-                      lastTime: lastMsg?.time || 'Recently',
+                      lastTime: formattedTime,
                       messages: updatedMsgs,
-                      unread: unreadMsgs.length > 0,
-                      unreadCount: unreadMsgs.length,
+                      unread: finalUnreadCount > 0,
+                      unreadCount: finalUnreadCount,
                     };
                   }
                   return conv;
                 })
                 .filter(Boolean)
+            );
+
+            // Clean up notifications for this unsent message
+            setNotifications((prev) =>
+              prev.filter((n) => String(n.messageId) !== unsendMsgId && (!hasRemaining ? String(n.conversationId) !== targetConvId : true))
             );
           }
         }
@@ -1005,7 +1018,29 @@ export function MarketplaceProvider({ children }) {
           .on(
             'postgres_changes',
             { event: '*', schema: 'public', table: 'conversations' },
-            () => {
+            (payload) => {
+              const updatedConv = payload?.new;
+              if (updatedConv && updatedConv.id) {
+                const { text: cleanLast, unsentIds } = chatService.decodeConversationLastMessage(updatedConv.last_message);
+                unsentIds.forEach((id) => chatService.rememberUnsentMessageId(id));
+
+                const parsed = chatService.parseMessageContent(cleanLast);
+                const snippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
+                const timeStr = updatedConv.last_message_at ? new Date(updatedConv.last_message_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : 'Recently';
+
+                setConversations((prev) =>
+                  prev.map((c) => {
+                    if (String(c.id) === String(updatedConv.id)) {
+                      return {
+                        ...c,
+                        lastMessage: snippet,
+                        lastTime: timeStr,
+                      };
+                    }
+                    return c;
+                  })
+                );
+              }
               chatService.getConversations(currentUser.id).then((updatedConvs) => {
                 if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
               });
@@ -1015,51 +1050,79 @@ export function MarketplaceProvider({ children }) {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'messages' },
         (payload) => {
-          const newRow = payload?.new;
-          if (newRow && newRow.conversation_id && payload.eventType === 'INSERT') {
-            const isMe = String(newRow.sender_id) === String(currentUser?.id);
-            if (!isMe) {
-              const parsed = chatService.parseMessageContent(newRow.text);
-              const formattedMsg = {
-                id: String(newRow.id),
-                sender: 'seller',
-                sender_id: newRow.sender_id,
-                text: parsed.text,
-                imageUrl: parsed.imageUrl,
-                read: Boolean(newRow.read),
-                createdAt: newRow.created_at || new Date().toISOString(),
-                time: new Date(newRow.created_at || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
-              };
-              const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
+          if (payload.eventType === 'INSERT') {
+            const newRow = payload?.new;
+            if (newRow && newRow.conversation_id) {
+              const isMe = String(newRow.sender_id) === String(currentUser?.id);
+              if (!isMe) {
+                const parsed = chatService.parseMessageContent(newRow.text);
+                const formattedMsg = {
+                  id: String(newRow.id),
+                  sender: 'seller',
+                  sender_id: newRow.sender_id,
+                  text: parsed.text,
+                  imageUrl: parsed.imageUrl,
+                  read: Boolean(newRow.read),
+                  createdAt: newRow.created_at || new Date().toISOString(),
+                  time: new Date(newRow.created_at || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
+                };
+                const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
 
-              setConversations((prev) => {
-                const idx = prev.findIndex((c) => String(c.id) === String(newRow.conversation_id));
-                if (idx >= 0) {
-                  const updated = [...prev];
-                  const conv = updated[idx];
+                setConversations((prev) => {
+                  const idx = prev.findIndex((c) => String(c.id) === String(newRow.conversation_id));
+                  if (idx >= 0) {
+                    const updated = [...prev];
+                    const conv = updated[idx];
+                    const msgs = conv.messages || [];
+                    const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
+                    const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
+
+                    const isActivelyOpen = isViewingConversation(newRow.conversation_id);
+                    const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                    const nextUnreadCount = isActivelyOpen ? 0 : (currentUnreadCount + (alreadyHasMsg ? 0 : 1));
+
+                    updated[idx] = {
+                      ...conv,
+                      lastMessage: previewSnippet,
+                      lastTime: formattedMsg.time,
+                      unread: isActivelyOpen ? false : true,
+                      unreadCount: nextUnreadCount,
+                      messages: newMsgs,
+                    };
+                    const [moved] = updated.splice(idx, 1);
+                    return [moved, ...updated];
+                  }
+                  return prev;
+                });
+
+                notifyIncomingChat(newRow.conversation_id, newRow.id);
+              }
+            }
+          } else if (payload.eventType === 'DELETE') {
+            const deletedId = String(payload?.old?.id || '');
+            if (deletedId) {
+              chatService.rememberUnsentMessageId(deletedId);
+              setConversations((prev) =>
+                prev.map((conv) => {
                   const msgs = conv.messages || [];
-                  const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
-                  const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
-
-                  const isActivelyOpen = isViewingConversation(newRow.conversation_id);
-                  const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
-                  const nextUnreadCount = isActivelyOpen ? 0 : (currentUnreadCount + (alreadyHasMsg ? 0 : 1));
-
-                  updated[idx] = {
-                    ...conv,
-                    lastMessage: previewSnippet,
-                    lastTime: formattedMsg.time,
-                    unread: isActivelyOpen ? false : true,
-                    unreadCount: nextUnreadCount,
-                    messages: newMsgs,
-                  };
-                  const [moved] = updated.splice(idx, 1);
-                  return [moved, ...updated];
-                }
-                return prev;
-              });
-
-              notifyIncomingChat(newRow.conversation_id, newRow.id);
+                  if (msgs.some((m) => String(m.id) === deletedId)) {
+                    const remaining = msgs.filter((m) => String(m.id) !== deletedId);
+                    const last = remaining[remaining.length - 1];
+                    const parsed = last ? chatService.parseMessageContent(last.text) : null;
+                    const snippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
+                    const unreadMsgs = remaining.filter((m) => !m.read && String(m.sender_id) !== String(currentUser?.id));
+                    return {
+                      ...conv,
+                      messages: remaining,
+                      lastMessage: snippet || conv.lastMessage,
+                      unread: unreadMsgs.length > 0,
+                      unreadCount: unreadMsgs.length,
+                    };
+                  }
+                  return conv;
+                })
+              );
+              setNotifications((prev) => prev.filter((n) => String(n.messageId) !== deletedId));
             }
           }
 
@@ -1072,10 +1135,13 @@ export function MarketplaceProvider({ children }) {
         'broadcast',
         { event: 'unsend_message' },
         (payload) => {
-          const unsendMsgId = String(payload?.payload?.messageId || payload?.messageId || '');
-          const targetConvId = String(payload?.payload?.conversationId || payload?.conversationId || '');
-          const newLastMsg = payload?.payload?.lastMessage ?? payload?.lastMessage ?? '';
-          const hasRemaining = payload?.payload?.hasRemaining ?? payload?.hasRemaining ?? false;
+          const p = payload?.payload || payload;
+          const unsendMsgId = String(p?.messageId || '');
+          const targetConvId = String(p?.conversationId || '');
+          const newLastMsg = p?.lastMessage ?? '';
+          const newLastTime = p?.lastTime;
+          const hasRemaining = p?.hasRemaining ?? false;
+          const payloadUnreadCount = p?.unreadCount;
 
           if (unsendMsgId) {
             chatService.rememberUnsentMessageId(unsendMsgId);
@@ -1096,26 +1162,28 @@ export function MarketplaceProvider({ children }) {
                     (m) => String(m.id) !== unsendMsgId && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                   );
 
-                  const lastMsg = updatedMsgs[updatedMsgs.length - 1];
-                  const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
-                  const newSnippet = newLastMsg || (parsed.imageUrl
-                    ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
-                    : (parsed.text || ''));
-
-                  if (!newSnippet && updatedMsgs.length === 0) {
+                  if (!hasRemaining && !newLastMsg && updatedMsgs.length === 0) {
                     return null; // Truly empty: remove conversation card
                   }
 
+                  const lastMsg = updatedMsgs[updatedMsgs.length - 1];
+                  const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : null;
+                  const fallbackSnippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
+                  const newSnippet = newLastMsg || fallbackSnippet;
+                  const formattedTime = newLastTime ? chatService.formatTimeAmPm(newLastTime) : (lastMsg?.time || conv.lastTime || 'Recently');
+
+                  const isActivelyOpen = isViewingConversation(String(conv.id));
                   const unreadMsgs = updatedMsgs.filter(
-                    (m) => String(m.sender_id) !== String(currentUser.id) && !m.read
+                    (m) => String(m.sender_id) !== String(currentUser?.id) && !m.read
                   );
+                  const finalUnreadCount = isActivelyOpen ? 0 : (typeof payloadUnreadCount === 'number' ? payloadUnreadCount : unreadMsgs.length);
 
                   return {
                     ...conv,
                     lastMessage: newSnippet,
-                    lastTime: lastMsg?.time || 'Recently',
-                    unread: unreadMsgs.length > 0,
-                    unreadCount: unreadMsgs.length,
+                    lastTime: formattedTime,
+                    unread: finalUnreadCount > 0,
+                    unreadCount: finalUnreadCount,
                     messages: updatedMsgs,
                   };
                 }
@@ -1125,11 +1193,9 @@ export function MarketplaceProvider({ children }) {
           );
 
           // Clear any notification associated with this conversation if no remaining messages
-          if (!hasRemaining && !newLastMsg) {
-            setNotifications((prev) =>
-              prev.filter((n) => String(n.conversationId) !== targetConvId)
-            );
-          }
+          setNotifications((prev) =>
+            prev.filter((n) => String(n.messageId) !== unsendMsgId && (!hasRemaining ? String(n.conversationId) !== targetConvId : true))
+          );
 
           // And background refresh from server to confirm
           chatService.getConversations(currentUser.id).then((updatedConvs) => {
@@ -1793,10 +1859,10 @@ export function MarketplaceProvider({ children }) {
     chatService.rememberUnsentMessageId(strMsgId);
 
     const targetConv = conversations.find((c) => String(c.id) === String(convId));
-    const recipientId = targetConv?.buyerId && targetConv?.sellerId
-      ? (String(currentUser?.id) === String(targetConv.sellerId) ? targetConv.buyerId : targetConv.sellerId)
-      : null;
-    const participantIds = [targetConv?.sellerId, targetConv?.buyerId].filter(Boolean);
+    const recipientId = (targetConv?.buyerId || targetConv?.buyer_id) && (targetConv?.sellerId || targetConv?.seller_id)
+      ? (String(currentUser?.id) === String(targetConv.sellerId || targetConv.seller_id) ? (targetConv.buyerId || targetConv.buyer_id) : (targetConv.sellerId || targetConv.seller_id))
+      : (targetConv?.sellerId || targetConv?.seller_id || targetConv?.buyerId || targetConv?.buyer_id || null);
+    const participantIds = [targetConv?.sellerId || targetConv?.seller_id, targetConv?.buyerId || targetConv?.buyer_id].filter(Boolean);
 
     if (isSupabaseConfigured) {
       try {
@@ -2366,6 +2432,7 @@ export function MarketplaceProvider({ children }) {
   // Number of distinct unread inboxes / conversations (excluding spam)
   const unreadInboxesCount = useMemo(() => {
     const spamSet = new Set((spamConvIds || []).map((id) => String(id)));
+    const unsentSet = chatService.getUnsentMessageIds();
     let unreadCount = 0;
     const countedConvIds = new Set();
 
@@ -2385,7 +2452,7 @@ export function MarketplaceProvider({ children }) {
       }
 
       const validMsgs = (c.messages || []).filter(
-        (m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
+        (m) => m && m.text && !unsentSet.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
       );
       const sortedMsgs = [...validMsgs].sort(
         (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
@@ -2398,8 +2465,8 @@ export function MarketplaceProvider({ children }) {
       const unreadMsgs = sortedMsgs.filter(
         (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
       );
-      const effectiveCount = Math.max(unreadMsgs.length, Number(c.unreadCount || 0));
-      const isConvUnread = effectiveCount > 0 || (Boolean(c.unread) && !isFromMe);
+      const effectiveCount = sortedMsgs.length > 0 ? unreadMsgs.length : Number(c.unreadCount || 0);
+      const isConvUnread = effectiveCount > 0 || (Boolean(c.unread) && !isFromMe && effectiveCount > 0);
 
       if (isConvUnread) {
         unreadCount += 1;
@@ -2408,7 +2475,7 @@ export function MarketplaceProvider({ children }) {
 
     // Also account for unread message notifications not yet in loaded conversations list
     notifications
-      .filter((n) => !n.read)
+      .filter((n) => !n.read && (!n.messageId || !unsentSet.has(String(n.messageId))))
       .forEach((n) => {
         const convId = n.conversationId || n.conversation_id;
         if (convId && spamSet.has(String(convId))) return;

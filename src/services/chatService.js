@@ -217,12 +217,14 @@ export const chatService = {
       try {
         const { data: unreadRows } = await supabase
           .from('messages')
-          .select('conversation_id')
+          .select('id, conversation_id, text')
           .eq('read', false)
-          .neq('sender_id', userId);
+          .neq('sender_id', userId)
+          .neq('text', '[UNSENT]')
+          .not('text', 'like', '[UNSENT]%');
         if (Array.isArray(unreadRows)) {
           for (const row of unreadRows) {
-            if (row.conversation_id) {
+            if (row.conversation_id && !localUnsentIds.has(String(row.id))) {
               const cid = String(row.conversation_id);
               unreadConvCounts.set(cid, (unreadConvCounts.get(cid) || 0) + 1);
             }
@@ -238,9 +240,10 @@ export const chatService = {
             localUnsentIds.add(String(id));
           });
 
-          // Only filter out conversations if explicitly marked unsent
+          // Filter out conversations that are explicitly marked unsent or completely empty with no messages
           const isExplicitlyUnsent = cleanLastMsg === '[UNSENT]' || cleanLastMsg?.startsWith?.('[UNSENT]');
-          return !isExplicitlyUnsent;
+          const isEmptyUnsent = !cleanLastMsg && !conv.last_message_at;
+          return !isExplicitlyUnsent && !isEmptyUnsent;
         })
         .map((conv) => {
           const { text: cleanLastSnippet, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
@@ -960,14 +963,19 @@ export const chatService = {
   /**
    * Broadcast real-time message deletion event across WebSocket channel and local tabs
    */
-  broadcastUnsend(conversationId, messageId, newLastMsg = '', hasRemaining = false, recipientId = null, participantIds = []) {
+  /**
+   * Broadcast real-time message deletion event across WebSocket channel and local tabs
+   */
+  broadcastUnsend(conversationId, messageId, newLastMsg = '', hasRemaining = false, recipientId = null, participantIds = [], newLastTime = null, unreadCount = null) {
     if (!messageId) return;
 
     const payload = {
       messageId: String(messageId),
       conversationId: conversationId ? String(conversationId) : null,
       lastMessage: newLastMsg,
+      lastTime: newLastTime,
       hasRemaining: Boolean(hasRemaining),
+      unreadCount: typeof unreadCount === 'number' ? unreadCount : null,
     };
 
     // Cross-tab broadcast for the same browser
@@ -1017,8 +1025,88 @@ export const chatService = {
     // 1. Immediately remember in persistent unsent cache so reload never resurrects this message on this client
     this.rememberUnsentMessageId(strId);
 
-    // 2. ⚡ INSTANT 0ms BROADCAST: Notify counterpart immediately before any blocking network DB roundtrips!
-    this.broadcastUnsend(fallbackConvId, strId, '', false, initialRecipientId, initialParticipantIds);
+    let convId = fallbackConvId;
+    let recipientId = initialRecipientId;
+    let participantIds = Array.isArray(initialParticipantIds) ? [...initialParticipantIds] : [];
+    let activeAuthId = currentUserId;
+
+    if (isSupabaseConfigured) {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (sessionData?.session?.user?.id) {
+          activeAuthId = sessionData.session.user.id;
+        }
+      } catch (e) {}
+
+      // Resolve conversation and participants if not fully provided
+      if (!convId || !recipientId || participantIds.length < 2) {
+        try {
+          const { data: targetMsg } = await supabase
+            .from('messages')
+            .select('conversation_id, sender_id')
+            .eq('id', strId)
+            .maybeSingle();
+
+          if (targetMsg?.conversation_id) {
+            convId = targetMsg.conversation_id;
+          }
+        } catch (e) {}
+
+        if (convId) {
+          try {
+            const { data: convData } = await supabase
+              .from('conversations')
+              .select('buyer_id, seller_id')
+              .eq('id', convId)
+              .maybeSingle();
+
+            if (convData) {
+              participantIds = [convData.buyer_id, convData.seller_id].filter(Boolean);
+              const myIdStr = String(activeAuthId || currentUserId || '').trim().toLowerCase();
+              const isSellerMe = myIdStr === String(convData.seller_id).trim().toLowerCase();
+              recipientId = isSellerMe ? convData.buyer_id : convData.seller_id;
+            }
+          } catch (e) {}
+        }
+      }
+    }
+
+    // Calculate remaining messages, snippet, timestamp, and unread count upfront
+    let newLastMsg = '';
+    let newLastTime = null;
+    let hasRemaining = false;
+    let recipientUnreadCount = 0;
+
+    if (isSupabaseConfigured && convId) {
+      try {
+        const { data: remainingRows } = await supabase
+          .from('messages')
+          .select('id, text, created_at, read, sender_id')
+          .eq('conversation_id', convId)
+          .neq('id', strId)
+          .neq('text', '[UNSENT]')
+          .not('text', 'like', '[UNSENT]%')
+          .order('created_at', { ascending: false })
+          .limit(10);
+
+        const remaining = (remainingRows || []).filter((m) => String(m.id) !== strId && !this.getUnsentMessageIds().has(String(m.id)));
+        if (remaining.length > 0) {
+          hasRemaining = true;
+          const parsed = this.parseMessageContent(remaining[0].text);
+          newLastMsg = parsed.imageUrl
+            ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+            : (parsed.text || '');
+          newLastTime = remaining[0].created_at;
+
+          if (recipientId) {
+            recipientUnreadCount = remaining.filter((m) => !m.read && String(m.sender_id) !== String(recipientId)).length;
+          }
+        }
+      } catch (e) {}
+    }
+
+    // 2. ⚡ INSTANT 0ms REAL-TIME BROADCAST with exact last message snippet, timestamp, and unread count!
+    this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount);
 
     if (!isSupabaseConfigured) {
       return true;
@@ -1033,14 +1121,6 @@ export const chatService = {
         .maybeSingle();
 
       // Authorization guard: Only the original sender may unsend their message
-      let activeAuthId = currentUserId;
-      try {
-        const { data: sessionData } = await supabase.auth.getSession();
-        if (sessionData?.session?.user?.id) {
-          activeAuthId = sessionData.session.user.id;
-        }
-      } catch (e) {}
-
       if (targetMsg?.sender_id) {
         const msgSender = String(targetMsg.sender_id).trim().toLowerCase();
         const sessionUser = String(activeAuthId || '').trim().toLowerCase();
@@ -1050,8 +1130,6 @@ export const chatService = {
           return false;
         }
       }
-
-      const convId = targetMsg?.conversation_id || fallbackConvId;
 
       // 4. Primary attempt: Server-side SECURITY DEFINER RPC unsend_message
       if (isUuid) {
@@ -1090,8 +1168,6 @@ export const chatService = {
 
       // 6. Update conversation last_message snippet and broadcast exact new state in real time
       if (convId) {
-        let recipientId = initialRecipientId;
-        let participantIds = Array.isArray(initialParticipantIds) ? [...initialParticipantIds] : [];
         let existingUnsentIds = new Set([strId]);
 
         try {
@@ -1101,44 +1177,14 @@ export const chatService = {
             .eq('id', convId)
             .maybeSingle();
 
-          if (convData) {
-            participantIds = [convData.buyer_id, convData.seller_id];
-            const myIdStr = String(activeAuthId || currentUserId).trim().toLowerCase();
-            const isSellerMe = myIdStr === String(convData.seller_id).trim().toLowerCase();
-            recipientId = isSellerMe ? convData.buyer_id : convData.seller_id;
-
-            if (convData.last_message) {
-              const decoded = this.decodeConversationLastMessage(convData.last_message);
-              decoded.unsentIds.forEach((id) => existingUnsentIds.add(id));
-            }
+          if (convData && convData.last_message) {
+            const decoded = this.decodeConversationLastMessage(convData.last_message);
+            decoded.unsentIds.forEach((id) => existingUnsentIds.add(id));
           }
         } catch (e) {}
 
-        const { data: remainingRows } = await supabase
-          .from('messages')
-          .select('id, text, created_at')
-          .eq('conversation_id', convId)
-          .neq('id', strId)
-          .neq('text', '[UNSENT]')
-          .not('text', 'like', '[UNSENT]%')
-          .order('created_at', { ascending: false })
-          .limit(10);
-
-        const remaining = (remainingRows || []).filter((m) => !existingUnsentIds.has(String(m.id)));
-
-        let newLastMsg = '';
-        let hasRemaining = false;
-
-        if (remaining && remaining.length > 0) {
-          const parsed = this.parseMessageContent(remaining[0].text);
-          newLastMsg = parsed.imageUrl
-            ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
-            : (parsed.text || '');
-          const newLastTime = remaining[0].created_at;
-          hasRemaining = true;
-
+        if (hasRemaining && newLastMsg) {
           const encodedLastMsg = this.encodeConversationLastMessage(newLastMsg, existingUnsentIds);
-
           await supabase
             .from('conversations')
             .update({
@@ -1181,10 +1227,8 @@ export const chatService = {
             .catch(() => {});
         }
 
-        // Broadcast updated snippet to conversation channel and BOTH participants
-        this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds);
-      } else {
-        this.broadcastUnsend(fallbackConvId, strId, '', false, initialRecipientId, initialParticipantIds);
+        // Broadcast confirmation snippet to conversation channel and BOTH participants
+        this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount);
       }
     } catch (err) {
       console.warn('Unsend chat operation notice:', err);

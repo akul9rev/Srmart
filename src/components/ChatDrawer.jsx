@@ -2335,8 +2335,9 @@ export default function ChatDrawer({ onNavigate }) {
                       const isCurrentlyActive = isChatDrawerOpen && String(currentConvId) === cid;
                       const isExplicitlyRead = conv.unread === false && (!conv.unreadCount || conv.unreadCount === 0);
 
+                      const unsentIds = chatService.getUnsentMessageIds();
                       const validMsgs = (conv.messages || []).filter(
-                        (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+                        (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                       );
                       const sortedMsgs = [...validMsgs].sort(
                         (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
@@ -2354,12 +2355,11 @@ export default function ChatDrawer({ onNavigate }) {
                         const unreadMsgs = sortedMsgs.filter(
                           (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
                         );
-                        unreadCount = Math.max(unreadMsgs.length, countFromProp);
-                        if (unreadCount === 0 && Boolean(conv.unread) && !isFromMe) {
+                        unreadCount = sortedMsgs.length > 0 ? unreadMsgs.length : countFromProp;
+                        if (unreadCount === 0 && Boolean(conv.unread) && !isFromMe && sortedMsgs.length === 0) {
                           unreadCount = 1;
                         }
-                        isUnread = unreadCount > 0 || (Boolean(conv.unread) && !isFromMe);
-                        if (isUnread && unreadCount === 0) unreadCount = 1;
+                        isUnread = unreadCount > 0;
                       }
 
                       let rawSnippet = '';
