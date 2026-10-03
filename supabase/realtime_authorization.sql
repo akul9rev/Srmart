@@ -61,12 +61,21 @@ CREATE POLICY "realtime_conversation_insert_policy"
     )
   );
 
--- Policy C: Only the specific recipient can join & receive on their own inbox channel
+-- Policy C: Only the specific recipient or an active conversation counterparty can join on their inbox channel
 DROP POLICY IF EXISTS "realtime_inbox_select_policy" ON realtime.messages;
 CREATE POLICY "realtime_inbox_select_policy"
   ON realtime.messages FOR SELECT TO authenticated
   USING (
     auth.uid() = public.get_user_id_from_topic(realtime.topic())
+    OR
+    EXISTS (
+      SELECT 1 FROM public.conversations c
+      WHERE (
+        (c.buyer_id = auth.uid() AND c.seller_id = public.get_user_id_from_topic(realtime.topic()))
+        OR
+        (c.seller_id = auth.uid() AND c.buyer_id = public.get_user_id_from_topic(realtime.topic()))
+      )
+    )
   );
 
 -- Policy D: Only the inbox owner or an active conversation counterparty can broadcast to that inbox

@@ -863,6 +863,15 @@ BEGIN
       ON realtime.messages FOR SELECT TO authenticated
       USING (
         auth.uid() = public.get_user_id_from_topic(realtime.topic())
+        OR
+        EXISTS (
+          SELECT 1 FROM public.conversations c
+          WHERE (
+            (c.buyer_id = auth.uid() AND c.seller_id = public.get_user_id_from_topic(realtime.topic()))
+            OR
+            (c.seller_id = auth.uid() AND c.buyer_id = public.get_user_id_from_topic(realtime.topic()))
+          )
+        )
       )';
 
     EXECUTE 'DROP POLICY IF EXISTS "realtime_inbox_insert_policy" ON realtime.messages';

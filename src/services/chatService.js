@@ -350,16 +350,24 @@ export const chatService = {
     try {
       const queryTerm = listingUuid || listing.slug || listing.id;
       if (queryTerm) {
-        const { data: dbItem } = await supabase
-          .from('listings')
-          .select('id, seller_id')
-          .or(`id.eq.${queryTerm},slug.eq.${queryTerm}`)
-          .maybeSingle();
+        const isQueryUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(queryTerm));
+        let query = supabase.from('listings').select('id, seller_id');
+        if (isQueryUuid) {
+          query = query.or(`id.eq.${queryTerm},slug.eq.${queryTerm}`);
+        } else {
+          query = query.eq('slug', String(queryTerm));
+        }
+        const { data: dbItem } = await query.maybeSingle();
 
         if (dbItem?.id) {
           listingUuid = dbItem.id;
-          sellerUuid = dbItem.seller_id;
+          if (dbItem.seller_id) sellerUuid = dbItem.seller_id;
         }
+      }
+
+      if (!sellerUuid && listingUuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(listingUuid))) {
+        const { data: itemData } = await supabase.from('listings').select('seller_id').eq('id', listingUuid).maybeSingle();
+        if (itemData?.seller_id) sellerUuid = itemData.seller_id;
       }
     } catch (e) {
       console.warn('Listing lookup notice:', e);
@@ -449,6 +457,7 @@ export const chatService = {
       const parsed = this.parseMessageContent(dbText);
       const fallbackMsg = {
         id: customMsgId || ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`),
+        clientMsgId: customMsgId,
         sender: 'me',
         sender_id: senderId,
         text: parsed.text,
@@ -491,15 +500,33 @@ export const chatService = {
         insertPayload.id = customMsgId;
       }
 
-      const { data: msgData, error: msgError } = await supabase
+      let msgData = null;
+      const { data: inserted, error: msgError } = await supabase
         .from('messages')
         .insert(insertPayload)
         .select('*')
         .single();
 
       if (msgError) {
-        logger.error('[CHAT] Message INSERT FAILED:', msgError.code, msgError.message, msgError.details);
-        throw msgError;
+        // If error was primary key conflict or custom id issue, retry without custom id
+        if (insertPayload.id) {
+          delete insertPayload.id;
+          const { data: retryInserted, error: retryError } = await supabase
+            .from('messages')
+            .insert(insertPayload)
+            .select('*')
+            .single();
+          if (retryError) {
+            logger.error('[CHAT] Message INSERT retry FAILED:', retryError.code, retryError.message);
+            throw retryError;
+          }
+          msgData = retryInserted;
+        } else {
+          logger.error('[CHAT] Message INSERT FAILED:', msgError.code, msgError.message, msgError.details);
+          throw msgError;
+        }
+      } else {
+        msgData = inserted;
       }
       logger.debug('[CHAT] Message sent OK:', msgData.id);
 
@@ -543,6 +570,7 @@ export const chatService = {
 
       return {
         id: String(msgData.id),
+        clientMsgId: customMsgId || String(msgData.id),
         sender: 'me',
         sender_id: activeSenderId,
         text: parsed.text,

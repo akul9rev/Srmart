@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { chatService } from '../services/chatService';
 import { playMessageChime } from '../utils/soundEffects';
+import { generateUUID } from '../utils/uuid';
 
 export default function ChatDrawer({ onNavigate }) {
   const {
@@ -44,7 +45,6 @@ export default function ChatDrawer({ onNavigate }) {
   const [deletingMsgId, setDeletingMsgId] = useState(null);
   const [activeMenuMsgId, setActiveMenuMsgId] = useState(null);
   const [lightboxImage, setLightboxImage] = useState(null);
-  const [selectedConvId, setSelectedConvId] = useState(() => activeConversationId || null);
   const [activeMessages, setActiveMessages] = useState([]);
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
@@ -66,7 +66,6 @@ export default function ChatDrawer({ onNavigate }) {
   // Browser History Management for Mobile Phone Back Button & Gestures
   const chatPushesRef = useRef(0);
   const isNavigatingRef = useRef(false);
-  const isSendingMsgRef = useRef(false);
 
   // Report User State
   const [reportUserModalOpen, setReportUserModalOpen] = useState(false);
@@ -115,6 +114,7 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const deletedMsgIdsRef = useRef(chatService.getUnsentMessageIds());
+  const lastActiveConvIdRef = useRef(null);
 
   const draftConv = activeChatProduct
     ? {
@@ -123,8 +123,8 @@ export default function ChatDrawer({ onNavigate }) {
         productId: activeChatProduct.id,
         productTitle: activeChatProduct.title,
         productPrice: activeChatProduct.price,
-        productImage: activeChatProduct.images?.[0] || activeChatProduct.image,
-        sellerName: activeChatProduct.seller?.name || 'Seller',
+        productImage: activeChatProduct.images?.[0] || activeChatProduct.image || '/images/placeholder.svg',
+        sellerName: activeChatProduct.seller?.full_name || activeChatProduct.seller?.name || activeChatProduct.specifications?.seller_name || 'Seller',
         sellerAvatar: activeChatProduct.seller?.avatar || activeChatProduct.seller?.avatar_url || null,
         sellerId: activeChatProduct.seller?.id || activeChatProduct.seller_id || null,
         sellerDepartment: activeChatProduct.seller?.department || 'Student',
@@ -139,23 +139,36 @@ export default function ChatDrawer({ onNavigate }) {
       }
     : null;
 
-  const currentConvId = selectedConvId || activeConversationId || (activeChatProduct ? `draft-${activeChatProduct.id}` : null);
-  const currentConv = conversations.find((c) => c.id === currentConvId) || (activeChatProduct ? draftConv : null);
+  const currentConvId = activeConversationId || (activeChatProduct ? `draft-${activeChatProduct.id}` : null);
 
-  // Sync selected conversation when opened from product or active state
-  useEffect(() => {
-    if (activeChatProduct) {
-      const existing = conversations.find((c) => c.productId === activeChatProduct.id || c.productId === activeChatProduct.slug);
-      if (existing) {
-        setSelectedConvId(existing.id);
-      } else {
-        setSelectedConvId(activeConversationId || `draft-${activeChatProduct.id}`);
+  const matchedConv = conversations.find(
+    (c) =>
+      String(c.id) === String(currentConvId) ||
+      (activeChatProduct &&
+        (String(c.productId) === String(activeChatProduct.id) ||
+          String(c.productId) === String(activeChatProduct.slug)))
+  );
+
+  const fallbackConv = currentConvId
+    ? {
+        id: currentConvId,
+        role: 'buying',
+        productId: activeChatProduct?.id || null,
+        productTitle: activeChatProduct?.title || 'Chat',
+        productPrice: activeChatProduct?.price || 0,
+        productImage: activeChatProduct?.images?.[0] || activeChatProduct?.image || '/images/placeholder.svg',
+        sellerName: activeChatProduct?.seller?.name || 'Seller',
+        sellerAvatar: activeChatProduct?.seller?.avatar || null,
+        buyerName: currentUser?.name || 'Buyer',
+        buyerAvatar: currentUser?.avatar || null,
+        lastMessage: '',
+        lastTime: 'Just now',
+        unread: false,
+        messages: activeMessages,
       }
-    } else if (activeConversationId) {
-      setSelectedConvId(activeConversationId);
-    }
-  }, [activeChatProduct, activeConversationId, conversations]);
+    : null;
 
+  const currentConv = matchedConv || (activeChatProduct ? draftConv : fallbackConv);
 
   const checkIsMe = (m) => {
     if (!m) return false;
@@ -165,6 +178,15 @@ export default function ChatDrawer({ onNavigate }) {
     if (sId && uId) {
       return String(sId).trim().toLowerCase() === String(uId).trim().toLowerCase();
     }
+    return false;
+  };
+
+  const isSameMsg = (a, b) => {
+    if (!a || !b) return false;
+    if (String(a.id) === String(b.id)) return true;
+    if (a.clientMsgId && String(a.clientMsgId) === String(b.id)) return true;
+    if (b.clientMsgId && String(b.clientMsgId) === String(a.id)) return true;
+    if (a.clientMsgId && b.clientMsgId && String(a.clientMsgId) === String(b.clientMsgId)) return true;
     return false;
   };
 
@@ -325,16 +347,29 @@ export default function ChatDrawer({ onNavigate }) {
     // A conversation's messages are ONLY marked as seen when user opens that specific chat detail page in an open drawer (just like Instagram)
     if (!currentConvId || !isChatDrawerOpen) return;
 
+    const isConvSwitch = lastActiveConvIdRef.current !== currentConvId;
+    lastActiveConvIdRef.current = currentConvId;
+
     if (String(currentConvId).startsWith('draft-')) {
-      setActiveMessages([]);
+      const draftMsgs = (currentConv?.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+      if (isConvSwitch || draftMsgs.length > 0) {
+        setActiveMessages(draftMsgs);
+      }
       return;
     }
 
     // Immediately load existing messages from currentConv so the screen is NEVER blank
     if (currentConv?.messages && currentConv.messages.length > 0) {
       const filtered = currentConv.messages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
-      setActiveMessages(filtered);
-    } else {
+      if (isConvSwitch) {
+        setActiveMessages(filtered);
+      } else {
+        setActiveMessages((prev) => {
+          const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
+          return [...filtered, ...unconfirmed];
+        });
+      }
+    } else if (isConvSwitch) {
       setActiveMessages([]);
     }
 
@@ -348,16 +383,25 @@ export default function ChatDrawer({ onNavigate }) {
           freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
           if (fetchedMsgs && Array.isArray(fetchedMsgs)) {
             const filtered = fetchedMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
-            setActiveMessages(filtered);
+            setActiveMessages((prev) => {
+              const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
+              return [...filtered, ...unconfirmed];
+            });
             updateConvFromLastMessage(currentConvId, filtered);
           } else if (currentConv?.messages) {
             const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
-            setActiveMessages(filtered);
+            setActiveMessages((prev) => {
+              const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
+              return [...filtered, ...unconfirmed];
+            });
           }
         });
       } else if (currentConv?.messages) {
         const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
-        setActiveMessages(filtered);
+        setActiveMessages((prev) => {
+          const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
+          return [...filtered, ...unconfirmed];
+        });
       }
 
       // 2. Mark messages as read ONLY because user opened this specific chat detail page
@@ -374,8 +418,6 @@ export default function ChatDrawer({ onNavigate }) {
           const isMe = newMsgRow.sender_id && currentUser?.id
             ? String(newMsgRow.sender_id).trim().toLowerCase() === String(currentUser.id).trim().toLowerCase()
             : false;
-          // The sender already added their message locally in addMessageToActiveChat
-          if (isMe) return;
 
           const parsed = chatService.parseMessageContent(newMsgRow.text);
           const formatted = {
@@ -386,15 +428,34 @@ export default function ChatDrawer({ onNavigate }) {
             imageUrl: parsed.imageUrl,
             read: Boolean(newMsgRow.read),
             createdAt: newMsgRow.created_at || new Date().toISOString(),
-            time: new Date(newMsgRow.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            time: new Date(newMsgRow.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           };
 
           if (deletedMsgIdsRef.current.has(formatted.id)) return;
           if (formatted.text === '[UNSENT]' || formatted.text?.startsWith?.('[UNSENT]')) return;
 
+          if (isMe) {
+            // Reconcile sender's optimistic message with confirmed server message row
+            setActiveMessages((prev) => {
+              if (prev.some((m) => String(m.id) === String(newMsgRow.id))) return prev;
+              let replaced = false;
+              const next = prev.map((m) => {
+                if (!replaced && (isSameMsg(m, formatted) || (checkIsMe(m) && m.text === formatted.text && Math.abs(new Date(m.createdAt || 0) - new Date(formatted.createdAt)) < 30000))) {
+                  replaced = true;
+                  return { ...m, ...formatted, id: String(newMsgRow.id) };
+                }
+                return m;
+              });
+              return replaced ? next : [...prev, formatted];
+            });
+            return;
+          }
+
           setActiveMessages((prev) => {
-            if (prev.some((m) => String(m.id) === String(formatted.id))) return prev;
-            return [...prev, formatted];
+            if (prev.some((m) => isSameMsg(m, formatted))) return prev;
+            const updated = [...prev, formatted];
+            updateConvFromLastMessage(currentConvId, updated);
+            return updated;
           });
 
           // Play subtle message chime for incoming message from other user
@@ -413,7 +474,7 @@ export default function ChatDrawer({ onNavigate }) {
             deletedMsgIdsRef.current.add(strId);
             chatService.rememberUnsentMessageId(strId);
             setActiveMessages((prev) => {
-              const remaining = prev.filter((m) => String(m.id) !== strId);
+              const remaining = prev.filter((m) => String(m.id) !== strId && String(m.clientMsgId) !== strId);
               updateConvFromLastMessage(currentConvId, remaining);
               return remaining;
             });
@@ -445,7 +506,7 @@ export default function ChatDrawer({ onNavigate }) {
             deletedMsgIdsRef.current.add(strId);
             chatService.rememberUnsentMessageId(strId);
             setActiveMessages((prev) => {
-              const remaining = prev.filter((m) => String(m.id) !== strId);
+              const remaining = prev.filter((m) => String(m.id) !== strId && String(m.clientMsgId) !== strId);
               updateConvFromLastMessage(currentConvId, remaining);
               return remaining;
             });
@@ -455,34 +516,31 @@ export default function ChatDrawer({ onNavigate }) {
             const strId = String(updatedMsgRow.id);
             if (deletedMsgIdsRef.current.has(strId)) return;
             setActiveMessages((prev) =>
-              prev.map((m) => (String(m.id) === strId ? { ...m, read: Boolean(updatedMsgRow.read) } : m))
+              prev.map((m) => (String(m.id) === strId || String(m.clientMsgId) === strId ? { ...m, read: Boolean(updatedMsgRow.read) } : m))
             );
           }
         }
       );
 
-      // 4. Fallback polling (15s) while viewing this conversation to guarantee live message sync (for DB UUIDs)
+      // 4. Fallback polling while viewing this conversation to guarantee live message sync (for DB UUIDs)
       let pollInterval = null;
       if (isUuid) {
         pollInterval = setInterval(() => {
           chatService.getMessages(currentConvId, currentUser.id).then((freshMsgs) => {
             if (freshMsgs && Array.isArray(freshMsgs)) {
               setActiveMessages((prev) => {
-                const freshIds = new Set(freshMsgs.map((m) => String(m.id)));
-                const optimisticOnly = prev.filter(
-                  (m) => !freshIds.has(String(m.id)) && !deletedMsgIdsRef.current.has(String(m.id))
-                );
-                const filteredFresh = freshMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+                const freshFiltered = freshMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+                const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !freshFiltered.some((fm) => isSameMsg(pm, fm)));
                 if (
-                  prev.length === filteredFresh.length + optimisticOnly.length &&
+                  prev.length === freshFiltered.length + unconfirmed.length &&
                   prev.every((m, idx) => {
-                    const match = filteredFresh[idx] || optimisticOnly[idx - filteredFresh.length];
+                    const match = freshFiltered[idx] || unconfirmed[idx - freshFiltered.length];
                     return m.id === match?.id && Boolean(m.read) === Boolean(match?.read);
                   })
                 ) {
                   return prev;
                 }
-                return [...filteredFresh, ...optimisticOnly];
+                return [...freshFiltered, ...unconfirmed];
               });
             }
           }).catch(() => {});
@@ -510,16 +568,17 @@ export default function ChatDrawer({ onNavigate }) {
       const convMsgs = currentConv.messages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)) && !unsentIds.has(String(m.id)));
       let changed = false;
       const merged = prev.map((m) => {
-        const fresh = convMsgs.find((cm) => String(cm.id) === String(m.id));
-        if (fresh && Boolean(fresh.read) !== Boolean(m.read)) {
-          changed = true;
-          return { ...m, read: Boolean(fresh.read) };
+        const fresh = convMsgs.find((cm) => isSameMsg(m, cm));
+        if (fresh) {
+          if (Boolean(fresh.read) !== Boolean(m.read) || (fresh.id !== m.id && fresh.clientMsgId === m.id)) {
+            changed = true;
+            return { ...m, ...fresh, id: fresh.id, clientMsgId: m.clientMsgId || fresh.clientMsgId };
+          }
         }
         return m;
       });
 
-      const prevIds = new Set(prev.map((m) => String(m.id)));
-      const toAdd = convMsgs.filter((m) => !prevIds.has(String(m.id)));
+      const toAdd = convMsgs.filter((cm) => !prev.some((pm) => isSameMsg(pm, cm)));
       if (toAdd.length > 0) {
         changed = true;
         merged.push(...toAdd);
@@ -540,7 +599,7 @@ export default function ChatDrawer({ onNavigate }) {
           const newMsg = event.data.message;
           if (newMsg && String(currentConvId) === incomingConvId) {
             setActiveMessages((prev) => {
-              if (prev.some((m) => String(m.id) === String(newMsg.id))) return prev;
+              if (prev.some((m) => isSameMsg(m, newMsg))) return prev;
               return [...prev, newMsg];
             });
             // If recipient is viewing this chat drawer, mark as read immediately
@@ -552,7 +611,11 @@ export default function ChatDrawer({ onNavigate }) {
           if (currentConvId && currentUser?.id && isSupabaseConfigured) {
             chatService.getMessages(currentConvId, currentUser.id).then((fresh) => {
               if (fresh && Array.isArray(fresh)) {
-                setActiveMessages(fresh.filter((m) => !deletedMsgIdsRef.current.has(String(m.id))));
+                const freshFiltered = fresh.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+                setActiveMessages((prev) => {
+                  const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !freshFiltered.some((fm) => isSameMsg(pm, fm)));
+                  return [...freshFiltered, ...unconfirmed];
+                });
               }
             }).catch(() => {});
           }
@@ -727,12 +790,10 @@ export default function ChatDrawer({ onNavigate }) {
         setIsChatDrawerOpen(false);
         setActiveChatProduct(null);
         setActiveConversationId(null);
-        setSelectedConvId(null);
         setActiveMessages([]);
       } else if (hash === '#chat') {
         // User backed out of conversation into inbox list
         chatPushesRef.current = 1;
-        setSelectedConvId(null);
         setActiveConversationId(null);
         setActiveChatProduct(null);
         setActiveMessages([]);
@@ -993,10 +1054,12 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleSend = async (e) => {
-    e.preventDefault();
+    if (e && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
     if (!inputText.trim() && !selectedFile) return;
 
-    if (isSendingMsgRef.current || uploadingImage) return;
+    if (uploadingImage) return;
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       showToast("You're offline. Please check your connection and try again.");
@@ -1005,52 +1068,75 @@ export default function ChatDrawer({ onNavigate }) {
 
     const textToSend = inputText.trim();
     const fileToSend = selectedFile;
+    const localPreviewUrl = imagePreviewUrl;
 
-    let uploadedUrl = null;
-
-    if (fileToSend) {
-      setUploadingImage(true);
-      try {
-        uploadedUrl = await chatService.uploadChatImage(currentUser?.id, fileToSend);
-        if (!uploadedUrl) {
-          showToast("Couldn't upload photo. Please check your connection and try again.");
-          return;
-        }
-      } catch (err) {
-        console.error('Error uploading chat image:', err);
-        showToast("Couldn't upload photo. Please check your connection and try again.");
-        return;
-      } finally {
-        setUploadingImage(false);
-      }
-    }
-
-    // Reset input fields now that upload succeeded
+    // Reset input fields immediately (0ms latency for typing the next message!)
     setInputText('');
     setSelectedFile(null);
-    if (imagePreviewUrl) {
-      URL.revokeObjectURL(imagePreviewUrl);
-      setImagePreviewUrl(null);
-    }
+    setImagePreviewUrl(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
 
-    isSendingMsgRef.current = true;
-    try {
-      const sentMsg = await addMessageToActiveChat(textToSend, uploadedUrl);
-      if (sentMsg) {
-        setActiveMessages((prev) => {
-          if (prev.some((m) => m.id === sentMsg.id)) return prev;
-          return [...prev, sentMsg];
-        });
+    // Instant optimistic message bubble
+    const clientTempId = generateUUID();
+    const nowIso = new Date().toISOString();
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const optimisticBubble = {
+      id: clientTempId,
+      clientMsgId: clientTempId,
+      sender: 'me',
+      sender_id: currentUser?.id || null,
+      text: textToSend,
+      imageUrl: localPreviewUrl || null,
+      read: false,
+      time: nowTime,
+      createdAt: nowIso,
+    };
+
+    setActiveMessages((prev) => [...prev, optimisticBubble]);
+
+    (async () => {
+      let uploadedUrl = null;
+      if (fileToSend) {
+        setUploadingImage(true);
+        try {
+          uploadedUrl = await chatService.uploadChatImage(currentUser?.id, fileToSend);
+          if (!uploadedUrl) {
+            showToast("Couldn't upload photo. Please check your connection and try again.");
+            setUploadingImage(false);
+            if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+            return;
+          }
+        } catch (err) {
+          console.error('Error uploading chat image:', err);
+          showToast("Couldn't upload photo. Please check your connection and try again.");
+          setUploadingImage(false);
+          if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+          return;
+        } finally {
+          setUploadingImage(false);
+          if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+        }
       }
-    } catch (err) {
-      console.error('Error sending message:', err);
-      showToast("Couldn't send the message. Please try again.");
-    } finally {
-      isSendingMsgRef.current = false;
-    }
+
+      try {
+        const sentMsg = await addMessageToActiveChat(textToSend, uploadedUrl, clientTempId);
+        if (sentMsg) {
+          setActiveMessages((prev) =>
+            prev.map((m) =>
+              (m.id === clientTempId || (m.clientMsgId && m.clientMsgId === clientTempId) || String(m.id) === String(sentMsg.id))
+                ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: clientTempId }
+                : m
+            )
+          );
+        }
+      } catch (err) {
+        console.error('Error sending message:', err);
+        showToast("Couldn't send the message. Please try again.");
+      }
+    })();
   };
 
   const handleBackToConversations = () => {
@@ -1059,7 +1145,6 @@ export default function ChatDrawer({ onNavigate }) {
       isNavigatingRef.current = true;
       window.history.back();
     }
-    setSelectedConvId(null);
     setActiveConversationId(null);
     setActiveChatProduct(null);
     setActiveMessages([]);
@@ -1077,7 +1162,6 @@ export default function ChatDrawer({ onNavigate }) {
     setIsChatDrawerOpen(false);
     setActiveChatProduct(null);
     setActiveConversationId(null);
-    setSelectedConvId(null);
     setActiveMessages([]);
   };
 
@@ -1967,7 +2051,7 @@ export default function ChatDrawer({ onNavigate }) {
                           ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
                           : (parsed.text || '');
                       } else {
-                        rawSnippet = (conv.lastMessage || '').replace(/\s+/g, ' ').trim();
+                        rawSnippet = String(conv.lastMessage || '').replace(/\s+/g, ' ').trim();
                       }
                       if (rawSnippet === '[UNSENT]' || rawSnippet.startsWith('[UNSENT]')) {
                         rawSnippet = '';
@@ -1977,7 +2061,7 @@ export default function ChatDrawer({ onNavigate }) {
                         <div
                           key={conv.id}
                           onClick={() => {
-                            setSelectedConvId(conv.id);
+                            setActiveChatProduct(null);
                             setActiveConversationId(conv.id);
                           }}
                           className={`p-4 sm:p-5 flex items-center gap-4 hover:bg-[#171914] transition-colors cursor-pointer group relative ${
@@ -2017,7 +2101,7 @@ export default function ChatDrawer({ onNavigate }) {
                                     style={{ display: cardOtherAvatar ? 'none' : 'flex' }}
                                     className="w-14 h-14 rounded-full items-center justify-center font-unica text-xl font-bold uppercase border-2 border-[#70D100] bg-[#70D100] text-black shadow-[0_0_18px_rgba(112,209,0,0.45)] flex-shrink-0 transition-all"
                                   >
-                                    {cardOtherName ? cardOtherName.trim().charAt(0).toUpperCase() : 'U'}
+                                    {String(cardOtherName || 'U').trim().charAt(0).toUpperCase() || 'U'}
                                   </div>
                                 </div>
 

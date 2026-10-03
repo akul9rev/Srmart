@@ -81,6 +81,7 @@ export function MarketplaceProvider({ children }) {
       return false;
     }
   });
+  const pendingCreationsRef = useRef(new Map());
   const [conversations, setConversations] = useState(() => {
     try {
       const unsentIds = chatService.getUnsentMessageIds();
@@ -133,7 +134,7 @@ export function MarketplaceProvider({ children }) {
         if (existing) {
           // Preserve existing loaded messages or optimistic messages
           const pendingLocal = (existing.messages || []).filter(
-            (m) => m && m.id && String(m.id).startsWith('msg-') && !unsentIds.has(String(m.id))
+            (m) => m && m.id && (String(m.id).startsWith('msg-') || m.clientMsgId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(m.id))) && !unsentIds.has(String(m.id))
           );
           const serverMsgs = (fresh.messages || []).filter(
             (m) => m && m.id && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
@@ -1399,16 +1400,17 @@ export function MarketplaceProvider({ children }) {
     setIsChatDrawerOpen(true);
   };
 
-  const addMessageToActiveChat = async (text = '', imageUrl = null) => {
+  const addMessageToActiveChat = async (text = '', imageUrl = null, customClientMsgId = null) => {
     const trimmed = text ? text.trim() : '';
     if (!trimmed && !imageUrl) return null;
 
     const previewSnippet = imageUrl ? (trimmed ? `📷 Photo: ${trimmed}` : '📷 Photo') : trimmed;
 
-    const clientMsgId = generateUUID();
+    const clientMsgId = customClientMsgId || generateUUID();
 
     const optimisticSentMsg = {
       id: clientMsgId,
+      clientMsgId: clientMsgId,
       sender: 'me',
       sender_id: currentUser?.id || null,
       text: trimmed,
@@ -1440,8 +1442,23 @@ export function MarketplaceProvider({ children }) {
           const updated = [...prev];
           const conv = updated[existingIdx];
           const msgs = conv.messages || [];
-          const hasMsg = msgs.some((m) => String(m.id) === String(msg.id));
-          const newMsgs = hasMsg ? msgs.map((m) => (String(m.id) === String(msg.id) ? msg : m)) : [...msgs, msg];
+          const hasMsg = msgs.some(
+            (m) =>
+              String(m.id) === String(msg.id) ||
+              (msg.clientMsgId && String(m.clientMsgId) === String(msg.clientMsgId)) ||
+              (m.clientMsgId && String(m.clientMsgId) === String(msg.id)) ||
+              (msg.clientMsgId && String(m.id) === String(msg.clientMsgId))
+          );
+          const newMsgs = hasMsg
+            ? msgs.map((m) =>
+                String(m.id) === String(msg.id) ||
+                (msg.clientMsgId && String(m.clientMsgId) === String(msg.clientMsgId)) ||
+                (m.clientMsgId && String(m.clientMsgId) === String(msg.id)) ||
+                (msg.clientMsgId && String(m.id) === String(msg.clientMsgId))
+                  ? { ...msg, clientMsgId: m.clientMsgId || msg.clientMsgId }
+                  : m
+              )
+            : [...msgs, msg];
           updated[existingIdx] = {
             ...conv,
             id: convId || conv.id,
@@ -1466,9 +1483,10 @@ export function MarketplaceProvider({ children }) {
             activeChatProduct?.images?.[0] || activeChatProduct?.image || '/images/placeholder.svg',
           sellerName:
             activeChatProduct?.seller?.name ||
+            activeChatProduct?.seller?.full_name ||
             activeChatProduct?.specifications?.seller_name ||
             'Student Seller',
-          sellerAvatar: activeChatProduct?.seller?.avatar || null,
+          sellerAvatar: activeChatProduct?.seller?.avatar || activeChatProduct?.seller?.avatar_url || null,
           sellerId: activeChatProduct?.seller?.id || activeChatProduct?.seller_id || null,
           sellerDepartment: activeChatProduct?.seller?.department || 'Student',
           sellerYear: activeChatProduct?.seller?.year || 'Student',
@@ -1524,18 +1542,26 @@ export function MarketplaceProvider({ children }) {
         // Create conversation if this is a draft or not yet a valid database UUID
         if ((isDraft || !isUuid) && targetProduct) {
           try {
-            logger.debug('[CHAT] addMessage: Creating/getting conversation for product:', targetProduct.id);
-            const newConvId = await chatService.createOrGetConversation(targetProduct, currentUser.id);
-            logger.debug('[CHAT] addMessage: createOrGetConversation returned:', newConvId);
+            const productKey = String(targetProduct.id || targetProduct.slug || 'item');
+            let createPromise = pendingCreationsRef.current.get(productKey);
+            if (!createPromise) {
+              createPromise = chatService.createOrGetConversation(targetProduct, currentUser.id);
+              pendingCreationsRef.current.set(productKey, createPromise);
+            }
+            const newConvId = await createPromise;
+            pendingCreationsRef.current.delete(productKey);
+
             if (newConvId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(newConvId))) {
               const oldId = convId;
               convId = newConvId;
               setActiveConversationId(convId);
-              if (oldId && oldId !== newConvId) {
-                setConversations((prev) =>
-                  prev.map((c) => (String(c.id) === String(oldId) ? { ...c, id: newConvId } : c))
-                );
-              }
+              setConversations((prev) =>
+                prev.map((c) =>
+                  String(c.id) === String(oldId) || (oldId && String(c.id) === String(oldId)) || (c.productId && String(c.productId) === productKey && String(c.id).startsWith('draft-'))
+                    ? { ...c, id: newConvId }
+                    : c
+                )
+              );
             }
           } catch (createErr) {
             console.error('[CHAT] addMessage: Conversation creation notice:', createErr);
