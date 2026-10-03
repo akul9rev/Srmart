@@ -306,7 +306,7 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   // Real-time helper: update conversation card snippet and unread status directly from last message
-  const updateConvFromLastMessage = (convId, remainingMsgs) => {
+  const updateConvFromLastMessage = (convId, remainingMsgs, isUnsend = false) => {
     if (!convId) return;
     setConversations((prevConvs) =>
       prevConvs
@@ -315,8 +315,11 @@ export default function ChatDrawer({ onNavigate }) {
             const valid = (remainingMsgs || []).filter(
               (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
             );
-            if (valid.length === 0) {
+            if (isUnsend && valid.length === 0) {
               return null; // All messages unsent: remove conversation card immediately
+            }
+            if (valid.length === 0) {
+              return conv; // Empty history or loading: keep existing card
             }
             const lastMsg = valid[valid.length - 1];
             const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
@@ -329,9 +332,9 @@ export default function ChatDrawer({ onNavigate }) {
             );
             return {
               ...conv,
-              lastMessage: newSnippet,
-              lastTime: newTime,
-              messages: valid,
+              lastMessage: newSnippet || conv.lastMessage || '',
+              lastTime: newTime || conv.lastTime || 'Just now',
+              messages: valid.length > 0 ? valid : (conv.messages || []),
               unread: unreadMsgs.length > 0,
               unreadCount: unreadMsgs.length,
             };
@@ -375,20 +378,20 @@ export default function ChatDrawer({ onNavigate }) {
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(currentConvId));
 
-    if (isSupabaseConfigured && currentUser?.id && currentConvId && !String(currentConvId).startsWith('draft-')) {
-      // 1. Fetch message history if UUID
-      if (isUuid) {
+    if (currentUser?.id && currentConvId && !String(currentConvId).startsWith('draft-')) {
+      // 1. Fetch message history
+      if (isUuid && isSupabaseConfigured) {
         chatService.getMessages(currentConvId, currentUser.id).then((fetchedMsgs) => {
           const freshUnsent = chatService.getUnsentMessageIds();
           freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
-          if (fetchedMsgs && Array.isArray(fetchedMsgs)) {
+          if (fetchedMsgs && Array.isArray(fetchedMsgs) && fetchedMsgs.length > 0) {
             const filtered = fetchedMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages((prev) => {
               const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
               return [...filtered, ...unconfirmed];
             });
-            updateConvFromLastMessage(currentConvId, filtered);
-          } else if (currentConv?.messages) {
+            updateConvFromLastMessage(currentConvId, filtered, false);
+          } else if (currentConv?.messages && currentConv.messages.length > 0) {
             const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages((prev) => {
               const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
@@ -396,11 +399,16 @@ export default function ChatDrawer({ onNavigate }) {
             });
           }
         });
-      } else if (currentConv?.messages) {
-        const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
-        setActiveMessages((prev) => {
-          const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
-          return [...filtered, ...unconfirmed];
+      } else {
+        chatService.getMessages(currentConvId, currentUser?.id).then((localMsgs) => {
+          const sourceMsgs = (localMsgs && localMsgs.length > 0) ? localMsgs : (currentConv?.messages || []);
+          if (sourceMsgs && sourceMsgs.length > 0) {
+            const filtered = sourceMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+            setActiveMessages((prev) => {
+              const unconfirmed = prev.filter((pm) => checkIsMe(pm) && !filtered.some((fm) => isSameMsg(pm, fm)));
+              return [...filtered, ...unconfirmed];
+            });
+          }
         });
       }
 
@@ -475,7 +483,7 @@ export default function ChatDrawer({ onNavigate }) {
             chatService.rememberUnsentMessageId(strId);
             setActiveMessages((prev) => {
               const remaining = prev.filter((m) => String(m.id) !== strId && String(m.clientMsgId) !== strId);
-              updateConvFromLastMessage(currentConvId, remaining);
+              updateConvFromLastMessage(currentConvId, remaining, true);
               return remaining;
             });
           }
@@ -507,7 +515,7 @@ export default function ChatDrawer({ onNavigate }) {
             chatService.rememberUnsentMessageId(strId);
             setActiveMessages((prev) => {
               const remaining = prev.filter((m) => String(m.id) !== strId && String(m.clientMsgId) !== strId);
-              updateConvFromLastMessage(currentConvId, remaining);
+              updateConvFromLastMessage(currentConvId, remaining, true);
               return remaining;
             });
             return;
@@ -645,7 +653,7 @@ export default function ChatDrawer({ onNavigate }) {
             chatService.rememberUnsentMessageId(unsendId);
             setActiveMessages((prev) => {
               const remaining = prev.filter((m) => String(m.id) !== unsendId);
-              updateConvFromLastMessage(currentConvId, remaining);
+              updateConvFromLastMessage(currentConvId, remaining, true);
               return remaining;
             });
           }

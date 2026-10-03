@@ -119,7 +119,7 @@ export function MarketplaceProvider({ children }) {
     if (!freshList || !Array.isArray(freshList)) return;
     setConversations((prev) => {
       if (freshList.length === 0) {
-        return prev.filter((c) => String(c.id).startsWith('draft-') || String(c.id).startsWith('local-'));
+        return prev;
       }
       const prevMap = new Map(prev.map((c) => [String(c.id), c]));
       const merged = [];
@@ -158,10 +158,6 @@ export function MarketplaceProvider({ children }) {
             : (fresh.lastMessage || existing.lastMessage || '');
           const actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
 
-          if (!actualSnippet && mergedMsgs.length === 0) {
-            continue;
-          }
-
           const isUnread = Boolean(existing.unread || fresh.unread || (existing.unreadCount > 0) || (fresh.unreadCount > 0));
           const unreadCount = Math.max(existing.unreadCount || 0, fresh.unreadCount || 0);
 
@@ -185,10 +181,6 @@ export function MarketplaceProvider({ children }) {
             : (fresh.lastMessage || '');
           const actualTime = lastMsgObj?.time || fresh.lastTime || 'Recently';
 
-          if (!actualSnippet && filteredMsgs.length === 0) {
-            continue;
-          }
-
           merged.push({
             ...fresh,
             lastMessage: actualSnippet,
@@ -202,10 +194,8 @@ export function MarketplaceProvider({ children }) {
 
       for (const c of prev) {
         if (!handled.has(String(c.id))) {
-          // Only keep local drafts that are not yet on the server
-          if (String(c.id).startsWith('draft-') || String(c.id).startsWith('local-')) {
-            merged.push(c);
-          }
+          // Keep all previous conversations that weren't in the fresh list
+          merged.push(c);
         }
       }
       return merged;
@@ -659,15 +649,17 @@ export function MarketplaceProvider({ children }) {
           lastSyncedUserRef.current = session.user.id;
           await syncUserData(session.user);
         } else {
-          // If no active valid session, clear stale cached session from localStorage
-          lastSyncedUserRef.current = null;
-          setCurrentUser(null);
-          setSavedProductIds([]);
-          setConversations([]);
-          setNotifications([]);
-          try {
-            localStorage.removeItem('srmart_auth_session');
-          } catch (e) {}
+          // If no active cloud session, preserve local/cached user & conversations from storage
+          const cachedSession = localStorage.getItem('srmart_auth_session');
+          if (cachedSession) {
+            try {
+              const parsed = JSON.parse(cachedSession);
+              if (parsed?.id) {
+                lastSyncedUserRef.current = parsed.id;
+                setCurrentUser((prev) => prev || parsed);
+              }
+            } catch (e) {}
+          }
         }
 
         // Fetch initial listings from Supabase (authoritative single source of truth for everyone)
@@ -724,7 +716,7 @@ export function MarketplaceProvider({ children }) {
           setSelectedCategory('All');
           setSearchQuery('');
         }
-      } else if (event === 'SIGNED_OUT' || (!session?.user && event === 'INITIAL_SESSION')) {
+      } else if (event === 'SIGNED_OUT') {
         lastSyncedUserRef.current = null;
         setCurrentUser(null);
         setSavedProductIds([]);
@@ -734,6 +726,7 @@ export function MarketplaceProvider({ children }) {
         setSearchQuery('');
         try {
           localStorage.removeItem('srmart_auth_session');
+          localStorage.removeItem('srmart_conversations');
         } catch (e) {}
       }
     });

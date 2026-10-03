@@ -268,8 +268,33 @@ export const chatService = {
             status: conv.listing?.status || 'available',
           };
         });
+
+      // Merge in any locally stored conversations so they are never lost on reload
+      try {
+        const raw = localStorage.getItem('srmart_conversations');
+        if (raw) {
+          const localList = JSON.parse(raw);
+          if (Array.isArray(localList)) {
+            const mappedIds = new Set(data.map((c) => String(c.id)));
+            for (const lc of localList) {
+              if (lc && lc.id && !mappedIds.has(String(lc.id))) {
+                mapped.push(lc);
+              }
+            }
+          }
+        }
+      } catch (e) {}
+
+      return mapped;
     } catch (err) {
       console.warn('Error in getConversations:', err);
+      try {
+        const raw = localStorage.getItem('srmart_conversations');
+        if (raw) {
+          const list = JSON.parse(raw);
+          if (Array.isArray(list)) return list;
+        }
+      } catch (e) {}
       return [];
     }
   },
@@ -278,10 +303,27 @@ export const chatService = {
    * Fetch message history for a conversation
    */
   async getMessages(conversationId, currentUserId) {
-    if (!isSupabaseConfigured || !conversationId) return [];
+    if (!conversationId) return [];
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(conversationId));
-    if (!isUuid) return null;
+
+    // For local conversations or offline: load from persistent localStorage
+    if (!isUuid || !isSupabaseConfigured) {
+      try {
+        const raw = localStorage.getItem('srmart_conversations');
+        if (raw) {
+          const list = JSON.parse(raw);
+          const found = list.find((c) => String(c.id) === String(conversationId));
+          if (found && Array.isArray(found.messages)) {
+            const unsentIds = this.getUnsentMessageIds();
+            return found.messages.filter(
+              (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+            );
+          }
+        }
+      } catch (e) {}
+      return [];
+    }
 
     try {
       // 1. Fetch conversation last_message to decode any server-synced unsent IDs
@@ -313,7 +355,7 @@ export const chatService = {
       const unsentIds = this.getUnsentMessageIds();
       serverUnsentIds.forEach((id) => unsentIds.add(String(id)));
 
-      return (data || [])
+      const formatted = (data || [])
         .filter((msg) => !unsentIds.has(String(msg.id)) && msg.text !== '[UNSENT]' && !msg.text?.startsWith('[UNSENT]'))
         .map((msg) => {
           const parsed = this.parseMessageContent(msg.text);
@@ -331,9 +373,35 @@ export const chatService = {
             time: new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           };
         });
+
+      // If database returned 0 rows, check local cache to avoid wiping messages that are in storage
+      if (formatted.length === 0) {
+        try {
+          const raw = localStorage.getItem('srmart_conversations');
+          if (raw) {
+            const list = JSON.parse(raw);
+            const found = list.find((c) => String(c.id) === String(conversationId));
+            if (found && Array.isArray(found.messages) && found.messages.length > 0) {
+              return found.messages.filter((m) => !unsentIds.has(String(m.id)));
+            }
+          }
+        } catch (e) {}
+      }
+
+      return formatted;
     } catch (err) {
-      console.warn('Error fetching Supabase messages:', err);
-      return null;
+      console.warn('Error fetching Supabase messages, checking cache:', err);
+      try {
+        const raw = localStorage.getItem('srmart_conversations');
+        if (raw) {
+          const list = JSON.parse(raw);
+          const found = list.find((c) => String(c.id) === String(conversationId));
+          if (found && Array.isArray(found.messages)) {
+            return found.messages;
+          }
+        }
+      } catch (e) {}
+      return [];
     }
   },
 
@@ -373,18 +441,26 @@ export const chatService = {
       console.warn('Listing lookup notice:', e);
     }
 
-    if (sellerUuid && String(sellerUuid) === String(buyerId)) {
+    let activeBuyerId = buyerId;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData?.session?.user?.id) {
+        activeBuyerId = sessionData.session.user.id;
+      }
+    } catch (e) {}
+
+    if (sellerUuid && String(sellerUuid) === String(activeBuyerId)) {
       return `self-chat-${listingUuid || listing.id}`;
     }
 
     const canQuerySupabase =
       listingUuid &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(listingUuid)) &&
-      buyerId &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(buyerId));
+      activeBuyerId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(activeBuyerId));
 
     if (!canQuerySupabase) {
-      return `local-conv-${listing.id}-${buyerId}`;
+      return `local-conv-${listing.id}-${activeBuyerId}`;
     }
 
     try {
@@ -393,7 +469,7 @@ export const chatService = {
         .from('conversations')
         .select('id')
         .eq('listing_id', listingUuid)
-        .eq('buyer_id', buyerId)
+        .eq('buyer_id', activeBuyerId)
         .maybeSingle();
 
       if (existing?.id) {
@@ -401,12 +477,12 @@ export const chatService = {
       }
 
       // 2. Create new conversation
-      logger.debug('[CHAT] Creating conversation:', { listing_id: listingUuid, buyer_id: buyerId, seller_id: sellerUuid });
+      logger.debug('[CHAT] Creating conversation:', { listing_id: listingUuid, buyer_id: activeBuyerId, seller_id: sellerUuid });
       const { data, error } = await supabase
         .from('conversations')
         .insert({
           listing_id: listingUuid,
-          buyer_id: buyerId,
+          buyer_id: activeBuyerId,
           seller_id: sellerUuid || null,
           last_message: null,
         })
@@ -419,19 +495,19 @@ export const chatService = {
           .from('conversations')
           .select('id')
           .eq('listing_id', listingUuid)
-          .eq('buyer_id', buyerId)
+          .eq('buyer_id', activeBuyerId)
           .maybeSingle();
         if (retryExisting?.id) return retryExisting.id;
 
         logger.error('[CHAT] Conversation INSERT FAILED:', error.code, error.message);
-        return `local-conv-${listingUuid || listing.id}-${buyerId}`;
+        return `local-conv-${listingUuid || listing.id}-${activeBuyerId}`;
       }
 
       logger.debug('[CHAT] Conversation created OK:', data.id);
       return data.id;
     } catch (err) {
       console.warn('Error in createOrGetConversation, using local ID:', err);
-      return `local-conv-${listingUuid || listing.id}-${buyerId}`;
+      return `local-conv-${listingUuid || listing.id}-${activeBuyerId}`;
     }
   },
 
@@ -466,6 +542,25 @@ export const chatService = {
         createdAt: new Date().toISOString(),
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
+
+      // Persist fallback message directly to localStorage under srmart_conversations
+      try {
+        const raw = localStorage.getItem('srmart_conversations');
+        const list = raw ? JSON.parse(raw) : [];
+        const convIdx = list.findIndex((c) => String(c.id) === String(conversationId));
+        if (convIdx >= 0) {
+          const conv = list[convIdx];
+          const msgs = conv.messages || [];
+          if (!msgs.some((m) => String(m.id) === String(fallbackMsg.id) || (fallbackMsg.clientMsgId && m.clientMsgId === fallbackMsg.clientMsgId))) {
+            conv.messages = [...msgs, fallbackMsg];
+          }
+          conv.lastMessage = fallbackMsg.imageUrl ? (fallbackMsg.text ? `📷 Photo: ${fallbackMsg.text}` : '📷 Photo') : (fallbackMsg.text || '');
+          conv.lastTime = fallbackMsg.time;
+          list[convIdx] = conv;
+        }
+        localStorage.setItem('srmart_conversations', JSON.stringify(list));
+      } catch (e) {}
+
       if (isSupabaseConfigured) {
         this.broadcastNewMessage(conversationId, {
           id: fallbackMsg.id,
@@ -517,16 +612,59 @@ export const chatService = {
             .select('*')
             .single();
           if (retryError) {
-            logger.error('[CHAT] Message INSERT retry FAILED:', retryError.code, retryError.message);
-            throw retryError;
+            logger.warn('[CHAT] Message INSERT retry FAILED, falling back to local persistence:', retryError);
+          } else {
+            msgData = retryInserted;
           }
-          msgData = retryInserted;
         } else {
-          logger.error('[CHAT] Message INSERT FAILED:', msgError.code, msgError.message, msgError.details);
-          throw msgError;
+          logger.warn('[CHAT] Message INSERT FAILED, falling back to local persistence:', msgError);
         }
       } else {
         msgData = inserted;
+      }
+
+      if (!msgData) {
+        // Fallback: create locally persisted message row
+        const parsedFallback = this.parseMessageContent(dbText);
+        const fallbackMsg = {
+          id: customMsgId || ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`),
+          clientMsgId: customMsgId,
+          sender: 'me',
+          sender_id: activeSenderId,
+          text: parsedFallback.text,
+          imageUrl: parsedFallback.imageUrl,
+          read: false,
+          createdAt: new Date().toISOString(),
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        };
+
+        try {
+          const raw = localStorage.getItem('srmart_conversations');
+          const list = raw ? JSON.parse(raw) : [];
+          const convIdx = list.findIndex((c) => String(c.id) === String(conversationId));
+          if (convIdx >= 0) {
+            const conv = list[convIdx];
+            const msgs = conv.messages || [];
+            if (!msgs.some((m) => String(m.id) === String(fallbackMsg.id))) {
+              conv.messages = [...msgs, fallbackMsg];
+            }
+            conv.lastMessage = fallbackMsg.imageUrl ? (fallbackMsg.text ? `📷 Photo: ${fallbackMsg.text}` : '📷 Photo') : (fallbackMsg.text || '');
+            conv.lastTime = fallbackMsg.time;
+            list[convIdx] = conv;
+          }
+          localStorage.setItem('srmart_conversations', JSON.stringify(list));
+        } catch (e) {}
+
+        this.broadcastNewMessage(conversationId, {
+          id: fallbackMsg.id,
+          conversation_id: String(conversationId),
+          sender_id: activeSenderId,
+          text: dbText,
+          created_at: fallbackMsg.createdAt,
+          read: false,
+        }, convMeta);
+
+        return fallbackMsg;
       }
       logger.debug('[CHAT] Message sent OK:', msgData.id);
 
