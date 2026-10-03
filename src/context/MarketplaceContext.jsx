@@ -187,12 +187,15 @@ export function MarketplaceProvider({ children }) {
             );
           }
 
-          const lastMsgObj = mergedMsgs.length > 0 ? mergedMsgs[mergedMsgs.length - 1] : null;
+          const sortedMsgs = [...mergedMsgs].sort(
+            (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
+          );
+          const lastMsgObj = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
           const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : null;
           const actualSnippet = parsedLast
             ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || ''))
-            : (existing.lastMessage || fresh.lastMessage || '');
-          const actualTime = lastMsgObj?.time || existing.lastTime || fresh.lastTime || 'Recently';
+            : (fresh.lastMessage || existing.lastMessage || '');
+          const actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
 
           const isActivelyOpen = isViewingConversation(idStr);
           
@@ -202,8 +205,8 @@ export function MarketplaceProvider({ children }) {
             unreadCount = 0;
             isUnread = false;
           } else {
-            const existingCount = Number(existing.unreadCount || 0);
-            const freshCount = typeof fresh.unreadCount === 'number' ? Number(fresh.unreadCount) : 0;
+            const existingCount = Number(existing.unreadCount || (existing.unread ? 1 : 0));
+            const freshCount = typeof fresh.unreadCount === 'number' ? Number(fresh.unreadCount) : (fresh.unread ? 1 : 0);
             unreadCount = Math.max(existingCount, freshCount);
             if (unreadCount === 0 && (existing.unread || fresh.unread)) {
               unreadCount = 1;
@@ -216,7 +219,7 @@ export function MarketplaceProvider({ children }) {
             ...fresh,
             lastMessage: actualSnippet,
             lastTime: actualTime,
-            messages: mergedMsgs,
+            messages: sortedMsgs,
             unread: isUnread,
             unreadCount: unreadCount,
           });
@@ -1039,12 +1042,15 @@ export function MarketplaceProvider({ children }) {
                   const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
 
                   const isActivelyOpen = isViewingConversation(newRow.conversation_id);
+                  const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                  const nextUnreadCount = isActivelyOpen ? 0 : (currentUnreadCount + (alreadyHasMsg ? 0 : 1));
+
                   updated[idx] = {
                     ...conv,
                     lastMessage: previewSnippet,
                     lastTime: formattedMsg.time,
                     unread: isActivelyOpen ? false : true,
-                    unreadCount: isActivelyOpen ? 0 : ((conv.unreadCount || 0) + (alreadyHasMsg ? 0 : 1)),
+                    unreadCount: nextUnreadCount,
                     messages: newMsgs,
                   };
                   const [moved] = updated.splice(idx, 1);
@@ -1200,7 +1206,8 @@ export function MarketplaceProvider({ children }) {
                 const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
                 const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
 
-                const newUnreadCount = isActivelyOpen ? 0 : ((conv.unreadCount || 0) + (alreadyHasMsg ? 0 : 1));
+                const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                const newUnreadCount = isActivelyOpen ? 0 : (currentUnreadCount + (alreadyHasMsg ? 0 : 1));
 
                 updated[idx] = {
                   ...conv,
@@ -2380,24 +2387,19 @@ export function MarketplaceProvider({ children }) {
       const validMsgs = (c.messages || []).filter(
         (m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
       );
-      const lastMsg = validMsgs.length > 0 ? validMsgs[validMsgs.length - 1] : null;
+      const sortedMsgs = [...validMsgs].sort(
+        (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
+      );
+      const lastMsg = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
       const isFromMe = lastMsg
         ? (lastMsg.sender === 'me' || (currentUser?.id && String(lastMsg.sender_id) === String(currentUser.id)))
         : false;
 
-      if (isFromMe) {
-        return;
-      }
-
-      let isConvUnread = false;
-      if (validMsgs.length > 0) {
-        const hasUnreadMsg = validMsgs.some(
-          (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
-        );
-        isConvUnread = hasUnreadMsg || (Boolean(c.unread) && Number(c.unreadCount) > 0);
-      } else {
-        isConvUnread = Boolean(c.unread || (c.unreadCount && Number(c.unreadCount) > 0));
-      }
+      const unreadMsgs = sortedMsgs.filter(
+        (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+      );
+      const effectiveCount = Math.max(unreadMsgs.length, Number(c.unreadCount || 0));
+      const isConvUnread = effectiveCount > 0 || (Boolean(c.unread) && !isFromMe);
 
       if (isConvUnread) {
         unreadCount += 1;

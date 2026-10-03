@@ -395,7 +395,10 @@ export default function ChatDrawer({ onNavigate }) {
             if (valid.length === 0) {
               return conv; // Empty history or loading: keep existing card
             }
-            const lastMsg = valid[valid.length - 1];
+            const sorted = [...valid].sort(
+              (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
+            );
+            const lastMsg = sorted[sorted.length - 1];
             const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
             const newSnippet = parsed.imageUrl
               ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
@@ -408,18 +411,21 @@ export default function ChatDrawer({ onNavigate }) {
 
             const unreadMsgs = isActivelyViewing || isFromMe
               ? []
-              : valid.filter(
+              : sorted.filter(
                   (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
                 );
+            const currentCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+            const calculatedCount = isActivelyViewing || isFromMe ? 0 : Math.max(unreadMsgs.length, currentCount);
+
             return {
               ...conv,
               lastMessage: newSnippet || conv.lastMessage || '',
               lastTime: newTime || conv.lastTime || formatTimeAmPm(Date.now()),
               messages: isActivelyViewing
-                ? valid.map((m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id) ? { ...m, read: true } : m))
-                : (valid.length > 0 ? valid : (conv.messages || [])),
-              unread: isActivelyViewing || isFromMe ? false : (unreadMsgs.length > 0),
-              unreadCount: isActivelyViewing || isFromMe ? 0 : unreadMsgs.length,
+                ? sorted.map((m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id) ? { ...m, read: true } : m))
+                : sorted,
+              unread: isActivelyViewing || isFromMe ? false : (calculatedCount > 0 || unreadMsgs.length > 0),
+              unreadCount: isActivelyViewing || isFromMe ? 0 : calculatedCount,
             };
           }
           return conv;
@@ -932,6 +938,9 @@ export default function ChatDrawer({ onNavigate }) {
 
       if (!hash.includes('chat')) {
         // User backed out of chat completely
+        try {
+          sessionStorage.removeItem('srmart_active_conv_id');
+        } catch {}
         chatPushesRef.current = 0;
         setIsChatDrawerOpen(false);
         setActiveChatProduct(null);
@@ -939,6 +948,9 @@ export default function ChatDrawer({ onNavigate }) {
         setActiveMessages([]);
       } else if (hash === '#chat') {
         // User backed out of conversation into inbox list
+        try {
+          sessionStorage.removeItem('srmart_active_conv_id');
+        } catch {}
         chatPushesRef.current = 1;
         setActiveConversationId(null);
         setActiveChatProduct(null);
@@ -1286,6 +1298,9 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleBackToConversations = () => {
+    try {
+      sessionStorage.removeItem('srmart_active_conv_id');
+    } catch {}
     if (window.location.hash === '#chat-conv') {
       chatPushesRef.current = 1;
       isNavigatingRef.current = true;
@@ -1297,6 +1312,9 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleClose = () => {
+    try {
+      sessionStorage.removeItem('srmart_active_conv_id');
+    } catch {}
     if (chatPushesRef.current > 0) {
       const count = chatPushesRef.current;
       chatPushesRef.current = 0;
@@ -2253,7 +2271,10 @@ export default function ChatDrawer({ onNavigate }) {
                       const validMsgs = (conv.messages || []).filter(
                         (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                       );
-                      const lastMsg = validMsgs.length > 0 ? validMsgs[validMsgs.length - 1] : null;
+                      const sortedMsgs = [...validMsgs].sort(
+                        (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
+                      );
+                      const lastMsg = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
                       const isFromMe = lastMsg
                         ? (lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id))
                         : false;
@@ -2261,20 +2282,17 @@ export default function ChatDrawer({ onNavigate }) {
                       let isUnread = false;
                       let unreadCount = 0;
 
-                      if (!isCurrentlyActive && !isExplicitlyRead && !isFromMe) {
+                      if (!isCurrentlyActive && !isExplicitlyRead) {
                         const countFromProp = Number(conv.unreadCount || 0);
-                        if (validMsgs.length > 0) {
-                          const unreadMsgs = validMsgs.filter(
-                            (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
-                          );
-                          unreadCount = Math.max(unreadMsgs.length, countFromProp);
-                          isUnread = unreadCount > 0 || Boolean(conv.unread);
-                          if (isUnread && unreadCount === 0) unreadCount = 1;
-                        } else {
-                          unreadCount = countFromProp;
-                          isUnread = Boolean(conv.unread) || unreadCount > 0;
-                          if (isUnread && unreadCount === 0) unreadCount = 1;
+                        const unreadMsgs = sortedMsgs.filter(
+                          (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+                        );
+                        unreadCount = Math.max(unreadMsgs.length, countFromProp);
+                        if (unreadCount === 0 && Boolean(conv.unread) && !isFromMe) {
+                          unreadCount = 1;
                         }
+                        isUnread = unreadCount > 0 || (Boolean(conv.unread) && !isFromMe);
+                        if (isUnread && unreadCount === 0) unreadCount = 1;
                       }
 
                       let rawSnippet = '';

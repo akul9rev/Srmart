@@ -212,25 +212,18 @@ export const chatService = {
 
       const localUnsentIds = this.getUnsentMessageIds();
 
-      // Fetch unread message counts for this user in one quick query
+      // Fetch unread message counts for this user in one quick query directly from Postgres unread flags
       let unreadConvCounts = new Map();
       try {
         const { data: unreadRows } = await supabase
           .from('messages')
-          .select('conversation_id, created_at')
+          .select('conversation_id')
           .eq('read', false)
           .neq('sender_id', userId);
         if (Array.isArray(unreadRows)) {
           for (const row of unreadRows) {
             if (row.conversation_id) {
               const cid = String(row.conversation_id);
-              const readAt = this.recentlyReadConvMap?.get?.(cid) || 0;
-              const lastRead = Math.max(this.getLastReadTimestamp(cid), readAt);
-              const msgTime = new Date(row.created_at || 0).getTime();
-              // If message was created at or before lastRead timestamp, it's ALREADY READ!
-              if (lastRead > 0 && msgTime > 0 && msgTime <= lastRead) {
-                continue;
-              }
               unreadConvCounts.set(cid, (unreadConvCounts.get(cid) || 0) + 1);
             }
           }
@@ -767,11 +760,6 @@ export const chatService = {
 
         return fallbackMsg;
       }
-      logger.debug('[CHAT] Message sent OK:', msgData.id);
-
-      // Broadcast instant real-time new message over WebSocket channel
-      this.broadcastNewMessage(conversationId, msgData, convMeta);
-
       const lastMsgSnippet = imageUrl
         ? (trimmedText ? `📷 Photo: ${trimmedText}` : '📷 Photo')
         : trimmedText;
@@ -801,6 +789,9 @@ export const chatService = {
           }
         }
       } catch (e) {}
+
+      // Broadcast instant real-time new message over WebSocket channel with guaranteed recipientId
+      this.broadcastNewMessage(conversationId, msgData, convMeta);
 
       const encodedLastMsg = this.encodeConversationLastMessage(lastMsgSnippet, existingUnsentIds);
 
@@ -914,6 +905,11 @@ export const chatService = {
    */
   broadcastNewMessage(conversationId, msgRow, convMeta = null) {
     if (!conversationId || !msgRow) return;
+
+    // A new message has arrived; invalidate any temporary read suppression
+    try {
+      this.recentlyReadConvMap.delete(String(conversationId));
+    } catch (e) {}
 
     const payload = {
       newMsgRow: msgRow,
