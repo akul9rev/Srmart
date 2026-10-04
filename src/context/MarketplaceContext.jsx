@@ -1842,13 +1842,13 @@ export function MarketplaceProvider({ children }) {
             activeChatProduct?.seller?.full_name ||
             activeChatProduct?.specifications?.seller_name ||
             'Student Seller',
-          sellerAvatar: activeChatProduct?.seller?.avatar || activeChatProduct?.seller?.avatar_url || null,
+          sellerAvatar: sanitizeAvatar(activeChatProduct?.seller?.avatar || activeChatProduct?.seller?.avatar_url || null),
           sellerId: activeChatProduct?.seller?.id || activeChatProduct?.seller_id || null,
           sellerDepartment: activeChatProduct?.seller?.department || 'Student',
           sellerYear: activeChatProduct?.seller?.year || 'Student',
           buyerId: currentUser?.id || null,
           buyerName: currentUser?.name || currentUser?.full_name || 'Buyer',
-          buyerAvatar: currentUser?.avatar || null,
+          buyerAvatar: sanitizeAvatar(currentUser?.avatar || null),
           lastMessage: previewSnippet,
           lastTime: optimisticNowTime,
           unread: false,

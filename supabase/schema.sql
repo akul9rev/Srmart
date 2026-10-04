@@ -156,6 +156,28 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
+-- Trigger to permanently block Google avatar URLs from public.profiles
+CREATE OR REPLACE FUNCTION public.block_google_avatar_urls()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.avatar_url IS NOT NULL AND (
+    NEW.avatar_url ILIKE '%google%' OR
+    NEW.avatar_url ILIKE '%ggpht%' OR
+    NEW.avatar_url ILIKE '%gstatic%'
+  ) THEN
+    NEW.avatar_url := NULL;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_block_google_avatars ON public.profiles;
+CREATE TRIGGER trg_block_google_avatars
+  BEFORE INSERT OR UPDATE ON public.profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.block_google_avatar_urls();
+
+
 
 -- =========================================================================
 -- 2. LISTINGS TABLE

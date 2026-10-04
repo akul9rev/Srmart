@@ -15,13 +15,9 @@ export function isGoogleAvatar(url) {
   if (!url || typeof url !== 'string') return false;
   const lower = url.toLowerCase().trim();
   return (
-    lower.includes('googleusercontent.com') ||
-    lower.includes('ggpht.com') ||
-    lower.includes('google.') ||
-    lower.includes('googleapis.com') ||
-    lower.includes('gstatic.com') ||
-    lower.includes('/google') ||
-    lower.includes('google_user')
+    lower.includes('google') ||
+    lower.includes('ggpht') ||
+    lower.includes('gstatic')
   );
 }
 

@@ -3,6 +3,7 @@ import { notificationService } from './notificationService';
 import { authService } from './authService';
 import { compressImage } from '../utils/imageCompressor';
 import { logger } from '../utils/logger';
+import { sanitizeAvatar } from '../utils/avatarUtils';
 
 // Immediately clear any poisoned unsent message cache from localStorage
 try {
@@ -321,16 +322,16 @@ export const chatService = {
             itemDeleted: isItemDeleted,
             // Always provide BOTH seller and buyer identities so avatar displays correctly
             sellerName: conv.seller?.full_name || 'Student Seller',
-            sellerAvatar: conv.seller?.avatar_url || null,
+            sellerAvatar: sanitizeAvatar(conv.seller?.avatar_url),
             sellerDepartment: conv.seller?.department || 'Engineering',
             sellerYear: conv.seller?.year_of_study || 'Student',
             sellerId: conv.seller_id,
             buyerId: conv.buyer_id,
             buyerName: conv.buyer?.full_name || 'Student Buyer',
-            buyerAvatar: conv.buyer?.avatar_url || null,
+            buyerAvatar: sanitizeAvatar(conv.buyer?.avatar_url),
             // Include full profile objects for downstream lookups
-            seller: conv.seller || null,
-            buyer: conv.buyer || null,
+            seller: conv.seller ? { ...conv.seller, avatar_url: sanitizeAvatar(conv.seller.avatar_url) } : null,
+            buyer: conv.buyer ? { ...conv.buyer, avatar_url: sanitizeAvatar(conv.buyer.avatar_url) } : null,
             lastMessage: actualLastMessage,
             lastTime: actualLastTime,
             lastMessageAt: conv.last_message_at || null,

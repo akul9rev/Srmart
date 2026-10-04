@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { compressImage } from '../utils/imageCompressor';
+import { sanitizeAvatar } from '../utils/avatarUtils';
 
 export const listingService = {
   /**
@@ -656,7 +657,7 @@ export const listingService = {
         department: (row.seller?.department && row.seller.department !== 'Engineering')
           ? row.seller.department
           : (row.specifications?.seller_department || row.seller?.department || 'Engineering'),
-        avatar: row.seller?.avatar_url || null,
+        avatar: sanitizeAvatar(row.seller?.avatar_url),
       },
       listedDate: row.created_at
         ? new Date(row.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
