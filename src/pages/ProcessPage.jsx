@@ -268,7 +268,7 @@ export default function ProcessPage({ onNavigate }) {
                 />
                 <input 
                   type="text" 
-                  placeholder="Department / Hostel Block (e.g. CSE / Paari)" 
+                  placeholder="Department / Hostel Block (e.g. CTech / Paari)" 
                   required 
                   className="w-full bg-white border border-dark-grey/20 rounded-xl sm:rounded-2xl px-4 sm:px-6 py-2.5 sm:py-3 text-base sm:text-lg text-black placeholder:text-dark-grey outline-none focus:border-[#70D100] transition-colors"
                 />

@@ -77,7 +77,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
-  const [regDepartment, setRegDepartment] = useState('Computer Science & Eng (CSE)');
+  const [regDepartment, setRegDepartment] = useState('CTech Department');
   const [regYear, setRegYear] = useState('3rd Year');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
@@ -1059,7 +1059,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         onChange={(e) => setRegDepartment(e.target.value)}
                         className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black outline-none transition-all cursor-pointer"
                       >
-                        <option value="Computer Science & Eng (CSE)">Computer Science & Eng (CSE)</option>
+                        <option value="CTech Department">CTech Department</option>
                         <option value="DSBS Department">DSBS Department</option>
                         <option value="CINTEL Department">CINTEL Department</option>
                         <option value="NWC Department">NWC Department</option>

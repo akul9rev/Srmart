@@ -7,7 +7,7 @@ import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 
 const DEPARTMENTS = [
-  'Computer Science & Eng (CSE)',
+  'CTech Department',
   'DSBS Department',
   'CINTEL Department',
   'NWC Department',
@@ -142,11 +142,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const handleOpenEditModal = () => {
     setEditName(currentUser?.name || '');
-    setEditDepartment(
-      currentUser?.department && currentUser?.department !== 'Engineering' && DEPARTMENTS.includes(currentUser.department)
-        ? currentUser.department
-        : ''
-    );
+    const userDept = currentUser?.department;
+    let initialDept = '';
+    if (userDept && userDept !== 'Engineering') {
+      if (DEPARTMENTS.includes(userDept)) {
+        initialDept = userDept;
+      } else if (userDept === 'Computer Science & Eng (CSE)' || userDept === 'Computer Science' || userDept === 'CSE') {
+        initialDept = 'CTech Department';
+      }
+    }
+    setEditDepartment(initialDept);
     setEditYear(
       currentUser?.year && currentUser?.year !== 'Student' && YEARS_OF_STUDY.includes(currentUser.year)
         ? currentUser.year
@@ -548,7 +553,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   <div className="flex items-center justify-center sm:justify-start gap-2 pt-1 flex-wrap sm:flex-nowrap">
                     {currentUser?.department && currentUser.department !== 'Engineering' ? (
                       <span className="px-3.5 py-1 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 text-xs font-semibold uppercase tracking-wider whitespace-nowrap">
-                        {currentUser.department}
+                        {currentUser.department === 'Computer Science & Eng (CSE)' || currentUser.department === 'Computer Science' || currentUser.department === 'CSE'
+                          ? 'CTech Department'
+                          : currentUser.department}
                       </span>
                     ) : (
                       <button
