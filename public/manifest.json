@@ -1,7 +1,7 @@
 {
-  "name": "Srmart",
-  "short_name": "Srmart",
-  "description": "Peer-to-peer campus marketplace for SRM students to buy, sell, and rent essentials.",
+  "name": "SRMART",
+  "short_name": "SRMART",
+  "description": "SRMART — Peer-to-peer campus marketplace for SRM students to buy, sell, and rent essentials in Kattankulathur.",
   "start_url": "/",
   "id": "/",
   "display": "standalone",

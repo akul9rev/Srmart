@@ -2,23 +2,24 @@
 <html lang="en" class="supreme-font">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="48x48 32x32 16x16" />
     <link rel="icon" type="image/png" sizes="192x192" href="/images/pwa-192x192.png" />
-    <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/images/pwa-512x512.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#000000" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="application-name" content="Srmart" />
+    <meta name="application-name" content="SRMART" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Srmart" />
+    <meta name="apple-mobile-web-app-title" content="SRMART" />
     <link rel="manifest" href="/manifest.json" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png" />
     <link rel="preload" href="/fonts/Supreme_Variable-s.p.129lh6-72dinr.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/56b70b6a2323ee6e-s.p.3j93zs7wynxgq.woff2" as="font" type="font/woff2" crossorigin />
-    <title>Srmart — SRM Student Marketplace | Buy & Sell on Campus</title>
-    <meta name="description" content="Buy and sell textbooks, calculators, lab coats, cycles, furniture, and hostel essentials directly with fellow SRM students in Kattankulathur." />
+    <title>SRMART — SRM Student Marketplace | Buy & Sell on Campus</title>
+    <meta name="description" content="SRMART (SRM Mart) is the dedicated campus marketplace for SRMIST students. Buy & sell cycles, scientific calculators, lab coats, books, and hostel items in Kattankulathur." />
+    <meta name="keywords" content="SRMART, SRM Mart, SRM Student Marketplace, SRM buy and sell, SRM marketplace, SRM KTR used cycles, SRM lab coat, SRM scientific calculator, SRM books, SRMIST Kattankulathur, SRM second hand marketplace" />
     <meta name="author" content="SRMART" />
     <link rel="canonical" href="https://srmart.pages.dev/" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
@@ -27,19 +28,23 @@
     <!-- Open Graph Metadata -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="SRMART" />
-    <meta property="og:title" content="SRMART — SRM Student Marketplace" />
+    <meta property="og:title" content="SRMART — SRM Student Marketplace | Buy & Sell on Campus" />
     <meta property="og:description" content="Buy and sell textbooks, calculators, lab coats, cycles, furniture, and hostel essentials directly with fellow SRM students in Kattankulathur." />
     <meta property="og:url" content="https://srmart.pages.dev/" />
     <meta property="og:image" content="https://srmart.pages.dev/images/og-preview.png" />
+    <meta property="og:image:secure_url" content="https://srmart.pages.dev/images/og-preview.png" />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="SRMART — SRM Student Marketplace" />
     <meta property="og:locale" content="en_IN" />
 
     <!-- Twitter / X Card Metadata -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="SRMART — SRM Student Marketplace" />
+    <meta name="twitter:title" content="SRMART — SRM Student Marketplace | Buy & Sell on Campus" />
     <meta name="twitter:description" content="Buy and sell textbooks, calculators, lab coats, cycles, furniture, and hostel essentials directly with fellow SRM students in Kattankulathur." />
     <meta name="twitter:image" content="https://srmart.pages.dev/images/og-preview.png" />
+    <meta name="twitter:image:alt" content="SRMART — SRM Student Marketplace" />
 
     <!-- Schema.org Structured Data -->
     <script type="application/ld+json">
@@ -47,19 +52,18 @@
       "@context": "https://schema.org",
       "@graph": [
         {
-          "@type": "Organization",
-          "@id": "https://srmart.pages.dev/#organization",
-          "name": "SRMART",
-          "url": "https://srmart.pages.dev/",
-          "logo": "https://srmart.pages.dev/images/logo-icon.png",
-          "description": "Student-to-student campus marketplace for SRM Institute of Science and Technology (SRMIST) students."
-        },
-        {
           "@type": "WebSite",
           "@id": "https://srmart.pages.dev/#website",
           "url": "https://srmart.pages.dev/",
           "name": "SRMART",
-          "description": "SRM student campus marketplace for buying and selling used college essentials, lab coats, calculators, cycles, and notes.",
+          "alternateName": [
+            "SRMART",
+            "Srmart",
+            "SRM Mart",
+            "SRMART Campus Marketplace",
+            "SRM Student Marketplace"
+          ],
+          "description": "SRMART is the dedicated campus marketplace for SRM Institute of Science and Technology (SRMIST) students to buy and sell used textbooks, calculators, lab coats, cycles, and hostel items.",
           "publisher": {
             "@id": "https://srmart.pages.dev/#organization"
           },
@@ -72,6 +76,51 @@
             "query-input": "required name=search_term_string"
           },
           "inLanguage": "en"
+        },
+        {
+          "@type": "Organization",
+          "@id": "https://srmart.pages.dev/#organization",
+          "name": "SRMART",
+          "alternateName": "SRM Mart",
+          "url": "https://srmart.pages.dev/",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://srmart.pages.dev/images/pwa-512x512.png",
+            "width": 512,
+            "height": 512
+          },
+          "image": "https://srmart.pages.dev/images/og-preview.png",
+          "description": "Official peer-to-peer campus marketplace for SRM Institute of Science and Technology (SRMIST) Kattankulathur."
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "https://srmart.pages.dev/#faq",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "What is SRMART?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "SRMART (SRM Mart) is the peer-to-peer campus marketplace built exclusively for SRM Institute of Science and Technology (SRMIST) students in Kattankulathur to buy and sell second-hand cycles, scientific calculators, lab coats, textbooks, and hostel essentials."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How can SRM students buy and sell on SRMART?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Students can sign in with their SRM student email, list items with photos and campus pickup points (such as Arch Gate, Tech Park, Java, UB, or Hostels), and chat directly with buyers or sellers on campus."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Where are the meetup points for SRMART exchanges at SRM KTR?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Common campus meetup locations include Arch Gate, University Building (UB), Tech Park, Java Green, Clock Tower, and SRM hostel gates."
+              }
+            }
+          ]
         }
       ]
     }
@@ -112,6 +161,21 @@
         }
       </style>
     </div>
+    <noscript>
+      <div style="padding:32px;text-align:center;background:#0a0a0a;color:#ffffff;font-family:sans-serif;">
+        <h1 style="font-size:24px;color:#70D100;margin-bottom:12px;">SRMART — SRM Student Marketplace | Buy &amp; Sell on Campus</h1>
+        <p style="font-size:15px;line-height:1.6;max-width:700px;margin:0 auto 16px;color:#cccccc;">
+          SRMART (SRM Mart) is the dedicated peer-to-peer campus marketplace built exclusively for SRM Institute of Science and Technology (SRMIST) students in Kattankulathur (KTR).
+        </p>
+        <p style="font-size:14px;color:#888888;max-width:680px;margin:0 auto 20px;">
+          Easily buy, sell, or rent second-hand cycles, scientific calculators (fx-991CW, fx-991EX), lab coats, engineering drawing kits, semester textbooks, hostel mattresses, coolers, and study tables with campus pickup at Arch Gate, Tech Park, Java Green, and SRM Hostels.
+        </p>
+        <div>
+          <a href="/browse" style="color:#70D100;margin-right:16px;text-decoration:underline;">Browse Campus Listings</a>
+          <a href="/process" style="color:#70D100;text-decoration:underline;">How Trading Works</a>
+        </div>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
