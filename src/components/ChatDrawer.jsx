@@ -1156,7 +1156,9 @@ export default function ChatDrawer({ onNavigate }) {
     };
   }, [isChatDrawerOpen]);
 
-  const convProduct = currentConv ? (products || []).find((p) => p && (p.id === currentConv.productId || p.slug === currentConv.productId)) : null;
+  const convProduct = currentConv && currentConv.productId && !currentConv.isItemDeleted
+    ? (products || []).find((p) => p && (p.id === currentConv.productId || p.slug === currentConv.productId) && p.status !== 'deleted')
+    : null;
 
   // Seller's listed products
   const myProducts = (products || []).filter((p) => {
@@ -1842,15 +1844,15 @@ export default function ChatDrawer({ onNavigate }) {
                 className="flex-1 p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
               >
                 {/* STATIONARY PRODUCT CONTEXT ITEM CARD AT TOP OF CHAT SCROLL */}
-                {currentConv && (
+                {currentConv && convProduct && convProduct.status !== 'deleted' && !currentConv.isItemDeleted && (
                   <div className="bg-[#171914] border border-white/10 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-between text-xs shadow-sm">
                     <div 
-                      onClick={() => handleViewProduct(currentConv.productId)}
+                      onClick={() => handleViewProduct(convProduct.id || currentConv.productId)}
                       className="flex items-center gap-3 truncate cursor-pointer group"
                     >
                       <img 
-                        src={currentConv.productImage || '/images/placeholder.svg'} 
-                        alt={currentConv.productTitle || 'Item'}
+                        src={convProduct.images?.[0] || convProduct.image || currentConv.productImage || '/images/placeholder.svg'} 
+                        alt={convProduct.title || currentConv.productTitle || 'Item'}
                         onError={(e) => {
                           e.target.onerror = null;
                           e.target.src = '/images/placeholder.svg';
@@ -1859,17 +1861,17 @@ export default function ChatDrawer({ onNavigate }) {
                       />
                       <div className="truncate space-y-0.5">
                         <div className="font-unica text-base text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
-                          {currentConv.productTitle || 'Campus Item'}
+                          {convProduct.title || currentConv.productTitle}
                         </div>
                         <div className="font-unica text-base text-[#70D100]">
-                          ₹{currentConv.productPrice || 0}
+                          ₹{convProduct.price ?? currentConv.productPrice ?? 0}
                         </div>
                       </div>
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => handleViewProduct(currentConv.productId)}
+                      onClick={() => handleViewProduct(convProduct.id || currentConv.productId)}
                       className="text-xs font-bold uppercase tracking-wider text-black bg-[#70D100] px-3.5 py-1.5 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-md"
                     >
                       View Item
@@ -2717,9 +2719,16 @@ export default function ChatDrawer({ onNavigate }) {
                               </div>
                             </div>
 
-                            <div className="text-xs font-mono text-[#70D100] truncate font-medium pr-3 tracking-tight">
-                              {conv.productTitle}
-                            </div>
+                            {(() => {
+                              if (conv.isItemDeleted) return null;
+                              const p = (products || []).find((pr) => pr && (pr.id === conv.productId || pr.slug === conv.productId));
+                              if (!p || p.status === 'deleted') return null;
+                              return (
+                                <div className="text-xs font-mono text-[#70D100] truncate font-medium pr-3 tracking-tight">
+                                  {p.title || conv.productTitle}
+                                </div>
+                              );
+                            })()}
 
                               <p className={`text-xs truncate pr-3 break-all [overflow-wrap:anywhere] leading-snug ${isUnread ? 'font-medium text-white' : 'font-normal text-white/55 group-hover:text-white/75'} transition-colors`}>
                                 {isUnread && unreadCount > 0 ? (

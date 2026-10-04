@@ -308,13 +308,17 @@ export const chatService = {
 
           const unreadCount = unreadConvCounts.get(String(conv.id)) || 0;
 
+          const isItemDeleted = !conv.listing || conv.listing.status === 'deleted';
+
           return {
             id: conv.id,
             role: isSeller ? 'selling' : 'buying',
-            productId: conv.listing_id,
-            productTitle: conv.listing?.title || 'Campus Item',
-            productPrice: Number(conv.listing?.price || 0),
-            productImage: primaryPhoto,
+            productId: isItemDeleted ? null : conv.listing_id,
+            productTitle: isItemDeleted ? null : (conv.listing?.title || 'Campus Item'),
+            productPrice: isItemDeleted ? null : Number(conv.listing?.price || 0),
+            productImage: isItemDeleted ? null : primaryPhoto,
+            isItemDeleted: isItemDeleted,
+            itemDeleted: isItemDeleted,
             // Always provide BOTH seller and buyer identities so avatar displays correctly
             sellerName: conv.seller?.full_name || 'Student Seller',
             sellerAvatar: conv.seller?.avatar_url || null,
@@ -333,7 +337,7 @@ export const chatService = {
             messages: [],
             unread: unreadCount > 0,
             unreadCount: unreadCount,
-            status: conv.listing?.status || 'available',
+            status: isItemDeleted ? 'deleted' : (conv.listing?.status || 'available'),
           };
         });
 

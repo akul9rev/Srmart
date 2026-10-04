@@ -2217,6 +2217,7 @@ export function MarketplaceProvider({ children }) {
     const targetTitle = target?.title;
     const previousProducts = products;
     const previousSaved = savedProductIds;
+    const previousConvs = conversations;
 
     // 1. Optimistically purge from local state and local storage
     setProducts((prev) => {
@@ -2242,6 +2243,32 @@ export function MarketplaceProvider({ children }) {
       return updatedSaved;
     });
 
+    setConversations((prev) => {
+      const updatedConvs = prev.map((c) => {
+        if (
+          c.productId === targetId ||
+          c.productId === targetSlug ||
+          (targetTitle && c.productTitle === targetTitle)
+        ) {
+          return {
+            ...c,
+            isItemDeleted: true,
+            itemDeleted: true,
+            productId: null,
+            productTitle: null,
+            productPrice: null,
+            productImage: null,
+            status: 'deleted',
+          };
+        }
+        return c;
+      });
+      try {
+        localStorage.setItem('srmart_conversations', JSON.stringify(updatedConvs));
+      } catch (e) {}
+      return updatedConvs;
+    });
+
     // 2. Delete permanently from Supabase DB (cascades to listing_images, saved_items, conversations)
     if (isSupabaseConfigured) {
       try {
@@ -2251,9 +2278,11 @@ export function MarketplaceProvider({ children }) {
         // Rollback state if DB delete fails
         setProducts(previousProducts);
         setSavedProductIds(previousSaved);
+        setConversations(previousConvs);
         try {
           localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(previousProducts));
           localStorage.setItem('srmart_saved_product_ids', JSON.stringify(previousSaved));
+          localStorage.setItem('srmart_conversations', JSON.stringify(previousConvs));
         } catch (e) {}
         throw err;
       }
