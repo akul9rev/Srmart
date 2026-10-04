@@ -2487,6 +2487,23 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
+  const loginWithGoogleIdToken = async (idToken) => {
+    if (!isSupabaseConfigured) {
+      return { user: null, error: 'Google sign-in is currently unavailable.' };
+    }
+
+    try {
+      const data = await authService.signInWithGoogleIdToken(idToken);
+      if (data?.session?.user) {
+        await handleAuthSession(data.session.user);
+      }
+      return { data, error: null };
+    } catch (err) {
+      console.error('Google ID Token Sign-In Error:', err);
+      return { user: null, error: err.message || 'Google sign-in could not be completed.' };
+    }
+  };
+
   const logoutUser = async () => {
     if (isSupabaseConfigured) {
       try {
@@ -2799,6 +2816,7 @@ export function MarketplaceProvider({ children }) {
         loginUser,
         registerUser,
         loginWithGoogle,
+        loginWithGoogleIdToken,
         logoutUser,
         sendPasswordResetEmail,
         verifyRecoveryOtp,

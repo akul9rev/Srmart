@@ -243,7 +243,7 @@ export const authService = {
   },
 
   /**
-   * Sign in with Google OAuth
+   * Sign in with Google OAuth (Browser Redirect Fallback)
    */
   async signInWithGoogle() {
     if (!isSupabaseConfigured) return null;
@@ -256,6 +256,31 @@ export const authService = {
     });
 
     if (error) throw new Error(formatAuthError(error));
+    return data;
+  },
+
+  /**
+   * Sign in with Google ID Token (Native In-Page Sign-In, hides supabase.co)
+   */
+  async signInWithGoogleIdToken(idToken) {
+    if (!isSupabaseConfigured) return null;
+    if (!idToken) throw new Error('Missing Google credentials.');
+
+    const { data, error } = await supabase.auth.signInWithIdToken({
+      provider: 'google',
+      token: idToken,
+    });
+
+    if (error) throw new Error(formatAuthError(error));
+
+    if (data?.user) {
+      try {
+        await this.ensureProfile(data.user);
+      } catch (e) {
+        console.warn('Profile sync notice on ID token sign-in:', e);
+      }
+    }
+
     return data;
   },
 
