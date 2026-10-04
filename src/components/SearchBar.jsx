@@ -71,22 +71,24 @@ export default function SearchBar({ placeholder, showCount = true }) {
         )}
       </div>
 
-      {/* Category Pills Row with Non-Overlapping Inline Scroll Arrows */}
-      <div className="flex items-center gap-2">
-        {/* Inline Left Arrow */}
-        <button
-          type="button"
-          onClick={() => scrollPills('left')}
-          className={`${canScrollLeft ? 'flex' : 'hidden sm:flex'} flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-md text-black hover:bg-black hover:text-white active:scale-95 transition-all cursor-pointer border border-black/15 text-lg font-bold select-none`}
-          aria-label="Scroll categories left"
-        >
-          ‹
-        </button>
+      {/* Category Pills Row with Overlapping Floating Scroll Arrows */}
+      <div className="relative w-full">
+        {/* Overlapping Left Arrow */}
+        {canScrollLeft && (
+          <button
+            type="button"
+            onClick={() => scrollPills('left')}
+            className="absolute left-0 top-1/2 -translate-y-1/2 z-10 flex flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.18)] text-black hover:bg-black hover:text-white active:scale-95 transition-all cursor-pointer border border-black/15 text-lg font-bold select-none"
+            aria-label="Scroll categories left"
+          >
+            ‹
+          </button>
+        )}
 
-        {/* Scrollable Container (No Overlap) */}
+        {/* Scrollable Container (Full Width, Underneath Arrows) */}
         <div
           ref={pillsRef}
-          className="flex-1 flex items-center gap-2 overflow-x-auto py-1 no-scrollbar scroll-smooth"
+          className="w-full flex items-center gap-2 overflow-x-auto py-1 no-scrollbar scroll-smooth"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {CATEGORIES.map((category) => {
@@ -107,15 +109,17 @@ export default function SearchBar({ placeholder, showCount = true }) {
           })}
         </div>
 
-        {/* Inline Right Arrow */}
-        <button
-          type="button"
-          onClick={() => scrollPills('right')}
-          className={`${canScrollRight ? 'flex' : 'hidden sm:flex'} flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-md text-black hover:bg-black hover:text-white active:scale-95 transition-all cursor-pointer border border-black/15 text-lg font-bold select-none`}
-          aria-label="Scroll categories right"
-        >
-          ›
-        </button>
+        {/* Overlapping Right Arrow */}
+        {canScrollRight && (
+          <button
+            type="button"
+            onClick={() => scrollPills('right')}
+            className="absolute right-0 top-1/2 -translate-y-1/2 z-10 flex flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.18)] text-black hover:bg-black hover:text-white active:scale-95 transition-all cursor-pointer border border-black/15 text-lg font-bold select-none"
+            aria-label="Scroll categories right"
+          >
+            ›
+          </button>
+        )}
       </div>
 
       {/* Results Count Banner */}
