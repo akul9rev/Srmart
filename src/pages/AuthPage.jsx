@@ -98,7 +98,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
     onNavigate(redirectUrl);
   };
 
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const googleClientId = (
+    import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+    '528346645735-o1umh4as9puh1evfrt869nf138s5etg5.apps.googleusercontent.com'
+  ).trim();
   const [isGoogleGsiReady, setIsGoogleGsiReady] = useState(false);
   const googleLoginBtnRef = useRef(null);
   const googleRegisterBtnRef = useRef(null);
