@@ -1236,9 +1236,6 @@ export default function PublishPage({ onNavigate, currentPath }) {
                         <>Drop photos here <span className="text-[#70D100]">or click to browse</span></>
                       )}
                     </p>
-                    <p className="text-xs text-white/50">
-                      Add up to {MAX_IMAGES} photos • Auto-compressed for fast loading • No originals uploaded
-                    </p>
                   </div>
                 </div>
               ) : (
