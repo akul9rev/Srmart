@@ -169,17 +169,26 @@ export default function ChatDrawer({ onNavigate }) {
       }
     : null;
 
-  const currentConvId = activeConversationId || (activeChatProduct ? `draft-${activeChatProduct.id}` : null);
-
-  const matchedConv = (conversations || []).find(
-    (c) =>
-      c &&
-      (String(c.id) === String(currentConvId) ||
-        (activeChatProduct &&
-          c.productId &&
-          (String(c.productId) === String(activeChatProduct.id) ||
-            String(c.productId) === String(activeChatProduct.slug))))
+  // A lister viewing requests for their OWN item must never get a draft/self chat
+  const isOwnActiveProduct = Boolean(
+    activeChatProduct &&
+    currentUser?.id &&
+    String(activeChatProduct.seller?.id || activeChatProduct.seller_id || '').toLowerCase() === String(currentUser.id).toLowerCase()
   );
+
+  const currentConvId = activeConversationId || (activeChatProduct && !isOwnActiveProduct ? `draft-${activeChatProduct.id}` : null);
+
+  const matchedConv =
+    (currentConvId ? (conversations || []).find((c) => c && String(c.id) === String(currentConvId)) : null) ||
+    (activeChatProduct && !isOwnActiveProduct && (!activeConversationId || String(activeConversationId).startsWith('draft-'))
+      ? (conversations || []).find(
+          (c) =>
+            c &&
+            c.productId &&
+            (String(c.productId) === String(activeChatProduct.id) ||
+              (activeChatProduct.slug && String(c.productId) === String(activeChatProduct.slug)))
+        )
+      : null);
 
   const fallbackConv = currentConvId
     ? {
@@ -2783,8 +2792,8 @@ export default function ChatDrawer({ onNavigate }) {
 
                             {(() => {
                               const isDeleted = conv.isItemDeleted || conv.status === 'deleted' || (() => {
-                                const p = (products || []).find((pr) => pr && (pr.id === conv.productId || pr.slug === conv.productId));
-                                return !p || p.status === 'deleted';
+                                const p = (products || []).find((pr) => pr && (String(pr.id) === String(conv.productId) || (pr.slug && String(pr.slug) === String(conv.productId))));
+                                return Boolean(p && p.status === 'deleted');
                               })();
 
                               if (isDeleted) {
