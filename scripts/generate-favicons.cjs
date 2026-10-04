@@ -4,24 +4,24 @@ const sharp = require('sharp');
 
 async function main() {
   const rootDir = path.resolve(__dirname, '..');
-  const logoPath = path.join(rootDir, 'public/images/logo-icon.png');
+  const logoWhitePath = path.join(rootDir, 'public/images/logo-icon-white.png');
   const pubDir = path.join(rootDir, 'public');
   const imgDir = path.join(rootDir, 'public/images');
 
-  console.log('Generating crisp white circular badge favicons from:', logoPath);
+  console.log('Generating circular black badge favicon with white cart from:', logoWhitePath);
 
-  // Helper to create circular white badge at arbitrary square dimension
+  // Helper to create circular black badge at arbitrary square dimension with transparent outer corners
   async function createBadge(size) {
     const radius = Math.round(size * (92 / 192));
     const innerSize = Math.round(size * (168 / 192));
 
     const circleSvg = Buffer.from(
       `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="${size / 2}" cy="${size / 2}" r="${radius}" fill="#FFFFFF" />
+        <circle cx="${size / 2}" cy="${size / 2}" r="${radius}" fill="#000000" />
       </svg>`
     );
 
-    const innerLogo = await sharp(logoPath)
+    const innerLogo = await sharp(logoWhitePath)
       .resize(innerSize, innerSize, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .toBuffer();
 
@@ -56,13 +56,13 @@ async function main() {
   fs.writeFileSync(path.join(imgDir, 'favicon.png'), buf128);
   console.log('✓ Created public/favicon.png & public/images/favicon.png');
 
-  // 5. 48x48 Favicon ICO (standard multi-resolution ICO or 48x48 PNG container)
+  // 5. 48x48 Favicon ICO
   const badge48 = await createBadge(48);
   const buf48 = await badge48.toBuffer();
   fs.writeFileSync(path.join(pubDir, 'favicon.ico'), buf48);
   console.log('✓ Created public/favicon.ico (48x48)');
 
-  // 6. SVG Favicon with base64 embedded badge for maximum vector scaling
+  // 6. SVG Favicon with base64 embedded badge
   const base64_192 = buf192.toString('base64');
   const svgFavicon = `<svg width="192" height="192" viewBox="0 0 192 192" fill="none" xmlns="http://www.w3.org/2000/svg">
   <image href="data:image/png;base64,${base64_192}" width="192" height="192" />
@@ -70,7 +70,7 @@ async function main() {
   fs.writeFileSync(path.join(pubDir, 'favicon.svg'), svgFavicon);
   console.log('✓ Created public/favicon.svg');
 
-  console.log('All favicon assets generated successfully with circular white badge on transparent background!');
+  console.log('All favicon assets generated successfully with circular black badge and white cart on transparent background!');
 }
 
 main().catch(err => {
