@@ -467,7 +467,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   <div 
                     onClick={handleAvatarClick}
                     className="relative group cursor-pointer"
-                    title={currentUser?.avatar ? "Click to change or remove profile photo" : "Click to upload profile photo"}
+                    title={currentUser?.avatar ? "Click to change profile photo" : "Click to upload profile photo"}
                   >
                     <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[#171914] border-4 border-[#70D100] shadow-[0_0_25px_rgba(112,209,0,0.35)] flex items-center justify-center text-[#70D100] font-unica text-5xl sm:text-6xl font-bold transition-transform duration-300 group-hover:scale-105 overflow-hidden select-none">
                       {currentUser?.avatar && !imgError ? (
