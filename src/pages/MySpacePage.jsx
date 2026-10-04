@@ -545,16 +545,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   </p>
                   
                   {/* Badges Row - Department & Year of Study */}
-                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                  <div className="flex items-center justify-center sm:justify-start gap-2 pt-1 flex-wrap sm:flex-nowrap">
                     {currentUser?.department && currentUser.department !== 'Engineering' ? (
-                      <span className="px-3.5 py-1 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 text-xs font-semibold uppercase tracking-wider">
+                      <span className="px-3.5 py-1 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 text-xs font-semibold uppercase tracking-wider whitespace-nowrap">
                         {currentUser.department}
                       </span>
                     ) : (
                       <button
                         type="button"
                         onClick={handleOpenEditModal}
-                        className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5"
+                        className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
                         + Set Department
@@ -562,14 +562,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     )}
 
                     {currentUser?.year && currentUser.year !== 'Student' ? (
-                      <span className="px-3.5 py-1 rounded-full bg-white/10 text-white/90 border border-white/15 text-xs font-semibold uppercase tracking-wider">
+                      <span className="px-3.5 py-1 rounded-full bg-white/10 text-white/90 border border-white/15 text-xs font-semibold uppercase tracking-wider whitespace-nowrap">
                         {currentUser.year}
                       </span>
                     ) : (
                       <button
                         type="button"
                         onClick={handleOpenEditModal}
-                        className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5"
+                        className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
                         + Set Year
@@ -579,11 +579,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 </div>
               </div>
 
-              {/* Right Side: Quick Action CTA Buttons */}
-              <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2.5 w-full sm:w-auto">
+              {/* Right Side: Quick Action CTA Buttons (Fixed single row on desktop/tablet) */}
+              <div className="flex items-center justify-center sm:justify-end gap-2 sm:gap-2.5 w-full sm:w-auto flex-shrink-0 flex-nowrap">
                 <button
                   onClick={handleOpenEditModal}
-                  className="w-full sm:w-auto px-5 py-3 bg-white/10 text-white border border-white/20 hover:bg-white/20 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
+                  className="px-4 sm:px-5 py-2.5 sm:py-3 bg-white/10 text-white border border-white/20 hover:bg-white/20 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap flex-shrink-0"
                 >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -592,10 +592,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   <span>Edit Profile</span>
                 </button>
 
-
                 <button
                   onClick={() => onNavigate('/publish')}
-                  className="w-full sm:w-auto px-6 py-3 bg-[#70D100] text-black font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] flex items-center justify-center gap-2 hover:scale-105"
+                  className="px-5 sm:px-6 py-2.5 sm:py-3 bg-[#70D100] text-black font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] flex items-center justify-center gap-2 hover:scale-105 whitespace-nowrap flex-shrink-0"
                 >
                   <span>+ Sell an Item</span>
                 </button>
@@ -606,7 +605,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     window.history.pushState({}, '', '/login');
                     onNavigate('/login');
                   }}
-                  className="w-full sm:w-auto px-5 py-3 bg-white/10 text-white border border-white/20 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-400 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
+                  className="px-4 sm:px-5 py-2.5 sm:py-3 bg-white/10 text-white border border-white/20 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-400 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap flex-shrink-0"
                   title="Sign Out"
                 >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
