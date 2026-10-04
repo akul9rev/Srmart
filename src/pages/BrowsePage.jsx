@@ -105,7 +105,7 @@ export default function BrowsePage({ onNavigate }) {
                 isSortOpen ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-black/20'
               } rounded-full px-3.5 py-1.5 text-xs text-black font-semibold shadow-xs transition-all cursor-pointer`}
             >
-              <span>{SORT_OPTIONS.find(o => o.value === sortBy)?.label || '⭐ Recommended'}</span>
+              <span>{SORT_OPTIONS.find(o => o.value === sortBy)?.label || 'Recommended'}</span>
               <svg
                 width="10"
                 height="6"

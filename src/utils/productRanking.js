@@ -12,7 +12,7 @@
  */
 
 export const SORT_OPTIONS = [
-  { value: 'recommended', label: '⭐ Recommended' },
+  { value: 'recommended', label: 'Recommended' },
   { value: 'recent', label: 'Newly Listed' },
   { value: 'price-asc', label: 'Price: Low to High' },
   { value: 'price-desc', label: 'Price: High to Low' },

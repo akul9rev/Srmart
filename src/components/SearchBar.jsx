@@ -1,15 +1,41 @@
-import React, { useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { CATEGORIES } from '../data/products';
 
 export default function SearchBar({ placeholder, showCount = true }) {
   const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, filteredProducts } = useMarketplace();
   const pillsRef = useRef(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(true);
+
+  const checkScroll = () => {
+    if (pillsRef.current) {
+      const { scrollLeft, scrollWidth, clientWidth } = pillsRef.current;
+      setCanScrollLeft(scrollLeft > 5);
+      setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 5);
+    }
+  };
+
+  useEffect(() => {
+    checkScroll();
+    const timer = setTimeout(checkScroll, 100);
+    const el = pillsRef.current;
+    if (el) {
+      el.addEventListener('scroll', checkScroll, { passive: true });
+      window.addEventListener('resize', checkScroll);
+      return () => {
+        clearTimeout(timer);
+        el.removeEventListener('scroll', checkScroll);
+        window.removeEventListener('resize', checkScroll);
+      };
+    }
+  }, []);
 
   const scrollPills = (direction) => {
     if (pillsRef.current) {
       const scrollAmount = direction === 'left' ? -220 : 220;
       pillsRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+      setTimeout(checkScroll, 350);
     }
   };
 
@@ -47,11 +73,11 @@ export default function SearchBar({ placeholder, showCount = true }) {
 
       {/* Category Pills Row with Non-Overlapping Inline Scroll Arrows */}
       <div className="flex items-center gap-2">
-        {/* Inline Left Arrow (Desktop Only) */}
+        {/* Inline Left Arrow */}
         <button
           type="button"
           onClick={() => scrollPills('left')}
-          className="hidden sm:flex flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-md text-black hover:bg-black hover:text-white transition-all cursor-pointer border border-black/15 text-lg font-bold"
+          className={`${canScrollLeft ? 'flex' : 'hidden sm:flex'} flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-md text-black hover:bg-black hover:text-white active:scale-95 transition-all cursor-pointer border border-black/15 text-lg font-bold select-none`}
           aria-label="Scroll categories left"
         >
           ‹
@@ -81,11 +107,11 @@ export default function SearchBar({ placeholder, showCount = true }) {
           })}
         </div>
 
-        {/* Inline Right Arrow (Desktop Only) */}
+        {/* Inline Right Arrow */}
         <button
           type="button"
           onClick={() => scrollPills('right')}
-          className="hidden sm:flex flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-md text-black hover:bg-black hover:text-white transition-all cursor-pointer border border-black/15 text-lg font-bold"
+          className={`${canScrollRight ? 'flex' : 'hidden sm:flex'} flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-md text-black hover:bg-black hover:text-white active:scale-95 transition-all cursor-pointer border border-black/15 text-lg font-bold select-none`}
           aria-label="Scroll categories right"
         >
           ›
