@@ -38,8 +38,8 @@ function computeCropForMode(mode, img, currentNormCrop) {
  * ImageCropModal
  * Zero-scroll, single-screen professional crop modal.
  * - Normalized coordinate system: Entire image is 100% visible, never cut in half or distorted.
- * - Defaults to 'Default' (1:1 square) selected on open.
- * - Order: Default -> Fit to Full -> Custom -> Reset.
+ * - Defaults to 'Custom Sizing' selected on open.
+ * - Order: Custom Sizing -> Default -> Fit to Full -> Reset.
  * - Accurate 1:1 Listing Preview in real-time (without any "1:1" badge).
  */
 export default function ImageCropModal({
@@ -50,8 +50,8 @@ export default function ImageCropModal({
   onClose,
   onSaveCrop,
 }) {
-  // Modes: 'default' (1:1 square) | 'full' (Fit to Full - entire image) | 'custom' (Custom Sizing - freeform resize)
-  const [cropMode, setCropMode] = useState('default');
+  // Modes: 'custom' (Custom Sizing - freeform resize) | 'default' (1:1 square) | 'full' (Fit to Full - entire image)
+  const [cropMode, setCropMode] = useState('custom');
   // Normalized crop box: { x: 0..1, y: 0..1, width: 0..1, height: 0..1 } relative to natural image
   const [normCrop, setNormCrop] = useState({ x: 0, y: 0, width: 1, height: 1 });
   const [isProcessing, setIsProcessing] = useState(false);
@@ -103,7 +103,7 @@ export default function ImageCropModal({
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         imgRef.current = img;
-        const initialMode = savedCropConfig?.mode || 'default';
+        const initialMode = savedCropConfig?.mode || 'custom';
         setCropMode(initialMode);
         if (initialMode === 'custom' && savedCropConfig?.normCrop) {
           setNormCrop(savedCropConfig.normCrop);
@@ -133,9 +133,9 @@ export default function ImageCropModal({
     }
   };
 
-  // Reset to default 1:1 view
+  // Reset to default custom sizing view
   const handleReset = () => {
-    setCropMode('default');
+    setCropMode('custom');
     setNormCrop(computeCropForMode('default', imgRef.current, null));
   };
 
@@ -654,9 +654,21 @@ function getCursorForTarget(target) {
         className="relative w-full sm:max-w-5xl h-full sm:h-[88vh] sm:max-h-[640px] bg-[#11130d] sm:border sm:border-white/15 sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Bar: Options order (Default -> Fit to Full -> Custom Sizing), Reset and Close */}
+        {/* Top Bar: Options order (Custom Sizing -> Default -> Fit to Full), Reset and Close */}
         <div className="flex-shrink-0 flex items-center justify-between px-3 sm:px-4 py-2 sm:py-2.5 border-b border-white/10 bg-[#0d0f09]">
           <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto scrollbar-none py-0.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => handleModeChange('custom')}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                cropMode === 'custom'
+                  ? 'bg-[#70D100] text-black font-semibold'
+                  : 'text-white/70 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              Custom Sizing
+            </button>
+
             <button
               type="button"
               onClick={() => handleModeChange('default')}
@@ -679,18 +691,6 @@ function getCursorForTarget(target) {
               }`}
             >
               Fit to Full
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleModeChange('custom')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
-                cropMode === 'custom'
-                  ? 'bg-[#70D100] text-black font-semibold'
-                  : 'text-white/70 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              Custom Sizing
             </button>
 
             <div className="w-[1px] h-3.5 sm:h-4 bg-white/15 mx-0.5 sm:mx-1 flex-shrink-0" />
