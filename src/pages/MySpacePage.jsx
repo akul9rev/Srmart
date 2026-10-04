@@ -873,11 +873,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       {/* EDIT PROFILE MODAL */}
       {isEditModalOpen && (
         <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-fadeIn"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-fadeIn overflow-y-auto"
           onClick={() => setIsEditModalOpen(false)}
         >
           <div 
-            className="relative w-full max-w-md bg-[#0F1115] rounded-[24px] border border-white/15 p-5 sm:p-6 text-white shadow-[0_25px_80px_rgba(0,0,0,0.85)] max-h-[92vh] flex flex-col"
+            className="relative w-full max-w-md bg-[#0F1115] rounded-[24px] border border-white/15 p-5 sm:p-6 text-white shadow-[0_25px_80px_rgba(0,0,0,0.85)] my-auto max-h-[92vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -970,7 +970,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
                   {/* Perfectly sized popup list */}
                   {deptDropdownOpen && (
-                    <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-[#161813] border border-white/20 rounded-xl shadow-[0_15px_40px_rgba(0,0,0,0.85)] max-h-52 overflow-y-auto p-1.5 space-y-0.5 backdrop-blur-xl animate-fadeIn">
+                    <div 
+                      style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(112, 209, 0, 0.4) transparent' }}
+                      className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-[#161813] border border-white/20 rounded-xl shadow-[0_15px_40px_rgba(0,0,0,0.85)] max-h-48 overflow-y-auto p-1.5 space-y-0.5 backdrop-blur-xl animate-fadeIn"
+                    >
                       {DEPARTMENTS.map((dept) => {
                         const isSelected = editDepartment === dept;
                         return (
@@ -996,7 +999,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   )}
                 </div>
 
-                {/* Year of Study Select (Custom perfectly sized dropdown) */}
+                {/* Year of Study Select (Dropup opening upwards to prevent clipping at bottom) */}
                 <div className="space-y-1 relative" ref={yearRef}>
                   <label className="block text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-white/70">
                     Year of Study
@@ -1025,9 +1028,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     </svg>
                   </button>
 
-                  {/* Perfectly sized popup list */}
+                  {/* Dropup popup list opening upwards above button */}
                   {yearDropdownOpen && (
-                    <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-[#161813] border border-white/20 rounded-xl shadow-[0_15px_40px_rgba(0,0,0,0.85)] max-h-52 overflow-y-auto p-1.5 space-y-0.5 backdrop-blur-xl animate-fadeIn">
+                    <div 
+                      style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(112, 209, 0, 0.4) transparent' }}
+                      className="absolute left-0 right-0 bottom-full mb-1.5 z-50 bg-[#161813] border border-white/20 rounded-xl shadow-[0_-15px_40px_rgba(0,0,0,0.85)] max-h-52 overflow-y-auto p-1.5 space-y-0.5 backdrop-blur-xl animate-fadeIn"
+                    >
                       {YEARS_OF_STUDY.map((year) => {
                         const isSelected = editYear === year;
                         return (
