@@ -702,7 +702,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
   }
 
   return (
-    <div className="min-h-screen bg-off-white pt-14 sm:pt-36 lg:pt-40 pb-20 relative overflow-hidden">
+    <div className="min-h-screen bg-off-white pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-20 relative overflow-hidden">
       {/* Background Matrix Pattern */}
       <div className="absolute inset-x-0 top-0 h-[450px] pointer-events-none opacity-50 scale-y-[-1]">
         <img 

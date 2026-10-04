@@ -53,7 +53,7 @@ export default function BrowsePage({ onNavigate }) {
   };
 
   return (
-    <div className="pt-8 sm:pt-36 lg:pt-40 pb-24 bg-off-white min-h-screen font-supreme relative overflow-hidden">
+    <div className="pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-24 bg-off-white min-h-screen font-supreme relative overflow-hidden">
       {/* Background Matrix Pattern Header */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[520px] pointer-events-none opacity-50 z-0">
         <img 

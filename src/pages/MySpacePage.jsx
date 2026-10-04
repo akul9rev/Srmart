@@ -421,7 +421,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }
 
   return (
-    <div className="min-h-screen bg-off-white font-supreme pt-8 sm:pt-36 lg:pt-40 pb-28 relative overflow-hidden">
+    <div className="min-h-screen bg-off-white font-supreme pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-28 relative overflow-hidden">
       {renderToastNotification()}
       {/* Hidden File Input for Profile Photo Upload */}
       <input

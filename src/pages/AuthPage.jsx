@@ -416,7 +416,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return (
       <div className="min-h-screen bg-off-white text-black flex flex-col justify-between items-center selection:bg-[#70D100]/30 font-supreme">
         {/* Top Header Bar (Identical to Login / Register Page) */}
-        <header className="w-full max-w-6xl px-6 sm:px-10 py-6 flex items-center justify-between">
+        <header className="w-full max-w-6xl px-6 sm:px-10 py-6 pt-safe-top flex items-center justify-between">
           <a
             href="/"
             onClick={(e) => { e.preventDefault(); onNavigate('/'); }}
@@ -510,7 +510,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     <div className="min-h-screen bg-off-white text-black flex flex-col justify-between items-center selection:bg-[#70D100]/30 font-supreme">
       
       {/* Top Header Bar (Exact Homepage Logo & Styling) */}
-      <header className="w-full max-w-6xl px-6 sm:px-10 py-6 flex items-center justify-between">
+      <header className="w-full max-w-6xl px-6 sm:px-10 py-6 pt-safe-top flex items-center justify-between">
         <a 
           href="/" 
           onClick={(e) => { e.preventDefault(); onNavigate('/'); }} 
