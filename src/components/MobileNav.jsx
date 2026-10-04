@@ -1,5 +1,6 @@
 import React from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
+import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function MobileNav({ currentPath, onNavigate }) {
   const { unreadUsersCount, unreadConversationsCount, toggleChatDrawer, currentUser } = useMarketplace();
@@ -47,7 +48,7 @@ export default function MobileNav({ currentPath, onNavigate }) {
       label: 'MySpace',
       path: '/myspace',
       icon: (active) => (
-        currentUser?.avatar ? (
+        currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? (
           <div className={`w-5 h-5 rounded-full overflow-hidden border ${active ? 'border-[#70D100] ring-1 ring-[#70D100]' : 'border-white/30'} flex-shrink-0 relative`}>
             <img
               src={currentUser.avatar}

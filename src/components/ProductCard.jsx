@@ -1,5 +1,6 @@
 import React from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
+import { sanitizeAvatar } from '../utils/avatarUtils';
 
 export default function ProductCard({ product, onNavigate }) {
   const { savedProductIds, toggleSaveProduct, currentUser, openUserProfileModal } = useMarketplace();
@@ -55,7 +56,7 @@ export default function ProductCard({ product, onNavigate }) {
     'Student';
 
   const rawSellerAvatar = (isOwner && currentUser?.avatar) || product.seller?.avatar || product.seller?.avatar_url || null;
-  const sellerAvatar = rawSellerAvatar && (rawSellerAvatar.includes('googleusercontent.com') || rawSellerAvatar.includes('ggpht.com') || rawSellerAvatar.includes('google.')) ? null : rawSellerAvatar;
+  const sellerAvatar = sanitizeAvatar(rawSellerAvatar);
   const isContain = product.fitMode === 'contain' || product.fit_mode === 'contain' || product.specifications?.fitMode === 'contain';
 
   // Flat Deals special tags

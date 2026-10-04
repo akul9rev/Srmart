@@ -4,6 +4,7 @@ import { listingService } from '../services/listingService';
 import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
+import { sanitizeAvatar } from '../utils/avatarUtils';
 
 export default function ProductDetailPage({ slug, onNavigate }) {
   const {
@@ -97,7 +98,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     'Engineering';
 
   const rawSellerAvatar = (isOwner && currentUser?.avatar) || product?.seller?.avatar || product?.seller?.avatar_url || null;
-  const sellerAvatar = rawSellerAvatar && (rawSellerAvatar.includes('googleusercontent.com') || rawSellerAvatar.includes('ggpht.com') || rawSellerAvatar.includes('google.')) ? null : rawSellerAvatar;
+  const sellerAvatar = sanitizeAvatar(rawSellerAvatar);
 
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [reportModalOpen, setReportModalOpen] = useState(false);

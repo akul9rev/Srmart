@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
+import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function AuthPage({ currentPath, onNavigate }) {
   const isInitialRegister = currentPath === '/register' || currentPath === '/signup';
@@ -450,7 +451,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         <main className="w-full max-w-md px-4 py-4 sm:py-6 my-auto">
           <div className="bg-[#0F1115] text-white rounded-2xl sm:rounded-[28px] border border-white/15 p-6 sm:p-10 shadow-2xl text-center space-y-5 sm:space-y-6">
             <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#70D100] text-black font-unica text-2xl sm:text-3xl font-bold flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(112,209,0,0.35)] select-none overflow-hidden relative">
-              {currentUser.avatar ? (
+              {currentUser.avatar && !isGoogleAvatar(currentUser.avatar) ? (
                 <img
                   src={currentUser.avatar}
                   alt={currentUser.name || 'User'}
@@ -464,7 +465,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                 />
               ) : null}
               <span
-                style={{ display: currentUser.avatar ? 'none' : 'flex' }}
+                style={{ display: currentUser.avatar && !isGoogleAvatar(currentUser.avatar) ? 'none' : 'flex' }}
                 className="w-full h-full items-center justify-center leading-none"
               >
                 {currentUser.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'S'}

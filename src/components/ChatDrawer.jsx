@@ -3,6 +3,7 @@ import { useMarketplace } from '../context/MarketplaceContext';
 import { chatService } from '../services/chatService';
 import { playMessageChime } from '../utils/soundEffects';
 import { generateUUID } from '../utils/uuid';
+import { sanitizeAvatar } from '../utils/avatarUtils';
 
 export default function ChatDrawer({ onNavigate }) {
   const {
@@ -1682,7 +1683,7 @@ export default function ChatDrawer({ onNavigate }) {
                 const rawOtherAvatar = isSellingCurrent
                   ? (currentConv.buyerAvatar || currentConv.buyer?.avatar_url || null)
                   : (currentConv.sellerAvatar || currentConv.seller?.avatar_url || null);
-                const currentOtherAvatar = rawOtherAvatar && (rawOtherAvatar.includes('googleusercontent.com') || rawOtherAvatar.includes('ggpht.com') || rawOtherAvatar.includes('google.')) ? null : rawOtherAvatar;
+                const currentOtherAvatar = sanitizeAvatar(rawOtherAvatar);
                 const currentOtherId = isSellingCurrent
                   ? (currentConv.buyerId || currentConv.buyer?.id || null)
                   : (currentConv.sellerId || currentConv.seller?.id || null);
@@ -2667,7 +2668,7 @@ export default function ChatDrawer({ onNavigate }) {
                             const rawCardAvatar = isSellingConv
                               ? (conv.buyerAvatar || conv.buyer?.avatar_url || null)
                               : (conv.sellerAvatar || conv.seller?.avatar_url || null);
-                            const cardOtherAvatar = rawCardAvatar && (rawCardAvatar.includes('googleusercontent.com') || rawCardAvatar.includes('ggpht.com') || rawCardAvatar.includes('google.')) ? null : rawCardAvatar;
+                            const cardOtherAvatar = sanitizeAvatar(rawCardAvatar);
 
                             return (
                               <>

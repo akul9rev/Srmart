@@ -5,6 +5,7 @@ import { compressImage } from '../utils/imageCompressor';
 import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
+import { isGoogleAvatar } from '../utils/avatarUtils';
 
 const DEPARTMENTS = [
   'CTech Department',
@@ -300,7 +301,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
 
   const handleAvatarClick = () => {
-    if (currentUser?.avatar) {
+    if (currentUser?.avatar && !isGoogleAvatar(currentUser.avatar)) {
       setIsPhotoModalOpen(true);
     } else {
       fileInputRef.current?.click();
@@ -507,10 +508,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   <div 
                     onClick={handleAvatarClick}
                     className="relative group cursor-pointer"
-                    title={currentUser?.avatar ? "Click to change profile photo" : "Click to upload profile photo"}
+                    title={currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? "Click to change profile photo" : "Click to upload profile photo"}
                   >
                     <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[#171914] border-4 border-[#70D100] shadow-[0_0_25px_rgba(112,209,0,0.35)] flex items-center justify-center text-[#70D100] font-unica text-5xl sm:text-6xl font-bold transition-transform duration-300 group-hover:scale-105 overflow-hidden select-none">
-                      {currentUser?.avatar && !imgError ? (
+                      {currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) && !imgError ? (
                         <img 
                           src={currentUser.avatar} 
                           alt="" 
@@ -534,7 +535,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
                     {/* Hover Overlay Text */}
                     <div className="absolute inset-0 bg-black/60 rounded-full flex items-center justify-center text-white text-[11px] font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">
-                      {currentUser?.avatar ? 'Change Photo' : 'Upload Photo'}
+                      {currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? 'Change Photo' : 'Upload Photo'}
                     </div>
                   </div>
                 </div>

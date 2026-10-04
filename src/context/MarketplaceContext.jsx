@@ -10,6 +10,9 @@ import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
 import { normalizeError } from '../utils/errorHandler';
 import { playMessageChime } from '../utils/soundEffects';
+import { isGoogleAvatar, sanitizeAvatar } from '../utils/avatarUtils';
+
+export { isGoogleAvatar, sanitizeAvatar };
 
 const MarketplaceContext = createContext();
 
@@ -541,7 +544,10 @@ export function MarketplaceProvider({ children }) {
           if (!parsed.full_name && parsed.name) parsed.full_name = parsed.name;
           if (!parsed.year && parsed.year_of_study) parsed.year = parsed.year_of_study;
           if (!parsed.year_of_study && parsed.year) parsed.year_of_study = parsed.year;
-          // Keep user avatar as-is (custom avatars may be Supabase-hosted)
+          // Strip any Google-hosted avatar URLs to preserve campus initial badges
+          if (parsed.avatar && isGoogleAvatar(parsed.avatar)) {
+            parsed.avatar = null;
+          }
         }
         return parsed;
       }
@@ -745,10 +751,7 @@ export function MarketplaceProvider({ children }) {
     const emailName = sessionUser.email ? sessionUser.email.split('@')[0] : 'Student';
     const fallbackName = emailName.charAt(0).toUpperCase() + emailName.slice(1);
 
-    let rawAvatar = profile?.avatar_url || null;
-    if (rawAvatar && (rawAvatar.includes('googleusercontent.com') || rawAvatar.includes('ggpht.com') || rawAvatar.includes('google.'))) {
-      rawAvatar = null;
-    }
+    let rawAvatar = sanitizeAvatar(profile?.avatar_url);
 
     const userObj = {
       id: sessionUser.id,
@@ -833,6 +836,9 @@ export function MarketplaceProvider({ children }) {
             try {
               const parsed = JSON.parse(cachedSession);
               if (parsed?.id) {
+                if (parsed.avatar && isGoogleAvatar(parsed.avatar)) {
+                  parsed.avatar = null;
+                }
                 lastSyncedUserRef.current = parsed.id;
                 setCurrentUser((prev) => prev || parsed);
               }
@@ -1530,8 +1536,9 @@ export function MarketplaceProvider({ children }) {
 
   const updateUserProfile = async (updatedData) => {
     if (!currentUser?.id) {
+      const cleanAvatar = 'avatar' in updatedData ? sanitizeAvatar(updatedData.avatar) : sanitizeAvatar(currentUser?.avatar);
       setCurrentUser((prev) => {
-        const next = { ...prev, ...updatedData };
+        const next = { ...prev, ...updatedData, avatar: cleanAvatar };
         return next;
       });
       if ('avatar' in updatedData) {
@@ -1544,13 +1551,13 @@ export function MarketplaceProvider({ children }) {
             ) {
               return {
                 ...p,
-                seller: { ...p.seller, avatar: updatedData.avatar },
+                seller: { ...p.seller, avatar: cleanAvatar },
               };
             }
             return p;
           })
         );
-        propagateAvatarToConversations(currentUser?.id, updatedData.avatar);
+        propagateAvatarToConversations(currentUser?.id, cleanAvatar);
       }
       return;
     }
@@ -1559,12 +1566,16 @@ export function MarketplaceProvider({ children }) {
     if (updatedData.name !== undefined) payload.full_name = updatedData.name;
     if (updatedData.year !== undefined) payload.year_of_study = updatedData.year;
     if (updatedData.department !== undefined) payload.department = updatedData.department;
-    if ('avatar' in updatedData) payload.avatar_url = updatedData.avatar;
+    if ('avatar' in updatedData) payload.avatar_url = sanitizeAvatar(updatedData.avatar);
 
     if (isSupabaseConfigured) {
       try {
         const dbProfile = await authService.updateProfile(currentUser.id, payload);
-        const finalAvatar = 'avatar' in updatedData ? updatedData.avatar : (dbProfile?.avatar_url ?? currentUser.avatar);
+        const sanitizedDbAvatar = sanitizeAvatar(dbProfile?.avatar_url);
+        const sanitizedCurrentAvatar = sanitizeAvatar(currentUser?.avatar);
+        const finalAvatar = 'avatar' in updatedData
+          ? sanitizeAvatar(updatedData.avatar)
+          : (sanitizedDbAvatar ?? sanitizedCurrentAvatar);
 
         setCurrentUser((prev) => ({
           ...prev,
@@ -1600,7 +1611,9 @@ export function MarketplaceProvider({ children }) {
         return;
       } catch (err) {
         console.warn('Notice updating Supabase profile database, applying locally:', err);
-        const finalAvatar = 'avatar' in updatedData ? updatedData.avatar : currentUser.avatar;
+        const finalAvatar = 'avatar' in updatedData
+          ? sanitizeAvatar(updatedData.avatar)
+          : sanitizeAvatar(currentUser?.avatar);
         setCurrentUser((prev) => ({
           ...prev,
           ...updatedData,
@@ -1636,7 +1649,8 @@ export function MarketplaceProvider({ children }) {
     }
 
     // Local fallback
-    setCurrentUser((prev) => ({ ...prev, ...updatedData }));
+    const localAvatar = 'avatar' in updatedData ? sanitizeAvatar(updatedData.avatar) : sanitizeAvatar(currentUser?.avatar);
+    setCurrentUser((prev) => ({ ...prev, ...updatedData, avatar: localAvatar }));
     if ('avatar' in updatedData) {
       setProducts((prev) =>
         prev.map((p) => {
@@ -1647,13 +1661,13 @@ export function MarketplaceProvider({ children }) {
           ) {
             return {
               ...p,
-              seller: { ...p.seller, avatar: updatedData.avatar },
+              seller: { ...p.seller, avatar: localAvatar },
             };
           }
           return p;
         })
       );
-      propagateAvatarToConversations(currentUser?.id, updatedData.avatar);
+      propagateAvatarToConversations(currentUser?.id, localAvatar);
     }
   };
 
@@ -1661,10 +1675,6 @@ export function MarketplaceProvider({ children }) {
 
   const openUserProfileModal = (profile) => {
     if (!profile) return;
-    let profAvatar = profile.avatar || profile.avatar_url || null;
-    if (profAvatar && (profAvatar.includes('googleusercontent.com') || profAvatar.includes('ggpht.com') || profAvatar.includes('google.'))) {
-      profAvatar = null;
-    }
     setViewingProfile({
       name: profile.name || profile.full_name || 'SRM Student',
       avatar: profAvatar,

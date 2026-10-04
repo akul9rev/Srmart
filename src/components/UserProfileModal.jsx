@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
+import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function UserProfileModal({ onNavigate }) {
   const {
@@ -54,7 +55,7 @@ export default function UserProfileModal({ onNavigate }) {
         {/* Profile Picture (PFP) */}
         <div className="relative z-10 flex flex-col items-center pt-2">
           <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#70D100] border-2 border-[#70D100] shadow-[0_0_28px_rgba(112,209,0,0.35)] flex items-center justify-center text-black font-unica text-4xl sm:text-5xl font-bold overflow-hidden select-none">
-            {viewingProfile.avatar && !avatarError ? (
+            {viewingProfile.avatar && !isGoogleAvatar(viewingProfile.avatar) && !avatarError ? (
               <img
                 src={viewingProfile.avatar}
                 alt={viewingProfile.name || 'Profile'}

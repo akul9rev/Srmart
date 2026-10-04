@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
+import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function Navbar({ currentPath, onNavigate }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -102,7 +103,7 @@ export default function Navbar({ currentPath, onNavigate }) {
               aria-label="Account profile"
               className="w-8 h-8 sm:w-8.5 sm:h-8.5 md:w-9 md:h-9 rounded-full bg-black border-2 border-black hover:border-[#70D100] transition-all cursor-pointer select-none overflow-hidden relative flex items-center justify-center flex-shrink-0 shadow-sm hover:scale-105 active:scale-95"
             >
-              {currentUser.avatar ? (
+              {currentUser.avatar && !isGoogleAvatar(currentUser.avatar) ? (
                 <img
                   src={currentUser.avatar}
                   alt={currentUser.name || 'User'}
@@ -116,7 +117,7 @@ export default function Navbar({ currentPath, onNavigate }) {
                 />
               ) : null}
               <span
-                style={{ display: currentUser.avatar ? 'none' : 'flex' }}
+                style={{ display: currentUser.avatar && !isGoogleAvatar(currentUser.avatar) ? 'none' : 'flex' }}
                 className="w-full h-full items-center justify-center leading-none text-xs sm:text-sm font-unica font-bold bg-[#70D100] text-black"
               >
                 {currentUser.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'U'}

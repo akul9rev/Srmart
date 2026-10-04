@@ -5,6 +5,7 @@ import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
 import { sortProducts } from '../utils/productRanking';
 import { useSEO } from '../hooks/useSEO';
+import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function HomePage({ onNavigate, scrollToSection }) {
   useSEO({
@@ -153,7 +154,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
               aria-label="Profile"
             >
               {currentUser ? (
-                currentUser.avatar ? (
+                currentUser.avatar && !isGoogleAvatar(currentUser.avatar) ? (
                   <>
                     <img
                       src={currentUser.avatar}

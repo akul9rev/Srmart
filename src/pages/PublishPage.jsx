@@ -7,6 +7,7 @@ import ImageCropModal from '../components/ImageCropModal';
 import AppSelect from '../components/AppSelect';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
+import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function PublishPage({ onNavigate, currentPath }) {
   useSEO({
@@ -964,7 +965,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
                 <div className="bg-[#171914] rounded-2xl p-4 border border-white/10 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-[#70D100]/20 text-[#70D100] font-bold text-base flex items-center justify-center border border-[#70D100]/30 select-none overflow-hidden relative flex-shrink-0">
-                      {currentUser?.avatar ? (
+                      {currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? (
                         <img
                           src={currentUser.avatar}
                           alt={currentUser.name || 'Seller'}
@@ -978,7 +979,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
                         />
                       ) : null}
                       <span
-                        style={{ display: currentUser?.avatar ? 'none' : 'flex' }}
+                        style={{ display: currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? 'none' : 'flex' }}
                         className="w-full h-full items-center justify-center leading-none"
                       >
                         {currentUser?.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'S'}

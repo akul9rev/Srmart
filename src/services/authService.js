@@ -1,5 +1,8 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { logger } from '../utils/logger';
+import { isGoogleAvatar, sanitizeAvatar } from '../utils/avatarUtils';
+
+export { isGoogleAvatar, sanitizeAvatar };
 
 /**
  * Helper: Map raw Supabase auth errors to friendly user-facing messages
@@ -287,8 +290,15 @@ export const authService = {
       .single();
 
     if (error && error.code !== 'PGRST116') throw error;
-    if (data && data.avatar_url && (data.avatar_url.includes('googleusercontent.com') || data.avatar_url.includes('ggpht.com') || data.avatar_url.includes('google.'))) {
+    if (data && data.avatar_url && isGoogleAvatar(data.avatar_url)) {
       data.avatar_url = null;
+      // Proactively purge from database table so it never persists
+      supabase
+        .from('profiles')
+        .update({ avatar_url: null, updated_at: new Date().toISOString() })
+        .eq('id', userId)
+        .then(() => {})
+        .catch(() => {});
     }
     return data;
   },
@@ -306,10 +316,7 @@ export const authService = {
     const department = extraMetaData.department || authUser.user_metadata?.department || 'Engineering';
     const yearOfStudy = extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || 'Student';
     // Do NOT auto-fetch profile picture from Google OAuth; start with default profile badge
-    let avatarUrl = extraMetaData.avatar_url || null;
-    if (avatarUrl && (avatarUrl.includes('googleusercontent.com') || avatarUrl.includes('ggpht.com') || avatarUrl.includes('google.'))) {
-      avatarUrl = null;
-    }
+    let avatarUrl = sanitizeAvatar(extraMetaData.avatar_url);
 
     const safeSelect = 'id, full_name, department, year_of_study, avatar_url, created_at, updated_at';
 
@@ -323,9 +330,14 @@ export const authService = {
 
       if (existing?.id) {
         // Profile already exists: keep existing custom avatar if user uploaded one, purge if Google avatar
-        let preservedAvatar = existing.avatar_url;
-        if (preservedAvatar && (preservedAvatar.includes('googleusercontent.com') || preservedAvatar.includes('ggpht.com') || preservedAvatar.includes('google.'))) {
-          preservedAvatar = null;
+        let preservedAvatar = sanitizeAvatar(existing.avatar_url);
+        if (existing.avatar_url && isGoogleAvatar(existing.avatar_url)) {
+          supabase
+            .from('profiles')
+            .update({ avatar_url: null, updated_at: new Date().toISOString() })
+            .eq('id', authUser.id)
+            .then(() => {})
+            .catch(() => {});
         }
 
         // Preserve existing customized department and year of study so returning users do not lose their settings
@@ -353,7 +365,7 @@ export const authService = {
           .maybeSingle();
 
         if (!updateErr && updated) {
-          if (updated.avatar_url && (updated.avatar_url.includes('googleusercontent.com') || updated.avatar_url.includes('ggpht.com') || updated.avatar_url.includes('google.'))) {
+          if (updated.avatar_url && isGoogleAvatar(updated.avatar_url)) {
             updated.avatar_url = null;
           }
           return updated;
@@ -398,7 +410,7 @@ export const authService = {
         .maybeSingle();
 
       if (fallbackProf?.id) {
-        if (fallbackProf.avatar_url && (fallbackProf.avatar_url.includes('googleusercontent.com') || fallbackProf.avatar_url.includes('ggpht.com') || fallbackProf.avatar_url.includes('google.'))) {
+        if (fallbackProf.avatar_url && isGoogleAvatar(fallbackProf.avatar_url)) {
           fallbackProf.avatar_url = null;
         }
         return fallbackProf;
@@ -426,6 +438,11 @@ export const authService = {
     delete payload.id;
     delete payload.created_at;
 
+    // Proactively sanitize any avatar_url in the payload
+    if ('avatar_url' in payload) {
+      payload.avatar_url = sanitizeAvatar(payload.avatar_url);
+    }
+
     // 1. Try UPDATE on public.profiles PostgreSQL table
     let { data, error } = await supabase
       .from('profiles')
@@ -448,13 +465,31 @@ export const authService = {
       }
     }
 
-    // 2. Sync to Supabase Auth User Metadata
+    // If the database profile still contains a Google avatar URL, strip and purge it immediately
+    if (data && data.avatar_url && isGoogleAvatar(data.avatar_url)) {
+      data.avatar_url = null;
+      try {
+        await supabase
+          .from('profiles')
+          .update({ avatar_url: null, updated_at: new Date().toISOString() })
+          .eq('id', userId);
+      } catch (purgeErr) {
+        console.warn('Purge google avatar from db notice:', purgeErr);
+      }
+    }
+
+    // 2. Sync to Supabase Auth User Metadata & permanently wipe Google picture
     try {
       const metaUpdates = {};
       if (profileData.full_name !== undefined) metaUpdates.full_name = profileData.full_name;
       if (profileData.department !== undefined) metaUpdates.department = profileData.department;
       if (profileData.year_of_study !== undefined) metaUpdates.year_of_study = profileData.year_of_study;
-      if ('avatar_url' in profileData) metaUpdates.avatar_url = profileData.avatar_url;
+      if ('avatar_url' in profileData) {
+        metaUpdates.avatar_url = sanitizeAvatar(profileData.avatar_url);
+      } else {
+        metaUpdates.avatar_url = sanitizeAvatar(data?.avatar_url) || null;
+      }
+      metaUpdates.picture = null;
 
       await supabase.auth.updateUser({
         data: metaUpdates,
