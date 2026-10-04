@@ -314,7 +314,7 @@ export const chatService = {
             id: conv.id,
             role: isSeller ? 'selling' : 'buying',
             productId: isItemDeleted ? null : conv.listing_id,
-            productTitle: isItemDeleted ? null : (conv.listing?.title || 'Campus Item'),
+            productTitle: conv.listing?.title || 'Campus Item',
             productPrice: isItemDeleted ? null : Number(conv.listing?.price || 0),
             productImage: isItemDeleted ? null : primaryPhoto,
             isItemDeleted: isItemDeleted,

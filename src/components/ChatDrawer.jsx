@@ -1833,6 +1833,23 @@ export default function ChatDrawer({ onNavigate }) {
               </div>
             )}
 
+            {/* ITEM DELETED ALERT BANNER */}
+            {(!convProduct || convProduct?.status === 'deleted' || currentConv?.isItemDeleted || currentConv?.status === 'deleted') && (
+              <div className="bg-red-500/15 border-b border-red-500/30 px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-red-300 font-medium flex-shrink-0 animate-fadeIn">
+                <div className="flex items-center gap-2">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="text-red-400 flex-shrink-0">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="15" y1="9" x2="9" y2="15" />
+                    <line x1="9" y1="9" x2="15" y2="15" />
+                  </svg>
+                  <span>Notice: This item has been deleted by the seller.</span>
+                </div>
+                <span className="text-[10px] uppercase font-mono font-bold px-2 py-0.5 rounded bg-red-400/20 text-red-200 border border-red-400/30 flex-shrink-0">
+                  Item has been deleted
+                </span>
+              </div>
+            )}
+
             {/* MESSAGES FEED WRAPPER */}
             <div className="relative flex-1 min-h-0 flex flex-col">
               <div 
@@ -1844,39 +1861,72 @@ export default function ChatDrawer({ onNavigate }) {
                 className="flex-1 p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
               >
                 {/* STATIONARY PRODUCT CONTEXT ITEM CARD AT TOP OF CHAT SCROLL */}
-                {currentConv && convProduct && convProduct.status !== 'deleted' && !currentConv.isItemDeleted && (
-                  <div className="bg-[#171914] border border-white/10 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-between text-xs shadow-sm">
-                    <div 
-                      onClick={() => handleViewProduct(convProduct.id || currentConv.productId)}
-                      className="flex items-center gap-3 truncate cursor-pointer group"
-                    >
-                      <img 
-                        src={convProduct.images?.[0] || convProduct.image || currentConv.productImage || '/images/placeholder.svg'} 
-                        alt={convProduct.title || currentConv.productTitle || 'Item'}
-                        onError={(e) => {
-                          e.target.onerror = null;
-                          e.target.src = '/images/placeholder.svg';
-                        }}
-                        className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors" 
-                      />
-                      <div className="truncate space-y-0.5">
-                        <div className="font-unica text-base text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
-                          {convProduct.title || currentConv.productTitle}
-                        </div>
-                        <div className="font-unica text-base text-[#70D100]">
-                          ₹{convProduct.price ?? currentConv.productPrice ?? 0}
-                        </div>
-                      </div>
-                    </div>
+                {currentConv && (
+                  (() => {
+                    const isDeleted = !convProduct || convProduct.status === 'deleted' || currentConv.isItemDeleted || currentConv.status === 'deleted';
 
-                    <button
-                      type="button"
-                      onClick={() => handleViewProduct(convProduct.id || currentConv.productId)}
-                      className="text-xs font-bold uppercase tracking-wider text-black bg-[#70D100] px-3.5 py-1.5 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-md"
-                    >
-                      View Item
-                    </button>
-                  </div>
+                    if (isDeleted) {
+                      return (
+                        <div className="bg-[#171914] border border-red-500/20 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-between text-xs shadow-sm">
+                          <div className="flex items-center gap-3 truncate">
+                            <div className="w-11 h-11 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-center flex-shrink-0 text-red-400">
+                              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <polyline points="3 6 5 6 21 6" />
+                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                              </svg>
+                            </div>
+                            <div className="truncate space-y-0.5">
+                              <div className="font-unica text-base text-white/80 uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px]">
+                                {currentConv.productTitle && currentConv.productTitle !== 'Campus Item' ? currentConv.productTitle : 'Campus Listing'}
+                              </div>
+                              <div className="font-mono text-xs text-red-400/90 font-medium">
+                                Item has been deleted
+                              </div>
+                            </div>
+                          </div>
+
+                          <span className="text-xs font-bold uppercase tracking-wider text-red-300 bg-red-500/15 border border-red-500/30 px-3.5 py-1.5 rounded-full flex-shrink-0 select-none shadow-xs">
+                            Item has been deleted
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="bg-[#171914] border border-white/10 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-between text-xs shadow-sm">
+                        <div 
+                          onClick={() => handleViewProduct(convProduct.id || currentConv.productId)}
+                          className="flex items-center gap-3 truncate cursor-pointer group"
+                        >
+                          <img 
+                            src={convProduct.images?.[0] || convProduct.image || currentConv.productImage || '/images/placeholder.svg'} 
+                            alt={convProduct.title || currentConv.productTitle || 'Item'}
+                            onError={(e) => {
+                              e.target.onerror = null;
+                              e.target.src = '/images/placeholder.svg';
+                            }}
+                            className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors" 
+                          />
+                          <div className="truncate space-y-0.5">
+                            <div className="font-unica text-base text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
+                              {convProduct.title || currentConv.productTitle}
+                            </div>
+                            <div className="font-unica text-base text-[#70D100]">
+                              ₹{convProduct.price ?? currentConv.productPrice ?? 0}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleViewProduct(convProduct.id || currentConv.productId)}
+                          className="text-xs font-bold uppercase tracking-wider text-black bg-[#70D100] px-3.5 py-1.5 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-md"
+                        >
+                          View Item
+                        </button>
+                      </div>
+                    );
+                  })()
                 )}
 
                 {activeMessages.length === 0 ? (
@@ -2720,12 +2770,24 @@ export default function ChatDrawer({ onNavigate }) {
                             </div>
 
                             {(() => {
-                              if (conv.isItemDeleted) return null;
+                              const isDeleted = conv.isItemDeleted || conv.status === 'deleted' || (() => {
+                                const p = (products || []).find((pr) => pr && (pr.id === conv.productId || pr.slug === conv.productId));
+                                return !p || p.status === 'deleted';
+                              })();
+
+                              if (isDeleted) {
+                                return (
+                                  <div className="text-xs font-mono text-red-400/90 truncate font-medium pr-3 tracking-tight flex items-center gap-1.5">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-red-400 flex-shrink-0"></span>
+                                    Item has been deleted
+                                  </div>
+                                );
+                              }
+
                               const p = (products || []).find((pr) => pr && (pr.id === conv.productId || pr.slug === conv.productId));
-                              if (!p || p.status === 'deleted') return null;
                               return (
                                 <div className="text-xs font-mono text-[#70D100] truncate font-medium pr-3 tracking-tight">
-                                  {p.title || conv.productTitle}
+                                  {p?.title || conv.productTitle}
                                 </div>
                               );
                             })()}

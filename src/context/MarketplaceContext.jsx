@@ -2255,7 +2255,7 @@ export function MarketplaceProvider({ children }) {
             isItemDeleted: true,
             itemDeleted: true,
             productId: null,
-            productTitle: null,
+            productTitle: c.productTitle || targetTitle || 'Campus Listing',
             productPrice: null,
             productImage: null,
             status: 'deleted',
