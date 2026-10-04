@@ -2615,19 +2615,20 @@ export default function ChatDrawer({ onNavigate }) {
               <div className="flex-1 flex flex-col min-h-0">
                 {/* Back to Items Bar when an item is selected in MY ITEMS tab */}
                 {activeRoleFilter === 'selling' && selectedItemFilter && selectedItemFilter !== 'all' && (
-                  <div className="px-4 py-2.5 bg-[#171914] border-b border-white/10 flex items-center justify-between text-xs flex-shrink-0 animate-fadeIn">
+                  <div className="relative px-4 py-2.5 bg-[#171914] border-b border-white/10 flex items-center justify-between text-xs flex-shrink-0 animate-fadeIn">
                     <button
                       onClick={() => setSelectedItemFilter('all')}
-                      className="text-xs text-[#70D100] hover:text-[#70D100]/80 font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="text-xs text-[#70D100] hover:text-[#70D100]/80 font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer z-10 flex-shrink-0"
                     >
                       <span>←</span>
-                      <span>Back to Chats by Item</span>
+                      <span>Back</span>
                     </button>
-                    <div className="text-xs font-bold text-[#70D100] font-mono truncate max-w-[180px]">
+                    <div className="absolute left-1/2 -translate-x-1/2 text-center text-xs font-bold text-[#70D100] font-mono truncate max-w-[55%] sm:max-w-[65%]">
                       {selectedItemFilter === 'show_all_selling'
                         ? 'All Item Chats'
                         : ((products || []).find((p) => String(p.id) === String(selectedItemFilter) || (p.slug && String(p.slug) === String(selectedItemFilter)))?.title || activeChatProduct?.title || 'Item Chats')}
                     </div>
+                    <div className="w-10 flex-shrink-0 pointer-events-none" />
                   </div>
                 )}
 
