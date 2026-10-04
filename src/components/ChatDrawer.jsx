@@ -1679,9 +1679,10 @@ export default function ChatDrawer({ onNavigate }) {
                 const currentOtherName = isSellingCurrent
                   ? (currentConv.buyerName || currentConv.buyer?.full_name || 'Buyer')
                   : (currentConv.sellerName || currentConv.seller?.full_name || 'Seller');
-                const currentOtherAvatar = isSellingCurrent
+                const rawOtherAvatar = isSellingCurrent
                   ? (currentConv.buyerAvatar || currentConv.buyer?.avatar_url || null)
                   : (currentConv.sellerAvatar || currentConv.seller?.avatar_url || null);
+                const currentOtherAvatar = rawOtherAvatar && (rawOtherAvatar.includes('googleusercontent.com') || rawOtherAvatar.includes('ggpht.com') || rawOtherAvatar.includes('google.')) ? null : rawOtherAvatar;
                 const currentOtherId = isSellingCurrent
                   ? (currentConv.buyerId || currentConv.buyer?.id || null)
                   : (currentConv.sellerId || currentConv.seller?.id || null);
@@ -2663,9 +2664,10 @@ export default function ChatDrawer({ onNavigate }) {
                             const cardOtherName = isSellingConv
                               ? (conv.buyerName || conv.buyer?.full_name || 'Buyer')
                               : (conv.sellerName || conv.seller?.full_name || 'Seller');
-                            const cardOtherAvatar = isSellingConv
+                            const rawCardAvatar = isSellingConv
                               ? (conv.buyerAvatar || conv.buyer?.avatar_url || null)
                               : (conv.sellerAvatar || conv.seller?.avatar_url || null);
+                            const cardOtherAvatar = rawCardAvatar && (rawCardAvatar.includes('googleusercontent.com') || rawCardAvatar.includes('ggpht.com') || rawCardAvatar.includes('google.')) ? null : rawCardAvatar;
 
                             return (
                               <>

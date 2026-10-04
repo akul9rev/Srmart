@@ -745,7 +745,10 @@ export function MarketplaceProvider({ children }) {
     const emailName = sessionUser.email ? sessionUser.email.split('@')[0] : 'Student';
     const fallbackName = emailName.charAt(0).toUpperCase() + emailName.slice(1);
 
-    let rawAvatar = profile?.avatar_url || sessionUser.user_metadata?.avatar_url || null;
+    let rawAvatar = profile?.avatar_url || null;
+    if (rawAvatar && (rawAvatar.includes('googleusercontent.com') || rawAvatar.includes('ggpht.com') || rawAvatar.includes('google.'))) {
+      rawAvatar = null;
+    }
 
     const userObj = {
       id: sessionUser.id,
@@ -1630,9 +1633,13 @@ export function MarketplaceProvider({ children }) {
 
   const openUserProfileModal = (profile) => {
     if (!profile) return;
+    let profAvatar = profile.avatar || profile.avatar_url || null;
+    if (profAvatar && (profAvatar.includes('googleusercontent.com') || profAvatar.includes('ggpht.com') || profAvatar.includes('google.'))) {
+      profAvatar = null;
+    }
     setViewingProfile({
       name: profile.name || profile.full_name || 'SRM Student',
-      avatar: profile.avatar || profile.avatar_url || null,
+      avatar: profAvatar,
       year: profile.year || profile.year_of_study || 'Student',
       department: profile.department || 'Engineering',
       email: profile.email || null,

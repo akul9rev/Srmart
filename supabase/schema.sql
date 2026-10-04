@@ -126,7 +126,7 @@ BEGIN
     v_dept,
     v_year,
     new.raw_user_meta_data->>'phone',
-    new.raw_user_meta_data->>'avatar_url'
+    NULL
   )
   ON CONFLICT (id) DO UPDATE SET
     full_name = EXCLUDED.full_name,

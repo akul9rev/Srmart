@@ -54,7 +54,8 @@ export default function ProductCard({ product, onNavigate }) {
     product.seller?.year ||
     'Student';
 
-  const sellerAvatar = (isOwner && currentUser?.avatar) || product.seller?.avatar || product.seller?.avatar_url || null;
+  const rawSellerAvatar = (isOwner && currentUser?.avatar) || product.seller?.avatar || product.seller?.avatar_url || null;
+  const sellerAvatar = rawSellerAvatar && (rawSellerAvatar.includes('googleusercontent.com') || rawSellerAvatar.includes('ggpht.com') || rawSellerAvatar.includes('google.')) ? null : rawSellerAvatar;
   const isContain = product.fitMode === 'contain' || product.fit_mode === 'contain' || product.specifications?.fitMode === 'contain';
 
   // Flat Deals special tags

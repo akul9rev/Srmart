@@ -287,6 +287,9 @@ export const authService = {
       .single();
 
     if (error && error.code !== 'PGRST116') throw error;
+    if (data && data.avatar_url && (data.avatar_url.includes('googleusercontent.com') || data.avatar_url.includes('ggpht.com') || data.avatar_url.includes('google.'))) {
+      data.avatar_url = null;
+    }
     return data;
   },
 
@@ -302,8 +305,9 @@ export const authService = {
     }
     const department = extraMetaData.department || authUser.user_metadata?.department || 'Engineering';
     const yearOfStudy = extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || 'Student';
-    let avatarUrl = authUser.user_metadata?.avatar_url || authUser.user_metadata?.picture || null;
-    if (avatarUrl && avatarUrl.includes('googleusercontent.com')) {
+    // Do NOT auto-fetch profile picture from Google OAuth; start with default profile badge
+    let avatarUrl = extraMetaData.avatar_url || null;
+    if (avatarUrl && (avatarUrl.includes('googleusercontent.com') || avatarUrl.includes('ggpht.com') || avatarUrl.includes('google.'))) {
       avatarUrl = null;
     }
 
@@ -318,14 +322,19 @@ export const authService = {
         .maybeSingle();
 
       if (existing?.id) {
-        // Profile already exists: UPDATE only updatable columns (never include email!)
+        // Profile already exists: keep existing custom avatar if user uploaded one, purge if Google avatar
+        let preservedAvatar = existing.avatar_url;
+        if (preservedAvatar && (preservedAvatar.includes('googleusercontent.com') || preservedAvatar.includes('ggpht.com') || preservedAvatar.includes('google.'))) {
+          preservedAvatar = null;
+        }
+
         const { data: updated, error: updateErr } = await supabase
           .from('profiles')
           .update({
             full_name: name,
             department: department,
             year_of_study: yearOfStudy,
-            avatar_url: avatarUrl,
+            avatar_url: preservedAvatar,
             updated_at: new Date().toISOString(),
           })
           .eq('id', authUser.id)
@@ -333,15 +342,21 @@ export const authService = {
           .maybeSingle();
 
         if (!updateErr && updated) {
+          if (updated.avatar_url && (updated.avatar_url.includes('googleusercontent.com') || updated.avatar_url.includes('ggpht.com') || updated.avatar_url.includes('google.'))) {
+            updated.avatar_url = null;
+          }
           return updated;
         }
-        return existing;
+        return {
+          ...existing,
+          avatar_url: preservedAvatar,
+        };
       }
     } catch (e) {
       logger.warn('[AUTH] ensureProfile existing check notice:', e?.message || e);
     }
 
-    // 2. Profile does not exist yet: INSERT new row (email is allowed on INSERT)
+    // 2. Profile does not exist yet: INSERT new row with NULL avatar (default profile badge)
     const cleanEmail = (authUser.email || `${authUser.id}@user.srmart.campus`).trim().toLowerCase();
     try {
       const { data: inserted, error: insertErr } = await supabase
@@ -352,7 +367,7 @@ export const authService = {
           email: cleanEmail,
           department: department,
           year_of_study: yearOfStudy,
-          avatar_url: avatarUrl,
+          avatar_url: null,
           updated_at: new Date().toISOString(),
         })
         .select(safeSelect)
@@ -371,7 +386,12 @@ export const authService = {
         .eq('id', authUser.id)
         .maybeSingle();
 
-      if (fallbackProf?.id) return fallbackProf;
+      if (fallbackProf?.id) {
+        if (fallbackProf.avatar_url && (fallbackProf.avatar_url.includes('googleusercontent.com') || fallbackProf.avatar_url.includes('ggpht.com') || fallbackProf.avatar_url.includes('google.'))) {
+          fallbackProf.avatar_url = null;
+        }
+        return fallbackProf;
+      }
     } catch (e) {
       logger.warn('[AUTH] ensureProfile insert error:', e?.message || e);
     }

@@ -96,7 +96,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     product?.seller?.department ||
     'Engineering';
 
-  const sellerAvatar = (isOwner && currentUser?.avatar) || product?.seller?.avatar || product?.seller?.avatar_url || null;
+  const rawSellerAvatar = (isOwner && currentUser?.avatar) || product?.seller?.avatar || product?.seller?.avatar_url || null;
+  const sellerAvatar = rawSellerAvatar && (rawSellerAvatar.includes('googleusercontent.com') || rawSellerAvatar.includes('ggpht.com') || rawSellerAvatar.includes('google.')) ? null : rawSellerAvatar;
 
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [reportModalOpen, setReportModalOpen] = useState(false);
