@@ -485,8 +485,32 @@ export function MarketplaceProvider({ children }) {
     if (!product) return;
     setActiveChatProduct(product);
     setActiveRoleFilter('selling');
-    setSelectedItemFilter(product.id || product.slug || 'all');
-    setActiveConversationId(null);
+
+    const prodId = product.id ? String(product.id) : null;
+    const prodSlug = product.slug ? String(product.slug) : null;
+    const prodTitle = product.title ? String(product.title).trim().toLowerCase() : '';
+
+    // Find all buyer inquiries for this product
+    const matchingConvs = (conversations || []).filter((c) => {
+      if (!c) return false;
+      const cProdId = c.productId ? String(c.productId) : null;
+      const cTitle = (c.productTitle || '').trim().toLowerCase();
+      const matchesId = (prodId && cProdId === prodId) || (prodSlug && cProdId === prodSlug);
+      const matchesTitle = prodTitle && cTitle && (cTitle === prodTitle || cTitle.includes(prodTitle) || prodTitle.includes(cTitle));
+      return matchesId || matchesTitle;
+    });
+
+    if (matchingConvs.length === 1) {
+      // Exactly 1 buyer inquiry: open the chat directly so the lister can reply immediately!
+      setActiveConversationId(matchingConvs[0].id);
+      setSelectedItemFilter(product.id || product.slug || 'all');
+      markConversationNotificationsRead(matchingConvs[0].id);
+    } else {
+      // Multiple inquiries (or none yet): show the inquiries list for this product
+      setActiveConversationId(null);
+      setSelectedItemFilter(product.id || product.slug || 'all');
+    }
+
     setIsChatDrawerOpen(true);
   };
 

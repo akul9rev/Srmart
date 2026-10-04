@@ -1158,15 +1158,16 @@ export default function ChatDrawer({ onNavigate }) {
   }, [isChatDrawerOpen]);
 
   const convProduct = currentConv && currentConv.productId && !currentConv.isItemDeleted
-    ? (products || []).find((p) => p && (p.id === currentConv.productId || p.slug === currentConv.productId) && p.status !== 'deleted')
+    ? ((products || []).find((p) => p && (String(p.id) === String(currentConv.productId) || (p.slug && String(p.slug) === String(currentConv.productId))) && p.status !== 'deleted') ||
+       (activeChatProduct && (String(activeChatProduct.id) === String(currentConv.productId) || (activeChatProduct.slug && String(activeChatProduct.slug) === String(currentConv.productId))) ? activeChatProduct : null))
     : null;
 
   // Seller's listed products
   const myProducts = (products || []).filter((p) => {
     if (!p || !currentUser) return false;
     return (
-      (p.seller?.id && p.seller.id === currentUser.id) ||
-      (p.seller_id && p.seller_id === currentUser.id) ||
+      (p.seller?.id && String(p.seller.id).toLowerCase() === String(currentUser.id).toLowerCase()) ||
+      (p.seller_id && String(p.seller_id).toLowerCase() === String(currentUser.id).toLowerCase()) ||
       (p.seller?.email && p.seller.email === currentUser.email) ||
       (currentUser.name && p.seller?.name && currentUser.name.trim().toLowerCase() === p.seller.name.trim().toLowerCase())
     );
@@ -1192,13 +1193,28 @@ export default function ChatDrawer({ onNavigate }) {
     });
   }, [conversations]);
 
-  // Seller's listed products (strictly based on actual products listed by this user)
-  const myListedItemsList = myProducts;
-  const hasListedItems = myListedItemsList.length > 0;
+  // Seller's listed products (strictly based on actual products listed by this user + currently active product if owned)
+  const myListedItemsList = React.useMemo(() => {
+    const list = [...myProducts];
+    if (activeChatProduct && currentUser) {
+      const sellerId = activeChatProduct.seller?.id || activeChatProduct.seller_id;
+      if (sellerId && String(sellerId).toLowerCase() === String(currentUser.id).toLowerCase()) {
+        const alreadyIn = list.some(
+          (p) => String(p.id) === String(activeChatProduct.id) || (p.slug && activeChatProduct.slug && String(p.slug) === String(activeChatProduct.slug))
+        );
+        if (!alreadyIn) {
+          list.unshift(activeChatProduct);
+        }
+      }
+    }
+    return list;
+  }, [myProducts, activeChatProduct, currentUser]);
 
-  // If user has no listed items, show only SELLERS (buying conversations), no need of 'all' or 'selling'
+  const hasListedItems = myListedItemsList.length > 0 || conversations.some((c) => c && (c.role === 'selling' || (c.sellerId && currentUser?.id && String(c.sellerId).toLowerCase() === String(currentUser.id).toLowerCase())));
+
+  // If user has no listed items and is on 'all' view, default to 'buying'
   useEffect(() => {
-    if (!hasListedItems && activeRoleFilter !== 'spam' && activeRoleFilter !== 'buying') {
+    if (!hasListedItems && activeRoleFilter === 'all') {
       setActiveRoleFilter('buying');
     }
   }, [hasListedItems, activeRoleFilter, setActiveRoleFilter]);
@@ -1214,30 +1230,37 @@ export default function ChatDrawer({ onNavigate }) {
   }, [deliveredConversations, spamConvIds]);
 
   const getConvCountForItem = (item) => {
-    const targetId = item.id || item.slug;
-    const targetSlug = item.slug || item.id;
-    const targetTitle = item.title;
-    return regularConversations.filter(
-      (c) =>
-        c.role === 'selling' &&
-        (c.productId === targetId ||
-          c.productId === targetSlug ||
-          (targetTitle && c.productTitle === targetTitle))
-    ).length;
+    if (!item) return 0;
+    const targetId = item.id ? String(item.id) : null;
+    const targetSlug = item.slug ? String(item.slug) : null;
+    const targetTitle = item.title ? String(item.title).trim().toLowerCase() : '';
+
+    return regularConversations.filter((c) => {
+      const isSeller = c.role === 'selling' || (c.sellerId && currentUser?.id && String(c.sellerId).toLowerCase() === String(currentUser.id).toLowerCase());
+      if (!isSeller) return false;
+      const cProdId = c.productId ? String(c.productId) : null;
+      const cTitle = (c.productTitle || '').trim().toLowerCase();
+      const matchesId = (targetId && cProdId === targetId) || (targetSlug && cProdId === targetSlug);
+      const matchesTitle = targetTitle && cTitle && (cTitle === targetTitle || cTitle.includes(targetTitle) || targetTitle.includes(cTitle));
+      return matchesId || matchesTitle;
+    }).length;
   };
 
   const getUnreadCountForItem = (item) => {
-    const targetId = item.id || item.slug;
-    const targetSlug = item.slug || item.id;
-    const targetTitle = item.title;
-    return regularConversations.filter(
-      (c) =>
-        c.role === 'selling' &&
-        c.unread &&
-        (c.productId === targetId ||
-          c.productId === targetSlug ||
-          (targetTitle && c.productTitle === targetTitle))
-    ).length;
+    if (!item) return 0;
+    const targetId = item.id ? String(item.id) : null;
+    const targetSlug = item.slug ? String(item.slug) : null;
+    const targetTitle = item.title ? String(item.title).trim().toLowerCase() : '';
+
+    return regularConversations.filter((c) => {
+      const isSeller = c.role === 'selling' || (c.sellerId && currentUser?.id && String(c.sellerId).toLowerCase() === String(currentUser.id).toLowerCase());
+      if (!isSeller || !c.unread) return false;
+      const cProdId = c.productId ? String(c.productId) : null;
+      const cTitle = (c.productTitle || '').trim().toLowerCase();
+      const matchesId = (targetId && cProdId === targetId) || (targetSlug && cProdId === targetSlug);
+      const matchesTitle = targetTitle && cTitle && (cTitle === targetTitle || cTitle.includes(targetTitle) || targetTitle.includes(cTitle));
+      return matchesId || matchesTitle;
+    }).length;
   };
 
   // Filter conversations by role & selected item (supporting SPAM box tab)
@@ -1246,33 +1269,34 @@ export default function ChatDrawer({ onNavigate }) {
       return spamConversations;
     }
 
-    if (!hasListedItems) {
-      return regularConversations;
-    }
-
     return regularConversations.filter((conv) => {
-      if (activeRoleFilter === 'buying' && conv.role !== 'buying') return false;
-      if (activeRoleFilter === 'selling' && conv.role !== 'selling') return false;
+      const isSellingConv = conv.role === 'selling' || (conv.sellerId && currentUser?.id && String(conv.sellerId).toLowerCase() === String(currentUser.id).toLowerCase());
+      if (activeRoleFilter === 'buying' && isSellingConv) return false;
+      if (activeRoleFilter === 'selling' && !isSellingConv) return false;
 
       // Filter by item under selling (MY ITEMS) tab
       if (activeRoleFilter === 'selling' && selectedItemFilter && selectedItemFilter !== 'all' && selectedItemFilter !== 'show_all_selling') {
-        const targetProduct = products.find((p) => p.id === selectedItemFilter || p.slug === selectedItemFilter);
-        const targetId = targetProduct?.id || selectedItemFilter;
-        const targetSlug = targetProduct?.slug || selectedItemFilter;
-        const targetTitle = targetProduct?.title;
+        const targetProduct = (products || []).find((p) => String(p.id) === String(selectedItemFilter) || (p.slug && String(p.slug) === String(selectedItemFilter))) ||
+          (activeChatProduct && (String(activeChatProduct.id) === String(selectedItemFilter) || (activeChatProduct.slug && String(activeChatProduct.slug) === String(selectedItemFilter))) ? activeChatProduct : null);
 
-        if (
-          conv.productId !== targetId &&
-          conv.productId !== targetSlug &&
-          (!targetTitle || conv.productTitle !== targetTitle)
-        ) {
+        const targetId = targetProduct?.id ? String(targetProduct.id) : String(selectedItemFilter);
+        const targetSlug = targetProduct?.slug ? String(targetProduct.slug) : String(selectedItemFilter);
+        const targetTitle = (targetProduct?.title || activeChatProduct?.title || '').trim().toLowerCase();
+
+        const convProdId = conv.productId ? String(conv.productId) : null;
+        const convTitle = (conv.productTitle || '').trim().toLowerCase();
+
+        const matchesId = convProdId && (convProdId === targetId || convProdId === targetSlug);
+        const matchesTitle = targetTitle && convTitle && (convTitle === targetTitle || convTitle.includes(targetTitle) || targetTitle.includes(convTitle));
+
+        if (!matchesId && !matchesTitle) {
           return false;
         }
       }
 
       return true;
     });
-  }, [activeRoleFilter, spamConversations, regularConversations, selectedItemFilter, products, hasListedItems]);
+  }, [activeRoleFilter, spamConversations, regularConversations, selectedItemFilter, products, activeChatProduct, currentUser]);
 
   // Sort conversations: Pinned chats first, then order
   const sortedConversations = [...(filteredConversations || [])].sort((a, b) => {
@@ -1696,8 +1720,8 @@ export default function ChatDrawer({ onNavigate }) {
                           id: currentOtherId,
                           name: currentOtherName,
                           avatar: currentOtherAvatar,
-                          year: currentConv.sellerYear,
-                          department: currentConv.sellerDepartment,
+                          year: isSellingCurrent ? (currentConv.buyerYear || currentConv.buyer?.year_of_study || 'Student') : (currentConv.sellerYear || currentConv.seller?.year_of_study || 'Student'),
+                          department: isSellingCurrent ? (currentConv.buyerDepartment || currentConv.buyer?.department || 'Engineering') : (currentConv.sellerDepartment || currentConv.seller?.department || 'Engineering'),
                         });
                       }
                     }}
@@ -1848,7 +1872,7 @@ export default function ChatDrawer({ onNavigate }) {
                 {/* STATIONARY PRODUCT CONTEXT ITEM CARD AT TOP OF CHAT SCROLL */}
                 {currentConv && (
                   (() => {
-                    const isDeleted = !convProduct || convProduct.status === 'deleted' || currentConv.isItemDeleted || currentConv.status === 'deleted';
+                    const isDeleted = Boolean((convProduct && convProduct.status === 'deleted') || currentConv.isItemDeleted || currentConv.status === 'deleted');
 
                     if (isDeleted) {
                       return (
@@ -1874,15 +1898,17 @@ export default function ChatDrawer({ onNavigate }) {
                       );
                     }
 
+                    const targetProdKey = convProduct?.id || convProduct?.slug || currentConv.productId;
+
                     return (
                       <div className="bg-[#171914] border border-white/10 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-between text-xs shadow-sm">
                         <div 
-                          onClick={() => handleViewProduct(convProduct.id || currentConv.productId)}
+                          onClick={() => targetProdKey && handleViewProduct(targetProdKey)}
                           className="flex items-center gap-3 truncate cursor-pointer group"
                         >
                           <img 
-                            src={convProduct.images?.[0] || convProduct.image || currentConv.productImage || '/images/placeholder.svg'} 
-                            alt={convProduct.title || currentConv.productTitle || 'Item'}
+                            src={convProduct?.images?.[0] || convProduct?.image || currentConv.productImage || '/images/placeholder.svg'} 
+                            alt={convProduct?.title || currentConv.productTitle || 'Item'}
                             onError={(e) => {
                               e.target.onerror = null;
                               e.target.src = '/images/placeholder.svg';
@@ -1891,21 +1917,23 @@ export default function ChatDrawer({ onNavigate }) {
                           />
                           <div className="truncate space-y-0.5">
                             <div className="font-unica text-base text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
-                              {convProduct.title || currentConv.productTitle}
+                              {convProduct?.title || currentConv.productTitle}
                             </div>
                             <div className="font-unica text-base text-[#70D100]">
-                              ₹{convProduct.price ?? currentConv.productPrice ?? 0}
+                              ₹{convProduct?.price ?? currentConv.productPrice ?? 0}
                             </div>
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleViewProduct(convProduct.id || currentConv.productId)}
-                          className="text-xs font-bold uppercase tracking-wider text-black bg-[#70D100] px-3.5 py-1.5 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-md"
-                        >
-                          View Item
-                        </button>
+                        {targetProdKey && (
+                          <button
+                            type="button"
+                            onClick={() => handleViewProduct(targetProdKey)}
+                            className="text-xs font-bold uppercase tracking-wider text-black bg-[#70D100] px-3.5 py-1.5 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-md"
+                          >
+                            View Item
+                          </button>
+                        )}
                       </div>
                     );
                   })()
@@ -2598,7 +2626,7 @@ export default function ChatDrawer({ onNavigate }) {
                     <div className="text-[11px] text-white/50 font-mono truncate max-w-[170px]">
                       {selectedItemFilter === 'show_all_selling'
                         ? 'All Item Chats'
-                        : (products.find((p) => p.id === selectedItemFilter || p.slug === selectedItemFilter)?.title || 'Item Chats')}
+                        : ((products || []).find((p) => String(p.id) === String(selectedItemFilter) || (p.slug && String(p.slug) === String(selectedItemFilter)))?.title || activeChatProduct?.title || 'Item Chats')}
                     </div>
                   </div>
                 )}
