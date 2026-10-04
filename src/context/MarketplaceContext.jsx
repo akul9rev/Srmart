@@ -2441,7 +2441,7 @@ export function MarketplaceProvider({ children }) {
     }
 
     try {
-      const user = await authService.signUp({
+      const result = await authService.signUp({
         name: name.trim(),
         email: cleanEmail,
         department: dept,
@@ -2450,7 +2450,14 @@ export function MarketplaceProvider({ children }) {
         password: pwd,
       });
 
+      const user = result?.user || (result?.id ? result : null);
+      const requiresConfirmation = Boolean(result?.requiresConfirmation);
+
       if (user) {
+        if (requiresConfirmation) {
+          return { user, requiresConfirmation: true, error: null };
+        }
+
         await syncUserData(user);
         setSelectedCategory('All');
         setSearchQuery('');
@@ -2463,7 +2470,7 @@ export function MarketplaceProvider({ children }) {
             } catch (e) {}
           }
         } catch (e) {}
-        return { user, error: null };
+        return { user, requiresConfirmation: false, error: null };
       } else {
         return { user: null, error: 'Could not complete registration. Please check your details.' };
       }

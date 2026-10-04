@@ -82,6 +82,14 @@ export function normalizeError(error, context = 'general') {
 
   // 2. Authentication Scenarios
   if (context === 'auth' || msgLower.includes('auth') || msgLower.includes('password') || msgLower.includes('credentials') || msgLower.includes('login')) {
+    if (msgLower.includes('email not confirmed') || msgLower.includes('email_not_confirmed') || msgLower.includes('unconfirmed')) {
+      return {
+        title: 'Email not confirmed',
+        message: 'Please check your email and click the confirmation link to activate your account.',
+        category: ERROR_CATEGORIES.AUTH,
+        isNetwork: false,
+      };
+    }
     if (msgLower.includes('invalid login credentials') || msgLower.includes('invalid_credentials') || msgLower.includes('wrong password')) {
       return {
         title: 'Login failed',

@@ -86,6 +86,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [errorMessage, setErrorMessage] = useState('');
   const [errorShakeKey, setErrorShakeKey] = useState(0);
   const [successMessage, setSuccessMessage] = useState('');
+  const [registeredEmailPendingConfirm, setRegisteredEmailPendingConfirm] = useState(null);
 
   const showError = (msg) => {
     setErrorMessage(msg);
@@ -325,10 +326,19 @@ export default function AuthPage({ currentPath, onNavigate }) {
         return;
       }
 
-      setSuccessMessage(`Account created for ${regName} (${regYear} · ${regDepartment})! Welcome to SRMART.`);
-      setTimeout(() => {
-        finishAuthAndRedirect();
-      }, 900);
+      if (res?.requiresConfirmation) {
+        const confirmedEmail = regEmail.trim().toLowerCase();
+        setRegisteredEmailPendingConfirm(confirmedEmail);
+        setLoginEmail(confirmedEmail);
+        setErrorMessage('');
+        setSuccessMessage(`Activation link sent to ${confirmedEmail}! Please check your inbox and spam folder.`);
+        setIsRegister(false);
+      } else {
+        setSuccessMessage(`Account created for ${regName} (${regYear} · ${regDepartment})! Welcome to SRMART.`);
+        setTimeout(() => {
+          finishAuthAndRedirect();
+        }, 900);
+      }
     } catch (err) {
       showError(normalizeError(err, 'auth').userMessage);
     } finally {
@@ -985,6 +995,21 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       <div className="border-t border-gray-200 w-full" />
                       <span className="bg-white px-3 text-[11px] font-semibold text-gray-400 absolute">or</span>
                     </div>
+
+                    {registeredEmailPendingConfirm && (
+                      <div className="p-3.5 bg-[#70D100]/12 border border-[#70D100]/40 rounded-xl text-left shadow-xs space-y-1.5 animate-fadeIn">
+                        <div className="flex items-center gap-2 text-emerald-950 font-bold text-xs sm:text-sm">
+                          <span className="w-5 h-5 rounded-full bg-[#70D100]/30 text-emerald-900 flex items-center justify-center text-xs flex-shrink-0">✉</span>
+                          <span>Verification link sent</span>
+                        </div>
+                        <p className="text-xs text-gray-700 leading-relaxed">
+                          We sent an activation link to <span className="font-semibold text-black">{registeredEmailPendingConfirm}</span>. Please click the link in your email to confirm your account, then log in below.
+                        </p>
+                        <p className="text-[11px] text-gray-500">
+                          Didn't receive it? Please check your spam or promotions folder.
+                        </p>
+                      </div>
+                    )}
 
                     <form onSubmit={handleLoginSubmit} className="space-y-3">
                       <div>

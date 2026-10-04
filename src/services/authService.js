@@ -186,17 +186,33 @@ export const authService = {
 
     if (error) throw new Error(formatAuthError(error));
 
-    // Ensure profile entry exists
-    if (data.user) {
-      await this.ensureProfile(data.user, {
-        name,
-        department,
-        yearOfStudy,
-        phone,
-      });
+    // Check if user already exists (Supabase returns empty identities array when email confirmation is active)
+    const isExistingUser = data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0;
+    if (isExistingUser) {
+      throw new Error('An account with this email address already exists. Please log in.');
     }
 
-    return data.user;
+    const requiresConfirmation = !data.session;
+
+    // Ensure profile entry exists
+    if (data.user) {
+      try {
+        await this.ensureProfile(data.user, {
+          name,
+          department,
+          yearOfStudy,
+          phone,
+        });
+      } catch (profErr) {
+        console.warn('Profile ensure notice during signup:', profErr);
+      }
+    }
+
+    return {
+      user: data.user,
+      session: data.session,
+      requiresConfirmation,
+    };
   },
 
   /**
