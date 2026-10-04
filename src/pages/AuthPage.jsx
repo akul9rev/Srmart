@@ -1069,8 +1069,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         <option value="Mechanical Eng (MECH)">Mechanical Eng (MECH)</option>
                         <option value="Civil Eng">Civil Eng</option>
                         <option value="Biotechnology">Biotechnology</option>
-                        <option value="Aerospace / Automotive">Aerospace / Automotive</option>
-                        <option value="Management / MBA">Management / MBA</option>
+                        <option value="Aerospace">Aerospace</option>
+                        <option value="MBA">MBA</option>
                         <option value="Medical">Medical</option>
                         <option value="Humanities">Humanities</option>
                         <option value="Other">Other</option>
@@ -1091,7 +1091,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         <option value="2nd Year">2nd Year</option>
                         <option value="3rd Year">3rd Year</option>
                         <option value="4th Year">4th Year</option>
-                        <option value="Post Graduate">Post Graduate / PhD</option>
+                        <option value="Postgraduate">Postgraduate</option>
+                        <option value="PhD">PhD</option>
                       </select>
                     </div>
 

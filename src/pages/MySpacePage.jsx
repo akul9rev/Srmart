@@ -17,8 +17,8 @@ const DEPARTMENTS = [
   'Mechanical Eng (MECH)',
   'Civil Eng',
   'Biotechnology',
-  'Aerospace / Automotive',
-  'Management / MBA',
+  'Aerospace',
+  'MBA',
   'Medical',
   'Humanities',
   'Other',
@@ -29,8 +29,8 @@ const YEARS_OF_STUDY = [
   '2nd Year',
   '3rd Year',
   '4th Year',
-  'Postgraduate / M.Tech / MBA',
-  'PhD / Scholar',
+  'Postgraduate',
+  'PhD',
 ];
 
 export default function MySpacePage({ onNavigate, currentPath }) {
@@ -150,14 +150,26 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         initialDept = userDept;
       } else if (userDept === 'Computer Science & Eng (CSE)' || userDept === 'Computer Science' || userDept === 'CSE') {
         initialDept = 'CTech Department';
+      } else if (userDept === 'Management / MBA' || userDept === 'Management') {
+        initialDept = 'MBA';
+      } else if (userDept === 'Aerospace / Automotive') {
+        initialDept = 'Aerospace';
       }
     }
     setEditDepartment(initialDept);
-    setEditYear(
-      currentUser?.year && currentUser?.year !== 'Student' && YEARS_OF_STUDY.includes(currentUser.year)
-        ? currentUser.year
-        : ''
-    );
+
+    let initialYear = '';
+    const userYear = currentUser?.year;
+    if (userYear && userYear !== 'Student') {
+      if (YEARS_OF_STUDY.includes(userYear)) {
+        initialYear = userYear;
+      } else if (userYear.toLowerCase().includes('postgraduate') || userYear.toLowerCase().includes('post graduate') || userYear.includes('M.Tech')) {
+        initialYear = 'Postgraduate';
+      } else if (userYear.toLowerCase().includes('phd') || userYear.toLowerCase().includes('scholar')) {
+        initialYear = 'PhD';
+      }
+    }
+    setEditYear(initialYear);
     setEditError('');
     setEditSuccess('');
     setIsEditModalOpen(true);
@@ -556,6 +568,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       <span className="px-3.5 py-1 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 text-xs font-semibold uppercase tracking-wider whitespace-nowrap">
                         {currentUser.department === 'Computer Science & Eng (CSE)' || currentUser.department === 'Computer Science' || currentUser.department === 'CSE'
                           ? 'CTech Department'
+                          : currentUser.department === 'Management / MBA' || currentUser.department === 'Management'
+                          ? 'MBA'
+                          : currentUser.department === 'Aerospace / Automotive'
+                          ? 'Aerospace'
                           : currentUser.department}
                       </span>
                     ) : (
@@ -571,7 +587,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
                     {currentUser?.year && currentUser.year !== 'Student' ? (
                       <span className="px-3.5 py-1 rounded-full bg-white/10 text-white/90 border border-white/15 text-xs font-semibold uppercase tracking-wider whitespace-nowrap">
-                        {currentUser.year}
+                        {currentUser.year === 'Postgraduate / M.Tech / MBA' || currentUser.year === 'Post Graduate'
+                          ? 'Postgraduate'
+                          : currentUser.year === 'PhD / Scholar'
+                          ? 'PhD'
+                          : currentUser.year}
                       </span>
                     ) : (
                       <button

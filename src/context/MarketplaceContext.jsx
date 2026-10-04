@@ -544,6 +544,13 @@ export function MarketplaceProvider({ children }) {
           if (!parsed.full_name && parsed.name) parsed.full_name = parsed.name;
           if (!parsed.year && parsed.year_of_study) parsed.year = parsed.year_of_study;
           if (!parsed.year_of_study && parsed.year) parsed.year_of_study = parsed.year;
+          if (parsed.department === 'Management / MBA' || parsed.department === 'Management') parsed.department = 'MBA';
+          if (parsed.department === 'Aerospace / Automotive') parsed.department = 'Aerospace';
+          if (parsed.department === 'Computer Science & Eng (CSE)' || parsed.department === 'Computer Science' || parsed.department === 'CSE') parsed.department = 'CTech Department';
+          if (parsed.year === 'Postgraduate / M.Tech / MBA' || parsed.year === 'Post Graduate') parsed.year = 'Postgraduate';
+          if (parsed.year === 'PhD / Scholar') parsed.year = 'PhD';
+          if (parsed.year_of_study === 'Postgraduate / M.Tech / MBA' || parsed.year_of_study === 'Post Graduate') parsed.year_of_study = 'Postgraduate';
+          if (parsed.year_of_study === 'PhD / Scholar') parsed.year_of_study = 'PhD';
           // Strip any Google-hosted avatar URLs to preserve campus initial badges
           if (parsed.avatar && isGoogleAvatar(parsed.avatar)) {
             parsed.avatar = null;
@@ -753,12 +760,21 @@ export function MarketplaceProvider({ children }) {
 
     let rawAvatar = sanitizeAvatar(profile?.avatar_url);
 
+    let userDept = profile?.department || sessionUser.user_metadata?.department || 'Engineering';
+    if (userDept === 'Management / MBA' || userDept === 'Management') userDept = 'MBA';
+    if (userDept === 'Aerospace / Automotive') userDept = 'Aerospace';
+    if (userDept === 'Computer Science & Eng (CSE)' || userDept === 'Computer Science' || userDept === 'CSE') userDept = 'CTech Department';
+
+    let userYear = profile?.year_of_study || sessionUser.user_metadata?.year_of_study || 'Student';
+    if (userYear === 'Postgraduate / M.Tech / MBA' || userYear === 'Post Graduate') userYear = 'Postgraduate';
+    if (userYear === 'PhD / Scholar') userYear = 'PhD';
+
     const userObj = {
       id: sessionUser.id,
       name: profile?.full_name || sessionUser.user_metadata?.full_name || fallbackName,
       email: sessionUser.email,
-      year: profile?.year_of_study || sessionUser.user_metadata?.year_of_study || 'Student',
-      department: profile?.department || sessionUser.user_metadata?.department || 'Engineering',
+      year: userYear,
+      department: userDept,
       avatar: rawAvatar,
     };
     
