@@ -2623,7 +2623,7 @@ export default function ChatDrawer({ onNavigate }) {
                       <span>←</span>
                       <span>Back to Chats by Item</span>
                     </button>
-                    <div className="text-[11px] text-white/50 font-mono truncate max-w-[170px]">
+                    <div className="text-xs font-bold text-[#70D100] font-mono truncate max-w-[180px]">
                       {selectedItemFilter === 'show_all_selling'
                         ? 'All Item Chats'
                         : ((products || []).find((p) => String(p.id) === String(selectedItemFilter) || (p.slug && String(p.slug) === String(selectedItemFilter)))?.title || activeChatProduct?.title || 'Item Chats')}
