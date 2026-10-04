@@ -8,7 +8,9 @@ import { normalizeError } from '../utils/errorHandler';
 
 const DEPARTMENTS = [
   'Computer Science & Eng (CSE)',
-  'Information Technology (IT)',
+  'DSBS Department',
+  'CINTEL Department',
+  'NWC Department',
   'Electronics & Comm (ECE)',
   'Electrical & Electronics (EEE)',
   'Mechanical Eng (MECH)',
