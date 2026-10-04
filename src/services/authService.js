@@ -328,12 +328,23 @@ export const authService = {
           preservedAvatar = null;
         }
 
+        // Preserve existing customized department and year of study so returning users do not lose their settings
+        const preservedDepartment = (existing.department && existing.department !== 'Engineering')
+          ? existing.department
+          : (extraMetaData.department || authUser.user_metadata?.department || existing.department || 'Engineering');
+
+        const preservedYear = (existing.year_of_study && existing.year_of_study !== 'Student')
+          ? existing.year_of_study
+          : (extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || existing.year_of_study || 'Student');
+
+        const preservedName = existing.full_name || name;
+
         const { data: updated, error: updateErr } = await supabase
           .from('profiles')
           .update({
-            full_name: name,
-            department: department,
-            year_of_study: yearOfStudy,
+            full_name: preservedName,
+            department: preservedDepartment,
+            year_of_study: preservedYear,
             avatar_url: preservedAvatar,
             updated_at: new Date().toISOString(),
           })

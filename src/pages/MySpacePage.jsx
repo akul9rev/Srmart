@@ -140,12 +140,37 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const handleOpenEditModal = () => {
     setEditName(currentUser?.name || '');
-    setEditDepartment(currentUser?.department || 'Computer Science & Eng (CSE)');
-    setEditYear(currentUser?.year || '3rd Year');
+    setEditDepartment(
+      currentUser?.department && currentUser?.department !== 'Engineering' && DEPARTMENTS.includes(currentUser.department)
+        ? currentUser.department
+        : ''
+    );
+    setEditYear(
+      currentUser?.year && currentUser?.year !== 'Student' && YEARS_OF_STUDY.includes(currentUser.year)
+        ? currentUser.year
+        : ''
+    );
     setEditError('');
     setEditSuccess('');
     setIsEditModalOpen(true);
   };
+
+  // Auto-open Edit Profile modal if ?edit=true is present in query parameters
+  useEffect(() => {
+    if (!currentUser) return;
+    try {
+      const search = window.location.search || (currentPath && currentPath.includes('?') ? '?' + currentPath.split('?')[1] : '');
+      const editParam = new URLSearchParams(search).get('edit');
+      if (editParam === 'true') {
+        handleOpenEditModal();
+        try {
+          const tabParam = new URLSearchParams(search).get('tab');
+          const cleanUrl = window.location.pathname + (tabParam ? `?tab=${tabParam}` : '');
+          window.history.replaceState({}, '', cleanUrl);
+        } catch (e) {}
+      }
+    } catch (e) {}
+  }, [currentPath, currentUser]);
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -158,6 +183,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
     if (editName.trim().length < 2) {
       setEditError('Full name must be at least 2 characters long.');
+      return;
+    }
+    if (!editDepartment || editDepartment === 'Engineering' || !DEPARTMENTS.includes(editDepartment)) {
+      setEditError('Please select your academic department.');
+      return;
+    }
+    if (!editYear || editYear === 'Student' || !YEARS_OF_STUDY.includes(editYear)) {
+      setEditError('Please select your year of study.');
       return;
     }
 
@@ -511,12 +544,35 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   
                   {/* Badges Row - Department & Year of Study */}
                   <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
-                    <span className="px-3.5 py-1 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 text-xs font-semibold uppercase tracking-wider">
-                      {currentUser?.department || 'Engineering'}
-                    </span>
-                    <span className="px-3.5 py-1 rounded-full bg-white/10 text-white/90 border border-white/15 text-xs font-semibold uppercase tracking-wider">
-                      {currentUser?.year || 'Student'}
-                    </span>
+                    {currentUser?.department && currentUser.department !== 'Engineering' ? (
+                      <span className="px-3.5 py-1 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 text-xs font-semibold uppercase tracking-wider">
+                        {currentUser.department}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleOpenEditModal}
+                        className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                        + Set Department
+                      </button>
+                    )}
+
+                    {currentUser?.year && currentUser.year !== 'Student' ? (
+                      <span className="px-3.5 py-1 rounded-full bg-white/10 text-white/90 border border-white/15 text-xs font-semibold uppercase tracking-wider">
+                        {currentUser.year}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleOpenEditModal}
+                        className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                        + Set Year
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -841,6 +897,19 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 ✕
               </button>
             </div>
+
+            {/* Profile Completion Guidance Banner */}
+            {(!currentUser?.department || currentUser?.department === 'Engineering' || !currentUser?.year || currentUser?.year === 'Student') && (
+              <div className="mb-3 p-3 bg-[#70D100]/10 border border-[#70D100]/30 rounded-xl text-left flex items-start gap-2.5 animate-fadeIn flex-shrink-0">
+                <span className="text-[#70D100] text-sm leading-none mt-0.5">ℹ️</span>
+                <div>
+                  <p className="text-xs font-semibold text-white">Complete Your Campus Profile</p>
+                  <p className="text-[11px] text-white/70 mt-0.5 leading-relaxed">
+                    Please select your SRM Department and Year of Study below so other students know who they are trading with.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Error & Success Messages */}
             {editError && (

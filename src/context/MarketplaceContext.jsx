@@ -761,6 +761,34 @@ export function MarketplaceProvider({ children }) {
     
     setCurrentUser(userObj);
 
+    // If user arrived from Google Auth and has unconfigured or default department/year,
+    // take them directly to MySpace with Edit Profile opened so they can pick their real details
+    const isGoogleAuth =
+      sessionUser.app_metadata?.provider === 'google' ||
+      sessionUser.identities?.some((id) => id.provider === 'google') ||
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_pending_google_auth') === 'true');
+
+    const isProfileIncomplete =
+      !userObj.department ||
+      userObj.department === 'Engineering' ||
+      !userObj.year ||
+      userObj.year === 'Student';
+
+    if (isGoogleAuth) {
+      try {
+        sessionStorage.removeItem('srmart_pending_google_auth');
+      } catch (e) {}
+
+      if (isProfileIncomplete) {
+        setTimeout(() => {
+          if (typeof window !== 'undefined' && (window.location.pathname !== '/myspace' || !window.location.search.includes('edit=true'))) {
+            window.history.pushState({}, '', '/myspace?edit=true');
+            window.dispatchEvent(new PopStateEvent('popstate'));
+          }
+        }, 120);
+      }
+    }
+
     try {
       const [savedIds, userConvs, userNotifs] = await Promise.all([
         savedService.getSavedListingIds(sessionUser.id),

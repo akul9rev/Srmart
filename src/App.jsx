@@ -49,7 +49,9 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isAuthPag
 }
 
 export default function App() {
-  const [currentPath, setCurrentPath] = useState(window.location.pathname || '/');
+  const [currentPath, setCurrentPath] = useState(
+    (typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/') || '/'
+  );
 
   useEffect(() => {
     // Only clean up recovery flags if URL does not indicate an active password recovery flow
@@ -62,7 +64,7 @@ export default function App() {
     }
 
     const handlePopState = () => {
-      setCurrentPath(window.location.pathname || '/');
+      setCurrentPath((window.location.pathname + window.location.search) || '/');
     };
 
     window.addEventListener('popstate', handlePopState);

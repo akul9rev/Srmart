@@ -107,15 +107,21 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setSuccessMessage('');
     try {
       setIsSubmitting(true);
+      try {
+        sessionStorage.setItem('srmart_pending_google_auth', 'true');
+      } catch (e) {}
       const res = await loginWithGoogle();
       if (res && res.error) {
+        try {
+          sessionStorage.removeItem('srmart_pending_google_auth');
+        } catch (e) {}
         showError(normalizeError(res.error, 'auth').userMessage);
         return;
       }
       if (res?.fallback || !isSupabaseConfigured) {
         setSuccessMessage('Successfully signed in with Google!');
         setTimeout(() => {
-          finishAuthAndRedirect();
+          onNavigate('/myspace?edit=true');
         }, 900);
       }
     } catch (err) {
