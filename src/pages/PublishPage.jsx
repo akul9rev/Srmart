@@ -31,7 +31,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
   const [price, setPrice] = useState('');
   const [condition, setCondition] = useState('Good');
   const [description, setDescription] = useState('');
-  const [locationSelect, setLocationSelect] = useState('Abode Valley');
+  const [locationSelect, setLocationSelect] = useState('Arch Gate');
   const [customLocation, setCustomLocation] = useState('');
   const [isNegotiable, setIsNegotiable] = useState(true);
 
@@ -230,7 +230,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
         setPrice(found.price ? String(found.price) : '');
         setCondition(found.condition || 'Good');
         setDescription(found.description || '');
-        const standardLocs = ['Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Arch Gate', 'Potheri Station Area'];
+        const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
         if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
           setLocationSelect(found.pickupLocation);
           setCustomLocation('');
@@ -648,7 +648,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
     setPrice('');
     setCondition('Good');
     setDescription('');
-    setLocationSelect('Abode Valley');
+    setLocationSelect('Arch Gate');
     setCustomLocation('');
     setProjectCourse('');
     setBrokerage('0');
@@ -1441,6 +1441,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
                 <AppSelect
                   value={locationSelect}
                   options={[
+                    { value: 'Arch Gate', label: 'Arch Gate' },
                     { value: 'Abode Valley', label: 'Abode Valley' },
                     { value: 'Estancia', label: 'Estancia Apartments' },
                     { value: 'Tech Park / Java Canteen', label: 'Tech Park / Java Canteen' },
@@ -1448,7 +1449,6 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     { value: 'Clock Tower Area', label: 'Clock Tower Area' },
                     { value: 'Boys Hostel', label: 'Boys Hostel' },
                     { value: 'Girls Hostel', label: 'Girls Hostel' },
-                    { value: 'Arch Gate', label: 'Arch Gate' },
                     { value: 'Custom', label: '✍️ Custom Location (Type below...)' },
                   ]}
                   onChange={(val) => {
