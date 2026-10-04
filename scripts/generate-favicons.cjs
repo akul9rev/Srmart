@@ -41,7 +41,8 @@ async function main() {
   const badge512 = await createBadge(512);
   const buf512 = await badge512.toBuffer();
   fs.writeFileSync(path.join(imgDir, 'pwa-512x512.png'), buf512);
-  console.log('✓ Created pwa-512x512.png');
+  fs.writeFileSync(path.join(imgDir, 'pwa-maskable-512x512.png'), buf512);
+  console.log('✓ Created pwa-512x512.png & pwa-maskable-512x512.png');
 
   // 3. 180x180 Apple Touch Icon
   const badge180 = await createBadge(180);
