@@ -482,7 +482,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
               <button
                 onClick={() => onNavigate('/myspace')}
-                className="w-full py-3 sm:py-3.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer"
+                className="w-full py-3 sm:py-3.5 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-[1.02] active:scale-[0.98]"
               >
                 Go to MySpace
               </button>
