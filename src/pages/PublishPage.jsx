@@ -1262,7 +1262,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     <span className="flex items-center gap-1.5 text-white/80">
                       <span className="text-[#70D100] font-bold">✓</span> {images.length} of {MAX_IMAGES} photos added
                     </span>
-                    <span className="text-white/40">Hover over photo to Crop • Click "Set as cover" for main photo</span>
+                    <span className="text-white/40">Tap photo or "Crop" to adjust • "Set cover" for main photo</span>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
@@ -1285,6 +1285,9 @@ export default function PublishPage({ onNavigate, currentPath }) {
                             title="Click to crop photo"
                           />
 
+                          {/* Top Gradient for contrast */}
+                          <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-black/60 to-transparent pointer-events-none z-[1]" />
+
                           {/* Cover Badge */}
                           {isCover && (
                             <div className="absolute top-2 left-2 bg-[#70D100] text-black text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md flex items-center gap-1 uppercase tracking-wider select-none z-10">
@@ -1293,15 +1296,15 @@ export default function PublishPage({ onNavigate, currentPath }) {
                             </div>
                           )}
 
-                          {/* Top-Right: Remove button only on hover */}
-                          <div className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity">
+                          {/* Top-Right: Remove button always visible directly on photo */}
+                          <div className="absolute top-2 right-2 z-10">
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 removeImage(index);
                               }}
-                              className="w-6 h-6 bg-black/85 hover:bg-red-600 text-white/80 hover:text-white rounded-full flex items-center justify-center transition-colors cursor-pointer shadow border border-white/20 text-xs font-bold"
+                              className="w-6 h-6 bg-black/85 hover:bg-red-600 active:bg-red-600 text-white/90 hover:text-white rounded-full flex items-center justify-center transition-colors cursor-pointer shadow border border-white/20 text-xs font-bold active:scale-95"
                               title="Remove photo"
                               aria-label="Remove photo"
                             >
@@ -1309,15 +1312,18 @@ export default function PublishPage({ onNavigate, currentPath }) {
                             </button>
                           </div>
 
-                          {/* Bottom Action Bar on Hover: Crop button & Set Cover button */}
-                          <div className="absolute bottom-2 inset-x-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1.5">
+                          {/* Bottom Gradient for contrast */}
+                          <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/80 via-black/40 to-transparent pointer-events-none z-[1]" />
+
+                          {/* Bottom Action Bar: Always visible directly on photo for web app & website */}
+                          <div className="absolute bottom-1.5 inset-x-1.5 z-10 flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setCropTargetIndex(index);
                               }}
-                              className="flex-1 py-1 bg-black/85 hover:bg-[#70D100] text-white hover:text-black font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/20 shadow-md"
+                              className="flex-1 py-1 bg-black/85 hover:bg-[#70D100] active:bg-[#70D100] text-white hover:text-black active:text-black font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/20 shadow-md active:scale-95"
                             >
                               Crop
                             </button>
@@ -1328,7 +1334,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
                                   e.stopPropagation();
                                   handleSetCover(index);
                                 }}
-                                className="flex-1 py-1 bg-black/80 hover:bg-white text-white hover:text-black font-medium text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/15 shadow-md"
+                                className="flex-1 py-1 bg-black/80 hover:bg-white active:bg-white text-white hover:text-black active:text-black font-medium text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/15 shadow-md active:scale-95"
                                 title="Set as cover image"
                               >
                                 Set cover
