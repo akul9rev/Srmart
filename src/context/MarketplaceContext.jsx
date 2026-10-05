@@ -992,6 +992,8 @@ export function MarketplaceProvider({ children }) {
   // Supabase Auth & Initial Data Fetching
   const isInitialBootDoneRef = useRef(false);
   const lastSyncedUserRef = useRef(null);
+  const listingsChannelRef = useRef(null);
+  const lastSyncTimeRef = useRef(Date.now());
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -1129,20 +1131,17 @@ export function MarketplaceProvider({ children }) {
     };
   }, []);
 
-  // Realtime Listings Subscription (Live broadcasting of Deletes, Inserts, & Updates across all connected users)
+  // Realtime Listings & Marketplace Synchronization (Instant multi-device live updates)
   useEffect(() => {
     if (!isSupabaseConfigured) return;
 
+    // Standard public realtime channel for live marketplace updates across all connected students
     const channel = supabase
-      .channel('public:listings', {
-        config: {
-          private: true,
-        },
-      })
+      .channel('marketplace_live_feed')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'listings' },
-        (payload) => {
+        async (payload) => {
           if (payload.eventType === 'DELETE') {
             const deletedId = payload.old?.id;
             if (deletedId) {
@@ -1161,90 +1160,72 @@ export function MarketplaceProvider({ children }) {
                 return filteredSaved;
               });
             } else {
-              listingService.getListings().then(({ data }) => {
-                if (data !== null && data !== undefined) {
-                  setProducts(data);
-                  try {
-                    localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(data));
-                  } catch (e) {}
-                }
-              });
+              refreshListings();
             }
           } else if (payload.eventType === 'INSERT') {
             const newId = payload.new?.id;
             if (!newId) return;
 
-            // Fetch only the newly created listing instead of refetching the entire 100-listing dataset
-            setTimeout(async () => {
-              try {
-                const freshListing = await listingService.getListingBySlug(newId);
-                if (freshListing && (freshListing.status === 'available' || freshListing.status === 'sold')) {
-                  // If listing only has placeholder image, images might still be uploading; schedule a single retry
-                  if (freshListing.images?.length === 1 && freshListing.images[0] === '/images/placeholder.svg') {
-                    setTimeout(async () => {
-                      try {
-                        const retried = await listingService.getListingBySlug(newId);
-                        if (retried && retried.images && retried.images[0] !== '/images/placeholder.svg') {
-                          setProducts((prev) =>
-                            prev.map((p) => (p.id === retried.id || p.slug === retried.slug ? retried : p))
-                          );
-                        }
-                      } catch (e) {}
-                    }, 1200);
-                  }
-
-                  setProducts((prev) => {
-                    const existsIndex = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
-                    let next;
-                    if (existsIndex !== -1) {
-                      next = [...prev];
-                      next[existsIndex] = freshListing;
-                    } else {
-                      next = [freshListing, ...prev];
-                    }
-                    try {
-                      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-                    } catch (e) {}
-                    return next;
-                  });
-                }
-              } catch (err) {
-                console.warn('Notice handling Realtime listing INSERT:', err);
+            try {
+              const freshListing = await listingService.getListingBySlug(newId);
+              if (freshListing && (freshListing.status === 'available' || freshListing.status === 'sold')) {
+                setProducts((prev) => {
+                  const existsIdx = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
+                  const next = existsIdx !== -1 
+                    ? prev.map((p, i) => i === existsIdx ? freshListing : p)
+                    : [freshListing, ...prev];
+                  try {
+                    localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
+                  } catch (e) {}
+                  return next;
+                });
               }
-            }, 350);
+            } catch (err) {
+              console.warn('Realtime listing INSERT sync notice:', err);
+            }
           } else if (payload.eventType === 'UPDATE') {
             const updatedId = payload.new?.id;
             if (!updatedId) return;
 
-            // Fetch only the single updated listing instead of refetching the entire 100-listing dataset
-            (async () => {
-              try {
-                const freshListing = await listingService.getListingBySlug(updatedId);
-                if (freshListing) {
-                  setProducts((prev) => {
-                    let next;
-                    // If listing status is no longer available or sold (e.g., hidden or deleted), remove from state
-                    if (freshListing.status !== 'available' && freshListing.status !== 'sold') {
-                      next = prev.filter((p) => p.id !== freshListing.id && p.slug !== freshListing.slug);
-                    } else {
-                      const existsIndex = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
-                      if (existsIndex !== -1) {
-                        next = [...prev];
-                        next[existsIndex] = freshListing;
-                      } else {
-                        next = [freshListing, ...prev];
-                      }
-                    }
-                    try {
-                      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-                    } catch (e) {}
-                    return next;
-                  });
-                }
-              } catch (err) {
-                console.warn('Notice handling Realtime listing UPDATE:', err);
+            try {
+              const freshListing = await listingService.getListingBySlug(updatedId);
+              if (freshListing) {
+                setProducts((prev) => {
+                  let next;
+                  if (freshListing.status !== 'available' && freshListing.status !== 'sold') {
+                    next = prev.filter((p) => p.id !== freshListing.id && p.slug !== freshListing.slug);
+                  } else {
+                    const existsIdx = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
+                    next = existsIdx !== -1 
+                      ? prev.map((p, i) => i === existsIdx ? freshListing : p)
+                      : [freshListing, ...prev];
+                  }
+                  try {
+                    localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
+                  } catch (e) {}
+                  return next;
+                });
               }
-            })();
+            } catch (err) {
+              console.warn('Realtime listing UPDATE sync notice:', err);
+            }
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'listing_images' },
+        async (payload) => {
+          const listingId = payload.new?.listing_id || payload.old?.listing_id;
+          if (listingId) {
+            try {
+              const fresh = await listingService.getListingBySlug(listingId);
+              if (fresh) {
+                setProducts((prev) =>
+                  prev.map((p) => (p.id === fresh.id || p.slug === fresh.slug ? fresh : p))
+                );
+              }
+            } catch (e) {}
           }
         }
       )
@@ -1268,6 +1249,60 @@ export function MarketplaceProvider({ children }) {
       )
       .on(
         'broadcast',
+        { event: 'listing_sync' },
+        async (payload) => {
+          const data = payload?.payload || payload;
+          if (!data || !data.action) return;
+
+          if (data.action === 'DELETE' && data.listingId) {
+            setProducts((prev) => {
+              const filtered = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
+              try {
+                localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(filtered));
+              } catch (e) {}
+              return filtered;
+            });
+            setSavedProductIds((prev) => prev.filter((id) => id !== data.listingId));
+          } else if (data.action === 'STATUS' && data.listingId) {
+            setProducts((prev) => {
+              const updated = prev.map((p) =>
+                p.id === data.listingId || p.slug === data.listingId
+                  ? { ...p, status: data.status }
+                  : p
+              );
+              try {
+                localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
+              } catch (e) {}
+              return updated;
+            });
+          } else if (data.action === 'UPDATE' && data.listing) {
+            setProducts((prev) => {
+              const updated = prev.map((p) =>
+                p.id === data.listing.id || p.slug === data.listing.slug
+                  ? { ...p, ...data.listing }
+                  : p
+              );
+              try {
+                localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
+              } catch (e) {}
+              return updated;
+            });
+          } else if (data.action === 'INSERT' && data.listing) {
+            setProducts((prev) => {
+              if (prev.some((p) => p.id === data.listing.id || p.slug === data.listing.slug)) {
+                return prev;
+              }
+              const next = [data.listing, ...prev];
+              try {
+                localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
+              } catch (e) {}
+              return next;
+            });
+          }
+        }
+      )
+      .on(
+        'broadcast',
         { event: 'profile_updated' },
         (payload) => {
           const p = payload?.payload || payload;
@@ -1277,12 +1312,32 @@ export function MarketplaceProvider({ children }) {
         }
       )
       .subscribe((status, err) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          console.warn('Realtime public:listings status notice:', status, err || '');
+        if (status === 'SUBSCRIBED') {
+          lastSyncTimeRef.current = Date.now();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          console.warn('Realtime marketplace channel status notice:', status, err || '');
         }
       });
 
+    listingsChannelRef.current = channel;
+
+    // Automatic silent background re-sync on tab focus or waking from sleep
+    const handleFocusSync = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        const now = Date.now();
+        if (now - lastSyncTimeRef.current > 20000) {
+          lastSyncTimeRef.current = now;
+          refreshListings();
+        }
+      }
+    };
+
+    window.addEventListener('focus', handleFocusSync);
+    document.addEventListener('visibilitychange', handleFocusSync);
+
     return () => {
+      window.removeEventListener('focus', handleFocusSync);
+      document.removeEventListener('visibilitychange', handleFocusSync);
       try {
         supabase.removeChannel(channel);
       } catch (e) {}
@@ -1708,6 +1763,23 @@ export function MarketplaceProvider({ children }) {
           const p = payload?.payload || payload;
           if (p?.userId || p?.id) {
             applyLiveProfileUpdate(p);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'saved_items', filter: `user_id=eq.${currentUser.id}` },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const id = payload.new?.listing_id;
+            if (id) {
+              setSavedProductIds((prev) => Array.from(new Set([...prev, id])));
+            }
+          } else if (payload.eventType === 'DELETE') {
+            const id = payload.old?.listing_id;
+            if (id) {
+              setSavedProductIds((prev) => prev.filter((x) => x !== id));
+            }
           }
         }
       )
@@ -2357,6 +2429,14 @@ export function MarketplaceProvider({ children }) {
 
     setProducts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
 
+    try {
+      listingsChannelRef.current?.send({
+        type: 'broadcast',
+        event: 'listing_sync',
+        payload: { action: 'INSERT', listing: created },
+      });
+    } catch (e) {}
+
     if (isSupabaseConfigured) {
       listingService.getListings().then(({ data }) => {
         if (data && data.length > 0) {
@@ -2452,6 +2532,14 @@ export function MarketplaceProvider({ children }) {
       )
     );
 
+    try {
+      listingsChannelRef.current?.send({
+        type: 'broadcast',
+        event: 'listing_sync',
+        payload: { action: 'STATUS', listingId: targetId, status: newStatus },
+      });
+    } catch (e) {}
+
     if (isSupabaseConfigured) {
       try {
         await listingService.toggleSoldStatus(targetId, target?.status);
@@ -2500,6 +2588,14 @@ export function MarketplaceProvider({ children }) {
       })
     );
 
+    try {
+      listingsChannelRef.current?.send({
+        type: 'broadcast',
+        event: 'listing_sync',
+        payload: { action: 'UPDATE', listing: { id: productId, ...updatedFields } },
+      });
+    } catch (e) {}
+
     if (isSupabaseConfigured) {
       try {
         await listingService.updateListing(productId, updatedFields);
@@ -2544,6 +2640,14 @@ export function MarketplaceProvider({ children }) {
       } catch (e) {}
       return updatedSaved;
     });
+
+    try {
+      listingsChannelRef.current?.send({
+        type: 'broadcast',
+        event: 'listing_sync',
+        payload: { action: 'DELETE', listingId: targetId },
+      });
+    } catch (e) {}
 
     setConversations((prev) => {
       const updatedConvs = prev.map((c) => {

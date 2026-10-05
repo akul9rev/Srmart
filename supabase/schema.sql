@@ -787,9 +787,42 @@ CREATE TRIGGER tr_on_new_message_notification
   FOR EACH ROW
   EXECUTE FUNCTION public.handle_new_message_notification();
 
--- Enable Realtime on messages, conversations, and notifications tables
+-- Enable Realtime on listings, listing_images, saved_items, messages, conversations, notifications, and profiles tables
+ALTER TABLE public.listings REPLICA IDENTITY FULL;
+ALTER TABLE public.listing_images REPLICA IDENTITY FULL;
+ALTER TABLE public.saved_items REPLICA IDENTITY FULL;
+ALTER TABLE public.messages REPLICA IDENTITY FULL;
+ALTER TABLE public.conversations REPLICA IDENTITY FULL;
+
 DO $$
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' 
+      AND schemaname = 'public' 
+      AND tablename = 'listings'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.listings;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' 
+      AND schemaname = 'public' 
+      AND tablename = 'listing_images'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.listing_images;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' 
+      AND schemaname = 'public' 
+      AND tablename = 'saved_items'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.saved_items;
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM pg_publication_tables 
     WHERE pubname = 'supabase_realtime' 

@@ -64,6 +64,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   }, [slug, initialProduct, isSupabaseConfigured]);
 
+  useEffect(() => {
+    if (initialProduct) {
+      setAsyncProduct(initialProduct);
+    }
+  }, [initialProduct]);
+
   const product = initialProduct || asyncProduct;
 
   const isOwner = Boolean(
