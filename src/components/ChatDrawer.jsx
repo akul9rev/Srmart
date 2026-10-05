@@ -1387,6 +1387,29 @@ export default function ChatDrawer({ onNavigate }) {
     });
   }, [conversations]);
 
+  // When an inquiry is completely unsent or deleted (so the user is gone), unmark it from sellerReadInquiryIds
+  // so if the user sends a message again later, it is properly counted as NEW!
+  useEffect(() => {
+    const validConvIdSet = new Set((deliveredConversations || []).map((c) => c && String(c.id)).filter(Boolean));
+    setSellerReadInquiryIds((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const id of prev) {
+        if (!validConvIdSet.has(id)) {
+          next.delete(id);
+          changed = true;
+        }
+      }
+      if (changed) {
+        try {
+          localStorage.setItem('srmart_seller_read_inquiries', JSON.stringify([...next]));
+        } catch {}
+        return next;
+      }
+      return prev;
+    });
+  }, [deliveredConversations]);
+
   // Seller's listed products (strictly based on actual products listed by this user + currently active product if owned)
   const myListedItemsList = React.useMemo(() => {
     const list = [...myProducts];
