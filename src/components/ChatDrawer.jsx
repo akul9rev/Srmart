@@ -4,7 +4,6 @@ import { chatService } from '../services/chatService';
 import { playMessageChime } from '../utils/soundEffects';
 import { generateUUID } from '../utils/uuid';
 import { sanitizeAvatar } from '../utils/avatarUtils';
-import ImageLightboxModal from './ImageLightboxModal';
 
 const getChatDraftKey = (convId, prodId) => {
   if (convId) return `srmart_chat_draft_conv_${convId}`;
@@ -3114,14 +3113,26 @@ export default function ChatDrawer({ onNavigate }) {
 
       </div>
 
-      {/* Lightbox Modal for Chat Image Zoom with Interactive Controls */}
-      <ImageLightboxModal
-        isOpen={Boolean(lightboxImage)}
-        onClose={() => setLightboxImage(null)}
-        images={lightboxImage ? [lightboxImage] : []}
-        initialIndex={0}
-        title="Chat Photo"
-      />
+      {/* Lightbox Modal for Chat Image Zoom */}
+      {lightboxImage && (
+        <div className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+          <button
+            onClick={() => setLightboxImage(null)}
+            className="absolute top-6 right-6 text-white/80 hover:text-white bg-white/10 rounded-full p-3 cursor-pointer"
+            aria-label="Close Lightbox"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+          <img
+            src={lightboxImage}
+            alt="Full view"
+            className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl"
+          />
+        </div>
+      )}
 
 
       {/* Compact Aesthetic Report User Modal Popup */}
