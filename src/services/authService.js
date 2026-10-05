@@ -665,8 +665,9 @@ export const authService = {
     const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
     const origin = isLocal ? window.location.origin : (typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'https://srmart.pages.dev');
 
+    const reqTimestamp = Date.now();
     const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-      redirectTo: `${origin}/login?type=recovery`,
+      redirectTo: `${origin}/login?type=recovery&req_t=${reqTimestamp}`,
     });
 
     if (error) {
