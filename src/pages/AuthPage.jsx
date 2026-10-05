@@ -56,12 +56,23 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const errorDesc = urlParams.get('error_description') || hashParams.get('error_description');
 
     if (errorParam || errorCode || errorDesc) {
-      if (errorCode === 'otp_expired' || (errorDesc && errorDesc.toLowerCase().includes('expired'))) {
+      const now = Date.now();
+      const lastResetTime = Number(localStorage.getItem('srmart_last_password_reset_time') || 0);
+      const reqTime = Number(localStorage.getItem('srmart_latest_recovery_request_time') || 0);
+
+      // Check if this recovery attempt is an already-used link inside the 1-hour window
+      const wasResetInside1Hour = lastResetTime > 0 && (now - lastResetTime < 3600 * 1000);
+      const wasRequestedInside1Hour = reqTime > 0 && (now - reqTime < 3600 * 1000);
+      const isReusedInside1Hour = wasResetInside1Hour || (wasRequestedInside1Hour && lastResetTime >= reqTime - 60000);
+
+      if (isReusedInside1Hour) {
+        showError('This password reset link has already been used. Please request a new one.');
+      } else if (errorCode === 'otp_expired' || (errorDesc && errorDesc.toLowerCase().includes('expired'))) {
         showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
       } else if (errorDesc) {
         showError(decodeURIComponent(errorDesc.replace(/\+/g, ' ')));
       } else {
-        showError('This password reset link is invalid or has already been used. Please request a new one.');
+        showError('This password reset link has already been used. Please request a new one.');
       }
       window.history.replaceState(null, '', '/login');
       setIsForgotPassword(true);
@@ -77,8 +88,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (rawToken) {
       const tokenSig = getTokenSignature(rawToken);
       const usedKey = `srmart_used_recovery_${tokenSig}`;
-      if (localStorage.getItem(usedKey)) {
-        const jwt = decodeJwtPayload(rawToken);
+      const lastResetTime = Number(localStorage.getItem('srmart_last_password_reset_time') || 0);
+      const isTokenUsed = localStorage.getItem(usedKey);
+      const jwt = decodeJwtPayload(rawToken);
+      const wasResetAfterToken = lastResetTime > 0 && jwt?.iat && (jwt.iat * 1000 < lastResetTime - 5000);
+
+      if (isTokenUsed || wasResetAfterToken) {
         const nowSec = Math.floor(Date.now() / 1000);
         window.history.replaceState(null, '', '/login');
         sessionStorage.removeItem('isPasswordRecovery');
@@ -117,7 +132,19 @@ export default function AuthPage({ currentPath, onNavigate }) {
               sessionStorage.removeItem('isPasswordRecovery');
               sessionStorage.removeItem('recoveryEmail');
               if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
-              showError('This password reset link has already been used. Please request a new one.');
+
+              const now = Date.now();
+              const lastResetTime = Number(localStorage.getItem('srmart_last_password_reset_time') || 0);
+              const reqTime = Number(localStorage.getItem('srmart_latest_recovery_request_time') || 0);
+              const wasResetInside1Hour = lastResetTime > 0 && (now - lastResetTime < 3600 * 1000);
+              const wasRequestedInside1Hour = reqTime > 0 && (now - reqTime < 3600 * 1000);
+              const isReusedInside1Hour = wasResetInside1Hour || (wasRequestedInside1Hour && lastResetTime >= reqTime - 60000);
+
+              if (isReusedInside1Hour) {
+                showError('This password reset link has already been used. Please request a new one.');
+              } else {
+                showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
+              }
               setIsForgotPassword(true);
               setRecoveryStage('request');
             }

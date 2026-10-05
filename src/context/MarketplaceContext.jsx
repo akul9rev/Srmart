@@ -2803,7 +2803,10 @@ export function MarketplaceProvider({ children }) {
     try {
       const res = await authService.sendPasswordRecovery(cleanEmail);
       try {
-        localStorage.setItem(`srmart_recovery_requested_${cleanEmail}`, String(Date.now()));
+        const nowMs = Date.now();
+        localStorage.setItem(`srmart_recovery_requested_${cleanEmail}`, String(nowMs));
+        localStorage.setItem('srmart_latest_recovery_request_time', String(nowMs));
+        localStorage.setItem('srmart_latest_recovery_email', cleanEmail);
       } catch (e) {}
       return { success: true, message: res?.message, error: null };
     } catch (err) {

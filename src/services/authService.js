@@ -808,7 +808,9 @@ export const authService = {
       const nowMs = Date.now();
       localStorage.setItem(usedTokenKey, String(nowMs));
       localStorage.setItem(`srmart_last_password_reset_${userId}`, String(nowMs));
+      localStorage.setItem('srmart_last_password_reset_time', String(nowMs));
       if (userEmail) {
+        localStorage.setItem('srmart_last_password_reset_email', userEmail);
         localStorage.removeItem(`srmart_recovery_requested_${userEmail}`);
       }
     } catch (e) {}
