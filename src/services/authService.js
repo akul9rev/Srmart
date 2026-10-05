@@ -543,6 +543,112 @@ export const authService = {
   },
 
   /**
+   * Broadcast real-time profile update event across WebSocket channel and local tabs
+   */
+  broadcastProfileUpdate(userId, profileData, conversations = []) {
+    if (!userId) return;
+
+    const payload = {
+      userId: String(userId),
+      id: String(userId),
+      name: profileData.full_name || profileData.name || '',
+      full_name: profileData.full_name || profileData.name || '',
+      avatar: profileData.avatar_url !== undefined ? profileData.avatar_url : profileData.avatar,
+      avatar_url: profileData.avatar_url !== undefined ? profileData.avatar_url : profileData.avatar,
+      department: profileData.department || '',
+      year: profileData.year_of_study || profileData.year || '',
+      year_of_study: profileData.year_of_study || profileData.year || '',
+      updated_at: new Date().toISOString(),
+    };
+
+    // 1. Cross-tab instant local sync (0ms)
+    try {
+      const bc = new BroadcastChannel('srmart_chat_sync_channel');
+      bc.postMessage({
+        type: 'PROFILE_UPDATED',
+        ...payload,
+      });
+      bc.close();
+    } catch (e) {}
+
+    if (!isSupabaseConfigured) return;
+
+    // 2. Broadcast on listings channel (reaches all active browsing users across devices)
+    try {
+      const allChannels = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+      let listingsChannel = allChannels.find(
+        (c) => c.topic === 'realtime:public:listings' || c.topic === 'public:listings'
+      );
+      if (!listingsChannel) {
+        listingsChannel = supabase.channel('public:listings');
+      }
+      if (listingsChannel) {
+        listingsChannel.send({
+          type: 'broadcast',
+          event: 'profile_updated',
+          payload,
+        }).catch((err) => {
+          logger.warn('[REALTIME] listingsChannel broadcastProfileUpdate notice:', err?.message || err);
+        });
+      }
+    } catch (err) {
+      logger.warn('[REALTIME] listingsChannel broadcastProfileUpdate notice:', err?.message || err);
+    }
+
+    // 3. Broadcast to all active chat counterparties via their user_inbox_${counterpartyId}
+    try {
+      const counterpartyIds = new Set();
+      if (Array.isArray(conversations)) {
+        conversations.forEach((conv) => {
+          const sId = conv.sellerId || conv.seller?.id;
+          const bId = conv.buyerId || conv.buyer?.id;
+          if (sId && String(sId) !== String(userId)) counterpartyIds.add(String(sId));
+          if (bId && String(bId) !== String(userId)) counterpartyIds.add(String(bId));
+        });
+      }
+
+      counterpartyIds.forEach((cpId) => {
+        try {
+          const userChannelName = `user_inbox_${cpId}`;
+          const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+          let userChannel = all.find(
+            (c) => c.topic === `realtime:${userChannelName}` || c.topic === userChannelName
+          );
+          if (!userChannel) {
+            userChannel = supabase.channel(userChannelName, {
+              config: {
+                private: true,
+                broadcast: { self: false },
+              },
+            });
+          }
+          if (userChannel) {
+            if (userChannel.state === 'joined' || userChannel.state === 'subscribed') {
+              userChannel.send({
+                type: 'broadcast',
+                event: 'profile_updated',
+                payload,
+              }).catch(() => {});
+            } else {
+              userChannel.subscribe((status) => {
+                if (status === 'SUBSCRIBED') {
+                  userChannel.send({
+                    type: 'broadcast',
+                    event: 'profile_updated',
+                    payload,
+                  }).catch(() => {});
+                }
+              });
+            }
+          }
+        } catch (e) {}
+      });
+    } catch (err) {
+      logger.warn('[REALTIME] Counterparties broadcastProfileUpdate notice:', err?.message || err);
+    }
+  },
+
+  /**
    * Send password recovery email via Supabase Auth
    */
   async sendPasswordRecovery(email) {

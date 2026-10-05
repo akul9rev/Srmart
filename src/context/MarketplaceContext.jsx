@@ -576,6 +576,176 @@ export function MarketplaceProvider({ children }) {
     }
   }, [currentUser]);
 
+  const [viewingProfile, setViewingProfile] = useState(null);
+
+  // Live profile propagation: updates active user, listings, active chat product, conversations, and modals
+  const applyLiveProfileUpdate = (payload) => {
+    if (!payload) return;
+    const targetUserId = String(payload.userId || payload.id || '').trim().toLowerCase();
+    if (!targetUserId) return;
+
+    const newName = payload.full_name || payload.name;
+    const rawAvatar = payload.avatar_url !== undefined ? payload.avatar_url : payload.avatar;
+    const newAvatar = rawAvatar !== undefined ? sanitizeAvatar(rawAvatar) : undefined;
+    const newDept = payload.department;
+    const newYear = payload.year_of_study || payload.year;
+
+    // 1. Update currentUser if matching
+    setCurrentUser((prev) => {
+      if (!prev || !prev.id) return prev;
+      if (String(prev.id).trim().toLowerCase() !== targetUserId) return prev;
+      const updated = { ...prev };
+      if (newName) {
+        updated.name = newName;
+        updated.full_name = newName;
+      }
+      if (newAvatar !== undefined) {
+        updated.avatar = newAvatar;
+      }
+      if (newDept !== undefined) {
+        updated.department = newDept;
+      }
+      if (newYear !== undefined) {
+        updated.year = newYear;
+        updated.year_of_study = newYear;
+      }
+      try {
+        localStorage.setItem('srmart_auth_session', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+
+    // 2. Update products in state and localStorage
+    setProducts((prev) => {
+      let anyChanged = false;
+      const next = prev.map((p) => {
+        const sId = String(p.seller_id || p.seller?.id || '').trim().toLowerCase();
+        if (sId && sId === targetUserId) {
+          anyChanged = true;
+          const currentSeller = p.seller || {};
+          return {
+            ...p,
+            seller: {
+              ...currentSeller,
+              name: newName || currentSeller.name || currentSeller.full_name,
+              full_name: newName || currentSeller.full_name || currentSeller.name,
+              avatar: newAvatar !== undefined ? newAvatar : currentSeller.avatar,
+              avatar_url: newAvatar !== undefined ? newAvatar : (currentSeller.avatar_url || currentSeller.avatar),
+              department: newDept !== undefined ? newDept : currentSeller.department,
+              year: newYear !== undefined ? newYear : (currentSeller.year || currentSeller.year_of_study),
+              year_of_study: newYear !== undefined ? newYear : (currentSeller.year_of_study || currentSeller.year),
+            },
+          };
+        }
+        return p;
+      });
+
+      if (anyChanged) {
+        try {
+          localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
+        } catch (e) {}
+      }
+      return anyChanged ? next : prev;
+    });
+
+    // 3. Update activeChatProduct if owned by target user
+    setActiveChatProduct((prev) => {
+      if (!prev) return prev;
+      const sId = String(prev.seller_id || prev.seller?.id || '').trim().toLowerCase();
+      if (sId && sId === targetUserId) {
+        const currentSeller = prev.seller || {};
+        return {
+          ...prev,
+          seller: {
+            ...currentSeller,
+            name: newName || currentSeller.name || currentSeller.full_name,
+            full_name: newName || currentSeller.full_name || currentSeller.name,
+            avatar: newAvatar !== undefined ? newAvatar : currentSeller.avatar,
+            avatar_url: newAvatar !== undefined ? newAvatar : (currentSeller.avatar_url || currentSeller.avatar),
+            department: newDept !== undefined ? newDept : currentSeller.department,
+            year: newYear !== undefined ? newYear : (currentSeller.year || currentSeller.year_of_study),
+            year_of_study: newYear !== undefined ? newYear : (currentSeller.year_of_study || currentSeller.year),
+          },
+        };
+      }
+      return prev;
+    });
+
+    // 4. Update conversations in state (both seller and buyer roles)
+    setConversations((prev) => {
+      let anyChanged = false;
+      const next = prev.map((conv) => {
+        let changed = false;
+        const patch = { ...conv };
+
+        // Seller match
+        const sId = String(conv.sellerId || conv.seller?.id || '').trim().toLowerCase();
+        if (sId && sId === targetUserId) {
+          changed = true;
+          if (newName) patch.sellerName = newName;
+          if (newAvatar !== undefined) patch.sellerAvatar = newAvatar;
+          if (newDept !== undefined) patch.sellerDepartment = newDept;
+          if (newYear !== undefined) patch.sellerYear = newYear;
+          if (patch.seller) {
+            patch.seller = {
+              ...patch.seller,
+              name: newName || patch.seller.name || patch.seller.full_name,
+              full_name: newName || patch.seller.full_name || patch.seller.name,
+              avatar: newAvatar !== undefined ? newAvatar : patch.seller.avatar,
+              avatar_url: newAvatar !== undefined ? newAvatar : patch.seller.avatar_url,
+              department: newDept !== undefined ? newDept : patch.seller.department,
+              year: newYear !== undefined ? newYear : patch.seller.year,
+              year_of_study: newYear !== undefined ? newYear : patch.seller.year_of_study,
+            };
+          }
+        }
+
+        // Buyer match
+        const bId = String(conv.buyerId || conv.buyer?.id || '').trim().toLowerCase();
+        if (bId && bId === targetUserId) {
+          changed = true;
+          if (newName) patch.buyerName = newName;
+          if (newAvatar !== undefined) patch.buyerAvatar = newAvatar;
+          if (newDept !== undefined) patch.buyerDepartment = newDept;
+          if (newYear !== undefined) patch.buyerYear = newYear;
+          if (patch.buyer) {
+            patch.buyer = {
+              ...patch.buyer,
+              name: newName || patch.buyer.name || patch.buyer.full_name,
+              full_name: newName || patch.buyer.full_name || patch.buyer.name,
+              avatar: newAvatar !== undefined ? newAvatar : patch.buyer.avatar,
+              avatar_url: newAvatar !== undefined ? newAvatar : patch.buyer.avatar_url,
+              department: newDept !== undefined ? newDept : patch.buyer.department,
+              year: newYear !== undefined ? newYear : patch.buyer.year,
+              year_of_study: newYear !== undefined ? newYear : patch.buyer.year_of_study,
+            };
+          }
+        }
+
+        if (changed) anyChanged = true;
+        return changed ? patch : conv;
+      });
+
+      return anyChanged ? next : prev;
+    });
+
+    // 5. Update viewingProfile modal if open for this user
+    setViewingProfile((prev) => {
+      if (!prev) return prev;
+      const vId = String(prev.id || '').trim().toLowerCase();
+      if (vId && vId === targetUserId) {
+        return {
+          ...prev,
+          name: newName || prev.name,
+          avatar: newAvatar !== undefined ? newAvatar : prev.avatar,
+          department: newDept !== undefined ? newDept : prev.department,
+          year: newYear !== undefined ? newYear : prev.year,
+        };
+      }
+      return prev;
+    });
+  };
+
   // Cross-device sync: refresh the server-authoritative inbox on focus / visibility / reconnect
   useEffect(() => {
     if (!isSupabaseConfigured || !currentUser?.id) return;
@@ -719,6 +889,8 @@ export function MarketplaceProvider({ children }) {
               prev.filter((n) => String(n.messageId) !== unsendMsgId && (!hasRemaining ? String(n.conversationId) !== targetConvId : true))
             );
           }
+        } else if (event.data?.type === 'PROFILE_UPDATED') {
+          applyLiveProfileUpdate(event.data);
         }
       };
     } catch {}
@@ -1052,6 +1224,34 @@ export function MarketplaceProvider({ children }) {
                 console.warn('Notice handling Realtime listing UPDATE:', err);
               }
             })();
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'profiles' },
+        (payload) => {
+          const updated = payload?.new;
+          if (!updated?.id) return;
+          applyLiveProfileUpdate({
+            userId: updated.id,
+            name: updated.full_name,
+            full_name: updated.full_name,
+            avatar: updated.avatar_url,
+            avatar_url: updated.avatar_url,
+            department: updated.department,
+            year: updated.year_of_study,
+            year_of_study: updated.year_of_study,
+          });
+        }
+      )
+      .on(
+        'broadcast',
+        { event: 'profile_updated' },
+        (payload) => {
+          const p = payload?.payload || payload;
+          if (p?.userId || p?.id) {
+            applyLiveProfileUpdate(p);
           }
         }
       )
@@ -1480,6 +1680,16 @@ export function MarketplaceProvider({ children }) {
           }
         }
       )
+      .on(
+        'broadcast',
+        { event: 'profile_updated' },
+        (payload) => {
+          const p = payload?.payload || payload;
+          if (p?.userId || p?.id) {
+            applyLiveProfileUpdate(p);
+          }
+        }
+      )
         .subscribe((status, err) => {
           if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             console.warn('Realtime user_inbox status notice:', status, err || '');
@@ -1553,28 +1763,16 @@ export function MarketplaceProvider({ children }) {
   const updateUserProfile = async (updatedData) => {
     if (!currentUser?.id) {
       const cleanAvatar = 'avatar' in updatedData ? sanitizeAvatar(updatedData.avatar) : sanitizeAvatar(currentUser?.avatar);
-      setCurrentUser((prev) => {
-        const next = { ...prev, ...updatedData, avatar: cleanAvatar };
-        return next;
+      applyLiveProfileUpdate({
+        userId: currentUser?.id,
+        name: updatedData.name,
+        full_name: updatedData.name,
+        avatar: cleanAvatar,
+        avatar_url: cleanAvatar,
+        department: updatedData.department,
+        year: updatedData.year,
+        year_of_study: updatedData.year,
       });
-      if ('avatar' in updatedData) {
-        setProducts((prev) =>
-          prev.map((p) => {
-            if (
-              p.seller_id === currentUser?.id ||
-              p.seller?.id === currentUser?.id ||
-              (p.seller?.name && currentUser?.name && p.seller.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase())
-            ) {
-              return {
-                ...p,
-                seller: { ...p.seller, avatar: cleanAvatar },
-              };
-            }
-            return p;
-          })
-        );
-        propagateAvatarToConversations(currentUser?.id, cleanAvatar);
-      }
       return;
     }
 
@@ -1593,101 +1791,77 @@ export function MarketplaceProvider({ children }) {
           ? sanitizeAvatar(updatedData.avatar)
           : (sanitizedDbAvatar ?? sanitizedCurrentAvatar);
 
-        setCurrentUser((prev) => ({
-          ...prev,
-          name: dbProfile?.full_name || updatedData.name || prev.name,
-          full_name: dbProfile?.full_name || updatedData.name || prev.full_name || prev.name,
-          department: dbProfile?.department || updatedData.department || prev.department,
-          year: dbProfile?.year_of_study || updatedData.year || prev.year,
-          year_of_study: dbProfile?.year_of_study || updatedData.year || prev.year_of_study || prev.year,
-          avatar: finalAvatar,
-        }));
+        const finalFullName = dbProfile?.full_name || updatedData.name || currentUser.name || currentUser.full_name;
+        const finalDept = dbProfile?.department || updatedData.department || currentUser.department || '';
+        const finalYear = dbProfile?.year_of_study || updatedData.year || currentUser.year || currentUser.year_of_study || '';
 
-        setProducts((prev) =>
-          prev.map((p) => {
-            if (
-              p.seller_id === currentUser.id ||
-              p.seller?.id === currentUser.id ||
-              (p.seller?.email && currentUser.email && p.seller.email.toLowerCase() === currentUser.email.toLowerCase()) ||
-              (p.seller?.name && (currentUser.name || currentUser.full_name) && p.seller.name.trim().toLowerCase() === (currentUser.name || currentUser.full_name).trim().toLowerCase())
-            ) {
-              return {
-                ...p,
-                seller: {
-                  ...p.seller,
-                  name: dbProfile?.full_name || updatedData.name || p.seller?.name,
-                  avatar: finalAvatar,
-                },
-              };
-            }
-            return p;
-          })
+        // 1. Instantly apply locally across all state models
+        applyLiveProfileUpdate({
+          userId: currentUser.id,
+          full_name: finalFullName,
+          avatar_url: finalAvatar,
+          department: finalDept,
+          year_of_study: finalYear,
+        });
+
+        // 2. Broadcast across tabs, realtime listings channel, and active counterparties
+        authService.broadcastProfileUpdate(
+          currentUser.id,
+          {
+            full_name: finalFullName,
+            avatar_url: finalAvatar,
+            department: finalDept,
+            year_of_study: finalYear,
+          },
+          conversations
         );
-        propagateAvatarToConversations(currentUser.id, finalAvatar);
+
         return;
       } catch (err) {
         console.warn('Notice updating Supabase profile database, applying locally:', err);
         const finalAvatar = 'avatar' in updatedData
           ? sanitizeAvatar(updatedData.avatar)
           : sanitizeAvatar(currentUser?.avatar);
-        setCurrentUser((prev) => ({
-          ...prev,
-          ...updatedData,
-          name: updatedData.name || prev?.name || prev?.full_name,
-          full_name: updatedData.name || prev?.full_name || prev?.name,
-          department: updatedData.department || prev?.department,
-          year: updatedData.year || prev?.year || prev?.year_of_study,
-          year_of_study: updatedData.year || prev?.year_of_study || prev?.year,
-          avatar: finalAvatar,
-        }));
-        setProducts((prev) =>
-          prev.map((p) => {
-            if (
-              p.seller_id === currentUser.id ||
-              p.seller?.id === currentUser.id ||
-              (p.seller?.name && (currentUser.name || currentUser.full_name) && p.seller.name.trim().toLowerCase() === (currentUser.name || currentUser.full_name).trim().toLowerCase())
-            ) {
-              return {
-                ...p,
-                seller: {
-                  ...p.seller,
-                  name: updatedData.name || p.seller?.name,
-                  avatar: finalAvatar,
-                },
-              };
-            }
-            return p;
-          })
+        const finalFullName = updatedData.name || currentUser?.name || currentUser?.full_name;
+        const finalDept = updatedData.department || currentUser?.department || '';
+        const finalYear = updatedData.year || currentUser?.year || currentUser?.year_of_study || '';
+
+        applyLiveProfileUpdate({
+          userId: currentUser.id,
+          full_name: finalFullName,
+          avatar_url: finalAvatar,
+          department: finalDept,
+          year_of_study: finalYear,
+        });
+
+        authService.broadcastProfileUpdate(
+          currentUser.id,
+          {
+            full_name: finalFullName,
+            avatar_url: finalAvatar,
+            department: finalDept,
+            year_of_study: finalYear,
+          },
+          conversations
         );
-        propagateAvatarToConversations(currentUser.id, finalAvatar);
         return;
       }
     }
 
     // Local fallback
     const localAvatar = 'avatar' in updatedData ? sanitizeAvatar(updatedData.avatar) : sanitizeAvatar(currentUser?.avatar);
-    setCurrentUser((prev) => ({ ...prev, ...updatedData, avatar: localAvatar }));
-    if ('avatar' in updatedData) {
-      setProducts((prev) =>
-        prev.map((p) => {
-          if (
-            p.seller_id === currentUser?.id ||
-            p.seller?.id === currentUser?.id ||
-            (p.seller?.name && currentUser?.name && p.seller.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase())
-          ) {
-            return {
-              ...p,
-              seller: { ...p.seller, avatar: localAvatar },
-            };
-          }
-          return p;
-        })
-      );
-      propagateAvatarToConversations(currentUser?.id, localAvatar);
-    }
-  };
+    const localFullName = updatedData.name || currentUser?.name || currentUser?.full_name;
+    const localDept = updatedData.department || currentUser?.department || '';
+    const localYear = updatedData.year || currentUser?.year || currentUser?.year_of_study || '';
 
-  const [viewingProfile, setViewingProfile] = useState(null);
+    applyLiveProfileUpdate({
+      userId: currentUser?.id,
+      full_name: localFullName,
+      avatar_url: localAvatar,
+      department: localDept,
+      year_of_study: localYear,
+    });
+  };
 
   const openUserProfileModal = (profile) => {
     if (!profile) return;
