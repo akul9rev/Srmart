@@ -18,6 +18,7 @@ export default function ImageLightboxModal({
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const [showThumbnails, setShowThumbnails] = useState(false);
 
   // Touch tracking for pinch-to-zoom & mobile panning / swiping
   const touchStartDistRef = useRef(null);
@@ -32,8 +33,10 @@ export default function ImageLightboxModal({
       setCurrentIndex(initialIndex);
       setScale(1);
       setPosition({ x: 0, y: 0 });
+      setShowThumbnails(false);
       document.body.style.overflow = 'hidden';
     } else {
+      setShowThumbnails(false);
       document.body.style.overflow = '';
     }
     return () => {
@@ -92,7 +95,11 @@ export default function ImageLightboxModal({
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (showThumbnails) {
+          setShowThumbnails(false);
+        } else {
+          onClose();
+        }
       } else if (e.key === 'ArrowLeft') {
         handlePrev();
       } else if (e.key === 'ArrowRight') {
@@ -108,7 +115,7 @@ export default function ImageLightboxModal({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, handleNext, handlePrev, onClose]);
+  }, [isOpen, handleNext, handlePrev, onClose, showThumbnails]);
 
   // Desktop Mouse Wheel Zoom
   const handleWheel = (e) => {
@@ -227,92 +234,117 @@ export default function ImageLightboxModal({
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
     >
-      {/* TOP-LEFT: Counter & Title (Out of the way of the image) */}
-      <div className="fixed top-4 left-4 sm:top-6 sm:left-6 z-40 flex items-center gap-2.5 pointer-events-none">
-        {hasMultiple && (
-          <span className="px-3 py-1 rounded-full bg-[#171914]/90 border border-white/20 text-white/90 text-xs font-mono font-medium backdrop-blur-xl shadow-lg">
-            {currentIndex + 1} / {images.length}
-          </span>
-        )}
-        {title && (
-          <span className="text-white/70 text-xs sm:text-sm font-medium truncate max-w-[200px] sm:max-w-md hidden sm:inline bg-[#171914]/80 px-3 py-1 rounded-full border border-white/10 backdrop-blur-xl shadow-lg">
-            {title}
-          </span>
-        )}
-      </div>
+      {/* TOP CONTROL BAR (Dedicated top margin zone, never overlaps the picture) */}
+      <header className="fixed top-0 left-0 right-0 z-40 h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between pointer-events-none">
+        {/* Left: Counter, Title & Optional Thumbnails Toggle */}
+        <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5">
+          {hasMultiple && (
+            <span className="px-2.5 py-1 rounded-full bg-[#171914]/90 border border-white/20 text-white/90 text-xs font-mono font-medium backdrop-blur-xl shadow-lg">
+              {currentIndex + 1} / {images.length}
+            </span>
+          )}
 
-      {/* TOP-RIGHT: Close Button (Out of the way of the image) */}
-      <button
-        type="button"
-        onClick={onClose}
-        className="fixed top-4 right-4 sm:top-6 sm:right-6 z-40 p-2 sm:p-2.5 rounded-full bg-[#171914]/90 hover:bg-[#20241b] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-105 active:scale-95 flex items-center justify-center"
-        title="Close (Esc)"
-        aria-label="Close Preview"
-      >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
+          {hasMultiple && (
+            <button
+              type="button"
+              onClick={() => setShowThumbnails((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-full border text-xs font-mono flex items-center gap-1.5 transition-all shadow-lg cursor-pointer backdrop-blur-xl ${
+                showThumbnails
+                  ? 'bg-[#70D100]/20 border-[#70D100] text-[#70D100]'
+                  : 'bg-[#171914]/90 hover:bg-[#20241b] border-white/20 text-white/80 hover:text-white'
+              }`}
+              title="All Photos"
+              aria-label="Toggle all photos thumbnails drawer"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="7" height="7"></rect>
+                <rect x="14" y="3" width="7" height="7"></rect>
+                <rect x="14" y="14" width="7" height="7"></rect>
+                <rect x="3" y="14" width="7" height="7"></rect>
+              </svg>
+              <span className="text-[11px] font-sans font-medium hidden sm:inline">All Photos</span>
+            </button>
+          )}
 
-      {/* SIDE / BOTTOM-RIGHT: Floating Zoom Controls Pill (Never blocks portrait or landscape photos) */}
-      <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex items-center gap-1 sm:gap-1.5 bg-[#171914]/90 border border-white/20 backdrop-blur-xl px-2 py-1.5 rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.8)]">
-        {/* Zoom Out Button */}
-        <button
-          type="button"
-          onClick={zoomOut}
-          disabled={scale <= 1}
-          className="p-1.5 sm:p-2 rounded-full text-white/80 hover:text-white hover:bg-white/15 disabled:opacity-30 disabled:hover:bg-transparent transition-all cursor-pointer disabled:cursor-not-allowed"
-          title="Zoom Out (-)"
-          aria-label="Zoom Out"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-        </button>
+          {title && (
+            <span className="text-white/70 text-xs sm:text-sm font-medium truncate max-w-[130px] sm:max-w-xs md:max-w-md hidden sm:inline bg-[#171914]/80 px-3 py-1 rounded-full border border-white/10 backdrop-blur-xl shadow-lg">
+              {title}
+            </span>
+          )}
+        </div>
 
-        {/* Scale Percentage Display (Click to reset) */}
-        <button
-          type="button"
-          onClick={resetZoom}
-          className="px-2 py-0.5 text-xs font-mono font-semibold text-[#70D100] hover:text-white transition-colors cursor-pointer"
-          title="Click to Reset Zoom (1:1)"
-        >
-          {Math.round(scale * 100)}%
-        </button>
+        {/* Right: Zoom Controls & Close Button */}
+        <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
+          {/* Zoom Controls Pill */}
+          <div className="flex items-center gap-1 sm:gap-1.5 bg-[#171914]/90 border border-white/20 backdrop-blur-xl px-2 py-1 rounded-full shadow-lg">
+            <button
+              type="button"
+              onClick={zoomOut}
+              disabled={scale <= 1}
+              className="p-1 sm:p-1.5 rounded-full text-white/80 hover:text-white hover:bg-white/15 disabled:opacity-30 disabled:hover:bg-transparent transition-all cursor-pointer disabled:cursor-not-allowed"
+              title="Zoom Out (-)"
+              aria-label="Zoom Out"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
 
-        {/* Zoom In Button */}
-        <button
-          type="button"
-          onClick={zoomIn}
-          disabled={scale >= 4}
-          className="p-1.5 sm:p-2 rounded-full text-white/80 hover:text-white hover:bg-white/15 disabled:opacity-30 disabled:hover:bg-transparent transition-all cursor-pointer disabled:cursor-not-allowed"
-          title="Zoom In (+)"
-          aria-label="Zoom In"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-        </button>
+            <button
+              type="button"
+              onClick={resetZoom}
+              className="px-1.5 py-0.5 text-xs font-mono font-semibold text-[#70D100] hover:text-white transition-colors cursor-pointer"
+              title="Click to Reset Zoom (100%)"
+            >
+              {Math.round(scale * 100)}%
+            </button>
 
-        {/* Reset Zoom Button */}
-        {scale > 1 && (
+            <button
+              type="button"
+              onClick={zoomIn}
+              disabled={scale >= 4}
+              className="p-1 sm:p-1.5 rounded-full text-white/80 hover:text-white hover:bg-white/15 disabled:opacity-30 disabled:hover:bg-transparent transition-all cursor-pointer disabled:cursor-not-allowed"
+              title="Zoom In (+)"
+              aria-label="Zoom In"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+
+            {scale > 1 && (
+              <button
+                type="button"
+                onClick={resetZoom}
+                className="ml-0.5 px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-white/90 hover:text-white text-[10px] font-mono transition-all cursor-pointer"
+                title="Reset Zoom to 100%"
+                aria-label="Reset Zoom"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          {/* Close Button */}
           <button
             type="button"
-            onClick={resetZoom}
-            className="ml-1 px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white/90 hover:text-white text-[11px] font-mono transition-all cursor-pointer"
-            title="Reset Zoom to 100%"
-            aria-label="Reset Zoom"
+            onClick={onClose}
+            className="p-2 sm:p-2.5 rounded-full bg-[#171914]/90 hover:bg-[#20241b] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-lg hover:scale-105 active:scale-95 flex items-center justify-center"
+            title="Close (Esc)"
+            aria-label="Close Preview"
           >
-            Reset
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
           </button>
-        )}
-      </div>
+        </div>
+      </header>
 
-      {/* MAIN VIEWPORT CANVAS - 100% of viewport with safe clearance for 100% visibility */}
+      {/* MAIN VIEWPORT CANVAS - Generous margins ensure the unzoomed image NEVER touches or goes behind any UI */}
       <div
-        className="w-full h-full relative overflow-hidden flex items-center justify-center p-3 sm:p-6 touch-none"
+        className="w-full h-full relative overflow-hidden flex items-center justify-center pt-16 sm:pt-20 pb-6 sm:pb-8 px-4 sm:px-16 touch-none"
         onWheel={handleWheel}
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
@@ -340,7 +372,7 @@ export default function ImageLightboxModal({
               e.target.onerror = null;
               e.target.src = '/images/placeholder.svg';
             }}
-            className="max-h-[calc(100dvh-3rem)] sm:max-h-[calc(100dvh-4.5rem)] max-w-[calc(100dvw-2rem)] sm:max-w-[calc(100dvw-5rem)] w-auto h-auto object-contain rounded-lg sm:rounded-xl shadow-2xl pointer-events-none select-none"
+            className="max-h-[calc(100dvh-5.5rem)] sm:max-h-[calc(100dvh-6.5rem)] max-w-[calc(100dvw-3rem)] sm:max-w-[calc(100dvw-8rem)] w-auto h-auto object-contain rounded-lg sm:rounded-xl shadow-2xl pointer-events-none select-none"
             draggable={false}
           />
         </div>
@@ -350,7 +382,7 @@ export default function ImageLightboxModal({
           <button
             type="button"
             onClick={handlePrev}
-            className="fixed left-3 sm:left-6 top-1/2 -translate-y-1/2 z-40 p-3 sm:p-4 rounded-full bg-[#171914]/85 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 flex items-center justify-center"
+            className="fixed left-2 sm:left-4 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3.5 rounded-full bg-[#171914]/85 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 flex items-center justify-center"
             title="Previous (Left Arrow)"
             aria-label="Previous Image"
           >
@@ -365,7 +397,7 @@ export default function ImageLightboxModal({
           <button
             type="button"
             onClick={handleNext}
-            className="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 z-40 p-3 sm:p-4 rounded-full bg-[#171914]/85 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 flex items-center justify-center"
+            className="fixed right-2 sm:right-4 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3.5 rounded-full bg-[#171914]/85 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 flex items-center justify-center"
             title="Next (Right Arrow)"
             aria-label="Next Image"
           >
@@ -376,31 +408,51 @@ export default function ImageLightboxModal({
         )}
       </div>
 
-      {/* BOTTOM THUMBNAIL STRIP (Rendered ONLY if there are multiple images, centered and never obstructing single photos) */}
-      {hasMultiple && (
-        <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100dvw-180px)] px-3 py-1.5 bg-[#171914]/90 border border-white/20 backdrop-blur-xl rounded-2xl shadow-2xl flex items-center gap-2 overflow-x-auto scrollbar-none">
-          {images.map((img, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => handleIndexChange(idx)}
-              className={`relative w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
-                currentIndex === idx
-                  ? 'border-[#70D100] scale-105 shadow-[0_0_12px_rgba(112,209,0,0.5)]'
-                  : 'border-white/20 opacity-50 hover:opacity-100 hover:border-white/50'
-              }`}
-            >
-              <img
-                src={img}
-                alt={`Thumbnail ${idx + 1}`}
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = '/images/placeholder.svg';
-                }}
-                className="w-full h-full object-cover"
-              />
-            </button>
-          ))}
+      {/* OPTIONAL ON-DEMAND THUMBNAILS DRAWER (Only visible when user explicitly requests it, never blocks the picture persistently) */}
+      {hasMultiple && showThumbnails && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-50 p-4 bg-[#12140f]/95 border-t border-white/20 backdrop-blur-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.8)] animate-fadeIn"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="max-w-4xl mx-auto flex flex-col gap-2">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-white/80 text-xs font-mono font-medium">All Photos ({images.length})</span>
+              <button
+                type="button"
+                onClick={() => setShowThumbnails(false)}
+                className="text-white/60 hover:text-white text-xs px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 transition-all cursor-pointer"
+              >
+                Close Drawer
+              </button>
+            </div>
+            <div className="flex items-center gap-3 overflow-x-auto py-2 scrollbar-none">
+              {images.map((img, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    handleIndexChange(idx);
+                    setShowThumbnails(false);
+                  }}
+                  className={`relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
+                    currentIndex === idx
+                      ? 'border-[#70D100] scale-105 shadow-[0_0_16px_rgba(112,209,0,0.6)]'
+                      : 'border-white/20 opacity-60 hover:opacity-100 hover:border-white/60'
+                  }`}
+                >
+                  <img
+                    src={img}
+                    alt={`Thumbnail ${idx + 1}`}
+                    onError={(e) => {
+                      e.target.onerror = null;
+                      e.target.src = '/images/placeholder.svg';
+                    }}
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>
