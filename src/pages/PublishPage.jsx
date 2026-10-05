@@ -703,7 +703,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
   }
 
   return (
-    <div className="min-h-screen bg-off-white pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-20 relative overflow-hidden">
+    <div className={`min-h-screen bg-off-white ${publishedItem ? 'pt-28 sm:pt-36 md:pt-44' : 'pt-safe-top-spacious sm:pt-36 lg:pt-40'} pb-20 relative overflow-hidden`}>
       {/* Background Matrix Pattern */}
       <div className="absolute inset-x-0 top-0 h-[450px] pointer-events-none opacity-50 scale-y-[-1]">
         <img 
@@ -735,7 +735,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
 
         {/* ELEGANT, MINIMAL & PROFESSIONAL SUCCESS STATE */}
         {publishedItem ? (
-          <div className="bg-[#141612] border border-white/10 rounded-2xl p-6 sm:p-8 text-center text-white max-w-lg mx-auto shadow-xl animate-fadeIn">
+          <div className="bg-[#141612] border border-white/10 rounded-2xl p-6 sm:p-8 text-center text-white max-w-lg mx-auto shadow-xl animate-fadeIn mt-4 sm:mt-8">
             {/* Simple Minimal Check Icon */}
             <div className="w-12 h-12 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 flex items-center justify-center mx-auto mb-3.5">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">

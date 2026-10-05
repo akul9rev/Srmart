@@ -163,12 +163,12 @@ html, body {
 
 /* iOS Safe Area Insets Helpers (Protects against Notch, Dynamic Island, and Battery/Clock overlap) */
 .pt-safe-top {
-  padding-top: max(1.25rem, calc(env(safe-area-inset-top, 0px) + 0.75rem)) !important;
+  padding-top: max(1.25rem, calc(env(safe-area-inset-top, 0px) + 0.75rem));
 }
 .pt-safe-top-spacious {
-  padding-top: max(2rem, calc(env(safe-area-inset-top, 0px) + 1.25rem)) !important;
+  padding-top: max(2rem, calc(env(safe-area-inset-top, 0px) + 1.25rem));
 }
 .pb-safe-bottom {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px)) !important;
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
 
