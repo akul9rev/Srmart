@@ -782,14 +782,15 @@ export const authService = {
     }
 
     // 3. Single-use enforcement: check if this recovery token was already consumed
-    const tokenIdentifier = session.expires_at || session.access_token?.slice(-16) || 'active';
-    const usedTokenKey = `srmart_used_recovery_${userId}_${tokenIdentifier}`;
+    const tokenSig = getTokenSignature(session.access_token);
+    const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
+    const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
     if (localStorage.getItem(usedTokenKey)) {
       throw new Error('This password reset link has already been used. Please request a new one.');
     }
 
     const lastReset = localStorage.getItem(`srmart_last_password_reset_${userId}`);
-    if (lastReset && jwtPayload?.iat && (jwtPayload.iat * 1000 <= Number(lastReset))) {
+    if (lastReset && jwtPayload?.iat && (jwtPayload.iat * 1000 < Number(lastReset) - 5000)) {
       throw new Error('This password reset link has already been used. Please request a new one.');
     }
 
@@ -806,7 +807,6 @@ export const authService = {
     try {
       const nowMs = Date.now();
       localStorage.setItem(usedTokenKey, String(nowMs));
-      localStorage.setItem(`srmart_recovery_consumed_${userId}`, String(nowMs));
       localStorage.setItem(`srmart_last_password_reset_${userId}`, String(nowMs));
       if (userEmail) {
         localStorage.removeItem(`srmart_recovery_requested_${userEmail}`);
@@ -825,6 +825,15 @@ export const authService = {
     return data.user;
   },
 };
+
+export function getTokenSignature(token) {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length >= 3 && parts[2]) {
+    return parts[2];
+  }
+  return token.slice(-32);
+}
 
 export function decodeJwtPayload(token) {
   try {
@@ -850,4 +859,5 @@ function split_name(email) {
   const prefix = email.split('@')[0];
   return prefix.charAt(0).toUpperCase() + prefix.slice(1);
 }
+
 
