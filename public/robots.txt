@@ -4,6 +4,7 @@ Allow: /
 Allow: /browse
 Allow: /product/
 Allow: /process
+Allow: /favicon*
 Allow: /favicon.ico
 Allow: /favicon.png
 Allow: /favicon.svg
@@ -16,14 +17,25 @@ Allow: /
 Allow: /browse
 Allow: /product/
 Allow: /process
+Allow: /favicon*
 Allow: /favicon.ico
 Allow: /favicon.png
 Allow: /images/
 Allow: /manifest.json
 
+# Googlebot-Favicon dedicated crawler directives
+User-agent: Googlebot-Favicon
+Allow: /
+Allow: /favicon*
+Allow: /favicon.ico
+Allow: /favicon.png
+Allow: /favicon.svg
+Allow: /images/
+
 # Googlebot-Image crawler directives
 User-agent: Googlebot-Image
 Allow: /
+Allow: /favicon*
 Allow: /favicon.ico
 Allow: /favicon.png
 Allow: /favicon.svg
