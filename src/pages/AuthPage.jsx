@@ -40,6 +40,14 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const { loginUser, registerUser, loginWithGoogle, loginWithGoogleIdToken, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, isPasswordRecoveryMode, setIsPasswordRecoveryMode, showToast } = useMarketplace();
 
   useEffect(() => {
+    if (currentUser && !isForgotPassword && recoveryStage !== 'reset') {
+      if (onNavigate) {
+        onNavigate('/');
+      }
+    }
+  }, [currentUser, isForgotPassword, recoveryStage, onNavigate]);
+
+  useEffect(() => {
     setIsRegister(currentPath === '/register' || currentPath === '/signup');
     if (isUpdatingPasswordRef.current || recoveryStage === 'success') {
       return;
@@ -281,9 +289,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   const finishAuthAndRedirect = () => {
-    const redirectUrl = sessionStorage.getItem('authRedirectUrl') || '/';
     sessionStorage.removeItem('authRedirectUrl');
-    onNavigate(redirectUrl);
+    onNavigate('/');
   };
 
   const googleClientId = (
@@ -318,7 +325,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                 } else {
                   setSuccessMessage('Successfully signed in with Google!');
                   setTimeout(() => {
-                    onNavigate('/myspace?edit=true');
+                    onNavigate('/');
                   }, 600);
                 }
               } catch (err) {
@@ -403,7 +410,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (res?.fallback || !isSupabaseConfigured) {
         setSuccessMessage('Successfully signed in with Google!');
         setTimeout(() => {
-          onNavigate('/myspace?edit=true');
+          onNavigate('/');
         }, 900);
       }
     } catch (err) {
@@ -720,97 +727,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   if (currentUser && !isForgotPassword && recoveryStage !== 'reset') {
-    return (
-      <div className="min-h-screen bg-off-white text-black flex flex-col justify-between items-center selection:bg-[#70D100]/30 font-supreme">
-        {/* Top Header Bar (Identical to Login / Register Page) */}
-        <header className="w-full max-w-6xl px-6 sm:px-10 py-6 pt-safe-top flex items-center justify-between">
-          <a
-            href="/"
-            onClick={(e) => { e.preventDefault(); onNavigate('/'); }}
-            className="flex items-center gap-2.5 group cursor-pointer"
-          >
-            <img
-              src="/images/logo-icon.png"
-              alt="SRMART Logo"
-              className="w-8 h-8 object-contain transition-transform group-hover:scale-105"
-            />
-            <span className="font-unica text-2xl sm:text-[26px] leading-none text-black tracking-wider uppercase font-normal">
-              SR<span className="text-[#70D100]">MART</span>
-            </span>
-          </a>
-
-          <button
-            onClick={() => onNavigate('/')}
-            className="text-xs font-semibold text-black bg-white/90 hover:bg-white px-4 py-2 rounded-full border border-black/10 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <span>← Back to Marketplace</span>
-          </button>
-        </header>
-
-        {/* Main Content Area - Centered Box */}
-        <main className="w-full max-w-md px-4 py-4 sm:py-6 my-auto">
-          <div className="bg-[#0F1115] text-white rounded-2xl sm:rounded-[28px] border border-white/15 p-6 sm:p-10 shadow-2xl text-center space-y-5 sm:space-y-6">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#70D100] text-black font-unica text-2xl sm:text-3xl font-bold flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(112,209,0,0.35)] select-none overflow-hidden relative">
-              {currentUser.avatar && !isGoogleAvatar(currentUser.avatar) ? (
-                <img
-                  src={currentUser.avatar}
-                  alt={currentUser.name || 'User'}
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    e.target.style.display = 'none';
-                    if (e.target.nextElementSibling) {
-                      e.target.nextElementSibling.style.display = 'flex';
-                    }
-                  }}
-                />
-              ) : null}
-              <span
-                style={{ display: currentUser.avatar && !isGoogleAvatar(currentUser.avatar) ? 'none' : 'flex' }}
-                className="w-full h-full items-center justify-center leading-none"
-              >
-                {currentUser.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'S'}
-              </span>
-            </div>
-
-            <div>
-              <h2 className="font-unica text-2xl uppercase tracking-wider text-white">
-                {currentUser.name}
-              </h2>
-              <p className="text-white/60 text-xs mt-1 font-mono">{currentUser.email}</p>
-            </div>
-
-            <div className="flex flex-col gap-2.5 sm:gap-3 pt-2">
-
-              <button
-                onClick={() => onNavigate('/myspace')}
-                className="w-full py-3 sm:py-3.5 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-[1.02] active:scale-[0.98]"
-              >
-                Go to MySpace
-              </button>
-              <button
-                onClick={async () => {
-                  await logoutUser();
-                  window.history.pushState({}, '', '/login');
-                  onNavigate('/login');
-                }}
-                className="w-full py-3 sm:py-3.5 bg-white/5 text-white hover:bg-red-500/20 hover:text-red-400 border border-white/10 hover:border-red-500/40 font-bold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                  <polyline points="16 17 21 12 16 7" />
-                  <line x1="21" y1="12" x2="9" y2="12" />
-                </svg>
-                <span>Sign Out / Logout</span>
-              </button>
-            </div>
-          </div>
-        </main>
-
-        <footer className="text-xs text-black/40 font-mono py-3 sm:py-4">
-          SR<span className="text-[#70D100]">MART</span> Student Marketplace
-        </footer>
-      </div>
-    );
+    return null;
   }
 
   return (

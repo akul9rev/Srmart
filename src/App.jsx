@@ -16,12 +16,28 @@ import Toast from './components/Toast';
 import AppLoader from './components/AppLoader';
 import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
 
-function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isAuthPage, isProductPage }) {
-  const { toast, dismissToast, isOnline, isAppInitializing } = useMarketplace();
+function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage }) {
+  const { toast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode } = useMarketplace();
+
+  const cleanPath = currentPath.split('?')[0];
+  const isAuthRoute = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
+  const isRecovery = isPasswordRecoveryMode || (typeof window !== 'undefined' && (window.location.search.includes('type=recovery') || window.location.hash.includes('type=recovery')));
+
+  useEffect(() => {
+    if (currentUser && isAuthRoute && !isRecovery) {
+      navigate('/');
+    }
+  }, [currentUser, isAuthRoute, isRecovery]);
+
+  const isAuthPage = isAuthRoute && (!currentUser || isRecovery);
 
   if (isAppInitializing) {
     return <AppLoader message="Loading Campus Marketplace..." />;
   }
+
+  const contentToRender = (currentUser && isAuthRoute && !isRecovery)
+    ? <HomePage onNavigate={navigate} />
+    : renderPage();
 
   return (
     <div className={`min-h-screen flex flex-col justify-between ${isAuthPage ? 'bg-off-white text-black' : 'bg-off-white'} selection:bg-[#70D100]/30 selection:text-black font-supreme`}>
@@ -37,7 +53,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isAuthPag
 
       {!isAuthPage && <Navbar currentPath={currentPath} onNavigate={navigate} />}
       <main className={`flex-1 ${isProductPage ? 'pb-24 lg:pb-0' : 'pb-24 md:pb-0'}`}>
-        {renderPage()}
+        {contentToRender}
       </main>
       {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
       {!isAuthPage && <ChatDrawer onNavigate={navigate} />}
@@ -120,7 +136,6 @@ export default function App() {
   };
 
   const cleanPath = currentPath.split('?')[0];
-  const isAuthPage = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
   const isProductPage = cleanPath.startsWith('/product/');
 
   return (
@@ -130,7 +145,6 @@ export default function App() {
         setCurrentPath={setCurrentPath}
         navigate={navigate}
         renderPage={renderPage}
-        isAuthPage={isAuthPage}
         isProductPage={isProductPage}
       />
     </MarketplaceProvider>

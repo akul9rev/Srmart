@@ -969,15 +969,6 @@ export function MarketplaceProvider({ children }) {
       try {
         sessionStorage.removeItem('srmart_pending_google_auth');
       } catch (e) {}
-
-      if (isProfileIncomplete) {
-        setTimeout(() => {
-          if (typeof window !== 'undefined' && (window.location.pathname !== '/myspace' || !window.location.search.includes('edit=true'))) {
-            window.history.pushState({}, '', '/myspace?edit=true');
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          }
-        }, 120);
-      }
     }
 
     try {
