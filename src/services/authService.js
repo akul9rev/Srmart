@@ -742,6 +742,7 @@ export const authService = {
 
   /**
    * Update password for user with active Supabase recovery session
+   * Strictly enforces single-use (cannot be used twice) and max 1-hour validity window.
    */
   async updatePassword(newPassword) {
     if (!isSupabaseConfigured) {
@@ -752,6 +753,47 @@ export const authService = {
       throw new Error('New password must be at least 6 characters long.');
     }
 
+    // 1. Verify active session exists
+    const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+    const session = sessionData?.session;
+    if (sessionErr || !session || !session.user) {
+      throw new Error('Your password reset link has expired or has already been used. Please request a new one.');
+    }
+
+    const userId = session.user.id;
+    const userEmail = (session.user.email || '').toLowerCase();
+
+    // 2. Strict 1-hour expiration check (3600 seconds)
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (session.expires_at && nowSec > session.expires_at) {
+      throw new Error('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
+    }
+
+    const jwtPayload = decodeJwtPayload(session.access_token);
+    if (jwtPayload?.iat && (nowSec - jwtPayload.iat > 3600)) {
+      throw new Error('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
+    }
+
+    if (userEmail) {
+      const reqTime = localStorage.getItem(`srmart_recovery_requested_${userEmail}`);
+      if (reqTime && Date.now() - Number(reqTime) > 60 * 60 * 1000) {
+        throw new Error('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
+      }
+    }
+
+    // 3. Single-use enforcement: check if this recovery token was already consumed
+    const tokenIdentifier = session.expires_at || session.access_token?.slice(-16) || 'active';
+    const usedTokenKey = `srmart_used_recovery_${userId}_${tokenIdentifier}`;
+    if (localStorage.getItem(usedTokenKey)) {
+      throw new Error('This password reset link has already been used. Please request a new one.');
+    }
+
+    const lastReset = localStorage.getItem(`srmart_last_password_reset_${userId}`);
+    if (lastReset && jwtPayload?.iat && (jwtPayload.iat * 1000 <= Number(lastReset))) {
+      throw new Error('This password reset link has already been used. Please request a new one.');
+    }
+
+    // 4. Update the password
     const { data, error } = await supabase.auth.updateUser({
       password: newPassword,
     });
@@ -760,12 +802,52 @@ export const authService = {
       throw new Error(formatAuthError(error));
     }
 
+    // 5. Permanently lock this token as consumed (prevents any second usage)
+    try {
+      const nowMs = Date.now();
+      localStorage.setItem(usedTokenKey, String(nowMs));
+      localStorage.setItem(`srmart_recovery_consumed_${userId}`, String(nowMs));
+      localStorage.setItem(`srmart_last_password_reset_${userId}`, String(nowMs));
+      if (userEmail) {
+        localStorage.removeItem(`srmart_recovery_requested_${userEmail}`);
+      }
+    } catch (e) {}
+
+    // 6. Global session revocation: terminate the recovery session globally on Supabase
+    try {
+      await supabase.auth.signOut({ scope: 'global' });
+    } catch (e) {
+      try {
+        await supabase.auth.signOut();
+      } catch (err) {}
+    }
+
     return data.user;
   },
 };
+
+export function decodeJwtPayload(token) {
+  try {
+    if (!token || typeof token !== 'string') return null;
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const base64Url = parts[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    return JSON.parse(jsonPayload);
+  } catch (e) {
+    return null;
+  }
+}
 
 function split_name(email) {
   if (!email) return 'Student';
   const prefix = email.split('@')[0];
   return prefix.charAt(0).toUpperCase() + prefix.slice(1);
 }
+

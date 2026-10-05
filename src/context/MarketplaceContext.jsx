@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { INITIAL_PRODUCTS } from '../data/products';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
-import { authService } from '../services/authService';
+import { authService, decodeJwtPayload } from '../services/authService';
 import { listingService } from '../services/listingService';
 import { savedService } from '../services/savedService';
 import { chatService } from '../services/chatService';
@@ -1065,18 +1065,51 @@ export function MarketplaceProvider({ children }) {
     // Central listener for Supabase Auth Events
     const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
       const hash = window.location.hash || '';
-      const search = window.location.search || '';
       const isRecovery = event === 'PASSWORD_RECOVERY' || hash.includes('type=recovery') || search.includes('type=recovery');
+      const isAlreadyConsumed = sessionStorage.getItem('srmart_recovery_consumed') === 'true';
 
-      if (isRecovery) {
-        sessionStorage.setItem('isPasswordRecovery', 'true');
-        if (session?.user?.email) {
-          sessionStorage.setItem('recoveryEmail', session.user.email);
+      if (isRecovery && !isAlreadyConsumed) {
+        // Verify token validity before enabling recovery mode
+        const nowSec = Math.floor(Date.now() / 1000);
+        let isValidRecovery = true;
+
+        if (session) {
+          if (session.expires_at && nowSec > session.expires_at) {
+            isValidRecovery = false;
+          }
+          const jwt = decodeJwtPayload(session.access_token);
+          if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
+            isValidRecovery = false;
+          }
+          const userId = session.user?.id;
+          if (userId) {
+            const tokenIdentifier = session.expires_at || session.access_token?.slice(-16) || 'active';
+            const usedTokenKey = `srmart_used_recovery_${userId}_${tokenIdentifier}`;
+            const lastReset = localStorage.getItem(`srmart_last_password_reset_${userId}`);
+            if (
+              localStorage.getItem(usedTokenKey) ||
+              localStorage.getItem(`srmart_recovery_consumed_${userId}`) ||
+              (lastReset && jwt?.iat && (jwt.iat * 1000 <= Number(lastReset)))
+            ) {
+              isValidRecovery = false;
+            }
+          }
         }
-        setIsPasswordRecoveryMode(true);
-        if (window.location.pathname !== '/login') {
-          window.history.pushState({}, '', '/login?type=recovery');
-          window.dispatchEvent(new PopStateEvent('popstate'));
+
+        if (isValidRecovery) {
+          sessionStorage.setItem('isPasswordRecovery', 'true');
+          if (session?.user?.email) {
+            sessionStorage.setItem('recoveryEmail', session.user.email);
+          }
+          setIsPasswordRecoveryMode(true);
+          if (window.location.pathname !== '/login') {
+            window.history.pushState({}, '', '/login?type=recovery');
+            window.dispatchEvent(new PopStateEvent('popstate'));
+          }
+        } else {
+          sessionStorage.removeItem('isPasswordRecovery');
+          sessionStorage.removeItem('recoveryEmail');
+          setIsPasswordRecoveryMode(false);
         }
       } else if (session?.user && sessionStorage.getItem('isPasswordRecovery') !== 'true') {
         const isInitialDuplicate = (event === 'INITIAL_SESSION' || !isInitialBootDoneRef.current) && lastSyncedUserRef.current === session.user.id;
@@ -2769,8 +2802,12 @@ export function MarketplaceProvider({ children }) {
     if (!isSupabaseConfigured) {
       throw new Error('Password reset requires Supabase configuration.');
     }
+    const cleanEmail = (email || '').trim().toLowerCase();
     try {
-      const res = await authService.sendPasswordRecovery(email);
+      const res = await authService.sendPasswordRecovery(cleanEmail);
+      try {
+        localStorage.setItem(`srmart_recovery_requested_${cleanEmail}`, String(Date.now()));
+      } catch (e) {}
       return { success: true, message: res?.message, error: null };
     } catch (err) {
       const isRate = err?.message?.toLowerCase().includes('rate') ||
@@ -2805,6 +2842,7 @@ export function MarketplaceProvider({ children }) {
     // Cleanly clear recovery state and sign out temporary recovery session
     sessionStorage.removeItem('isPasswordRecovery');
     sessionStorage.removeItem('recoveryEmail');
+    sessionStorage.setItem('srmart_recovery_consumed', 'true');
     setIsPasswordRecoveryMode(false);
     try {
       await logoutUser();

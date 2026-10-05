@@ -3,6 +3,8 @@ import { useMarketplace } from '../context/MarketplaceContext';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
+import { supabase } from '../lib/supabaseClient';
+import { decodeJwtPayload } from '../services/authService';
 
 export default function AuthPage({ currentPath, onNavigate }) {
   const isInitialRegister = currentPath === '/register' || currentPath === '/signup';
@@ -40,19 +42,150 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setIsRegister(currentPath === '/register' || currentPath === '/signup');
     const hash = window.location.hash || '';
     const search = window.location.search || '';
-    const isRecovery =
+
+    // Check for Supabase error returned in URL hash or search (e.g. otp_expired, access_denied)
+    const urlParams = new URLSearchParams(search);
+    const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
+    const errorParam = urlParams.get('error') || hashParams.get('error');
+    const errorCode = urlParams.get('error_code') || hashParams.get('error_code');
+    const errorDesc = urlParams.get('error_description') || hashParams.get('error_description');
+
+    if (errorParam || errorCode || errorDesc) {
+      if (errorCode === 'otp_expired' || (errorDesc && errorDesc.toLowerCase().includes('expired'))) {
+        showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
+      } else if (errorDesc) {
+        showError(decodeURIComponent(errorDesc.replace(/\+/g, ' ')));
+      } else {
+        showError('This password reset link is invalid or has already been used. Please request a new one.');
+      }
+      window.history.replaceState(null, '', '/login');
+      setIsForgotPassword(true);
+      setRecoveryStage('request');
+      sessionStorage.removeItem('isPasswordRecovery');
+      sessionStorage.removeItem('recoveryEmail');
+      if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+      return;
+    }
+
+    // Check if recovery was already consumed in this session
+    if (sessionStorage.getItem('srmart_recovery_consumed') === 'true') {
+      sessionStorage.removeItem('isPasswordRecovery');
+      sessionStorage.removeItem('recoveryEmail');
+      if (hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token')) {
+        window.history.replaceState(null, '', '/login');
+        showError('This password reset link has already been used. Please request a new one.');
+        setIsForgotPassword(true);
+        setRecoveryStage('request');
+      }
+      return;
+    }
+
+    const hasRecoveryIntent =
       isPasswordRecoveryMode ||
       sessionStorage.getItem('isPasswordRecovery') === 'true' ||
       hash.includes('type=recovery') ||
       search.includes('type=recovery') ||
       hash.includes('access_token');
 
-    if (isRecovery) {
-      const recEmail = sessionStorage.getItem('recoveryEmail') || '';
-      if (recEmail) setForgotEmail(recEmail);
-      setIsForgotPassword(true);
-      setRecoveryStage('reset');
-      setSuccessMessage('Secure recovery session established. Please set your new password below.');
+    if (hasRecoveryIntent) {
+      let isCancelled = false;
+
+      const verifySession = async () => {
+        try {
+          const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+          if (isCancelled) return;
+          const session = sessionData?.session;
+
+          if (sessionErr || !session || !session.user) {
+            if (hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token')) {
+              window.history.replaceState(null, '', '/login');
+              sessionStorage.removeItem('isPasswordRecovery');
+              sessionStorage.removeItem('recoveryEmail');
+              if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+              showError('Your password reset link is invalid, expired, or has already been used. Please request a new one.');
+              setIsForgotPassword(true);
+              setRecoveryStage('request');
+            }
+            return;
+          }
+
+          const userId = session.user.id;
+          const userEmail = (session.user.email || '').toLowerCase();
+          const nowSec = Math.floor(Date.now() / 1000);
+
+          // 1. Strict 1-hour expiration check (3600 seconds)
+          let isExpired = false;
+          if (session.expires_at && nowSec > session.expires_at) {
+            isExpired = true;
+          }
+          const jwt = decodeJwtPayload(session.access_token);
+          if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
+            isExpired = true;
+          }
+          if (userEmail) {
+            const reqTime = localStorage.getItem(`srmart_recovery_requested_${userEmail}`);
+            if (reqTime && Date.now() - Number(reqTime) > 60 * 60 * 1000) {
+              isExpired = true;
+            }
+          }
+
+          if (isExpired) {
+            window.history.replaceState(null, '', '/login');
+            sessionStorage.removeItem('isPasswordRecovery');
+            sessionStorage.removeItem('recoveryEmail');
+            if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+            showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
+            setIsForgotPassword(true);
+            setRecoveryStage('request');
+            try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+            return;
+          }
+
+          // 2. Strict single-use (one-time only) check
+          const tokenIdentifier = session.expires_at || session.access_token?.slice(-16) || 'active';
+          const usedTokenKey = `srmart_used_recovery_${userId}_${tokenIdentifier}`;
+          const lastReset = localStorage.getItem(`srmart_last_password_reset_${userId}`);
+          const isConsumed =
+            localStorage.getItem(usedTokenKey) ||
+            localStorage.getItem(`srmart_recovery_consumed_${userId}`) ||
+            (lastReset && jwt?.iat && (jwt.iat * 1000 <= Number(lastReset)));
+
+          if (isConsumed) {
+            window.history.replaceState(null, '', '/login');
+            sessionStorage.removeItem('isPasswordRecovery');
+            sessionStorage.removeItem('recoveryEmail');
+            if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+            showError('This password reset link has already been used. Please request a new one.');
+            setIsForgotPassword(true);
+            setRecoveryStage('request');
+            try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+            return;
+          }
+
+          // 3. Valid unconsumed recovery session
+          const recEmail = session.user.email || sessionStorage.getItem('recoveryEmail') || '';
+          if (recEmail) setForgotEmail(recEmail);
+          setIsForgotPassword(true);
+          setRecoveryStage('reset');
+          setSuccessMessage('Secure recovery session established. Please set your new password below.');
+        } catch (e) {
+          if (!isCancelled) {
+            window.history.replaceState(null, '', '/login');
+            sessionStorage.removeItem('isPasswordRecovery');
+            sessionStorage.removeItem('recoveryEmail');
+            if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+            showError('Could not verify password reset session. Please request a new link.');
+            setIsForgotPassword(true);
+            setRecoveryStage('request');
+          }
+        }
+      };
+
+      verifySession();
+
+      return () => {
+        isCancelled = true;
+      };
     } else if (currentPath === '/forgot-password') {
       setIsForgotPassword(true);
       setRecoveryStage('request');
@@ -390,6 +523,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
     try {
       setIsSubmitting(true);
+      try {
+        sessionStorage.removeItem('srmart_recovery_consumed');
+      } catch (e) {}
       const result = await sendPasswordResetEmail(email);
       if (!result.success) {
         setCooldownSeconds(60);
@@ -428,6 +564,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setSuccessMessage('');
     try {
       setIsSubmitting(true);
+      try {
+        sessionStorage.removeItem('srmart_recovery_consumed');
+      } catch (e) {}
       const result = await sendPasswordResetEmail(forgotEmail.trim().toLowerCase());
       if (!result.success) {
         setCooldownSeconds(60);
@@ -477,6 +616,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       // Clean recovery state and strip URL parameters
       sessionStorage.removeItem('isPasswordRecovery');
       sessionStorage.removeItem('recoveryEmail');
+      sessionStorage.setItem('srmart_recovery_consumed', 'true');
       if (setIsPasswordRecoveryMode) {
         setIsPasswordRecoveryMode(false);
       }
