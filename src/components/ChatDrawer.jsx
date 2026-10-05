@@ -96,6 +96,7 @@ export default function ChatDrawer({ onNavigate }) {
   // Browser History Management for Mobile Phone Back Button & Gestures
   const chatPushesRef = useRef(0);
   const isNavigatingRef = useRef(false);
+  const navigatingUntilRef = useRef(0);
 
   // Report User State
   const [reportUserModalOpen, setReportUserModalOpen] = useState(false);
@@ -1072,6 +1073,7 @@ export default function ChatDrawer({ onNavigate }) {
         chatPushesRef.current = 0;
         if (count > 0) {
           isNavigatingRef.current = true;
+          navigatingUntilRef.current = Date.now() + 250;
           window.history.go(-count);
         } else {
           window.history.replaceState({}, '', window.location.pathname + window.location.search);
@@ -1083,27 +1085,50 @@ export default function ChatDrawer({ onNavigate }) {
     // Chat IS OPEN:
     const hash = window.location.hash;
     if (!hash.includes('chat')) {
-      const targetHash = currentConvId ? '#chat-conv' : '#chat';
-      window.history.pushState(
-        { srmart_chat: true, direct: Boolean(currentConvId) },
-        '',
-        window.location.pathname + window.location.search + targetHash
-      );
-      chatPushesRef.current = 1;
+      if (currentConvId) {
+        // Direct conversation entry (e.g. "Chat with Seller")
+        // Push #chat first, then #chat-conv so user has full normal chat history stack!
+        window.history.pushState(
+          { srmart_chat: true, level: 1 },
+          '',
+          window.location.pathname + window.location.search + '#chat'
+        );
+        window.history.pushState(
+          { srmart_chat: true, level: 2 },
+          '',
+          window.location.pathname + window.location.search + '#chat-conv'
+        );
+        chatPushesRef.current = 2;
+      } else {
+        window.history.pushState(
+          { srmart_chat: true, level: 1 },
+          '',
+          window.location.pathname + window.location.search + '#chat'
+        );
+        chatPushesRef.current = 1;
+      }
     } else if (hash === '#chat' && currentConvId) {
       window.history.pushState(
-        { srmart_chat: true, direct: false },
+        { srmart_chat: true, level: 2 },
         '',
         window.location.pathname + window.location.search + '#chat-conv'
       );
       chatPushesRef.current = 2;
+    } else if (hash === '#chat-conv' && !currentConvId) {
+      // In inbox view but hash is still #chat-conv: replace with #chat cleanly
+      window.history.replaceState(
+        { srmart_chat: true, level: 1 },
+        '',
+        window.location.pathname + window.location.search + '#chat'
+      );
+      chatPushesRef.current = 1;
     }
   }, [isChatDrawerOpen, currentConvId]);
 
   // Handle hardware Back button, browser Back, and phone swipe-back gestures
   useEffect(() => {
     const handlePopState = () => {
-      if (isNavigatingRef.current) {
+      if (Date.now() < navigatingUntilRef.current || isNavigatingRef.current) {
         isNavigatingRef.current = false;
         return;
       }
@@ -1114,6 +1139,7 @@ export default function ChatDrawer({ onNavigate }) {
         // User backed out of chat completely
         try {
           sessionStorage.removeItem('srmart_active_conv_id');
+          sessionStorage.removeItem('srmart_active_chat_product');
         } catch {}
         chatPushesRef.current = 0;
         setIsChatDrawerOpen(false);
@@ -1124,6 +1150,7 @@ export default function ChatDrawer({ onNavigate }) {
         // User backed out of conversation into inbox list
         try {
           sessionStorage.removeItem('srmart_active_conv_id');
+          sessionStorage.removeItem('srmart_active_chat_product');
         } catch {}
         chatPushesRef.current = 1;
         firstUnreadMsgIdRef.current = null;
@@ -1139,10 +1166,8 @@ export default function ChatDrawer({ onNavigate }) {
     };
 
     window.addEventListener('popstate', handlePopState);
-    window.addEventListener('hashchange', handlePopState);
     return () => {
       window.removeEventListener('popstate', handlePopState);
-      window.removeEventListener('hashchange', handlePopState);
     };
   }, [setIsChatDrawerOpen, setActiveChatProduct, setActiveConversationId]);
 
@@ -1569,11 +1594,21 @@ export default function ChatDrawer({ onNavigate }) {
   const handleBackToConversations = () => {
     try {
       sessionStorage.removeItem('srmart_active_conv_id');
+      sessionStorage.removeItem('srmart_active_chat_product');
     } catch {}
     if (window.location.hash === '#chat-conv') {
+      if (chatPushesRef.current >= 2) {
+        chatPushesRef.current = 1;
+        isNavigatingRef.current = true;
+        navigatingUntilRef.current = Date.now() + 250;
+        window.history.back();
+      } else {
+        chatPushesRef.current = 1;
+        window.history.replaceState({ srmart_chat: true, level: 1 }, '', window.location.pathname + window.location.search + '#chat');
+      }
+    } else if (window.location.hash !== '#chat') {
       chatPushesRef.current = 1;
-      isNavigatingRef.current = true;
-      window.history.back();
+      window.history.replaceState({ srmart_chat: true, level: 1 }, '', window.location.pathname + window.location.search + '#chat');
     }
     firstUnreadMsgIdRef.current = null;
     initialUnreadRef.current = false;
@@ -1589,6 +1624,7 @@ export default function ChatDrawer({ onNavigate }) {
   const handleClose = () => {
     try {
       sessionStorage.removeItem('srmart_active_conv_id');
+      sessionStorage.removeItem('srmart_active_chat_product');
     } catch {}
     firstUnreadMsgIdRef.current = null;
     initialUnreadRef.current = false;
@@ -1600,6 +1636,7 @@ export default function ChatDrawer({ onNavigate }) {
       const count = chatPushesRef.current;
       chatPushesRef.current = 0;
       isNavigatingRef.current = true;
+      navigatingUntilRef.current = Date.now() + 250;
       window.history.go(-count);
     } else if (window.location.hash.includes('chat')) {
       window.history.replaceState({}, '', window.location.pathname + window.location.search);
@@ -1709,9 +1746,11 @@ export default function ChatDrawer({ onNavigate }) {
           {currentConvId && currentConv ? (
             <div className="flex items-center gap-3">
               <button
+                type="button"
                 onClick={handleBackToConversations}
-                className="text-white/60 hover:text-white transition-colors cursor-pointer text-base font-bold p-1.5"
+                className="text-white/70 hover:text-white transition-colors cursor-pointer text-lg font-bold p-2 sm:p-1.5 touch-manipulation flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-95"
                 aria-label="Back to conversations"
+                title="Back to conversations"
               >
                 ←
               </button>

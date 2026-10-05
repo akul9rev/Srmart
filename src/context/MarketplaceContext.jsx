@@ -1741,6 +1741,8 @@ export function MarketplaceProvider({ children }) {
     }
 
     setActiveChatProduct(product);
+    setSelectedItemFilter('all');
+    setActiveRoleFilter('all');
 
     // Look for an existing conversation thread for this product
     const existing = conversations.find((c) => c.productId === product.id || c.productId === product.slug);
