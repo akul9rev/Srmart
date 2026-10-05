@@ -702,42 +702,22 @@ export default function PublishPage({ onNavigate, currentPath }) {
     );
   }
 
-  return (
-    <div className={`min-h-screen bg-off-white ${publishedItem ? 'pt-28 sm:pt-36 md:pt-44' : 'pt-safe-top-spacious sm:pt-36 lg:pt-40'} pb-20 relative overflow-hidden`}>
-      {/* Background Matrix Pattern */}
-      <div className="absolute inset-x-0 top-0 h-[450px] pointer-events-none opacity-50 scale-y-[-1]">
-        <img 
-          alt="LED matrix pattern background" 
-          src="/images/led-matrix.png" 
-          className="w-full h-full object-cover" 
-        />
-      </div>
+  if (publishedItem) {
+    return (
+      <div className="fixed inset-0 z-30 bg-off-white flex flex-col justify-center items-center px-4 pt-16 pb-16 md:pb-6 overflow-hidden select-none">
+        {/* Background Matrix Pattern */}
+        <div className="absolute inset-x-0 top-0 h-[450px] pointer-events-none opacity-50 scale-y-[-1]">
+          <img 
+            alt="LED matrix pattern background" 
+            src="/images/led-matrix.png" 
+            className="w-full h-full object-cover" 
+          />
+        </div>
 
-      <div className={`relative z-10 mx-auto px-4 sm:px-6 transition-all duration-300 ${showPreview ? 'max-w-6xl' : 'max-w-4xl'}`}>
-        
-        {/* Header (Only shown during draft mode, NOT in preview or published) */}
-        {!publishedItem && !showPreview && (
-          <div className="text-center mb-8 sm:mb-12 pt-2 sm:pt-0 px-2">
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-medium text-black leading-tight mb-3">
-              {editingItem ? 'Edit Your Listing' : (
-                <>
-                  Publish An <span className="text-[#3F7700]">Item</span>
-                </>
-              )}
-            </h1>
-            <p className="text-dark-grey text-base sm:text-lg max-w-xl mx-auto">
-              {editingItem
-                ? 'Update your product details, photos, or pricing on the SRMART marketplace.'
-                : 'Create a marketplace listing to sell textbooks, calculators, lab coats, or equipment directly around campus.'}
-            </p>
-          </div>
-        )}
-
-        {/* ELEGANT, MINIMAL & PROFESSIONAL SUCCESS STATE */}
-        {publishedItem ? (
-          <div className="bg-[#141612] border border-white/10 rounded-2xl p-6 sm:p-8 text-center text-white max-w-lg mx-auto shadow-xl animate-fadeIn mt-4 sm:mt-8">
+        <div className="relative z-10 w-full max-w-lg mx-auto">
+          <div className="bg-[#141612] border border-white/10 rounded-2xl p-6 sm:p-8 text-center text-white shadow-2xl animate-fadeIn">
             {/* Simple Minimal Check Icon */}
-            <div className="w-12 h-12 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 flex items-center justify-center mx-auto mb-3.5">
+            <div className="w-12 h-12 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 flex items-center justify-center mx-auto mb-3.5 shadow-[0_0_20px_rgba(112,209,0,0.2)]">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="20 6 9 17 4 12" />
               </svg>
@@ -813,7 +793,43 @@ export default function PublishPage({ onNavigate, currentPath }) {
               </button>
             </div>
           </div>
-        ) : showPreview ? (
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-off-white pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-20 relative overflow-hidden">
+      {/* Background Matrix Pattern */}
+      <div className="absolute inset-x-0 top-0 h-[450px] pointer-events-none opacity-50 scale-y-[-1]">
+        <img 
+          alt="LED matrix pattern background" 
+          src="/images/led-matrix.png" 
+          className="w-full h-full object-cover" 
+        />
+      </div>
+
+      <div className={`relative z-10 mx-auto px-4 sm:px-6 transition-all duration-300 ${showPreview ? 'max-w-6xl' : 'max-w-4xl'}`}>
+        
+        {/* Header (Only shown during draft mode, NOT in preview) */}
+        {!showPreview && (
+          <div className="text-center mb-8 sm:mb-12 pt-2 sm:pt-0 px-2">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-medium text-black leading-tight mb-3">
+              {editingItem ? 'Edit Your Listing' : (
+                <>
+                  Publish An <span className="text-[#3F7700]">Item</span>
+                </>
+              )}
+            </h1>
+            <p className="text-dark-grey text-base sm:text-lg max-w-xl mx-auto">
+              {editingItem
+                ? 'Update your product details, photos, or pricing on the SRMART marketplace.'
+                : 'Create a marketplace listing to sell textbooks, calculators, lab coats, or equipment directly around campus.'}
+            </p>
+          </div>
+        )}
+
+        {showPreview ? (
           /* BUYER VIEW PREVIEW MODE */
           <div className="space-y-8 animate-fadeIn">
             {/* Top Quick Back Link */}
