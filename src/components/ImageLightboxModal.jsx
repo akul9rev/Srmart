@@ -408,24 +408,47 @@ export default function ImageLightboxModal({
         )}
       </div>
 
-      {/* OPTIONAL ON-DEMAND THUMBNAILS DRAWER (Only visible when user explicitly requests it, never blocks the picture persistently) */}
+      {/* OPTIONAL ON-DEMAND THUMBNAILS DRAWER (Compact, professional floating card dock) */}
       {hasMultiple && showThumbnails && (
-        <div
-          className="fixed inset-x-0 bottom-0 z-50 p-4 bg-[#12140f]/95 border-t border-white/20 backdrop-blur-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.8)] animate-fadeIn"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="max-w-4xl mx-auto flex flex-col gap-2">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-white/80 text-xs font-mono font-medium">All Photos ({images.length})</span>
+        <>
+          {/* Subtle click-outside backdrop to dismiss */}
+          <div
+            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] transition-opacity cursor-pointer animate-fadeIn"
+            onClick={() => setShowThumbnails(false)}
+            aria-hidden="true"
+          />
+
+          {/* Centered Island Floating Card */}
+          <div
+            className="fixed bottom-5 sm:bottom-7 left-1/2 -translate-x-1/2 z-50 w-[94vw] max-w-lg p-3 sm:p-3.5 bg-[#141712]/95 border border-white/20 backdrop-blur-2xl rounded-2xl sm:rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.9)] animate-fadeIn"
+            onClick={(e) => e.stopPropagation()}
+            role="region"
+            aria-label="Thumbnails Gallery"
+          >
+            {/* Compact Header: Title and Close Button grouped tightly */}
+            <div className="flex items-center justify-between px-1 pb-2 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#70D100] animate-pulse"></span>
+                <span className="text-white/90 text-xs font-mono font-medium tracking-wide">
+                  Photos • {currentIndex + 1} of {images.length}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowThumbnails(false)}
-                className="text-white/60 hover:text-white text-xs px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 transition-all cursor-pointer"
+                className="p-1 sm:p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white transition-all cursor-pointer flex items-center justify-center hover:scale-105 active:scale-95"
+                title="Close"
+                aria-label="Close photo drawer"
               >
-                Close Drawer
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
-            <div className="flex items-center gap-3 overflow-x-auto py-2 scrollbar-none">
+
+            {/* Thumbnail Row */}
+            <div className="flex items-center gap-2.5 overflow-x-auto pt-2.5 pb-0.5 scrollbar-none justify-start sm:justify-center">
               {images.map((img, idx) => (
                 <button
                   key={idx}
@@ -434,11 +457,12 @@ export default function ImageLightboxModal({
                     handleIndexChange(idx);
                     setShowThumbnails(false);
                   }}
-                  className={`relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
+                  className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
                     currentIndex === idx
-                      ? 'border-[#70D100] scale-105 shadow-[0_0_16px_rgba(112,209,0,0.6)]'
-                      : 'border-white/20 opacity-60 hover:opacity-100 hover:border-white/60'
+                      ? 'border-[#70D100] scale-105 shadow-[0_0_14px_rgba(112,209,0,0.6)]'
+                      : 'border-white/15 opacity-60 hover:opacity-100 hover:border-white/40'
                   }`}
+                  title={`View Photo ${idx + 1}`}
                 >
                   <img
                     src={img}
@@ -449,11 +473,14 @@ export default function ImageLightboxModal({
                     }}
                     className="w-full h-full object-cover"
                   />
+                  {currentIndex === idx && (
+                    <div className="absolute inset-0 bg-[#70D100]/10 pointer-events-none" />
+                  )}
                 </button>
               ))}
             </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );
