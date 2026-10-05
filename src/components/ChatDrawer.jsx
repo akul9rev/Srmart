@@ -5,6 +5,34 @@ import { playMessageChime } from '../utils/soundEffects';
 import { generateUUID } from '../utils/uuid';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 
+const getChatDraftKey = (convId, prodId) => {
+  if (convId) return `srmart_chat_draft_conv_${convId}`;
+  if (prodId) return `srmart_chat_draft_prod_${prodId}`;
+  return 'srmart_chat_draft_general';
+};
+
+const getStoredChatDraft = (convId, prodId) => {
+  try {
+    if (typeof window === 'undefined') return '';
+    if (convId) {
+      const draft = localStorage.getItem(`srmart_chat_draft_conv_${convId}`);
+      if (draft) return draft;
+    }
+    if (prodId) {
+      const prodDraft = localStorage.getItem(`srmart_chat_draft_prod_${prodId}`);
+      if (prodDraft) return prodDraft;
+    }
+    const lastKey = localStorage.getItem('srmart_chat_draft_last_key');
+    if (lastKey && (!convId || lastKey.includes(String(convId)))) {
+      const lastDraft = localStorage.getItem(lastKey);
+      if (lastDraft) return lastDraft;
+    }
+    return '';
+  } catch {
+    return '';
+  }
+};
+
 export default function ChatDrawer({ onNavigate }) {
   const {
     isChatDrawerOpen,
@@ -39,7 +67,27 @@ export default function ChatDrawer({ onNavigate }) {
     openUserProfileModal,
   } = useMarketplace();
 
-  const [inputText, setInputText] = useState('');
+  const [inputText, setInputText] = useState(() => {
+    try {
+      if (typeof window === 'undefined') return '';
+      const convId = sessionStorage.getItem('srmart_active_conv_id');
+      let prodId = null;
+      try {
+        const p = sessionStorage.getItem('srmart_active_chat_product');
+        if (p) prodId = JSON.parse(p)?.id;
+      } catch {}
+      const saved = getStoredChatDraft(convId, prodId);
+      if (saved) return saved;
+
+      const lastKey = localStorage.getItem('srmart_chat_draft_last_key');
+      if (lastKey) {
+        return localStorage.getItem(lastKey) || '';
+      }
+      return '';
+    } catch {
+      return '';
+    }
+  });
   const [selectedFile, setSelectedFile] = useState(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState(null);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -289,6 +337,49 @@ export default function ChatDrawer({ onNavigate }) {
     : null;
 
   const currentConv = matchedConv || (activeChatProduct ? draftConv : fallbackConv);
+
+  const activeDraftConvKeyRef = useRef(currentConvId);
+
+  useEffect(() => {
+    if (activeDraftConvKeyRef.current !== currentConvId) {
+      activeDraftConvKeyRef.current = currentConvId;
+      try {
+        if (currentConvId || activeChatProduct?.id) {
+          const draft = getStoredChatDraft(currentConvId, activeChatProduct?.id);
+          setInputText(draft || '');
+        } else {
+          setInputText('');
+        }
+      } catch {
+        setInputText('');
+      }
+    }
+  }, [currentConvId, activeChatProduct?.id]);
+
+  const handleInputChange = (e) => {
+    const val = e.target.value;
+    setInputText(val);
+    try {
+      const key = getChatDraftKey(currentConvId, activeChatProduct?.id);
+      if (val) {
+        localStorage.setItem(key, val);
+        localStorage.setItem('srmart_chat_draft_last_key', key);
+        if (activeChatProduct?.id) {
+          localStorage.setItem(`srmart_chat_draft_prod_${activeChatProduct.id}`, val);
+        }
+      } else {
+        localStorage.removeItem(key);
+        if (activeChatProduct?.id) {
+          localStorage.removeItem(`srmart_chat_draft_prod_${activeChatProduct.id}`);
+        }
+        if (localStorage.getItem('srmart_chat_draft_last_key') === key) {
+          localStorage.removeItem('srmart_chat_draft_last_key');
+        }
+      }
+    } catch (err) {
+      console.warn('Error saving chat draft:', err);
+    }
+  };
 
   const getOtherUserId = () => {
     if (currentConv?.sellerId && currentConv?.buyerId) {
@@ -1590,6 +1681,20 @@ export default function ChatDrawer({ onNavigate }) {
 
     // Reset input fields immediately (0ms latency for typing the next message!)
     setInputText('');
+    try {
+      const key = getChatDraftKey(currentConvId, activeChatProduct?.id);
+      localStorage.removeItem(key);
+      if (currentConvId) {
+        localStorage.removeItem(`srmart_chat_draft_conv_${currentConvId}`);
+      }
+      if (activeChatProduct?.id) {
+        localStorage.removeItem(`srmart_chat_draft_conv_draft-${activeChatProduct.id}`);
+        localStorage.removeItem(`srmart_chat_draft_prod_${activeChatProduct.id}`);
+      }
+      if (localStorage.getItem('srmart_chat_draft_last_key') === key) {
+        localStorage.removeItem('srmart_chat_draft_last_key');
+      }
+    } catch {}
     setSelectedFile(null);
     setImagePreviewUrl(null);
     if (fileInputRef.current) {
@@ -1678,7 +1783,17 @@ export default function ChatDrawer({ onNavigate }) {
   const handleRetrySendMessage = (failedMsg) => {
     if (!failedMsg) return;
     setActiveMessages((prev) => prev.filter((m) => m.id !== failedMsg.id && m.clientMsgId !== failedMsg.clientMsgId));
-    if (failedMsg.text) setInputText(failedMsg.text);
+    if (failedMsg.text) {
+      setInputText(failedMsg.text);
+      try {
+        const key = getChatDraftKey(currentConvId, activeChatProduct?.id);
+        localStorage.setItem(key, failedMsg.text);
+        localStorage.setItem('srmart_chat_draft_last_key', key);
+        if (activeChatProduct?.id) {
+          localStorage.setItem(`srmart_chat_draft_prod_${activeChatProduct.id}`, failedMsg.text);
+        }
+      } catch {}
+    }
   };
 
   const handleBackToConversations = () => {
@@ -2509,7 +2624,7 @@ export default function ChatDrawer({ onNavigate }) {
                 <input
                   type="text"
                   value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
+                  onChange={handleInputChange}
                   onFocus={() => {
                     setTimeout(() => {
                       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
