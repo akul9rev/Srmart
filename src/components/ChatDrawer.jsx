@@ -1480,28 +1480,6 @@ export default function ChatDrawer({ onNavigate }) {
     }).length;
   };
 
-  const getHasNewInquiryForItem = (item) => {
-    if (!item) return false;
-    const targetId = item.id ? String(item.id) : null;
-    const targetSlug = item.slug ? String(item.slug) : null;
-    const targetTitle = item.title ? String(item.title).trim().toLowerCase() : '';
-
-    return (regularConversations || []).some((c) => {
-      if (!c) return false;
-      if (!isListerOfConv(c)) return false;
-      const cProdId = c.productId ? String(c.productId) : null;
-      const cTitle = (c.productTitle || '').trim().toLowerCase();
-      const matchesId = (targetId && cProdId === targetId) || (targetSlug && cProdId === targetSlug);
-      const matchesTitle = targetTitle && cTitle && (cTitle === targetTitle || cTitle.includes(targetTitle) || targetTitle.includes(cTitle));
-      if (!matchesId && !matchesTitle) return false;
-      return checkIsFreshInquiry(c);
-    });
-  };
-
-  const hasAnyNewInquiry = React.useMemo(() => {
-    return (regularConversations || []).some((c) => checkIsFreshInquiry(c));
-  }, [regularConversations, sellerReadInquiryIds, currentUser?.id]);
-
   // Filter conversations by role & selected item (supporting SPAM box tab)
   const filteredConversations = React.useMemo(() => {
     if (activeRoleFilter === 'spam') {
@@ -2710,11 +2688,6 @@ export default function ChatDrawer({ onNavigate }) {
                 >
                   <span>ALL</span>
                   <span className="text-[10px] opacity-80 font-mono">({countAll})</span>
-                  {hasAnyNewInquiry && (
-                    <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[8px] font-black font-mono bg-[#70D100] text-black shadow-[0_0_8px_#70D100] animate-pulse ml-0.5">
-                      NEW
-                    </span>
-                  )}
                 </button>
 
                 <button
@@ -2730,11 +2703,6 @@ export default function ChatDrawer({ onNavigate }) {
                 >
                   <span>MY ITEMS</span>
                   <span className="text-[10px] opacity-80 font-mono">({countSelling})</span>
-                  {hasAnyNewInquiry && (
-                    <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[8px] font-black font-mono bg-[#70D100] text-black shadow-[0_0_8px_#70D100] animate-pulse ml-0.5">
-                      NEW
-                    </span>
-                  )}
                 </button>
 
                 <button
@@ -2858,12 +2826,7 @@ export default function ChatDrawer({ onNavigate }) {
                           </div>
 
                           <div className="flex items-center gap-2 flex-shrink-0">
-                            {getHasNewInquiryForItem(item) && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black font-mono bg-[#70D100] text-black uppercase tracking-wider shadow-[0_0_10px_rgba(112,209,0,0.4)] animate-pulse">
-                                NEW
-                              </span>
-                            )}
-                            {unreadCount > 0 && !getHasNewInquiryForItem(item) && (
+                            {unreadCount > 0 && (
                               <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30">
                                 {unreadCount} {unreadCount === 1 ? 'chat' : 'chats'}
                               </span>
@@ -3025,7 +2988,7 @@ export default function ChatDrawer({ onNavigate }) {
                                   </div>
 
                                   {isFreshInquiry && (
-                                    <span className="absolute -top-1 -right-1 z-10 px-1.5 py-0.5 rounded-full text-[8px] font-black font-mono bg-[#70D100] text-black border border-black shadow-[0_0_8px_#70D100] animate-pulse">
+                                    <span className="absolute -top-1 -right-1 z-10 px-1.5 py-0.5 rounded-full text-[8px] font-black font-mono bg-black text-white border border-white/40 shadow-[0_2px_6px_rgba(0,0,0,0.8)] tracking-wider">
                                       NEW
                                     </span>
                                   )}
@@ -3048,12 +3011,6 @@ export default function ChatDrawer({ onNavigate }) {
                                           BUYER
                                         </span>
                                       )}
-                                      {isFreshInquiry && (
-                                        <span className="inline-flex items-center gap-1 text-[9px] font-black font-mono px-2 py-0.5 rounded-full bg-[#70D100] text-black uppercase tracking-wider shadow-[0_0_12px_rgba(112,209,0,0.6)] flex-shrink-0 animate-pulse">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-black"></span>
-                                          NEW
-                                        </span>
-                                      )}
                                 {isPinned && (
                                   <span className="inline-flex items-center gap-1 text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 flex-shrink-0 uppercase">
                                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -3066,15 +3023,10 @@ export default function ChatDrawer({ onNavigate }) {
                               </div>
 
                               <div className="flex items-center gap-1.5 flex-shrink-0">
-                                {isFreshInquiry && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black font-mono bg-[#70D100] text-black uppercase tracking-wider shadow-[0_0_10px_rgba(112,209,0,0.6)] animate-pulse">
-                                    NEW
-                                  </span>
-                                )}
                                 <span className={`text-xs font-mono ${isUnread ? 'text-[#70D100] font-bold' : 'text-white/50'}`}>
                                   {conv.lastTime}
                                 </span>
-                                {isUnread && unreadCount > 0 && !isFreshInquiry && (
+                                {isUnread && unreadCount > 0 && (
                                   <span className="min-w-[18px] h-4.5 px-1.5 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full shadow-[0_0_10px_rgba(112,209,0,0.5)] animate-fadeIn">
                                     {unreadCount}
                                   </span>
@@ -3116,12 +3068,6 @@ export default function ChatDrawer({ onNavigate }) {
                               return (
                                 <div className="text-xs font-mono text-[#70D100] truncate font-medium pr-3 tracking-tight flex items-center gap-2">
                                   <span className="truncate">{p?.title || conv.productTitle}</span>
-                                  {isFreshInquiry && (
-                                    <span className="text-[10px] font-bold uppercase tracking-wider bg-[#70D100] text-black px-2 py-0.5 rounded shadow-[0_0_8px_rgba(112,209,0,0.4)] flex items-center gap-1 flex-shrink-0 animate-pulse">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-black" />
-                                      NEW INQUIRY
-                                    </span>
-                                  )}
                                 </div>
                               );
                             })()}
