@@ -13,7 +13,7 @@ export default function Footer({ onNavigate }) {
   };
 
   return (
-    <footer className="bg-[#0b0d10] text-white relative z-10 border-t border-white/10 font-supreme mb-16 md:mb-0">
+    <footer className="hidden md:block bg-[#0b0d10] text-white relative z-10 border-t border-white/10 font-supreme">
       <div className="max-w-7xl mx-auto px-6 sm:px-10 py-10 sm:py-12">
         
         {/* Top Row: Brand & Quick Navigation */}
