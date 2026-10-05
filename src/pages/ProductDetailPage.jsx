@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { listingService } from '../services/listingService';
 import ProductCard from '../components/ProductCard';
+import ImageLightboxModal from '../components/ImageLightboxModal';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { sanitizeAvatar } from '../utils/avatarUtils';
@@ -156,7 +157,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const [isPortrait, setIsPortrait] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const [touchStartX, setTouchStartX] = useState(null);
 
   useEffect(() => {
     if (!activeImage) return;
@@ -166,42 +166,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       setIsPortrait(img.naturalHeight > img.naturalWidth);
     };
   }, [activeImage]);
-
-  useEffect(() => {
-    if (!isLightboxOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setIsLightboxOpen(false);
-      if (e.key === 'ArrowLeft') {
-        setSelectedImageIndex((prev) => (prev > 0 ? prev - 1 : productImages.length - 1));
-      }
-      if (e.key === 'ArrowRight') {
-        setSelectedImageIndex((prev) => (prev < productImages.length - 1 ? prev + 1 : 0));
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
-    };
-  }, [isLightboxOpen, productImages.length]);
-
-  const handleTouchStart = (e) => {
-    setTouchStartX(e.touches[0].clientX);
-  };
-
-  const handleTouchEnd = (e) => {
-    if (touchStartX === null) return;
-    const diff = touchStartX - e.changedTouches[0].clientX;
-    if (Math.abs(diff) > 40) {
-      if (diff > 0) {
-        setSelectedImageIndex((prev) => (prev < productImages.length - 1 ? prev + 1 : 0));
-      } else {
-        setSelectedImageIndex((prev) => (prev > 0 ? prev - 1 : productImages.length - 1));
-      }
-    }
-    setTouchStartX(null);
-  };
 
   // Related products from same category (excluding current product)
   const relatedProducts = product
@@ -614,130 +578,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         </div>
       )}
 
-      {/* FULL-SIZE IMAGE LIGHTBOX POPUP MODAL WITH MULTI-IMAGE SCROLL */}
-      {isLightboxOpen && (
-        <div 
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col items-center justify-between p-3 sm:p-6 animate-fadeIn select-none"
-          onClick={() => setIsLightboxOpen(false)}
-        >
-          {/* Header Controls */}
-          <div 
-            className="w-full max-w-5xl flex items-center justify-between z-10 py-2 px-2"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-2.5">
-              <span className="font-unica text-lg sm:text-xl text-white tracking-wider truncate max-w-[180px] sm:max-w-md">
-                {product.title}
-              </span>
-              {productImages.length > 1 && (
-                <span className="text-[11px] font-mono text-[#70D100] bg-white/10 px-2.5 py-1 rounded-full border border-white/15">
-                  {selectedImageIndex + 1} / {productImages.length}
-                </span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsLightboxOpen(false)}
-              className="text-white/70 hover:text-white p-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 backdrop-blur-md transition-all cursor-pointer flex items-center justify-center shadow-lg"
-              aria-label="Close image popup"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          </div>
-
-          {/* Central Image Viewport with Previous & Next Navigation */}
-          <div 
-            className="relative w-full max-w-5xl flex-1 flex items-center justify-center my-auto min-h-0"
-            onClick={(e) => e.stopPropagation()}
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-          >
-            {/* Previous Button */}
-            {productImages.length > 1 && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedImageIndex((prev) => (prev > 0 ? prev - 1 : productImages.length - 1));
-                }}
-                className="absolute left-2 sm:left-4 z-20 p-3 sm:p-3.5 rounded-full bg-black/60 hover:bg-black/90 text-white/80 hover:text-white border border-white/20 backdrop-blur-md transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95"
-                aria-label="Previous image"
-              >
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="15 18 9 12 15 6" />
-                </svg>
-              </button>
-            )}
-
-            {/* Main Pop-up Image */}
-            <div className="relative max-h-[72vh] sm:max-h-[78vh] max-w-full flex items-center justify-center p-2">
-              <img
-                src={activeImage}
-                alt={`${product.title} - View ${selectedImageIndex + 1}`}
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = '/images/placeholder.svg';
-                }}
-                className="max-h-[72vh] sm:max-h-[78vh] max-w-full w-auto h-auto object-contain rounded-2xl shadow-2xl border border-white/10"
-              />
-            </div>
-
-            {/* Next Button */}
-            {productImages.length > 1 && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedImageIndex((prev) => (prev < productImages.length - 1 ? prev + 1 : 0));
-                }}
-                className="absolute right-2 sm:right-4 z-20 p-3 sm:p-3.5 rounded-full bg-black/60 hover:bg-black/90 text-white/80 hover:text-white border border-white/20 backdrop-blur-md transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95"
-                aria-label="Next image"
-              >
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </button>
-            )}
-          </div>
-
-          {/* Footer Multiple Images Scrollable Strip */}
-          {productImages.length > 1 && (
-            <div 
-              className="w-full max-w-2xl z-10 py-2 px-2"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center gap-2.5 overflow-x-auto scrollbar-none py-2 px-3 bg-black/60 backdrop-blur-md rounded-2xl border border-white/15 mx-auto justify-start sm:justify-center">
-                {productImages.map((img, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setSelectedImageIndex(idx)}
-                    className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
-                      selectedImageIndex === idx
-                        ? 'border-[#70D100] scale-105 shadow-[0_0_12px_rgba(112,209,0,0.5)]'
-                        : 'border-white/20 opacity-50 hover:opacity-100 hover:border-white/50'
-                    }`}
-                  >
-                    <img
-                      src={img}
-                      alt={`Thumbnail ${idx + 1}`}
-                      onError={(e) => {
-                        e.target.onerror = null;
-                        e.target.src = '/images/placeholder.svg';
-                      }}
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      {/* FULL-SIZE IMAGE LIGHTBOX MODAL WITH INTERACTIVE ZOOM IN / ZOOM OUT */}
+      <ImageLightboxModal
+        isOpen={isLightboxOpen}
+        onClose={() => setIsLightboxOpen(false)}
+        images={productImages}
+        initialIndex={selectedImageIndex}
+        title={product?.title || ''}
+        onIndexChange={setSelectedImageIndex}
+      />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
@@ -851,13 +700,22 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 </>
               )}
 
-              {/* Click to expand hover badge */}
-              <div className="absolute bottom-3.5 right-3.5 z-10 opacity-0 group-hover:opacity-100 transition-opacity bg-black/60 backdrop-blur-md text-white text-[11px] font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-white/20 shadow-md pointer-events-none">
+              {/* Click to expand hover badge (visible on mobile + desktop hover) */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsLightboxOpen(true);
+                }}
+                className="absolute bottom-3.5 right-3.5 z-10 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity bg-black/70 hover:bg-black/90 active:scale-95 backdrop-blur-md text-white text-[11px] font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-white/20 shadow-md cursor-pointer"
+                title="Expand and zoom image"
+                aria-label="Expand and zoom image"
+              >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                   <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
                 </svg>
-                <span>Click to Expand</span>
-              </div>
+                <span>Expand & Zoom</span>
+              </button>
 
               {isSold && (
                 <div className="absolute inset-0 z-20 bg-black/60 backdrop-blur-sm flex items-center justify-center">
