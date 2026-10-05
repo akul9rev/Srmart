@@ -351,16 +351,24 @@ export const chatService = {
           const localList = JSON.parse(raw);
           if (Array.isArray(localList)) {
             const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            let syncedMap = {};
+            try { syncedMap = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}'); } catch (e) {}
             const mappedIds = new Set((data || []).map((c) => String(c.id)));
             const mappedProducts = new Set((data || []).map((c) => String(c.listing_id)));
+            (data || []).forEach((c) => {
+              if (c.listing_id) mappedProducts.add(String(c.listing_id).toLowerCase());
+              if (c.listing?.slug) mappedProducts.add(String(c.listing.slug).toLowerCase());
+              if (c.listing?.id) mappedProducts.add(String(c.listing.id).toLowerCase());
+            });
+
             const uid = String(userId);
             for (const lc of localList) {
               if (!lc || !lc.id) continue;
               const idStr = String(lc.id);
-              if (mappedIds.has(idStr) || uuidRe.test(idStr)) continue;
+              if (mappedIds.has(idStr) || uuidRe.test(idStr) || syncedMap[idStr]) continue;
               const ownedByMe = String(lc.buyerId || '') === uid || String(lc.sellerId || '') === uid;
               if (!ownedByMe) continue;
-              if (lc.productId && mappedProducts.has(String(lc.productId))) continue;
+              if (lc.productId && (mappedProducts.has(String(lc.productId)) || mappedProducts.has(String(lc.productId).toLowerCase()))) continue;
               mapped.push(lc);
             }
           }
@@ -694,12 +702,31 @@ export const chatService = {
             .filter((m) => !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]'))
             .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
 
+          // Fetch already existing server messages to guarantee zero duplicate sends
+          let serverMsgs = [];
+          try {
+            const { data: sm } = await supabase.from('messages').select('id, text, sender_id').eq('conversation_id', newId);
+            serverMsgs = sm || [];
+          } catch (e) {}
+
           let ok = true;
           for (const m of myMsgs) {
             const key = String(m.clientMsgId || m.id);
             if (sentMsgIds.has(key)) continue;
             if (!m.text && !m.imageUrl) continue;
-            const res = await this.sendMessage(newId, uid, m.text || '', m.imageUrl || null);
+
+            const alreadyOnServer = serverMsgs.some((s) => {
+              if (String(s.id) === key) return true;
+              const parsed = this.parseMessageContent(s.text);
+              return String(s.sender_id) === uid && (parsed.text === m.text || s.text === m.text);
+            });
+
+            if (alreadyOnServer) {
+              sentMsgIds.add(key);
+              continue;
+            }
+
+            const res = await this.sendMessage(newId, uid, m.text || '', m.imageUrl || null, null, key);
             if (!res) { ok = false; break; }
             sentMsgIds.add(key);
             pushedAny = true;

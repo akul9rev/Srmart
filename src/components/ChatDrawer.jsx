@@ -145,6 +145,7 @@ export default function ChatDrawer({ onNavigate }) {
 
   const deletedMsgIdsRef = useRef(chatService.getUnsentMessageIds());
   const lastActiveConvIdRef = useRef(null);
+  const isSendingMessageRef = useRef(false);
 
   const draftConv = activeChatProduct
     ? {
@@ -1459,12 +1460,14 @@ export default function ChatDrawer({ onNavigate }) {
     }
     if (!inputText.trim() && !selectedFile) return;
 
-    if (uploadingImage) return;
+    if (uploadingImage || isSendingMessageRef.current) return;
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       showToast("You're offline. Please check your connection and try again.");
       return;
     }
+
+    isSendingMessageRef.current = true;
 
     const textToSend = inputText.trim();
     const fileToSend = selectedFile;
@@ -1507,6 +1510,7 @@ export default function ChatDrawer({ onNavigate }) {
             showToast("Couldn't upload photo. Please check your connection and try again.");
             setUploadingImage(false);
             if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+            isSendingMessageRef.current = false;
             return;
           }
         } catch (err) {
@@ -1514,6 +1518,7 @@ export default function ChatDrawer({ onNavigate }) {
           showToast("Couldn't upload photo. Please check your connection and try again.");
           setUploadingImage(false);
           if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+          isSendingMessageRef.current = false;
           return;
         } finally {
           setUploadingImage(false);
@@ -1549,6 +1554,8 @@ export default function ChatDrawer({ onNavigate }) {
               : m
           )
         );
+      } finally {
+        isSendingMessageRef.current = false;
       }
     })();
   };

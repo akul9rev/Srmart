@@ -57,19 +57,24 @@ export function useSEO({
   image,
   noindex = false,
   structuredData = null,
+  keywords = null,
 } = {}) {
   useEffect(() => {
     if (typeof document === 'undefined') return;
 
     // 1. Document Title
     const formattedTitle = title
-      ? (title.includes('SRMART') ? title : `${title} — SRMART | SRM Student Marketplace`)
-      : 'SRMART — SRM Student Marketplace | Buy & Sell on Campus';
+      ? (title.includes('SRMART') || title.includes('SRM Mart') ? title : `${title} — SRM Mart | SRMART`)
+      : 'SRM Mart — SRMART | SRM Student Marketplace & SRM Campus Market Chennai';
     document.title = formattedTitle;
 
     // 2. Meta Description
-    const metaDesc = description || 'Buy and sell textbooks, calculators, lab coats, cycles, furniture, and hostel essentials directly with fellow SRM students in Kattankulathur.';
+    const metaDesc = description || 'SRM Mart (SRMART) is the dedicated campus marketplace for SRM students in Chennai & Kattankulathur. Buy & sell cycles, calculators, lab coats, books, and hostel items on SRM market.';
     setMetaTag('meta[name="description"]', 'content', metaDesc);
+
+    // 2b. Keywords
+    const metaKeywords = keywords || 'srm mart, srmart, srm marketplace, srm market, srm campus marketplace, srm, srm chennai, srmist kattankulathur, srm ktr marketplace, buy and sell srm';
+    setMetaTag('meta[name="keywords"]', 'content', metaKeywords);
 
     // 3. Canonical URL
     const cleanPath = (canonicalPath || '/').split('?')[0];

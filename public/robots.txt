@@ -4,6 +4,11 @@ Allow: /
 Allow: /browse
 Allow: /product/
 Allow: /process
+Allow: /favicon.ico
+Allow: /favicon.png
+Allow: /favicon.svg
+Allow: /images/
+Allow: /manifest.json
 
 # Disallow private user areas, authentication, and user actions
 Disallow: /login

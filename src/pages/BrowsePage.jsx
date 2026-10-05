@@ -7,10 +7,11 @@ import { useSEO } from '../hooks/useSEO';
 
 export default function BrowsePage({ onNavigate }) {
   useSEO({
-    title: 'Browse Campus Listings — SRMART | SRM Student Marketplace',
-    description: 'Browse used textbooks, lab coats, calculators, electronics, bicycles, and flat essentials listed by SRM students across campus.',
+    title: 'Browse Listings — SRM Mart | SRMART Campus Marketplace Chennai',
+    description: 'Browse all student listings on SRM Mart (SRMART). Find used cycles, calculators, textbooks, lab coats, mattresses, and electronics from SRMIST students in Chennai & Kattankulathur.',
     canonicalPath: '/browse',
     noindex: false,
+    keywords: 'srm mart browse, srmart items, srm marketplace listings, srm market cycles, srm campus marketplace, srm chennai market, buy used srm',
   });
 
   const {

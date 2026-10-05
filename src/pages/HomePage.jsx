@@ -9,10 +9,11 @@ import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function HomePage({ onNavigate, scrollToSection }) {
   useSEO({
-    title: 'SRMART — SRM Student Marketplace | Buy & Sell on Campus',
-    description: 'Buy and sell textbooks, calculators, lab coats, cycles, furniture, and hostel essentials directly with fellow SRM students in Kattankulathur.',
+    title: 'SRM Mart — SRMART | SRM Student Marketplace & SRM Campus Market Chennai',
+    description: 'SRM Mart (SRMART) is the #1 verified peer-to-peer campus marketplace for SRM students in Chennai & Kattankulathur. Buy & sell cycles, calculators, lab coats, books, and hostel items on SRM market.',
     canonicalPath: '/',
     noindex: false,
+    keywords: 'srm mart, srmart, srm marketplace, srm market, srm campus marketplace, srm, srm chennai, srmist kattankulathur, srm ktr marketplace, buy and sell srm',
   });
 
   const {

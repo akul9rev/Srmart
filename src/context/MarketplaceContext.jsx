@@ -1778,10 +1778,10 @@ export function MarketplaceProvider({ children }) {
     };
 
     const targetConvId =
-      activeConversationId && !String(activeConversationId).startsWith('draft-')
+      activeConversationId && !String(activeConversationId).startsWith('draft-') && !String(activeConversationId).startsWith('local-')
         ? activeConversationId
         : activeChatProduct
-        ? `local-conv-${activeChatProduct.id}-${currentUser?.id}`
+        ? (activeConversationId || `draft-${activeChatProduct.id}`)
         : `chat-${Date.now()}`;
 
     // Helper: upsert conversation in state & ensure it is at the top of inbox
@@ -1792,7 +1792,7 @@ export function MarketplaceProvider({ children }) {
             String(c.id) === String(convId) ||
             (activeChatProduct &&
               (String(c.productId) === String(activeChatProduct.id) ||
-                String(c.productId) === String(activeChatProduct.slug)))
+                (activeChatProduct.slug && String(c.productId) === String(activeChatProduct.slug))))
         );
 
         if (existingIdx >= 0) {
@@ -1804,15 +1804,17 @@ export function MarketplaceProvider({ children }) {
               String(m.id) === String(msg.id) ||
               (msg.clientMsgId && String(m.clientMsgId) === String(msg.clientMsgId)) ||
               (m.clientMsgId && String(m.clientMsgId) === String(msg.id)) ||
-              (msg.clientMsgId && String(m.id) === String(msg.clientMsgId))
+              (msg.clientMsgId && String(m.id) === String(msg.clientMsgId)) ||
+              (m.sender === msg.sender && m.text === msg.text && Math.abs(new Date(m.createdAt || 0) - new Date(msg.createdAt || 0)) < 15000)
           );
           const newMsgs = hasMsg
             ? msgs.map((m) =>
                 String(m.id) === String(msg.id) ||
                 (msg.clientMsgId && String(m.clientMsgId) === String(msg.clientMsgId)) ||
                 (m.clientMsgId && String(m.clientMsgId) === String(msg.id)) ||
-                (msg.clientMsgId && String(m.id) === String(msg.clientMsgId))
-                  ? { ...msg, clientMsgId: m.clientMsgId || msg.clientMsgId }
+                (msg.clientMsgId && String(m.id) === String(msg.clientMsgId)) ||
+                (m.sender === msg.sender && m.text === msg.text && Math.abs(new Date(m.createdAt || 0) - new Date(msg.createdAt || 0)) < 15000)
+                  ? { ...m, ...msg, id: String(msg.id || m.id), clientMsgId: m.clientMsgId || msg.clientMsgId }
                   : m
               )
             : [...msgs, msg];
@@ -1858,7 +1860,7 @@ export function MarketplaceProvider({ children }) {
         return [newDelivered, ...prev];
       });
 
-      if (!activeConversationId || String(activeConversationId).startsWith('draft-')) {
+      if (!activeConversationId || String(activeConversationId).startsWith('draft-') || String(activeConversationId).startsWith('local-')) {
         setActiveConversationId(convId);
       }
     };
@@ -1909,18 +1911,59 @@ export function MarketplaceProvider({ children }) {
             pendingCreationsRef.current.delete(productKey);
 
             if (newConvId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(newConvId))) {
-              const oldId = convId;
+              const previousTempIds = new Set([
+                String(convId || ''),
+                String(targetConvId || ''),
+                `draft-${targetProduct.id}`,
+                `draft-${targetProduct.slug}`,
+                `local-conv-${targetProduct.id}-${currentUser.id}`,
+                `local-conv-${targetProduct.slug}-${currentUser.id}`,
+              ].filter(Boolean));
+
               convId = newConvId;
               setActiveConversationId(convId);
               try {
                 sessionStorage.setItem('srmart_active_conv_id', convId);
               } catch (e) {}
+
+              try {
+                const syncedMap = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}');
+                previousTempIds.forEach((tId) => { syncedMap[tId] = newConvId; });
+                localStorage.setItem('srmart_synced_local_convs', JSON.stringify(syncedMap));
+              } catch (e) {}
+
               setConversations((prev) => {
-                const updated = prev.map((c) =>
-                  String(c.id) === String(oldId) || (oldId && String(c.id) === String(oldId)) || (c.productId && String(c.productId) === productKey && String(c.id).startsWith('draft-'))
-                    ? { ...c, id: newConvId }
-                    : c
-                );
+                const updated = [];
+                const seenIds = new Set();
+                for (const c of prev) {
+                  if (!c) continue;
+                  const isMatchingOld =
+                    previousTempIds.has(String(c.id)) ||
+                    String(c.id) === String(newConvId) ||
+                    (c.productId && (String(c.productId) === String(targetProduct.id) || String(c.productId) === String(targetProduct.slug)) && (String(c.id).startsWith('draft-') || String(c.id).startsWith('local-')));
+
+                  const finalId = isMatchingOld ? newConvId : c.id;
+                  const strFinalId = String(finalId);
+
+                  if (seenIds.has(strFinalId)) {
+                    const existingIdx = updated.findIndex((u) => String(u.id) === strFinalId);
+                    if (existingIdx >= 0) {
+                      const existingMsgs = updated[existingIdx].messages || [];
+                      const combinedMsgs = [...existingMsgs];
+                      for (const m of (c.messages || [])) {
+                        if (!combinedMsgs.some((em) => String(em.id) === String(m.id) || (m.clientMsgId && em.clientMsgId === m.clientMsgId))) {
+                          combinedMsgs.push(m);
+                        }
+                      }
+                      updated[existingIdx].messages = combinedMsgs;
+                    }
+                    continue;
+                  }
+
+                  seenIds.add(strFinalId);
+                  updated.push(isMatchingOld ? { ...c, id: newConvId } : c);
+                }
+
                 try {
                   localStorage.setItem('srmart_conversations', JSON.stringify(updated));
                 } catch (e) {}
