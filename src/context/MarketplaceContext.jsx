@@ -1064,7 +1064,8 @@ export function MarketplaceProvider({ children }) {
 
     // Central listener for Supabase Auth Events
     const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
-      const hash = window.location.hash || '';
+      const hash = (typeof window !== 'undefined' ? window.location.hash : '') || '';
+      const search = (typeof window !== 'undefined' ? window.location.search : '') || '';
       const isRecovery = event === 'PASSWORD_RECOVERY' || hash.includes('type=recovery') || search.includes('type=recovery');
       const isAlreadyConsumed = sessionStorage.getItem('srmart_recovery_consumed') === 'true';
 
