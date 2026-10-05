@@ -891,23 +891,23 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           </div>
 
           {/* RIGHT: DETAILS & ACTIONS (5 columns on desktop) */}
-          <div className="lg:col-span-5 bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-8 text-white shadow-2xl space-y-6">
+          <div className="lg:col-span-5 bg-[#0f110d] rounded-2xl border border-white/15 p-4 sm:p-5 text-white shadow-xl space-y-3.5">
             
-            {/* Category, Share, 3-Dot Report Menu & Status */}
+            {/* Category, Share, Report Menu & Status */}
             <div className="flex items-center justify-between gap-2">
-              <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-white/10 text-white border border-white/20">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-white/10 text-white/90 border border-white/20">
                 {product.category}
               </span>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {/* 🔗 Share Listing Button */}
                 <button
                   onClick={handleShare}
-                  className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white border border-white/15 transition-all cursor-pointer shadow-sm group"
+                  className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white border border-white/15 transition-all cursor-pointer shadow-sm group"
                   title="Share listing"
                   aria-label="Share listing"
                 >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="group-hover:scale-110 transition-transform">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="group-hover:scale-110 transition-transform">
                     <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
                     <polyline points="16 6 12 2 8 6" />
                     <line x1="12" y1="2" x2="12" y2="15" />
@@ -918,18 +918,18 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 {!isOwner && (
                   <button
                     onClick={handleOpenReportModal}
-                    className="p-2 rounded-full bg-white/10 hover:bg-red-500/20 text-white/80 hover:text-red-400 border border-white/15 hover:border-red-500/40 transition-all cursor-pointer shadow-sm group"
+                    className="p-1.5 rounded-full bg-white/10 hover:bg-red-500/20 text-white/80 hover:text-red-400 border border-white/15 hover:border-red-500/40 transition-all cursor-pointer shadow-sm group"
                     title="Report listing"
                     aria-label="Report listing"
                   >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="group-hover:scale-110 transition-transform">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="group-hover:scale-110 transition-transform">
                       <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
                       <line x1="4" y1="22" x2="4" y2="15" />
                     </svg>
                   </button>
                 )}
 
-                <span className={`px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider border ${
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider border ${
                   isSold 
                     ? 'bg-red-500/20 text-red-400 border-red-500/40' 
                     : 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/40'
@@ -941,18 +941,18 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
             {/* Title & Price */}
             <div>
-              <h1 className="text-2xl sm:text-3xl font-medium leading-tight text-white mb-3">
+              <h1 className="text-xl sm:text-2xl font-semibold leading-snug text-white mb-1.5">
                 {product.title}
               </h1>
-              <div className="font-unica text-4xl text-[#70D100] font-normal flex items-baseline">
+              <div className="font-unica text-3xl sm:text-4xl text-[#70D100] font-normal flex items-baseline">
                 <span>₹{product.price.toLocaleString('en-IN')}</span>
                 {product.category === 'Flat Deals' && (
-                  <span className="text-base text-white/70 font-sans tracking-normal ml-2 font-normal">
+                  <span className="text-sm text-white/70 font-sans tracking-normal ml-2 font-normal">
                     / month (Rent)
                   </span>
                 )}
                 {product.negotiable && (
-                  <span className="text-xs text-white/50 font-supreme ml-3 font-normal">
+                  <span className="text-xs text-white/50 font-supreme ml-2.5 font-normal">
                     (Negotiable)
                   </span>
                 )}
@@ -960,9 +960,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
               {/* Flat Deals Quick Info Chips */}
               {product.category === 'Flat Deals' && (
-                <div className="flex flex-wrap items-center gap-2 mt-3 pt-2">
+                <div className="flex flex-wrap items-center gap-1.5 mt-2 pt-1">
                   {(product.brokerage !== undefined && product.brokerage !== null) && (
-                    <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${
+                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
                       Number(product.brokerage) === 0 || String(product.brokerage).toLowerCase().includes('zero') || String(product.brokerage).toLowerCase().includes('no')
                         ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
                         : 'bg-white/10 text-white/80 border border-white/15'
@@ -975,12 +975,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     </span>
                   )}
                   {product.securityDeposit !== undefined && product.securityDeposit !== null && (
-                    <span className="text-xs px-2.5 py-1 rounded-full bg-white/10 text-white/80 border border-white/15">
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
                       Security: {product.securityDeposit === 0 ? 'Nil' : `₹${product.securityDeposit.toLocaleString('en-IN')}`}
                     </span>
                   )}
                   {product.peopleCount && (
-                    <span className="text-xs px-2.5 py-1 rounded-full bg-white/10 text-white/80 border border-white/15">
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
                       {product.peopleCount}
                     </span>
                   )}
@@ -990,8 +990,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
             {/* Description */}
             <div className="pt-2 border-t border-white/10">
-              <h4 className="text-xs uppercase tracking-wider text-white/50 mb-2 font-medium">Description</h4>
-              <p className="text-sm text-white/80 leading-relaxed whitespace-pre-line">
+              <h4 className="text-[10px] uppercase tracking-wider text-white/40 mb-1 font-mono font-medium">Description</h4>
+              <p className="text-xs sm:text-sm text-white/80 leading-relaxed whitespace-pre-line">
                 {product.description}
               </p>
             </div>
@@ -999,11 +999,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             {/* Seller Info Card */}
             <div
               onClick={() => openUserProfileModal({ ...product.seller, name: displaySellerName, year: displaySellerYear, department: displaySellerDepartment, avatar: sellerAvatar })}
-              className="bg-[#171914] hover:bg-[#1f221a] transition-all rounded-2xl p-4 border border-white/10 hover:border-[#70D100]/40 flex items-center justify-between cursor-pointer group shadow-sm"
+              className="bg-[#171914] hover:bg-[#1f221a] transition-all rounded-xl p-2.5 sm:p-3 border border-white/10 hover:border-[#70D100]/40 flex items-center justify-between cursor-pointer group shadow-sm"
               title="Click to view seller profile"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-[#70D100]/20 text-[#70D100] font-bold text-base flex items-center justify-center border border-[#70D100]/30 select-none overflow-hidden relative flex-shrink-0 group-hover:scale-105 transition-transform">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-[#70D100]/20 text-[#70D100] font-bold text-sm flex items-center justify-center border border-[#70D100]/30 select-none overflow-hidden relative flex-shrink-0 group-hover:scale-105 transition-transform">
                   {sellerAvatar ? (
                     <img
                       src={sellerAvatar}
@@ -1025,113 +1025,117 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <h4 className="font-medium text-sm text-white group-hover:text-[#70D100] transition-colors truncate">
+                  <h4 className="font-medium text-xs sm:text-sm text-white group-hover:text-[#70D100] transition-colors truncate">
                     {displaySellerName}
                   </h4>
                 </div>
               </div>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-[#70D100] px-3 py-1.5 rounded-full bg-[#70D100]/10 border border-[#70D100]/20 group-hover:bg-[#70D100] group-hover:text-black transition-all whitespace-nowrap shrink-0">
+              <span className="text-[9px] uppercase font-bold tracking-wider text-[#70D100] px-2.5 py-1 rounded-full bg-[#70D100]/10 border border-[#70D100]/20 group-hover:bg-[#70D100] group-hover:text-black transition-all whitespace-nowrap shrink-0">
                 View Profile
               </span>
             </div>
 
             {/* Core Info Badges - Clean Date Logic */}
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="bg-[#171914] p-3 rounded-xl border border-white/10">
-                <span className="text-white/40 block">
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-[#171914] p-2.5 rounded-xl border border-white/10">
+                <span className="text-[10px] text-white/40 block uppercase tracking-wider">
                   {product.category === 'Flat Deals' ? 'Flat Location' : 'Pickup Location'}
                 </span>
-                <span className="font-semibold text-white truncate block mt-0.5">{product.pickupLocation || (product.category === 'Flat Deals' ? 'Flat Location' : 'Main Campus')}</span>
+                <span className="font-medium text-xs sm:text-sm text-white truncate block mt-0.5">{product.pickupLocation || (product.category === 'Flat Deals' ? 'Flat Location' : 'Main Campus')}</span>
               </div>
               
               {/* Only show Listed Date, or show Last Updated if listing was edited */}
-              <div className="bg-[#171914] p-3 rounded-xl border border-white/10">
-                <span className="text-white/40 block">
+              <div className="bg-[#171914] p-2.5 rounded-xl border border-white/10">
+                <span className="text-[10px] text-white/40 block uppercase tracking-wider">
                   {product.isEdited || (product.lastUpdated && product.lastUpdated !== product.listedDate) ? 'Last Updated' : 'Listed Date'}
                 </span>
-                <span className={`font-semibold block mt-0.5 ${product.isEdited || (product.lastUpdated && product.lastUpdated !== product.listedDate) ? 'text-[#70D100]' : 'text-white'}`}>
+                <span className={`font-medium text-xs sm:text-sm block mt-0.5 ${product.isEdited || (product.lastUpdated && product.lastUpdated !== product.listedDate) ? 'text-[#70D100]' : 'text-white'}`}>
                   {product.isEdited || (product.lastUpdated && product.lastUpdated !== product.listedDate) ? product.lastUpdated : (product.listedDate || 'Recently')}
                 </span>
               </div>
             </div>
 
             {/* CTAs */}
-            <div className="space-y-3 pt-2">
+            <div className="pt-1.5">
               {isOwner ? (
-                <button
-                  onClick={() => openOwnerRequestsForProduct(product)}
-                  className="w-full py-4 bg-[#70D100] text-black font-semibold text-sm rounded-[39px] uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-xl flex items-center justify-center gap-2"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                  </svg>
-                  <span>View Requests</span>
-                </button>
-              ) : !isSold ? (
-                <button
-                  onClick={() => openChatForProduct(product)}
-                  className="w-full py-4 bg-[#70D100] text-black font-semibold text-sm rounded-[39px] uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-xl flex items-center justify-center gap-2"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                  </svg>
-                  <span>Chat with Seller</span>
-                </button>
-              ) : (
-                <button
-                  disabled
-                  className="w-full py-4 bg-white/10 text-white/40 font-semibold text-sm rounded-[39px] uppercase tracking-wider cursor-not-allowed text-center"
-                >
-                  Item Sold
-                </button>
-              )}
-
-              {/* Action Buttons Row */}
-              {isOwner ? (
-                <div className="flex gap-2.5">
+                <div className="space-y-2">
                   <button
-                    onClick={handleEditListing}
-                    className="flex-1 py-3 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                    title="Edit listing details"
+                    onClick={() => openOwnerRequestsForProduct(product)}
+                    className="w-full py-2.5 sm:py-3 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs sm:text-sm rounded-xl uppercase tracking-wider transition-all cursor-pointer shadow-lg flex items-center justify-center gap-2 active:scale-[0.99]"
                   >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                     </svg>
-                    <span>Edit</span>
+                    <span>View Requests</span>
                   </button>
 
-                  <button
-                    onClick={() => setConfirmSoldModalOpen(true)}
-                    className="flex-1 py-3 bg-white/5 text-white/90 hover:text-white border border-white/20 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                    title="Mark item status"
-                  >
-                    <span>{isSold ? 'Re-List' : 'Mark Sold'}</span>
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleEditListing}
+                      className="flex-1 py-2 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                      title="Edit listing details"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                      </svg>
+                      <span>Edit</span>
+                    </button>
 
-                  <button
-                    onClick={() => setConfirmDeleteModalOpen(true)}
-                    className="px-4 py-3 bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                    title="Delete listing permanently"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    </svg>
-                    <span>Delete</span>
-                  </button>
+                    <button
+                      onClick={() => setConfirmSoldModalOpen(true)}
+                      className="flex-1 py-2 bg-white/5 text-white/90 hover:text-white border border-white/20 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                      title="Mark item status"
+                    >
+                      <span>{isSold ? 'Re-List' : 'Mark Sold'}</span>
+                    </button>
+
+                    <button
+                      onClick={() => setConfirmDeleteModalOpen(true)}
+                      className="px-3.5 py-2 bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                      title="Delete listing permanently"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                      </svg>
+                      <span>Delete</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <div className="flex gap-3">
+                <div className="flex items-center gap-2">
+                  {!isSold ? (
+                    <button
+                      onClick={() => openChatForProduct(product)}
+                      className="flex-1 py-2.5 sm:py-3 px-4 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs sm:text-sm rounded-xl uppercase tracking-wider transition-all cursor-pointer shadow-lg flex items-center justify-center gap-2 active:scale-[0.99]"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                      </svg>
+                      <span>Chat with Seller</span>
+                    </button>
+                  ) : (
+                    <button
+                      disabled
+                      className="flex-1 py-2.5 sm:py-3 px-4 bg-white/10 text-white/40 font-semibold text-xs sm:text-sm rounded-xl uppercase tracking-wider cursor-not-allowed text-center"
+                    >
+                      Item Sold
+                    </button>
+                  )}
+
                   <button
                     onClick={() => toggleSaveProduct(product.id)}
-                    className={`w-full py-3 rounded-[39px] text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-2 ${
+                    className={`py-2.5 sm:py-3 px-3.5 sm:px-4 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1.5 shrink-0 active:scale-[0.98] ${
                       isSaved
-                        ? 'bg-white text-black border-white'
+                        ? 'bg-white text-black border-white shadow-md'
                         : 'bg-white/5 text-white border-white/20 hover:bg-white/10'
                     }`}
+                    title={isSaved ? "Saved" : "Save Item"}
+                    aria-label={isSaved ? "Saved" : "Save Item"}
                   >
-                    <span>{isSaved ? '♥ Saved' : '♡ Save Item'}</span>
+                    <span className="text-sm">{isSaved ? '♥' : '♡'}</span>
+                    <span className="hidden sm:inline">{isSaved ? 'Saved' : 'Save'}</span>
                   </button>
                 </div>
               )}
