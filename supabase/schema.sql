@@ -953,6 +953,22 @@ BEGIN
           )
         )
       )';
+
+    EXECUTE 'DROP POLICY IF EXISTS "realtime_marketplace_select_policy" ON realtime.messages';
+    EXECUTE 'CREATE POLICY "realtime_marketplace_select_policy"
+      ON realtime.messages FOR SELECT TO authenticated, anon
+      USING (
+        realtime.topic() IN (''marketplace_live_feed'', ''realtime:marketplace_live_feed'')
+        OR realtime.topic() LIKE ''%marketplace_live_feed%''
+      )';
+
+    EXECUTE 'DROP POLICY IF EXISTS "realtime_marketplace_insert_policy" ON realtime.messages';
+    EXECUTE 'CREATE POLICY "realtime_marketplace_insert_policy"
+      ON realtime.messages FOR INSERT TO authenticated
+      WITH CHECK (
+        realtime.topic() IN (''marketplace_live_feed'', ''realtime:marketplace_live_feed'')
+        OR realtime.topic() LIKE ''%marketplace_live_feed%''
+      )';
   END IF;
 EXCEPTION
   WHEN OTHERS THEN NULL;

@@ -65,11 +65,22 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   }, [slug, initialProduct, isSupabaseConfigured]);
 
+  // Live reactive synchronization: whenever marketplace products update, keep detail page in sync
   useEffect(() => {
-    if (initialProduct) {
+    if (!slug) return;
+    const clean = decodeURIComponent(String(slug)).replace(/\/+$/, '').trim().toLowerCase();
+    const liveMatch = products.find(
+      (p) =>
+        p &&
+        ((p.slug && p.slug.toLowerCase() === clean) ||
+         (p.id && String(p.id).toLowerCase() === clean))
+    );
+    if (liveMatch) {
+      setAsyncProduct(liveMatch);
+    } else if (initialProduct) {
       setAsyncProduct(initialProduct);
     }
-  }, [initialProduct]);
+  }, [products, slug, initialProduct]);
 
   const product = initialProduct || asyncProduct;
 

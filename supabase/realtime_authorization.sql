@@ -94,3 +94,46 @@ CREATE POLICY "realtime_inbox_insert_policy"
       )
     )
   );
+
+-- Policy E: Anyone (authenticated or anon) can listen to public marketplace live feed
+DROP POLICY IF EXISTS "realtime_marketplace_select_policy" ON realtime.messages;
+CREATE POLICY "realtime_marketplace_select_policy"
+  ON realtime.messages FOR SELECT TO authenticated, anon
+  USING (
+    realtime.topic() IN ('marketplace_live_feed', 'realtime:marketplace_live_feed')
+    OR realtime.topic() LIKE '%marketplace_live_feed%'
+  );
+
+-- Policy F: Authenticated students can broadcast listing sync events to public marketplace live feed
+DROP POLICY IF EXISTS "realtime_marketplace_insert_policy" ON realtime.messages;
+CREATE POLICY "realtime_marketplace_insert_policy"
+  ON realtime.messages FOR INSERT TO authenticated
+  WITH CHECK (
+    realtime.topic() IN ('marketplace_live_feed', 'realtime:marketplace_live_feed')
+    OR realtime.topic() LIKE '%marketplace_live_feed%'
+  );
+
+-- 4. Enable Realtime Replication on listings and listing_images
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' 
+      AND schemaname = 'public' 
+      AND tablename = 'listings'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.listings;
+  END IF;
+  
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' 
+      AND schemaname = 'public' 
+      AND tablename = 'listing_images'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.listing_images;
+  END IF;
+END $$;
+
+ALTER TABLE public.listings REPLICA IDENTITY FULL;
+ALTER TABLE public.listing_images REPLICA IDENTITY FULL;
