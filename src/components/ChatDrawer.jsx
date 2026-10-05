@@ -98,6 +98,39 @@ export default function ChatDrawer({ onNavigate }) {
   const isNavigatingRef = useRef(false);
   const navigatingUntilRef = useRef(0);
 
+  // Helper to check if a message was sent by the current user
+  const checkIsMe = (m) => {
+    if (!m) return false;
+    if (m.sender === 'me') return true;
+    const sId = m.sender_id || m.senderId;
+    const uId = currentUser?.id;
+    if (sId && uId) {
+      return String(sId).trim().toLowerCase() === String(uId).trim().toLowerCase();
+    }
+    return false;
+  };
+
+  // Helper to check if current user is the seller / lister for this conversation
+  const isListerOfConv = (conv) => {
+    if (!conv) return false;
+    if (conv.role === 'selling') return true;
+    const myId = currentUser?.id ? String(currentUser.id).trim().toLowerCase() : null;
+    if (!myId) return false;
+    const sId = conv.sellerId || conv.seller_id || conv.seller?.id;
+    if (sId && String(sId).trim().toLowerCase() === myId) return true;
+    const bId = conv.buyerId || conv.buyer_id || conv.buyer?.id;
+    if (bId && String(bId).trim().toLowerCase() === myId) return false;
+    const pId = conv.productId || conv.product_id;
+    if (pId && Array.isArray(products)) {
+      const prod = products.find((p) => p && (String(p.id) === String(pId) || (p.slug && String(p.slug) === String(pId))));
+      if (prod) {
+        const prodSellerId = prod.seller_id || prod.seller?.id;
+        if (prodSellerId && String(prodSellerId).trim().toLowerCase() === myId) return true;
+      }
+    }
+    return false;
+  };
+
   // Track read inquiries by seller so "NEW" label only appears on fresh first-time inquiries
   const [sellerReadInquiryIds, setSellerReadInquiryIds] = useState(() => {
     try {
@@ -124,22 +157,22 @@ export default function ChatDrawer({ onNavigate }) {
 
   const checkIsFreshInquiry = (conv, msgs = [], isExplicitUnread = null) => {
     if (!conv || !conv.id) return false;
-    const isSelling = conv.role === 'selling' || (conv.sellerId && currentUser?.id && String(conv.sellerId) === String(currentUser.id));
-    if (!isSelling) return false;
+    if (!isListerOfConv(conv)) return false;
 
     const strId = String(conv.id);
     if (sellerReadInquiryIds.has(strId)) return false;
 
-    // Check if seller has already read it before via timestamp
-    if (chatService.getLastReadTimestamp(strId) > 0) return false;
-
-    // If seller has ever sent a message in this conversation, it's not a fresh new inquiry
+    // Check if seller has ever sent a message in this conversation
     const validMsgs = Array.isArray(msgs) && msgs.length > 0 ? msgs : (Array.isArray(conv.messages) ? conv.messages : []);
-    const hasSellerSent = validMsgs.some((m) => m && checkIsMe(m));
+    const hasSellerSent = validMsgs.some((m) => checkIsMe(m));
     if (hasSellerSent) return false;
 
-    const unread = isExplicitUnread !== null ? isExplicitUnread : Boolean(conv.unread || (Number(conv.unreadCount) || 0) > 0);
-    return unread;
+    // If explicitly marked as read in UI state, don't show new
+    if (conv.unread === false && (!conv.unreadCount || conv.unreadCount === 0) && isExplicitUnread === false) {
+      return false;
+    }
+
+    return true;
   };
 
   // Report User State
@@ -256,17 +289,6 @@ export default function ChatDrawer({ onNavigate }) {
     : null;
 
   const currentConv = matchedConv || (activeChatProduct ? draftConv : fallbackConv);
-
-  const checkIsMe = (m) => {
-    if (!m) return false;
-    if (m.sender === 'me') return true;
-    const sId = m.sender_id || m.senderId;
-    const uId = currentUser?.id;
-    if (sId && uId) {
-      return String(sId).trim().toLowerCase() === String(uId).trim().toLowerCase();
-    }
-    return false;
-  };
 
   const getOtherUserId = () => {
     if (currentConv?.sellerId && currentConv?.buyerId) {
@@ -1352,8 +1374,7 @@ export default function ChatDrawer({ onNavigate }) {
 
     return (regularConversations || []).some((c) => {
       if (!c) return false;
-      const isSeller = c.role === 'selling' || (c.sellerId && currentUser?.id && String(c.sellerId).toLowerCase() === String(currentUser.id).toLowerCase());
-      if (!isSeller) return false;
+      if (!isListerOfConv(c)) return false;
       const cProdId = c.productId ? String(c.productId) : null;
       const cTitle = (c.productTitle || '').trim().toLowerCase();
       const matchesId = (targetId && cProdId === targetId) || (targetSlug && cProdId === targetSlug);
@@ -2551,6 +2572,11 @@ export default function ChatDrawer({ onNavigate }) {
                 >
                   <span>ALL</span>
                   <span className="text-[10px] opacity-80 font-mono">({countAll})</span>
+                  {hasAnyNewInquiry && (
+                    <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[8px] font-black font-mono bg-[#70D100] text-black shadow-[0_0_8px_#70D100] animate-pulse ml-0.5">
+                      NEW
+                    </span>
+                  )}
                 </button>
 
                 <button
@@ -2824,7 +2850,8 @@ export default function ChatDrawer({ onNavigate }) {
                         >
                           {/* User Profile Avatar - Circular (consistent with profile page) */}
                           {(() => {
-                            const isSellingConv = conv.role === 'selling' || (conv.sellerId && currentUser?.id && String(conv.sellerId) === String(currentUser.id));
+                            const isSellingConv = isListerOfConv(conv);
+                            const isFreshInquiry = checkIsFreshInquiry(conv, sortedMsgs, isUnread);
                             const cardOtherName = isSellingConv
                               ? (conv.buyerName || conv.buyer?.full_name || 'Buyer')
                               : (conv.sellerName || conv.seller?.full_name || 'Seller');
@@ -2858,12 +2885,18 @@ export default function ChatDrawer({ onNavigate }) {
                                   >
                                     {String(cardOtherName || 'U').trim().charAt(0).toUpperCase() || 'U'}
                                   </div>
+
+                                  {isFreshInquiry && (
+                                    <span className="absolute -top-1 -right-1 z-10 px-1.5 py-0.5 rounded-full text-[8px] font-black font-mono bg-[#70D100] text-black border border-black shadow-[0_0_8px_#70D100] animate-pulse">
+                                      NEW
+                                    </span>
+                                  )}
                                 </div>
 
                                 {/* Info & Last Snippet */}
                                 <div className="flex-1 min-w-0 space-y-1">
                                   <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-1.5 truncate pr-2">
+                                    <div className="flex items-center gap-1.5 min-w-0 pr-1">
                                       <span className={`text-base truncate transition-colors ${isUnread ? 'font-black text-white' : 'font-bold text-white/90 group-hover:text-[#70D100]'}`}>
                                         {cardOtherName}
                                       </span>
@@ -2877,8 +2910,8 @@ export default function ChatDrawer({ onNavigate }) {
                                           BUYER
                                         </span>
                                       )}
-                                      {isSellingConv && checkIsFreshInquiry(conv, sortedMsgs, isUnread) && (
-                                        <span className="inline-flex items-center gap-1 text-[9px] font-black font-mono px-2 py-0.5 rounded-full bg-[#70D100] text-black uppercase tracking-wider shadow-[0_0_12px_rgba(112,209,0,0.5)] flex-shrink-0 animate-pulse">
+                                      {isFreshInquiry && (
+                                        <span className="inline-flex items-center gap-1 text-[9px] font-black font-mono px-2 py-0.5 rounded-full bg-[#70D100] text-black uppercase tracking-wider shadow-[0_0_12px_rgba(112,209,0,0.6)] flex-shrink-0 animate-pulse">
                                           <span className="w-1.5 h-1.5 rounded-full bg-black"></span>
                                           NEW
                                         </span>
@@ -2895,10 +2928,15 @@ export default function ChatDrawer({ onNavigate }) {
                               </div>
 
                               <div className="flex items-center gap-1.5 flex-shrink-0">
+                                {isFreshInquiry && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black font-mono bg-[#70D100] text-black uppercase tracking-wider shadow-[0_0_10px_rgba(112,209,0,0.6)] animate-pulse">
+                                    NEW
+                                  </span>
+                                )}
                                 <span className={`text-xs font-mono ${isUnread ? 'text-[#70D100] font-bold' : 'text-white/50'}`}>
                                   {conv.lastTime}
                                 </span>
-                                {isUnread && unreadCount > 0 && (
+                                {isUnread && unreadCount > 0 && !isFreshInquiry && (
                                   <span className="min-w-[18px] h-4.5 px-1.5 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full shadow-[0_0_10px_rgba(112,209,0,0.5)] animate-fadeIn">
                                     {unreadCount}
                                   </span>
@@ -2937,14 +2975,13 @@ export default function ChatDrawer({ onNavigate }) {
                               }
 
                               const p = (products || []).find((pr) => pr && (pr.id === conv.productId || pr.slug === conv.productId));
-                              const isFreshInquiry = isSellingConv && checkIsFreshInquiry(conv, sortedMsgs, isUnread);
                               return (
                                 <div className="text-xs font-mono text-[#70D100] truncate font-medium pr-3 tracking-tight flex items-center gap-2">
                                   <span className="truncate">{p?.title || conv.productTitle}</span>
                                   {isFreshInquiry && (
-                                    <span className="text-[10px] text-white/90 font-sans font-semibold uppercase tracking-wider bg-[#70D100]/20 text-[#70D100] px-1.5 py-0.5 rounded border border-[#70D100]/40 flex items-center gap-1 flex-shrink-0">
-                                      <span className="w-1 h-1 rounded-full bg-[#70D100] animate-ping" />
-                                      new inquiry
+                                    <span className="text-[10px] font-bold uppercase tracking-wider bg-[#70D100] text-black px-2 py-0.5 rounded shadow-[0_0_8px_rgba(112,209,0,0.4)] flex items-center gap-1 flex-shrink-0 animate-pulse">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-black" />
+                                      NEW INQUIRY
                                     </span>
                                   )}
                                 </div>
