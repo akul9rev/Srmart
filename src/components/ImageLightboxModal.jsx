@@ -245,25 +245,107 @@ export default function ImageLightboxModal({
           )}
 
           {hasMultiple && (
-            <button
-              type="button"
-              onClick={() => setShowThumbnails((prev) => !prev)}
-              className={`px-2.5 py-1 rounded-full border text-xs font-mono flex items-center gap-1.5 transition-all shadow-lg cursor-pointer backdrop-blur-xl ${
-                showThumbnails
-                  ? 'bg-[#70D100]/20 border-[#70D100] text-[#70D100]'
-                  : 'bg-[#171914]/90 hover:bg-[#20241b] border-white/20 text-white/80 hover:text-white'
-              }`}
-              title="All Photos"
-              aria-label="Toggle all photos thumbnails drawer"
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="7" height="7"></rect>
-                <rect x="14" y="3" width="7" height="7"></rect>
-                <rect x="14" y="14" width="7" height="7"></rect>
-                <rect x="3" y="14" width="7" height="7"></rect>
-              </svg>
-              <span className="text-[11px] font-sans font-medium hidden sm:inline">All Photos</span>
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowThumbnails((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-full border text-xs font-mono flex items-center gap-1.5 transition-all shadow-lg cursor-pointer backdrop-blur-xl ${
+                  showThumbnails
+                    ? 'bg-[#70D100]/20 border-[#70D100] text-[#70D100]'
+                    : 'bg-[#171914]/90 hover:bg-[#20241b] border-white/20 text-white/80 hover:text-white'
+                }`}
+                title="All Photos"
+                aria-label="Toggle all photos thumbnails dropdown"
+                aria-expanded={showThumbnails}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="3" width="7" height="7"></rect>
+                  <rect x="14" y="3" width="7" height="7"></rect>
+                  <rect x="14" y="14" width="7" height="7"></rect>
+                  <rect x="3" y="14" width="7" height="7"></rect>
+                </svg>
+                <span className="text-[11px] font-sans font-medium hidden sm:inline">All Photos</span>
+                <svg
+                  width="10"
+                  height="10"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`transition-transform duration-200 ${showThumbnails ? 'rotate-180' : ''}`}
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+
+              {/* COMPACT DROPDOWN POPOVER DIRECTLY BELOW ALL PHOTOS OPTION */}
+              {showThumbnails && (
+                <>
+                  {/* Backdrop click dismiss */}
+                  <div
+                    className="fixed inset-0 z-40 cursor-default"
+                    onClick={() => setShowThumbnails(false)}
+                    aria-hidden="true"
+                  />
+
+                  {/* Dropdown panel anchored below button */}
+                  <div
+                    className="absolute top-full left-0 mt-2 z-50 p-2.5 bg-[#141712]/95 border border-white/20 backdrop-blur-2xl rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.85)] animate-fadeIn w-[240px] sm:w-[260px]"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between px-1 pb-1.5 mb-1.5 border-b border-white/10">
+                      <span className="text-white/80 text-[11px] font-mono">
+                        Photos ({currentIndex + 1}/{images.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowThumbnails(false)}
+                        className="p-1 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                        title="Close"
+                        aria-label="Close photos dropdown"
+                      >
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    {/* Compact Grid of Thumbnails */}
+                    <div className="grid grid-cols-4 gap-1.5 max-h-[220px] overflow-y-auto scrollbar-thin p-0.5">
+                      {images.map((img, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            handleIndexChange(idx);
+                            setShowThumbnails(false);
+                          }}
+                          className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all cursor-pointer hover:scale-105 active:scale-95 ${
+                            currentIndex === idx
+                              ? 'border-[#70D100] shadow-[0_0_10px_rgba(112,209,0,0.7)]'
+                              : 'border-white/15 opacity-60 hover:opacity-100 hover:border-white/40'
+                          }`}
+                          title={`View photo ${idx + 1}`}
+                        >
+                          <img
+                            src={img}
+                            alt={`Photo ${idx + 1}`}
+                            onError={(e) => {
+                              e.target.onerror = null;
+                              e.target.src = '/images/placeholder.svg';
+                            }}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           )}
 
           {title && (
@@ -408,80 +490,6 @@ export default function ImageLightboxModal({
         )}
       </div>
 
-      {/* OPTIONAL ON-DEMAND THUMBNAILS DRAWER (Compact, professional floating card dock) */}
-      {hasMultiple && showThumbnails && (
-        <>
-          {/* Subtle click-outside backdrop to dismiss */}
-          <div
-            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] transition-opacity cursor-pointer animate-fadeIn"
-            onClick={() => setShowThumbnails(false)}
-            aria-hidden="true"
-          />
-
-          {/* Centered Island Floating Card */}
-          <div
-            className="fixed bottom-5 sm:bottom-7 left-1/2 -translate-x-1/2 z-50 w-[94vw] max-w-lg p-3 sm:p-3.5 bg-[#141712]/95 border border-white/20 backdrop-blur-2xl rounded-2xl sm:rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.9)] animate-fadeIn"
-            onClick={(e) => e.stopPropagation()}
-            role="region"
-            aria-label="Thumbnails Gallery"
-          >
-            {/* Compact Header: Title and Close Button grouped tightly */}
-            <div className="flex items-center justify-between px-1 pb-2 border-b border-white/10">
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#70D100] animate-pulse"></span>
-                <span className="text-white/90 text-xs font-mono font-medium tracking-wide">
-                  Photos • {currentIndex + 1} of {images.length}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowThumbnails(false)}
-                className="p-1 sm:p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white transition-all cursor-pointer flex items-center justify-center hover:scale-105 active:scale-95"
-                title="Close"
-                aria-label="Close photo drawer"
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-
-            {/* Thumbnail Row */}
-            <div className="flex items-center gap-2.5 overflow-x-auto pt-2.5 pb-0.5 scrollbar-none justify-start sm:justify-center">
-              {images.map((img, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => {
-                    handleIndexChange(idx);
-                    setShowThumbnails(false);
-                  }}
-                  className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
-                    currentIndex === idx
-                      ? 'border-[#70D100] scale-105 shadow-[0_0_14px_rgba(112,209,0,0.6)]'
-                      : 'border-white/15 opacity-60 hover:opacity-100 hover:border-white/40'
-                  }`}
-                  title={`View Photo ${idx + 1}`}
-                >
-                  <img
-                    src={img}
-                    alt={`Thumbnail ${idx + 1}`}
-                    onError={(e) => {
-                      e.target.onerror = null;
-                      e.target.src = '/images/placeholder.svg';
-                    }}
-                    className="w-full h-full object-cover"
-                  />
-                  {currentIndex === idx && (
-                    <div className="absolute inset-0 bg-[#70D100]/10 pointer-events-none" />
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-        </>
-      )}
     </div>
   );
 }
