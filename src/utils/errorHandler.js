@@ -26,11 +26,12 @@ export const ERROR_CATEGORIES = {
  * {
  *   title: string,
  *   message: string,
+ *   userMessage: string,
  *   category: string,
  *   isNetwork: boolean
  * }
  */
-export function normalizeError(error, context = 'general') {
+function resolveNormalizedError(error, context = 'general') {
   // If no error provided
   if (!error) {
     return {
@@ -239,5 +240,13 @@ export function normalizeError(error, context = 'general') {
       : 'Please check your connection and try again.',
     category: ERROR_CATEGORIES.UNKNOWN,
     isNetwork: false,
+  };
+}
+
+export function normalizeError(error, context = 'general') {
+  const res = resolveNormalizedError(error, context);
+  return {
+    ...res,
+    userMessage: res.message,
   };
 }

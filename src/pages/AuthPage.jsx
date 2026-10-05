@@ -34,7 +34,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return () => clearInterval(timer);
   }, [cooldownSeconds]);
 
-  const { loginUser, registerUser, loginWithGoogle, loginWithGoogleIdToken, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, isPasswordRecoveryMode, setIsPasswordRecoveryMode } = useMarketplace();
+  const { loginUser, registerUser, loginWithGoogle, loginWithGoogleIdToken, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, isPasswordRecoveryMode, setIsPasswordRecoveryMode, showToast } = useMarketplace();
 
   useEffect(() => {
     setIsRegister(currentPath === '/register' || currentPath === '/signup');
@@ -89,8 +89,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [registeredEmailPendingConfirm, setRegisteredEmailPendingConfirm] = useState(null);
 
   const showError = (msg) => {
-    setErrorMessage(msg);
+    if (!msg) return;
+    const cleanMsg = typeof msg === 'string' ? msg : msg?.userMessage || msg?.message || String(msg);
+    setErrorMessage(cleanMsg);
     setErrorShakeKey((prev) => prev + 1);
+    if (showToast) {
+      showToast({
+        type: 'error',
+        title: 'Authentication Notice',
+        message: cleanMsg,
+      });
+    }
   };
 
   const finishAuthAndRedirect = () => {
@@ -126,7 +135,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
               try {
                 const res = await loginWithGoogleIdToken(response.credential);
                 if (res?.error) {
-                  showError(normalizeError(res.error, 'auth').userMessage);
+                  const norm = normalizeError(res.error, 'auth');
+                  showError(norm.userMessage || norm.message || String(res.error));
                 } else {
                   setSuccessMessage('Successfully signed in with Google!');
                   setTimeout(() => {
@@ -134,7 +144,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
                   }, 600);
                 }
               } catch (err) {
-                showError(normalizeError(err, 'auth').userMessage);
+                const norm = normalizeError(err, 'auth');
+                showError(norm.userMessage || norm.message || String(err?.message || err));
               } finally {
                 setIsSubmitting(false);
               }
@@ -207,7 +218,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
         try {
           sessionStorage.removeItem('srmart_pending_google_auth');
         } catch (e) {}
-        showError(normalizeError(res.error, 'auth').userMessage);
+        const norm = normalizeError(res.error, 'auth');
+        showError(norm.userMessage || norm.message || String(res.error));
         return;
       }
       if (res?.fallback || !isSupabaseConfigured) {
@@ -217,7 +229,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
         }, 900);
       }
     } catch (err) {
-      showError(normalizeError(err, 'auth').userMessage);
+      const norm = normalizeError(err, 'auth');
+      showError(norm.userMessage || norm.message || String(err?.message || err));
     } finally {
       setIsSubmitting(false);
     }
@@ -256,7 +269,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const res = await loginUser(loginEmail.trim(), loginPassword);
 
       if (res?.error) {
-        showError(normalizeError(res.error, 'auth').userMessage);
+        const norm = normalizeError(res.error, 'auth');
+        showError(norm.userMessage || norm.message || String(res.error));
         return;
       }
 
@@ -265,7 +279,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
         setTimeout(() => finishAuthAndRedirect(), 900);
       }
     } catch (err) {
-      showError(normalizeError(err, 'auth').userMessage);
+      const norm = normalizeError(err, 'auth');
+      showError(norm.userMessage || norm.message || String(err?.message || err));
     } finally {
       setIsSubmitting(false);
     }
@@ -322,7 +337,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setIsSubmitting(true);
       const res = await registerUser(regName, regEmail, regDepartment, regYear, regPassword);
       if (res && res.error) {
-        showError(normalizeError(res.error, 'auth').userMessage);
+        const norm = normalizeError(res.error, 'auth');
+        showError(norm.userMessage || norm.message || String(res.error));
         return;
       }
 
@@ -340,7 +356,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
         }, 900);
       }
     } catch (err) {
-      showError(normalizeError(err, 'auth').userMessage);
+      const norm = normalizeError(err, 'auth');
+      showError(norm.userMessage || norm.message || String(err?.message || err));
     } finally {
       setIsSubmitting(false);
     }
