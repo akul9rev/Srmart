@@ -55,15 +55,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   };
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
     setSelectedImageIndex(0);
-    setAsyncProduct(null);
     setFetchError(null);
 
     if (!initialProduct && isSupabaseConfigured && slug) {
       fetchListing();
     }
-  }, [slug, initialProduct, isSupabaseConfigured]);
+  }, [slug]);
 
   // Live reactive synchronization: whenever marketplace products update, keep detail page in sync
   useEffect(() => {
@@ -219,10 +217,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     onNavigate(`/publish?edit=${editId}`);
   };
 
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    setSelectedImageIndex(0);
-  }, [slug]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
