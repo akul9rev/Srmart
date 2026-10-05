@@ -10,6 +10,7 @@ Allow: /favicon.png
 Allow: /favicon.svg
 Allow: /images/
 Allow: /manifest.json
+Allow: /e4b2d1879c3a4f6580d192e847b2c5d1.txt
 
 # Googlebot specific directives
 User-agent: Googlebot

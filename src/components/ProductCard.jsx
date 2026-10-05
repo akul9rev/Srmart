@@ -117,6 +117,9 @@ export default function ProductCard({ product, onNavigate }) {
               isSold ? 'opacity-40 grayscale' : ''
             }`}
             loading="lazy"
+            decoding="async"
+            width="400"
+            height="400"
           />
 
           {/* Sold Overlay Banner */}
