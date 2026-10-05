@@ -6,14 +6,6 @@ import { SORT_OPTIONS, sortProducts } from '../utils/productRanking';
 import { useSEO } from '../hooks/useSEO';
 
 export default function BrowsePage({ onNavigate }) {
-  useSEO({
-    title: 'Browse Listings — SRM Mart | SRMART Campus Marketplace Chennai',
-    description: 'Browse all student listings on SRM Mart (SRMART). Find used cycles, calculators, textbooks, lab coats, mattresses, and electronics from SRMIST students in Chennai & Kattankulathur.',
-    canonicalPath: '/browse',
-    noindex: false,
-    keywords: 'srm mart browse, srmart items, srm marketplace listings, srm market cycles, srm campus marketplace, srm chennai market, buy used srm',
-  });
-
   const {
     filteredProducts,
     searchQuery,
@@ -26,6 +18,29 @@ export default function BrowsePage({ onNavigate }) {
     listingsError,
     refreshListings,
   } = useMarketplace();
+
+  const categoryLabel = selectedCategory && selectedCategory !== 'All' ? selectedCategory : null;
+  const seoTitle = categoryLabel
+    ? `${categoryLabel} for Sale — SRM Mart | SRMART Campus Marketplace Chennai`
+    : searchQuery
+    ? `Search "${searchQuery}" — SRM Mart | SRMART Campus Marketplace`
+    : 'Browse Listings — SRM Mart | SRMART Campus Marketplace Chennai';
+
+  const seoDesc = categoryLabel
+    ? `Find verified second-hand ${categoryLabel.toLowerCase()} on SRM Mart (SRMART). Buy and sell directly with SRM students across Kattankulathur, Ramapuram, and Vadapalani Chennai.`
+    : 'Browse all student listings on SRM Mart (SRMART). Find used cycles, calculators, textbooks, lab coats, mattresses, and electronics from SRMIST students in Chennai & Kattankulathur.';
+
+  const seoKeywords = categoryLabel
+    ? `srm mart ${categoryLabel.toLowerCase()}, srm ${categoryLabel.toLowerCase()}, srmart, srm marketplace, srm market, srm campus marketplace, srm chennai, buy ${categoryLabel.toLowerCase()} srm, srmist kattankulathur, srm ktr marketplace`
+    : 'srm mart browse, srmart items, srm marketplace listings, srm market cycles, srm campus marketplace, srm, srm chennai, srmist kattankulathur, srm ktr marketplace, buy used srm, srm student market, srm second hand';
+
+  useSEO({
+    title: seoTitle,
+    description: seoDesc,
+    canonicalPath: categoryLabel ? `/browse?category=${encodeURIComponent(categoryLabel)}` : '/browse',
+    noindex: false,
+    keywords: seoKeywords,
+  });
   const [sortBy, setSortBy] = useState('recommended'); // 'recommended' | 'recent' | 'price-asc' | 'price-desc'
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortRef = useRef(null);

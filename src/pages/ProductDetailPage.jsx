@@ -139,11 +139,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   }, [product, slug, productImages, isSold]);
 
   useSEO({
-    title: product ? `${product.title} — SRMART | SRM Student Marketplace` : 'Listing Details — SRMART',
-    description: product?.description ? product.description.slice(0, 155) : 'View student listing details on SRMART, the campus marketplace for SRM students.',
+    title: product ? `${product.title} — SRM Mart | SRMART Campus Marketplace Chennai` : 'Listing Details — SRM Mart | SRMART',
+    description: product?.description ? product.description.slice(0, 155) : 'View student listing details on SRM Mart (SRMART), the campus marketplace for SRM students in Chennai & Kattankulathur.',
     canonicalPath: `/product/${slug}`,
     image: activeImage && !activeImage.includes('placeholder.svg') ? activeImage : undefined,
     noindex: false,
+    keywords: product ? `${product.title}, srm mart ${product.title}, srmart, srm marketplace, srm market, srm campus marketplace, srm, srm chennai, srmist kattankulathur, buy ${product.title} srm, srm second hand` : undefined,
     structuredData: productSchema,
   });
 

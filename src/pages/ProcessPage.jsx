@@ -3,10 +3,11 @@ import { useSEO } from '../hooks/useSEO';
 
 export default function ProcessPage({ onNavigate }) {
   useSEO({
-    title: 'How It Works — SRMART | SRM Student Marketplace',
-    description: 'Learn how to buy, sell, negotiate, and exchange student essentials safely across SRM campus.',
+    title: 'How It Works & Safety Guide — SRM Mart | SRMART Campus Marketplace Chennai',
+    description: 'Learn how to safely buy, sell, negotiate, and exchange student essentials across SRM campus locations (Java Green, Tech Park, UB Building, Arch Gate, and Hostels).',
     canonicalPath: '/process',
     noindex: false,
+    keywords: 'srm mart guide, srm campus trade safety, srm marketplace meetup points, srm ktr java green, srm tech park, srm arch gate, srm mart how it works, srm campus marketplace, srm chennai',
   });
 
   const [activeTab, setActiveTab] = useState(0);

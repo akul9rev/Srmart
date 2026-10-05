@@ -73,7 +73,7 @@ export function useSEO({
     setMetaTag('meta[name="description"]', 'content', metaDesc);
 
     // 2b. Keywords
-    const metaKeywords = keywords || 'srm mart, srmart, srm marketplace, srm market, srm campus marketplace, srm, srm chennai, srmist kattankulathur, srm ktr marketplace, buy and sell srm';
+    const metaKeywords = keywords || 'srm mart, srmart, srm marketplace, srm market, srm campus marketplace, srm, srm chennai, srmist kattankulathur, srm ktr marketplace, srm ktr, srm student marketplace, srm used cycles, srm lab coat, srm scientific calculator, srm casio fx-991cw, srm engineering books, srm hostel items, buy and sell srm';
     setMetaTag('meta[name="keywords"]', 'content', metaKeywords);
 
     // 3. Canonical URL
@@ -108,5 +108,5 @@ export function useSEO({
     return () => {
       setJsonLd('dynamic-page-jsonld', null);
     };
-  }, [title, description, canonicalPath, image, noindex, structuredData]);
+  }, [title, description, canonicalPath, image, noindex, structuredData, keywords]);
 }
