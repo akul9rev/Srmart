@@ -18,6 +18,11 @@
   Cache-Control: public, max-age=0, must-revalidate
   Access-Control-Allow-Origin: *
 
+/favicon-*.png
+  Content-Type: image/png
+  Cache-Control: public, max-age=0, must-revalidate
+  Access-Control-Allow-Origin: *
+
 /favicon.svg
   Content-Type: image/svg+xml
   Cache-Control: public, max-age=0, must-revalidate
