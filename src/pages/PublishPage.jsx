@@ -103,89 +103,232 @@ export default function PublishPage({ onNavigate, currentPath }) {
   const [errors, setErrors] = useState({});
   const [publishedItem, setPublishedItem] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
+  const loadedEditIdRef = React.useRef(null);
 
-  // --- SessionStorage Persistence: Save form data so reload doesn't lose it ---
-  const STORAGE_KEY = 'srmart_publish_draft';
+  // --- Storage Persistence: Save form data so reload never loses user input ---
+  const DRAFT_KEY_NEW = 'srmart_publish_draft_new';
+  const LEGACY_STORAGE_KEY = 'srmart_publish_draft';
+  const DRAFT_KEY_EDIT_PREFIX = 'srmart_publish_draft_edit_';
 
-  // Restore from sessionStorage on mount (only for new listings, not edits)
-  useEffect(() => {
-    if (editId) return; // Don't restore draft when editing existing listing
-    try {
-      const saved = sessionStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const d = JSON.parse(saved);
-        if (d.title) setTitle(d.title);
-        if (d.category) setCategory(d.category);
-        if (d.price) setPrice(d.price);
-        if (d.condition) setCondition(d.condition);
-        if (d.description) setDescription(d.description);
-        if (d.locationSelect) setLocationSelect(d.locationSelect);
-        if (d.customLocation) setCustomLocation(d.customLocation);
-        if (d.isNegotiable !== undefined) setIsNegotiable(d.isNegotiable);
-        if (d.brand) setBrand(d.brand);
-        if (d.model) setModel(d.model);
-        if (d.usageDuration) setUsageDuration(d.usageDuration);
-        if (d.accessories) setAccessories(d.accessories);
-        if (d.projectCourse) setProjectCourse(d.projectCourse);
-        if (d.components) setComponents(d.components);
-        if (d.projectStatus) setProjectStatus(d.projectStatus);
-        if (d.gearCount) setGearCount(d.gearCount);
-        if (d.engine) setEngine(d.engine);
-        if (d.age) setAge(d.age);
-        if (d.material) setMaterial(d.material);
-        if (d.dimensions) setDimensions(d.dimensions);
-        if (d.size) setSize(d.size);
-        if (d.departmentSpec) setDepartmentSpec(d.departmentSpec);
-        if (d.author) setAuthor(d.author);
-        if (d.edition) setEdition(d.edition);
-        if (d.subject) setSubject(d.subject);
-        if (d.notesIncluded) setNotesIncluded(d.notesIncluded);
-        if (d.brokerage !== undefined) setBrokerage(d.brokerage);
-        if (d.securityDeposit) setSecurityDeposit(d.securityDeposit);
-        if (d.peopleCount) setPeopleCount(d.peopleCount);
-        if (d.previewFitMode) setPreviewFitMode(d.previewFitMode);
-        if (d.images && d.images.length > 0) setImages(d.images);
-        if (d.originalImages && d.originalImages.length > 0) {
-          setOriginalImages(d.originalImages);
-        } else if (d.images && d.images.length > 0) {
-          setOriginalImages(d.images);
-        }
-        if (d.savedCropConfigs) setSavedCropConfigs(d.savedCropConfigs);
-        if (d.coverIndex !== undefined) setCoverIndex(d.coverIndex);
-      }
-    } catch (e) {
-      // Ignore parse errors
+  const saveToStorage = (key, data) => {
+    if (typeof window === 'undefined') return;
+    const jsonStr = JSON.stringify(data);
+    const storages = [window.localStorage, window.sessionStorage];
+    
+    // 1. Try writing full data (including images)
+    for (const s of storages) {
+      try {
+        s.setItem(key, jsonStr);
+        return;
+      } catch (e) {}
     }
-  }, []);
 
-  // Auto-save to sessionStorage whenever form data changes (debounced via effect)
-  useEffect(() => {
-    if (editId || publishedItem) return; // Don't persist during edit mode or after publish
+    // 2. If storage quota exceeded (due to images), try saving without originalImages
     try {
-      const draft = {
-        title, category, price, condition, description,
-        locationSelect, customLocation, isNegotiable,
-        brand, model, usageDuration, accessories,
-        projectCourse, components, projectStatus,
-        gearCount, age, material, dimensions, size,
-        departmentSpec, author, edition, subject, notesIncluded,
-        brokerage, securityDeposit, peopleCount, previewFitMode,
-        images, originalImages, savedCropConfigs, coverIndex,
-      };
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
-    } catch (e) {
-      // Storage full or unavailable — ignore silently
+      const withoutOriginals = JSON.stringify({ ...data, originalImages: data.images });
+      for (const s of storages) {
+        try {
+          s.setItem(key, withoutOriginals);
+          return;
+        } catch (e) {}
+      }
+    } catch (e) {}
+
+    // 3. If still too large, keep only remote URLs (or small strings)
+    try {
+      const remoteOnly = (data.images || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/'));
+      const withRemoteOnly = JSON.stringify({ ...data, images: remoteOnly, originalImages: remoteOnly });
+      for (const s of storages) {
+        try {
+          s.setItem(key, withRemoteOnly);
+          return;
+        } catch (e) {}
+      }
+    } catch (e) {}
+
+    // 4. Guaranteed fallback: save all user-entered details (text, prices, specs) without images
+    try {
+      const textOnly = JSON.stringify({ ...data, images: [], originalImages: [] });
+      for (const s of storages) {
+        try {
+          s.setItem(key, textOnly);
+          return;
+        } catch (e) {}
+      }
+    } catch (e) {}
+  };
+
+  const loadFromStorage = (key) => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const fromLocal = window.localStorage.getItem(key);
+      if (fromLocal) return JSON.parse(fromLocal);
+    } catch (e) {}
+    try {
+      const fromSession = window.sessionStorage.getItem(key);
+      if (fromSession) return JSON.parse(fromSession);
+    } catch (e) {}
+    return null;
+  };
+
+  const removeFromStorage = (key) => {
+    if (typeof window === 'undefined') return;
+    try { window.localStorage.removeItem(key); } catch (e) {}
+    try { window.sessionStorage.removeItem(key); } catch (e) {}
+  };
+
+  const applyDraftToForm = (d) => {
+    if (!d || typeof d !== 'object') return;
+    if (d.title !== undefined) setTitle(d.title);
+    if (d.category !== undefined) setCategory(d.category);
+    if (d.price !== undefined) setPrice(String(d.price));
+    if (d.condition !== undefined) setCondition(d.condition);
+    if (d.description !== undefined) setDescription(d.description);
+    if (d.locationSelect !== undefined) setLocationSelect(d.locationSelect);
+    if (d.customLocation !== undefined) setCustomLocation(d.customLocation);
+    if (d.isNegotiable !== undefined) setIsNegotiable(Boolean(d.isNegotiable));
+    if (d.brand !== undefined) setBrand(d.brand);
+    if (d.model !== undefined) setModel(d.model);
+    if (d.usageDuration !== undefined) setUsageDuration(d.usageDuration);
+    if (d.accessories !== undefined) setAccessories(d.accessories);
+    if (d.projectCourse !== undefined) setProjectCourse(d.projectCourse);
+    if (d.components !== undefined) setComponents(d.components);
+    if (d.projectStatus !== undefined) setProjectStatus(d.projectStatus);
+    if (d.gearCount !== undefined) setGearCount(d.gearCount);
+    if (d.engine !== undefined) setEngine(d.engine);
+    if (d.age !== undefined) setAge(d.age);
+    if (d.material !== undefined) setMaterial(d.material);
+    if (d.dimensions !== undefined) setDimensions(d.dimensions);
+    if (d.size !== undefined) setSize(d.size);
+    if (d.departmentSpec !== undefined) setDepartmentSpec(d.departmentSpec);
+    if (d.author !== undefined) setAuthor(d.author);
+    if (d.edition !== undefined) setEdition(d.edition);
+    if (d.subject !== undefined) setSubject(d.subject);
+    if (d.notesIncluded !== undefined) setNotesIncluded(d.notesIncluded);
+    if (d.brokerage !== undefined) setBrokerage(String(d.brokerage));
+    if (d.securityDeposit !== undefined) setSecurityDeposit(String(d.securityDeposit));
+    if (d.peopleCount !== undefined) setPeopleCount(d.peopleCount);
+    if (d.previewFitMode !== undefined) setPreviewFitMode(d.previewFitMode);
+    if (d.images && Array.isArray(d.images) && d.images.length > 0) {
+      setImages(d.images);
+      if (d.originalImages && Array.isArray(d.originalImages) && d.originalImages.length > 0) {
+        setOriginalImages(d.originalImages);
+      } else {
+        setOriginalImages(d.images);
+      }
+    }
+    if (d.savedCropConfigs && typeof d.savedCropConfigs === 'object') {
+      setSavedCropConfigs(d.savedCropConfigs);
+    }
+    if (d.coverIndex !== undefined && typeof d.coverIndex === 'number') {
+      setCoverIndex(d.coverIndex);
+    }
+  };
+
+  const applyDatabaseItemToForm = (found) => {
+    setTitle(found.title || '');
+    setCategory(found.category || '');
+    setPrice(found.price ? String(found.price) : '');
+    setCondition(found.condition || 'Good');
+    setDescription(found.description || '');
+    const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
+    if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
+      setLocationSelect(found.pickupLocation);
+      setCustomLocation('');
+    } else if (found.pickupLocation) {
+      setLocationSelect('Custom');
+      setCustomLocation(found.pickupLocation);
+    }
+    setIsNegotiable(found.negotiable ?? true);
+    if (found.brand) setBrand(found.brand);
+    if (found.model) setModel(found.model);
+    if (found.gearCount || found.engine) {
+      setGearCount(found.gearCount || '');
+      setEngine(found.engine || '');
+    }
+    if (found.projectCourse || found.projectType) setProjectCourse(found.projectCourse || found.projectType);
+    if (found.components) setComponents(found.components);
+    if (found.projectStatus) setProjectStatus(found.projectStatus);
+    if (found.securityDeposit !== undefined && found.securityDeposit !== null) setSecurityDeposit(String(found.securityDeposit));
+    if (found.peopleCount) setPeopleCount(found.peopleCount);
+    if (found.images && found.images.length > 0) {
+      const loadedImgs = found.images.slice(0, MAX_IMAGES);
+      setImages(loadedImgs);
+      setOriginalImages(loadedImgs);
+    } else if (found.image) {
+      setImages([found.image]);
+      setOriginalImages([found.image]);
+    }
+    if (found.fitMode || found.fit_mode || found.specifications?.fitMode) {
+      setPreviewFitMode(found.fitMode || found.fit_mode || found.specifications?.fitMode);
+    }
+    setCoverIndex(0);
+  };
+
+  // Restore from storage on mount (for new listings when not in edit mode)
+  useEffect(() => {
+    if (editId) return; // Edit mode handled separately when item loads
+    const saved = loadFromStorage(DRAFT_KEY_NEW) || loadFromStorage(LEGACY_STORAGE_KEY);
+    if (saved && (saved.title || saved.category || saved.price || (saved.images && saved.images.length > 0))) {
+      applyDraftToForm(saved);
+      setHasRestoredDraft(true);
+    }
+  }, [editId]);
+
+  // Auto-save form data to storage whenever user inputs or updates details
+  useEffect(() => {
+    if (publishedItem) return; // Don't persist once published/updated
+    if (editId && !editingItem) return; // Wait until editingItem loads before saving edit draft
+
+    const currentKey = editId
+      ? `${DRAFT_KEY_EDIT_PREFIX}${editingItem?.id || editId}`
+      : DRAFT_KEY_NEW;
+
+    // Only save if user has inputted something
+    const hasContent = Boolean(
+      title || category || price || description || customLocation ||
+      brand || model || (images && images.length > 0)
+    );
+
+    if (!hasContent && !editId) return;
+
+    const draft = {
+      title, category, price, condition, description,
+      locationSelect, customLocation, isNegotiable,
+      brand, model, usageDuration, accessories,
+      projectCourse, components, projectStatus,
+      gearCount, engine, age, material, dimensions, size,
+      departmentSpec, author, edition, subject, notesIncluded,
+      brokerage, securityDeposit, peopleCount, previewFitMode,
+      images, originalImages, savedCropConfigs, coverIndex,
+      updatedAt: Date.now(),
+    };
+
+    saveToStorage(currentKey, draft);
+    if (!editId) {
+      saveToStorage(LEGACY_STORAGE_KEY, draft);
     }
   }, [
     title, category, price, condition, description,
     locationSelect, customLocation, isNegotiable,
     brand, model, usageDuration, accessories,
     projectCourse, components, projectStatus,
-    gearCount, age, material, dimensions, size,
+    gearCount, engine, age, material, dimensions, size,
     departmentSpec, author, edition, subject, notesIncluded,
     brokerage, securityDeposit, peopleCount, previewFitMode,
-    images, originalImages, savedCropConfigs, coverIndex, editId, publishedItem,
+    images, originalImages, savedCropConfigs, coverIndex,
+    editId, editingItem, publishedItem,
   ]);
+
+  const handleDiscardEditDraft = () => {
+    if (!editingItem) return;
+    removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.id}`);
+    if (editingItem.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.slug}`);
+    if (editId) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editId}`);
+    setHasRestoredDraft(false);
+    applyDatabaseItemToForm(editingItem);
+  };
 
   const handleCopyLink = () => {
     if (!publishedItem) return;
@@ -226,43 +369,26 @@ export default function PublishPage({ onNavigate, currentPath }) {
         }
 
         setEditingItem(found);
-        setTitle(found.title || '');
-        setCategory(found.category || '');
-        setPrice(found.price ? String(found.price) : '');
-        setCondition(found.condition || 'Good');
-        setDescription(found.description || '');
-        const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
-        if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
-          setLocationSelect(found.pickupLocation);
-          setCustomLocation('');
-        } else if (found.pickupLocation) {
-          setLocationSelect('Custom');
-          setCustomLocation(found.pickupLocation);
+
+        // Only populate if this editId has not been loaded yet in this session
+        if (loadedEditIdRef.current !== found.id) {
+          loadedEditIdRef.current = found.id;
+
+          const editDraft = loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.id}`) ||
+                            (found.slug ? loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.slug}`) : null) ||
+                            loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
+
+          if (editDraft) {
+            applyDraftToForm(editDraft);
+            setHasRestoredDraft(true);
+          } else {
+            applyDatabaseItemToForm(found);
+          }
         }
-        setIsNegotiable(found.negotiable ?? true);
-        if (found.brand) setBrand(found.brand);
-        if (found.model) setModel(found.model);
-        if (found.gearCount || found.engine) setGearCount(found.gearCount || found.engine);
-        if (found.projectCourse || found.projectType) setProjectCourse(found.projectCourse || found.projectType);
-        if (found.components) setComponents(found.components);
-        if (found.projectStatus) setProjectStatus(found.projectStatus);
-        if (found.securityDeposit !== undefined && found.securityDeposit !== null) setSecurityDeposit(String(found.securityDeposit));
-        if (found.peopleCount) setPeopleCount(found.peopleCount);
-        if (found.images && found.images.length > 0) {
-          const loadedImgs = found.images.slice(0, MAX_IMAGES);
-          setImages(loadedImgs);
-          setOriginalImages(loadedImgs);
-        } else if (found.image) {
-          setImages([found.image]);
-          setOriginalImages([found.image]);
-        }
-        if (found.fitMode || found.fit_mode || found.specifications?.fitMode) {
-          setPreviewFitMode(found.fitMode || found.fit_mode || found.specifications?.fitMode);
-        }
-        setCoverIndex(0);
       }
     } else if (!editId) {
       setEditingItem(null);
+      loadedEditIdRef.current = null;
     }
   }, [editId, products, currentUser]);
 
@@ -614,8 +740,16 @@ export default function PublishPage({ onNavigate, currentPath }) {
         setPublishedItem(newItem);
       }
       setShowPreview(false);
-      // Clear draft from sessionStorage after successful publish
-      try { sessionStorage.removeItem(STORAGE_KEY); } catch(e) {}
+      // Clear draft from storage after successful publish / update
+      if (editingItem) {
+        removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.id}`);
+        if (editingItem.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.slug}`);
+        if (editId) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editId}`);
+      } else {
+        removeFromStorage(DRAFT_KEY_NEW);
+        removeFromStorage(LEGACY_STORAGE_KEY);
+      }
+      setHasRestoredDraft(false);
     } catch (err) {
       console.error('Error publishing listing:', err);
       const normalized = normalizeError(err, 'publish');
@@ -651,19 +785,44 @@ export default function PublishPage({ onNavigate, currentPath }) {
     setDescription('');
     setLocationSelect('Arch Gate');
     setCustomLocation('');
+    setBrand('');
+    setModel('');
+    setUsageDuration('');
+    setAccessories('');
     setProjectCourse('');
+    setComponents('');
+    setProjectStatus('Tested & Working');
+    setGearCount('');
+    setEngine('');
+    setAge('');
+    setMaterial('');
+    setDimensions('');
+    setSize('L');
+    setDepartmentSpec('');
+    setAuthor('');
+    setEdition('');
+    setSubject('');
+    setNotesIncluded('');
     setBrokerage('0');
     setSecurityDeposit('');
     setPeopleCount('1 BHK (2 Members)');
     setImages([]);
+    setOriginalImages([]);
     setCoverIndex(0);
     setShowPreview(false);
     setPreviewActiveImageIndex(0);
     setErrors({});
     setPublishedItem(null);
     setPreviewFitMode('cover');
-    // Clear draft from sessionStorage on reset
-    try { sessionStorage.removeItem(STORAGE_KEY); } catch(e) {}
+    setHasRestoredDraft(false);
+    if (editingItem) {
+      removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.id}`);
+      if (editingItem.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.slug}`);
+      if (editId) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editId}`);
+    } else {
+      removeFromStorage(DRAFT_KEY_NEW);
+      removeFromStorage(LEGACY_STORAGE_KEY);
+    }
   };
 
   if (!currentUser) {
@@ -826,6 +985,28 @@ export default function PublishPage({ onNavigate, currentPath }) {
                 ? 'Update your product details, photos, or pricing on the SRMART marketplace.'
                 : 'Create a marketplace listing to sell textbooks, calculators, lab coats, or equipment directly around campus.'}
             </p>
+          </div>
+        )}
+
+        {!showPreview && hasRestoredDraft && (
+          <div className="mb-6 p-3 sm:p-4 rounded-2xl bg-[#0f110d] border border-[#70D100]/40 text-white flex items-center justify-between gap-3 shadow-lg animate-fadeIn">
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+              <span className="w-5 h-5 rounded-full bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 flex items-center justify-center font-bold text-[11px] shrink-0">
+                ✓
+              </span>
+              <span className="text-white/90">
+                {editingItem
+                  ? 'Restored your unsaved edits from your previous session.'
+                  : 'Restored all your listing details from your previous session.'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={editingItem ? handleDiscardEditDraft : () => { resetForm(); }}
+              className="text-xs text-white/60 hover:text-white underline cursor-pointer shrink-0 font-medium transition-colors"
+            >
+              {editingItem ? 'Discard edits' : 'Clear draft'}
+            </button>
           </div>
         )}
 
