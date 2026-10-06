@@ -1,9 +1,9 @@
 {
   "name": "Srmart - Campus Marketplace",
   "short_name": "Srmart",
-  "description": "SRM Mart (SRMART) — The #1 verified peer-to-peer campus marketplace for SRM students in Chennai (Kattankulathur, Ramapuram, Vadapalani). Buy and sell used cycles, calculators, lab coats, books, and hostel essentials.",
-  "start_url": "/",
-  "id": "/",
+  "description": "Srmart - Campus Marketplace for SRM students.",
+  "start_url": "/?app=srmart",
+  "id": "/?app=srmart",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui", "browser"],
   "orientation": "portrait-primary",

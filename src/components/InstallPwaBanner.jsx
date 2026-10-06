@@ -31,10 +31,11 @@ export default function InstallPwaBanner() {
       }).catch(() => {});
     }
 
-    // Check if dismissed in this session
-    if (sessionStorage.getItem('srmart_pwa_dismissed') === 'true') {
-      setIsDismissed(true);
-    }
+    // Clear any previous stale dismissal flag so user sees the install banner
+    try {
+      sessionStorage.removeItem('srmart_pwa_dismissed');
+      localStorage.removeItem('srmart_pwa_dismissed');
+    } catch (e) {}
 
     // Detect mobile platforms
     const userAgent = window.navigator.userAgent.toLowerCase();
@@ -113,18 +114,16 @@ export default function InstallPwaBanner() {
 
   const handleDismiss = () => {
     setIsDismissed(true);
-    sessionStorage.setItem('srmart_pwa_dismissed', 'true');
   };
 
-  // Do not render if installed or dismissed in current session
-  // On mobile (Android / iOS) or when deferredPrompt is available, show banner!
+  // Do not render if running in installed standalone app or temporarily dismissed
   const isMobile = isAndroid || isIOS;
   if (isStandalone || isDismissed || (!deferredPrompt && !isMobile)) {
     return null;
   }
 
   return (
-    <div className="fixed bottom-20 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-sm z-40 animate-fadeIn">
+    <div className="fixed bottom-[74px] sm:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-sm z-50 animate-fadeIn">
       <div className="bg-[#0f110d]/95 backdrop-blur-xl border border-[#70D100]/40 rounded-2xl p-3.5 shadow-[0_10px_35px_rgba(0,0,0,0.6)] flex items-center justify-between gap-3 text-white">
         
         {/* App Icon + Information */}
