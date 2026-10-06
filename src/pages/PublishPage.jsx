@@ -123,7 +123,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
     const handleOrientation = () => {
       if (img.naturalWidth && img.naturalHeight) {
         const rawRatio = img.naturalWidth / img.naturalHeight;
-        setPreviewCardAspectRatio(Math.max(0.72, Math.min(1.78, rawRatio)));
+        setPreviewCardAspectRatio(Math.max(0.58, Math.min(1.85, rawRatio)));
       }
     };
     img.onload = handleOrientation;
@@ -1163,10 +1163,16 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     previewCardAspectRatio
                       ? {
                           aspectRatio: `${previewCardAspectRatio}`,
-                          maxWidth: previewCardAspectRatio < 0.95 ? `${Math.round(previewCardAspectRatio * 620)}px` : previewCardAspectRatio <= 1.05 ? '540px' : '100%',
-                          maxHeight: '68vh',
+                          maxWidth: previewCardAspectRatio < 0.85 
+                            ? `${Math.round(previewCardAspectRatio * 720)}px` 
+                            : previewCardAspectRatio < 0.98 
+                            ? '510px' 
+                            : previewCardAspectRatio <= 1.08 
+                            ? '560px' 
+                            : '100%',
+                          maxHeight: previewCardAspectRatio < 1.0 ? '80vh' : '72vh',
                         }
-                      : { maxHeight: '68vh' }
+                      : { maxHeight: '75vh' }
                   }
                   className={`relative w-full rounded-[24px] overflow-hidden bg-[#0b0d09] border border-white/15 shadow-2xl group transition-all duration-300 ease-out flex items-center justify-center mx-auto ${
                     !previewCardAspectRatio ? 'aspect-[4/3] sm:aspect-[16/10]' : ''
@@ -1179,7 +1185,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
                       const { naturalWidth, naturalHeight } = e.target;
                       if (naturalHeight && naturalWidth) {
                         const rawRatio = naturalWidth / naturalHeight;
-                        setPreviewCardAspectRatio(Math.max(0.72, Math.min(1.78, rawRatio)));
+                        setPreviewCardAspectRatio(Math.max(0.58, Math.min(1.85, rawRatio)));
                       }
                     }}
                     className={`w-full h-full ${previewFitMode === 'cover' ? 'object-cover' : 'object-contain'} transition-all duration-300 select-none`}
