@@ -82,12 +82,12 @@ export default function InstallPwaBanner() {
         <div className="flex items-center gap-3 min-w-0">
           <img
             src="/images/pwa-192x192.png"
-            alt="SRMART"
+            alt="Srmart"
             className="w-10 h-10 rounded-xl object-cover border border-white/20 shadow-md flex-shrink-0"
           />
           <div className="min-w-0">
             <h4 className="font-unica text-sm sm:text-base font-bold text-white tracking-wider uppercase leading-tight truncate">
-              Install SR<span className="text-[#70D100]">MART</span> App
+              Install Srmart App
             </h4>
             <p className="text-[11px] text-white/70 truncate">
               Add to Home Screen for 1-tap campus access
