@@ -1157,13 +1157,21 @@ export default function PublishPage({ onNavigate, currentPath }) {
               <div className="lg:col-span-7 space-y-4">
                 {/* Main Product Image */}
                 <div 
-                  style={previewImageAspect ? { aspectRatio: `${previewImageAspect}` } : undefined}
-                  className={`relative w-full max-w-full overflow-hidden rounded-[24px] bg-[#0b0d09] border border-white/15 shadow-2xl group flex items-center justify-center transition-all duration-300 mx-auto ${
+                  style={
+                    previewImageAspect
+                      ? {
+                          aspectRatio: `${previewImageAspect}`,
+                          maxWidth: previewImageAspect < 0.88 ? '480px' : previewImageAspect <= 1.15 ? '520px' : '100%',
+                          maxHeight: '75vh',
+                        }
+                      : undefined
+                  }
+                  className={`relative w-full overflow-hidden rounded-[24px] bg-[#0b0d09] border border-white/15 shadow-2xl group flex items-center justify-center transition-all duration-300 mx-auto ${
                     !previewImageAspect
                       ? previewIsPortrait
-                        ? 'aspect-[3/4] max-w-[500px] min-h-[380px] sm:min-h-[500px]'
+                        ? 'aspect-[3/4] max-w-[480px]'
                         : 'aspect-[4/3] sm:aspect-[16/10]'
-                      : 'max-h-[72vh] sm:max-h-[76vh]'
+                      : ''
                   }`}
                 >
                   <img
@@ -1172,11 +1180,12 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     onLoad={(e) => {
                       const { naturalWidth, naturalHeight } = e.target;
                       if (naturalHeight && naturalWidth) {
-                        setPreviewImageAspect(naturalWidth / naturalHeight);
-                        setPreviewIsPortrait(naturalHeight > naturalWidth);
+                        const ratio = naturalWidth / naturalHeight;
+                        setPreviewImageAspect(ratio);
+                        setPreviewIsPortrait(ratio < 0.88);
                       }
                     }}
-                    className="w-full h-full object-cover transition-all duration-300 select-none"
+                    className="w-full h-full object-contain transition-all duration-300 select-none"
                   />
 
                   {previewActiveImageIndex === 0 && (

@@ -164,7 +164,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   });
 
   const [isPortrait, setIsPortrait] = useState(false);
-  const [imageAspect, setImageAspect] = useState(null);
+  const [imageRatio, setImageRatio] = useState(null);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [touchStartX, setTouchStartX] = useState(null);
 
@@ -174,8 +174,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     img.src = activeImage;
     img.onload = () => {
       if (img.naturalWidth && img.naturalHeight) {
-        setImageAspect(img.naturalWidth / img.naturalHeight);
-        setIsPortrait(img.naturalHeight > img.naturalWidth);
+        const ratio = img.naturalWidth / img.naturalHeight;
+        setImageRatio(ratio);
+        setIsPortrait(ratio < 0.88);
       }
     };
   }, [activeImage]);
@@ -794,13 +795,21 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             {/* Main Display Image */}
             <div 
               onClick={() => setIsLightboxOpen(true)}
-              style={imageAspect ? { aspectRatio: `${imageAspect}` } : undefined}
-              className={`relative w-full max-w-full rounded-[20px] overflow-hidden bg-black/95 border border-white/10 shadow-xl group transition-all duration-300 cursor-zoom-in flex items-center justify-center mx-auto ${
-                !imageAspect
+              style={
+                imageRatio
+                  ? {
+                      aspectRatio: `${imageRatio}`,
+                      maxWidth: imageRatio < 0.88 ? '480px' : imageRatio <= 1.15 ? '520px' : '100%',
+                      maxHeight: '75vh',
+                    }
+                  : undefined
+              }
+              className={`relative w-full rounded-[20px] overflow-hidden bg-black/95 border border-white/10 shadow-xl group transition-all duration-300 cursor-zoom-in flex items-center justify-center mx-auto ${
+                !imageRatio
                   ? isPortrait
-                    ? 'aspect-[3/4] max-w-[500px] min-h-[380px] sm:min-h-[500px]'
+                    ? 'aspect-[3/4] max-w-[480px]'
                     : 'aspect-[4/3] sm:aspect-[16/10]'
-                  : 'max-h-[72vh] sm:max-h-[76vh]'
+                  : ''
               }`}
             >
               <img
@@ -809,15 +818,16 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 onLoad={(e) => {
                   const { naturalWidth, naturalHeight } = e.target;
                   if (naturalHeight && naturalWidth) {
-                    setImageAspect(naturalWidth / naturalHeight);
-                    setIsPortrait(naturalHeight > naturalWidth);
+                    const ratio = naturalWidth / naturalHeight;
+                    setImageRatio(ratio);
+                    setIsPortrait(ratio < 0.88);
                   }
                 }}
                 onError={(e) => {
                   e.target.onerror = null;
                   e.target.src = '/images/placeholder.svg';
                 }}
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.01]"
+                className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-[1.01]"
               />
 
               {/* Multiple Images Counter Pill */}
