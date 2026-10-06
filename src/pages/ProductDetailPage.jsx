@@ -790,9 +790,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             {/* Main Display Image */}
             <div 
               onClick={() => setIsLightboxOpen(true)}
-              className={`relative w-full rounded-[20px] overflow-hidden bg-black border border-black/10 shadow-xl group transition-all duration-300 cursor-zoom-in ${
+              className={`relative w-full rounded-[20px] overflow-hidden bg-black/95 border border-white/10 shadow-xl group transition-all duration-300 cursor-zoom-in flex items-center justify-center ${
                 isPortrait 
-                  ? 'aspect-[3/4] max-w-[500px] mx-auto' 
+                  ? 'aspect-[3/4] max-w-[500px] mx-auto min-h-[380px] sm:min-h-[500px]' 
+                  : (product?.fitMode === 'contain' || product?.fit_mode === 'contain' || product?.specifications?.fitMode === 'contain')
+                  ? 'aspect-[4/3] sm:aspect-[16/10] max-h-[70vh]'
                   : 'aspect-[4/3] sm:aspect-[16/10]'
               }`}
             >
@@ -810,10 +812,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   e.target.src = '/images/placeholder.svg';
                 }}
                 className={`w-full h-full ${
-                  (product?.fitMode === 'contain' || product?.fit_mode === 'contain' || product?.specifications?.fitMode === 'contain')
-                    ? 'object-contain p-2'
+                  (product?.fitMode === 'contain' || product?.fit_mode === 'contain' || product?.specifications?.fitMode === 'contain' || isPortrait)
+                    ? 'object-contain p-2 sm:p-3'
                     : 'object-cover'
-                } transition-transform duration-500 group-hover:scale-[1.02]`}
+                } transition-transform duration-500 group-hover:scale-[1.01]`}
               />
 
               {/* Multiple Images Counter Pill */}

@@ -90,6 +90,11 @@ export default function PublishPage({ onNavigate, currentPath }) {
         ...prev,
         [targetIdx]: cropConfig,
       }));
+      // If user chose Fit to Full or Custom Sizing, automatically set fitMode to 'contain'
+      // so the complete picture is shown dynamically without cropping!
+      if (cropConfig.mode === 'full' || cropConfig.mode === 'custom') {
+        setPreviewFitMode('contain');
+      }
     }
     setCropSuccessToast(true);
     setTimeout(() => setCropSuccessToast(false), 2800);
@@ -98,6 +103,21 @@ export default function PublishPage({ onNavigate, currentPath }) {
   // Preview Mode state
   const [showPreview, setShowPreview] = useState(false);
   const [previewActiveImageIndex, setPreviewActiveImageIndex] = useState(0);
+  const [previewIsPortrait, setPreviewIsPortrait] = useState(false);
+
+  // Auto-detect aspect ratio for preview image
+  useEffect(() => {
+    const reordered = getReorderedImages();
+    const active = reordered[previewActiveImageIndex] || reordered[0];
+    if (!active) return;
+    const img = new Image();
+    img.src = active;
+    img.onload = () => {
+      if (img.naturalHeight && img.naturalWidth) {
+        setPreviewIsPortrait(img.naturalHeight > img.naturalWidth);
+      }
+    };
+  }, [images, coverIndex, previewActiveImageIndex]);
 
   // Validation & Success state
   const [errors, setErrors] = useState({});
@@ -1035,11 +1055,27 @@ export default function PublishPage({ onNavigate, currentPath }) {
               {/* LEFT: GALLERY & THUMBNAILS (7 columns on desktop) */}
               <div className="lg:col-span-7 space-y-4">
                 {/* Main Product Image */}
-                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[24px] bg-[#0b0d09] border border-white/15 shadow-2xl group flex items-center justify-center">
+                <div className={`relative w-full overflow-hidden rounded-[24px] bg-[#0b0d09] border border-white/15 shadow-2xl group flex items-center justify-center transition-all duration-300 ${
+                  previewIsPortrait
+                    ? 'aspect-[3/4] max-w-[500px] mx-auto min-h-[380px] sm:min-h-[500px]'
+                    : previewFitMode === 'contain'
+                    ? 'aspect-[4/3] sm:aspect-[16/10] max-h-[70vh]'
+                    : 'aspect-[4/3] sm:aspect-[16/10]'
+                }`}>
                   <img
                     src={getReorderedImages()[previewActiveImageIndex] || getReorderedImages()[0] || '/images/placeholder.svg'}
                     alt={title || 'Product'}
-                    className={`w-full h-full ${previewFitMode === 'cover' ? 'object-cover' : 'object-contain p-2'} transition-all duration-300 select-none`}
+                    onLoad={(e) => {
+                      const { naturalWidth, naturalHeight } = e.target;
+                      if (naturalHeight && naturalWidth) {
+                        setPreviewIsPortrait(naturalHeight > naturalWidth);
+                      }
+                    }}
+                    className={`w-full h-full ${
+                      (previewFitMode === 'contain' || previewIsPortrait)
+                        ? 'object-contain p-2 sm:p-3'
+                        : 'object-cover'
+                    } transition-all duration-300 select-none`}
                   />
 
                   {previewActiveImageIndex === 0 && (
@@ -1054,8 +1090,12 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     <button
                       type="button"
                       onClick={() => setPreviewFitMode((prev) => (prev === 'contain' ? 'cover' : 'contain'))}
-                      className="bg-black/80 hover:bg-white/20 backdrop-blur-md px-3 py-1.5 rounded-full text-white text-xs font-medium border border-white/15 flex items-center gap-1.5 transition-colors cursor-pointer shadow"
-                      title={previewFitMode === 'contain' ? 'Switch to Fill Frame' : 'Switch to Full Photo (Fit)'}
+                      className={`backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-medium border flex items-center gap-1.5 transition-colors cursor-pointer shadow ${
+                        previewFitMode === 'contain'
+                          ? 'bg-[#70D100] text-black border-[#70D100] font-semibold'
+                          : 'bg-black/80 hover:bg-white/20 text-white border-white/15'
+                      }`}
+                      title={previewFitMode === 'contain' ? 'Currently Full Photo (Fit). Click for Fill Frame.' : 'Currently Fill Frame. Click for Full Photo (Fit).'}
                     >
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                         <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />

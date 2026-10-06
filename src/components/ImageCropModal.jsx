@@ -587,48 +587,54 @@ function getCursorForTarget(target) {
       const srcW = Math.max(10, Math.round(normCrop.width * img.naturalWidth));
       const srcH = Math.max(10, Math.round(normCrop.height * img.naturalHeight));
 
-      // Master 1200x1200 square output canvas matching the listing preview exactly
-      const maxDim = 1200;
-      const exportCanvas = document.createElement('canvas');
-      exportCanvas.width = maxDim;
-      exportCanvas.height = maxDim;
-      const exportCtx = exportCanvas.getContext('2d');
+      let croppedDataUrl;
 
-      exportCtx.imageSmoothingEnabled = true;
-      exportCtx.imageSmoothingQuality = 'high';
-
-      // Fill with card background color #12140f
-      exportCtx.fillStyle = '#12140f';
-      exportCtx.fillRect(0, 0, maxDim, maxDim);
-
-      let scale;
       if (cropMode === 'default') {
-        scale = Math.max(maxDim / srcW, maxDim / srcH);
+        // Master 1200x1200 square output canvas for default 1:1 square crop
+        const maxDim = 1200;
+        const exportCanvas = document.createElement('canvas');
+        exportCanvas.width = maxDim;
+        exportCanvas.height = maxDim;
+        const exportCtx = exportCanvas.getContext('2d');
+        exportCtx.imageSmoothingEnabled = true;
+        exportCtx.imageSmoothingQuality = 'high';
+        exportCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, maxDim, maxDim);
+
+        croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.88);
+        if (!croppedDataUrl.startsWith('data:image/webp')) {
+          croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.88);
+        }
       } else {
-        // Fit to Full / Custom: fits entire photo with zero cropping
-        scale = Math.min(maxDim / srcW, maxDim / srcH);
-      }
+        // 'full' (Fit to Full) or 'custom' (Custom Sizing):
+        // Export the authentic natural crop slice with zero letterboxing / zero baked-in dark bars!
+        const maxDim = 1600;
+        let outW = srcW;
+        let outH = srcH;
+        if (outW > maxDim || outH > maxDim) {
+          if (outW > outH) {
+            outH = Math.round((outH * maxDim) / outW);
+            outW = maxDim;
+          } else {
+            outW = Math.round((outW * maxDim) / outH);
+            outH = maxDim;
+          }
+        }
+        outW = Math.max(10, outW);
+        outH = Math.max(10, outH);
 
-      const dw = srcW * scale;
-      const dh = srcH * scale;
-      const dx = (maxDim - dw) / 2;
-      const dy = (maxDim - dh) / 2;
+        const exportCanvas = document.createElement('canvas');
+        exportCanvas.width = outW;
+        exportCanvas.height = outH;
+        const exportCtx = exportCanvas.getContext('2d');
+        exportCtx.imageSmoothingEnabled = true;
+        exportCtx.imageSmoothingQuality = 'high';
 
-      exportCtx.drawImage(
-        img,
-        srcX,
-        srcY,
-        srcW,
-        srcH,
-        dx,
-        dy,
-        dw,
-        dh
-      );
+        exportCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, outW, outH);
 
-      let croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.88);
-      if (!croppedDataUrl.startsWith('data:image/webp')) {
-        croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.88);
+        croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.88);
+        if (!croppedDataUrl.startsWith('data:image/webp')) {
+          croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.88);
+        }
       }
 
       onSaveCrop(croppedDataUrl, imageIndex, {
