@@ -113,6 +113,25 @@ export default function PublishPage({ onNavigate, currentPath }) {
   // Preview Mode state
   const [showPreview, setShowPreview] = useState(false);
   const [previewActiveImageIndex, setPreviewActiveImageIndex] = useState(0);
+  const [previewCardAspectRatio, setPreviewCardAspectRatio] = useState(null);
+
+  useEffect(() => {
+    const reordered = getReorderedImages();
+    const active = reordered[previewActiveImageIndex] || reordered[0];
+    if (!active) return;
+    const img = new Image();
+    const handleOrientation = () => {
+      if (img.naturalWidth && img.naturalHeight) {
+        const rawRatio = img.naturalWidth / img.naturalHeight;
+        setPreviewCardAspectRatio(Math.max(0.72, Math.min(1.78, rawRatio)));
+      }
+    };
+    img.onload = handleOrientation;
+    img.src = active;
+    if (img.complete && img.naturalWidth) {
+      handleOrientation();
+    }
+  }, [images, coverIndex, previewActiveImageIndex]);
 
   // Validation & Success state
   const [errors, setErrors] = useState({});
@@ -1139,11 +1158,31 @@ export default function PublishPage({ onNavigate, currentPath }) {
               {/* LEFT: GALLERY & THUMBNAILS (7 columns on desktop) */}
               <div className="lg:col-span-7 space-y-4">
                 {/* Main Product Image */}
-                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[24px] bg-[#0b0d09] border border-white/15 shadow-2xl group flex items-center justify-center">
+                <div 
+                  style={
+                    previewCardAspectRatio
+                      ? {
+                          aspectRatio: `${previewCardAspectRatio}`,
+                          maxWidth: previewCardAspectRatio < 0.95 ? `${Math.round(previewCardAspectRatio * 620)}px` : previewCardAspectRatio <= 1.05 ? '540px' : '100%',
+                          maxHeight: '68vh',
+                        }
+                      : { maxHeight: '68vh' }
+                  }
+                  className={`relative w-full rounded-[24px] overflow-hidden bg-[#0b0d09] border border-white/15 shadow-2xl group transition-all duration-300 ease-out flex items-center justify-center mx-auto ${
+                    !previewCardAspectRatio ? 'aspect-[4/3] sm:aspect-[16/10]' : ''
+                  }`}
+                >
                   <img
                     src={getReorderedImages()[previewActiveImageIndex] || getReorderedImages()[0] || '/images/placeholder.svg'}
                     alt={title || 'Product'}
-                    className={`w-full h-full ${previewFitMode === 'cover' ? 'object-cover' : 'object-contain p-2'} transition-all duration-300 select-none`}
+                    onLoad={(e) => {
+                      const { naturalWidth, naturalHeight } = e.target;
+                      if (naturalHeight && naturalWidth) {
+                        const rawRatio = naturalWidth / naturalHeight;
+                        setPreviewCardAspectRatio(Math.max(0.72, Math.min(1.78, rawRatio)));
+                      }
+                    }}
+                    className={`w-full h-full ${previewFitMode === 'cover' ? 'object-cover' : 'object-contain'} transition-all duration-300 select-none`}
                   />
 
                   {previewActiveImageIndex === 0 && (
