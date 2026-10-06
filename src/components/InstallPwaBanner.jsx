@@ -21,14 +21,9 @@ function isRunningStandalone() {
   if (document.referrer && document.referrer.includes('android-app://')) return true;
 
   // 4. URL query parameters defined in start_url
-  if (window.location.search && (window.location.search.includes('app=srmart') || window.location.search.includes('source=pwa'))) {
+  if (window.location.search && (window.location.search.includes('mode=standalone') || window.location.search.includes('app=srmart') || window.location.search.includes('source=pwa'))) {
     return true;
   }
-
-  // 5. Session flag set during previous check in this window
-  try {
-    if (sessionStorage.getItem('srmart_is_standalone') === 'true') return true;
-  } catch (e) {}
 
   return false;
 }
@@ -46,14 +41,11 @@ export default function InstallPwaBanner() {
     // If running in installed app, lock out banner completely
     if (isRunningStandalone()) {
       setIsStandalone(true);
-      try {
-        sessionStorage.setItem('srmart_is_standalone', 'true');
-      } catch (e) {}
       return;
     }
 
     // Detect mobile platforms
-    const userAgent = window.navigator.userAgent.toLowerCase();
+    const userAgent = (window.navigator && window.navigator.userAgent) ? window.navigator.userAgent.toLowerCase() : '';
     const isAppleDevice = /iphone|ipad|ipod/.test(userAgent);
     const isSafari = /safari/.test(userAgent) && !/chrome|crios|fxios/.test(userAgent);
     if (isAppleDevice || (isSafari && !/android/.test(userAgent))) {
@@ -75,9 +67,6 @@ export default function InstallPwaBanner() {
       setIsStandalone(true);
       setIsDismissed(true);
       setDeferredPrompt(null);
-      try {
-        sessionStorage.setItem('srmart_is_standalone', 'true');
-      } catch (e) {}
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
@@ -99,11 +88,15 @@ export default function InstallPwaBanner() {
         }
         setDeferredPrompt(null);
       } catch (err) {
-        if (isAndroid) setShowAndroidGuide(true);
+        if (isIOS) {
+          setShowIOSGuide(true);
+        } else {
+          setShowAndroidGuide(true);
+        }
       }
     } else if (isIOS) {
       setShowIOSGuide(true);
-    } else if (isAndroid) {
+    } else {
       setShowAndroidGuide(true);
     }
   };
@@ -112,14 +105,8 @@ export default function InstallPwaBanner() {
     setIsDismissed(true);
   };
 
-  // NEVER render if running inside the installed standalone app, or if dismissed
+  // NEVER render if running inside the installed standalone app, or if user dismissed
   if (isStandalone || isRunningStandalone() || isDismissed) {
-    return null;
-  }
-
-  // Strictly require browser install prompt on Android & Desktop!
-  // Android Chrome NEVER provides beforeinstallprompt inside an installed app.
-  if (!deferredPrompt && !isIOS) {
     return null;
   }
 
