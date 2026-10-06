@@ -116,8 +116,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
   const [coverViewConfigs, setCoverViewConfigs] = useState({});
 
   const handleSaveCoverView = (adjustedDataUrl, config) => {
-    const reordered = getReorderedIndices();
-    const targetIdx = reordered[0] ?? 0;
+    const targetIdx = coverIndex;
 
     // Retain pristine original image for full-screen detail view
     setOriginalImages((prev) => {
@@ -1662,8 +1661,19 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     <span className="flex items-center gap-1.5 text-white/80">
                       <span className="text-[#70D100] font-bold">✓</span> {images.length} of {MAX_IMAGES} photos added
                     </span>
-                    <span className="text-white/40 hidden md:inline">Hover over photo to Crop • Click "Set cover" for main photo</span>
-                    <span className="text-white/40 md:hidden">Tap photo or "Crop" to adjust • "Set cover" for main photo</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsCoverModalOpen(true)}
+                      className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black px-3 py-1 rounded-full text-xs font-semibold border border-white/20 flex items-center gap-1.5 transition-all cursor-pointer shadow hover:scale-105 active:scale-95"
+                      title="Adjust how the cover photo appears on marketplace cards"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                        <circle cx="8.5" cy="8.5" r="1.5"/>
+                        <polyline points="21 15 16 10 5 21"/>
+                      </svg>
+                      <span>Cover View</span>
+                    </button>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
@@ -1718,6 +1728,19 @@ export default function PublishPage({ onNavigate, currentPath }) {
 
                           {/* Bottom Action Bar: Visible on mobile web app, hover-only on desktop website */}
                           <div className="absolute bottom-1.5 inset-x-1.5 z-10 flex items-center gap-1.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200">
+                            {isCover && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setIsCoverModalOpen(true);
+                                }}
+                                className="flex-1 py-1 bg-[#70D100] hover:bg-[#5eb000] text-black font-bold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center shadow-md active:scale-95 flex items-center justify-center gap-1"
+                                title="Adjust how this cover photo appears on marketplace cards"
+                              >
+                                <span>Cover View</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={(e) => {
@@ -2151,12 +2174,12 @@ export default function PublishPage({ onNavigate, currentPath }) {
 
       {/* Cover View Adjustment Modal */}
       <CoverViewModal
-        isOpen={isCoverModalOpen && getReorderedImages().length > 0}
+        isOpen={isCoverModalOpen && images.length > 0}
         imageUrl={
-          originalImages[getReorderedIndices()[0] ?? 0] || getReorderedImages()[0] || null
+          originalImages[coverIndex] || images[coverIndex] || null
         }
         initialConfig={
-          coverViewConfigs[getReorderedIndices()[0] ?? 0] || null
+          coverViewConfigs[coverIndex] || null
         }
         onClose={() => setIsCoverModalOpen(false)}
         onSave={handleSaveCoverView}
