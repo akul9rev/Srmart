@@ -18,10 +18,16 @@ function isRunningStandalone() {
   if (window.navigator && window.navigator.standalone === true) return true;
 
   // 3. Android WebAPK launch referrer
-  if (document.referrer && document.referrer.includes('android-app://')) return true;
+  if (document.referrer && (document.referrer.includes('android-app://') || document.referrer.includes('com.google.android.apps.chrome'))) {
+    return true;
+  }
 
   // 4. URL query parameters defined in start_url
-  if (window.location.search && (window.location.search.includes('mode=standalone') || window.location.search.includes('app=srmart') || window.location.search.includes('source=pwa'))) {
+  if (window.location.search && (
+    window.location.search.includes('mode=standalone') || 
+    window.location.search.includes('app=srmart') || 
+    window.location.search.includes('source=pwa')
+  )) {
     return true;
   }
 
@@ -29,13 +35,17 @@ function isRunningStandalone() {
 }
 
 export default function InstallPwaBanner() {
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [deferredPrompt, setDeferredPrompt] = useState(() => {
+    if (typeof window !== 'undefined' && window.__deferredPwaPrompt) {
+      return window.__deferredPwaPrompt;
+    }
+    return null;
+  });
   const [isDismissed, setIsDismissed] = useState(false);
   const [isStandalone, setIsStandalone] = useState(() => isRunningStandalone());
   const [isIOS, setIsIOS] = useState(false);
-  const [isAndroid, setIsAndroid] = useState(false);
+  const [isSafari, setIsSafari] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
-  const [showAndroidGuide, setShowAndroidGuide] = useState(false);
 
   useEffect(() => {
     // If running in installed app, lock out banner completely
@@ -44,21 +54,52 @@ export default function InstallPwaBanner() {
       return;
     }
 
-    // Detect mobile platforms
-    const userAgent = (window.navigator && window.navigator.userAgent) ? window.navigator.userAgent.toLowerCase() : '';
-    const isAppleDevice = /iphone|ipad|ipod/.test(userAgent);
-    const isSafari = /safari/.test(userAgent) && !/chrome|crios|fxios/.test(userAgent);
-    if (isAppleDevice || (isSafari && !/android/.test(userAgent))) {
+    // Platform detection
+    const ua = (window.navigator && window.navigator.userAgent) ? window.navigator.userAgent.toLowerCase() : '';
+    const isApple = /iphone|ipad|ipod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isWebKit = /webkit/.test(ua);
+    const isChromeOrCriOS = /crios|chrome/.test(ua);
+    const isFxIOS = /fxios/.test(ua);
+    const isSafariBrowser = isWebKit && !isChromeOrCriOS && !isFxIOS;
+
+    if (isApple) {
       setIsIOS(true);
-    }
-    if (/android/.test(userAgent)) {
-      setIsAndroid(true);
+      if (isSafariBrowser) {
+        setIsSafari(true);
+      }
     }
 
+    // Check if early head script already captured prompt
+    if (window.__deferredPwaPrompt) {
+      setDeferredPrompt(window.__deferredPwaPrompt);
+    }
+
+    // Check getInstalledRelatedApps API in Chromium to suppress for installed users
+    if (typeof navigator !== 'undefined' && 'getInstalledRelatedApps' in navigator) {
+      navigator.getInstalledRelatedApps().then((apps) => {
+        if (apps && apps.length > 0) {
+          setIsStandalone(true);
+        }
+      }).catch(() => {});
+    }
+
+    // Listen to custom event dispatched by early index.html script
+    const handlePromptAvailable = (e) => {
+      if (isRunningStandalone()) return;
+      const promptEvent = e.detail || window.__deferredPwaPrompt;
+      if (promptEvent) {
+        setDeferredPrompt(promptEvent);
+        setIsDismissed(false);
+      }
+    };
+
     const handleBeforeInstall = (e) => {
-      // If we are in the installed app, never capture prompt or display banner
       if (isRunningStandalone()) return;
       e.preventDefault();
+      window.__deferredPwaPrompt = e;
+      try {
+        localStorage.removeItem('srmart_pwa_installed');
+      } catch (err) {}
       setDeferredPrompt(e);
       setIsDismissed(false);
     };
@@ -67,37 +108,51 @@ export default function InstallPwaBanner() {
       setIsStandalone(true);
       setIsDismissed(true);
       setDeferredPrompt(null);
+      if (typeof window !== 'undefined') {
+        window.__deferredPwaPrompt = null;
+      }
+      try {
+        localStorage.setItem('srmart_pwa_installed', 'true');
+      } catch (err) {}
     };
 
+    window.addEventListener('pwa-prompt-available', handlePromptAvailable);
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener('pwa-installed', handleAppInstalled);
 
     return () => {
+      window.removeEventListener('pwa-prompt-available', handlePromptAvailable);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener('pwa-installed', handleAppInstalled);
     };
   }, []);
 
   const handleInstallClick = async () => {
-    if (deferredPrompt) {
+    const promptObj = deferredPrompt || (typeof window !== 'undefined' ? window.__deferredPwaPrompt : null);
+    
+    // Direct 1-tap browser installation prompt for Android / Desktop Chromium
+    if (promptObj) {
       try {
-        deferredPrompt.prompt();
-        const choiceResult = await deferredPrompt.userChoice;
-        if (choiceResult.outcome === 'accepted') {
+        await promptObj.prompt();
+        const choiceResult = await promptObj.userChoice;
+        if (choiceResult && choiceResult.outcome === 'accepted') {
           setIsDismissed(true);
+          setIsStandalone(true);
+          try {
+            localStorage.setItem('srmart_pwa_installed', 'true');
+          } catch (e) {}
         }
         setDeferredPrompt(null);
-      } catch (err) {
-        if (isIOS) {
-          setShowIOSGuide(true);
-        } else {
-          setShowAndroidGuide(true);
+        if (typeof window !== 'undefined') {
+          window.__deferredPwaPrompt = null;
         }
+      } catch (err) {
+        console.error('Failed to trigger PWA install:', err);
       }
     } else if (isIOS) {
-      setShowIOSGuide(true);
-    } else {
-      setShowAndroidGuide(true);
+      setShowIOSGuide((prev) => !prev);
     }
   };
 
@@ -105,8 +160,33 @@ export default function InstallPwaBanner() {
     setIsDismissed(true);
   };
 
-  // NEVER render if running inside the installed standalone app, or if user dismissed
+  // NEVER render if running inside the installed standalone app, or if dismissed
   if (isStandalone || isRunningStandalone() || isDismissed) {
+    return null;
+  }
+
+  // Active prompt object check
+  const promptObj = deferredPrompt || (typeof window !== 'undefined' ? window.__deferredPwaPrompt : null);
+
+  // If flagged as installed in localStorage and no active install prompt is available, suppress banner
+  if (!promptObj) {
+    try {
+      if (localStorage.getItem('srmart_pwa_installed') === 'true') {
+        return null;
+      }
+    } catch (e) {}
+  }
+
+  // On Android & Desktop Chromium:
+  // ONLY render when promptObj is available.
+  // Chrome NEVER fires beforeinstallprompt if the app is already installed on the device.
+  // This ensures installed users NEVER see the banner, and uninstalled users get direct 1-tap install.
+  if (!promptObj && !isIOS) {
+    return null;
+  }
+
+  // On iOS: only render in Safari when not standalone and not installed
+  if (isIOS && !isSafari) {
     return null;
   }
 
@@ -154,20 +234,6 @@ export default function InstallPwaBanner() {
         </div>
 
       </div>
-
-      {/* Android Instructions Guide Popover */}
-      {showAndroidGuide && (
-        <div className="mt-2 bg-[#171914] border border-[#70D100]/30 rounded-xl p-3 text-xs text-white/90 shadow-2xl space-y-2 animate-fadeIn">
-          <div className="flex items-center justify-between font-bold text-[#70D100] uppercase text-[10px] tracking-wider">
-            <span>Install on Android:</span>
-            <button onClick={() => setShowAndroidGuide(false)} className="text-white/50 hover:text-white">✕</button>
-          </div>
-          <p className="text-white/80 leading-relaxed text-[11px]">
-            1. Tap the <strong>⋮ (three dots)</strong> menu in Chrome (top right).<br />
-            2. Tap <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.
-          </p>
-        </div>
-      )}
 
       {/* iOS Instructions Guide Popover */}
       {showIOSGuide && (

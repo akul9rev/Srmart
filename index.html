@@ -2,6 +2,20 @@
 <html lang="en" class="supreme-font">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      window.__deferredPwaPrompt = null;
+      window.addEventListener('beforeinstallprompt', function(e) {
+        e.preventDefault();
+        window.__deferredPwaPrompt = e;
+        try { localStorage.removeItem('srmart_pwa_installed'); } catch (err) {}
+        window.dispatchEvent(new CustomEvent('pwa-prompt-available', { detail: e }));
+      });
+      window.addEventListener('appinstalled', function() {
+        window.__deferredPwaPrompt = null;
+        try { localStorage.setItem('srmart_pwa_installed', 'true'); } catch (err) {}
+        window.dispatchEvent(new CustomEvent('pwa-installed'));
+      });
+    </script>
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=round-v1" sizes="48x48 32x32 16x16" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=round-v1" />
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png?v=round-v1" />
