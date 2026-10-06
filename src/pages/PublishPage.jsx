@@ -1735,7 +1735,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
                                   e.stopPropagation();
                                   setIsCoverModalOpen(true);
                                 }}
-                                className="w-full py-1 bg-[#70D100] hover:bg-[#5eb000] active:bg-[#5eb000] text-black font-bold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center shadow-md active:scale-95 flex items-center justify-center gap-1.5"
+                                className="w-full py-1 bg-black/85 hover:bg-[#70D100] active:bg-[#70D100] text-white hover:text-black active:text-black font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/20 shadow-md active:scale-95 flex items-center justify-center gap-1.5"
                                 title="Adjust how this cover photo appears on marketplace cards"
                               >
                                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
