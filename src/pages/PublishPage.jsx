@@ -114,6 +114,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
   const [showPreview, setShowPreview] = useState(false);
   const [previewActiveImageIndex, setPreviewActiveImageIndex] = useState(0);
   const [previewIsPortrait, setPreviewIsPortrait] = useState(false);
+  const [previewImageAspect, setPreviewImageAspect] = useState(null);
 
   // Auto-detect aspect ratio for preview image
   useEffect(() => {
@@ -124,6 +125,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
     img.src = active;
     img.onload = () => {
       if (img.naturalHeight && img.naturalWidth) {
+        setPreviewImageAspect(img.naturalWidth / img.naturalHeight);
         setPreviewIsPortrait(img.naturalHeight > img.naturalWidth);
       }
     };
@@ -1154,27 +1156,27 @@ export default function PublishPage({ onNavigate, currentPath }) {
               {/* LEFT: GALLERY & THUMBNAILS (7 columns on desktop) */}
               <div className="lg:col-span-7 space-y-4">
                 {/* Main Product Image */}
-                <div className={`relative w-full overflow-hidden rounded-[24px] bg-[#0b0d09] border border-white/15 shadow-2xl group flex items-center justify-center transition-all duration-300 ${
-                  previewIsPortrait
-                    ? 'aspect-[3/4] max-w-[500px] mx-auto min-h-[380px] sm:min-h-[500px]'
-                    : previewFitMode === 'contain'
-                    ? 'aspect-[4/3] sm:aspect-[16/10] max-h-[70vh]'
-                    : 'aspect-[4/3] sm:aspect-[16/10]'
-                }`}>
+                <div 
+                  style={previewImageAspect ? { aspectRatio: `${previewImageAspect}` } : undefined}
+                  className={`relative w-full max-w-full overflow-hidden rounded-[24px] bg-[#0b0d09] border border-white/15 shadow-2xl group flex items-center justify-center transition-all duration-300 mx-auto ${
+                    !previewImageAspect
+                      ? previewIsPortrait
+                        ? 'aspect-[3/4] max-w-[500px] min-h-[380px] sm:min-h-[500px]'
+                        : 'aspect-[4/3] sm:aspect-[16/10]'
+                      : 'max-h-[72vh] sm:max-h-[76vh]'
+                  }`}
+                >
                   <img
                     src={getReorderedImages()[previewActiveImageIndex] || getReorderedImages()[0] || '/images/placeholder.svg'}
                     alt={title || 'Product'}
                     onLoad={(e) => {
                       const { naturalWidth, naturalHeight } = e.target;
                       if (naturalHeight && naturalWidth) {
+                        setPreviewImageAspect(naturalWidth / naturalHeight);
                         setPreviewIsPortrait(naturalHeight > naturalWidth);
                       }
                     }}
-                    className={`w-full h-full ${
-                      (previewFitMode === 'contain' || previewIsPortrait)
-                        ? 'object-contain p-2 sm:p-3'
-                        : 'object-cover'
-                    } transition-all duration-300 select-none`}
+                    className="w-full h-full object-cover transition-all duration-300 select-none"
                   />
 
                   {previewActiveImageIndex === 0 && (
@@ -1517,7 +1519,6 @@ export default function PublishPage({ onNavigate, currentPath }) {
                   type="button"
                   onClick={editingItem ? handleDiscardEditDraft : resetForm}
                   className="px-4 py-1.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md flex items-center gap-1.5 border border-red-500/40"
-                  title="Discard edits permanently"
                 >
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M3 6h18" />
