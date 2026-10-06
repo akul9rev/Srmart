@@ -1,14 +1,10 @@
-const CACHE_NAME = 'srmart-cache-v53';
+const CACHE_NAME = 'srmart-cache-v54';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/manifest.json?v=9',
   '/favicon.ico',
   '/favicon.png',
-  '/favicon-48x48.png',
-  '/favicon-96x96.png',
-  '/favicon-192x192.png',
   '/favicon.svg',
   '/fonts/Supreme_Variable-s.p.129lh6-72dinr.woff2',
   '/fonts/56b70b6a2323ee6e-s.p.3j93zs7wynxgq.woff2',
