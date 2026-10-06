@@ -41,7 +41,16 @@ export default function InstallPwaBanner() {
     }
     return null;
   });
-  const [isDismissed, setIsDismissed] = useState(false);
+
+  // Session-persisted dismissal: if the user closed the banner once, remember across reloads in this session
+  const [isDismissed, setIsDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem('srmart_pwa_dismissed') === 'true';
+    } catch (e) {
+      return false;
+    }
+  });
+
   const [isStandalone, setIsStandalone] = useState(() => isRunningStandalone());
   const [isIOS, setIsIOS] = useState(false);
   const [isSafari, setIsSafari] = useState(false);
@@ -89,7 +98,6 @@ export default function InstallPwaBanner() {
       const promptEvent = e.detail || window.__deferredPwaPrompt;
       if (promptEvent) {
         setDeferredPrompt(promptEvent);
-        setIsDismissed(false);
       }
     };
 
@@ -101,7 +109,6 @@ export default function InstallPwaBanner() {
         localStorage.removeItem('srmart_pwa_installed');
       } catch (err) {}
       setDeferredPrompt(e);
-      setIsDismissed(false);
     };
 
     const handleAppInstalled = () => {
@@ -113,6 +120,7 @@ export default function InstallPwaBanner() {
       }
       try {
         localStorage.setItem('srmart_pwa_installed', 'true');
+        sessionStorage.setItem('srmart_pwa_dismissed', 'true');
       } catch (err) {}
     };
 
@@ -142,6 +150,7 @@ export default function InstallPwaBanner() {
           setIsStandalone(true);
           try {
             localStorage.setItem('srmart_pwa_installed', 'true');
+            sessionStorage.setItem('srmart_pwa_dismissed', 'true');
           } catch (e) {}
         }
         setDeferredPrompt(null);
@@ -158,10 +167,22 @@ export default function InstallPwaBanner() {
 
   const handleDismiss = () => {
     setIsDismissed(true);
+    try {
+      sessionStorage.setItem('srmart_pwa_dismissed', 'true');
+    } catch (e) {}
   };
 
-  // NEVER render if running inside the installed standalone app, or if dismissed
-  if (isStandalone || isRunningStandalone() || isDismissed) {
+  // Check if session was dismissed (via state or sessionStorage)
+  const isSessionDismissed = isDismissed || (() => {
+    try {
+      return sessionStorage.getItem('srmart_pwa_dismissed') === 'true';
+    } catch (e) {
+      return false;
+    }
+  })();
+
+  // NEVER render if running inside the installed standalone app, or if dismissed in this session
+  if (isStandalone || isRunningStandalone() || isSessionDismissed) {
     return null;
   }
 
