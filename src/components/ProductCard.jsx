@@ -57,7 +57,6 @@ export default function ProductCard({ product, onNavigate }) {
 
   const rawSellerAvatar = (isOwner && currentUser?.avatar) || product.seller?.avatar || product.seller?.avatar_url || null;
   const sellerAvatar = sanitizeAvatar(rawSellerAvatar);
-  const isContain = product.fitMode === 'contain' || product.fit_mode === 'contain' || product.specifications?.fitMode === 'contain';
 
   // Flat Deals special tags
   const isFlatDeal = product.category === 'Flat Deals';
@@ -113,7 +112,7 @@ export default function ProductCard({ product, onNavigate }) {
               e.target.onerror = null;
               e.target.src = '/images/placeholder.svg';
             }}
-            className={`w-full h-full ${isContain ? 'object-contain p-2' : 'object-cover'} transition-transform duration-500 group-hover:scale-105 ${
+            className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${
               isSold ? 'opacity-40 grayscale' : ''
             }`}
             loading="lazy"
