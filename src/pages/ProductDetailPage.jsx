@@ -54,30 +54,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   };
 
   useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     setSelectedImageIndex(0);
+    setAsyncProduct(null);
     setFetchError(null);
 
     if (!initialProduct && isSupabaseConfigured && slug) {
       fetchListing();
     }
-  }, [slug]);
-
-  // Live reactive synchronization: whenever marketplace products update, keep detail page in sync
-  useEffect(() => {
-    if (!slug) return;
-    const clean = decodeURIComponent(String(slug)).replace(/\/+$/, '').trim().toLowerCase();
-    const liveMatch = products.find(
-      (p) =>
-        p &&
-        ((p.slug && p.slug.toLowerCase() === clean) ||
-         (p.id && String(p.id).toLowerCase() === clean))
-    );
-    if (liveMatch) {
-      setAsyncProduct(liveMatch);
-    } else if (initialProduct) {
-      setAsyncProduct(initialProduct);
-    }
-  }, [products, slug, initialProduct]);
+  }, [slug, initialProduct, isSupabaseConfigured]);
 
   const product = initialProduct || asyncProduct;
 
@@ -154,8 +139,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   }, [product, slug, productImages, isSold]);
 
   useSEO({
-    title: product ? `${product.title} — Srmart` : 'Listing Details — Srmart',
-    description: product?.description ? product.description.slice(0, 155) : 'View student listing details on Srmart, the campus marketplace for SRM students in Chennai & Kattankulathur.',
+    title: product ? `${product.title} — SRM Mart | SRMART Campus Marketplace Chennai` : 'Listing Details — SRM Mart | SRMART',
+    description: product?.description ? product.description.slice(0, 155) : 'View student listing details on SRM Mart (SRMART), the campus marketplace for SRM students in Chennai & Kattankulathur.',
     canonicalPath: `/product/${slug}`,
     image: activeImage && !activeImage.includes('placeholder.svg') ? activeImage : undefined,
     noindex: false,
@@ -253,6 +238,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     onNavigate(`/publish?edit=${editId}`);
   };
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setSelectedImageIndex(0);
+  }, [slug]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -619,7 +608,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         </div>
       )}
 
-      {/* FULL-SIZE IMAGE LIGHTBOX MODAL */}
+      {/* FULL-SIZE IMAGE LIGHTBOX POPUP MODAL WITH MULTI-IMAGE SCROLL */}
       {isLightboxOpen && (
         <div 
           className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col items-center justify-between p-3 sm:p-6 animate-fadeIn select-none"
