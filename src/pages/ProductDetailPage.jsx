@@ -64,7 +64,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   }, [slug, initialProduct, isSupabaseConfigured]);
 
-  const product = initialProduct || asyncProduct;
+  const liveProduct = getProductBySlug(slug);
+  const product = liveProduct || asyncProduct || initialProduct;
 
   const isOwner = Boolean(
     currentUser?.id &&

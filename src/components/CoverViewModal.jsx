@@ -209,6 +209,33 @@ export default function CoverViewModal({
     dragStateRef.current = null;
   };
 
+  // Global window listeners so fast touch/mouse movements never drop the drag
+  useEffect(() => {
+    const onWindowMove = (e) => {
+      if (!dragStateRef.current) return;
+      handlePointerMove(e);
+    };
+    const onWindowUp = () => {
+      if (dragStateRef.current) {
+        dragStateRef.current = null;
+      }
+    };
+
+    window.addEventListener('mousemove', onWindowMove);
+    window.addEventListener('mouseup', onWindowUp);
+    window.addEventListener('touchmove', onWindowMove, { passive: false });
+    window.addEventListener('touchend', onWindowUp);
+    window.addEventListener('touchcancel', onWindowUp);
+
+    return () => {
+      window.removeEventListener('mousemove', onWindowMove);
+      window.removeEventListener('mouseup', onWindowUp);
+      window.removeEventListener('touchmove', onWindowMove);
+      window.removeEventListener('touchend', onWindowUp);
+      window.removeEventListener('touchcancel', onWindowUp);
+    };
+  }, [naturalSize]);
+
   // Reset to default centered square
   const handleReset = () => {
     if (naturalSize.width && naturalSize.height) {
@@ -351,40 +378,40 @@ export default function CoverViewModal({
                 <div
                   onMouseDown={(e) => handlePointerDownCorner('nw', e)}
                   onTouchStart={(e) => handlePointerDownCorner('nw', e)}
-                  className="absolute -top-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
+                  className="absolute -top-4 -left-4 w-9 h-9 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
                   title="Resize square"
                 >
-                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md" />
+                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
                 </div>
 
                 {/* Top-Right */}
                 <div
                   onMouseDown={(e) => handlePointerDownCorner('ne', e)}
                   onTouchStart={(e) => handlePointerDownCorner('ne', e)}
-                  className="absolute -top-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
+                  className="absolute -top-4 -right-4 w-9 h-9 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
                   title="Resize square"
                 >
-                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md" />
+                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
                 </div>
 
                 {/* Bottom-Right */}
                 <div
                   onMouseDown={(e) => handlePointerDownCorner('se', e)}
                   onTouchStart={(e) => handlePointerDownCorner('se', e)}
-                  className="absolute -bottom-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
+                  className="absolute -bottom-4 -right-4 w-9 h-9 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
                   title="Resize square"
                 >
-                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md" />
+                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
                 </div>
 
                 {/* Bottom-Left */}
                 <div
                   onMouseDown={(e) => handlePointerDownCorner('sw', e)}
                   onTouchStart={(e) => handlePointerDownCorner('sw', e)}
-                  className="absolute -bottom-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
+                  className="absolute -bottom-4 -left-4 w-9 h-9 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
                   title="Resize square"
                 >
-                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md" />
+                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
                 </div>
               </div>
             </div>

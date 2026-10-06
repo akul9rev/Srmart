@@ -2770,7 +2770,20 @@ export function MarketplaceProvider({ children }) {
 
     if (isSupabaseConfigured) {
       try {
-        await listingService.updateListing(productId, updatedFields);
+        const savedListing = await listingService.updateListing(productId, updatedFields);
+        if (savedListing) {
+          setProducts((prev) =>
+            prev.map((p) => (p.id === savedListing.id || p.slug === savedListing.slug ? savedListing : p))
+          );
+          try {
+            listingsChannelRef.current?.send({
+              type: 'broadcast',
+              event: 'listing_sync',
+              payload: { action: 'UPDATE', listing: savedListing },
+            });
+          } catch (e) {}
+          broadcastListingsChange({ action: 'UPDATE', listing: savedListing });
+        }
       } catch (err) {
         console.error('Error updating listing in Supabase:', err);
         // Rollback optimistic state if DB write fails
