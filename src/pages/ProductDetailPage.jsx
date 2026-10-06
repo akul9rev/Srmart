@@ -159,8 +159,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     const handleOrientation = () => {
       if (img.naturalWidth && img.naturalHeight) {
         const rawRatio = img.naturalWidth / img.naturalHeight;
-        const clamped = Math.max(0.58, Math.min(1.85, rawRatio));
-        setCardAspectRatio(clamped);
+        setCardAspectRatio(Math.max(0.4, Math.min(2.5, rawRatio)));
         setIsPortrait(img.naturalHeight > img.naturalWidth);
       }
     };
@@ -793,19 +792,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 cardAspectRatio
                   ? {
                       aspectRatio: `${cardAspectRatio}`,
-                      maxWidth: cardAspectRatio < 0.85 
-                        ? `${Math.round(cardAspectRatio * 720)}px` 
-                        : cardAspectRatio < 0.98 
-                        ? '510px' 
-                        : cardAspectRatio <= 1.08 
-                        ? '560px' 
+                      width: cardAspectRatio < 1.0 
+                        ? `min(100%, calc(min(82vh, 760px) * ${cardAspectRatio}))` 
                         : '100%',
-                      maxHeight: cardAspectRatio < 1.0 ? '80vh' : '72vh',
+                      maxHeight: cardAspectRatio < 1.0 ? '82vh' : '72vh',
                     }
                   : { maxHeight: '75vh' }
               }
-              className={`relative w-full rounded-[22px] overflow-hidden bg-[#0c0e0a] border border-white/10 shadow-2xl group transition-all duration-300 ease-out cursor-zoom-in flex items-center justify-center mx-auto ${
-                !cardAspectRatio ? 'aspect-[4/3] sm:aspect-[16/10]' : ''
+              className={`relative mx-auto rounded-[22px] overflow-hidden bg-[#0c0e0a] border border-white/10 shadow-2xl group transition-all duration-300 ease-out cursor-zoom-in flex items-center justify-center ${
+                !cardAspectRatio ? 'w-full aspect-[4/3] sm:aspect-[16/10]' : ''
               }`}
             >
               <img
@@ -815,7 +810,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   const { naturalWidth, naturalHeight } = e.target;
                   if (naturalHeight && naturalWidth) {
                     const rawRatio = naturalWidth / naturalHeight;
-                    setCardAspectRatio(Math.max(0.58, Math.min(1.85, rawRatio)));
+                    setCardAspectRatio(Math.max(0.4, Math.min(2.5, rawRatio)));
                     setIsPortrait(naturalHeight > naturalWidth);
                   }
                 }}
@@ -823,7 +818,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   e.target.onerror = null;
                   e.target.src = '/images/placeholder.svg';
                 }}
-                className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-[1.015]"
+                className="w-full h-full object-contain block transition-transform duration-500 group-hover:scale-[1.015]"
               />
 
               {/* Multiple Images Counter Pill */}

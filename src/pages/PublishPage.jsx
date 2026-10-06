@@ -123,7 +123,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
     const handleOrientation = () => {
       if (img.naturalWidth && img.naturalHeight) {
         const rawRatio = img.naturalWidth / img.naturalHeight;
-        setPreviewCardAspectRatio(Math.max(0.58, Math.min(1.85, rawRatio)));
+        setPreviewCardAspectRatio(Math.max(0.4, Math.min(2.5, rawRatio)));
       }
     };
     img.onload = handleOrientation;
@@ -1163,19 +1163,15 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     previewCardAspectRatio
                       ? {
                           aspectRatio: `${previewCardAspectRatio}`,
-                          maxWidth: previewCardAspectRatio < 0.85 
-                            ? `${Math.round(previewCardAspectRatio * 720)}px` 
-                            : previewCardAspectRatio < 0.98 
-                            ? '510px' 
-                            : previewCardAspectRatio <= 1.08 
-                            ? '560px' 
+                          width: previewCardAspectRatio < 1.0 
+                            ? `min(100%, calc(min(82vh, 760px) * ${previewCardAspectRatio}))` 
                             : '100%',
-                          maxHeight: previewCardAspectRatio < 1.0 ? '80vh' : '72vh',
+                          maxHeight: previewCardAspectRatio < 1.0 ? '82vh' : '72vh',
                         }
                       : { maxHeight: '75vh' }
                   }
-                  className={`relative w-full rounded-[24px] overflow-hidden bg-[#0b0d09] border border-white/15 shadow-2xl group transition-all duration-300 ease-out flex items-center justify-center mx-auto ${
-                    !previewCardAspectRatio ? 'aspect-[4/3] sm:aspect-[16/10]' : ''
+                  className={`relative mx-auto rounded-[24px] overflow-hidden bg-[#0b0d09] border border-white/15 shadow-2xl group transition-all duration-300 ease-out flex items-center justify-center ${
+                    !previewCardAspectRatio ? 'w-full aspect-[4/3] sm:aspect-[16/10]' : ''
                   }`}
                 >
                   <img
@@ -1185,10 +1181,10 @@ export default function PublishPage({ onNavigate, currentPath }) {
                       const { naturalWidth, naturalHeight } = e.target;
                       if (naturalHeight && naturalWidth) {
                         const rawRatio = naturalWidth / naturalHeight;
-                        setPreviewCardAspectRatio(Math.max(0.58, Math.min(1.85, rawRatio)));
+                        setPreviewCardAspectRatio(Math.max(0.4, Math.min(2.5, rawRatio)));
                       }
                     }}
-                    className={`w-full h-full ${previewFitMode === 'cover' ? 'object-cover' : 'object-contain'} transition-all duration-300 select-none`}
+                    className="w-full h-full object-contain block transition-all duration-300 select-none"
                   />
 
                   {previewActiveImageIndex === 0 && (
@@ -1198,25 +1194,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     </div>
                   )}
 
-                  {/* Photo Display & Crop Actions */}
+                  {/* Crop Action */}
                   <div className="absolute bottom-3 left-3 flex items-center gap-2 z-10">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewFitMode((prev) => (prev === 'contain' ? 'cover' : 'contain'))}
-                      className={`backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-medium border flex items-center gap-1.5 transition-colors cursor-pointer shadow ${
-                        previewFitMode === 'contain'
-                          ? 'bg-[#70D100] text-black border-[#70D100] font-semibold'
-                          : 'bg-black/80 hover:bg-white/20 text-white border-white/15'
-                      }`}
-                      title={previewFitMode === 'contain' ? 'Currently Full Photo (Fit). Click for Fill Frame.' : 'Currently Fill Frame. Click for Full Photo (Fit).'}
-                    >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                        <line x1="9" y1="3" x2="9" y2="21" />
-                      </svg>
-                      <span>{previewFitMode === 'contain' ? 'Full Photo (Fit)' : 'Fill Frame'}</span>
-                    </button>
-
                     <button
                       type="button"
                       onClick={() => {
@@ -1224,7 +1203,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
                         const targetIdx = reorderedIndices[previewActiveImageIndex] ?? 0;
                         setCropTargetIndex(targetIdx);
                       }}
-                      className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-medium border border-white/15 flex items-center gap-1.5 transition-colors cursor-pointer shadow"
+                      className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black backdrop-blur-md px-3.5 py-1.5 rounded-full text-xs font-medium border border-white/15 flex items-center gap-1.5 transition-colors cursor-pointer shadow"
                       title="Crop & adjust this photo"
                     >
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
