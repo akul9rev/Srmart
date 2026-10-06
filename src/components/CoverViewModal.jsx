@@ -238,6 +238,9 @@ export default function CoverViewModal({
   useEffect(() => {
     const onWindowMove = (e) => {
       if (!dragStateRef.current) return;
+      if (e.cancelable) {
+        try { e.preventDefault(); } catch (err) {}
+      }
       handlePointerMove(e);
     };
     const onWindowUp = () => {
@@ -342,12 +345,16 @@ export default function CoverViewModal({
 
         {/* Viewport: Full image with interactive movable and resizable square crop box */}
         <div 
-          className="relative w-full h-[58vh] sm:h-[64vh] bg-black/95 flex items-center justify-center p-3 overflow-hidden"
+          className="relative w-full h-[58vh] sm:h-[64vh] bg-black/95 flex items-center justify-center p-3 overflow-hidden touch-none"
           onMouseMove={handlePointerMove}
           onTouchMove={handlePointerMove}
         >
           {imageLoaded && crop ? (
-            <div className="relative max-w-full max-h-full inline-block">
+            <div 
+              onMouseDown={handlePointerDownMove}
+              onTouchStart={handlePointerDownMove}
+              className="relative max-w-full max-h-full inline-block cursor-move touch-none"
+            >
               {/* Full Image Displayed Unclipped */}
               <img
                 ref={imgRef}
