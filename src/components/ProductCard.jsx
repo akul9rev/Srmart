@@ -58,6 +58,11 @@ export default function ProductCard({ product, onNavigate }) {
   const rawSellerAvatar = (isOwner && currentUser?.avatar) || product.seller?.avatar || product.seller?.avatar_url || null;
   const sellerAvatar = sanitizeAvatar(rawSellerAvatar);
 
+  const displaySellerDepartment =
+    (product.seller?.department && product.seller.department !== 'Engineering')
+      ? product.seller.department
+      : (product.specifications?.seller_department || product.seller?.department || 'Engineering');
+
   // Flat Deals special tags
   const isFlatDeal = product.category === 'Flat Deals';
 
@@ -243,7 +248,14 @@ export default function ProductCard({ product, onNavigate }) {
           onClick={(e) => {
             e.stopPropagation();
             if (openUserProfileModal) {
-              openUserProfileModal({ ...product.seller, avatar: sellerAvatar });
+              openUserProfileModal({
+                ...product.seller,
+                id: product.seller?.id || product.seller_id,
+                name: displaySellerName,
+                year: displaySellerYear,
+                department: displaySellerDepartment,
+                avatar: sellerAvatar,
+              });
             }
           }}
           className="flex items-center gap-1.5 min-w-0 flex-1 truncate cursor-pointer hover:opacity-90 group/seller"

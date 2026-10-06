@@ -2134,6 +2134,10 @@ export function MarketplaceProvider({ children }) {
   const openUserProfileModal = (profile) => {
     if (!profile) return;
     const profAvatar = sanitizeAvatar(profile.avatar || profile.avatar_url || null);
+    if (profAvatar) {
+      const prefetchImg = new Image();
+      prefetchImg.src = profAvatar;
+    }
     setViewingProfile({
       name: profile.name || profile.full_name || 'SRM Student',
       avatar: profAvatar,

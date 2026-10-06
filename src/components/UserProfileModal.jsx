@@ -60,6 +60,8 @@ export default function UserProfileModal({ onNavigate }) {
                 src={viewingProfile.avatar}
                 alt={viewingProfile.name || 'Profile'}
                 className="w-full h-full object-cover"
+                loading="eager"
+                decoding="sync"
                 onError={() => setAvatarError(true)}
               />
             ) : (
