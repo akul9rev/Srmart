@@ -17,6 +17,36 @@ export { isGoogleAvatar, sanitizeAvatar };
 const MarketplaceContext = createContext();
 
 const PRODUCTS_STORAGE_KEY = 'srmart_local_published_products';
+const PROFILES_CACHE_KEY = 'srmart_profiles_cache';
+
+const loadProfilesCache = () => {
+  try {
+    const raw = localStorage.getItem(PROFILES_CACHE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    return {};
+  }
+};
+
+let globalProfilesCache = loadProfilesCache();
+
+export const getCachedProfile = (id) => {
+  if (!id) return null;
+  const key = String(id).trim().toLowerCase();
+  return globalProfilesCache[key] || null;
+};
+
+export const setCachedProfile = (id, profileData) => {
+  if (!id || !profileData) return;
+  const key = String(id).trim().toLowerCase();
+  const existing = globalProfilesCache[key] || {};
+  const merged = { ...existing, ...profileData, id };
+  globalProfilesCache[key] = merged;
+  try {
+    localStorage.setItem(PROFILES_CACHE_KEY, JSON.stringify(globalProfilesCache));
+  } catch (e) {}
+  return merged;
+};
 
 const loadInitialProducts = () => {
   try {
@@ -623,6 +653,13 @@ export function MarketplaceProvider({ children }) {
     const newDept = payload.department;
     const newYear = payload.year_of_study || payload.year;
 
+    setCachedProfile(targetUserId, {
+      name: newName,
+      avatar: newAvatar,
+      department: newDept,
+      year: newYear,
+    });
+
     // 1. Update currentUser if matching
     setCurrentUser((prev) => {
       if (!prev || !prev.id) return prev;
@@ -1142,6 +1179,19 @@ export function MarketplaceProvider({ children }) {
             setListingsError(null);
             try {
               localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
+            } catch (e) {}
+            try {
+              dbListings.forEach((item) => {
+                const sId = item.seller?.id || item.seller_id;
+                if (sId && item.seller) {
+                  setCachedProfile(sId, {
+                    name: item.seller.name || item.seller.full_name,
+                    avatar: item.seller.avatar || item.seller.avatar_url,
+                    department: item.seller.department,
+                    year: item.seller.year || item.seller.year_of_study,
+                  });
+                }
+              });
             } catch (e) {}
           }
         } catch (fetchErr) {
@@ -2133,19 +2183,69 @@ export function MarketplaceProvider({ children }) {
 
   const openUserProfileModal = (profile) => {
     if (!profile) return;
-    const profAvatar = sanitizeAvatar(profile.avatar || profile.avatar_url || null);
-    if (profAvatar) {
+    const sellerId = profile.id || profile.seller_id;
+    const cached = getCachedProfile(sellerId);
+
+    const resolvedName = (profile.name && profile.name !== 'SRM Student')
+      ? profile.name
+      : (cached?.name && cached.name !== 'SRM Student' ? cached.name : (profile.full_name || 'SRM Student'));
+
+    const rawAvatar = profile.avatar || profile.avatar_url || cached?.avatar || null;
+    const profAvatar = sanitizeAvatar(rawAvatar);
+
+    const resolvedYear = (profile.year && profile.year !== 'Student')
+      ? profile.year
+      : (cached?.year && cached.year !== 'Student' ? cached.year : (profile.year_of_study || 'Student'));
+
+    const resolvedDept = (profile.department && profile.department !== 'Engineering')
+      ? profile.department
+      : (cached?.department && cached.department !== 'Engineering' ? cached.department : 'Engineering');
+
+    // Pre-warm avatar image in browser cache
+    if (profAvatar && !isGoogleAvatar(profAvatar)) {
       const prefetchImg = new Image();
       prefetchImg.src = profAvatar;
     }
+
+    // Set viewing profile IMMEDIATELY (0ms delay)
     setViewingProfile({
-      name: profile.name || profile.full_name || 'SRM Student',
+      name: resolvedName,
       avatar: profAvatar,
-      year: profile.year || profile.year_of_study || 'Student',
-      department: profile.department || 'Engineering',
+      year: resolvedYear,
+      department: resolvedDept,
       email: profile.email || null,
-      id: profile.id || profile.seller_id || null,
+      id: sellerId || null,
     });
+
+    // In background, fetch fresh profile from Supabase if sellerId is a valid UUID
+    if (sellerId && isSupabaseConfigured && /^[0-9a-f-]{36}$/i.test(sellerId)) {
+      supabase
+        .from('profiles')
+        .select('id, full_name, avatar_url, department, year_of_study')
+        .eq('id', sellerId)
+        .maybeSingle()
+        .then(({ data: dbProf }) => {
+          if (dbProf) {
+            setCachedProfile(sellerId, {
+              name: dbProf.full_name,
+              avatar: dbProf.avatar_url,
+              department: dbProf.department,
+              year: dbProf.year_of_study,
+            });
+            setViewingProfile((prev) => {
+              if (!prev || String(prev.id).toLowerCase() !== String(sellerId).toLowerCase()) return prev;
+              return {
+                ...prev,
+                name: (dbProf.full_name && dbProf.full_name !== 'SRM Student') ? dbProf.full_name : prev.name,
+                avatar: sanitizeAvatar(dbProf.avatar_url) || prev.avatar,
+                department: dbProf.department || prev.department,
+                year: dbProf.year_of_study || prev.year,
+              };
+            });
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const closeUserProfileModal = () => {

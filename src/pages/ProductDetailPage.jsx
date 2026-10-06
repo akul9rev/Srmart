@@ -1039,7 +1039,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
             {/* Seller Info Card */}
             <div
-              onClick={() => openUserProfileModal({ ...product.seller, name: displaySellerName, year: displaySellerYear, department: displaySellerDepartment, avatar: sellerAvatar })}
+              onClick={() => openUserProfileModal({ ...product.seller, id: product.seller?.id || product.seller_id, name: displaySellerName, year: displaySellerYear, department: displaySellerDepartment, avatar: sellerAvatar })}
               className="bg-[#171914] hover:bg-[#1f221a] transition-all rounded-xl lg:rounded-2xl p-2.5 sm:p-3 lg:p-4 border border-white/10 hover:border-[#70D100]/40 flex items-center justify-between cursor-pointer group shadow-sm"
               title="Click to view seller profile"
             >
