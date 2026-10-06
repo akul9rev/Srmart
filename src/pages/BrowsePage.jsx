@@ -21,10 +21,10 @@ export default function BrowsePage({ onNavigate }) {
 
   const categoryLabel = selectedCategory && selectedCategory !== 'All' ? selectedCategory : null;
   const seoTitle = categoryLabel
-    ? `${categoryLabel} for Sale — SRM Mart | SRMART Campus Marketplace Chennai`
+    ? `${categoryLabel} — Srmart`
     : searchQuery
-    ? `Search "${searchQuery}" — SRM Mart | SRMART Campus Marketplace`
-    : 'Browse Listings — SRM Mart | SRMART Campus Marketplace Chennai';
+    ? `Search "${searchQuery}" — Srmart`
+    : 'Browse Listings — Srmart';
 
   const seoDesc = categoryLabel
     ? `Find verified second-hand ${categoryLabel.toLowerCase()} on SRM Mart (SRMART). Buy and sell directly with SRM students across Kattankulathur, Ramapuram, and Vadapalani Chennai.`

@@ -3,7 +3,7 @@ import { useSEO } from '../hooks/useSEO';
 
 export default function ProcessPage({ onNavigate }) {
   useSEO({
-    title: 'How It Works & Safety Guide — SRM Mart | SRMART Campus Marketplace Chennai',
+    title: 'Campus Guide & Safety — Srmart',
     description: 'Learn how to safely buy, sell, negotiate, and exchange student essentials across SRM campus locations (Java Green, Tech Park, UB Building, Arch Gate, and Hostels).',
     canonicalPath: '/process',
     noindex: false,

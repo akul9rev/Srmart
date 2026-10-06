@@ -9,8 +9,8 @@ import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function HomePage({ onNavigate, scrollToSection }) {
   useSEO({
-    title: 'SRM Mart — SRMART | SRM Student Marketplace & SRM Campus Market Chennai',
-    description: 'SRM Mart (SRMART) is the #1 verified peer-to-peer campus marketplace for SRM students in Chennai & Kattankulathur. Buy & sell cycles, calculators, lab coats, books, and hostel items on SRM market.',
+    title: 'Srmart',
+    description: 'Srmart is the verified peer-to-peer campus marketplace for SRM students in Chennai & Kattankulathur. Buy & sell cycles, calculators, lab coats, books, and hostel items.',
     canonicalPath: '/',
     noindex: false,
     keywords: 'srm mart, srmart, srm marketplace, srm market, srm campus marketplace, srm, srm chennai, srmist kattankulathur, srm ktr marketplace, srm ktr, srm student marketplace, srm university, srm used cycles, srm bicycles, srm lab coat, srm scientific calculator, srm casio fx-991cw, srm engineering books, srm drafter, srm hostel items, srm mattress, srm cooler, buy and sell srm, srm second hand, srm ramapuram, srm vadapalani',

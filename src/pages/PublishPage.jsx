@@ -11,7 +11,7 @@ import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function PublishPage({ onNavigate, currentPath }) {
   useSEO({
-    title: 'Sell an Item — SRMART',
+    title: 'Sell an Item — Srmart',
     canonicalPath: '/publish',
     noindex: true,
   });

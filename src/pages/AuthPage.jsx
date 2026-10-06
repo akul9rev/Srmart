@@ -11,7 +11,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [isRegister, setIsRegister] = useState(isInitialRegister);
 
   useSEO({
-    title: isRegister ? 'Create Account — SRMART' : 'Sign In — SRMART',
+    title: isRegister ? 'Create Account — Srmart' : 'Sign In — Srmart',
     canonicalPath: currentPath || '/login',
     noindex: true,
   });

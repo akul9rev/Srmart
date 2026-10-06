@@ -35,7 +35,7 @@ const YEARS_OF_STUDY = [
 
 export default function MySpacePage({ onNavigate, currentPath }) {
   useSEO({
-    title: 'My Space — SRMART',
+    title: 'My Space — Srmart',
     canonicalPath: '/myspace',
     noindex: true,
   });
