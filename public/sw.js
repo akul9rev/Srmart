@@ -1,19 +1,28 @@
-const CACHE_NAME = 'srmart-cache-v54';
+const CACHE_NAME = 'srmart-cache-v55';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
+  '/manifest.json?v=origin-v2',
   '/favicon.ico',
+  '/favicon.ico?v=origin-v2',
   '/favicon.png',
+  '/favicon.png?v=origin-v2',
   '/favicon.svg',
+  '/favicon.svg?v=origin-v2',
   '/fonts/Supreme_Variable-s.p.129lh6-72dinr.woff2',
   '/fonts/56b70b6a2323ee6e-s.p.3j93zs7wynxgq.woff2',
   '/images/logo-icon.png',
+  '/images/logo-icon.png?v=origin-v2',
   '/images/logo-icon-white.png',
   '/images/apple-touch-icon.png',
+  '/images/apple-touch-icon.png?v=origin-v2',
   '/images/pwa-192x192.png',
+  '/images/pwa-192x192.png?v=origin-v2',
   '/images/pwa-512x512.png',
+  '/images/pwa-512x512.png?v=origin-v2',
   '/images/pwa-maskable-512x512.png',
+  '/images/pwa-maskable-512x512.png?v=origin-v2',
   '/images/placeholder.svg'
 ];
 

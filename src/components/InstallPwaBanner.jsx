@@ -130,7 +130,7 @@ export default function InstallPwaBanner() {
         {/* App Icon + Information */}
         <div className="flex items-center gap-3 min-w-0">
           <img
-            src="/images/pwa-192x192.png"
+            src="/images/pwa-192x192.png?v=origin-v2"
             alt="Srmart"
             className="w-10 h-10 rounded-xl object-cover border border-white/20 shadow-md flex-shrink-0"
           />

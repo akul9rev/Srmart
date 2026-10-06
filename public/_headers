@@ -10,22 +10,17 @@
 
 /favicon.ico
   Content-Type: image/x-icon
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=0, must-revalidate
   Access-Control-Allow-Origin: *
 
 /favicon.png
   Content-Type: image/png
-  Cache-Control: public, max-age=86400
-  Access-Control-Allow-Origin: *
-
-/favicon-*.png
-  Content-Type: image/png
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=0, must-revalidate
   Access-Control-Allow-Origin: *
 
 /favicon.svg
   Content-Type: image/svg+xml
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=0, must-revalidate
   Access-Control-Allow-Origin: *
 
 /fonts/*
@@ -35,7 +30,7 @@
   Timing-Allow-Origin: *
 
 /images/*
-  Cache-Control: public, max-age=2592000
+  Cache-Control: public, max-age=0, must-revalidate
   Access-Control-Allow-Origin: *
   Timing-Allow-Origin: *
 
