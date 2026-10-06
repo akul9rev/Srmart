@@ -160,12 +160,25 @@ async function buildAllAssets() {
   fs.copyFileSync('public/images/favicon.png', 'public/favicon.png');
   console.log('✓ Created public/images/favicon.png & public/favicon.png');
 
-  // Also generate 48x48 favicon.ico
+  // Also generate 48x48 favicon.ico and Google 48px/96px/192px favicons
   const icoBuffer = await sharp(Buffer.from(faviconSvg)).resize(48, 48).toBuffer();
   fs.writeFileSync('public/favicon.ico', icoBuffer);
   console.log('✓ Created public/favicon.ico');
 
+  await sharp(Buffer.from(standard512Svg)).resize(48, 48).png().toFile('public/favicon-48x48.png');
+  await sharp(Buffer.from(standard512Svg)).resize(96, 96).png().toFile('public/favicon-96x96.png');
+  await sharp(Buffer.from(standard512Svg)).resize(192, 192).png().toFile('public/favicon-192x192.png');
+  console.log('✓ Created public/favicon-48x48.png, 96x96.png, 192x192.png');
+
+  const b64 = (await sharp(Buffer.from(standard512Svg)).resize(192, 192).png().toBuffer()).toString('base64');
+  const svgContent = `<svg width="192" height="192" viewBox="0 0 192 192" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <image href="data:image/png;base64,${b64}" width="192" height="192" />
+</svg>\n`;
+  fs.writeFileSync('public/favicon.svg', svgContent);
+  console.log('✓ Created public/favicon.svg');
+
   // 7. Base64 string for index.html splash screen
+  if (!fs.existsSync('scratch')) fs.mkdirSync('scratch', { recursive: true });
   const splashLogoBuffer = await sharp(Buffer.from(logoWhiteSvg)).resize(96, 96).png().toBuffer();
   const splashBase64 = `data:image/png;base64,${splashLogoBuffer.toString('base64')}`;
   fs.writeFileSync('scratch/splash-base64.txt', splashBase64);

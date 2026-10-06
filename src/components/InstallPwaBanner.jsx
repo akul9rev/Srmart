@@ -1,41 +1,56 @@
 import React, { useState, useEffect } from 'react';
 
+/**
+ * Robust detection of whether the page is running inside an installed PWA / standalone app
+ */
+function isRunningStandalone() {
+  if (typeof window === 'undefined') return false;
+
+  // 1. Check all standalone display modes (Android WebAPK, Chrome standalone, minimal-ui)
+  const isDisplayStandalone = 
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: minimal-ui)').matches ||
+    window.matchMedia('(display-mode: fullscreen)').matches ||
+    window.matchMedia('(display-mode: window-controls-overlay)').matches;
+  if (isDisplayStandalone) return true;
+
+  // 2. iOS Safari standalone home screen bookmark
+  if (window.navigator && window.navigator.standalone === true) return true;
+
+  // 3. Android WebAPK launch referrer
+  if (document.referrer && document.referrer.includes('android-app://')) return true;
+
+  // 4. URL query parameters defined in start_url
+  if (window.location.search && (window.location.search.includes('app=srmart') || window.location.search.includes('source=pwa'))) {
+    return true;
+  }
+
+  // 5. Session flag set during previous check in this window
+  try {
+    if (sessionStorage.getItem('srmart_is_standalone') === 'true') return true;
+  } catch (e) {}
+
+  return false;
+}
+
 export default function InstallPwaBanner() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isDismissed, setIsDismissed] = useState(false);
-  const [isStandalone, setIsStandalone] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(() => isRunningStandalone());
   const [isIOS, setIsIOS] = useState(false);
   const [isAndroid, setIsAndroid] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [showAndroidGuide, setShowAndroidGuide] = useState(false);
 
   useEffect(() => {
-    // Check if running in standalone mode (already installed & opened as app)
-    const checkStandalone = () => {
-      const isApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-      setIsStandalone(isApp);
-      return isApp;
-    };
-
-    checkStandalone();
-
-    // Check with modern browser API if app is currently installed on device
-    if ('getInstalledRelatedApps' in navigator) {
-      navigator.getInstalledRelatedApps().then((apps) => {
-        if (apps && apps.length > 0) {
-          setIsStandalone(true);
-        } else {
-          // If 0 apps found, app was uninstalled or never installed
-          setIsStandalone(false);
-        }
-      }).catch(() => {});
+    // If running in installed app, lock out banner completely
+    if (isRunningStandalone()) {
+      setIsStandalone(true);
+      try {
+        sessionStorage.setItem('srmart_is_standalone', 'true');
+      } catch (e) {}
+      return;
     }
-
-    // Clear any previous stale dismissal flag so user sees the install banner
-    try {
-      sessionStorage.removeItem('srmart_pwa_dismissed');
-      localStorage.removeItem('srmart_pwa_dismissed');
-    } catch (e) {}
 
     // Detect mobile platforms
     const userAgent = window.navigator.userAgent.toLowerCase();
@@ -49,14 +64,11 @@ export default function InstallPwaBanner() {
     }
 
     const handleBeforeInstall = (e) => {
+      // If we are in the installed app, never capture prompt or display banner
+      if (isRunningStandalone()) return;
       e.preventDefault();
       setDeferredPrompt(e);
-      // The browser ONLY fires beforeinstallprompt if the app is NOT installed!
-      setIsStandalone(false);
       setIsDismissed(false);
-      try {
-        sessionStorage.removeItem('srmart_pwa_dismissed');
-      } catch (err) {}
     };
 
     const handleAppInstalled = () => {
@@ -64,32 +76,16 @@ export default function InstallPwaBanner() {
       setIsDismissed(true);
       setDeferredPrompt(null);
       try {
-        sessionStorage.setItem('srmart_pwa_dismissed', 'true');
+        sessionStorage.setItem('srmart_is_standalone', 'true');
       } catch (e) {}
-    };
-
-    // Re-check when user switches back to browser tab after uninstalling from home screen
-    const handleVisibilityOrFocus = () => {
-      checkStandalone();
-      if ('getInstalledRelatedApps' in navigator) {
-        navigator.getInstalledRelatedApps().then((apps) => {
-          if (!apps || apps.length === 0) {
-            setIsStandalone(false);
-          }
-        }).catch(() => {});
-      }
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('appinstalled', handleAppInstalled);
-    window.addEventListener('visibilitychange', handleVisibilityOrFocus);
-    window.addEventListener('focus', handleVisibilityOrFocus);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('appinstalled', handleAppInstalled);
-      window.removeEventListener('visibilitychange', handleVisibilityOrFocus);
-      window.removeEventListener('focus', handleVisibilityOrFocus);
     };
   }, []);
 
@@ -116,9 +112,14 @@ export default function InstallPwaBanner() {
     setIsDismissed(true);
   };
 
-  // Do not render if running in installed standalone app or temporarily dismissed
+  // NEVER render if running inside the installed standalone app, or if dismissed
+  if (isStandalone || isRunningStandalone() || isDismissed) {
+    return null;
+  }
+
+  // On mobile (Android / iOS) or when deferredPrompt is available, show banner!
   const isMobile = isAndroid || isIOS;
-  if (isStandalone || isDismissed || (!deferredPrompt && !isMobile)) {
+  if (!deferredPrompt && !isMobile) {
     return null;
   }
 
@@ -129,7 +130,7 @@ export default function InstallPwaBanner() {
         {/* App Icon + Information */}
         <div className="flex items-center gap-3 min-w-0">
           <img
-            src="/images/pwa-192x192.png"
+            src="/images/pwa-192x192.png?v=6"
             alt="Srmart"
             className="w-10 h-10 rounded-xl object-cover border border-white/20 shadow-md flex-shrink-0"
           />
