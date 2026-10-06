@@ -271,7 +271,7 @@ export default function ImageCropModal({
 
     ctx.restore();
 
-    // 6. Update Live Listing Preview (100% accurate, zero black bars)
+    // 6. Update Live Listing Preview (Accurate square marketplace card view)
     const prevCanvas = previewCanvasRef.current;
     if (prevCanvas && img && img.naturalWidth) {
       const pCtx = prevCanvas.getContext('2d');
@@ -287,7 +287,33 @@ export default function ImageCropModal({
 
       pCtx.imageSmoothingEnabled = true;
       pCtx.imageSmoothingQuality = 'high';
-      pCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, pw, ph);
+
+      if (cropMode === 'default') {
+        // Default 1:1 square crop: fills the square card 100% edge-to-edge
+        pCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, pw, ph);
+      } else {
+        // Custom Sizing or Fit to Full:
+        // Fits the complete cropped selection inside the square card with an ambient background
+        const scale = Math.min(pw / srcW, ph / srcH);
+        const dw = Math.round(srcW * scale);
+        const dh = Math.round(srcH * scale);
+        const dx = Math.round((pw - dw) / 2);
+        const dy = Math.round((ph - dh) / 2);
+
+        // 1. Soft ambient blurred backdrop that matches image colors (no harsh black gaps!)
+        try {
+          pCtx.save();
+          pCtx.filter = 'blur(18px) brightness(0.55)';
+          pCtx.drawImage(img, srcX, srcY, srcW, srcH, -20, -20, pw + 40, ph + 40);
+          pCtx.restore();
+        } catch (e) {
+          pCtx.fillStyle = '#12140f';
+          pCtx.fillRect(0, 0, pw, ph);
+        }
+
+        // 2. Draw crisp sharp subject centered
+        pCtx.drawImage(img, srcX, srcY, srcW, srcH, dx, dy, dw, dh);
+      }
     }
   }, [normCrop, cropMode, getImageDrawRect]);
 
@@ -737,23 +763,12 @@ function getCursorForTarget(target) {
               </span>
             </div>
 
-            {/* Accurate Preview Card */}
-            <div 
-              style={{
-                aspectRatio: (normCrop && normCrop.width && normCrop.height && imgRef.current) 
-                  ? `${(normCrop.width * imgRef.current.naturalWidth) / (normCrop.height * imgRef.current.naturalHeight)}` 
-                  : '1/1',
-              }}
-              className="w-12 h-12 sm:w-44 md:w-52 max-h-44 md:max-h-52 rounded-[10px] sm:rounded-[18px] bg-[#12140f] border border-white/20 sm:border-2 shadow-xl overflow-hidden relative flex items-center justify-center flex-shrink-0 transition-all duration-200"
-            >
+            {/* Accurate Preview Card - Always a true square marketplace card */}
+            <div className="w-16 h-16 sm:w-44 sm:h-44 md:w-52 md:h-52 aspect-square rounded-[12px] sm:rounded-[18px] bg-[#12140f] border border-white/20 sm:border-2 shadow-2xl overflow-hidden relative flex items-center justify-center flex-shrink-0">
               <canvas
                 ref={previewCanvasRef}
                 width={320}
-                height={
-                  (normCrop && normCrop.width && normCrop.height && imgRef.current)
-                    ? Math.max(160, Math.min(640, Math.round(320 / ((normCrop.width * imgRef.current.naturalWidth) / (normCrop.height * imgRef.current.naturalHeight)))))
-                    : 320
-                }
+                height={320}
                 className="w-full h-full block"
               />
             </div>
