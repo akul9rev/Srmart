@@ -58,14 +58,36 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     setSelectedImageIndex(0);
     setAsyncProduct(null);
     setFetchError(null);
+  }, [slug]);
 
-    if (!initialProduct && isSupabaseConfigured && slug) {
+  useEffect(() => {
+    if (!initialProduct && isSupabaseConfigured && slug && !asyncProduct && !fetching) {
       fetchListing();
     }
   }, [slug, initialProduct, isSupabaseConfigured]);
 
   const liveProduct = getProductBySlug(slug);
   const product = liveProduct || asyncProduct || initialProduct;
+
+  // Live listener for real-time updates while on this product's page
+  useEffect(() => {
+    const handleLiveSync = (e) => {
+      const data = e.detail;
+      if (data?.action === 'UPDATE' && data.listing) {
+        const matchesThis =
+          data.listing.id === product?.id ||
+          data.listing.slug === product?.slug ||
+          data.listing.slug === slug ||
+          data.listing.id === slug;
+        if (matchesThis) {
+          setAsyncProduct((prev) => (prev ? { ...prev, ...data.listing } : data.listing));
+        }
+      }
+    };
+
+    window.addEventListener('srmart_listing_sync', handleLiveSync);
+    return () => window.removeEventListener('srmart_listing_sync', handleLiveSync);
+  }, [slug, product?.id, product?.slug]);
 
   const isOwner = Boolean(
     currentUser?.id &&

@@ -1339,6 +1339,9 @@ export function MarketplaceProvider({ children }) {
                     return next;
                   });
                   broadcastListingsChange({ action: 'UPDATE', listing: freshListing });
+                  try {
+                    window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: freshListing } }));
+                  } catch (e) {}
                 }
               } catch (err) {
                 refreshListings(true);
@@ -1416,20 +1419,30 @@ export function MarketplaceProvider({ children }) {
               });
             } else if (data.action === 'UPDATE' && data.listing) {
               setProducts((prev) => {
-                const updated = prev.map((p) =>
-                  p.id === data.listing.id || p.slug === data.listing.slug
-                    ? { ...p, ...data.listing }
-                    : p
-                );
+                const exists = prev.some((p) => p.id === data.listing.id || p.slug === data.listing.slug);
+                const updated = exists
+                  ? prev.map((p) =>
+                      p.id === data.listing.id || p.slug === data.listing.slug
+                        ? { ...p, ...data.listing }
+                        : p
+                    )
+                  : [data.listing, ...prev];
                 try {
                   localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
                 } catch (e) {}
                 return updated;
               });
+              try {
+                window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
+              } catch (e) {}
             } else if (data.action === 'INSERT' && data.listing) {
               setProducts((prev) => {
                 if (prev.some((p) => p.id === data.listing.id || p.slug === data.listing.slug)) {
-                  return prev;
+                  return prev.map((p) =>
+                    p.id === data.listing.id || p.slug === data.listing.slug
+                      ? { ...p, ...data.listing }
+                      : p
+                  );
                 }
                 const next = [data.listing, ...prev];
                 try {
@@ -1437,6 +1450,9 @@ export function MarketplaceProvider({ children }) {
                 } catch (e) {}
                 return next;
               });
+              try {
+                window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
+              } catch (e) {}
             }
           }
         )
@@ -2759,10 +2775,15 @@ export function MarketplaceProvider({ children }) {
     );
 
     try {
+      const sanitizedOptimistic = { id: productId, ...updatedFields };
+      if (sanitizedOptimistic.images && sanitizedOptimistic.images.some((img) => typeof img === 'string' && img.startsWith('data:'))) {
+        delete sanitizedOptimistic.images;
+        delete sanitizedOptimistic.image;
+      }
       listingsChannelRef.current?.send({
         type: 'broadcast',
         event: 'listing_sync',
-        payload: { action: 'UPDATE', listing: { id: productId, ...updatedFields } },
+        payload: { action: 'UPDATE', listing: sanitizedOptimistic },
       });
     } catch (e) {}
 
@@ -2783,6 +2804,9 @@ export function MarketplaceProvider({ children }) {
             });
           } catch (e) {}
           broadcastListingsChange({ action: 'UPDATE', listing: savedListing });
+          try {
+            window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: savedListing } }));
+          } catch (e) {}
         }
       } catch (err) {
         console.error('Error updating listing in Supabase:', err);

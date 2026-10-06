@@ -409,35 +409,13 @@ export const listingService = {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId);
     if (!isUuid) return null;
 
-    const dbPayload = {};
-    if (updatedFields.title) dbPayload.title = updatedFields.title;
-    if (updatedFields.category) dbPayload.category = updatedFields.category;
-    if (updatedFields.price !== undefined) dbPayload.price = Math.max(0, Number(updatedFields.price));
-    if (updatedFields.condition) dbPayload.condition = updatedFields.condition;
-    if (updatedFields.description) dbPayload.description = updatedFields.description;
-    if (updatedFields.pickupLocation) dbPayload.pickup_location = updatedFields.pickupLocation;
-    if (updatedFields.negotiable !== undefined) dbPayload.negotiable = updatedFields.negotiable;
-    if (updatedFields.status) dbPayload.status = updatedFields.status;
-    if (updatedFields.specifications) dbPayload.specifications = updatedFields.specifications;
-    dbPayload.updated_at = new Date().toISOString();
-
-    const { error } = await supabase
-      .from('listings')
-      .update(dbPayload)
-      .eq('id', listingId);
-
-    if (error) {
-      console.error('Supabase updateListing error:', error);
-      throw error;
-    }
-
-    // Update images if provided
+    // 1. Process and upload updated images if provided
     if (updatedFields.images && updatedFields.images.length > 0) {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         const activeUser = sessionData?.session?.user;
         if (activeUser?.id) {
-          // 1. Fetch existing listing images before replacing to detect orphaned/removed photos
+          // Fetch existing listing images before replacing to detect orphaned/removed photos
           const { data: existingImgRows } = await supabase
             .from('listing_images')
             .select('image_url')
@@ -454,7 +432,7 @@ export const listingService = {
             const { error: imgInsertErr } = await supabase.from('listing_images').insert(imageRecords);
             if (imgInsertErr) throw imgInsertErr;
 
-            // 2. Safely clean up old physical storage files that are no longer part of this listing
+            // Safely clean up old physical storage files that are no longer part of this listing
             if (Array.isArray(existingImgRows) && existingImgRows.length > 0) {
               const marker = '/storage/v1/object/public/listing-images/';
               const finalUrlsSet = new Set(finalUrls);
@@ -502,7 +480,8 @@ export const listingService = {
       }
     }
 
-    // Also upload and persist original uncropped images if provided in specifications
+    // 2. Also upload and persist original uncropped images if provided in specifications
+    let finalSpecifications = updatedFields.specifications ? { ...updatedFields.specifications } : undefined;
     if (updatedFields.specifications?.originalImages && Array.isArray(updatedFields.specifications.originalImages)) {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
@@ -510,17 +489,38 @@ export const listingService = {
         if (activeUser?.id) {
           const originalUrls = await this.uploadImages(activeUser.id, updatedFields.specifications.originalImages);
           if (originalUrls && originalUrls.length > 0) {
-            await supabase.from('listings').update({
-              specifications: {
-                ...(updatedFields.specifications || {}),
-                originalImages: originalUrls,
-              }
-            }).eq('id', listingId);
+            finalSpecifications = {
+              ...(finalSpecifications || {}),
+              originalImages: originalUrls,
+            };
           }
         }
       } catch (origErr) {
         console.warn('Update original photos storage upload notice:', origErr);
       }
+    }
+
+    // 3. Update the listings table now that all photos and specs are stored
+    const dbPayload = {};
+    if (updatedFields.title) dbPayload.title = updatedFields.title;
+    if (updatedFields.category) dbPayload.category = updatedFields.category;
+    if (updatedFields.price !== undefined) dbPayload.price = Math.max(0, Number(updatedFields.price));
+    if (updatedFields.condition) dbPayload.condition = updatedFields.condition;
+    if (updatedFields.description) dbPayload.description = updatedFields.description;
+    if (updatedFields.pickupLocation) dbPayload.pickup_location = updatedFields.pickupLocation;
+    if (updatedFields.negotiable !== undefined) dbPayload.negotiable = updatedFields.negotiable;
+    if (updatedFields.status) dbPayload.status = updatedFields.status;
+    if (finalSpecifications) dbPayload.specifications = finalSpecifications;
+    dbPayload.updated_at = new Date().toISOString();
+
+    const { error } = await supabase
+      .from('listings')
+      .update(dbPayload)
+      .eq('id', listingId);
+
+    if (error) {
+      console.error('Supabase updateListing error:', error);
+      throw error;
     }
 
     return this.getListingBySlug(listingId);
