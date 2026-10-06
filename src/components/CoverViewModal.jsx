@@ -2,13 +2,16 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 
 /**
  * CoverViewModal
- * Displays the entire image, with a 1:1 square crop window indicating exactly
- * how much of the image is occupied by the marketplace card.
- * - By default: Centered 1:1 crop window sized to fit our square card.
- * - Movement: User can drag and move the window anywhere across the full image.
- * - Sizing restriction: CANNOT be increased larger than default card window size.
- * - Reduction: Can be reduced down to a healthy minimum limit (40%).
- * - Zero fluff / no excessive text: Simple, clean, robust.
+ * Standard 1:1 square crop on the full image:
+ * - Full unclipped image is displayed with a dimmed outer overlay.
+ * - By default: Centered 1:1 square crop window showing card occupancy.
+ * - Drag inside the square window to move it around.
+ * - Drag any of the 4 corner handles (NW, NE, SE, SW) to resize the square.
+ * - Strict restrictions:
+ *   - Strictly 1:1 aspect ratio.
+ *   - Cannot exceed image boundaries or maximum card size.
+ *   - Can be reduced down to a healthy minimum limit (25% of image dimension).
+ * - Zero extra slider fluff: standard crop square behavior used everywhere.
  */
 export default function CoverViewModal({
   isOpen,
@@ -19,28 +22,20 @@ export default function CoverViewModal({
   const [imageLoaded, setImageLoaded] = useState(false);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
 
-  // Normalized crop window { x: 0..1, y: 0..1, width: 0..1, height: 0..1 }
-  // Both width and height are in fraction of image natural width and height.
-  // In pixel terms: cropPxWidth === cropPxHeight (always 1:1 square).
+  // Normalized crop { x, y, width, height } where width & height in pixels are equal
   const [crop, setCrop] = useState(null);
 
-  // Size scale factor from 0.4 (40% healthy min) to 1.0 (100% max allowed)
-  const [scaleFactor, setScaleFactor] = useState(1.0);
-
-  const containerRef = useRef(null);
   const imgRef = useRef(null);
   const dragStateRef = useRef(null);
 
-  // Calculate default 1:1 square crop for natural dimensions
-  const getDefaultCrop = useCallback((nw, nh, scale = 1.0) => {
+  // Compute default centered 1:1 square crop
+  const getDefaultCrop = useCallback((nw, nh) => {
     if (!nw || !nh) return { x: 0, y: 0, width: 1, height: 1 };
     const maxSquarePx = Math.min(nw, nh);
-    const squarePx = maxSquarePx * Math.max(0.4, Math.min(1.0, scale));
 
-    const normW = squarePx / nw;
-    const normH = squarePx / nh;
+    const normW = maxSquarePx / nw;
+    const normH = maxSquarePx / nh;
 
-    // Centered initially
     const normX = (1 - normW) / 2;
     const normY = (1 - normH) / 2;
 
@@ -51,12 +46,11 @@ export default function CoverViewModal({
   useEffect(() => {
     if (isOpen && imageUrl) {
       setImageLoaded(false);
-      setScaleFactor(1.0);
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         setNaturalSize({ width: img.naturalWidth, height: img.naturalHeight });
-        setCrop(getDefaultCrop(img.naturalWidth, img.naturalHeight, 1.0));
+        setCrop(getDefaultCrop(img.naturalWidth, img.naturalHeight));
         setImageLoaded(true);
       };
       img.src = imageUrl;
@@ -70,52 +64,33 @@ export default function CoverViewModal({
     };
   }, [isOpen, imageUrl, getDefaultCrop]);
 
-  // Handle scale factor change (can reduce down to 40%, but CANNOT exceed 100%)
-  const handleScaleChange = (newScale) => {
-    const clampedScale = Math.max(0.4, Math.min(1.0, newScale));
-    setScaleFactor(clampedScale);
-
-    if (!naturalSize.width || !naturalSize.height || !crop) return;
-    const nw = naturalSize.width;
-    const nh = naturalSize.height;
-    const maxSquarePx = Math.min(nw, nh);
-    const newSquarePx = maxSquarePx * clampedScale;
-
-    const newNormW = newSquarePx / nw;
-    const newNormH = newSquarePx / nh;
-
-    // Keep current center if possible, otherwise clamp to image bounds
-    const centerX = crop.x + crop.width / 2;
-    const centerY = crop.y + crop.height / 2;
-
-    let newX = centerX - newNormW / 2;
-    let newY = centerY - newNormH / 2;
-
-    newX = Math.max(0, Math.min(1 - newNormW, newX));
-    newY = Math.max(0, Math.min(1 - newNormH, newY));
-
-    setCrop({
-      x: newX,
-      y: newY,
-      width: newNormW,
-      height: newNormH,
-    });
+  // Pointer drag handling: supports moving AND corner resizing
+  const startDrag = (handleType, clientX, clientY) => {
+    if (!crop || !imgRef.current) return;
+    dragStateRef.current = {
+      type: handleType, // 'move' | 'nw' | 'ne' | 'se' | 'sw'
+      startX: clientX,
+      startY: clientY,
+      initCrop: { ...crop },
+    };
   };
 
-  // Dragging the crop window across the image
-  const handlePointerDown = (e) => {
-    if (!crop || !imgRef.current) return;
+  const handlePointerDownMove = (e) => {
     e.preventDefault();
+    e.stopPropagation();
     const clientX = e.clientX ?? e.touches?.[0]?.clientX;
     const clientY = e.clientY ?? e.touches?.[0]?.clientY;
     if (clientX === undefined || clientY === undefined) return;
+    startDrag('move', clientX, clientY);
+  };
 
-    dragStateRef.current = {
-      startX: clientX,
-      startY: clientY,
-      initCropX: crop.x,
-      initCropY: crop.y,
-    };
+  const handlePointerDownCorner = (handleType, e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const clientX = e.clientX ?? e.touches?.[0]?.clientX;
+    const clientY = e.clientY ?? e.touches?.[0]?.clientY;
+    if (clientX === undefined || clientY === undefined) return;
+    startDrag(handleType, clientX, clientY);
   };
 
   const handlePointerMove = (e) => {
@@ -127,44 +102,127 @@ export default function CoverViewModal({
     const rect = imgRef.current.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
-    const deltaX = (clientX - dragStateRef.current.startX) / rect.width;
-    const deltaY = (clientY - dragStateRef.current.startY) / rect.height;
+    const { type, startX, startY, initCrop } = dragStateRef.current;
+    const nw = naturalSize.width;
+    const nh = naturalSize.height;
+    if (!nw || !nh) return;
 
-    // Strict boundary restriction: Window must stay completely inside the image
-    const minX = 0;
-    const maxX = 1 - crop.width;
-    const minY = 0;
-    const maxY = 1 - crop.height;
+    const minSquarePx = Math.min(nw, nh) * 0.25; // Healthy lower limit (25%)
+    const maxSquarePx = Math.min(nw, nh);        // Cannot exceed full photo dimension
 
-    const newX = Math.max(minX, Math.min(maxX, dragStateRef.current.initCropX + deltaX));
-    const newY = Math.max(minY, Math.min(maxY, dragStateRef.current.initCropY + deltaY));
+    if (type === 'move') {
+      const deltaX = (clientX - startX) / rect.width;
+      const deltaY = (clientY - startY) / rect.height;
 
-    setCrop((prev) => ({
-      ...prev,
-      x: newX,
-      y: newY,
-    }));
+      const maxX = 1 - initCrop.width;
+      const maxY = 1 - initCrop.height;
+
+      const newX = Math.max(0, Math.min(maxX, initCrop.x + deltaX));
+      const newY = Math.max(0, Math.min(maxY, initCrop.y + deltaY));
+
+      setCrop({
+        ...initCrop,
+        x: newX,
+        y: newY,
+      });
+      return;
+    }
+
+    // Current pointer position in natural image pixels
+    const pointerImgX = ((clientX - rect.left) / rect.width) * nw;
+    const pointerImgY = ((clientY - rect.top) / rect.height) * nh;
+
+    if (type === 'se') {
+      const anchorX = initCrop.x;
+      const anchorY = initCrop.y;
+      const candW = pointerImgX - anchorX * nw;
+      const candH = pointerImgY - anchorY * nh;
+
+      let newSizePx = Math.max(candW, candH);
+      const maxAllowed = Math.min(nw - anchorX * nw, nh - anchorY * nh, maxSquarePx);
+      newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
+
+      const newW = newSizePx / nw;
+      const newH = newSizePx / nh;
+      setCrop({
+        x: anchorX,
+        y: anchorY,
+        width: newW,
+        height: newH,
+      });
+    } else if (type === 'nw') {
+      const anchorRightPx = (initCrop.x + initCrop.width) * nw;
+      const anchorBottomPx = (initCrop.y + initCrop.height) * nh;
+      const candW = anchorRightPx - pointerImgX;
+      const candH = anchorBottomPx - pointerImgY;
+
+      let newSizePx = Math.max(candW, candH);
+      const maxAllowed = Math.min(anchorRightPx, anchorBottomPx, maxSquarePx);
+      newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
+
+      const newX = (anchorRightPx - newSizePx) / nw;
+      const newY = (anchorBottomPx - newSizePx) / nh;
+      setCrop({
+        x: Math.max(0, newX),
+        y: Math.max(0, newY),
+        width: newSizePx / nw,
+        height: newSizePx / nh,
+      });
+    } else if (type === 'ne') {
+      const anchorLeftPx = initCrop.x * nw;
+      const anchorBottomPx = (initCrop.y + initCrop.height) * nh;
+      const candW = pointerImgX - anchorLeftPx;
+      const candH = anchorBottomPx - pointerImgY;
+
+      let newSizePx = Math.max(candW, candH);
+      const maxAllowed = Math.min(nw - anchorLeftPx, anchorBottomPx, maxSquarePx);
+      newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
+
+      const newY = (anchorBottomPx - newSizePx) / nh;
+      setCrop({
+        x: anchorLeftPx / nw,
+        y: Math.max(0, newY),
+        width: newSizePx / nw,
+        height: newSizePx / nh,
+      });
+    } else if (type === 'sw') {
+      const anchorRightPx = (initCrop.x + initCrop.width) * nw;
+      const anchorTopPx = initCrop.y * nh;
+      const candW = anchorRightPx - pointerImgX;
+      const candH = pointerImgY - anchorTopPx;
+
+      let newSizePx = Math.max(candW, candH);
+      const maxAllowed = Math.min(anchorRightPx, nh - anchorTopPx, maxSquarePx);
+      newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
+
+      const newX = (anchorRightPx - newSizePx) / nw;
+      setCrop({
+        x: Math.max(0, newX),
+        y: anchorTopPx / nh,
+        width: newSizePx / nw,
+        height: newSizePx / nh,
+      });
+    }
   };
 
   const handlePointerUp = () => {
     dragStateRef.current = null;
   };
 
+  // Reset to default centered square
   const handleReset = () => {
-    setScaleFactor(1.0);
     if (naturalSize.width && naturalSize.height) {
-      setCrop(getDefaultCrop(naturalSize.width, naturalSize.height, 1.0));
+      setCrop(getDefaultCrop(naturalSize.width, naturalSize.height));
     }
   };
 
-  // Save the cropped square cover
+  // Export cropped square image
   const handleSave = () => {
     if (!crop || !naturalSize.width || !naturalSize.height) return;
 
     const nw = naturalSize.width;
     const nh = naturalSize.height;
 
-    // Source rect in natural pixels
     const sx = crop.x * nw;
     const sy = crop.y * nh;
     const sWidth = crop.width * nw;
@@ -188,11 +246,11 @@ export default function CoverViewModal({
         dataUrl = canvas.toDataURL('image/jpeg', 0.92);
       }
 
-      onSave(dataUrl, { crop, scaleFactor });
+      onSave(dataUrl, { crop });
       onClose();
     };
     img.onerror = () => {
-      onSave(imageUrl, { crop, scaleFactor });
+      onSave(imageUrl, { crop });
       onClose();
     };
     img.src = imageUrl;
@@ -230,10 +288,9 @@ export default function CoverViewModal({
           </button>
         </div>
 
-        {/* Viewport: Full image with interactive restricted square crop window */}
+        {/* Viewport: Full image with interactive movable and resizable square crop box */}
         <div 
-          ref={containerRef}
-          className="relative w-full h-[52vh] sm:h-[58vh] bg-black/95 flex items-center justify-center p-3 overflow-hidden"
+          className="relative w-full h-[58vh] sm:h-[64vh] bg-black/95 flex items-center justify-center p-3 overflow-hidden"
           onMouseMove={handlePointerMove}
           onTouchMove={handlePointerMove}
         >
@@ -245,10 +302,10 @@ export default function CoverViewModal({
                 src={imageUrl}
                 alt="Full Cover View"
                 draggable={false}
-                className="max-w-full max-h-[50vh] sm:max-h-[56vh] object-contain block pointer-events-none"
+                className="max-w-full max-h-[56vh] sm:max-h-[62vh] object-contain block pointer-events-none"
               />
 
-              {/* Darkened overlay outside the crop window */}
+              {/* Darkened overlay outside the crop box */}
               <div 
                 className="absolute inset-0 pointer-events-none"
                 style={{
@@ -264,19 +321,19 @@ export default function CoverViewModal({
                 }}
               />
 
-              {/* Movable Square Crop Window */}
+              {/* Movable & Resizable Square Crop Box */}
               <div
-                onMouseDown={handlePointerDown}
-                onTouchStart={handlePointerDown}
+                onMouseDown={handlePointerDownMove}
+                onTouchStart={handlePointerDownMove}
                 style={{
                   left: `${crop.x * 100}%`,
                   top: `${crop.y * 100}%`,
                   width: `${crop.width * 100}%`,
                   height: `${crop.height * 100}%`,
                 }}
-                className="absolute border-2 border-[#70D100] cursor-move shadow-[0_0_0_1px_rgba(0,0,0,0.5),0_0_15px_rgba(112,209,0,0.4)] flex items-center justify-center group touch-none"
+                className="absolute border-2 border-[#70D100] cursor-move shadow-[0_0_0_1px_rgba(0,0,0,0.6),0_0_15px_rgba(112,209,0,0.35)] flex items-center justify-center group touch-none"
               >
-                {/* Rule of thirds grid lines inside the square window */}
+                {/* Rule of thirds grid lines inside the square box */}
                 <div className="absolute inset-0 pointer-events-none opacity-40 grid grid-cols-3 grid-rows-3">
                   <div className="border-r border-b border-white/50" />
                   <div className="border-r border-b border-white/50" />
@@ -284,51 +341,56 @@ export default function CoverViewModal({
                   <div className="border-r border-b border-white/50" />
                   <div className="border-r border-b border-white/50" />
                   <div className="border-b border-white/50" />
-                  <div className="border-r border-white/50" />
-                  <div className="border-r border-white/50" />
+                  <div className="border-r border-b border-white/50" />
+                  <div className="border-r border-b border-white/50" />
                   <div />
                 </div>
 
-                {/* Corner accents */}
-                <span className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none" />
-                <span className="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none" />
-                <span className="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none" />
-                <span className="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none" />
+                {/* 4 Standard Corner Resize Handles */}
+                {/* Top-Left */}
+                <div
+                  onMouseDown={(e) => handlePointerDownCorner('nw', e)}
+                  onTouchStart={(e) => handlePointerDownCorner('nw', e)}
+                  className="absolute -top-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
+                  title="Resize square"
+                >
+                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md" />
+                </div>
 
-                {/* Drag hint badge */}
-                <div className="bg-black/70 backdrop-blur-xs text-white/90 text-[10px] font-mono font-medium px-2 py-0.5 rounded-md pointer-events-none border border-white/10 shadow">
-                  Drag to move
+                {/* Top-Right */}
+                <div
+                  onMouseDown={(e) => handlePointerDownCorner('ne', e)}
+                  onTouchStart={(e) => handlePointerDownCorner('ne', e)}
+                  className="absolute -top-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
+                  title="Resize square"
+                >
+                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md" />
+                </div>
+
+                {/* Bottom-Right */}
+                <div
+                  onMouseDown={(e) => handlePointerDownCorner('se', e)}
+                  onTouchStart={(e) => handlePointerDownCorner('se', e)}
+                  className="absolute -bottom-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
+                  title="Resize square"
+                >
+                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md" />
+                </div>
+
+                {/* Bottom-Left */}
+                <div
+                  onMouseDown={(e) => handlePointerDownCorner('sw', e)}
+                  onTouchStart={(e) => handlePointerDownCorner('sw', e)}
+                  className="absolute -bottom-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
+                  title="Resize square"
+                >
+                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md" />
                 </div>
               </div>
             </div>
           ) : (
             <div className="text-white/40 text-xs font-mono">Loading image...</div>
           )}
-        </div>
-
-        {/* Minimal Controls: Window Size Reduction Slider */}
-        <div className="px-5 py-3 bg-[#0c0e09] border-t border-white/10 flex flex-col gap-2.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-white/70 font-medium">Window Size</span>
-            <span className="text-[#70D100] font-mono font-bold text-xs">
-              {Math.round(scaleFactor * 100)}% {scaleFactor >= 1.0 ? '(Max Card Size)' : ''}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="text-[10px] text-white/40 font-mono">Min 40%</span>
-            <input
-              type="range"
-              min="0.4"
-              max="1.0"
-              step="0.02"
-              value={scaleFactor}
-              onChange={(e) => handleScaleChange(parseFloat(e.target.value))}
-              className="flex-1 accent-[#70D100] cursor-pointer h-1.5 bg-white/15 rounded-lg appearance-none"
-              title="Reduce crop window size (cannot exceed default card size)"
-            />
-            <span className="text-[10px] text-[#70D100] font-mono font-bold">100%</span>
-          </div>
         </div>
 
         {/* Footer: Reset, Cancel, Set Cover */}
