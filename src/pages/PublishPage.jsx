@@ -1279,7 +1279,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     <span className="flex items-center gap-1.5 text-white/80">
                       <span className="text-[#70D100] font-bold">✓</span> {images.length} of {MAX_IMAGES} photos added
                     </span>
-                    <span className="text-white/40">Tap photo or "Crop" to adjust • "Set cover" for main photo</span>
+                    <span className="text-white/40 hidden md:inline">Hover over photo to Crop • Click "Set cover" for main photo</span>
+                    <span className="text-white/40 md:hidden">Tap photo or "Crop" to adjust • "Set cover" for main photo</span>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
@@ -1302,8 +1303,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
                             title="Click to crop photo"
                           />
 
-                          {/* Top Gradient for contrast */}
-                          <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-black/60 to-transparent pointer-events-none z-[1]" />
+                          {/* Top Gradient for contrast (visible on mobile web app, hover-only on desktop website) */}
+                          <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-black/60 to-transparent pointer-events-none z-[1] opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200" />
 
                           {/* Cover Badge */}
                           {isCover && (
@@ -1313,8 +1314,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
                             </div>
                           )}
 
-                          {/* Top-Right: Remove button always visible directly on photo */}
-                          <div className="absolute top-2 right-2 z-10">
+                          {/* Top-Right: Remove button (visible on mobile web app, hover-only on desktop website) */}
+                          <div className="absolute top-2 right-2 z-10 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200">
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1329,11 +1330,11 @@ export default function PublishPage({ onNavigate, currentPath }) {
                             </button>
                           </div>
 
-                          {/* Bottom Gradient for contrast */}
-                          <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/80 via-black/40 to-transparent pointer-events-none z-[1]" />
+                          {/* Bottom Gradient for contrast (visible on mobile web app, hover-only on desktop website) */}
+                          <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/80 via-black/40 to-transparent pointer-events-none z-[1] opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200" />
 
-                          {/* Bottom Action Bar: Always visible directly on photo for web app & website */}
-                          <div className="absolute bottom-1.5 inset-x-1.5 z-10 flex items-center gap-1.5">
+                          {/* Bottom Action Bar: Visible on mobile web app, hover-only on desktop website */}
+                          <div className="absolute bottom-1.5 inset-x-1.5 z-10 flex items-center gap-1.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200">
                             <button
                               type="button"
                               onClick={(e) => {
