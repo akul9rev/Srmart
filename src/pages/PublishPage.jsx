@@ -292,6 +292,9 @@ export default function PublishPage({ onNavigate, currentPath }) {
     if (d.savedCropConfigs && typeof d.savedCropConfigs === 'object') {
       setSavedCropConfigs(d.savedCropConfigs);
     }
+    if (d.coverViewConfigs && typeof d.coverViewConfigs === 'object') {
+      setCoverViewConfigs(d.coverViewConfigs);
+    }
     if (d.coverIndex !== undefined && typeof d.coverIndex === 'number') {
       setCoverIndex(d.coverIndex);
     }
@@ -345,6 +348,11 @@ export default function PublishPage({ onNavigate, currentPath }) {
       setSavedCropConfigs(found.specifications.savedCropConfigs);
     } else {
       setSavedCropConfigs({});
+    }
+    if (found.specifications?.coverViewConfigs && typeof found.specifications.coverViewConfigs === 'object') {
+      setCoverViewConfigs(found.specifications.coverViewConfigs);
+    } else {
+      setCoverViewConfigs({});
     }
     if (found.fitMode || found.fit_mode || found.specifications?.fitMode) {
       setPreviewFitMode(found.fitMode || found.fit_mode || found.specifications?.fitMode);
@@ -434,7 +442,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
       gearCount, engine, age, material, dimensions, size,
       departmentSpec, author, edition, subject, notesIncluded,
       brokerage, securityDeposit, peopleCount, previewFitMode,
-      images, originalImages, savedCropConfigs, coverIndex,
+      images, originalImages, savedCropConfigs, coverViewConfigs, coverIndex,
       updatedAt: Date.now(),
     };
 
@@ -450,7 +458,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
     gearCount, engine, age, material, dimensions, size,
     departmentSpec, author, edition, subject, notesIncluded,
     brokerage, securityDeposit, peopleCount, previewFitMode,
-    images, originalImages, savedCropConfigs, coverIndex,
+    images, originalImages, savedCropConfigs, coverViewConfigs, coverIndex,
     editId, editingItem, publishedItem,
   ]);
 
@@ -880,6 +888,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
           fitMode: previewFitMode,
           originalImages: reorderedOriginalImages,
           savedCropConfigs: reorderedCropConfigs,
+          coverViewConfigs,
         },
 
         // Category specific properties

@@ -16,6 +16,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 export default function CoverViewModal({
   isOpen,
   imageUrl,
+  initialConfig = null,
   onClose,
   onSave,
 }) {
@@ -42,7 +43,7 @@ export default function CoverViewModal({
     return { x: normX, y: normY, width: normW, height: normH };
   }, []);
 
-  // Initialize on open
+  // Initialize on open: restore saved preference if exists, otherwise show default
   useEffect(() => {
     if (isOpen && imageUrl) {
       setImageLoaded(false);
@@ -50,7 +51,31 @@ export default function CoverViewModal({
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         setNaturalSize({ width: img.naturalWidth, height: img.naturalHeight });
-        setCrop(getDefaultCrop(img.naturalWidth, img.naturalHeight));
+
+        const savedCrop = initialConfig?.crop || initialConfig;
+        if (
+          savedCrop &&
+          typeof savedCrop.x === 'number' &&
+          typeof savedCrop.y === 'number' &&
+          typeof savedCrop.width === 'number' &&
+          typeof savedCrop.height === 'number' &&
+          savedCrop.width > 0 &&
+          savedCrop.height > 0
+        ) {
+          const safeW = Math.min(1, Math.max(0.1, savedCrop.width));
+          const safeH = Math.min(1, Math.max(0.1, savedCrop.height));
+          const safeX = Math.max(0, Math.min(1 - safeW, savedCrop.x));
+          const safeY = Math.max(0, Math.min(1 - safeH, savedCrop.y));
+          setCrop({
+            x: safeX,
+            y: safeY,
+            width: safeW,
+            height: safeH,
+          });
+        } else {
+          setCrop(getDefaultCrop(img.naturalWidth, img.naturalHeight));
+        }
+
         setImageLoaded(true);
       };
       img.src = imageUrl;
@@ -62,7 +87,7 @@ export default function CoverViewModal({
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isOpen, imageUrl, getDefaultCrop]);
+  }, [isOpen, imageUrl, initialConfig, getDefaultCrop]);
 
   // Pointer drag handling: supports moving AND corner resizing
   const startDrag = (handleType, clientX, clientY) => {
