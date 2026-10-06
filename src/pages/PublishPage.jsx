@@ -112,7 +112,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
     setTimeout(() => setCropSuccessToast(false), 2800);
   };
 
-  // Cover View adjustment & Card Preview state
+  // Cover View adjustment state
   const [isCoverModalOpen, setIsCoverModalOpen] = useState(false);
   const [isCoverPreviewOpen, setIsCoverPreviewOpen] = useState(false);
   const [coverViewConfigs, setCoverViewConfigs] = useState({});
@@ -186,13 +186,13 @@ export default function PublishPage({ onNavigate, currentPath }) {
     if (typeof window === 'undefined') return;
     const jsonStr = JSON.stringify(data);
     const storages = [window.localStorage, window.sessionStorage];
-    
+
     // 1. Try writing full data (including images)
     for (const s of storages) {
       try {
         s.setItem(key, jsonStr);
         return;
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // 2. If storage quota exceeded (due to images), keep only remote URLs (or small strings)
@@ -204,9 +204,9 @@ export default function PublishPage({ onNavigate, currentPath }) {
         try {
           s.setItem(key, withRemoteOnly);
           return;
-        } catch (e) {}
+        } catch (e) { }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // 3. If still too large, keep only remote URLs (or small strings)
     try {
@@ -216,9 +216,9 @@ export default function PublishPage({ onNavigate, currentPath }) {
         try {
           s.setItem(key, withRemoteOnly);
           return;
-        } catch (e) {}
+        } catch (e) { }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // 4. Guaranteed fallback: save all user-entered details (text, prices, specs) without images
     try {
@@ -227,9 +227,9 @@ export default function PublishPage({ onNavigate, currentPath }) {
         try {
           s.setItem(key, textOnly);
           return;
-        } catch (e) {}
+        } catch (e) { }
       }
-    } catch (e) {}
+    } catch (e) { }
   };
 
   const loadFromStorage = (key) => {
@@ -237,18 +237,18 @@ export default function PublishPage({ onNavigate, currentPath }) {
     try {
       const fromLocal = window.localStorage.getItem(key);
       if (fromLocal) return JSON.parse(fromLocal);
-    } catch (e) {}
+    } catch (e) { }
     try {
       const fromSession = window.sessionStorage.getItem(key);
       if (fromSession) return JSON.parse(fromSession);
-    } catch (e) {}
+    } catch (e) { }
     return null;
   };
 
   const removeFromStorage = (key) => {
     if (typeof window === 'undefined') return;
-    try { window.localStorage.removeItem(key); } catch (e) {}
-    try { window.sessionStorage.removeItem(key); } catch (e) {}
+    try { window.localStorage.removeItem(key); } catch (e) { }
+    try { window.sessionStorage.removeItem(key); } catch (e) { }
   };
 
   const applyDraftToForm = (d) => {
@@ -420,7 +420,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
         try {
           localStorage.removeItem(discardKey);
           sessionStorage.removeItem(discardKey);
-        } catch (e) {}
+        } catch (e) { }
       }
     }
 
@@ -471,7 +471,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
     try {
       localStorage.setItem(discardKey, 'true');
       sessionStorage.setItem(discardKey, 'true');
-    } catch (e) {}
+    } catch (e) { }
     removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.id}`);
     if (editingItem.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.slug}`);
     if (editId) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editId}`);
@@ -495,7 +495,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
         (p) =>
           p &&
           (String(p.id).toLowerCase() === cleanEdit ||
-           (p.slug && p.slug.toLowerCase() === cleanEdit))
+            (p.slug && p.slug.toLowerCase() === cleanEdit))
       );
       if (found) {
         const sellerId = found.seller?.id || found.seller_id;
@@ -542,8 +542,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
           }
 
           const editDraft = loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.id}`) ||
-                            (found.slug ? loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.slug}`) : null) ||
-                            loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
+            (found.slug ? loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.slug}`) : null) ||
+            loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
 
           if (editDraft) {
             applyDraftToForm(editDraft);
@@ -568,7 +568,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
   const handleImageFiles = async (files) => {
     if (!files || files.length === 0) return;
     const validFiles = Array.from(files).filter((file) => file.type.startsWith('image/'));
-    
+
     if (validFiles.length === 0) {
       setErrors((prev) => ({ ...prev, images: 'Please select valid image files (PNG, JPG, JPEG, WEBP, HEIC).' }));
       return;
@@ -866,8 +866,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
         }
       });
 
-      const defaultImage = reorderedImages.length > 0 
-        ? reorderedImages[0] 
+      const defaultImage = reorderedImages.length > 0
+        ? reorderedImages[0]
         : '/images/placeholder.svg';
 
       const finalPickupLocation = locationSelect === 'Custom'
@@ -1056,10 +1056,10 @@ export default function PublishPage({ onNavigate, currentPath }) {
       <div className="fixed inset-0 z-30 bg-off-white flex flex-col justify-center items-center px-4 pt-16 pb-16 md:pb-6 overflow-hidden select-none">
         {/* Background Matrix Pattern */}
         <div className="absolute inset-x-0 top-0 h-[450px] pointer-events-none opacity-50 scale-y-[-1]">
-          <img 
-            alt="LED matrix pattern background" 
-            src="/images/led-matrix.png" 
-            className="w-full h-full object-cover" 
+          <img
+            alt="LED matrix pattern background"
+            src="/images/led-matrix.png"
+            className="w-full h-full object-cover"
           />
         </div>
 
@@ -1083,10 +1083,10 @@ export default function PublishPage({ onNavigate, currentPath }) {
             {/* Minimal Product Summary Row */}
             <div className="my-5 p-3.5 bg-black/40 rounded-xl border border-white/10 flex items-center gap-3.5 text-left">
               <div className="w-14 h-14 rounded-lg bg-black/60 border border-white/10 overflow-hidden shrink-0">
-                <img 
-                  src={(publishedItem.images && publishedItem.images[0]) || publishedItem.image || '/images/placeholder.svg'} 
-                  alt={publishedItem.title} 
-                  className="w-full h-full object-cover" 
+                <img
+                  src={(publishedItem.images && publishedItem.images[0]) || publishedItem.image || '/images/placeholder.svg'}
+                  alt={publishedItem.title}
+                  className="w-full h-full object-cover"
                 />
               </div>
 
@@ -1151,15 +1151,15 @@ export default function PublishPage({ onNavigate, currentPath }) {
     <div className="min-h-screen bg-off-white pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-20 relative overflow-hidden">
       {/* Background Matrix Pattern */}
       <div className="absolute inset-x-0 top-0 h-[450px] pointer-events-none opacity-50 scale-y-[-1]">
-        <img 
-          alt="LED matrix pattern background" 
-          src="/images/led-matrix.png" 
-          className="w-full h-full object-cover" 
+        <img
+          alt="LED matrix pattern background"
+          src="/images/led-matrix.png"
+          className="w-full h-full object-cover"
         />
       </div>
 
       <div className={`relative z-10 mx-auto px-4 sm:px-6 transition-all duration-300 ${showPreview ? 'max-w-6xl' : 'max-w-4xl'}`}>
-        
+
         {/* Header (Only shown during draft mode, NOT in preview) */}
         {!showPreview && (
           <div className="text-center mb-4 sm:mb-6 pt-1 sm:pt-0 px-2">
@@ -1203,23 +1203,22 @@ export default function PublishPage({ onNavigate, currentPath }) {
               {/* LEFT: GALLERY & THUMBNAILS (7 columns on desktop) */}
               <div className="lg:col-span-7 space-y-4">
                 {/* Main Product Image */}
-                <div 
+                <div
                   style={
                     previewCardAspectRatio
                       ? {
-                          aspectRatio: `${previewCardAspectRatio}`,
-                          width: previewCardAspectRatio < 1.0 
-                            ? `min(100%, calc(min(82vh, 760px) * ${previewCardAspectRatio}))` 
-                            : previewCardAspectRatio <= 1.08
+                        aspectRatio: `${previewCardAspectRatio}`,
+                        width: previewCardAspectRatio < 1.0
+                          ? `min(100%, calc(min(82vh, 760px) * ${previewCardAspectRatio}))`
+                          : previewCardAspectRatio <= 1.08
                             ? `min(100%, calc(min(75vh, 560px) * ${previewCardAspectRatio}))`
                             : `min(100%, calc(min(72vh, 520px) * ${previewCardAspectRatio}))`,
-                          maxHeight: previewCardAspectRatio < 1.0 ? '82vh' : previewCardAspectRatio <= 1.08 ? '75vh' : '72vh',
-                        }
+                        maxHeight: previewCardAspectRatio < 1.0 ? '82vh' : previewCardAspectRatio <= 1.08 ? '75vh' : '72vh',
+                      }
                       : { maxHeight: '75vh' }
                   }
-                  className={`relative mx-auto rounded-[24px] overflow-hidden bg-[#0b0d09] border border-white/15 shadow-2xl group transition-all duration-300 ease-out flex items-center justify-center ${
-                    !previewCardAspectRatio ? 'w-full' : ''
-                  }`}
+                  className={`relative mx-auto rounded-[24px] overflow-hidden bg-[#0b0d09] border border-white/15 shadow-2xl group transition-all duration-300 ease-out flex items-center justify-center ${!previewCardAspectRatio ? 'w-full' : ''
+                    }`}
                 >
                   <img
                     src={getReorderedImages()[previewActiveImageIndex] || getReorderedImages()[0] || '/images/placeholder.svg'}
@@ -1274,11 +1273,10 @@ export default function PublishPage({ onNavigate, currentPath }) {
                         key={idx}
                         type="button"
                         onClick={() => setPreviewActiveImageIndex(idx)}
-                        className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
-                          previewActiveImageIndex === idx
+                        className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${previewActiveImageIndex === idx
                             ? 'border-[#70D100] scale-105 shadow-md'
                             : 'border-white/15 opacity-60 hover:opacity-100'
-                        }`}
+                          }`}
                       >
                         <img
                           src={img}
@@ -1550,7 +1548,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
         ) : (
           /* FORM STATE */
           <form onSubmit={handleSubmit} className="bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-10 text-white shadow-2xl space-y-6 sm:space-y-8">
-            
+
             {/* Top Discard Edits Action inside Black Box */}
             {showDiscardButton && (
               <div className="flex items-center justify-end -mt-1 sm:-mt-2 -mb-2 sm:-mb-3 animate-fadeIn">
@@ -1568,7 +1566,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
                 </button>
               </div>
             )}
-            
+
             {/* General Error Notice in Form Mode */}
             {errors.general && (
               <div className="p-4 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-center gap-2.5">
@@ -1576,7 +1574,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
                 <span>{errors.general}</span>
               </div>
             )}
-            
+
             {/* 1. Drag & Drop Image Uploader */}
             <div>
               <div className="flex items-center justify-between mb-2">
@@ -1596,11 +1594,10 @@ export default function PublishPage({ onNavigate, currentPath }) {
                   }}
                   onDragLeave={() => setIsDragging(false)}
                   onDrop={handleDrop}
-                  className={`relative border-2 border-dashed rounded-[16px] p-6 sm:p-8 text-center transition-all cursor-pointer ${
-                    isDragging
+                  className={`relative border-2 border-dashed rounded-[16px] p-6 sm:p-8 text-center transition-all cursor-pointer ${isDragging
                       ? 'border-[#70D100] bg-[#70D100]/10'
                       : 'border-white/20 bg-[#171914] hover:border-[#70D100]/50'
-                  }`}
+                    }`}
                 >
                   <input
                     type="file"
@@ -1657,18 +1654,33 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     <span className="flex items-center gap-1.5 text-white/80">
                       <span className="text-[#70D100] font-bold">✓</span> {images.length} of {MAX_IMAGES} photos added
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setIsCoverPreviewOpen(true)}
-                      className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black px-3 py-1 rounded-full text-xs font-semibold border border-white/20 flex items-center gap-1.5 transition-all cursor-pointer shadow hover:scale-105 active:scale-95"
-                      title="Preview how this listing card appears to students on the marketplace feed"
-                    >
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
-                      <span>Cover Preview</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsCoverModalOpen(true)}
+                        className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black px-3 py-1 rounded-full text-xs font-semibold border border-white/20 flex items-center gap-1.5 transition-all cursor-pointer shadow hover:scale-105 active:scale-95"
+                        title="Adjust how the cover photo appears on marketplace cards"
+                      >
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                          <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                          <circle cx="8.5" cy="8.5" r="1.5" />
+                          <polyline points="21 15 16 10 5 21" />
+                        </svg>
+                        <span>Cover View</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsCoverPreviewOpen(true)}
+                        className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black px-3 py-1 rounded-full text-xs font-semibold border border-white/20 flex items-center gap-1.5 transition-all cursor-pointer shadow hover:scale-105 active:scale-95"
+                        title="Preview how this listing card appears to students on the marketplace feed"
+                      >
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                        <span>Cover Preview</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
@@ -1677,11 +1689,10 @@ export default function PublishPage({ onNavigate, currentPath }) {
                       return (
                         <div
                           key={index}
-                          className={`relative aspect-square rounded-2xl overflow-hidden group transition-all bg-[#0b0d09] ${
-                            isCover
+                          className={`relative aspect-square rounded-2xl overflow-hidden group transition-all bg-[#0b0d09] ${isCover
                               ? 'border-2 border-[#70D100] shadow-[0_0_15px_rgba(112,209,0,0.3)] scale-[1.02]'
                               : 'border border-white/15 hover:border-white/40'
-                          }`}
+                            }`}
                         >
                           <img
                             src={imgSrc}
@@ -1734,9 +1745,9 @@ export default function PublishPage({ onNavigate, currentPath }) {
                                 title="Adjust how this cover photo appears on marketplace cards"
                               >
                                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                                  <circle cx="8.5" cy="8.5" r="1.5"/>
-                                  <polyline points="21 15 16 10 5 21"/>
+                                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                                  <circle cx="8.5" cy="8.5" r="1.5" />
+                                  <polyline points="21 15 16 10 5 21" />
                                 </svg>
                                 <span>Cover View</span>
                               </button>
@@ -1788,9 +1799,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={titleFieldInfo.placeholder}
-                  className={`w-full bg-[#171914] border rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${
-                    errors.title ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
-                  }`}
+                  className={`w-full bg-[#171914] border rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${errors.title ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
+                    }`}
                 />
                 {errors.title && <p className="text-red-400 text-xs mt-1">⚠️ {errors.title}</p>}
               </div>
@@ -1839,9 +1849,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
                       setPrice(digits);
                     }}
                     placeholder={category === 'Flat Deals' ? '12000' : '650'}
-                    className={`w-full bg-[#171914] border rounded-xl pl-8 pr-4 py-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${
-                      errors.price ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
-                    }`}
+                    className={`w-full bg-[#171914] border rounded-xl pl-8 pr-4 py-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${errors.price ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
+                      }`}
                   />
                 </div>
                 {errors.price && <p className="text-red-400 text-xs mt-1">⚠️ {errors.price}</p>}
@@ -1896,9 +1905,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
                       value={customLocation}
                       onChange={(e) => setCustomLocation(e.target.value)}
                       placeholder={category === 'Flat Deals' ? "Enter flat address / building (e.g. Abode Valley Tower 3, Estancia Block B...)" : "Enter custom location (e.g. Abode Valley Block B, Potheri Gate 1...)"}
-                      className={`w-full bg-[#171914] border rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${
-                        errors.location ? 'border-red-500' : 'border-[#70D100]/60 focus:border-[#70D100]'
-                      }`}
+                      className={`w-full bg-[#171914] border rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${errors.location ? 'border-red-500' : 'border-[#70D100]/60 focus:border-[#70D100]'
+                        }`}
                     />
                   </div>
                 )}
@@ -2098,9 +2106,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     ? "Describe your flat deal (e.g. room amenities, AC/WiFi, kitchen setup, balcony, flatmates, nearby landmarks like Abode/Estancia, rules)."
                     : "Describe your item (usage duration, semester details, included accessories, reason for selling)."
                 }
-                className={`w-full bg-[#171914] border rounded-xl p-4 text-sm text-white placeholder:text-white/30 outline-none transition-colors resize-none ${
-                  errors.description ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
-                }`}
+                className={`w-full bg-[#171914] border rounded-xl p-4 text-sm text-white placeholder:text-white/30 outline-none transition-colors resize-none ${errors.description ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
+                  }`}
               />
               {errors.description && <p className="text-red-400 text-xs mt-1">⚠️ {errors.description}</p>}
             </div>
@@ -2187,24 +2194,24 @@ export default function PublishPage({ onNavigate, currentPath }) {
         onSave={handleSaveCoverView}
       />
 
-      {/* Cover Card Live Feed Preview Modal */}
+      {/* Cover Marketplace Card Live Preview Modal */}
       <CoverCardPreviewModal
-        isOpen={isCoverPreviewOpen}
+        isOpen={isCoverPreviewOpen && images.length > 0}
         onClose={() => setIsCoverPreviewOpen(false)}
-        formData={{
-          title,
-          price,
-          category,
-          condition,
-          description,
-          pickupLocation: locationSelect === 'Other' ? customLocation : locationSelect,
-          negotiable: isNegotiable,
-          brokerage,
-          securityDeposit,
-          peopleCount,
-          coverImage: images[coverIndex] || images[0] || null,
+        onOpenAdjust={() => {
+          setIsCoverPreviewOpen(false);
+          setIsCoverModalOpen(true);
         }}
-        currentUser={currentUser}
+        coverImage={originalImages[coverIndex] || images[coverIndex] || null}
+        coverConfig={coverViewConfigs[coverIndex] || null}
+        itemTitle={title}
+        itemPrice={price}
+        itemCategory={category}
+        itemDescription={description}
+        sellerName={currentUser?.name || currentUser?.displayName || 'SRM Student'}
+        sellerAvatar={currentUser?.avatar || currentUser?.photoURL || null}
+        imagesCount={images.length}
+        condition={condition}
       />
     </div>
   );

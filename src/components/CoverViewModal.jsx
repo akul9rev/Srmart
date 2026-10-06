@@ -238,9 +238,6 @@ export default function CoverViewModal({
   useEffect(() => {
     const onWindowMove = (e) => {
       if (!dragStateRef.current) return;
-      if (e.cancelable) {
-        try { e.preventDefault(); } catch (err) {}
-      }
       handlePointerMove(e);
     };
     const onWindowUp = () => {
@@ -314,12 +311,12 @@ export default function CoverViewModal({
   if (!isOpen || !imageUrl) return null;
 
   return (
-    <div 
+    <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md select-none animate-in fade-in duration-200"
       onMouseUp={handlePointerUp}
       onTouchEnd={handlePointerUp}
     >
-      <div 
+      <div
         className="w-full max-w-xl bg-[#0c0e09] border border-white/15 rounded-[22px] shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -344,17 +341,13 @@ export default function CoverViewModal({
         </div>
 
         {/* Viewport: Full image with interactive movable and resizable square crop box */}
-        <div 
-          className="relative w-full h-[58vh] sm:h-[64vh] bg-black/95 flex items-center justify-center p-3 overflow-hidden touch-none"
+        <div
+          className="relative w-full h-[58vh] sm:h-[64vh] bg-black/95 flex items-center justify-center p-3 overflow-hidden"
           onMouseMove={handlePointerMove}
           onTouchMove={handlePointerMove}
         >
           {imageLoaded && crop ? (
-            <div 
-              onMouseDown={handlePointerDownMove}
-              onTouchStart={handlePointerDownMove}
-              className="relative max-w-full max-h-full inline-block cursor-move touch-none"
-            >
+            <div className="relative max-w-full max-h-full inline-block">
               {/* Full Image Displayed Unclipped */}
               <img
                 ref={imgRef}
@@ -365,7 +358,7 @@ export default function CoverViewModal({
               />
 
               {/* Darkened overlay outside the crop box */}
-              <div 
+              <div
                 className="absolute inset-0 pointer-events-none"
                 style={{
                   background: `rgba(0, 0, 0, 0.65)`,
