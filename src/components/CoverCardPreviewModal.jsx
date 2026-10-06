@@ -4,6 +4,18 @@ import { sanitizeAvatar } from '../utils/avatarUtils';
 export default function CoverCardPreviewModal({
   isOpen,
   onClose,
+  onOpenAdjust,
+  // Props can be passed directly or inside formData
+  coverImage: propCoverImage,
+  coverConfig: propCoverConfig,
+  itemTitle: propItemTitle,
+  itemPrice: propItemPrice,
+  itemCategory: propItemCategory,
+  itemDescription: propItemDescription,
+  sellerName: propSellerName,
+  sellerAvatar: propSellerAvatar,
+  imagesCount: propImagesCount = 1,
+  condition: propCondition,
   formData = {},
   currentUser = null,
 }) {
@@ -28,28 +40,41 @@ export default function CoverCardPreviewModal({
 
   if (!isOpen) return null;
 
-  // Generic basic fallback terms when user has not yet entered details
-  const hasValidPrice =
-    formData?.price !== '' &&
-    formData?.price !== undefined &&
-    formData?.price !== null &&
-    !isNaN(Number(formData?.price));
+  // Resolve values prioritizing direct props, then formData, then fallback basic generic terms
+  const rawTitle = propItemTitle ?? formData?.title;
+  const title = (rawTitle && String(rawTitle).trim()) ? String(rawTitle).trim() : 'Item Name';
 
-  const title = formData?.title?.trim() || 'Item Name';
-  const price = hasValidPrice ? Number(formData.price) : 0;
-  const category = formData?.category?.trim() || 'Category';
-  const condition = formData?.condition?.trim() || 'Condition';
-  const description = formData?.description?.trim() || 'Item Description';
+  const rawPrice = propItemPrice ?? formData?.price;
+  const hasValidPrice =
+    rawPrice !== '' &&
+    rawPrice !== undefined &&
+    rawPrice !== null &&
+    !isNaN(Number(rawPrice));
+  const price = hasValidPrice ? Number(rawPrice) : 0;
+
+  const rawCategory = propItemCategory ?? formData?.category;
+  const category = (rawCategory && String(rawCategory).trim()) ? String(rawCategory).trim() : 'Category';
+
+  const rawCondition = propCondition ?? formData?.condition;
+  const condition = (rawCondition && String(rawCondition).trim()) ? String(rawCondition).trim() : 'Condition';
+
+  const rawDescription = propItemDescription ?? formData?.description;
+  const description = (rawDescription && String(rawDescription).trim()) ? String(rawDescription).trim() : 'Item Description';
+
   const pickupLocation = formData?.pickupLocation?.trim() || 'Campus Location';
-  const coverImage = formData?.coverImage || '/images/placeholder.svg';
+  const coverImage = propCoverImage || formData?.coverImage || '/images/placeholder.svg';
   const isNegotiable = formData?.negotiable !== undefined ? Boolean(formData.negotiable) : true;
 
-  const sellerName =
+  const resolvedSellerName =
+    propSellerName ||
     (currentUser?.name && currentUser.name !== 'SRM Student' ? currentUser.name : null) ||
     currentUser?.full_name ||
     'Seller Name';
-  const sellerAvatar = sanitizeAvatar(currentUser?.avatar || currentUser?.avatar_url || null);
-  const sellerInitial = sellerName ? sellerName.trim().charAt(0).toUpperCase() : 'S';
+  const rawAvatar = propSellerAvatar || currentUser?.avatar || currentUser?.avatar_url || null;
+  const sellerAvatar = sanitizeAvatar(rawAvatar);
+  const sellerInitial = resolvedSellerName ? resolvedSellerName.trim().charAt(0).toUpperCase() : 'S';
+
+  const crop = propCoverConfig?.crop || null;
 
   return (
     <div
@@ -85,19 +110,35 @@ export default function CoverCardPreviewModal({
         </div>
 
         {/* Live Marketplace Feed Card (Reduced Size, All Details Included) */}
-        <div className="p-2.5 flex items-center justify-center">
+        <div className="p-2.5 flex flex-col items-center justify-center space-y-2">
           <div className="w-full rounded-[14px] bg-[#171914] border border-white/10 p-2.5 flex flex-col space-y-1.5 shadow-md">
-            {/* Square Cover Photo with Heart Icon */}
+            {/* Square Cover Photo with Heart Icon & Photo Count */}
             <div className="relative w-full aspect-square rounded-[10px] overflow-hidden bg-black/60 border border-white/5 flex-shrink-0">
               <img
                 src={coverImage}
                 alt={title}
                 className="w-full h-full object-cover"
+                style={
+                  crop
+                    ? {
+                        objectPosition: `${crop.x * 100}% ${crop.y * 100}%`,
+                      }
+                    : undefined
+                }
                 onError={(e) => {
                   e.target.onerror = null;
                   e.target.src = '/images/placeholder.svg';
                 }}
               />
+
+              {/* Photo Count Badge */}
+              {imagesCount > 1 && (
+                <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white/90 text-[8.5px] font-mono shadow-xs">
+                  1/{imagesCount}
+                </div>
+              )}
+
+              {/* Heart Badge */}
               <div className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/50 backdrop-blur-md border border-white/15 text-white/70 shadow-xs">
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
@@ -168,7 +209,7 @@ export default function CoverCardPreviewModal({
                   {sellerAvatar ? (
                     <img
                       src={sellerAvatar}
-                      alt={sellerName}
+                      alt={resolvedSellerName}
                       className="w-full h-full object-cover"
                       onError={(e) => {
                         e.target.style.display = 'none';
@@ -186,7 +227,7 @@ export default function CoverCardPreviewModal({
                   </span>
                 </div>
                 <span className="truncate text-white font-medium text-[10px]">
-                  {sellerName}
+                  {resolvedSellerName}
                 </span>
               </div>
 
@@ -201,6 +242,22 @@ export default function CoverCardPreviewModal({
               </div>
             </div>
           </div>
+
+          {/* Optional Action Button: Adjust Framing */}
+          {onOpenAdjust && (
+            <button
+              type="button"
+              onClick={onOpenAdjust}
+              className="w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-[#70D100]/15 text-white/80 hover:text-[#70D100] border border-white/15 hover:border-[#70D100]/40 transition-all text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+              <span>Adjust Cover Framing</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

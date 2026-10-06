@@ -101,7 +101,9 @@ export default function CoverViewModal({
   };
 
   const handlePointerDownMove = (e) => {
-    e.preventDefault();
+    if (e.cancelable) {
+      try { e.preventDefault(); } catch (err) {}
+    }
     e.stopPropagation();
     const clientX = e.clientX ?? e.touches?.[0]?.clientX;
     const clientY = e.clientY ?? e.touches?.[0]?.clientY;
@@ -110,12 +112,59 @@ export default function CoverViewModal({
   };
 
   const handlePointerDownCorner = (handleType, e) => {
-    e.preventDefault();
+    if (e.cancelable) {
+      try { e.preventDefault(); } catch (err) {}
+    }
     e.stopPropagation();
     const clientX = e.clientX ?? e.touches?.[0]?.clientX;
     const clientY = e.clientY ?? e.touches?.[0]?.clientY;
     if (clientX === undefined || clientY === undefined) return;
     startDrag(handleType, clientX, clientY);
+  };
+
+  // Allows user to tap or drag anywhere on the photo outside the crop box to center/slide the box there
+  const handleContainerPointerDown = (e) => {
+    if (!crop || !imgRef.current) return;
+    const clientX = e.clientX ?? e.touches?.[0]?.clientX;
+    const clientY = e.clientY ?? e.touches?.[0]?.clientY;
+    if (clientX === undefined || clientY === undefined) return;
+
+    const rect = imgRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const clickRelX = (clientX - rect.left) / rect.width;
+    const clickRelY = (clientY - rect.top) / rect.height;
+
+    // Check if clicked inside the box
+    const inBox =
+      clickRelX >= crop.x &&
+      clickRelX <= crop.x + crop.width &&
+      clickRelY >= crop.y &&
+      clickRelY <= crop.y + crop.height;
+
+    if (!inBox) {
+      if (e.cancelable) {
+        try { e.preventDefault(); } catch (err) {}
+      }
+      const maxX = Math.max(0, 1 - crop.width);
+      const maxY = Math.max(0, 1 - crop.height);
+      const targetX = Math.max(0, Math.min(maxX, clickRelX - crop.width / 2));
+      const targetY = Math.max(0, Math.min(maxY, clickRelY - crop.height / 2));
+
+      const updatedCrop = {
+        ...crop,
+        x: targetX,
+        y: targetY,
+      };
+      setCrop(updatedCrop);
+
+      dragStateRef.current = {
+        type: 'move',
+        startX: clientX,
+        startY: clientY,
+        initCrop: updatedCrop,
+      };
+    }
   };
 
   const handlePointerMove = (e) => {
@@ -139,8 +188,8 @@ export default function CoverViewModal({
       const deltaX = (clientX - startX) / rect.width;
       const deltaY = (clientY - startY) / rect.height;
 
-      const maxX = 1 - initCrop.width;
-      const maxY = 1 - initCrop.height;
+      const maxX = Math.max(0, 1 - initCrop.width);
+      const maxY = Math.max(0, 1 - initCrop.height);
 
       const newX = Math.max(0, Math.min(maxX, initCrop.x + deltaX));
       const newY = Math.max(0, Math.min(maxY, initCrop.y + deltaY));
@@ -238,6 +287,11 @@ export default function CoverViewModal({
   useEffect(() => {
     const onWindowMove = (e) => {
       if (!dragStateRef.current) return;
+      if (e.cancelable) {
+        try {
+          e.preventDefault();
+        } catch (err) {}
+      }
       handlePointerMove(e);
     };
     const onWindowUp = () => {
@@ -347,14 +401,18 @@ export default function CoverViewModal({
           onTouchMove={handlePointerMove}
         >
           {imageLoaded && crop ? (
-            <div className="relative max-w-full max-h-full inline-block">
+            <div
+              className="relative max-w-full max-h-full inline-block cursor-pointer select-none"
+              onMouseDown={handleContainerPointerDown}
+              onTouchStart={handleContainerPointerDown}
+            >
               {/* Full Image Displayed Unclipped */}
               <img
                 ref={imgRef}
                 src={imageUrl}
                 alt="Full Cover View"
                 draggable={false}
-                className="max-w-full max-h-[56vh] sm:max-h-[62vh] object-contain block pointer-events-none"
+                className="max-w-full max-h-[56vh] sm:max-h-[62vh] object-contain block pointer-events-none select-none"
               />
 
               {/* Darkened overlay outside the crop box */}
@@ -403,40 +461,40 @@ export default function CoverViewModal({
                 <div
                   onMouseDown={(e) => handlePointerDownCorner('nw', e)}
                   onTouchStart={(e) => handlePointerDownCorner('nw', e)}
-                  className="absolute -top-4 -left-4 w-9 h-9 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
+                  className="absolute -top-3.5 -left-3.5 w-7 h-7 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
                   title="Resize square"
                 >
-                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
+                  <div className="w-3 h-3 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
                 </div>
 
                 {/* Top-Right */}
                 <div
                   onMouseDown={(e) => handlePointerDownCorner('ne', e)}
                   onTouchStart={(e) => handlePointerDownCorner('ne', e)}
-                  className="absolute -top-4 -right-4 w-9 h-9 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
+                  className="absolute -top-3.5 -right-3.5 w-7 h-7 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
                   title="Resize square"
                 >
-                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
+                  <div className="w-3 h-3 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
                 </div>
 
                 {/* Bottom-Right */}
                 <div
                   onMouseDown={(e) => handlePointerDownCorner('se', e)}
                   onTouchStart={(e) => handlePointerDownCorner('se', e)}
-                  className="absolute -bottom-4 -right-4 w-9 h-9 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
+                  className="absolute -bottom-3.5 -right-3.5 w-7 h-7 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
                   title="Resize square"
                 >
-                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
+                  <div className="w-3 h-3 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
                 </div>
 
                 {/* Bottom-Left */}
                 <div
                   onMouseDown={(e) => handlePointerDownCorner('sw', e)}
                   onTouchStart={(e) => handlePointerDownCorner('sw', e)}
-                  className="absolute -bottom-4 -left-4 w-9 h-9 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
+                  className="absolute -bottom-3.5 -left-3.5 w-7 h-7 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
                   title="Resize square"
                 >
-                  <div className="w-3.5 h-3.5 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
+                  <div className="w-3 h-3 bg-white border-2 border-[#70D100] rounded-sm shadow-md pointer-events-none" />
                 </div>
               </div>
             </div>
