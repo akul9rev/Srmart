@@ -324,20 +324,56 @@ export default function PublishPage({ onNavigate, currentPath }) {
     }
   }, [editId]);
 
+  const hasUnsavedEdits = Boolean(
+    editingItem && (
+      hasRestoredDraft ||
+      title !== (editingItem.title || '') ||
+      category !== (editingItem.category || '') ||
+      price !== String(editingItem.price || '') ||
+      condition !== (editingItem.condition || 'Good') ||
+      description !== (editingItem.description || '') ||
+      brand !== (editingItem.brand || '') ||
+      model !== (editingItem.model || '') ||
+      usageDuration !== (editingItem.usageDuration || '') ||
+      accessories !== (editingItem.accessories || '') ||
+      gearCount !== (editingItem.gearCount || '') ||
+      engine !== (editingItem.engine || '') ||
+      material !== (editingItem.material || '') ||
+      dimensions !== (editingItem.dimensions || '') ||
+      size !== (editingItem.size || 'L') ||
+      departmentSpec !== (editingItem.departmentSpec || '') ||
+      author !== (editingItem.author || '') ||
+      edition !== (editingItem.edition || '') ||
+      subject !== (editingItem.subject || '') ||
+      notesIncluded !== (editingItem.notesIncluded || '') ||
+      brokerage !== String(editingItem.brokerage ?? '0') ||
+      securityDeposit !== String(editingItem.securityDeposit ?? '') ||
+      peopleCount !== (editingItem.peopleCount || '1 BHK (2 Members)') ||
+      previewFitMode !== (editingItem.fitMode || editingItem.fit_mode || editingItem.specifications?.fitMode || 'cover') ||
+      Object.keys(savedCropConfigs).length > 0 ||
+      images.length !== (editingItem.images?.length || (editingItem.image ? 1 : 0)) ||
+      images.some((img, idx) => img !== (editingItem.images?.[idx] || (idx === 0 ? editingItem.image : null)))
+    )
+  );
+
+  const showDiscardButton = hasUnsavedEdits || (!editingItem && hasRestoredDraft);
+
   // Auto-save form data to storage whenever user inputs or updates details
   useEffect(() => {
     if (publishedItem) return; // Don't persist once published/updated
     if (editId && !editingItem) return; // Wait until editingItem loads before saving edit draft
 
-    // If user permanently discarded edits, never resurrect the draft
+    // In edit mode: only auto-save if user actually has unsaved edits
     if (editId) {
-      if (isDiscardedRef.current) return;
-      const discardKey = `discarded_draft_${editingItem?.id || editId}`;
-      try {
-        if (localStorage.getItem(discardKey) === 'true' || sessionStorage.getItem(discardKey) === 'true') {
-          return;
-        }
-      } catch (e) {}
+      if (!hasUnsavedEdits) return;
+      if (isDiscardedRef.current) {
+        isDiscardedRef.current = false;
+        const discardKey = `discarded_draft_${editingItem?.id || editId}`;
+        try {
+          localStorage.removeItem(discardKey);
+          sessionStorage.removeItem(discardKey);
+        } catch (e) {}
+      }
     }
 
     const currentKey = editId
@@ -1077,8 +1113,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
         
         {/* Header (Only shown during draft mode, NOT in preview) */}
         {!showPreview && (
-          <div className="text-center mb-8 sm:mb-12 pt-2 sm:pt-0 px-2">
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-medium text-black leading-tight mb-3">
+          <div className="text-center mb-4 sm:mb-6 pt-1 sm:pt-0 px-2">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-medium text-black leading-tight mb-2 sm:mb-3">
               {editingItem ? 'Edit Your Listing' : (
                 <>
                   Publish An <span className="text-[#3F7700]">Item</span>
@@ -1090,24 +1126,6 @@ export default function PublishPage({ onNavigate, currentPath }) {
                 ? 'Update your product details, photos, or pricing on the SRMART marketplace.'
                 : 'Create a marketplace listing to sell textbooks, calculators, lab coats, or equipment directly around campus.'}
             </p>
-          </div>
-        )}
-
-        {!showPreview && hasRestoredDraft && (
-          <div className="mb-6 flex items-center justify-end animate-fadeIn">
-            <button
-              type="button"
-              onClick={editingItem ? handleDiscardEditDraft : () => { resetForm(); }}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md flex items-center gap-2 border border-red-500/40"
-              title="Discard edits permanently"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 6h18" />
-                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-              </svg>
-              <span>Discard edits</span>
-            </button>
           </div>
         )}
 
@@ -1491,6 +1509,25 @@ export default function PublishPage({ onNavigate, currentPath }) {
         ) : (
           /* FORM STATE */
           <form onSubmit={handleSubmit} className="bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-10 text-white shadow-2xl space-y-6 sm:space-y-8">
+            
+            {/* Top Discard Edits Action inside Black Box */}
+            {showDiscardButton && (
+              <div className="flex items-center justify-end -mt-1 sm:-mt-2 -mb-2 sm:-mb-3 animate-fadeIn">
+                <button
+                  type="button"
+                  onClick={editingItem ? handleDiscardEditDraft : resetForm}
+                  className="px-4 py-1.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md flex items-center gap-1.5 border border-red-500/40"
+                  title="Discard edits permanently"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 6h18" />
+                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                  </svg>
+                  <span>Discard edits</span>
+                </button>
+              </div>
+            )}
             
             {/* General Error Notice in Form Mode */}
             {errors.general && (
