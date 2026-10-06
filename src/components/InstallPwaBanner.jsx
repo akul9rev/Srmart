@@ -5,7 +5,9 @@ export default function InstallPwaBanner() {
   const [isDismissed, setIsDismissed] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [showAndroidGuide, setShowAndroidGuide] = useState(false);
 
   useEffect(() => {
     // Check if running in standalone mode (already installed & opened as app)
@@ -34,19 +36,21 @@ export default function InstallPwaBanner() {
       setIsDismissed(true);
     }
 
-    // Detect iOS Safari
+    // Detect mobile platforms
     const userAgent = window.navigator.userAgent.toLowerCase();
     const isAppleDevice = /iphone|ipad|ipod/.test(userAgent);
     const isSafari = /safari/.test(userAgent) && !/chrome|crios|fxios/.test(userAgent);
-    if (isAppleDevice && isSafari) {
+    if (isAppleDevice || (isSafari && !/android/.test(userAgent))) {
       setIsIOS(true);
+    }
+    if (/android/.test(userAgent)) {
+      setIsAndroid(true);
     }
 
     const handleBeforeInstall = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
       // The browser ONLY fires beforeinstallprompt if the app is NOT installed!
-      // If the user uninstalled the app and opened the site, this guarantees it shows again.
       setIsStandalone(false);
       setIsDismissed(false);
       try {
@@ -90,14 +94,20 @@ export default function InstallPwaBanner() {
 
   const handleInstallClick = async () => {
     if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const choiceResult = await deferredPrompt.userChoice;
-      if (choiceResult.outcome === 'accepted') {
-        setIsDismissed(true);
+      try {
+        deferredPrompt.prompt();
+        const choiceResult = await deferredPrompt.userChoice;
+        if (choiceResult.outcome === 'accepted') {
+          setIsDismissed(true);
+        }
+        setDeferredPrompt(null);
+      } catch (err) {
+        if (isAndroid) setShowAndroidGuide(true);
       }
-      setDeferredPrompt(null);
     } else if (isIOS) {
       setShowIOSGuide(true);
+    } else if (isAndroid) {
+      setShowAndroidGuide(true);
     }
   };
 
@@ -106,8 +116,10 @@ export default function InstallPwaBanner() {
     sessionStorage.setItem('srmart_pwa_dismissed', 'true');
   };
 
-  // Do not render if installed, dismissed, or prompt not available
-  if (isStandalone || isDismissed || (!deferredPrompt && !isIOS)) {
+  // Do not render if installed or dismissed in current session
+  // On mobile (Android / iOS) or when deferredPrompt is available, show banner!
+  const isMobile = isAndroid || isIOS;
+  if (isStandalone || isDismissed || (!deferredPrompt && !isMobile)) {
     return null;
   }
 
@@ -127,7 +139,7 @@ export default function InstallPwaBanner() {
               Install Srmart App
             </h4>
             <p className="text-[11px] text-white/70 truncate">
-              Add to Home Screen for 1-tap campus access
+              Campus Marketplace • 1-tap fast access
             </p>
           </div>
         </div>
@@ -155,6 +167,20 @@ export default function InstallPwaBanner() {
         </div>
 
       </div>
+
+      {/* Android Instructions Guide Popover */}
+      {showAndroidGuide && (
+        <div className="mt-2 bg-[#171914] border border-[#70D100]/30 rounded-xl p-3 text-xs text-white/90 shadow-2xl space-y-2 animate-fadeIn">
+          <div className="flex items-center justify-between font-bold text-[#70D100] uppercase text-[10px] tracking-wider">
+            <span>Install on Android:</span>
+            <button onClick={() => setShowAndroidGuide(false)} className="text-white/50 hover:text-white">✕</button>
+          </div>
+          <p className="text-white/80 leading-relaxed text-[11px]">
+            1. Tap the <strong>⋮ (three dots)</strong> menu in Chrome (top right).<br />
+            2. Tap <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.
+          </p>
+        </div>
+      )}
 
       {/* iOS Instructions Guide Popover */}
       {showIOSGuide && (

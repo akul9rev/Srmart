@@ -46,7 +46,7 @@
 
 /manifest.json
   Content-Type: application/manifest+json; charset=utf-8
-  Cache-Control: public, max-age=86400
+  Cache-Control: no-cache, no-store, must-revalidate
   Access-Control-Allow-Origin: *
 
 /googlea6d9d6c0b79aa2d8.html
