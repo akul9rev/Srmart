@@ -271,7 +271,7 @@ export default function ImageCropModal({
 
     ctx.restore();
 
-    // 6. Update Live Listing Preview (100% accurate)
+    // 6. Update Live Listing Preview (100% accurate, zero black bars)
     const prevCanvas = previewCanvasRef.current;
     if (prevCanvas && img && img.naturalWidth) {
       const pCtx = prevCanvas.getContext('2d');
@@ -279,35 +279,15 @@ export default function ImageCropModal({
       const ph = prevCanvas.height;
       pCtx.clearRect(0, 0, pw, ph);
 
-      // Card container background matching SRMart listing card (#12140f)
-      pCtx.fillStyle = '#12140f';
-      pCtx.fillRect(0, 0, pw, ph);
-
       // Natural image slice based on normCrop
       const srcX = Math.round(normCrop.x * img.naturalWidth);
       const srcY = Math.round(normCrop.y * img.naturalHeight);
       const srcW = Math.max(1, Math.round(normCrop.width * img.naturalWidth));
       const srcH = Math.max(1, Math.round(normCrop.height * img.naturalHeight));
 
-      // Scaling logic:
-      // 'default' (1:1 square): fills card edge-to-edge
-      // 'full' (Fit to Full): fits ENTIRE photo inside the square card with no edges cut off
-      // 'custom': fits user's custom crop selection inside the square card with no edges cut off
-      let scale;
-      if (cropMode === 'default') {
-        scale = Math.max(pw / srcW, ph / srcH);
-      } else {
-        scale = Math.min(pw / srcW, ph / srcH);
-      }
-
-      const dw = srcW * scale;
-      const dh = srcH * scale;
-      const dx = (pw - dw) / 2;
-      const dy = (ph - dh) / 2;
-
       pCtx.imageSmoothingEnabled = true;
       pCtx.imageSmoothingQuality = 'high';
-      pCtx.drawImage(img, srcX, srcY, srcW, srcH, dx, dy, dw, dh);
+      pCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, pw, ph);
     }
   }, [normCrop, cropMode, getImageDrawRect]);
 
@@ -758,11 +738,22 @@ function getCursorForTarget(target) {
             </div>
 
             {/* Accurate Preview Card */}
-            <div className="w-12 h-12 sm:w-44 sm:h-44 md:w-52 md:h-52 aspect-square rounded-[10px] sm:rounded-[18px] bg-[#12140f] border border-white/20 sm:border-2 shadow-xl overflow-hidden relative flex items-center justify-center flex-shrink-0">
+            <div 
+              style={{
+                aspectRatio: (normCrop && normCrop.width && normCrop.height && imgRef.current) 
+                  ? `${(normCrop.width * imgRef.current.naturalWidth) / (normCrop.height * imgRef.current.naturalHeight)}` 
+                  : '1/1',
+              }}
+              className="w-12 h-12 sm:w-44 md:w-52 max-h-44 md:max-h-52 rounded-[10px] sm:rounded-[18px] bg-[#12140f] border border-white/20 sm:border-2 shadow-xl overflow-hidden relative flex items-center justify-center flex-shrink-0 transition-all duration-200"
+            >
               <canvas
                 ref={previewCanvasRef}
                 width={320}
-                height={320}
+                height={
+                  (normCrop && normCrop.width && normCrop.height && imgRef.current)
+                    ? Math.max(160, Math.min(640, Math.round(320 / ((normCrop.width * imgRef.current.naturalWidth) / (normCrop.height * imgRef.current.naturalHeight)))))
+                    : 320
+                }
                 className="w-full h-full block"
               />
             </div>

@@ -1165,13 +1165,15 @@ export default function PublishPage({ onNavigate, currentPath }) {
                           aspectRatio: `${previewCardAspectRatio}`,
                           width: previewCardAspectRatio < 1.0 
                             ? `min(100%, calc(min(82vh, 760px) * ${previewCardAspectRatio}))` 
-                            : '100%',
-                          maxHeight: previewCardAspectRatio < 1.0 ? '82vh' : '72vh',
+                            : previewCardAspectRatio <= 1.08
+                            ? `min(100%, calc(min(75vh, 560px) * ${previewCardAspectRatio}))`
+                            : `min(100%, calc(min(72vh, 520px) * ${previewCardAspectRatio}))`,
+                          maxHeight: previewCardAspectRatio < 1.0 ? '82vh' : previewCardAspectRatio <= 1.08 ? '75vh' : '72vh',
                         }
                       : { maxHeight: '75vh' }
                   }
                   className={`relative mx-auto rounded-[24px] overflow-hidden bg-[#0b0d09] border border-white/15 shadow-2xl group transition-all duration-300 ease-out flex items-center justify-center ${
-                    !previewCardAspectRatio ? 'w-full aspect-[4/3] sm:aspect-[16/10]' : ''
+                    !previewCardAspectRatio ? 'w-full' : ''
                   }`}
                 >
                   <img

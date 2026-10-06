@@ -794,13 +794,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                       aspectRatio: `${cardAspectRatio}`,
                       width: cardAspectRatio < 1.0 
                         ? `min(100%, calc(min(82vh, 760px) * ${cardAspectRatio}))` 
-                        : '100%',
-                      maxHeight: cardAspectRatio < 1.0 ? '82vh' : '72vh',
+                        : cardAspectRatio <= 1.08
+                        ? `min(100%, calc(min(75vh, 560px) * ${cardAspectRatio}))`
+                        : `min(100%, calc(min(72vh, 520px) * ${cardAspectRatio}))`,
+                      maxHeight: cardAspectRatio < 1.0 ? '82vh' : cardAspectRatio <= 1.08 ? '75vh' : '72vh',
                     }
                   : { maxHeight: '75vh' }
               }
               className={`relative mx-auto rounded-[22px] overflow-hidden bg-[#0c0e0a] border border-white/10 shadow-2xl group transition-all duration-300 ease-out cursor-zoom-in flex items-center justify-center ${
-                !cardAspectRatio ? 'w-full aspect-[4/3] sm:aspect-[16/10]' : ''
+                !cardAspectRatio ? 'w-full' : ''
               }`}
             >
               <img
