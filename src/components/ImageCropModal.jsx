@@ -105,7 +105,7 @@ export default function ImageCropModal({
         imgRef.current = img;
         const initialMode = savedCropConfig?.mode || 'custom';
         setCropMode(initialMode);
-        if (initialMode === 'custom' && savedCropConfig?.normCrop) {
+        if (savedCropConfig?.normCrop) {
           setNormCrop(savedCropConfig.normCrop);
         } else if (initialMode === 'full') {
           setNormCrop({ x: 0, y: 0, width: 1, height: 1 });

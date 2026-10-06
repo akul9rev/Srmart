@@ -367,6 +367,24 @@ export const listingService = {
 
       const { error: imgInsertError } = await supabase.from('listing_images').insert(imageRecords);
       if (imgInsertError) throw imgInsertError;
+
+      // 3. Upload and persist original uncropped images if provided in specifications
+      if (listingData.specifications?.originalImages && Array.isArray(listingData.specifications.originalImages)) {
+        try {
+          const originalUrls = await this.uploadImages(effectiveSellerId, listingData.specifications.originalImages);
+          if (originalUrls && originalUrls.length > 0) {
+            await supabase.from('listings').update({
+              specifications: {
+                ...(newListing.specifications || {}),
+                originalImages: originalUrls,
+                savedCropConfigs: listingData.specifications.savedCropConfigs || {},
+              }
+            }).eq('id', newListing.id);
+          }
+        } catch (origErr) {
+          console.warn('Original photos storage upload notice:', origErr);
+        }
+      }
     } catch (step2Err) {
       console.error('Image handling failed during listing creation:', step2Err);
       // Roll back the newly created listing row to prevent orphaned headless listings
@@ -481,6 +499,27 @@ export const listingService = {
       } catch (imgErr) {
         console.error('Listing images update notice:', imgErr);
         throw imgErr;
+      }
+    }
+
+    // Also upload and persist original uncropped images if provided in specifications
+    if (updatedFields.specifications?.originalImages && Array.isArray(updatedFields.specifications.originalImages)) {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const activeUser = sessionData?.session?.user;
+        if (activeUser?.id) {
+          const originalUrls = await this.uploadImages(activeUser.id, updatedFields.specifications.originalImages);
+          if (originalUrls && originalUrls.length > 0) {
+            await supabase.from('listings').update({
+              specifications: {
+                ...(updatedFields.specifications || {}),
+                originalImages: originalUrls,
+              }
+            }).eq('id', listingId);
+          }
+        }
+      } catch (origErr) {
+        console.warn('Update original photos storage upload notice:', origErr);
       }
     }
 

@@ -78,6 +78,16 @@ export default function PublishPage({ onNavigate, currentPath }) {
 
   const handleSaveCrop = (croppedDataUrl, targetIdx, cropConfig) => {
     if (targetIdx === null || targetIdx === undefined) return;
+
+    // Ensure originalImages[targetIdx] retains the pristine uncropped photo
+    setOriginalImages((prev) => {
+      const copy = [...prev];
+      if (!copy[targetIdx] && images[targetIdx]) {
+        copy[targetIdx] = images[targetIdx];
+      }
+      return copy;
+    });
+
     setImages((prev) => {
       const copy = [...prev];
       if (copy[targetIdx] !== undefined) {
@@ -144,12 +154,14 @@ export default function PublishPage({ onNavigate, currentPath }) {
       } catch (e) {}
     }
 
-    // 2. If storage quota exceeded (due to images), try saving without originalImages
+    // 2. If storage quota exceeded (due to images), keep only remote URLs (or small strings)
     try {
-      const withoutOriginals = JSON.stringify({ ...data, originalImages: data.images });
+      const remoteImages = (data.images || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/'));
+      const remoteOriginals = (data.originalImages || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/'));
+      const withRemoteOnly = JSON.stringify({ ...data, images: remoteImages, originalImages: remoteOriginals });
       for (const s of storages) {
         try {
-          s.setItem(key, withoutOriginals);
+          s.setItem(key, withRemoteOnly);
           return;
         } catch (e) {}
       }
@@ -275,10 +287,25 @@ export default function PublishPage({ onNavigate, currentPath }) {
     if (found.images && found.images.length > 0) {
       const loadedImgs = found.images.slice(0, MAX_IMAGES);
       setImages(loadedImgs);
-      setOriginalImages(loadedImgs);
+      const savedOriginals = found.specifications?.originalImages || found.originalImages || found.original_images;
+      if (Array.isArray(savedOriginals) && savedOriginals.length > 0) {
+        setOriginalImages(savedOriginals.slice(0, MAX_IMAGES));
+      } else {
+        setOriginalImages(loadedImgs);
+      }
     } else if (found.image) {
       setImages([found.image]);
-      setOriginalImages([found.image]);
+      const savedOriginals = found.specifications?.originalImages || found.originalImages || found.original_images;
+      if (Array.isArray(savedOriginals) && savedOriginals.length > 0) {
+        setOriginalImages(savedOriginals.slice(0, MAX_IMAGES));
+      } else {
+        setOriginalImages([found.image]);
+      }
+    }
+    if (found.specifications?.savedCropConfigs && typeof found.specifications.savedCropConfigs === 'object') {
+      setSavedCropConfigs(found.specifications.savedCropConfigs);
+    } else {
+      setSavedCropConfigs({});
     }
     if (found.fitMode || found.fit_mode || found.specifications?.fitMode) {
       setPreviewFitMode(found.fitMode || found.fit_mode || found.specifications?.fitMode);
@@ -569,6 +596,16 @@ export default function PublishPage({ onNavigate, currentPath }) {
     return [cover, ...others];
   };
 
+  const getReorderedIndices = () => {
+    if (!images || images.length === 0) return [];
+    const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
+    const indices = [safeCoverIndex];
+    for (let i = 0; i < images.length; i++) {
+      if (i !== safeCoverIndex) indices.push(i);
+    }
+    return indices;
+  };
+
   const getTitleFieldInfo = (cat) => {
     switch (cat) {
       case 'Flat Deals':
@@ -699,6 +736,15 @@ export default function PublishPage({ onNavigate, currentPath }) {
 
     try {
       const reorderedImages = getReorderedImages();
+      const reorderedIndices = getReorderedIndices();
+      const reorderedOriginalImages = reorderedIndices.map((idx) => originalImages[idx] || images[idx]);
+      const reorderedCropConfigs = {};
+      reorderedIndices.forEach((origIdx, newIdx) => {
+        if (savedCropConfigs[origIdx]) {
+          reorderedCropConfigs[newIdx] = savedCropConfigs[origIdx];
+        }
+      });
+
       const defaultImage = reorderedImages.length > 0 
         ? reorderedImages[0] 
         : '/images/placeholder.svg';
@@ -721,6 +767,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
         fit_mode: previewFitMode,
         specifications: {
           fitMode: previewFitMode,
+          originalImages: reorderedOriginalImages,
+          savedCropConfigs: reorderedCropConfigs,
         },
 
         // Category specific properties
@@ -1107,10 +1155,9 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     <button
                       type="button"
                       onClick={() => {
-                        const reordered = getReorderedImages();
-                        const activeImg = reordered[previewActiveImageIndex] || reordered[0];
-                        const origIdx = images.indexOf(activeImg);
-                        setCropTargetIndex(origIdx >= 0 ? origIdx : 0);
+                        const reorderedIndices = getReorderedIndices();
+                        const targetIdx = reorderedIndices[previewActiveImageIndex] ?? 0;
+                        setCropTargetIndex(targetIdx);
                       }}
                       className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-medium border border-white/15 flex items-center gap-1.5 transition-colors cursor-pointer shadow"
                       title="Crop & adjust this photo"
