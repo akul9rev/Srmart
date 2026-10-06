@@ -8,11 +8,25 @@ export default function InstallPwaBanner() {
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
   useEffect(() => {
-    // Check if already running in standalone mode (already installed)
-    const isApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-    if (isApp) {
-      setIsStandalone(true);
-      return;
+    // Check if running in standalone mode (already installed & opened as app)
+    const checkStandalone = () => {
+      const isApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      setIsStandalone(isApp);
+      return isApp;
+    };
+
+    checkStandalone();
+
+    // Check with modern browser API if app is currently installed on device
+    if ('getInstalledRelatedApps' in navigator) {
+      navigator.getInstalledRelatedApps().then((apps) => {
+        if (apps && apps.length > 0) {
+          setIsStandalone(true);
+        } else {
+          // If 0 apps found, app was uninstalled or never installed
+          setIsStandalone(false);
+        }
+      }).catch(() => {});
     }
 
     // Check if dismissed in this session
@@ -31,6 +45,13 @@ export default function InstallPwaBanner() {
     const handleBeforeInstall = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
+      // The browser ONLY fires beforeinstallprompt if the app is NOT installed!
+      // If the user uninstalled the app and opened the site, this guarantees it shows again.
+      setIsStandalone(false);
+      setIsDismissed(false);
+      try {
+        sessionStorage.removeItem('srmart_pwa_dismissed');
+      } catch (err) {}
     };
 
     const handleAppInstalled = () => {
@@ -42,12 +63,28 @@ export default function InstallPwaBanner() {
       } catch (e) {}
     };
 
+    // Re-check when user switches back to browser tab after uninstalling from home screen
+    const handleVisibilityOrFocus = () => {
+      checkStandalone();
+      if ('getInstalledRelatedApps' in navigator) {
+        navigator.getInstalledRelatedApps().then((apps) => {
+          if (!apps || apps.length === 0) {
+            setIsStandalone(false);
+          }
+        }).catch(() => {});
+      }
+    };
+
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
     };
   }, []);
 
