@@ -155,10 +155,16 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   useEffect(() => {
     if (!activeImage) return;
     const img = new Image();
-    img.src = activeImage;
-    img.onload = () => {
-      setIsPortrait(img.naturalHeight > img.naturalWidth);
+    const checkOrientation = () => {
+      if (img.naturalWidth && img.naturalHeight) {
+        setIsPortrait(img.naturalHeight > img.naturalWidth);
+      }
     };
+    img.onload = checkOrientation;
+    img.src = activeImage;
+    if (img.complete) {
+      checkOrientation();
+    }
   }, [activeImage]);
 
   useEffect(() => {
@@ -781,8 +787,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               onClick={() => setIsLightboxOpen(true)}
               className={`relative w-full rounded-[20px] overflow-hidden bg-black border border-black/10 shadow-xl group transition-all duration-300 cursor-zoom-in ${
                 isPortrait 
-                  ? 'aspect-[3/4] max-w-[500px] mx-auto' 
-                  : 'aspect-[4/3] sm:aspect-[16/10]'
+                  ? 'aspect-[3/4] max-w-[460px] sm:max-w-[500px] mx-auto' 
+                  : 'aspect-[4/3] sm:aspect-[16/10] max-w-full'
               }`}
             >
               <img
@@ -799,8 +805,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   e.target.src = '/images/placeholder.svg';
                 }}
                 className={`w-full h-full ${
-                  (product?.fitMode === 'contain' || product?.fit_mode === 'contain' || product?.specifications?.fitMode === 'contain')
-                    ? 'object-contain p-2'
+                  (product?.fitMode === 'contain' || product?.fit_mode === 'contain' || product?.specifications?.fitMode === 'contain' || isPortrait)
+                    ? 'object-contain'
                     : 'object-cover'
                 } transition-transform duration-500 group-hover:scale-[1.02]`}
               />
