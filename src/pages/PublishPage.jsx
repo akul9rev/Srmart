@@ -135,6 +135,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
   const loadedEditIdRef = React.useRef(null);
+  const isDiscardedRef = React.useRef(false);
 
   // --- Storage Persistence: Save form data so reload never loses user input ---
   const DRAFT_KEY_NEW = 'srmart_publish_draft_new';
@@ -328,6 +329,17 @@ export default function PublishPage({ onNavigate, currentPath }) {
     if (publishedItem) return; // Don't persist once published/updated
     if (editId && !editingItem) return; // Wait until editingItem loads before saving edit draft
 
+    // If user permanently discarded edits, never resurrect the draft
+    if (editId) {
+      if (isDiscardedRef.current) return;
+      const discardKey = `discarded_draft_${editingItem?.id || editId}`;
+      try {
+        if (localStorage.getItem(discardKey) === 'true' || sessionStorage.getItem(discardKey) === 'true') {
+          return;
+        }
+      } catch (e) {}
+    }
+
     const currentKey = editId
       ? `${DRAFT_KEY_EDIT_PREFIX}${editingItem?.id || editId}`
       : DRAFT_KEY_NEW;
@@ -370,6 +382,12 @@ export default function PublishPage({ onNavigate, currentPath }) {
 
   const handleDiscardEditDraft = () => {
     if (!editingItem) return;
+    isDiscardedRef.current = true;
+    const discardKey = `discarded_draft_${editingItem.id}`;
+    try {
+      localStorage.setItem(discardKey, 'true');
+      sessionStorage.setItem(discardKey, 'true');
+    } catch (e) {}
     removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.id}`);
     if (editingItem.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.slug}`);
     if (editId) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editId}`);
@@ -421,6 +439,24 @@ export default function PublishPage({ onNavigate, currentPath }) {
         if (loadedEditIdRef.current !== found.id) {
           loadedEditIdRef.current = found.id;
 
+          const discardKey = `discarded_draft_${found.id}`;
+          const isPermanentlyDiscarded = (() => {
+            try {
+              return localStorage.getItem(discardKey) === 'true' || sessionStorage.getItem(discardKey) === 'true';
+            } catch (e) {
+              return false;
+            }
+          })();
+
+          if (isPermanentlyDiscarded) {
+            removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.id}`);
+            if (found.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.slug}`);
+            if (cleanEdit) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
+            applyDatabaseItemToForm(found);
+            setHasRestoredDraft(false);
+            return;
+          }
+
           const editDraft = loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.id}`) ||
                             (found.slug ? loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.slug}`) : null) ||
                             loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
@@ -430,6 +466,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
             setHasRestoredDraft(true);
           } else {
             applyDatabaseItemToForm(found);
+            setHasRestoredDraft(false);
           }
         }
       }
@@ -1057,23 +1094,19 @@ export default function PublishPage({ onNavigate, currentPath }) {
         )}
 
         {!showPreview && hasRestoredDraft && (
-          <div className="mb-6 p-3 sm:p-4 rounded-2xl bg-[#0f110d] border border-[#70D100]/40 text-white flex items-center justify-between gap-3 shadow-lg animate-fadeIn">
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm">
-              <span className="w-5 h-5 rounded-full bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 flex items-center justify-center font-bold text-[11px] shrink-0">
-                ✓
-              </span>
-              <span className="text-white/90">
-                {editingItem
-                  ? 'Restored your unsaved edits from your previous session.'
-                  : 'Restored all your listing details from your previous session.'}
-              </span>
-            </div>
+          <div className="mb-6 flex items-center justify-end animate-fadeIn">
             <button
               type="button"
               onClick={editingItem ? handleDiscardEditDraft : () => { resetForm(); }}
-              className="text-xs text-white/60 hover:text-white underline cursor-pointer shrink-0 font-medium transition-colors"
+              className="px-4 py-2 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md flex items-center gap-2 border border-red-500/40"
+              title="Discard edits permanently"
             >
-              {editingItem ? 'Discard edits' : 'Clear draft'}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+              </svg>
+              <span>Discard edits</span>
             </button>
           </div>
         )}
