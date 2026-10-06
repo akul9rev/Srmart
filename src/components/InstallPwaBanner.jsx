@@ -117,9 +117,9 @@ export default function InstallPwaBanner() {
     return null;
   }
 
-  // On mobile (Android / iOS) or when deferredPrompt is available, show banner!
-  const isMobile = isAndroid || isIOS;
-  if (!deferredPrompt && !isMobile) {
+  // Strictly require browser install prompt on Android & Desktop!
+  // Android Chrome NEVER provides beforeinstallprompt inside an installed app.
+  if (!deferredPrompt && !isIOS) {
     return null;
   }
 
@@ -130,7 +130,7 @@ export default function InstallPwaBanner() {
         {/* App Icon + Information */}
         <div className="flex items-center gap-3 min-w-0">
           <img
-            src="/images/pwa-192x192.png?v=6"
+            src="/images/pwa-192x192.png?v=8"
             alt="Srmart"
             className="w-10 h-10 rounded-xl object-cover border border-white/20 shadow-md flex-shrink-0"
           />
