@@ -344,7 +344,7 @@ export default function ImageLightboxModal({
 
       {/* MAIN VIEWPORT CANVAS - Generous margins ensure the unzoomed image NEVER touches or goes behind any UI */}
       <div
-        className="w-full h-full relative overflow-hidden flex items-center justify-center pt-16 sm:pt-20 pb-6 sm:pb-8 px-4 sm:px-16 touch-none"
+        className="w-full h-full relative overflow-hidden flex items-center justify-center pt-16 sm:pt-20 pb-20 md:pb-8 px-4 sm:px-16 touch-none"
         onWheel={handleWheel}
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
@@ -372,7 +372,9 @@ export default function ImageLightboxModal({
               e.target.onerror = null;
               e.target.src = '/images/placeholder.svg';
             }}
-            className="max-h-[calc(100dvh-5.5rem)] sm:max-h-[calc(100dvh-6.5rem)] max-w-[calc(100dvw-3rem)] sm:max-w-[calc(100dvw-8rem)] w-auto h-auto object-contain rounded-lg sm:rounded-xl shadow-2xl pointer-events-none select-none"
+            className={`w-auto h-auto object-contain rounded-lg sm:rounded-xl shadow-2xl pointer-events-none select-none ${
+              hasMultiple ? 'max-h-[calc(100dvh-9.5rem)]' : 'max-h-[calc(100dvh-5.5rem)]'
+            } md:max-h-[calc(100dvh-6.5rem)] max-w-[calc(100dvw-2rem)] md:max-w-[calc(100dvw-8rem)]`}
             draggable={false}
           />
         </div>
@@ -407,6 +409,42 @@ export default function ImageLightboxModal({
           </button>
         )}
       </div>
+
+      {/* ALWAYS-VISIBLE BOTTOM THUMBNAIL STRIP (Original Drawer - Mobile Web App only, hidden on desktop website) */}
+      {hasMultiple && (
+        <div
+          className="fixed bottom-3.5 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100dvw-1.5rem)] px-2.5 py-1.5 bg-[#171914]/85 border border-white/20 backdrop-blur-xl rounded-2xl shadow-2xl flex md:hidden items-center gap-2 overflow-x-auto scrollbar-none"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {images.map((img, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => handleIndexChange(idx)}
+              className={`relative w-12 h-12 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
+                currentIndex === idx
+                  ? 'border-[#70D100] scale-105 shadow-[0_0_12px_rgba(112,209,0,0.5)]'
+                  : 'border-white/20 opacity-60 hover:opacity-100 hover:border-white/50'
+              }`}
+              title={`View Photo ${idx + 1}`}
+              aria-label={`View Photo ${idx + 1}`}
+            >
+              <img
+                src={img}
+                alt={`Thumbnail ${idx + 1}`}
+                onError={(e) => {
+                  e.target.onerror = null;
+                  e.target.src = '/images/placeholder.svg';
+                }}
+                className="w-full h-full object-cover"
+              />
+              {currentIndex === idx && (
+                <div className="absolute inset-0 bg-[#70D100]/10 pointer-events-none" />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* OPTIONAL ON-DEMAND THUMBNAILS DRAWER (Compact floating card dock - Desktop website only) */}
       {hasMultiple && showThumbnails && (
