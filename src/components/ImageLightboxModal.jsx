@@ -248,7 +248,7 @@ export default function ImageLightboxModal({
             <button
               type="button"
               onClick={() => setShowThumbnails((prev) => !prev)}
-              className={`px-2.5 py-1 rounded-full border text-xs font-mono flex items-center gap-1.5 transition-all shadow-lg cursor-pointer backdrop-blur-xl ${
+              className={`hidden md:flex px-2.5 py-1 rounded-full border text-xs font-mono items-center gap-1.5 transition-all shadow-lg cursor-pointer backdrop-blur-xl ${
                 showThumbnails
                   ? 'bg-[#70D100]/20 border-[#70D100] text-[#70D100]'
                   : 'bg-[#171914]/90 hover:bg-[#20241b] border-white/20 text-white/80 hover:text-white'
@@ -408,9 +408,9 @@ export default function ImageLightboxModal({
         )}
       </div>
 
-      {/* OPTIONAL ON-DEMAND THUMBNAILS DRAWER (Compact, professional floating card dock) */}
+      {/* OPTIONAL ON-DEMAND THUMBNAILS DRAWER (Compact floating card dock - Desktop website only) */}
       {hasMultiple && showThumbnails && (
-        <>
+        <div className="hidden md:block">
           {/* Subtle click-outside backdrop to dismiss */}
           <div
             className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] transition-opacity cursor-pointer animate-fadeIn"
@@ -480,7 +480,7 @@ export default function ImageLightboxModal({
               ))}
             </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   );
