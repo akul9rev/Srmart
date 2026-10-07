@@ -352,7 +352,7 @@ export default function ImageLightboxModal({
         onTouchEnd={handleTouchEnd}
         style={{
           touchAction: 'none',
-          cursor: scale > 1 ? (isDragging ? 'grabbing' : 'grab') : 'zoom-in',
+          cursor: scale > 1 ? (isDragging ? 'grabbing' : 'grab') : 'default',
         }}
       >
         {/* The Scalable/Pannable Image Container */}
