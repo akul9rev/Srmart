@@ -262,7 +262,7 @@ export default function ImageLightboxModal({
                 <rect x="14" y="14" width="7" height="7"></rect>
                 <rect x="3" y="14" width="7" height="7"></rect>
               </svg>
-              <span className="text-[11px] font-sans font-medium hidden sm:inline">All Photos</span>
+              <span className="text-[11px] font-sans font-medium">All Photos</span>
             </button>
           )}
 
@@ -377,12 +377,12 @@ export default function ImageLightboxModal({
           />
         </div>
 
-        {/* Previous Image Navigation Arrow */}
+        {/* Previous Image Navigation Arrow (Hidden on mobile web app, visible on desktop website) */}
         {hasMultiple && (
           <button
             type="button"
             onClick={handlePrev}
-            className="fixed left-2 sm:left-4 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3.5 rounded-full bg-[#171914]/85 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 flex items-center justify-center"
+            className="hidden md:flex fixed left-2 sm:left-4 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3.5 rounded-full bg-[#171914]/85 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 items-center justify-center"
             title="Previous (Left Arrow)"
             aria-label="Previous Image"
           >
@@ -392,12 +392,12 @@ export default function ImageLightboxModal({
           </button>
         )}
 
-        {/* Next Image Navigation Arrow */}
+        {/* Next Image Navigation Arrow (Hidden on mobile web app, visible on desktop website) */}
         {hasMultiple && (
           <button
             type="button"
             onClick={handleNext}
-            className="fixed right-2 sm:right-4 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3.5 rounded-full bg-[#171914]/85 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 flex items-center justify-center"
+            className="hidden md:flex fixed right-2 sm:right-4 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3.5 rounded-full bg-[#171914]/85 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 items-center justify-center"
             title="Next (Right Arrow)"
             aria-label="Next Image"
           >
