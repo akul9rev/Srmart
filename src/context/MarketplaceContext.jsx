@@ -354,6 +354,11 @@ export function MarketplaceProvider({ children }) {
         if (!c || handled.has(String(c.id))) continue;
         if (isAuthoritative) {
           const idStr = String(c.id);
+          // Never drop chats marked as deleted items: keep them visible in the inbox
+          if (c.isItemDeleted || c.itemDeleted || c.status === 'deleted') {
+            merged.push(c);
+            continue;
+          }
           // Server is the source of truth for synced chats: drop stale cached ones
           if (uuidRe.test(idStr)) continue;
           // Drop unsynced local chats that belong to a different account
@@ -920,6 +925,23 @@ export function MarketplaceProvider({ children }) {
             return next;
           });
           setSavedProductIds((prev) => prev.filter((id) => id !== data.listingId));
+          setConversations((prev) => {
+            const next = prev.map((c) => {
+              if (c.productId === data.listingId) {
+                return {
+                  ...c,
+                  isItemDeleted: true,
+                  itemDeleted: true,
+                  status: 'deleted',
+                };
+              }
+              return c;
+            });
+            try {
+              localStorage.setItem('srmart_conversations', JSON.stringify(next));
+            } catch (e) {}
+            return next;
+          });
         } else if (data.action === 'REFRESH') {
           refreshListings(true);
         }
@@ -1309,8 +1331,8 @@ export function MarketplaceProvider({ children }) {
           'postgres_changes',
           { event: '*', schema: 'public', table: 'listings' },
           async (payload) => {
-            if (payload.eventType === 'DELETE') {
-              const deletedId = payload.old?.id;
+            if (payload.eventType === 'DELETE' || (payload.eventType === 'UPDATE' && payload.new?.status === 'deleted')) {
+              const deletedId = payload.old?.id || payload.new?.id;
               if (deletedId) {
                 setProducts((prev) => {
                   const filtered = prev.filter((p) => p.id !== deletedId && p.slug !== deletedId);
@@ -1320,6 +1342,23 @@ export function MarketplaceProvider({ children }) {
                   return filtered;
                 });
                 setSavedProductIds((prev) => prev.filter((id) => id !== deletedId));
+                setConversations((prev) => {
+                  const updated = prev.map((c) => {
+                    if (c.productId === deletedId) {
+                      return {
+                        ...c,
+                        isItemDeleted: true,
+                        itemDeleted: true,
+                        status: 'deleted',
+                      };
+                    }
+                    return c;
+                  });
+                  try {
+                    localStorage.setItem('srmart_conversations', JSON.stringify(updated));
+                  } catch (e) {}
+                  return updated;
+                });
                 broadcastListingsChange({ action: 'DELETE', listingId: deletedId });
               } else {
                 refreshListings(true);
@@ -1455,6 +1494,23 @@ export function MarketplaceProvider({ children }) {
                 return filtered;
               });
               setSavedProductIds((prev) => prev.filter((id) => id !== data.listingId));
+              setConversations((prev) => {
+                const updated = prev.map((c) => {
+                  if (c.productId === data.listingId) {
+                    return {
+                      ...c,
+                      isItemDeleted: true,
+                      itemDeleted: true,
+                      status: 'deleted',
+                    };
+                  }
+                  return c;
+                });
+                try {
+                  localStorage.setItem('srmart_conversations', JSON.stringify(updated));
+                } catch (e) {}
+                return updated;
+              });
             } else if (data.action === 'STATUS' && data.listingId) {
               setProducts((prev) => {
                 const updated = prev.map((p) =>
@@ -2975,10 +3031,8 @@ export function MarketplaceProvider({ children }) {
             ...c,
             isItemDeleted: true,
             itemDeleted: true,
-            productId: null,
+            productId: c.productId || targetId,
             productTitle: c.productTitle || targetTitle || 'Campus Listing',
-            productPrice: null,
-            productImage: null,
             status: 'deleted',
           };
         }
@@ -2990,7 +3044,7 @@ export function MarketplaceProvider({ children }) {
       return updatedConvs;
     });
 
-    // 2. Delete permanently from Supabase DB (cascades to listing_images, saved_items, conversations)
+    // 2. Soft-delete in Supabase DB (marks status as 'deleted', preserving all chats and messages)
     if (isSupabaseConfigured) {
       try {
         await listingService.deleteListing(targetId || targetSlug);

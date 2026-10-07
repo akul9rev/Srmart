@@ -1411,7 +1411,7 @@ export default function ChatDrawer({ onNavigate }) {
     });
   }, [deliveredConversations]);
 
-  // Seller's listed products (strictly based on actual products listed by this user + currently active product if owned)
+  // Seller's listed products (strictly based on actual products listed by this user + currently active product if owned + past items with chats)
   const myListedItemsList = React.useMemo(() => {
     const list = [...myProducts];
     if (activeChatProduct && currentUser) {
@@ -1425,8 +1425,34 @@ export default function ChatDrawer({ onNavigate }) {
         }
       }
     }
+    // Also include any deleted items that this seller has conversations for
+    if (currentUser?.id) {
+      const currentUserId = String(currentUser.id).toLowerCase();
+      for (const c of conversations) {
+        if (!c) continue;
+        const isSeller = c.role === 'selling' || (c.sellerId && String(c.sellerId).toLowerCase() === currentUserId);
+        if (!isSeller) continue;
+        const isDeleted = c.isItemDeleted || c.status === 'deleted';
+        if (!isDeleted) continue;
+        const cId = c.productId ? String(c.productId) : null;
+        const cTitle = c.productTitle || 'Campus Listing';
+        const alreadyIn = list.some(
+          (p) => (cId && (String(p.id) === cId || String(p.slug) === cId)) || (p.title && p.title.toLowerCase() === cTitle.toLowerCase())
+        );
+        if (!alreadyIn) {
+          list.push({
+            id: cId || `deleted-${c.id}`,
+            slug: cId || `deleted-${c.id}`,
+            title: cTitle,
+            status: 'deleted',
+            isDeleted: true,
+            images: c.productImage ? [c.productImage] : [],
+          });
+        }
+      }
+    }
     return list;
-  }, [myProducts, activeChatProduct, currentUser]);
+  }, [myProducts, activeChatProduct, currentUser, conversations]);
 
   const hasListedItems = myListedItemsList.length > 0 || conversations.some((c) => c && (c.role === 'selling' || (c.sellerId && currentUser?.id && String(c.sellerId).toLowerCase() === String(currentUser.id).toLowerCase())));
 
@@ -2794,11 +2820,23 @@ export default function ChatDrawer({ onNavigate }) {
                 {/* Items List */}
                 {myListedItemsList.length > 0 ? (
                   <div className="space-y-2.5">
+                    {/* View All Inquiries shortcut */}
+                    {countSelling > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedItemFilter('show_all_selling')}
+                        className="w-full py-2 px-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/80 hover:text-white text-xs font-mono flex items-center justify-between transition-all cursor-pointer mb-2"
+                      >
+                        <span>View All Selling Inquiries</span>
+                        <span className="text-[#70D100] font-bold">({countSelling}) →</span>
+                      </button>
+                    )}
                     {myListedItemsList.map((item) => {
                       const itemKey = item.id || item.slug;
                       const chatCount = getConvCountForItem(item);
                       const unreadCount = getUnreadCountForItem(item);
                       const itemImg = item.images?.[0] || item.image || '/images/placeholder.svg';
+                      const isItemDeleted = item.status === 'deleted' || item.isDeleted;
 
                       return (
                         <div
@@ -2820,18 +2858,28 @@ export default function ChatDrawer({ onNavigate }) {
                               <h5 className="font-medium text-xs sm:text-sm text-white group-hover:text-[#70D100] transition-colors truncate max-w-[160px] sm:max-w-[190px]">
                                 {item.title}
                               </h5>
-                              <div className="font-unica text-sm text-[#70D100]">
-                                ₹{Number(item.price || 0).toLocaleString('en-IN')}
-                              </div>
+                              {isItemDeleted ? (
+                                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-red-400 bg-red-500/15 border border-red-500/30 px-2 py-0.5 rounded-full inline-block">
+                                  Deleted
+                                </span>
+                              ) : (
+                                <div className="font-unica text-sm text-[#70D100]">
+                                  ₹{Number(item.price || 0).toLocaleString('en-IN')}
+                                </div>
+                              )}
                             </div>
                           </div>
 
                           <div className="flex items-center gap-2 flex-shrink-0">
-                            {unreadCount > 0 && (
+                            {unreadCount > 0 ? (
                               <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30">
                                 {unreadCount} {unreadCount === 1 ? 'chat' : 'chats'}
                               </span>
-                            )}
+                            ) : chatCount > 0 ? (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-white/10 text-white/70 border border-white/10">
+                                {chatCount} {chatCount === 1 ? 'chat' : 'chats'}
+                              </span>
+                            ) : null}
                             <span className="text-white/40 group-hover:text-white group-hover:translate-x-1 transition-all text-sm font-bold">
                               →
                             </span>
@@ -2839,6 +2887,22 @@ export default function ChatDrawer({ onNavigate }) {
                         </div>
                       );
                     })}
+                  </div>
+                ) : countSelling > 0 ? (
+                  <div className="text-center py-10 px-6 text-white/70 space-y-3 bg-[#171914] rounded-2xl border border-white/10 my-4">
+                    <div className="font-unica text-xl text-white uppercase tracking-wider">
+                      SELLER CHATS
+                    </div>
+                    <p className="text-xs text-white/50 max-w-xs mx-auto leading-relaxed">
+                      You have {countSelling} {countSelling === 1 ? 'conversation' : 'conversations'} from past or deleted listings.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItemFilter('show_all_selling')}
+                      className="px-5 py-2.5 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md inline-block"
+                    >
+                      View Inquiries ({countSelling})
+                    </button>
                   </div>
                 ) : (
                   <div className="text-center py-12 px-6 text-white/70 space-y-3 bg-[#171914] rounded-2xl border border-white/10 my-4">

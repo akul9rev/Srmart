@@ -314,12 +314,13 @@ export const chatService = {
           return {
             id: conv.id,
             role: isSeller ? 'selling' : 'buying',
-            productId: isItemDeleted ? null : conv.listing_id,
+            productId: conv.listing_id || (conv.listing?.id ?? null),
             productTitle: conv.listing?.title || 'Campus Item',
             productPrice: isItemDeleted ? null : Number(conv.listing?.price || 0),
-            productImage: isItemDeleted ? null : primaryPhoto,
+            productImage: primaryPhoto,
             isItemDeleted: isItemDeleted,
             itemDeleted: isItemDeleted,
+            status: isItemDeleted ? 'deleted' : (conv.listing?.status || 'available'),
             // Always provide BOTH seller and buyer identities so avatar displays correctly
             sellerName: conv.seller?.full_name || 'Student Seller',
             sellerAvatar: sanitizeAvatar(conv.seller?.avatar_url),

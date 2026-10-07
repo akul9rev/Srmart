@@ -123,6 +123,7 @@ export const listingService = {
       `
       )
       .eq('seller_id', sellerId)
+      .neq('status', 'deleted')
       .order('created_at', { ascending: false });
 
     if (error) throw error;
@@ -531,46 +532,14 @@ export const listingService = {
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId);
 
-    // 1. Collect associated storage image paths prior to database row deletion
-    const storagePathsToDelete = [];
-    try {
-      let imgQuery = supabase
-        .from('listings')
-        .select('id, images:listing_images(image_url)');
+    // Soft-delete the listing in database so associated conversations and messages are preserved
+    let query = supabase
+      .from('listings')
+      .update({
+        status: 'deleted',
+        updated_at: new Date().toISOString(),
+      });
 
-      if (isUuid) {
-        imgQuery = imgQuery.or(`id.eq.${listingId},slug.eq.${listingId}`);
-      } else {
-        imgQuery = imgQuery.eq('slug', listingId);
-      }
-
-      const { data: listingData } = await imgQuery.maybeSingle();
-      if (listingData?.images && Array.isArray(listingData.images)) {
-        const marker = '/storage/v1/object/public/listing-images/';
-        listingData.images.forEach((img) => {
-          const url = img?.image_url;
-          if (url && typeof url === 'string') {
-            const idx = url.indexOf(marker);
-            if (idx !== -1) {
-              const cleanPath = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
-              if (cleanPath && !storagePathsToDelete.includes(cleanPath)) {
-                storagePathsToDelete.push(cleanPath);
-              }
-            } else if (url.startsWith('listing-images/')) {
-              const cleanPath = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
-              if (cleanPath && !storagePathsToDelete.includes(cleanPath)) {
-                storagePathsToDelete.push(cleanPath);
-              }
-            }
-          }
-        });
-      }
-    } catch (collectErr) {
-      console.warn('Notice collecting listing images for storage cleanup:', collectErr);
-    }
-
-    // 2. Perform DB deletion (cascades to listing_images table)
-    let query = supabase.from('listings').delete();
     if (isUuid) {
       query = query.or(`id.eq.${listingId},slug.eq.${listingId}`);
     } else {
@@ -579,22 +548,8 @@ export const listingService = {
 
     const { error } = await query;
     if (error) {
-      console.error('Supabase delete listing error:', error);
+      console.error('Supabase soft-delete listing error:', error);
       throw error;
-    }
-
-    // 3. Clean up associated files from 'listing-images' bucket
-    if (storagePathsToDelete.length > 0) {
-      try {
-        const { error: storageErr } = await supabase.storage
-          .from('listing-images')
-          .remove(storagePathsToDelete);
-        if (storageErr) {
-          console.warn('Notice removing listing images from storage:', storageErr);
-        }
-      } catch (storageErr) {
-        console.warn('Storage cleanup catch notice:', storageErr);
-      }
     }
 
     return true;
