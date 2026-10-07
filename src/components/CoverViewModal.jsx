@@ -5,9 +5,8 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
  * Adjustable cover card crop modal:
  * - Clean, non-flashy neutral white framing with subtle dark outline.
  * - Minimum size limit prevents accidental collapse.
- * - Completely unrestricted bottom & edge sizing: handles (top, bottom, left, right, corners)
- *   can freely extend to cover the 100% full bottom, white margins, or entire picture.
- * - Dedicated "1:1 Square" and "Fit All" quick presets.
+ * - Solid 4-quadrant overlay eliminates subpixel bottom leaks / glitches.
+ * - Edge and corner handles allow freely extending anywhere across the photo.
  * - Crisp, distortion-free output export for marketplace square cards.
  */
 export default function CoverViewModal({
@@ -62,8 +61,8 @@ export default function CoverViewModal({
           savedCrop.width > 0 &&
           savedCrop.height > 0
         ) {
-          const safeW = Math.min(1, Math.max(0.05, savedCrop.width));
-          const safeH = Math.min(1, Math.max(0.05, savedCrop.height));
+          const safeW = Math.min(1, Math.max(0.1, savedCrop.width));
+          const safeH = Math.min(1, Math.max(0.1, savedCrop.height));
           const safeX = Math.max(0, Math.min(1 - safeW, savedCrop.x));
           const safeY = Math.max(0, Math.min(1 - safeH, savedCrop.y));
           setCrop({
@@ -194,7 +193,7 @@ export default function CoverViewModal({
     const deltaX = ((clientX - startX) / rect.width) * nw;
     const deltaY = ((clientY - startY) / rect.height) * nh;
 
-    // 1. FREE MOVE (moves whole window anywhere within boundaries)
+    // 1. FREE MOVE
     if (type === 'move') {
       const newPosX = Math.max(0, Math.min(nw - initW, initPosX + deltaX));
       const newPosY = Math.max(0, Math.min(nh - initH, initPosY + deltaY));
@@ -207,7 +206,7 @@ export default function CoverViewModal({
       return;
     }
 
-    // 2. BOTTOM EDGE (S) - Freely extends down to 100% full bottom without restriction
+    // 2. BOTTOM EDGE (S) - Directly extends down to full bottom
     if (type === 's') {
       const targetBottom = Math.max(initPosY + minLimitH, Math.min(nh, initPosY + initH + deltaY));
       const newH = targetBottom - initPosY;
@@ -220,7 +219,7 @@ export default function CoverViewModal({
       return;
     }
 
-    // 3. TOP EDGE (N) - Freely extends up to top without restriction
+    // 3. TOP EDGE (N) - Directly extends up to top
     if (type === 'n') {
       const targetTop = Math.max(0, Math.min(initPosY + initH - minLimitH, initPosY + deltaY));
       const newH = (initPosY + initH) - targetTop;
@@ -233,7 +232,7 @@ export default function CoverViewModal({
       return;
     }
 
-    // 4. RIGHT EDGE (E) - Freely extends right to edge
+    // 4. RIGHT EDGE (E) - Directly extends right
     if (type === 'e') {
       const targetRight = Math.max(initPosX + minLimitW, Math.min(nw, initPosX + initW + deltaX));
       const newW = targetRight - initPosX;
@@ -246,7 +245,7 @@ export default function CoverViewModal({
       return;
     }
 
-    // 5. LEFT EDGE (W) - Freely extends left to edge
+    // 5. LEFT EDGE (W) - Directly extends left
     if (type === 'w') {
       const targetLeft = Math.max(0, Math.min(initPosX + initW - minLimitW, initPosX + deltaX));
       const newW = (initPosX + initW) - targetLeft;
@@ -259,7 +258,7 @@ export default function CoverViewModal({
       return;
     }
 
-    // 6. BOTTOM-RIGHT CORNER (SE) - Extends right & bottom freely to full bounds
+    // 6. BOTTOM-RIGHT CORNER (SE)
     if (type === 'se') {
       const targetRight = Math.max(initPosX + minLimitW, Math.min(nw, initPosX + initW + deltaX));
       const targetBottom = Math.max(initPosY + minLimitH, Math.min(nh, initPosY + initH + deltaY));
@@ -274,7 +273,7 @@ export default function CoverViewModal({
       return;
     }
 
-    // 7. BOTTOM-LEFT CORNER (SW) - Extends left & bottom freely to full bounds
+    // 7. BOTTOM-LEFT CORNER (SW)
     if (type === 'sw') {
       const targetLeft = Math.max(0, Math.min(initPosX + initW - minLimitW, initPosX + deltaX));
       const targetBottom = Math.max(initPosY + minLimitH, Math.min(nh, initPosY + initH + deltaY));
@@ -393,19 +392,7 @@ export default function CoverViewModal({
     };
   }, []);
 
-  // Preset 1: Snap to centered 1:1 Square
-  const handleSnapSquare = () => {
-    if (naturalSize.width && naturalSize.height) {
-      setCrop(getDefaultCrop(naturalSize.width, naturalSize.height));
-    }
-  };
-
-  // Preset 2: Fit entire full picture (cover all bounds)
-  const handleFitFull = () => {
-    setCrop({ x: 0, y: 0, width: 1, height: 1 });
-  };
-
-  // Reset to default
+  // Reset to default centered crop
   const handleReset = () => {
     if (naturalSize.width && naturalSize.height) {
       setCrop(getDefaultCrop(naturalSize.width, naturalSize.height));
@@ -495,44 +482,25 @@ export default function CoverViewModal({
         className="w-full max-w-xl bg-[#0c0e09] border border-white/15 rounded-[22px] shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header: Clean, refined title and quick framing presets */}
+        {/* Header: Clean, refined title without extraneous buttons */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-bold text-white tracking-wide">
               Cover View
             </h3>
-            <span className="text-[10px] font-medium text-white/75 bg-white/10 px-2 py-0.5 rounded-full border border-white/15">
+            <span className="text-[10px] font-medium text-white/70 bg-white/10 px-2 py-0.5 rounded-full border border-white/15">
               Card Preview
             </span>
           </div>
 
-          {/* Quick framing actions */}
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleSnapSquare}
-              className="text-[11px] font-medium text-white/70 hover:text-white px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer border border-white/10"
-              title="Snap to centered square"
-            >
-              1:1 Square
-            </button>
-            <button
-              type="button"
-              onClick={handleFitFull}
-              className="text-[11px] font-medium text-white/70 hover:text-white px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer border border-white/10"
-              title="Include entire picture"
-            >
-              Fit All
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-white/60 hover:text-white ml-2 p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer text-sm font-bold"
-              aria-label="Close"
-            >
-              ✕
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-white/60 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer text-sm font-bold"
+            aria-label="Close"
+          >
+            ✕
+          </button>
         </div>
 
         {/* Viewport: Full unclipped image with ample breathing room */}
@@ -544,7 +512,7 @@ export default function CoverViewModal({
         >
           {imageLoaded && crop ? (
             <div
-              className="relative max-w-full max-h-full inline-block cursor-pointer select-none"
+              className="relative inline-block overflow-hidden leading-none cursor-pointer select-none rounded-[2px]"
               onMouseDown={handleContainerPointerDown}
               onTouchStart={handleContainerPointerDown}
             >
@@ -557,19 +525,33 @@ export default function CoverViewModal({
                 className="max-w-full max-h-[52vh] sm:max-h-[58vh] w-auto h-auto object-contain block pointer-events-none select-none"
               />
 
-              {/* Darkened overlay outside the crop box */}
+              {/* 4-Quadrant Solid Darkened Overlay (100% leak-proof, eliminates subpixel bottom glitch) */}
+              {/* Top area */}
               <div
-                className="absolute inset-0 pointer-events-none"
+                className="absolute top-0 left-0 right-0 pointer-events-none bg-black/65"
+                style={{ height: `${crop.y * 100}%` }}
+              />
+              {/* Bottom area - covers all the way past the bottom edge with extra padding */}
+              <div
+                className="absolute left-0 right-0 -bottom-3 pointer-events-none bg-black/65"
+                style={{ top: `${(crop.y + crop.height) * 100}%` }}
+              />
+              {/* Left area */}
+              <div
+                className="absolute left-0 pointer-events-none bg-black/65"
                 style={{
-                  background: `rgba(0, 0, 0, 0.62)`,
-                  clipPath: `polygon(
-                    0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%,
-                    ${crop.x * 100}% ${crop.y * 100}%,
-                    ${crop.x * 100}% ${(crop.y + crop.height) * 100}%,
-                    ${(crop.x + crop.width) * 100}% ${(crop.y + crop.height) * 100}%,
-                    ${(crop.x + crop.width) * 100}% ${crop.y * 100}%,
-                    ${crop.x * 100}% ${crop.y * 100}%
-                  )`
+                  top: `${crop.y * 100}%`,
+                  height: `${crop.height * 100}%`,
+                  width: `${crop.x * 100}%`,
+                }}
+              />
+              {/* Right area */}
+              <div
+                className="absolute right-0 pointer-events-none bg-black/65"
+                style={{
+                  top: `${crop.y * 100}%`,
+                  height: `${crop.height * 100}%`,
+                  left: `${(crop.x + crop.width) * 100}%`,
                 }}
               />
 
