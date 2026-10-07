@@ -5,7 +5,6 @@ import { CATEGORIES } from '../data/products';
 import { compressImage } from '../utils/imageCompressor';
 import ImageCropModal from '../components/ImageCropModal';
 import CoverViewModal from '../components/CoverViewModal';
-import CoverCardPreviewModal from '../components/CoverCardPreviewModal';
 import AppSelect from '../components/AppSelect';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
@@ -114,7 +113,6 @@ export default function PublishPage({ onNavigate, currentPath }) {
 
   // Cover View adjustment state
   const [isCoverModalOpen, setIsCoverModalOpen] = useState(false);
-  const [isCoverPreviewOpen, setIsCoverPreviewOpen] = useState(false);
   const [coverViewConfigs, setCoverViewConfigs] = useState({});
 
   const handleSaveCoverView = (adjustedDataUrl, config) => {
@@ -1654,33 +1652,19 @@ export default function PublishPage({ onNavigate, currentPath }) {
                     <span className="flex items-center gap-1.5 text-white/80">
                       <span className="text-[#70D100] font-bold">✓</span> {images.length} of {MAX_IMAGES} photos added
                     </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setIsCoverModalOpen(true)}
-                        className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black px-3 py-1 rounded-full text-xs font-semibold border border-white/20 flex items-center gap-1.5 transition-all cursor-pointer shadow hover:scale-105 active:scale-95"
-                        title="Adjust how the cover photo appears on marketplace cards"
-                      >
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                          <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                          <circle cx="8.5" cy="8.5" r="1.5" />
-                          <polyline points="21 15 16 10 5 21" />
-                        </svg>
-                        <span>Cover View</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsCoverPreviewOpen(true)}
-                        className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black px-3 py-1 rounded-full text-xs font-semibold border border-white/20 flex items-center gap-1.5 transition-all cursor-pointer shadow hover:scale-105 active:scale-95"
-                        title="Preview how this listing card appears to students on the marketplace feed"
-                      >
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                          <circle cx="12" cy="12" r="3" />
-                        </svg>
-                        <span>Cover Preview</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsCoverModalOpen(true)}
+                      className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black px-3 py-1 rounded-full text-xs font-semibold border border-white/20 flex items-center gap-1.5 transition-all cursor-pointer shadow hover:scale-105 active:scale-95"
+                      title="Adjust how the cover photo appears on marketplace cards"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                        <circle cx="8.5" cy="8.5" r="1.5" />
+                        <polyline points="21 15 16 10 5 21" />
+                      </svg>
+                      <span>Cover View</span>
+                    </button>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
@@ -2182,37 +2166,22 @@ export default function PublishPage({ onNavigate, currentPath }) {
       />
 
       {/* Cover View Adjustment Modal */}
-      <CoverViewModal
-        isOpen={isCoverModalOpen && images.length > 0}
-        imageUrl={
-          originalImages[coverIndex] || images[coverIndex] || null
-        }
-        initialConfig={
-          coverViewConfigs[coverIndex] || null
-        }
-        onClose={() => setIsCoverModalOpen(false)}
-        onSave={handleSaveCoverView}
-      />
-
-      {/* Cover Marketplace Card Live Preview Modal */}
-      <CoverCardPreviewModal
-        isOpen={isCoverPreviewOpen && images.length > 0}
-        onClose={() => setIsCoverPreviewOpen(false)}
-        onOpenAdjust={() => {
-          setIsCoverPreviewOpen(false);
-          setIsCoverModalOpen(true);
-        }}
-        coverImage={originalImages[coverIndex] || images[coverIndex] || null}
-        coverConfig={coverViewConfigs[coverIndex] || null}
-        itemTitle={title}
-        itemPrice={price}
-        itemCategory={category}
-        itemDescription={description}
-        sellerName={currentUser?.name || currentUser?.displayName || 'SRM Student'}
-        sellerAvatar={currentUser?.avatar || currentUser?.photoURL || null}
-        imagesCount={images.length}
-        condition={condition}
-      />
+      {(() => {
+        const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
+        return (
+          <CoverViewModal
+            isOpen={isCoverModalOpen && images.length > 0}
+            imageUrl={
+              originalImages[safeCoverIndex] || images[safeCoverIndex] || null
+            }
+            initialConfig={
+              coverViewConfigs[safeCoverIndex] || null
+            }
+            onClose={() => setIsCoverModalOpen(false)}
+            onSave={handleSaveCoverView}
+          />
+        );
+      })()}
     </div>
   );
 }
