@@ -308,7 +308,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     try {
       await toggleSoldStatus(product.id);
       setConfirmSoldModalOpen(false);
-      showToast(product.status === 'sold' ? 'Listing re-marked as Available! Photo cleanup has been cancelled.' : 'Listing marked as sold. Its photos will be automatically removed after 7 days. You can relist it anytime before then.');
+      showToast(product.status === 'sold' ? 'Listing re-marked as Available!' : 'Listing marked as sold. Its photos will be automatically removed after 7 days. You can relist it anytime before then.');
     } catch (err) {
       setConfirmSoldModalOpen(false);
       showToast("Failed to update listing status. Please try again.");

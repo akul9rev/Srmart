@@ -1218,7 +1218,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       setToastMessage({
                         type: 'success',
                         title: 'Item Relisted',
-                        text: 'Listing re-marked as Available! Photo cleanup has been cancelled.',
+                        text: 'Listing re-marked as Available!',
                       });
                       setTimeout(() => setToastMessage(null), 4000);
                     }
