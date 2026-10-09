@@ -1293,50 +1293,79 @@ export default function PublishPage({ onNavigate, currentPath }) {
               </div>
 
               {/* RIGHT: BUYER DETAILS & INFO (5 columns on desktop) */}
-              <div className="lg:col-span-5 bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-8 text-white shadow-2xl space-y-6">
+              <div className="lg:col-span-5 bg-[#0f110d] rounded-2xl lg:rounded-[24px] border border-white/15 p-4 sm:p-5 lg:p-8 text-white shadow-xl lg:shadow-2xl space-y-3.5 lg:space-y-6">
                 {/* Category & Condition Badges */}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-white/10 text-white border border-white/20">
+                  <span className="px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[11px] lg:text-xs font-semibold uppercase tracking-wider bg-white/10 text-white/90 border border-white/20">
                     {category || 'Category'}
                   </span>
 
-                  <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40">
+                  <span className="px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[11px] lg:text-xs font-semibold uppercase tracking-wider bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40">
                     {condition}
                   </span>
                 </div>
 
                 {/* Title & Price */}
                 <div>
-                  <h1 className="text-2xl sm:text-3xl font-medium leading-tight text-white mb-3">
+                  <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold lg:font-medium leading-snug lg:leading-tight text-white mb-1.5 lg:mb-3">
                     {title || 'Listing Title'}
                   </h1>
-                  <div className="font-unica text-4xl text-[#70D100] font-normal">
-                    ₹{price ? Number(price).toLocaleString('en-IN') : '0'}
+                  <div className="font-unica text-3xl sm:text-4xl text-[#70D100] font-normal flex items-baseline">
+                    <span>₹{price ? Number(price).toLocaleString('en-IN') : '0'}</span>
                     {category === 'Flat Deals' && (
-                      <span className="text-base text-white/70 font-sans tracking-normal ml-1.5 font-normal">
+                      <span className="text-sm text-white/70 font-sans tracking-normal ml-2 font-normal">
                         / mo (Rent)
                       </span>
                     )}
                     {isNegotiable && (
-                      <span className="text-xs text-white/50 font-supreme ml-3 font-normal">
+                      <span className="text-xs text-white/50 font-supreme ml-2.5 font-normal">
                         (Negotiable)
                       </span>
                     )}
                   </div>
+
+                  {/* Flat Deals Quick Info Chips */}
+                  {category === 'Flat Deals' && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-2 pt-1">
+                      {(brokerage !== undefined && brokerage !== null && brokerage !== '') && (
+                        <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
+                          Number(brokerage) === 0 || String(brokerage).toLowerCase().includes('zero') || String(brokerage).toLowerCase().includes('no')
+                            ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
+                            : 'bg-white/10 text-white/80 border border-white/15'
+                        }`}>
+                          {Number(brokerage) === 0 || String(brokerage).toLowerCase().includes('zero') || String(brokerage).toLowerCase().includes('no')
+                            ? 'Zero Brokerage'
+                            : !isNaN(Number(brokerage))
+                              ? `Brokerage: ₹${Number(brokerage).toLocaleString('en-IN')}`
+                              : brokerage}
+                        </span>
+                      )}
+                      {(securityDeposit !== undefined && securityDeposit !== null && securityDeposit !== '') && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
+                          Security: {Number(securityDeposit) === 0 ? 'Nil' : `₹${Number(securityDeposit).toLocaleString('en-IN')}`}
+                        </span>
+                      )}
+                      {peopleCount && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
+                          {peopleCount}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Description */}
                 <div className="pt-2 border-t border-white/10">
-                  <h4 className="text-xs uppercase tracking-wider text-white/50 mb-2 font-medium">Description</h4>
-                  <p className="text-sm text-white/80 leading-relaxed whitespace-pre-line">
+                  <h4 className="text-[10px] lg:text-xs uppercase tracking-wider text-white/40 lg:text-white/50 mb-1 lg:mb-2 font-mono lg:font-sans font-medium">Description</h4>
+                  <p className="text-xs sm:text-sm lg:text-sm text-white/80 leading-relaxed whitespace-pre-line">
                     {description || 'No description provided.'}
                   </p>
                 </div>
 
                 {/* Seller Info Card */}
-                <div className="bg-[#171914] rounded-2xl p-4 border border-white/10 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-[#70D100]/20 text-[#70D100] font-bold text-base flex items-center justify-center border border-[#70D100]/30 select-none overflow-hidden relative flex-shrink-0">
+                <div className="bg-[#171914] rounded-xl lg:rounded-2xl p-2.5 sm:p-3 lg:p-4 border border-white/10 flex items-center justify-between shadow-sm">
+                  <div className="flex items-center gap-2.5 lg:gap-3 min-w-0">
+                    <div className="w-8 h-8 lg:w-10 lg:h-10 rounded-full bg-[#70D100]/20 text-[#70D100] font-bold text-sm lg:text-base flex items-center justify-center border border-[#70D100]/30 select-none overflow-hidden relative flex-shrink-0">
                       {currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? (
                         <img
                           src={currentUser.avatar}
@@ -1357,9 +1386,9 @@ export default function PublishPage({ onNavigate, currentPath }) {
                         {currentUser?.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'S'}
                       </span>
                     </div>
-                    <div>
-                      <h4 className="font-medium text-sm text-white">{currentUser?.name || 'SRM Student'}</h4>
-                      <p className="text-xs text-white/50">
+                    <div className="min-w-0">
+                      <h4 className="font-medium text-xs sm:text-sm lg:text-sm text-white truncate">{currentUser?.name || 'SRM Student'}</h4>
+                      <p className="text-[10px] sm:text-xs text-white/50 truncate">
                         {currentUser?.year || 'Student'} • {currentUser?.department || 'Engineering'}
                       </p>
                     </div>
@@ -1367,33 +1396,33 @@ export default function PublishPage({ onNavigate, currentPath }) {
                 </div>
 
                 {/* Core Info Badges */}
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="bg-[#171914] p-3 rounded-xl border border-white/10">
-                    <span className="text-white/40 block">
+                <div className="grid grid-cols-2 gap-2 lg:gap-3 text-xs">
+                  <div className="bg-[#171914] p-2.5 lg:p-3 rounded-xl border border-white/10">
+                    <span className="text-[10px] lg:text-xs text-white/40 block uppercase tracking-wider lg:normal-case lg:tracking-normal">
                       {category === 'Flat Deals' ? 'Flat Location' : 'Pickup Location'}
                     </span>
-                    <span className="font-semibold text-white truncate block mt-0.5">
+                    <span className="font-medium lg:font-semibold text-xs sm:text-sm text-white truncate block mt-0.5">
                       {locationSelect === 'Custom' ? (customLocation || 'Custom Location') : locationSelect}
                     </span>
                   </div>
 
-                  <div className="bg-[#171914] p-3 rounded-xl border border-white/10">
-                    <span className="text-white/40 block">Listed Date</span>
-                    <span className="font-semibold text-white block mt-0.5">
+                  <div className="bg-[#171914] p-2.5 lg:p-3 rounded-xl border border-white/10">
+                    <span className="text-[10px] lg:text-xs text-white/40 block uppercase tracking-wider lg:normal-case lg:tracking-normal">Listed Date</span>
+                    <span className="font-medium lg:font-semibold text-xs sm:text-sm text-white block mt-0.5">
                       Today (Preview)
                     </span>
                   </div>
                 </div>
 
                 {/* Normal "Chat with Seller" Button (Unclickable / Disabled in Preview Mode) */}
-                <div className="pt-2">
+                <div className="pt-1.5 lg:pt-2">
                   <button
                     type="button"
                     disabled
-                    className="w-full py-4 bg-[#70D100] text-black font-semibold text-sm rounded-[39px] uppercase tracking-wider select-none shadow-xl flex items-center justify-center gap-2 cursor-not-allowed opacity-90"
+                    className="w-full py-2.5 sm:py-3 lg:py-4 bg-[#70D100] text-black font-bold lg:font-semibold text-xs sm:text-sm rounded-xl lg:rounded-[39px] uppercase tracking-wider select-none shadow-xl flex items-center justify-center gap-2 cursor-not-allowed opacity-90"
                     title="Buyer view preview: Chat is disabled in preview mode"
                   >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="lg:w-[18px] lg:h-[18px]">
                       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                     </svg>
                     <span>Chat with Seller</span>
@@ -1408,7 +1437,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
                 Item Specifications
               </h3>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 text-sm">
+              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 text-sm">
                 <div>
                   <span className="text-dark-grey/60 text-xs block uppercase font-medium">Category</span>
                   <span className="font-semibold text-black">{category}</span>
