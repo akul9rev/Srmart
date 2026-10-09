@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { listingService } from '../services/listingService';
 import ProductCard from '../components/ProductCard';
@@ -25,6 +25,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     openOwnerRequestsForProduct,
     setSelectedCategory,
     openUserProfileModal,
+    isListingReported,
   } = useMarketplace();
 
   const initialProduct = getProductBySlug(slug);
@@ -81,7 +82,19 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           data.listing.slug === slug ||
           data.listing.id === slug;
         if (matchesThis) {
-          setAsyncProduct((prev) => (prev ? { ...prev, ...data.listing } : data.listing));
+          setAsyncProduct((prev) => {
+            if (!prev) return data.listing;
+            const hasNewImgs =
+              Array.isArray(data.listing.images) &&
+              data.listing.images.length > 0 &&
+              !data.listing.images[0].includes('placeholder');
+            return {
+              ...prev,
+              ...data.listing,
+              images: hasNewImgs ? data.listing.images : (prev.images || data.listing.images),
+              image: hasNewImgs ? (data.listing.image || data.listing.images[0]) : (prev.image || data.listing.image),
+            };
+          });
         }
       }
     };
@@ -135,12 +148,63 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const isSaved = product ? savedProductIds.includes(product.id) : false;
   const isSold = product?.status === 'sold';
-  const productImages = product?.images && product.images.length > 0 
-    ? product.images 
-    : product?.image 
-      ? [product.image] 
-      : ['/images/placeholder.svg'];
-  const activeImage = productImages[selectedImageIndex] || productImages[0];
+  const isProductReported = Boolean(product?.id && isListingReported && isListingReported(product.id));
+  const incomingImages = useMemo(() => {
+    if (product?.images && product.images.length > 0) return product.images;
+    if (product?.image) return [product.image];
+    return ['/images/placeholder.svg'];
+  }, [product?.images, product?.image]);
+
+  const hasRealIncomingImages = useMemo(() => {
+    return incomingImages.some((img) => img && !img.includes('placeholder.svg'));
+  }, [incomingImages]);
+
+  // Keep track of the last known valid images
+  const lastValidImagesRef = useRef(hasRealIncomingImages ? incomingImages : []);
+  if (hasRealIncomingImages) {
+    lastValidImagesRef.current = incomingImages;
+  }
+
+  // If incoming images temporarily dropped to placeholder, retain last valid images
+  const productImages = hasRealIncomingImages 
+    ? incomingImages 
+    : (lastValidImagesRef.current.length > 0 ? lastValidImagesRef.current : incomingImages);
+
+  const rawActiveImage = productImages[selectedImageIndex] || productImages[0];
+
+  // Seamless transition: display active image never goes blank while new image downloads
+  const [displayActiveImage, setDisplayActiveImage] = useState(rawActiveImage);
+
+  useEffect(() => {
+    if (!rawActiveImage) return;
+
+    if (rawActiveImage.includes('placeholder.svg')) {
+      if (lastValidImagesRef.current.length > 0) {
+        setDisplayActiveImage(lastValidImagesRef.current[0]);
+      }
+      return;
+    }
+
+    if (displayActiveImage === rawActiveImage) return;
+
+    let cancelled = false;
+    const preload = new Image();
+    preload.src = rawActiveImage;
+    preload.onload = () => {
+      if (!cancelled) {
+        setDisplayActiveImage(rawActiveImage);
+      }
+    };
+    preload.onerror = () => {
+      // Keep displaying previous valid image if preload fails
+    };
+
+    return () => {
+      cancelled = true;
+    };
+  }, [rawActiveImage, displayActiveImage]);
+
+  const activeImage = displayActiveImage || rawActiveImage;
 
   const productSchema = useMemo(() => {
     if (!product || !product.title) return null;
@@ -665,6 +729,24 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           <span className="text-black truncate max-w-[200px]">{product.title}</span>
         </div>
 
+        {/* PERMANENT REPORTED LISTING BANNER */}
+        {isProductReported && (
+          <div className="mb-6 p-4 rounded-2xl bg-red-950/40 border border-red-500/35 text-red-200 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-md animate-fadeIn">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="text-xl flex-shrink-0">🛡️</span>
+              <div>
+                <div className="font-bold text-red-300">Listing Reported by You</div>
+                <div className="text-xs text-red-200/80 mt-0.5">
+                  You reported this listing for campus community review. Our moderation team is actively reviewing it.
+                </div>
+              </div>
+            </div>
+            <span className="px-3 py-1 rounded-full text-xs font-mono font-medium bg-red-500/20 text-red-300 border border-red-500/40 flex-shrink-0">
+              Under Review
+            </span>
+          </div>
+        )}
+
         {/* MAIN PRODUCT DETAIL GRID */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start mb-16">
           
@@ -702,8 +784,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   }
                 }}
                 onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = '/images/placeholder.svg';
+                  if (lastValidImagesRef.current.length > 0 && lastValidImagesRef.current[0] !== displayActiveImage) {
+                    setDisplayActiveImage(lastValidImagesRef.current[0]);
+                  } else {
+                    e.target.onerror = null;
+                    e.target.src = '/images/placeholder.svg';
+                  }
                 }}
                 className="w-full h-full object-contain block transition-transform duration-500 group-hover:scale-[1.015]"
               />
@@ -820,12 +906,16 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 {/* Direct Report Icon Button - ONLY for non-owners */}
                 {!isOwner && (
                   <button
-                    onClick={handleOpenReportModal}
-                    className="p-1.5 lg:p-2 rounded-full bg-white/10 hover:bg-red-500/20 text-white/80 hover:text-red-400 border border-white/15 hover:border-red-500/40 transition-all cursor-pointer shadow-sm group"
-                    title="Report listing"
-                    aria-label="Report listing"
+                    onClick={isProductReported ? () => showToast('You have already reported this listing. Our team is reviewing it.') : handleOpenReportModal}
+                    className={`p-1.5 lg:p-2 rounded-full transition-all cursor-pointer shadow-sm group ${
+                      isProductReported
+                        ? 'bg-red-500/25 text-red-300 border border-red-500/50'
+                        : 'bg-white/10 hover:bg-red-500/20 text-white/80 hover:text-red-400 border border-white/15 hover:border-red-500/40'
+                    }`}
+                    title={isProductReported ? 'Reported (Under Review)' : 'Report listing'}
+                    aria-label={isProductReported ? 'Reported (Under Review)' : 'Report listing'}
                   >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="group-hover:scale-110 transition-transform">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill={isProductReported ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="group-hover:scale-110 transition-transform">
                       <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
                       <line x1="4" y1="22" x2="4" y2="15" />
                     </svg>

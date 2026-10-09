@@ -352,20 +352,25 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
   };
 
-  const savedProducts = products.filter((p) => p && savedProductIds.includes(p.id));
+  const savedProducts = products.filter((p) => p && savedProductIds.includes(p.id) && p.status !== 'deleted' && !p.isDeleted);
   
-  // My listed items
+  // My listed items (excluding deleted items)
   const myListedItems = products.filter((p) => {
     if (!p || !currentUser?.id) return false;
+    if (p.status === 'deleted' || p.isDeleted) return false;
     const sellerId = p.seller?.id || p.seller_id;
     return Boolean(sellerId && String(sellerId) === String(currentUser.id));
   });
 
-  // Active items (excluding sold items)
-  const activeItemsCount = myListedItems.filter(item => item.status !== 'sold').length;
+  // Active items (only available, strictly excluding sold and deleted items)
+  const activeItemsCount = myListedItems.filter(
+    (item) => item && item.status !== 'sold' && item.status !== 'deleted' && !item.isDeleted
+  ).length;
 
-  // Count sold items
-  const soldItemsCount = myListedItems.filter(item => item.status === 'sold').length;
+  // Count sold items (strictly sold and not deleted)
+  const soldItemsCount = myListedItems.filter(
+    (item) => item && item.status === 'sold' && item.status !== 'deleted' && !item.isDeleted
+  ).length;
 
   const handleMouseMove = (e) => {
     const card = e.currentTarget;
@@ -499,6 +504,19 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
       <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
         
+        {/* PERMANENT SUSPENSION ALERT BANNER */}
+        {currentUser?.isSuspended && (
+          <div className="p-5 rounded-2xl bg-red-950/70 border border-red-500/50 text-red-200 shadow-xl flex items-start gap-3.5 animate-fadeIn">
+            <span className="text-2xl flex-shrink-0">⚠️</span>
+            <div className="space-y-1">
+              <div className="text-base font-bold text-white tracking-wide">Account Suspended</div>
+              <p className="text-xs sm:text-sm text-red-200/90 leading-relaxed">
+                Your campus student account has been suspended following community moderation reports. Your active listings have been taken down, and creating new listings or sending messages is disabled.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* ========================================================================= */}
         {/* HERO PROFILE HEADER CARD                                                  */}
         {/* ========================================================================= */}
@@ -664,7 +682,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 <div className="text-white/50 text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold mb-1 leading-tight">
                   Active Items
                 </div>
-                <div className="font-unica text-2xl sm:text-3xl text-[#70D100]">{myListedItems.length}</div>
+                <div className="font-unica text-2xl sm:text-3xl text-[#70D100]">{activeItemsCount}</div>
               </div>
 
               <div className="bg-[#171914] border border-white/10 rounded-2xl p-2.5 sm:p-4 text-center sm:text-left hover:border-[#70D100]/50 transition-colors">

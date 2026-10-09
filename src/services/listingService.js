@@ -419,19 +419,67 @@ export const listingService = {
           // Fetch existing listing images before replacing to detect orphaned/removed photos
           const { data: existingImgRows } = await supabase
             .from('listing_images')
-            .select('image_url')
-            .eq('listing_id', listingId);
+            .select('id, image_url, sort_order')
+            .eq('listing_id', listingId)
+            .order('sort_order', { ascending: true });
 
           const finalUrls = await this.uploadImages(activeUser.id, updatedFields.images);
           if (finalUrls && finalUrls.length > 0) {
-            await supabase.from('listing_images').delete().eq('listing_id', listingId);
-            const imageRecords = finalUrls.slice(0, 5).map((url, index) => ({
-              listing_id: listingId,
-              image_url: url,
-              sort_order: index,
-            }));
-            const { error: imgInsertErr } = await supabase.from('listing_images').insert(imageRecords);
-            if (imgInsertErr) throw imgInsertErr;
+            const targetUrls = finalUrls.slice(0, 5);
+            const existingRows = Array.isArray(existingImgRows) ? existingImgRows : [];
+
+            // In-place update existing rows first so listing_images is NEVER empty (prevents blank images for other users)
+            const updatePromises = [];
+            const insertRecords = [];
+            const idsToDelete = [];
+
+            targetUrls.forEach((url, index) => {
+              if (index < existingRows.length) {
+                updatePromises.push(
+                  supabase
+                    .from('listing_images')
+                    .update({ image_url: url, sort_order: index })
+                    .eq('id', existingRows[index].id)
+                );
+              } else {
+                insertRecords.push({
+                  listing_id: listingId,
+                  image_url: url,
+                  sort_order: index,
+                });
+              }
+            });
+
+            // Extra old rows if user removed some photos
+            if (existingRows.length > targetUrls.length) {
+              const surplusRows = existingRows.slice(targetUrls.length);
+              surplusRows.forEach((r) => idsToDelete.push(r.id));
+            }
+
+            // Execute in-place updates first (always preserving at least one active image row)
+            if (updatePromises.length > 0) {
+              const updateResults = await Promise.all(updatePromises);
+              for (const res of updateResults) {
+                if (res.error) throw res.error;
+              }
+            }
+
+            // Delete surplus rows if any
+            if (idsToDelete.length > 0) {
+              const { error: delErr } = await supabase
+                .from('listing_images')
+                .delete()
+                .in('id', idsToDelete);
+              if (delErr) throw delErr;
+            }
+
+            // Insert new rows if any
+            if (insertRecords.length > 0) {
+              const { error: insErr } = await supabase
+                .from('listing_images')
+                .insert(insertRecords);
+              if (insErr) throw insErr;
+            }
 
             // Safely clean up old physical storage files that are no longer part of this listing
             if (Array.isArray(existingImgRows) && existingImgRows.length > 0) {
@@ -610,16 +658,30 @@ export const listingService = {
    * Submit item or user report
    */
   async submitReport(reporterId, listingId, reason, description, reportedUserId = null) {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured) return { success: true };
 
     const trimmedDesc = description ? description.trim() : '';
+    let targetUserId = reportedUserId;
+
+    // Resolve target user from listing if not explicitly provided
+    if (!targetUserId && listingId) {
+      try {
+        const { data: lData } = await supabase
+          .from('listings')
+          .select('seller_id')
+          .eq('id', listingId)
+          .maybeSingle();
+        if (lData?.seller_id) targetUserId = lData.seller_id;
+      } catch (e) {}
+    }
+
     const payload = {
       reporter_id: reporterId,
       reason,
       description: trimmedDesc,
     };
     if (listingId) payload.listing_id = listingId;
-    if (reportedUserId) payload.reported_user_id = reportedUserId;
+    if (targetUserId) payload.reported_user_id = targetUserId;
 
     const { error } = await supabase.from('reports').insert(payload);
 
@@ -641,6 +703,59 @@ export const listingService = {
       console.error('Supabase submitReport error:', error);
       throw new Error("Couldn't submit report. Please check your connection and try again.");
     }
+
+    // Automated Moderation Enforcement Check (3+ unique student reports)
+    let listingAutoDeleted = false;
+    let userAutoSuspended = false;
+
+    try {
+      // 1. Check listing report threshold
+      if (listingId) {
+        const { data: repList } = await supabase
+          .from('reports')
+          .select('reporter_id')
+          .eq('listing_id', listingId);
+
+        const distinctReporters = new Set((repList || []).map((r) => r.reporter_id)).size;
+        if (distinctReporters >= 3) {
+          await this.deleteListing(listingId);
+          listingAutoDeleted = true;
+        }
+      }
+
+      // 2. Check user suspension threshold
+      if (targetUserId) {
+        const { data: userRepList } = await supabase
+          .from('reports')
+          .select('reporter_id')
+          .eq('reported_user_id', targetUserId);
+
+        const distinctUserReporters = new Set((userRepList || []).map((r) => r.reporter_id)).size;
+        if (distinctUserReporters >= 7) {
+          await supabase
+            .from('profiles')
+            .update({ is_suspended: true, suspended_at: new Date().toISOString() })
+            .eq('id', targetUserId);
+
+          // Soft-delete all active listings for the suspended user
+          await supabase
+            .from('listings')
+            .update({ status: 'deleted', updated_at: new Date().toISOString() })
+            .eq('seller_id', targetUserId)
+            .eq('status', 'available');
+
+          userAutoSuspended = true;
+        }
+      }
+    } catch (modErr) {
+      console.warn('Auto-moderation threshold check notice:', modErr);
+    }
+
+    return {
+      success: true,
+      listingAutoDeleted,
+      userAutoSuspended,
+    };
   },
 
   /**

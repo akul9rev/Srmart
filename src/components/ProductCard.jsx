@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 
@@ -26,6 +26,45 @@ export default function ProductCard({ product, onNavigate }) {
 
   const isSaved = savedProductIds?.includes(product.id);
   const isSold = product.status === 'sold';
+
+  // Seamless image transition state: never show blank or placeholder if a valid previous image existed
+  const incomingImage = (product.images && product.images[0]) || product.image;
+  const isIncomingValid = incomingImage && !incomingImage.includes('placeholder.svg');
+  const [displayImage, setDisplayImage] = useState(incomingImage || '/images/placeholder.svg');
+  const lastValidImageRef = useRef(isIncomingValid ? incomingImage : null);
+
+  useEffect(() => {
+    if (!incomingImage) return;
+
+    // Never downgrade an existing valid image to a placeholder
+    if (incomingImage.includes('placeholder.svg')) {
+      if (lastValidImageRef.current) {
+        setDisplayImage(lastValidImageRef.current);
+      }
+      return;
+    }
+
+    lastValidImageRef.current = incomingImage;
+
+    if (displayImage === incomingImage) return;
+
+    // Preload new image in background so previous image stays visible until new image is ready
+    let cancelled = false;
+    const preload = new Image();
+    preload.src = incomingImage;
+    preload.onload = () => {
+      if (!cancelled) {
+        setDisplayImage(incomingImage);
+      }
+    };
+    preload.onerror = () => {
+      // Keep previous valid image
+    };
+
+    return () => {
+      cancelled = true;
+    };
+  }, [incomingImage, displayImage]);
 
   const isOwner = Boolean(
     currentUser && (
@@ -111,11 +150,15 @@ export default function ProductCard({ product, onNavigate }) {
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
         <div className="relative aspect-square w-full overflow-hidden rounded-[12px] md:rounded-[18px] bg-[#12140f] border border-white/10">
           <img
-            src={(product.images && product.images[0]) || product.image}
+            src={displayImage || incomingImage || '/images/placeholder.svg'}
             alt={`${product.title} - ${product.category || 'Item'} on SRMART`}
             onError={(e) => {
-              e.target.onerror = null;
-              e.target.src = '/images/placeholder.svg';
+              if (lastValidImageRef.current && lastValidImageRef.current !== displayImage) {
+                setDisplayImage(lastValidImageRef.current);
+              } else {
+                e.target.onerror = null;
+                e.target.src = '/images/placeholder.svg';
+              }
             }}
             className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${
               isSold ? 'opacity-40 grayscale' : ''

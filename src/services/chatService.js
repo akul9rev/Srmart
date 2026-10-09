@@ -1661,4 +1661,73 @@ export const chatService = {
       } catch (e) {}
     };
   },
+
+  /**
+   * Cross-device sync: Get conversation IDs marked as spam by this user
+   */
+  async getSpamConversationIds(userId) {
+    if (!isSupabaseConfigured || !userId) return [];
+    try {
+      const { data, error } = await supabase
+        .from('user_spam_conversations')
+        .select('conversation_id')
+        .eq('user_id', userId);
+
+      if (error) {
+        // Table may not exist yet if migration pending; fail gracefully
+        return [];
+      }
+
+      return (data || []).map((row) => String(row.conversation_id));
+    } catch (err) {
+      return [];
+    }
+  },
+
+  /**
+   * Cross-device sync: Mark conversation as spam in Supabase
+   */
+  async markConversationSpam(userId, conversationId) {
+    if (!isSupabaseConfigured || !userId || !conversationId) return false;
+    try {
+      const { error } = await supabase
+        .from('user_spam_conversations')
+        .upsert(
+          { user_id: userId, conversation_id: conversationId },
+          { onConflict: 'user_id,conversation_id' }
+        );
+
+      if (error) {
+        console.warn('markConversationSpam notice:', error.message);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      console.warn('markConversationSpam catch:', err.message);
+      return false;
+    }
+  },
+
+  /**
+   * Cross-device sync: Unmark conversation as spam in Supabase
+   */
+  async unmarkConversationSpam(userId, conversationId) {
+    if (!isSupabaseConfigured || !userId || !conversationId) return false;
+    try {
+      const { error } = await supabase
+        .from('user_spam_conversations')
+        .delete()
+        .eq('user_id', userId)
+        .eq('conversation_id', conversationId);
+
+      if (error) {
+        console.warn('unmarkConversationSpam notice:', error.message);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      console.warn('unmarkConversationSpam catch:', err.message);
+      return false;
+    }
+  },
 };

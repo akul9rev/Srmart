@@ -68,10 +68,18 @@ const loadInitialProducts = () => {
   return [];
 };
 
+// Helper: check if a listing has valid real images (not placeholder)
+export const hasValidListingImages = (item) => {
+  if (!item) return false;
+  const imgs = item.images || (item.image ? [item.image] : []);
+  return Array.isArray(imgs) && imgs.length > 0 && !imgs[0].includes('placeholder.svg') && !imgs[0].includes('placeholder');
+};
+
 export function MarketplaceProvider({ children }) {
   const INITIAL_CONVERSATIONS = [];
 
   const [products, setProducts] = useState(loadInitialProducts);
+  const imageUpdateDebounceRef = useRef(new Map());
 
   useEffect(() => {
     try {
@@ -468,6 +476,74 @@ export function MarketplaceProvider({ children }) {
     }
   }, [spamConvIds]);
 
+  // Permanent cross-device tracking of reports submitted by the active student
+  const [reportedListingIds, setReportedListingIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('srmart_reported_listing_ids');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [reportedUserIds, setReportedUserIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('srmart_reported_user_ids');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('srmart_reported_listing_ids', JSON.stringify(reportedListingIds));
+    } catch (e) {}
+  }, [reportedListingIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('srmart_reported_user_ids', JSON.stringify(reportedUserIds));
+    } catch (e) {}
+  }, [reportedUserIds]);
+
+  // Sync submitted reports from Supabase across all devices
+  useEffect(() => {
+    if (!currentUser?.id || !isSupabaseConfigured) return;
+    const fetchUserReports = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('reports')
+          .select('listing_id, reported_user_id')
+          .eq('reporter_id', currentUser.id);
+
+        if (!error && Array.isArray(data)) {
+          const lIds = data.map((r) => r.listing_id).filter(Boolean).map(String);
+          const uIds = data.map((r) => r.reported_user_id).filter(Boolean).map(String);
+          if (lIds.length > 0) {
+            setReportedListingIds((prev) => Array.from(new Set([...prev, ...lIds])));
+          }
+          if (uIds.length > 0) {
+            setReportedUserIds((prev) => Array.from(new Set([...prev, ...uIds])));
+          }
+        }
+      } catch (err) {}
+    };
+    fetchUserReports();
+  }, [currentUser?.id]);
+
+  const isListingReported = (id) => {
+    if (!id) return false;
+    const str = String(id);
+    return (reportedListingIds || []).some((item) => String(item) === str);
+  };
+
+  const isUserReported = (id) => {
+    if (!id) return false;
+    const str = String(id);
+    return (reportedUserIds || []).some((item) => String(item) === str);
+  };
+
   const toggleSpamConv = (convId, e) => {
     if (e && e.stopPropagation) e.stopPropagation();
     if (!convId) return;
@@ -483,6 +559,14 @@ export function MarketplaceProvider({ children }) {
         return [...prev, strId];
       }
     });
+
+    if (currentUser?.id && isSupabaseConfigured) {
+      if (willBeSpam) {
+        chatService.markConversationSpam(currentUser.id, strId).catch(() => {});
+      } else {
+        chatService.unmarkConversationSpam(currentUser.id, strId).catch(() => {});
+      }
+    }
 
     if (willBeSpam) {
       setConversations((prev) =>
@@ -518,6 +602,10 @@ export function MarketplaceProvider({ children }) {
     setSpamConvIds((prev) => (prev.some((id) => String(id) === strId) ? prev : [...prev, strId]));
     setPinnedConvIds((prev) => prev.filter((id) => String(id) !== strId));
 
+    if (currentUser?.id && isSupabaseConfigured) {
+      chatService.markConversationSpam(currentUser.id, strId).catch(() => {});
+    }
+
     setConversations((prev) =>
       prev.map((c) =>
         String(c.id) === strId
@@ -547,7 +635,93 @@ export function MarketplaceProvider({ children }) {
     if (!convId) return;
     const strId = String(convId);
     setSpamConvIds((prev) => prev.filter((id) => String(id) !== strId));
+
+    if (currentUser?.id && isSupabaseConfigured) {
+      chatService.unmarkConversationSpam(currentUser.id, strId).catch(() => {});
+    }
   };
+
+  // Cross-device sync: Load cloud spam conversations for active user
+  useEffect(() => {
+    if (!currentUser?.id || !isSupabaseConfigured) return;
+    chatService.getSpamConversationIds(currentUser.id).then((cloudIds) => {
+      if (Array.isArray(cloudIds) && cloudIds.length > 0) {
+        setSpamConvIds((prev) => {
+          const merged = Array.from(new Set([...(prev || []).map(String), ...cloudIds.map(String)]));
+          try {
+            localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(merged));
+          } catch (e) {}
+          return merged;
+        });
+      }
+    });
+  }, [currentUser?.id]);
+
+  // Cross-device sync: Listen to realtime changes on user_spam_conversations and profile suspension
+  useEffect(() => {
+    if (!currentUser?.id || !isSupabaseConfigured) return;
+
+    const spamChannel = supabase
+      .channel(`user_spam_sync_${currentUser.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'user_spam_conversations',
+          filter: `user_id=eq.${currentUser.id}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const cid = payload.new?.conversation_id ? String(payload.new.conversation_id) : null;
+            if (cid) {
+              setSpamConvIds((prev) => {
+                if (prev.some((id) => String(id) === cid)) return prev;
+                const next = [...prev, cid];
+                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
+                return next;
+              });
+            }
+          } else if (payload.eventType === 'DELETE') {
+            const cid = payload.old?.conversation_id ? String(payload.old.conversation_id) : null;
+            if (cid) {
+              setSpamConvIds((prev) => {
+                const next = prev.filter((id) => String(id) !== cid);
+                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
+                return next;
+              });
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    const profileChannel = supabase
+      .channel(`profile_suspension_sync_${currentUser.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'profiles',
+          filter: `id=eq.${currentUser.id}`,
+        },
+        (payload) => {
+          if (payload.new && payload.new.is_suspended !== undefined) {
+            const suspended = Boolean(payload.new.is_suspended);
+            setCurrentUser((prev) => (prev ? { ...prev, isSuspended: suspended } : prev));
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(spamChannel);
+        supabase.removeChannel(profileChannel);
+      } catch (e) {}
+    };
+  }, [currentUser?.id]);
 
   const openOwnerRequestsForProduct = (product) => {
     if (!product) return;
@@ -1419,7 +1593,16 @@ export function MarketplaceProvider({ children }) {
                     } else {
                       const existsIdx = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
                       next = existsIdx !== -1 
-                        ? prev.map((p, i) => (i === existsIdx ? freshListing : p))
+                        ? prev.map((p, i) => {
+                            if (i === existsIdx) {
+                              return {
+                                ...freshListing,
+                                images: hasValidListingImages(freshListing) ? freshListing.images : (p.images || freshListing.images),
+                                image: hasValidListingImages(freshListing) ? freshListing.image : (p.image || freshListing.image),
+                              };
+                            }
+                            return p;
+                          })
                         : [freshListing, ...prev];
                     }
                     try {
@@ -1443,21 +1626,47 @@ export function MarketplaceProvider({ children }) {
           { event: '*', schema: 'public', table: 'listing_images' },
           async (payload) => {
             const listingId = payload.new?.listing_id || payload.old?.listing_id;
-            if (listingId) {
-              try {
-                const fresh = await listingService.getListingBySlug(listingId);
-                if (fresh) {
-                  setProducts((prev) => {
-                    const next = prev.map((p) => (p.id === fresh.id || p.slug === fresh.slug ? fresh : p));
-                    try {
-                      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-                    } catch (e) {}
-                    return next;
-                  });
-                  broadcastListingsChange({ action: 'UPDATE', listing: fresh });
-                }
-              } catch (e) {}
+            if (!listingId) return;
+
+            // Debounce rapid image changes (e.g. multi-image update/insert) so all records settle
+            if (imageUpdateDebounceRef.current.has(listingId)) {
+              clearTimeout(imageUpdateDebounceRef.current.get(listingId));
             }
+
+            imageUpdateDebounceRef.current.set(
+              listingId,
+              setTimeout(async () => {
+                imageUpdateDebounceRef.current.delete(listingId);
+                try {
+                  const fresh = await listingService.getListingBySlug(listingId);
+                  if (fresh) {
+                    let mergedForBroadcast = fresh;
+                    setProducts((prev) => {
+                      const next = prev.map((p) => {
+                        if (p.id === fresh.id || p.slug === fresh.slug) {
+                          const merged = {
+                            ...fresh,
+                            images: hasValidListingImages(fresh) ? fresh.images : (p.images || fresh.images),
+                            image: hasValidListingImages(fresh) ? fresh.image : (p.image || fresh.image),
+                          };
+                          mergedForBroadcast = merged;
+                          return merged;
+                        }
+                        return p;
+                      });
+                      try {
+                        localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
+                      } catch (e) {}
+                      return next;
+                    });
+                    broadcastListingsChange({ action: 'UPDATE', listing: mergedForBroadcast });
+                    try {
+                      window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: mergedForBroadcast } }));
+                    } catch (e) {}
+                  }
+                } catch (e) {}
+              }, 400)
+            );
           }
         )
         .on(
@@ -1527,11 +1736,17 @@ export function MarketplaceProvider({ children }) {
               setProducts((prev) => {
                 const exists = prev.some((p) => p.id === data.listing.id || p.slug === data.listing.slug);
                 const updated = exists
-                  ? prev.map((p) =>
-                      p.id === data.listing.id || p.slug === data.listing.slug
-                        ? { ...p, ...data.listing }
-                        : p
-                    )
+                  ? prev.map((p) => {
+                      if (p.id === data.listing.id || p.slug === data.listing.slug) {
+                        return {
+                          ...p,
+                          ...data.listing,
+                          images: hasValidListingImages(data.listing) ? data.listing.images : (p.images || data.listing.images),
+                          image: hasValidListingImages(data.listing) ? data.listing.image : (p.image || data.listing.image),
+                        };
+                      }
+                      return p;
+                    })
                   : [data.listing, ...prev];
                 try {
                   localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
@@ -2724,6 +2939,9 @@ export function MarketplaceProvider({ children }) {
   };
 
   const addProduct = async (newProduct) => {
+    if (currentUser?.isSuspended) {
+      throw new Error('Your account has been suspended due to policy reports. You cannot publish new listings.');
+    }
     let created = null;
 
     if (isSupabaseConfigured) {
@@ -2954,7 +3172,16 @@ export function MarketplaceProvider({ children }) {
         const savedListing = await listingService.updateListing(productId, updatedFields);
         if (savedListing) {
           setProducts((prev) =>
-            prev.map((p) => (p.id === savedListing.id || p.slug === savedListing.slug ? savedListing : p))
+            prev.map((p) => {
+              if (p.id === savedListing.id || p.slug === savedListing.slug) {
+                return {
+                  ...savedListing,
+                  images: hasValidListingImages(savedListing) ? savedListing.images : (p.images || savedListing.images),
+                  image: hasValidListingImages(savedListing) ? savedListing.image : (p.image || savedListing.image),
+                };
+              }
+              return p;
+            })
           );
           try {
             listingsChannelRef.current?.send({
@@ -3327,13 +3554,42 @@ export function MarketplaceProvider({ children }) {
     }
 
     try {
+      let res = null;
+      let targetListingId = null;
       if (target && typeof target === 'object') {
         const { listingId, reportedUserId } = target;
-        await listingService.submitReport(currentUser.id, listingId || null, reason, description, reportedUserId || null);
+        targetListingId = listingId;
+        res = await listingService.submitReport(currentUser.id, listingId || null, reason, description, reportedUserId || null);
       } else {
-        await listingService.submitReport(currentUser.id, target, reason, description);
+        targetListingId = target;
+        res = await listingService.submitReport(currentUser.id, target, reason, description);
       }
-      return { success: true };
+
+      // If auto-moderation threshold was reached, purge from marketplace locally right away
+      if (res?.listingAutoDeleted && targetListingId) {
+        deleteListing(targetListingId).catch(() => {});
+      }
+
+      // Permanently record submitted report for persistent user alerts
+      if (res && res.success !== false) {
+        if (targetListingId) {
+          setReportedListingIds((prev) => {
+            const next = Array.from(new Set([...prev, String(targetListingId)]));
+            try { localStorage.setItem('srmart_reported_listing_ids', JSON.stringify(next)); } catch (e) {}
+            return next;
+          });
+        }
+        const repUid = target?.reportedUserId;
+        if (repUid) {
+          setReportedUserIds((prev) => {
+            const next = Array.from(new Set([...prev, String(repUid)]));
+            try { localStorage.setItem('srmart_reported_user_ids', JSON.stringify(next)); } catch (e) {}
+            return next;
+          });
+        }
+      }
+
+      return { success: true, ...res };
     } catch (err) {
       console.error('Error submitting report:', err);
       return { success: false, error: err.message || 'Submission failed' };
@@ -3555,6 +3811,10 @@ export function MarketplaceProvider({ children }) {
         setIsPasswordRecoveryMode,
         submitReport,
         submitUserReport,
+        reportedListingIds,
+        reportedUserIds,
+        isListingReported,
+        isUserReported,
         notifications,
         unreadNotificationCount,
         unreadConversationsCount,

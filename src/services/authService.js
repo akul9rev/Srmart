@@ -324,13 +324,25 @@ export const authService = {
   async getProfile(userId) {
     if (!isSupabaseConfigured || !userId) return null;
 
-    const { data, error } = await supabase
+    let data = null;
+    const { data: profileWithSuspended, error: suspErr } = await supabase
       .from('profiles')
-      .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
+      .select('id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at')
       .eq('id', userId)
       .single();
 
-    if (error && error.code !== 'PGRST116') throw error;
+    if (!suspErr && profileWithSuspended) {
+      data = profileWithSuspended;
+    } else {
+      const { data: fallbackProfile, error: fbErr } = await supabase
+        .from('profiles')
+        .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
+        .eq('id', userId)
+        .single();
+      if (fbErr && fbErr.code !== 'PGRST116') throw fbErr;
+      data = fallbackProfile;
+    }
+
     if (data && data.avatar_url && isGoogleAvatar(data.avatar_url)) {
       data.avatar_url = null;
       // Proactively purge from database table so it never persists
