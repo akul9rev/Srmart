@@ -1211,16 +1211,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       setToastMessage({
                         type: 'success',
                         title: 'Item Marked as Sold',
-                        text: 'Marked as sold · Relist anytime within 7 days',
+                        text: 'Listing marked as sold. Its photos will be automatically removed after 7 days. You can relist it anytime before then.',
                       });
-                      setTimeout(() => setToastMessage(null), 4500);
+                      setTimeout(() => setToastMessage(null), 6000);
                     } else {
                       setToastMessage({
                         type: 'success',
                         title: 'Item Relisted',
-                        text: 'Relisted as available',
+                        text: 'Listing re-marked as Available! Photo cleanup has been cancelled.',
                       });
-                      setTimeout(() => setToastMessage(null), 3500);
+                      setTimeout(() => setToastMessage(null), 4000);
                     }
                   }}
                   className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
