@@ -530,26 +530,48 @@ export const listingService = {
   async deleteListing(listingId) {
     if (!isSupabaseConfigured || !listingId) return false;
 
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId);
+    const cleanId = String(listingId).trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
-    // Soft-delete the listing in database so associated conversations and messages are preserved
-    let query = supabase
-      .from('listings')
-      .update({
-        status: 'deleted',
-        updated_at: new Date().toISOString(),
-      });
+    // 1. Attempt soft-delete by setting status to 'hidden' (valid under DB constraint
+    // CHECK (status IN ('available', 'sold', 'hidden')) and preserves conversations/messages)
+    try {
+      let updateQuery = supabase
+        .from('listings')
+        .update({
+          status: 'hidden',
+          updated_at: new Date().toISOString(),
+        });
 
-    if (isUuid) {
-      query = query.or(`id.eq.${listingId},slug.eq.${listingId}`);
-    } else {
-      query = query.eq('slug', listingId);
+      if (isUuid) {
+        updateQuery = updateQuery.eq('id', cleanId);
+      } else {
+        updateQuery = updateQuery.eq('slug', cleanId);
+      }
+
+      const { data, error: updateError } = await updateQuery.select('id');
+      if (!updateError && Array.isArray(data) && data.length > 0) {
+        return true;
+      }
+      if (updateError) {
+        console.warn('Soft-delete listing notice:', updateError);
+      }
+    } catch (softErr) {
+      console.warn('Soft-delete exception notice:', softErr);
     }
 
-    const { error } = await query;
-    if (error) {
-      console.error('Supabase soft-delete listing error:', error);
-      throw error;
+    // 2. Fallback: If soft-delete did not update a row, perform standard DB deletion
+    let delQuery = supabase.from('listings').delete();
+    if (isUuid) {
+      delQuery = delQuery.eq('id', cleanId);
+    } else {
+      delQuery = delQuery.eq('slug', cleanId);
+    }
+
+    const { error: delError } = await delQuery;
+    if (delError) {
+      console.error('Supabase delete listing error:', delError);
+      throw delError;
     }
 
     return true;

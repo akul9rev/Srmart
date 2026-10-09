@@ -203,7 +203,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const handleConfirmDelete = async () => {
     if (!product || isDeleting) return;
     const itemTitle = product.title || 'Item';
-    const itemId = product.id;
+    const itemId = product.id || product.slug;
     setIsDeleting(true);
     setConfirmDeleteModalOpen(false);
     try {
@@ -308,7 +308,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     try {
       await toggleSoldStatus(product.id);
       setConfirmSoldModalOpen(false);
-      showToast(product.status === 'sold' ? 'Listing re-marked as Available! Photo cleanup has been cancelled.' : 'Listing marked as sold. Its photos will be automatically removed after 7 days. You can relist it anytime before then.');
+      showToast(product.status === 'sold' ? 'Relisted as available' : 'Marked as sold · Relist anytime within 7 days');
     } catch (err) {
       setConfirmSoldModalOpen(false);
       showToast("Failed to update listing status. Please try again.");
@@ -405,13 +405,26 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   return (
     <div className="min-h-screen bg-off-white pt-24 sm:pt-28 lg:pt-32 pb-24 relative">
       
-      {/* Toast Alert Notification */}
+      {/* Sleek Elongated Toast Notification Bar */}
       {toastMessage && (
-        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-50 bg-[#171914] text-white border border-[#70D100] px-6 py-3 rounded-full shadow-2xl flex items-center gap-3 animate-fadeIn text-xs sm:text-sm font-medium">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-[#70D100]">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          <span>{toastMessage}</span>
+        <div className="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-lg animate-fadeIn pointer-events-auto">
+          <div className="bg-[#141712]/95 text-white border border-[#70D100]/60 px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.8)] backdrop-blur-xl flex items-center justify-between gap-3 text-xs sm:text-sm font-medium">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-[#70D100] animate-pulse flex-shrink-0 shadow-[0_0_8px_#70D100]" />
+              <span className="truncate leading-snug">{toastMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToastMessage(null)}
+              className="text-white/40 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
+              aria-label="Dismiss notification"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
         </div>
       )}
 

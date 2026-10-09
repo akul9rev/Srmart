@@ -36,4 +36,25 @@ ALTER TABLE public.conversations
   REFERENCES public.listings(id)
   ON DELETE SET NULL;
 
+-- Step 4: Update status check constraint to allow 'deleted' as well
+DO $$
+DECLARE
+    c RECORD;
+BEGIN
+    FOR c IN (
+        SELECT constraint_name 
+        FROM information_schema.table_constraints 
+        WHERE table_schema = 'public' 
+          AND table_name = 'listings' 
+          AND constraint_type = 'CHECK'
+          AND constraint_name LIKE '%status%'
+    ) LOOP
+        EXECUTE 'ALTER TABLE public.listings DROP CONSTRAINT ' || quote_ident(c.constraint_name);
+    END LOOP;
+END $$;
+
+ALTER TABLE public.listings 
+  ADD CONSTRAINT listings_status_check 
+  CHECK (status IN ('available', 'sold', 'hidden', 'deleted'));
+
 COMMIT;

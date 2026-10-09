@@ -1211,16 +1211,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       setToastMessage({
                         type: 'success',
                         title: 'Item Marked as Sold',
-                        text: 'Listing marked as sold. Its photos will be automatically removed after 7 days. You can relist it anytime before then.',
+                        text: 'Marked as sold · Relist anytime within 7 days',
                       });
-                      setTimeout(() => setToastMessage(null), 6000);
+                      setTimeout(() => setToastMessage(null), 4500);
                     } else {
                       setToastMessage({
                         type: 'success',
                         title: 'Item Relisted',
-                        text: 'Listing re-marked as Available! Photo cleanup has been cancelled.',
+                        text: 'Relisted as available',
                       });
-                      setTimeout(() => setToastMessage(null), 4000);
+                      setTimeout(() => setToastMessage(null), 3500);
                     }
                   }}
                   className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
@@ -1275,7 +1275,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   onClick={async () => {
                     if (!deleteModalItem || isDeleting) return;
                     const itemTitle = deleteModalItem.title || 'Item';
-                    const itemId = deleteModalItem.id;
+                    const itemId = deleteModalItem.id || deleteModalItem.slug;
                     setIsDeleting(true);
                     try {
                       await deleteListing(itemId);
