@@ -309,7 +309,7 @@ export const chatService = {
 
           const unreadCount = unreadConvCounts.get(String(conv.id)) || 0;
 
-          const isItemDeleted = !conv.listing || conv.listing.status === 'deleted';
+          const isItemDeleted = !conv.listing || conv.listing.status === 'deleted' || conv.listing.status === 'hidden';
 
           return {
             id: conv.id,

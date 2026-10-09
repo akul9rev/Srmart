@@ -361,6 +361,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     return Boolean(sellerId && String(sellerId) === String(currentUser.id));
   });
 
+  // Active items (excluding sold items)
+  const activeItemsCount = myListedItems.filter(item => item.status !== 'sold').length;
+
   // Count sold items
   const soldItemsCount = myListedItems.filter(item => item.status === 'sold').length;
 

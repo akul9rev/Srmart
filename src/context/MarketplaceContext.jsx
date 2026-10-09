@@ -355,7 +355,7 @@ export function MarketplaceProvider({ children }) {
         if (isAuthoritative) {
           const idStr = String(c.id);
           // Never drop chats marked as deleted items: keep them visible in the inbox
-          if (c.isItemDeleted || c.itemDeleted || c.status === 'deleted') {
+          if (c.isItemDeleted || c.itemDeleted || c.status === 'deleted' || c.status === 'hidden') {
             merged.push(c);
             continue;
           }
@@ -927,7 +927,7 @@ export function MarketplaceProvider({ children }) {
           setSavedProductIds((prev) => prev.filter((id) => id !== data.listingId));
           setConversations((prev) => {
             const next = prev.map((c) => {
-              if (c.productId === data.listingId) {
+              if (c.productId === data.listingId || String(c.productId) === String(data.listingId)) {
                 return {
                   ...c,
                   isItemDeleted: true,
@@ -1331,7 +1331,7 @@ export function MarketplaceProvider({ children }) {
           'postgres_changes',
           { event: '*', schema: 'public', table: 'listings' },
           async (payload) => {
-            if (payload.eventType === 'DELETE' || (payload.eventType === 'UPDATE' && payload.new?.status === 'deleted')) {
+            if (payload.eventType === 'DELETE' || (payload.eventType === 'UPDATE' && (payload.new?.status === 'deleted' || payload.new?.status === 'hidden'))) {
               const deletedId = payload.old?.id || payload.new?.id;
               if (deletedId) {
                 setProducts((prev) => {
@@ -1344,7 +1344,7 @@ export function MarketplaceProvider({ children }) {
                 setSavedProductIds((prev) => prev.filter((id) => id !== deletedId));
                 setConversations((prev) => {
                   const updated = prev.map((c) => {
-                    if (c.productId === deletedId) {
+                    if (c.productId === deletedId || String(c.productId) === String(deletedId)) {
                       return {
                         ...c,
                         isItemDeleted: true,
@@ -1496,7 +1496,7 @@ export function MarketplaceProvider({ children }) {
               setSavedProductIds((prev) => prev.filter((id) => id !== data.listingId));
               setConversations((prev) => {
                 const updated = prev.map((c) => {
-                  if (c.productId === data.listingId) {
+                  if (c.productId === data.listingId || String(c.productId) === String(data.listingId)) {
                     return {
                       ...c,
                       isItemDeleted: true,
@@ -3025,6 +3025,8 @@ export function MarketplaceProvider({ children }) {
         if (
           c.productId === targetId ||
           c.productId === targetSlug ||
+          String(c.productId) === String(targetId) ||
+          String(c.productId) === String(targetSlug) ||
           (targetTitle && c.productTitle === targetTitle)
         ) {
           return {

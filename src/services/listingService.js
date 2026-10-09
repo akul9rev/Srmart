@@ -533,13 +533,12 @@ export const listingService = {
     const cleanId = String(listingId).trim();
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
-    // 1. Attempt soft-delete by setting status to 'hidden' (valid under DB constraint
-    // CHECK (status IN ('available', 'sold', 'hidden')) and preserves conversations/messages)
+    // 1. Attempt soft-delete by setting status to 'deleted' (or 'hidden') to preserve conversations/messages
     try {
       let updateQuery = supabase
         .from('listings')
         .update({
-          status: 'hidden',
+          status: 'deleted',
           updated_at: new Date().toISOString(),
         });
 
@@ -554,7 +553,19 @@ export const listingService = {
         return true;
       }
       if (updateError) {
-        console.warn('Soft-delete listing notice:', updateError);
+        // Fallback to 'hidden' if 'deleted' constraint is not active
+        let fallbackQuery = supabase
+          .from('listings')
+          .update({
+            status: 'hidden',
+            updated_at: new Date().toISOString(),
+          });
+        if (isUuid) fallbackQuery = fallbackQuery.eq('id', cleanId);
+        else fallbackQuery = fallbackQuery.eq('slug', cleanId);
+        const { data: fbData, error: fbError } = await fallbackQuery.select('id');
+        if (!fbError && Array.isArray(fbData) && fbData.length > 0) {
+          return true;
+        }
       }
     } catch (softErr) {
       console.warn('Soft-delete exception notice:', softErr);

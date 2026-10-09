@@ -1352,9 +1352,9 @@ export default function ChatDrawer({ onNavigate }) {
     };
   }, [isChatDrawerOpen]);
 
-  const convProduct = currentConv && currentConv.productId && !currentConv.isItemDeleted
-    ? ((products || []).find((p) => p && (String(p.id) === String(currentConv.productId) || (p.slug && String(p.slug) === String(currentConv.productId))) && p.status !== 'deleted') ||
-       (activeChatProduct && (String(activeChatProduct.id) === String(currentConv.productId) || (activeChatProduct.slug && String(activeChatProduct.slug) === String(currentConv.productId))) ? activeChatProduct : null))
+  const convProduct = currentConv && currentConv.productId && !currentConv.isItemDeleted && currentConv.status !== 'deleted' && currentConv.status !== 'hidden'
+    ? ((products || []).find((p) => p && (String(p.id) === String(currentConv.productId) || (p.slug && String(p.slug) === String(currentConv.productId))) && p.status !== 'deleted' && p.status !== 'hidden') ||
+       (activeChatProduct && (String(activeChatProduct.id) === String(currentConv.productId) || (activeChatProduct.slug && String(activeChatProduct.slug) === String(currentConv.productId))) && activeChatProduct.status !== 'deleted' && activeChatProduct.status !== 'hidden' ? activeChatProduct : null))
     : null;
 
   // Seller's listed products
@@ -1432,7 +1432,7 @@ export default function ChatDrawer({ onNavigate }) {
         if (!c) continue;
         const isSeller = c.role === 'selling' || (c.sellerId && String(c.sellerId).toLowerCase() === currentUserId);
         if (!isSeller) continue;
-        const isDeleted = c.isItemDeleted || c.status === 'deleted';
+        const isDeleted = c.isItemDeleted || c.itemDeleted || c.status === 'deleted' || c.status === 'hidden';
         if (!isDeleted) continue;
         const cId = c.productId ? String(c.productId) : null;
         const cTitle = c.productTitle || 'Campus Listing';
@@ -2160,33 +2160,30 @@ export default function ChatDrawer({ onNavigate }) {
                 {/* STATIONARY PRODUCT CONTEXT ITEM CARD AT TOP OF CHAT SCROLL */}
                 {currentConv && (
                   (() => {
-                    const isDeleted = Boolean((convProduct && convProduct.status === 'deleted') || currentConv.isItemDeleted || currentConv.status === 'deleted');
+                    const isDeleted = Boolean(
+                      currentConv.isItemDeleted ||
+                      currentConv.itemDeleted ||
+                      currentConv.status === 'deleted' ||
+                      currentConv.status === 'hidden' ||
+                      (convProduct && (convProduct.status === 'deleted' || convProduct.status === 'hidden' || convProduct.isDeleted)) ||
+                      (!convProduct && (!currentConv.productId || (Array.isArray(products) && products.length > 0 && !products.some((p) => p && (String(p.id) === String(currentConv.productId) || (p.slug && String(p.slug) === String(currentConv.productId)))))))
+                    );
 
                     if (isDeleted) {
                       return (
-                        <div className="bg-[#171914] border border-red-500/20 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-between text-xs shadow-sm">
-                          <div className="flex items-center gap-3 truncate">
-                            <div className="w-11 h-11 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-center flex-shrink-0 text-red-400">
-                              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <polyline points="3 6 5 6 21 6" />
-                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                              </svg>
-                            </div>
-                            <div className="truncate">
-                              <div className="font-unica text-base text-white/80 uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px]">
-                                {currentConv.productTitle && currentConv.productTitle !== 'Campus Item' ? currentConv.productTitle : 'Campus Listing'}
-                              </div>
-                            </div>
-                          </div>
-
-                          <span className="text-xs font-bold uppercase tracking-wider text-red-300 bg-red-500/15 border border-red-500/30 px-3.5 py-1.5 rounded-full flex-shrink-0 select-none shadow-xs">
+                        <div className="bg-[#171914] border border-red-500/20 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-center text-xs shadow-sm">
+                          <span className="text-xs font-bold uppercase tracking-wider text-red-300 bg-red-500/15 border border-red-500/30 px-4 py-1.5 rounded-full flex items-center gap-2 select-none shadow-xs">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400">
+                              <polyline points="3 6 5 6 21 6" />
+                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                            </svg>
                             Item has been deleted
                           </span>
                         </div>
                       );
                     }
 
-                    const targetProdKey = convProduct?.id || convProduct?.slug || currentConv.productId;
+                    const targetProdKey = !isDeleted ? (convProduct?.id || convProduct?.slug || currentConv.productId) : null;
 
                     return (
                       <div className="bg-[#171914] border border-white/10 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-between text-xs shadow-sm">
@@ -3115,9 +3112,11 @@ export default function ChatDrawer({ onNavigate }) {
                             </div>
 
                             {(() => {
-                              const isDeleted = conv.isItemDeleted || conv.status === 'deleted' || (() => {
+                              const isDeleted = conv.isItemDeleted || conv.itemDeleted || conv.status === 'deleted' || conv.status === 'hidden' || (() => {
+                                if (!conv.productId) return true;
                                 const p = (products || []).find((pr) => pr && (String(pr.id) === String(conv.productId) || (pr.slug && String(pr.slug) === String(conv.productId))));
-                                return Boolean(p && p.status === 'deleted');
+                                if (p) return Boolean(p.status === 'deleted' || p.status === 'hidden' || p.isDeleted);
+                                return Array.isArray(products) && products.length > 0;
                               })();
 
                               if (isDeleted) {
