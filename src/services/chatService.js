@@ -15,13 +15,26 @@ try {
 export const chatService = {
   recentlyReadConvMap: new Map(),
 
+  getReadTimestampKey(userId = null) {
+    if (userId) return `srmart_last_read_timestamps_${userId}`;
+    try {
+      const raw = localStorage.getItem('srmart_active_user');
+      if (raw) {
+        const u = JSON.parse(raw);
+        if (u?.id) return `srmart_last_read_timestamps_${u.id}`;
+      }
+    } catch (e) {}
+    return 'srmart_last_read_timestamps_shared';
+  },
+
   /**
    * Track conversation read timestamps so previous messages are never counted as new
    */
-  getLastReadTimestamp(convId) {
+  getLastReadTimestamp(convId, userId = null) {
     if (!convId) return 0;
     try {
-      const raw = localStorage.getItem('srmart_last_read_timestamps');
+      const key = this.getReadTimestampKey(userId);
+      const raw = localStorage.getItem(key);
       if (raw) {
         const map = JSON.parse(raw);
         if (map && map[String(convId)]) {
@@ -32,13 +45,14 @@ export const chatService = {
     return 0;
   },
 
-  setLastReadTimestamp(convId, timestamp = Date.now()) {
+  setLastReadTimestamp(convId, timestamp = Date.now(), userId = null) {
     if (!convId) return;
     try {
-      const raw = localStorage.getItem('srmart_last_read_timestamps');
+      const key = this.getReadTimestampKey(userId);
+      const raw = localStorage.getItem(key);
       const map = raw ? JSON.parse(raw) : {};
       map[String(convId)] = Number(timestamp);
-      localStorage.setItem('srmart_last_read_timestamps', JSON.stringify(map));
+      localStorage.setItem(key, JSON.stringify(map));
     } catch (e) {}
   },
 
@@ -313,7 +327,7 @@ export const chatService = {
           for (const row of unreadRows) {
             if (row.conversation_id && !localUnsentIds.has(String(row.id))) {
               const cid = String(row.conversation_id);
-              const lastReadTs = this.getLastReadTimestamp(cid);
+              const lastReadTs = this.getLastReadTimestamp(cid, userId);
               if (lastReadTs > 0) {
                 const msgTime = new Date(row.created_at || 0).getTime();
                 if (msgTime > 0 && msgTime <= lastReadTs) {
@@ -399,12 +413,12 @@ export const chatService = {
             lastMessageAt: conv.last_message_at || null,
             messages: [],
             unread: (() => {
-              const lastReadTs = this.getLastReadTimestamp(conv.id);
+              const lastReadTs = this.getLastReadTimestamp(conv.id, userId);
               if (lastReadTs > 0 && conv.last_message_at && new Date(conv.last_message_at).getTime() <= lastReadTs) return false;
               return unreadCount > 0;
             })(),
             unreadCount: (() => {
-              const lastReadTs = this.getLastReadTimestamp(conv.id);
+              const lastReadTs = this.getLastReadTimestamp(conv.id, userId);
               if (lastReadTs > 0 && conv.last_message_at && new Date(conv.last_message_at).getTime() <= lastReadTs) return 0;
               return unreadCount;
             })(),
@@ -527,29 +541,6 @@ export const chatService = {
             time: new Date(msg.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
           };
         });
-
-      // Merge in any locally stored messages that have not yet synced to Supabase
-      try {
-        const list = this.getStoredConversations(currentUserId);
-        const found = list.find((c) => String(c.id) === String(conversationId));
-        if (found && Array.isArray(found.messages) && found.messages.length > 0) {
-          const existingIds = new Set(formatted.map((m) => String(m.id)));
-          const existingClientIds = new Set(formatted.map((m) => m.clientMsgId).filter(Boolean));
-          for (const lm of found.messages) {
-            if (
-              lm &&
-              lm.id &&
-              !existingIds.has(String(lm.id)) &&
-              (!lm.clientMsgId || !existingClientIds.has(String(lm.clientMsgId))) &&
-              !unsentIds.has(String(lm.id)) &&
-              lm.text !== '[UNSENT]' &&
-              !lm.text?.startsWith?.('[UNSENT]')
-            ) {
-              formatted.push(lm);
-            }
-          }
-        }
-      } catch (e) {}
 
       return formatted;
     } catch (err) {
@@ -1560,7 +1551,7 @@ export const chatService = {
 
     const strConvId = String(conversationId);
     this.recentlyReadConvMap.set(strConvId, Date.now());
-    this.setLastReadTimestamp(strConvId, Date.now());
+    this.setLastReadTimestamp(strConvId, Date.now(), currentUserId);
 
     // Instantly zero out unread in local cache
     try {

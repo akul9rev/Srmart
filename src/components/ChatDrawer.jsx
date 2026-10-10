@@ -485,6 +485,25 @@ export default function ChatDrawer({ onNavigate }) {
     if (strBClient && strAId && strBClient === strAId) return true;
     if (strAClient && strBClient && strAClient === strBClient) return true;
 
+    // Fuzzy matching for optimistic bubble reconciliation with server-confirmed message
+    const aIsMe = checkIsMe(a);
+    const bIsMe = checkIsMe(b);
+    if (aIsMe === bIsMe) {
+      const textA = a.text ? String(a.text).trim() : '';
+      const textB = b.text ? String(b.text).trim() : '';
+      const imgA = a.imageUrl ? String(a.imageUrl).trim() : '';
+      const imgB = b.imageUrl ? String(b.imageUrl).trim() : '';
+
+      const contentMatches = (textA && textB && textA === textB) || (imgA && imgB && imgA === imgB);
+      if (contentMatches) {
+        const timeA = new Date(a.createdAt || a.time || 0).getTime();
+        const timeB = new Date(b.createdAt || b.time || 0).getTime();
+        if (isNaN(timeA) || isNaN(timeB) || Math.abs(timeA - timeB) <= 45000) {
+          return true;
+        }
+      }
+    }
+
     return false;
   };
 
@@ -682,14 +701,16 @@ export default function ChatDrawer({ onNavigate }) {
   // Real-time helper: update conversation card snippet and unread status directly from last message
   const updateConvFromLastMessage = (convId, remainingMsgs, isUnsend = false) => {
     if (!convId) return;
-    setConversations((prevConvs) =>
-      prevConvs
+    setConversations((prevConvs) => {
+      let anyChanged = false;
+      const nextConvs = prevConvs
         .map((conv) => {
           if (String(conv.id) === String(convId)) {
             const valid = (remainingMsgs || []).filter(
               (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
             );
             if (isUnsend && valid.length === 0) {
+              anyChanged = true;
               return {
                 ...conv,
                 lastMessage: '',
@@ -722,22 +743,43 @@ export default function ChatDrawer({ onNavigate }) {
                   (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
                 );
             const calculatedCount = isActivelyViewing || isFromMe ? 0 : unreadMsgs.length;
+            const targetSnippet = newSnippet || conv.lastMessage || '';
+            const targetTime = newTime || conv.lastTime || formatTimeAmPm(Date.now());
+            const targetUnread = calculatedCount > 0;
 
+            const msgsIdentical =
+              Array.isArray(conv.messages) &&
+              conv.messages.length === sorted.length &&
+              conv.messages.every((m, i) => m.id === sorted[i]?.id && Boolean(m.read) === Boolean(sorted[i]?.read));
+
+            if (
+              conv.lastMessage === targetSnippet &&
+              conv.lastTime === targetTime &&
+              conv.unread === targetUnread &&
+              conv.unreadCount === calculatedCount &&
+              msgsIdentical
+            ) {
+              return conv;
+            }
+
+            anyChanged = true;
             return {
               ...conv,
-              lastMessage: newSnippet || conv.lastMessage || '',
-              lastTime: newTime || conv.lastTime || formatTimeAmPm(Date.now()),
+              lastMessage: targetSnippet,
+              lastTime: targetTime,
               messages: isActivelyViewing
                 ? sorted.map((m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id) ? { ...m, read: true } : m))
                 : sorted,
-              unread: calculatedCount > 0,
+              unread: targetUnread,
               unreadCount: calculatedCount,
             };
           }
           return conv;
         })
-        .filter(Boolean)
-    );
+        .filter(Boolean);
+
+      return anyChanged ? nextConvs : prevConvs;
+    });
   };
 
   // Fetch messages & subscribe to Supabase Realtime channel for active conversation
@@ -1086,7 +1128,7 @@ export default function ChatDrawer({ onNavigate }) {
               }
             }
           }).catch(() => {});
-        }, 2000);
+        }, 1200);
       }
 
       return () => {
@@ -2469,11 +2511,21 @@ export default function ChatDrawer({ onNavigate }) {
                         visibleMessages.push(m);
                       } else {
                         const existing = visibleMessages[dupIdx];
-                        const mergedRead = existing.read || Boolean(m.read);
-                        if (m.id && !String(m.id).startsWith('msg-') && (String(existing.id).startsWith('msg-') || (existing.clientMsgId && existing.id === existing.clientMsgId))) {
-                          visibleMessages[dupIdx] = { ...existing, ...m, read: mergedRead };
+                        const mergedRead = Boolean(existing.read) || Boolean(m.read);
+                        const isMServer = m.id && !String(m.id).startsWith('msg-') && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(m.id));
+                        if (isMServer) {
+                          visibleMessages[dupIdx] = {
+                            ...existing,
+                            ...m,
+                            id: String(m.id),
+                            clientMsgId: existing.clientMsgId || m.clientMsgId,
+                            read: mergedRead,
+                          };
                         } else {
-                          visibleMessages[dupIdx] = { ...existing, read: mergedRead };
+                          visibleMessages[dupIdx] = {
+                            ...existing,
+                            read: mergedRead,
+                          };
                         }
                       }
                     }

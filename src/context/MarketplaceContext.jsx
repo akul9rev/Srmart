@@ -1091,7 +1091,7 @@ export function MarketplaceProvider({ children }) {
     const refresh = () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       const now = Date.now();
-      if (now - lastRun < 1800) return;
+      if (now - lastRun < 1200) return;
       lastRun = now;
       chatService.getConversations(currentUser.id).then((fresh) => {
         if (Array.isArray(fresh) && fresh.__fromServer) mergeConversations(fresh);
@@ -1114,7 +1114,7 @@ export function MarketplaceProvider({ children }) {
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
-    const interval = setInterval(refresh, 3000);
+    const interval = setInterval(refresh, 2000);
     return () => {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
@@ -2998,7 +2998,7 @@ export function MarketplaceProvider({ children }) {
             messages: newMsgs,
           };
           if (convId || conv.id) {
-            chatService.setLastReadTimestamp(convId || conv.id, Date.now());
+            chatService.setLastReadTimestamp(convId || conv.id, Date.now(), currentUser?.id);
           }
           const [moved] = updated.splice(existingIdx, 1);
           return [moved, ...updated];
@@ -3035,7 +3035,7 @@ export function MarketplaceProvider({ children }) {
           messages: [msg],
         };
         if (convId) {
-          chatService.setLastReadTimestamp(convId, Date.now());
+          chatService.setLastReadTimestamp(convId, Date.now(), currentUser?.id);
         }
         return [newDelivered, ...prev];
       });
