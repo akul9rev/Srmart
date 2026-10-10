@@ -63,6 +63,58 @@ export const chatService = {
   },
 
   /**
+   * Scoped localStorage cache helpers partitioned by user ID to prevent cross-account contamination
+   */
+  getConversationsStorageKey(userId) {
+    return userId ? `srmart_conversations_${userId}` : 'srmart_conversations';
+  },
+
+  getStoredConversations(userId) {
+    try {
+      const key = this.getConversationsStorageKey(userId);
+      let raw = localStorage.getItem(key);
+      if (!raw && userId) {
+        // Fallback: check legacy unpartitioned key, but strictly filter to only conversations owned by userId
+        const legacy = localStorage.getItem('srmart_conversations');
+        if (legacy) {
+          const parsed = JSON.parse(legacy);
+          if (Array.isArray(parsed)) {
+            const uidStr = String(userId);
+            const owned = parsed.filter(
+              (c) => c && (String(c.buyerId || '') === uidStr || String(c.sellerId || '') === uidStr)
+            );
+            if (owned.length > 0) return owned;
+          }
+        }
+      }
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          if (userId) {
+            const uidStr = String(userId);
+            return list.filter(
+              (c) => !c || !c.id || String(c.buyerId || '') === uidStr || String(c.sellerId || '') === uidStr || String(c.id).startsWith('draft-')
+            );
+          }
+          return list;
+        }
+      }
+    } catch (e) {}
+    return [];
+  },
+
+  setStoredConversations(userId, list) {
+    try {
+      const key = this.getConversationsStorageKey(userId);
+      const safeList = Array.isArray(list) ? list : [];
+      localStorage.setItem(key, JSON.stringify(safeList));
+      if (userId) {
+        try { sessionStorage.setItem(`srmart_cached_conversations_${userId}`, JSON.stringify(safeList)); } catch (e) {}
+      }
+    } catch (e) {}
+  },
+
+  /**
    * Safe in-memory session tracking for unsent messages
    */
   getUnsentMessageIds() {
@@ -363,46 +415,41 @@ export const chatService = {
       // Server (UUID) conversations are authoritative and identical on every device,
       // so stale/other-account cached UUID chats are never re-injected.
       try {
-        const raw = localStorage.getItem('srmart_conversations');
-        if (raw) {
-          const localList = JSON.parse(raw);
-          if (Array.isArray(localList)) {
-            const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-            let syncedMap = {};
-            try { syncedMap = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}'); } catch (e) {}
-            const mappedIds = new Set((data || []).map((c) => String(c.id)));
-            const mappedProducts = new Set((data || []).map((c) => String(c.listing_id)));
-            (data || []).forEach((c) => {
-              if (c.listing_id) mappedProducts.add(String(c.listing_id).toLowerCase());
-              if (c.listing?.slug) mappedProducts.add(String(c.listing.slug).toLowerCase());
-              if (c.listing?.id) mappedProducts.add(String(c.listing.id).toLowerCase());
-            });
+        const localList = this.getStoredConversations(userId);
+        if (Array.isArray(localList)) {
+          const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+          let syncedMap = {};
+          try { syncedMap = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}'); } catch (e) {}
+          const mappedIds = new Set((data || []).map((c) => String(c.id)));
+          const mappedProducts = new Set((data || []).map((c) => String(c.listing_id)));
+          (data || []).forEach((c) => {
+            if (c.listing_id) mappedProducts.add(String(c.listing_id).toLowerCase());
+            if (c.listing?.slug) mappedProducts.add(String(c.listing.slug).toLowerCase());
+            if (c.listing?.id) mappedProducts.add(String(c.listing.id).toLowerCase());
+          });
 
-            const uid = String(userId);
-            for (const lc of localList) {
-              if (!lc || !lc.id) continue;
-              const idStr = String(lc.id);
-              if (mappedIds.has(idStr) || uuidRe.test(idStr) || syncedMap[idStr]) continue;
-              const ownedByMe = String(lc.buyerId || '') === uid || String(lc.sellerId || '') === uid;
-              if (!ownedByMe) continue;
-              if (lc.productId && (mappedProducts.has(String(lc.productId)) || mappedProducts.has(String(lc.productId).toLowerCase()))) continue;
-              mapped.push(lc);
-            }
+          const uid = String(userId);
+          for (const lc of localList) {
+            if (!lc || !lc.id) continue;
+            const idStr = String(lc.id);
+            if (mappedIds.has(idStr) || uuidRe.test(idStr) || syncedMap[idStr]) continue;
+            const ownedByMe = String(lc.buyerId || '') === uid || String(lc.sellerId || '') === uid;
+            if (!ownedByMe) continue;
+            if (lc.productId && (mappedProducts.has(String(lc.productId)) || mappedProducts.has(String(lc.productId).toLowerCase()))) continue;
+            mapped.push(lc);
           }
         }
       } catch (e) {}
 
+      this.setStoredConversations(userId, mapped);
       mapped.__fromServer = true;
       mapped.__userId = String(userId);
       return mapped;
     } catch (err) {
       console.warn('Error in getConversations:', err);
       try {
-        const raw = localStorage.getItem('srmart_conversations');
-        if (raw) {
-          const list = JSON.parse(raw);
-          if (Array.isArray(list)) return list;
-        }
+        const list = this.getStoredConversations(userId);
+        if (Array.isArray(list)) return list;
       } catch (e) {}
       return [];
     }
@@ -419,16 +466,13 @@ export const chatService = {
     // For local conversations or offline: load from persistent localStorage
     if (!isUuid || !isSupabaseConfigured) {
       try {
-        const raw = localStorage.getItem('srmart_conversations');
-        if (raw) {
-          const list = JSON.parse(raw);
-          const found = list.find((c) => String(c.id) === String(conversationId));
-          if (found && Array.isArray(found.messages)) {
-            const unsentIds = this.getUnsentMessageIds();
-            return found.messages.filter(
-              (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
-            );
-          }
+        const list = this.getStoredConversations(currentUserId);
+        const found = list.find((c) => String(c.id) === String(conversationId));
+        if (found && Array.isArray(found.messages)) {
+          const unsentIds = this.getUnsentMessageIds();
+          return found.messages.filter(
+            (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+          );
         }
       } catch (e) {}
       return [];
@@ -485,25 +529,22 @@ export const chatService = {
 
       // Merge in any locally stored messages that have not yet synced to Supabase
       try {
-        const raw = localStorage.getItem('srmart_conversations');
-        if (raw) {
-          const list = JSON.parse(raw);
-          const found = list.find((c) => String(c.id) === String(conversationId) || (c.productId && String(c.productId) === String(conversationId)));
-          if (found && Array.isArray(found.messages) && found.messages.length > 0) {
-            const existingIds = new Set(formatted.map((m) => String(m.id)));
-            const existingClientIds = new Set(formatted.map((m) => m.clientMsgId).filter(Boolean));
-            for (const lm of found.messages) {
-              if (
-                lm &&
-                lm.id &&
-                !existingIds.has(String(lm.id)) &&
-                (!lm.clientMsgId || !existingClientIds.has(String(lm.clientMsgId))) &&
-                !unsentIds.has(String(lm.id)) &&
-                lm.text !== '[UNSENT]' &&
-                !lm.text?.startsWith?.('[UNSENT]')
-              ) {
-                formatted.push(lm);
-              }
+        const list = this.getStoredConversations(currentUserId);
+        const found = list.find((c) => String(c.id) === String(conversationId));
+        if (found && Array.isArray(found.messages) && found.messages.length > 0) {
+          const existingIds = new Set(formatted.map((m) => String(m.id)));
+          const existingClientIds = new Set(formatted.map((m) => m.clientMsgId).filter(Boolean));
+          for (const lm of found.messages) {
+            if (
+              lm &&
+              lm.id &&
+              !existingIds.has(String(lm.id)) &&
+              (!lm.clientMsgId || !existingClientIds.has(String(lm.clientMsgId))) &&
+              !unsentIds.has(String(lm.id)) &&
+              lm.text !== '[UNSENT]' &&
+              !lm.text?.startsWith?.('[UNSENT]')
+            ) {
+              formatted.push(lm);
             }
           }
         }
@@ -513,13 +554,10 @@ export const chatService = {
     } catch (err) {
       console.warn('Error fetching Supabase messages, checking cache:', err);
       try {
-        const raw = localStorage.getItem('srmart_conversations');
-        if (raw) {
-          const list = JSON.parse(raw);
-          const found = list.find((c) => String(c.id) === String(conversationId) || (c.productId && String(c.productId) === String(conversationId)));
-          if (found && Array.isArray(found.messages)) {
-            return found.messages;
-          }
+        const list = this.getStoredConversations(currentUserId);
+        const found = list.find((c) => String(c.id) === String(conversationId));
+        if (found && Array.isArray(found.messages)) {
+          return found.messages;
         }
       } catch (e) {}
       return [];
@@ -680,8 +718,7 @@ export const chatService = {
       let syncedMap = {};
       try { syncedMap = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}') || {}; } catch (e) {}
 
-      let list = [];
-      try { list = JSON.parse(localStorage.getItem('srmart_conversations') || '[]') || []; } catch (e) {}
+      let list = this.getStoredConversations(userId);
       if (!Array.isArray(list) || list.length === 0) return;
 
       const uid = String(userId);
@@ -764,9 +801,9 @@ export const chatService = {
 
       // Drop synced local copies from cache; the server copy replaces them
       try {
-        const fresh = JSON.parse(localStorage.getItem('srmart_conversations') || '[]') || [];
+        const fresh = this.getStoredConversations(userId);
         const cleaned = fresh.filter((c) => !(c && c.id && syncedMap[String(c.id)]));
-        localStorage.setItem('srmart_conversations', JSON.stringify(cleaned));
+        this.setStoredConversations(userId, cleaned);
       } catch (e) {}
 
       // Instantly refresh inboxes in this browser once pushed chats exist on the server
@@ -813,10 +850,9 @@ export const chatService = {
         time: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
       };
 
-      // Persist fallback message directly to localStorage under srmart_conversations
+      // Persist fallback message directly to user-partitioned localStorage
       try {
-        const raw = localStorage.getItem('srmart_conversations');
-        const list = raw ? JSON.parse(raw) : [];
+        const list = this.getStoredConversations(senderId);
         const convIdx = list.findIndex((c) => String(c.id) === String(conversationId));
         if (convIdx >= 0) {
           const conv = list[convIdx];
@@ -828,7 +864,7 @@ export const chatService = {
           conv.lastTime = fallbackMsg.time;
           list[convIdx] = conv;
         }
-        localStorage.setItem('srmart_conversations', JSON.stringify(list));
+        this.setStoredConversations(senderId, list);
       } catch (e) {}
 
       if (isSupabaseConfigured) {
@@ -943,8 +979,7 @@ export const chatService = {
         };
 
         try {
-          const raw = localStorage.getItem('srmart_conversations');
-          const list = raw ? JSON.parse(raw) : [];
+          const list = this.getStoredConversations(activeSenderId);
           const convIdx = list.findIndex((c) => String(c.id) === String(conversationId));
           if (convIdx >= 0) {
             const conv = list[convIdx];
@@ -956,7 +991,7 @@ export const chatService = {
             conv.lastTime = fallbackMsg.time;
             list[convIdx] = conv;
           }
-          localStorage.setItem('srmart_conversations', JSON.stringify(list));
+          this.setStoredConversations(activeSenderId, list);
         } catch (e) {}
 
         this.broadcastNewMessage(conversationId, {
@@ -1511,16 +1546,13 @@ export const chatService = {
     let resolvedOtherUserId = otherUserId;
     if (!resolvedOtherUserId) {
       try {
-        const raw = localStorage.getItem('srmart_conversations');
-        if (raw) {
-          const list = JSON.parse(raw);
-          const found = list.find((c) => String(c.id) === String(conversationId));
-          if (found) {
-            resolvedOtherUserId =
-              String(currentUserId).trim().toLowerCase() === String(found.sellerId || found.seller_id).trim().toLowerCase()
-                ? (found.buyerId || found.buyer_id)
-                : (found.sellerId || found.seller_id);
-          }
+        const list = this.getStoredConversations(currentUserId);
+        const found = list.find((c) => String(c.id) === String(conversationId));
+        if (found) {
+          resolvedOtherUserId =
+            String(currentUserId).trim().toLowerCase() === String(found.sellerId || found.seller_id).trim().toLowerCase()
+              ? (found.buyerId || found.buyer_id)
+              : (found.sellerId || found.seller_id);
         }
       } catch (e) {}
     }
@@ -1531,9 +1563,8 @@ export const chatService = {
 
     // Instantly zero out unread in local cache
     try {
-      const raw = localStorage.getItem('srmart_conversations');
-      if (raw) {
-        const list = JSON.parse(raw);
+      const list = this.getStoredConversations(currentUserId);
+      if (list && list.length > 0) {
         const updated = list.map((c) =>
           String(c.id) === strConvId
             ? {
@@ -1548,7 +1579,7 @@ export const chatService = {
               }
             : c
         );
-        localStorage.setItem('srmart_conversations', JSON.stringify(updated));
+        this.setStoredConversations(currentUserId, updated);
       }
     } catch (e) {}
 

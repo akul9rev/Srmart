@@ -324,18 +324,42 @@ export function MarketplaceProvider({ children }) {
             };
           });
 
-      const savedLocal = localStorage.getItem('srmart_conversations');
+      let cachedUserId = null;
+      try {
+        const cachedSession = localStorage.getItem('srmart_auth_session');
+        if (cachedSession) cachedUserId = JSON.parse(cachedSession)?.id;
+      } catch (e) {}
+
+      let savedLocal = null;
+      if (cachedUserId) {
+        savedLocal = localStorage.getItem(`srmart_conversations_${cachedUserId}`);
+      }
+      if (!savedLocal) {
+        savedLocal = localStorage.getItem('srmart_conversations');
+      }
       if (savedLocal) {
         const parsed = JSON.parse(savedLocal);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return filterUnsent(parsed);
+          const userFiltered = cachedUserId
+            ? parsed.filter((c) => !c || !c.id || String(c.buyerId || '') === String(cachedUserId) || String(c.sellerId || '') === String(cachedUserId) || String(c.id).startsWith('draft-'))
+            : parsed;
+          return filterUnsent(userFiltered);
         }
       }
-      const savedSession = sessionStorage.getItem('srmart_cached_conversations');
+      let savedSession = null;
+      if (cachedUserId) {
+        savedSession = sessionStorage.getItem(`srmart_cached_conversations_${cachedUserId}`);
+      }
+      if (!savedSession) {
+        savedSession = sessionStorage.getItem('srmart_cached_conversations');
+      }
       if (savedSession) {
         const parsed = JSON.parse(savedSession);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return filterUnsent(parsed);
+          const userFiltered = cachedUserId
+            ? parsed.filter((c) => !c || !c.id || String(c.buyerId || '') === String(cachedUserId) || String(c.sellerId || '') === String(cachedUserId) || String(c.id).startsWith('draft-'))
+            : parsed;
+          return filterUnsent(userFiltered);
         }
       }
     } catch (err) {
@@ -351,6 +375,19 @@ export function MarketplaceProvider({ children }) {
     setConversations((prev) => {
       if (freshList.length === 0 && !isAuthoritative) {
         return prev;
+      }
+      if (freshList.length === 0 && isAuthoritative) {
+        // Authoritative empty list from server: remove all server UUID chats and foreign chats
+        return prev.filter((c) => {
+          if (!c || !c.id) return false;
+          const idStr = String(c.id);
+          const isLocalDraft = idStr.startsWith('draft-') || idStr.startsWith('local-');
+          if (authUserId) {
+            const owned = String(c.buyerId || '') === authUserId || String(c.sellerId || '') === authUserId;
+            return isLocalDraft && owned;
+          }
+          return isLocalDraft;
+        });
       }
       const prevMap = new Map(prev.map((c) => [String(c.id), c]));
       const merged = [];
@@ -487,8 +524,12 @@ export function MarketplaceProvider({ children }) {
         if (!c || handled.has(String(c.id))) continue;
         if (isAuthoritative) {
           const idStr = String(c.id);
-          // Never drop chats marked as deleted items: keep them visible in the inbox
+          // Never drop chats marked as deleted items: keep them visible in the inbox if owned
           if (c.isItemDeleted || c.itemDeleted || c.status === 'deleted' || c.status === 'hidden') {
+            if (authUserId) {
+              const owned = String(c.buyerId || '') === authUserId || String(c.sellerId || '') === authUserId;
+              if (!owned) continue;
+            }
             merged.push(c);
             continue;
           }
@@ -514,11 +555,15 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => {
     try {
       if (Array.isArray(conversations)) {
+        if (currentUser?.id) {
+          localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(conversations));
+          sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(conversations));
+        }
         localStorage.setItem('srmart_conversations', JSON.stringify(conversations));
         sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(conversations));
       }
     } catch {}
-  }, [conversations]);
+  }, [conversations, currentUser?.id]);
 
   // Persist chat drawer state across page reloads in the current session
   useEffect(() => {
@@ -1081,11 +1126,16 @@ export function MarketplaceProvider({ children }) {
   // Realtime cross-tab & multi-window instant synchronization
   useEffect(() => {
     const handleStorageChange = (e) => {
-      if (e.key === 'srmart_conversations' && e.newValue) {
+      const userKey = currentUser?.id ? `srmart_conversations_${currentUser.id}` : null;
+      if ((e.key === userKey || e.key === 'srmart_conversations') && e.newValue) {
         try {
           const parsed = JSON.parse(e.newValue);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            mergeConversations(parsed);
+            const uidStr = currentUser?.id ? String(currentUser.id) : null;
+            const filtered = uidStr
+              ? parsed.filter((c) => !c || !c.id || String(c.buyerId || '') === uidStr || String(c.sellerId || '') === uidStr || String(c.id).startsWith('draft-'))
+              : parsed;
+            mergeConversations(filtered);
           }
         } catch {}
       }
@@ -1184,16 +1234,12 @@ export function MarketplaceProvider({ children }) {
       bc = new BroadcastChannel('srmart_chat_sync_channel');
       bc.onmessage = (event) => {
         if (event.data?.type === 'NEW_CHAT_MESSAGE' || event.data?.type === 'SYNC_CONVERSATIONS') {
-          try {
-            const raw = localStorage.getItem('srmart_conversations');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (Array.isArray(parsed)) mergeConversations(parsed);
-            }
-          } catch {}
+          if (event.data?.targetUserId && currentUser?.id && String(event.data.targetUserId) !== String(currentUser.id)) {
+            return;
+          }
           if (currentUser?.id && isSupabaseConfigured) {
             chatService.getConversations(currentUser.id).then((fresh) => {
-              if (fresh && fresh.length > 0) mergeConversations(fresh);
+              if (fresh && Array.isArray(fresh)) mergeConversations(fresh);
             }).catch(() => {});
           }
         } else if (event.data?.type === 'MESSAGES_READ') {
@@ -1389,8 +1435,17 @@ export function MarketplaceProvider({ children }) {
       if (savedIds && savedIds.length > 0) {
         setSavedProductIds((prev) => Array.from(new Set([...prev, ...savedIds])));
       }
-      if (userConvs && Array.isArray(userConvs) && userConvs.length > 0) {
-        mergeConversations(userConvs);
+      if (Array.isArray(userConvs)) {
+        userConvs.__fromServer = true;
+        userConvs.__userId = String(sessionUser.id);
+        if (userConvs.length === 0) {
+          setConversations([]);
+          try {
+            localStorage.setItem(`srmart_conversations_${sessionUser.id}`, '[]');
+          } catch (e) {}
+        } else {
+          mergeConversations(userConvs);
+        }
       }
       if (userNotifs) setNotifications(userNotifs);
     } catch (err) {
@@ -1528,22 +1583,34 @@ export function MarketplaceProvider({ children }) {
         const isTokenRefresh = event === 'TOKEN_REFRESHED';
 
         if (!isInitialDuplicate && !isTokenRefresh) {
+          if (lastSyncedUserRef.current && lastSyncedUserRef.current !== session.user.id) {
+            // Account switch detected! Reset conversation and active chat state immediately
+            setConversations([]);
+            setActiveConversationId(null);
+            setActiveChatProduct(null);
+          }
           lastSyncedUserRef.current = session.user.id;
           await syncUserData(session.user);
           setSelectedCategory('All');
           setSearchQuery('');
         }
       } else if (event === 'SIGNED_OUT') {
+        const prevUserId = lastSyncedUserRef.current;
         lastSyncedUserRef.current = null;
         setCurrentUser(null);
         setSavedProductIds([]);
         setConversations([]);
+        setActiveConversationId(null);
+        setActiveChatProduct(null);
         setNotifications([]);
         setSelectedCategory('All');
         setSearchQuery('');
         try {
           localStorage.removeItem('srmart_auth_session');
           localStorage.removeItem('srmart_conversations');
+          if (prevUserId) {
+            localStorage.removeItem(`srmart_conversations_${prevUserId}`);
+          }
         } catch (e) {}
       }
     });
@@ -2160,9 +2227,18 @@ export function MarketplaceProvider({ children }) {
                   const [moved] = updated.splice(idx, 1);
                   return [moved, ...updated];
                 } else if (!isMe) {
+                  // Fallback: If conversation isn't yet in prev, find if this user owns the listing (is seller)
+                  const matchingProd = (products || []).find((p) => p && (String(p.id) === String(newRow.listing_id || '') || (newRow.conversation_id && p.conversations?.some?.((c) => String(c.id) === String(newRow.conversation_id)))));
+                  const isRecipientSeller = matchingProd && currentUser?.id && (String(matchingProd.seller_id) === String(currentUser.id) || String(matchingProd.seller?.id) === String(currentUser.id));
                   const placeholderConv = {
                     id: String(newRow.conversation_id),
-                    role: 'buying',
+                    role: isRecipientSeller ? 'selling' : 'buying',
+                    productId: matchingProd?.id || null,
+                    productTitle: matchingProd?.title || 'Campus Item',
+                    productPrice: matchingProd?.price || null,
+                    productImage: matchingProd?.images?.[0] || '/images/placeholder.svg',
+                    sellerId: isRecipientSeller ? currentUser?.id : null,
+                    buyerId: isRecipientSeller ? (newRow.sender_id || null) : currentUser?.id,
                     lastMessage: previewSnippet,
                     lastTime: formattedMsg.time,
                     lastMessageAt: formattedMsg.createdAt,
@@ -2170,6 +2246,11 @@ export function MarketplaceProvider({ children }) {
                     unreadCount: isActivelyOpen ? 0 : 1,
                     messages: [formattedMsg],
                   };
+                  if (currentUser?.id && isSupabaseConfigured) {
+                    chatService.getConversations(currentUser.id).then((fresh) => {
+                      if (fresh && Array.isArray(fresh) && fresh.length > 0) mergeConversations(fresh);
+                    }).catch(() => {});
+                  }
                   return [placeholderConv, ...prev];
                 }
                 return prev;
@@ -2804,8 +2885,12 @@ export function MarketplaceProvider({ children }) {
     setSelectedItemFilter('all');
     setActiveRoleFilter('all');
 
-    // Look for an existing conversation thread for this product
-    const existing = conversations.find((c) => c.productId === product.id || c.productId === product.slug);
+    // Look for an existing conversation thread for this product where this user is the buyer
+    const existing = conversations.find(
+      (c) =>
+        (c.productId === product.id || c.productId === product.slug) &&
+        (!c.buyerId || !currentUser?.id || String(c.buyerId) === String(currentUser.id))
+    );
     if (existing) {
       setActiveConversationId(existing.id);
     } else {

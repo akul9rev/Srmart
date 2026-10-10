@@ -152,13 +152,12 @@ export default function ChatDrawer({ onNavigate }) {
   // Helper to check if a message was sent by the current user
   const checkIsMe = (m) => {
     if (!m) return false;
-    if (m.sender === 'me') return true;
     const sId = m.sender_id || m.senderId;
     const uId = currentUser?.id;
     if (sId && uId) {
       return String(sId).trim().toLowerCase() === String(uId).trim().toLowerCase();
     }
-    return false;
+    return m.sender === 'me';
   };
 
   // Helper to check if current user is the seller / lister for this conversation
@@ -316,7 +315,8 @@ export default function ChatDrawer({ onNavigate }) {
             c &&
             c.productId &&
             (String(c.productId) === String(activeChatProduct.id) ||
-              (activeChatProduct.slug && String(c.productId) === String(activeChatProduct.slug)))
+              (activeChatProduct.slug && String(c.productId) === String(activeChatProduct.slug))) &&
+            (!c.buyerId || !currentUser?.id || String(c.buyerId) === String(currentUser.id))
         )
       : null);
 
@@ -1116,14 +1116,19 @@ export default function ChatDrawer({ onNavigate }) {
       bc.onmessage = (event) => {
         if (event.data?.type === 'NEW_CHAT_MESSAGE') {
           const incomingConvId = String(event.data.conversationId || '');
-          const newMsg = event.data.message;
-          if (newMsg && String(currentConvId) === incomingConvId) {
+          const rawMsg = event.data.message;
+          if (rawMsg && String(currentConvId) === incomingConvId) {
+            const isMe = checkIsMe(rawMsg);
+            const newMsg = {
+              ...rawMsg,
+              sender: isMe ? 'me' : 'seller',
+            };
             setActiveMessages((prev) => {
               if (prev.some((m) => isSameMsg(m, newMsg))) return prev;
               return [...prev, newMsg];
             });
             // If recipient is viewing this chat drawer, mark as read immediately
-            if (isChatDrawerOpen && !checkIsMe(newMsg) && currentUser?.id && isSupabaseConfigured && document.visibilityState === 'visible') {
+            if (isChatDrawerOpen && !isMe && currentUser?.id && isSupabaseConfigured && document.visibilityState === 'visible') {
               chatService.markMessagesRead(currentConvId, currentUser.id, newMsg.sender_id || newMsg.sender);
               markConversationNotificationsRead(currentConvId);
             }
@@ -1423,17 +1428,17 @@ export default function ChatDrawer({ onNavigate }) {
 
   // Valid delivered conversations (excluding empty chats, placeholder inquiries, and unsent messages)
   const deliveredConversations = React.useMemo(() => {
-    return conversations.filter((c) => {
+    return (conversations || []).filter((c) => {
       if (!c) return false;
       const validMsgs = (c.messages || []).filter(
-        (m) => m && m.text && m.text !== '[UNSENT]' && !m.text.startsWith('[UNSENT]')
+        (m) => m && (m.text || m.imageUrl) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
       );
       if (Array.isArray(c.messages) && c.messages.length > 0) {
         return validMsgs.length > 0;
       }
       const cleanLastMsg = (c.lastMessage || c.last_message || '').trim();
       const hasValidLast =
-        cleanLastMsg !== '' &&
+        (cleanLastMsg !== '' || Boolean(c.lastMessageAt)) &&
         cleanLastMsg !== 'Started a new campus inquiry.' &&
         cleanLastMsg !== '[UNSENT]' &&
         !cleanLastMsg.startsWith('[UNSENT]');
@@ -1508,13 +1513,6 @@ export default function ChatDrawer({ onNavigate }) {
   }, [myProducts, activeChatProduct, currentUser, conversations]);
 
   const hasListedItems = myListedItemsList.length > 0 || conversations.some((c) => c && (c.role === 'selling' || (c.sellerId && currentUser?.id && String(c.sellerId).toLowerCase() === String(currentUser.id).toLowerCase())));
-
-  // If user has no listed items and is on 'all' view, default to 'buying'
-  useEffect(() => {
-    if (!hasListedItems && activeRoleFilter === 'all') {
-      setActiveRoleFilter('buying');
-    }
-  }, [hasListedItems, activeRoleFilter, setActiveRoleFilter]);
 
   // Non-spam conversations
   const regularConversations = React.useMemo(() => {
@@ -1613,9 +1611,9 @@ export default function ChatDrawer({ onNavigate }) {
   // Auto-switch away from spam tab when spam list becomes empty
   useEffect(() => {
     if (activeRoleFilter === 'spam' && countSpam === 0) {
-      setActiveRoleFilter(hasListedItems ? 'all' : 'buying');
+      setActiveRoleFilter('all');
     }
-  }, [activeRoleFilter, countSpam, hasListedItems, setActiveRoleFilter]);
+  }, [activeRoleFilter, countSpam, setActiveRoleFilter]);
 
   const handleCopyMessage = async (msg) => {
     if (!msg) return;
