@@ -485,10 +485,14 @@ export default function ChatDrawer({ onNavigate }) {
     if (strBClient && strAId && strBClient === strAId) return true;
     if (strAClient && strBClient && strAClient === strBClient) return true;
 
-    // Distinct confirmed server UUIDs are definitively distinct messages!
+    // Two distinct CONFIRMED server UUIDs (neither is an unconfirmed optimistic client message)
     const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (strAId && strBId && uuidRe.test(strAId) && uuidRe.test(strBId) && strAId !== strBId) {
-      return false;
+      const aIsOptimistic = Boolean(strAClient && strAId === strAClient);
+      const bIsOptimistic = Boolean(strBClient && strBId === strBClient);
+      if (!aIsOptimistic && !bIsOptimistic) {
+        return false;
+      }
     }
 
     // Distinct optimistic client IDs are distinct messages sent in sequence!
@@ -501,7 +505,9 @@ export default function ChatDrawer({ onNavigate }) {
     if (isSameSender && a.text && b.text && a.text.trim() === b.text.trim()) {
       if (a.createdAt && b.createdAt) {
         const timeDiff = Math.abs(new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-        if (timeDiff < 5000) return true;
+        if (timeDiff < 60000) return true;
+      } else {
+        return true;
       }
     }
     return false;
@@ -1734,30 +1740,53 @@ export default function ChatDrawer({ onNavigate }) {
     isProcessingQueueRef.current = true;
     setIsSending(true);
 
-    while (sendQueueRef.current.length > 0) {
-      const task = sendQueueRef.current[0];
-      if (!task) {
-        sendQueueRef.current.shift();
-        continue;
-      }
+    try {
+      while (sendQueueRef.current.length > 0) {
+        const task = sendQueueRef.current[0];
+        if (!task) {
+          sendQueueRef.current.shift();
+          continue;
+        }
 
-      let uploadedUrl = null;
-      try {
-        if (task.fileToSend) {
-          setUploadingImage(true);
-          try {
-            uploadedUrl = await chatService.uploadChatImage(currentUser?.id, task.fileToSend);
-            if (!uploadedUrl) {
+        let uploadedUrl = null;
+        try {
+          if (task.fileToSend) {
+            setUploadingImage(true);
+            try {
+              uploadedUrl = await chatService.uploadChatImage(currentUser?.id, task.fileToSend);
+              if (!uploadedUrl) {
+                showToast("Couldn't upload photo. Please check your connection and try again.");
+              }
+            } catch (uploadErr) {
+              console.error('Error uploading chat image:', uploadErr);
               showToast("Couldn't upload photo. Please check your connection and try again.");
+            } finally {
+              setUploadingImage(false);
+              if (task.localPreviewUrl) URL.revokeObjectURL(task.localPreviewUrl);
             }
-          } catch (uploadErr) {
-            console.error('Error uploading chat image:', uploadErr);
-            showToast("Couldn't upload photo. Please check your connection and try again.");
-          } finally {
-            setUploadingImage(false);
-            if (task.localPreviewUrl) URL.revokeObjectURL(task.localPreviewUrl);
+            if (!uploadedUrl && !task.textToSend) {
+              setActiveMessages((prev) =>
+                prev.map((m) =>
+                  (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
+                    ? { ...m, failed: true }
+                    : m
+                )
+              );
+              sendQueueRef.current.shift();
+              continue;
+            }
           }
-          if (!uploadedUrl && !task.textToSend) {
+
+          const sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId);
+          if (sentMsg) {
+            setActiveMessages((prev) =>
+              prev.map((m) =>
+                (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId) || String(m.id) === String(sentMsg.id) || isSameMsg(m, sentMsg))
+                  ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: task.clientTempId, failed: false }
+                  : m
+              )
+            );
+          } else {
             setActiveMessages((prev) =>
               prev.map((m) =>
                 (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
@@ -1765,21 +1794,9 @@ export default function ChatDrawer({ onNavigate }) {
                   : m
               )
             );
-            sendQueueRef.current.shift();
-            continue;
           }
-        }
-
-        const sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId);
-        if (sentMsg) {
-          setActiveMessages((prev) =>
-            prev.map((m) =>
-              (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId) || String(m.id) === String(sentMsg.id) || isSameMsg(m, sentMsg))
-                ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: task.clientTempId, failed: false }
-                : m
-            )
-          );
-        } else {
+        } catch (err) {
+          console.error('Error sending message in queue:', err);
           setActiveMessages((prev) =>
             prev.map((m) =>
               (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
@@ -1787,23 +1804,17 @@ export default function ChatDrawer({ onNavigate }) {
                 : m
             )
           );
+        } finally {
+          sendQueueRef.current.shift();
         }
-      } catch (err) {
-        console.error('Error sending message in queue:', err);
-        setActiveMessages((prev) =>
-          prev.map((m) =>
-            (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
-              ? { ...m, failed: true }
-              : m
-          )
-        );
-      } finally {
-        sendQueueRef.current.shift();
+      }
+    } finally {
+      isProcessingQueueRef.current = false;
+      setIsSending(false);
+      if (sendQueueRef.current.length > 0) {
+        processSendQueue();
       }
     }
-
-    isProcessingQueueRef.current = false;
-    setIsSending(false);
   };
 
   const handleSend = async (e) => {

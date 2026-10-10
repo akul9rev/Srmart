@@ -2869,6 +2869,7 @@ export function MarketplaceProvider({ children }) {
         if (existingIdx >= 0) {
           const updated = [...prev];
           const conv = updated[existingIdx];
+          const msgs = conv.messages || [];
           const hasMsg = msgs.some(
             (m) =>
               (m.id && msg.id && String(m.id) === String(msg.id)) ||
