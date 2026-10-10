@@ -476,18 +476,33 @@ export default function ChatDrawer({ onNavigate }) {
 
   const isSameMsg = (a, b) => {
     if (!a || !b) return false;
-    if (a.id && b.id && String(a.id) === String(b.id)) return true;
-    if (a.clientMsgId && b.id && String(a.clientMsgId) === String(b.id)) return true;
-    if (b.clientMsgId && a.id && String(b.clientMsgId) === String(a.id)) return true;
-    if (a.clientMsgId && b.clientMsgId && String(a.clientMsgId) === String(b.clientMsgId)) return true;
-    // Reconcile optimistic sender messages with confirmed server message rows
+    const strAId = a.id ? String(a.id) : null;
+    const strBId = b.id ? String(b.id) : null;
+    const strAClient = a.clientMsgId ? String(a.clientMsgId) : null;
+    const strBClient = b.clientMsgId ? String(b.clientMsgId) : null;
+
+    if (strAId && strBId && strAId === strBId) return true;
+    if (strAClient && strBId && strAClient === strBId) return true;
+    if (strBClient && strAId && strBClient === strAId) return true;
+    if (strAClient && strBClient && strAClient === strBClient) return true;
+
+    // Distinct confirmed server UUIDs are definitively distinct messages!
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (strAId && strBId && uuidRe.test(strAId) && uuidRe.test(strBId) && strAId !== strBId) {
+      return false;
+    }
+
+    // Distinct optimistic client IDs are distinct messages sent in sequence!
+    if (strAClient && strBClient && strAClient !== strBClient) {
+      return false;
+    }
+
+    // Reconcile optimistic sender messages with confirmed server message rows only if not explicitly distinct
     const isSameSender = (checkIsMe(a) && checkIsMe(b)) || (a.sender_id && b.sender_id && String(a.sender_id) === String(b.sender_id));
     if (isSameSender && a.text && b.text && a.text.trim() === b.text.trim()) {
       if (a.createdAt && b.createdAt) {
         const timeDiff = Math.abs(new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-        if (timeDiff < 60000) return true;
-      } else {
-        return true;
+        if (timeDiff < 5000) return true;
       }
     }
     return false;
@@ -885,7 +900,7 @@ export default function ChatDrawer({ onNavigate }) {
               if (prev.some((m) => String(m.id) === String(newMsgRow.id))) return prev;
               let replaced = false;
               const next = prev.map((m) => {
-                if (!replaced && (isSameMsg(m, formatted) || (checkIsMe(m) && m.text === formatted.text && Math.abs(new Date(m.createdAt || 0) - new Date(formatted.createdAt)) < 30000))) {
+                if (!replaced && isSameMsg(m, formatted)) {
                   replaced = true;
                   return { ...m, ...formatted, id: String(newMsgRow.id) };
                 }
@@ -1715,13 +1730,93 @@ export default function ChatDrawer({ onNavigate }) {
     }
   };
 
+  const sendQueueRef = useRef([]);
+  const isProcessingQueueRef = useRef(false);
+
+  const processSendQueue = async () => {
+    if (isProcessingQueueRef.current) return;
+    isProcessingQueueRef.current = true;
+    setIsSending(true);
+
+    while (sendQueueRef.current.length > 0) {
+      const task = sendQueueRef.current[0];
+      if (!task) {
+        sendQueueRef.current.shift();
+        continue;
+      }
+
+      let uploadedUrl = null;
+      try {
+        if (task.fileToSend) {
+          setUploadingImage(true);
+          try {
+            uploadedUrl = await chatService.uploadChatImage(currentUser?.id, task.fileToSend);
+            if (!uploadedUrl) {
+              showToast("Couldn't upload photo. Please check your connection and try again.");
+            }
+          } catch (uploadErr) {
+            console.error('Error uploading chat image:', uploadErr);
+            showToast("Couldn't upload photo. Please check your connection and try again.");
+          } finally {
+            setUploadingImage(false);
+            if (task.localPreviewUrl) URL.revokeObjectURL(task.localPreviewUrl);
+          }
+          if (!uploadedUrl && !task.textToSend) {
+            setActiveMessages((prev) =>
+              prev.map((m) =>
+                (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
+                  ? { ...m, failed: true }
+                  : m
+              )
+            );
+            sendQueueRef.current.shift();
+            continue;
+          }
+        }
+
+        const sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId);
+        if (sentMsg) {
+          setActiveMessages((prev) =>
+            prev.map((m) =>
+              (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId) || String(m.id) === String(sentMsg.id) || isSameMsg(m, sentMsg))
+                ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: task.clientTempId, failed: false }
+                : m
+            )
+          );
+        } else {
+          setActiveMessages((prev) =>
+            prev.map((m) =>
+              (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
+                ? { ...m, failed: true }
+                : m
+            )
+          );
+        }
+      } catch (err) {
+        console.error('Error sending message in queue:', err);
+        setActiveMessages((prev) =>
+          prev.map((m) =>
+            (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
+              ? { ...m, failed: true }
+              : m
+          )
+        );
+      } finally {
+        sendQueueRef.current.shift();
+      }
+    }
+
+    isProcessingQueueRef.current = false;
+    setIsSending(false);
+  };
+
   const handleSend = async (e) => {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
     }
     if (!inputText.trim() && !selectedFile) return;
 
-    if (uploadingImage || isSendingMessageRef.current || isSending) return;
+    if (uploadingImage) return;
 
     if (currentUser?.isSuspended) {
       showToast('Your account is currently suspended. Messaging has been disabled.');
@@ -1732,9 +1827,6 @@ export default function ChatDrawer({ onNavigate }) {
       showToast("You're offline. Please check your connection and try again.");
       return;
     }
-
-    isSendingMessageRef.current = true;
-    setIsSending(true);
 
     const textToSend = inputText.trim();
     const fileToSend = selectedFile;
@@ -1780,60 +1872,18 @@ export default function ChatDrawer({ onNavigate }) {
     };
 
     setActiveMessages((prev) => [...prev, optimisticBubble]);
+    requestAnimationFrame(() => {
+      scrollToBottom('smooth');
+    });
 
-    let uploadedUrl = null;
-    try {
-      if (fileToSend) {
-        setUploadingImage(true);
-        try {
-          uploadedUrl = await chatService.uploadChatImage(currentUser?.id, fileToSend);
-          if (!uploadedUrl) {
-            showToast("Couldn't upload photo. Please check your connection and try again.");
-            if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
-            return;
-          }
-        } catch (err) {
-          console.error('Error uploading chat image:', err);
-          showToast("Couldn't upload photo. Please check your connection and try again.");
-          if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
-          return;
-        } finally {
-          setUploadingImage(false);
-          if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
-        }
-      }
+    sendQueueRef.current.push({
+      textToSend,
+      fileToSend,
+      localPreviewUrl,
+      clientTempId,
+    });
 
-      const sentMsg = await addMessageToActiveChat(textToSend, uploadedUrl, clientTempId);
-      if (sentMsg) {
-        setActiveMessages((prev) =>
-          prev.map((m) =>
-            (m.id === clientTempId || (m.clientMsgId && m.clientMsgId === clientTempId) || String(m.id) === String(sentMsg.id) || isSameMsg(m, sentMsg))
-              ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: clientTempId, failed: false }
-              : m
-          )
-        );
-      } else {
-        setActiveMessages((prev) =>
-          prev.map((m) =>
-            (m.id === clientTempId || (m.clientMsgId && m.clientMsgId === clientTempId))
-              ? { ...m, failed: true }
-              : m
-          )
-        );
-      }
-    } catch (err) {
-      console.error('Error sending message:', err);
-      setActiveMessages((prev) =>
-        prev.map((m) =>
-          (m.id === clientTempId || (m.clientMsgId && m.clientMsgId === clientTempId))
-            ? { ...m, failed: true }
-            : m
-        )
-      );
-    } finally {
-      isSendingMessageRef.current = false;
-      setIsSending(false);
-    }
+    processSendQueue();
   };
 
   const handleRetrySendMessage = (failedMsg) => {
@@ -2796,11 +2846,11 @@ export default function ChatDrawer({ onNavigate }) {
                 {/* Send Button */}
                 <button
                   type="submit"
-                  disabled={uploadingImage || isSending || (!inputText.trim() && !selectedFile)}
+                  disabled={uploadingImage || (!inputText.trim() && !selectedFile)}
                   className="w-11 h-11 rounded-full bg-[#70D100] text-black font-bold flex items-center justify-center hover:bg-[#70D100]/90 hover:scale-105 active:scale-95 transition-all cursor-pointer shadow-md flex-shrink-0 disabled:opacity-40 disabled:hover:scale-100 group"
                   aria-label="Send message"
                 >
-                  {uploadingImage || isSending ? (
+                  {uploadingImage ? (
                     <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
                   ) : (
                     <svg 

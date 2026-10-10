@@ -867,24 +867,20 @@ export const chatService = {
 
       let msgData = null;
 
-      // Deduplication guard: if an identical message was already recorded in the last 3 seconds, reuse it
-      try {
-        const recentCutoff = new Date(Date.now() - 3000).toISOString();
-        const { data: existingRecent } = await supabase
-          .from('messages')
-          .select('*')
-          .eq('conversation_id', conversationId)
-          .eq('sender_id', activeSenderId)
-          .eq('text', dbText)
-          .gte('created_at', recentCutoff)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
+      // Deduplication guard: reuse message only if the exact same custom client message ID was already inserted
+      if (customMsgId) {
+        try {
+          const { data: existingById } = await supabase
+            .from('messages')
+            .select('*')
+            .eq('id', customMsgId)
+            .maybeSingle();
 
-        if (existingRecent?.id) {
-          msgData = existingRecent;
-        }
-      } catch (e) {}
+          if (existingById?.id) {
+            msgData = existingById;
+          }
+        } catch (e) {}
+      }
 
       if (!msgData) {
         const { data: inserted, error: msgError } = await supabase
@@ -982,18 +978,18 @@ export const chatService = {
 
       // Preserve existing unsent IDs in conversations.last_message and ensure convMeta has participants
       let existingUnsentIds = new Set();
-      try {
-        const { data: convData } = await supabase
-          .from('conversations')
-          .select('buyer_id, seller_id, last_message')
-          .eq('id', conversationId)
-          .maybeSingle();
-        if (convData) {
-          if (convData.last_message) {
-            const decoded = this.decodeConversationLastMessage(convData.last_message);
-            existingUnsentIds = decoded.unsentIds;
-          }
-          if (!convMeta?.sellerId || !convMeta?.buyerId || !convMeta?.recipientId) {
+      if (!convMeta?.sellerId || !convMeta?.buyerId || !convMeta?.recipientId) {
+        try {
+          const { data: convData } = await supabase
+            .from('conversations')
+            .select('buyer_id, seller_id, last_message')
+            .eq('id', conversationId)
+            .maybeSingle();
+          if (convData) {
+            if (convData.last_message) {
+              const decoded = this.decodeConversationLastMessage(convData.last_message);
+              existingUnsentIds = decoded.unsentIds;
+            }
             const otherUser = String(activeSenderId) === String(convData.seller_id) ? convData.buyer_id : convData.seller_id;
             convMeta = {
               ...(convMeta || {}),
@@ -1003,8 +999,8 @@ export const chatService = {
               participantIds: [convData.buyer_id, convData.seller_id].filter(Boolean),
             };
           }
-        }
-      } catch (e) {}
+        } catch (e) {}
+      }
 
       const encodedLastMsg = this.encodeConversationLastMessage(lastMsgSnippet, existingUnsentIds);
       const nowIso = msgData.created_at || new Date().toISOString();
