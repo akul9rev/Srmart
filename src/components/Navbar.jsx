@@ -4,7 +4,9 @@ import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function Navbar({ currentPath, onNavigate }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { currentUser, openAuthModal } = useMarketplace();
+  const { currentUser, openAuthModal, toggleChatDrawer, unreadConversationsCount, unreadUsersCount } = useMarketplace();
+
+  const unreadCount = (unreadUsersCount !== undefined ? unreadUsersCount : unreadConversationsCount) || 0;
 
   const handleNav = (path, e) => {
     if (e) e.preventDefault();
@@ -92,6 +94,21 @@ export default function Navbar({ currentPath, onNavigate }) {
           >
             MySpace
           </a>
+          {/* Chat Navigation Link with Live Notification Badge */}
+          <button 
+            type="button"
+            onClick={toggleChatDrawer}
+            className="flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap text-[#535353] hover:text-black font-unica text-lg lg:text-xl leading-none relative group"
+            title="Chat Messages"
+            aria-label="Chat Messages"
+          >
+            <span>Chat</span>
+            {unreadCount > 0 && (
+              <span className="min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full shadow-sm animate-pulse">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
+          </button>
         </div>
 
         {/* Right Auth / Profile Button (Visible on both Desktop & Mobile) */}

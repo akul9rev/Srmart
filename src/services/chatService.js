@@ -1027,7 +1027,6 @@ export const chatService = {
     if (existing) return existing;
     return supabase.channel(channelName, {
       config: {
-        private: true,
         broadcast: { self: false },
       },
     });
@@ -1042,7 +1041,6 @@ export const chatService = {
     if (existing) return existing;
     return supabase.channel(channelName, {
       config: {
-        private: true,
         broadcast: { self: false },
       },
     });
@@ -1550,7 +1548,6 @@ export const chatService = {
 
     const channel = supabase.channel(channelName, {
       config: {
-        private: true,
         broadcast: { self: false },
       },
     });

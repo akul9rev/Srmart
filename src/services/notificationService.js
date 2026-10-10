@@ -161,21 +161,20 @@ export const notificationService = {
     const channel = supabase
       .channel(channelName, {
         config: {
-          private: true,
           broadcast: { self: false },
         },
       })
       .on(
         'postgres_changes',
         {
-          event: 'INSERT',
+          event: '*',
           schema: 'public',
           table: 'notifications',
           filter: `user_id=eq.${userId}`,
         },
         (payload) => {
           if (payload.new) {
-            const newNotif = {
+            const notifData = {
               id: payload.new.id,
               userId: payload.new.user_id,
               type: payload.new.type,
@@ -183,10 +182,10 @@ export const notificationService = {
               body: payload.new.body,
               conversationId: payload.new.conversation_id,
               listingId: payload.new.listing_id,
-              read: payload.new.read,
+              read: Boolean(payload.new.read),
               createdAt: payload.new.created_at,
             };
-            onNotificationReceived(newNotif);
+            onNotificationReceived(notifData, payload.eventType);
           }
         }
       )
