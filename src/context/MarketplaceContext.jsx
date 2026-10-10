@@ -300,13 +300,30 @@ export function MarketplaceProvider({ children }) {
       const unsentIds = chatService.getUnsentMessageIds();
       const filterUnsent = (list) =>
         (list || [])
-          .filter((c) => c && c.id && !String(c.id).startsWith('chat-00'))
-          .map((c) => ({
-            ...c,
-            messages: (c.messages || []).filter(
+          .filter((c) => {
+            if (!c || !c.id || String(c.id).startsWith('chat-00')) return false;
+            const raw = String(c.lastMessage || '').trim();
+            const decoded = chatService.decodeConversationLastMessage(c.lastMessage);
+            const isUnsent = raw === '[UNSENT]' || raw.startsWith('[UNSENT]') || decoded.text === '[UNSENT]' || decoded.text?.startsWith?.('[UNSENT]');
+            return !isUnsent;
+          })
+          .map((c) => {
+            const cid = String(c.id);
+            const lastReadTs = chatService.getLastReadTimestamp(cid);
+            const validMsgs = (c.messages || []).filter(
               (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
-            ),
-          }));
+            );
+            const isLastMsgBeforeRead = lastReadTs > 0 && c.lastMessageAt && new Date(c.lastMessageAt).getTime() <= lastReadTs;
+            const isExplicitlyRead = c.unread === false && (!c.unreadCount || c.unreadCount === 0);
+            const isRead = isExplicitlyRead || isLastMsgBeforeRead;
+
+            return {
+              ...c,
+              unread: !isRead && Boolean(c.unread || (c.unreadCount && Number(c.unreadCount) > 0)),
+              unreadCount: isRead ? 0 : Number(c.unreadCount || (c.unread ? 1 : 0)),
+              messages: validMsgs,
+            };
+          });
 
       const savedLocal = localStorage.getItem('srmart_conversations');
       if (savedLocal) {
@@ -391,10 +408,12 @@ export function MarketplaceProvider({ children }) {
           }
 
           const isActivelyOpen = isViewingConversation(idStr);
+          const lastReadTs = chatService.getLastReadTimestamp(idStr);
+          const isLastMsgBeforeRead = lastReadTs > 0 && fresh.lastMessageAt && new Date(fresh.lastMessageAt).getTime() <= lastReadTs;
           
           let unreadCount = 0;
           let isUnread = false;
-          if (isActivelyOpen) {
+          if (isActivelyOpen || isLastMsgBeforeRead) {
             unreadCount = 0;
             isUnread = false;
           } else {
@@ -403,8 +422,9 @@ export function MarketplaceProvider({ children }) {
             isUnread = unreadCount > 0;
           }
 
-          // If conversation has no messages left and no snippet, skip it
-          if (!actualSnippet && sortedMsgs.length === 0 && !String(existing.id).startsWith('draft-')) {
+          // If conversation has no messages left and no snippet or is unsent, skip it
+          const isSnippetUnsent = actualSnippet === '[UNSENT]' || actualSnippet.startsWith('[UNSENT]');
+          if ((!actualSnippet || isSnippetUnsent) && sortedMsgs.length === 0 && !String(existing.id).startsWith('draft-')) {
             continue;
           }
 
@@ -429,8 +449,15 @@ export function MarketplaceProvider({ children }) {
           const actualTime = lastMsgObj?.time || fresh.lastTime || 'Recently';
 
           const isActivelyOpen = isViewingConversation(fresh.id);
-          const unreadCount = isActivelyOpen ? 0 : (fresh.unreadCount || 0);
-          const isUnread = isActivelyOpen ? false : Boolean(fresh.unread || (unreadCount > 0));
+          const lastReadTs = chatService.getLastReadTimestamp(fresh.id);
+          const isLastMsgBeforeRead = lastReadTs > 0 && fresh.lastMessageAt && new Date(fresh.lastMessageAt).getTime() <= lastReadTs;
+          const unreadCount = isActivelyOpen || isLastMsgBeforeRead ? 0 : (fresh.unreadCount || 0);
+          const isUnread = isActivelyOpen || isLastMsgBeforeRead ? false : Boolean(fresh.unread || (unreadCount > 0));
+
+          const isSnippetUnsent = actualSnippet === '[UNSENT]' || actualSnippet.startsWith('[UNSENT]');
+          if ((!actualSnippet || isSnippetUnsent) && filteredMsgs.length === 0) {
+            continue;
+          }
 
           merged.push({
             ...fresh,
@@ -1201,7 +1228,7 @@ export function MarketplaceProvider({ children }) {
 
                     const isActivelyOpen = isViewingConversation(String(conv.id));
                     let finalUnreadCount = 0;
-                    if (isActivelyOpen) {
+                    if (isActivelyOpen || !hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
                       finalUnreadCount = 0;
                     } else if (typeof payloadUnreadCount === 'number') {
                       finalUnreadCount = payloadUnreadCount;
@@ -2094,7 +2121,7 @@ export function MarketplaceProvider({ children }) {
 
                     const isActivelyOpen = isViewingConversation(String(conv.id));
                     let nextUnreadCount = 0;
-                    if (isActivelyOpen) {
+                    if (isActivelyOpen || remaining.length === 0) {
                       nextUnreadCount = 0;
                     } else if (msgs.length > 0) {
                       const unreadMsgs = remaining.filter((m) => !m.read && String(m.sender_id) !== String(currentUser?.id) && m.sender !== 'me');
@@ -2169,7 +2196,7 @@ export function MarketplaceProvider({ children }) {
 
                   const isActivelyOpen = isViewingConversation(String(conv.id));
                   let finalUnreadCount = 0;
-                  if (isActivelyOpen) {
+                  if (isActivelyOpen || !hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
                     finalUnreadCount = 0;
                   } else if (typeof payloadUnreadCount === 'number') {
                     finalUnreadCount = payloadUnreadCount;
@@ -2767,8 +2794,14 @@ export function MarketplaceProvider({ children }) {
             id: convId || conv.id,
             lastMessage: previewSnippet,
             lastTime: optimisticNowTime,
+            lastSenderId: currentUser?.id,
+            unread: false,
+            unreadCount: 0,
             messages: newMsgs,
           };
+          if (convId || conv.id) {
+            chatService.setLastReadTimestamp(convId || conv.id, Date.now());
+          }
           const [moved] = updated.splice(existingIdx, 1);
           return [moved, ...updated];
         }
@@ -2798,9 +2831,14 @@ export function MarketplaceProvider({ children }) {
           buyerAvatar: sanitizeAvatar(currentUser?.avatar || null),
           lastMessage: previewSnippet,
           lastTime: optimisticNowTime,
+          lastSenderId: currentUser?.id,
           unread: false,
+          unreadCount: 0,
           messages: [msg],
         };
+        if (convId) {
+          chatService.setLastReadTimestamp(convId, Date.now());
+        }
         return [newDelivered, ...prev];
       });
 
@@ -3736,109 +3774,144 @@ export function MarketplaceProvider({ children }) {
     ).length;
   }, [notifications, spamConvIds]);
 
-  // Number of distinct unread inboxes / conversations (excluding spam)
+  // Number of distinct unread inboxes / conversations (strictly excluding spam, unsent, and read chats)
   const unreadInboxesCount = useMemo(() => {
     const spamSet = new Set((spamConvIds || []).map((id) => String(id)));
     const unsentSet = chatService.getUnsentMessageIds();
+    const myId = currentUser?.id ? String(currentUser.id) : null;
     const unreadConversationIdSet = new Set();
 
-    // 1. Account for all unread chat notifications in real-time
-    notifications
-      .filter((n) => !n.read && (!n.messageId || !unsentSet.has(String(n.messageId))))
-      .forEach((n) => {
-        const convId = n.conversationId || n.conversation_id;
-        if (!convId || spamSet.has(String(convId))) return;
-        if (isChatDrawerOpen && activeConversationId && String(activeConversationId) === String(convId)) return;
-        unreadConversationIdSet.add(String(convId));
-      });
-
-    // 2. Account for all unread conversations in loaded inbox
     conversations.forEach((c) => {
-      if (!c || spamSet.has(String(c.id))) return;
+      if (!c) return;
       const cid = String(c.id);
 
-      // If user is currently viewing this conversation in the open drawer, its unseen count is 0
+      // 1. Exclude spam
+      if (spamSet.has(cid)) return;
+
+      // 2. Exclude actively open conversation in drawer
       if (isChatDrawerOpen && activeConversationId && String(activeConversationId) === cid) {
         return;
       }
 
-      // Check messages
+      // 3. Exclude explicitly unsent or completely empty conversations
+      const rawSnippet = String(c.lastMessage || '').trim();
+      const isSnippetUnsent = rawSnippet === '[UNSENT]' || rawSnippet.startsWith('[UNSENT]');
+      const cleanDecoded = chatService.decodeConversationLastMessage(c.lastMessage);
+      const isDecodedUnsent = !cleanDecoded.text || cleanDecoded.text === '[UNSENT]' || cleanDecoded.text?.startsWith?.('[UNSENT]');
+
+      // Check messages array
+      const hasLoadedMessages = Array.isArray(c.messages);
       const validMsgs = (c.messages || []).filter(
         (m) => m && m.text && !unsentSet.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
       );
-      const sortedMsgs = [...validMsgs].sort(
-        (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
-      );
-      const lastMsg = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
-      const isFromMe = lastMsg
-        ? (lastMsg.sender === 'me' || (currentUser?.id && String(lastMsg.sender_id) === String(currentUser.id)))
-        : false;
 
-      const unreadMsgs = sortedMsgs.filter(
-        (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
-      );
+      // If all messages were unsent, or no valid messages and no valid snippet -> definitely skip
+      if (hasLoadedMessages && c.messages.length > 0 && validMsgs.length === 0) {
+        return;
+      }
+      if (validMsgs.length === 0 && (!rawSnippet || isSnippetUnsent || isDecodedUnsent)) {
+        return;
+      }
 
-      const hasUnreadFlag = Boolean(c.unread) || Number(c.unreadCount || 0) > 0;
-      const hasUnreadMsgs = unreadMsgs.length > 0 && !isFromMe;
+      // 4. Check last read timestamp
+      const lastReadTs = chatService.getLastReadTimestamp(cid);
 
-      if (hasUnreadMsgs || (hasUnreadFlag && !isFromMe && sortedMsgs.length === 0)) {
-        unreadConversationIdSet.add(cid);
+      // If messages are loaded:
+      if (validMsgs.length > 0) {
+        const sortedMsgs = [...validMsgs].sort(
+          (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
+        );
+        const lastMsg = sortedMsgs[sortedMsgs.length - 1];
+        const isFromMe = lastMsg
+          ? (lastMsg.sender === 'me' || (myId && String(lastMsg.sender_id) === myId))
+          : false;
+
+        // If last message is from me, this inbox is not unread for me
+        if (isFromMe) return;
+
+        // Find incoming unread messages that are NOT from me and created AFTER lastReadTs
+        const trulyUnreadMsgs = sortedMsgs.filter((m) => {
+          if (m.read === true) return false;
+          if (m.sender === 'me' || (myId && String(m.sender_id) === myId)) return false;
+          if (lastReadTs > 0) {
+            const msgTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+            if (msgTime > 0 && msgTime <= lastReadTs) return false;
+          }
+          return true;
+        });
+
+        if (trulyUnreadMsgs.length > 0) {
+          unreadConversationIdSet.add(cid);
+        }
+      } else {
+        // If messages array is not loaded locally (inbox overview):
+        // a) If explicitly marked read:
+        if (c.unread === false && (!c.unreadCount || c.unreadCount === 0)) {
+          return;
+        }
+
+        // b) If lastReadTs indicates the last message was already seen:
+        if (lastReadTs > 0 && c.lastMessageAt) {
+          const lastTs = new Date(c.lastMessageAt).getTime();
+          if (lastTs > 0 && lastTs <= lastReadTs) {
+            return; // Already read!
+          }
+        }
+
+        // c) If last message was from me:
+        if ((c.lastSenderId && myId && String(c.lastSenderId) === myId) || rawSnippet.startsWith('You: ')) {
+          return; // Outgoing, not unread for me
+        }
+
+        // d) If conversation has unreadCount > 0 or unread is true:
+        const unreadCountNum = Number(c.unreadCount || 0);
+        if (unreadCountNum > 0 || c.unread === true) {
+          unreadConversationIdSet.add(cid);
+        }
       }
     });
+
+    // 5. Check real-time incoming chat notifications ONLY for brand new conversations not yet present in `conversations`:
+    const knownConvIds = new Set(conversations.map((c) => String(c.id)));
+    notifications
+      .filter((n) => !n.read && n.type === 'chat' && (!n.messageId || !unsentSet.has(String(n.messageId))))
+      .forEach((n) => {
+        const convId = n.conversationId || n.conversation_id;
+        if (!convId) return;
+        const cid = String(convId);
+        if (spamSet.has(cid)) return;
+        if (isChatDrawerOpen && activeConversationId && String(activeConversationId) === cid) return;
+
+        // If conversation is already known in `conversations`, its unread status has already been definitively decided!
+        // Stale notifications MUST NOT override the conversation!
+        if (knownConvIds.has(cid)) {
+          return;
+        }
+
+        // Notification from myself must not be counted
+        if (myId && (String(n.sender_id || n.senderId || '') === myId)) return;
+
+        // Only count if conversation is NOT known and notification is NOT unsent
+        const bodyText = String(n.body || n.message || '').trim();
+        if (!bodyText || bodyText === '[UNSENT]' || bodyText.startsWith('[UNSENT]')) return;
+
+        // Check if lastReadTimestamp for this conversation already covers this notification
+        const lastReadTs = chatService.getLastReadTimestamp(cid);
+        if (lastReadTs > 0 && (n.created_at || n.createdAt)) {
+          const notifTime = new Date(n.created_at || n.createdAt).getTime();
+          if (notifTime > 0 && notifTime <= lastReadTs) return;
+        }
+
+        unreadConversationIdSet.add(cid);
+      });
 
     return unreadConversationIdSet.size;
   }, [conversations, notifications, spamConvIds, currentUser?.id, isChatDrawerOpen, activeConversationId]);
 
-  // Total unread messages count for realtime increment on send and reduction on unsend
-  const unreadTotalCount = useMemo(() => {
-    const spamSet = new Set((spamConvIds || []).map((id) => String(id)));
-    const unsentSet = chatService.getUnsentMessageIds();
-    let total = 0;
-    const countedConvIds = new Set();
-
-    conversations.forEach((c) => {
-      if (!c || spamSet.has(String(c.id))) return;
-      const cid = String(c.id);
-
-      if (isChatDrawerOpen && activeConversationId && String(activeConversationId) === cid) {
-        return;
-      }
-
-      countedConvIds.add(cid);
-
-      const validMsgs = (c.messages || []).filter(
-        (m) => m && m.text && !unsentSet.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
-      );
-
-      if (validMsgs.length > 0) {
-        const unreadFromOther = validMsgs.filter(
-          (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
-        );
-        total += unreadFromOther.length;
-      } else {
-        const count = Number(c.unreadCount || (c.unread ? 1 : 0));
-        total += count;
-      }
-    });
-
-    notifications
-      .filter((n) => !n.read && (!n.messageId || !unsentSet.has(String(n.messageId))))
-      .forEach((n) => {
-        const convId = n.conversationId || n.conversation_id;
-        if (!convId || spamSet.has(String(convId))) return;
-        if (isChatDrawerOpen && activeConversationId && String(activeConversationId) === String(convId)) return;
-        if (!countedConvIds.has(String(convId))) {
-          countedConvIds.add(String(convId));
-          total += 1;
-        }
-      });
-
-    return total;
-  }, [conversations, notifications, spamConvIds, currentUser?.id, isChatDrawerOpen, activeConversationId]);
-
-  const unreadUsersCount = unreadTotalCount;
-  const unreadConversationsCount = unreadTotalCount;
-  const unreadCount = unreadTotalCount;
+  const unreadUsersCount = unreadInboxesCount;
+  const unreadConversationsCount = unreadInboxesCount;
+  const unreadCount = unreadInboxesCount;
+  const unreadTotalCount = unreadInboxesCount;
 
   const markNotificationRead = async (notificationId) => {
     setNotifications((prev) =>

@@ -252,7 +252,7 @@ export const chatService = {
       try {
         const { data: unreadRows } = await supabase
           .from('messages')
-          .select('id, conversation_id, text')
+          .select('id, conversation_id, text, created_at')
           .eq('read', false)
           .neq('sender_id', userId)
           .neq('text', '[UNSENT]')
@@ -261,6 +261,14 @@ export const chatService = {
           for (const row of unreadRows) {
             if (row.conversation_id && !localUnsentIds.has(String(row.id))) {
               const cid = String(row.conversation_id);
+              const lastReadTs = this.getLastReadTimestamp(cid);
+              if (lastReadTs > 0) {
+                const msgTime = new Date(row.created_at || 0).getTime();
+                if (msgTime > 0 && msgTime <= lastReadTs) {
+                  // Message was already read by user in this browser session
+                  continue;
+                }
+              }
               unreadConvCounts.set(cid, (unreadConvCounts.get(cid) || 0) + 1);
             }
           }
@@ -337,8 +345,16 @@ export const chatService = {
             lastTime: actualLastTime,
             lastMessageAt: conv.last_message_at || null,
             messages: [],
-            unread: unreadCount > 0,
-            unreadCount: unreadCount,
+            unread: (() => {
+              const lastReadTs = this.getLastReadTimestamp(conv.id);
+              if (lastReadTs > 0 && conv.last_message_at && new Date(conv.last_message_at).getTime() <= lastReadTs) return false;
+              return unreadCount > 0;
+            })(),
+            unreadCount: (() => {
+              const lastReadTs = this.getLastReadTimestamp(conv.id);
+              if (lastReadTs > 0 && conv.last_message_at && new Date(conv.last_message_at).getTime() <= lastReadTs) return 0;
+              return unreadCount;
+            })(),
             status: isItemDeleted ? 'deleted' : (conv.listing?.status || 'available'),
           };
         });
