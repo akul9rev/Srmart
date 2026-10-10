@@ -1987,6 +1987,7 @@ export function MarketplaceProvider({ children }) {
         userChatChannel = supabase
           .channel(inboxChannelName, {
             config: {
+              private: true,
               broadcast: { self: false },
             },
           })
@@ -2067,8 +2068,23 @@ export function MarketplaceProvider({ children }) {
                   const updated = [...prev];
                   const conv = updated[idx];
                   const msgs = conv.messages || [];
-                  const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
-                  const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
+                  const alreadyHasMsg = msgs.some(
+                    (m) =>
+                      String(m.id) === String(formattedMsg.id) ||
+                      (m.clientMsgId && String(m.clientMsgId) === String(formattedMsg.id)) ||
+                      (formattedMsg.clientMsgId && String(m.id) === String(formattedMsg.clientMsgId)) ||
+                      (isMe && (m.sender === 'me' || String(m.sender_id) === String(currentUser?.id)) && m.text && formattedMsg.text && m.text.trim() === formattedMsg.text.trim() && Math.abs(new Date(m.createdAt || m.time || 0) - new Date(formattedMsg.createdAt || 0)) < 45000)
+                  );
+                  const newMsgs = alreadyHasMsg
+                    ? msgs.map((m) =>
+                        String(m.id) === String(formattedMsg.id) ||
+                        (m.clientMsgId && String(m.clientMsgId) === String(formattedMsg.id)) ||
+                        (formattedMsg.clientMsgId && String(m.id) === String(formattedMsg.clientMsgId)) ||
+                        (isMe && (m.sender === 'me' || String(m.sender_id) === String(currentUser?.id)) && m.text && formattedMsg.text && m.text.trim() === formattedMsg.text.trim() && Math.abs(new Date(m.createdAt || m.time || 0) - new Date(formattedMsg.createdAt || 0)) < 45000)
+                          ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id }
+                          : m
+                      )
+                    : [...msgs, formattedMsg];
 
                   const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                   const nextUnreadCount = isMe ? currentUnreadCount : (isActivelyOpen ? 0 : (currentUnreadCount + (alreadyHasMsg ? 0 : 1)));
@@ -2324,8 +2340,23 @@ export function MarketplaceProvider({ children }) {
                 const updated = [...prev];
                 const conv = updated[idx];
                 const msgs = conv.messages || [];
-                const alreadyHasMsg = msgs.some((m) => String(m.id) === String(formattedMsg.id));
-                const newMsgs = alreadyHasMsg ? msgs : [...msgs, formattedMsg];
+                const alreadyHasMsg = msgs.some(
+                  (m) =>
+                    String(m.id) === String(formattedMsg.id) ||
+                    (m.clientMsgId && String(m.clientMsgId) === String(formattedMsg.id)) ||
+                    (formattedMsg.clientMsgId && String(m.id) === String(formattedMsg.clientMsgId)) ||
+                    (isMe && (m.sender === 'me' || String(m.sender_id) === String(currentUser?.id)) && m.text && formattedMsg.text && m.text.trim() === formattedMsg.text.trim() && Math.abs(new Date(m.createdAt || m.time || 0) - new Date(formattedMsg.createdAt || 0)) < 45000)
+                );
+                const newMsgs = alreadyHasMsg
+                  ? msgs.map((m) =>
+                      String(m.id) === String(formattedMsg.id) ||
+                      (m.clientMsgId && String(m.clientMsgId) === String(formattedMsg.id)) ||
+                      (formattedMsg.clientMsgId && String(m.id) === String(formattedMsg.clientMsgId)) ||
+                      (isMe && (m.sender === 'me' || String(m.sender_id) === String(currentUser?.id)) && m.text && formattedMsg.text && m.text.trim() === formattedMsg.text.trim() && Math.abs(new Date(m.createdAt || m.time || 0) - new Date(formattedMsg.createdAt || 0)) < 45000)
+                        ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id }
+                        : m
+                    )
+                  : [...msgs, formattedMsg];
 
                 const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                 const newUnreadCount = isMe ? currentUnreadCount : (isActivelyOpen ? 0 : (currentUnreadCount + (alreadyHasMsg ? 0 : 1)));
@@ -2732,6 +2763,11 @@ export function MarketplaceProvider({ children }) {
     const previewSnippet = imageUrl ? (trimmed ? `📷 Photo: ${trimmed}` : '📷 Photo') : trimmed;
 
     const clientMsgId = customClientMsgId || generateUUID();
+    try {
+      const s = new Set(JSON.parse(localStorage.getItem('srmart_synced_local_msgs') || '[]'));
+      s.add(String(clientMsgId));
+      localStorage.setItem('srmart_synced_local_msgs', JSON.stringify(Array.from(s)));
+    } catch (e) {}
 
     const optimisticNowIso = new Date().toISOString();
     const optimisticNowTime = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });

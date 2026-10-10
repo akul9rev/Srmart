@@ -161,6 +161,7 @@ export const notificationService = {
     const channel = supabase
       .channel(channelName, {
         config: {
+          private: true,
           broadcast: { self: false },
         },
       })

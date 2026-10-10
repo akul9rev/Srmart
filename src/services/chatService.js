@@ -866,49 +866,71 @@ export const chatService = {
       }
 
       let msgData = null;
-      const { data: inserted, error: msgError } = await supabase
-        .from('messages')
-        .insert(insertPayload)
-        .select('*')
-        .single();
 
-      if (msgError) {
-        // If error was foreign key constraint (sender_id not in profiles), self-heal profile and retry!
-        if (msgError.code === '23503' || msgError.message?.includes('foreign key') || msgError.message?.includes('profiles')) {
-          try {
-            const { data: sessionData } = await supabase.auth.getSession();
-            if (sessionData?.session?.user) {
-              await authService.ensureProfile(sessionData.session.user);
-              const { data: fkRetryData, error: fkRetryErr } = await supabase
-                .from('messages')
-                .insert(insertPayload)
-                .select('*')
-                .single();
-              if (!fkRetryErr && fkRetryData) {
-                msgData = fkRetryData;
+      // Deduplication guard: if an identical message was already recorded in the last 3 seconds, reuse it
+      try {
+        const recentCutoff = new Date(Date.now() - 3000).toISOString();
+        const { data: existingRecent } = await supabase
+          .from('messages')
+          .select('*')
+          .eq('conversation_id', conversationId)
+          .eq('sender_id', activeSenderId)
+          .eq('text', dbText)
+          .gte('created_at', recentCutoff)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (existingRecent?.id) {
+          msgData = existingRecent;
+        }
+      } catch (e) {}
+
+      if (!msgData) {
+        const { data: inserted, error: msgError } = await supabase
+          .from('messages')
+          .insert(insertPayload)
+          .select('*')
+          .single();
+
+        if (msgError) {
+          // If error was foreign key constraint (sender_id not in profiles), self-heal profile and retry!
+          if (msgError.code === '23503' || msgError.message?.includes('foreign key') || msgError.message?.includes('profiles')) {
+            try {
+              const { data: sessionData } = await supabase.auth.getSession();
+              if (sessionData?.session?.user) {
+                await authService.ensureProfile(sessionData.session.user);
+                const { data: fkRetryData, error: fkRetryErr } = await supabase
+                  .from('messages')
+                  .insert(insertPayload)
+                  .select('*')
+                  .single();
+                if (!fkRetryErr && fkRetryData) {
+                  msgData = fkRetryData;
+                }
               }
-            }
-          } catch (e) {}
-        }
-
-        // If error was primary key conflict or custom id issue, retry without custom id
-        if (!msgData && insertPayload.id) {
-          delete insertPayload.id;
-          const { data: retryInserted, error: retryError } = await supabase
-            .from('messages')
-            .insert(insertPayload)
-            .select('*')
-            .single();
-          if (retryError) {
-            logger.warn('[CHAT] Message INSERT retry FAILED, falling back to local persistence:', retryError);
-          } else {
-            msgData = retryInserted;
+            } catch (e) {}
           }
-        } else if (!msgData) {
-          logger.warn('[CHAT] Message INSERT FAILED, falling back to local persistence:', msgError);
+
+          // If error was primary key conflict or custom id issue, retry without custom id
+          if (!msgData && insertPayload.id) {
+            delete insertPayload.id;
+            const { data: retryInserted, error: retryError } = await supabase
+              .from('messages')
+              .insert(insertPayload)
+              .select('*')
+              .single();
+            if (retryError) {
+              logger.warn('[CHAT] Message INSERT retry FAILED, falling back to local persistence:', retryError);
+            } else {
+              msgData = retryInserted;
+            }
+          } else if (!msgData) {
+            logger.warn('[CHAT] Message INSERT FAILED, falling back to local persistence:', msgError);
+          }
+        } else {
+          msgData = inserted;
         }
-      } else {
-        msgData = inserted;
       }
 
       if (!msgData) {
@@ -1043,6 +1065,7 @@ export const chatService = {
     if (existing) return existing;
     return supabase.channel(channelName, {
       config: {
+        private: true,
         broadcast: { self: false },
       },
     });
@@ -1057,6 +1080,7 @@ export const chatService = {
     if (existing) return existing;
     return supabase.channel(channelName, {
       config: {
+        private: true,
         broadcast: { self: false },
       },
     });
@@ -1581,6 +1605,7 @@ export const chatService = {
 
     const channel = supabase.channel(channelName, {
       config: {
+        private: true,
         broadcast: { self: false },
       },
     });
