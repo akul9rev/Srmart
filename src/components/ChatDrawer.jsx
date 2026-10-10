@@ -809,16 +809,30 @@ export default function ChatDrawer({ onNavigate }) {
                 return m;
               });
             setActiveMessages((prev) => {
-              const unconfirmed = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
-              const combined = [...filtered, ...unconfirmed];
+              const mergedFiltered = filtered.map((fm) => {
+                const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
+                if (existing) {
+                  return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: existing.read || Boolean(fm.read) };
+                }
+                return fm;
+              });
+              const unconfirmed = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)) && !mergedFiltered.some((fm) => isSameMsg(pm, fm)));
+              const combined = [...mergedFiltered, ...unconfirmed];
               updateConvFromLastMessage(currentConvId, combined, false);
               return combined;
             });
           } else if (currentConv?.messages && currentConv.messages.length > 0) {
             const filtered = (currentConv.messages || []).filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages((prev) => {
-              const unconfirmed = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
-              return [...filtered, ...unconfirmed];
+              const mergedFiltered = filtered.map((fm) => {
+                const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
+                if (existing) {
+                  return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: existing.read || Boolean(fm.read) };
+                }
+                return fm;
+              });
+              const unconfirmed = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)) && !mergedFiltered.some((fm) => isSameMsg(pm, fm)));
+              return [...mergedFiltered, ...unconfirmed];
             });
           }
         });
@@ -837,8 +851,15 @@ export default function ChatDrawer({ onNavigate }) {
               }
             }
             setActiveMessages((prev) => {
-              const unconfirmed = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)) && !filtered.some((fm) => isSameMsg(pm, fm)));
-              return [...filtered, ...unconfirmed];
+              const mergedFiltered = filtered.map((fm) => {
+                const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
+                if (existing) {
+                  return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: existing.read || Boolean(fm.read) };
+                }
+                return fm;
+              });
+              const unconfirmed = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)) && !mergedFiltered.some((fm) => isSameMsg(pm, fm)));
+              return [...mergedFiltered, ...unconfirmed];
             });
           }
         });
@@ -883,7 +904,7 @@ export default function ChatDrawer({ onNavigate }) {
               const next = prev.map((m) => {
                 if (!replaced && isSameMsg(m, formatted)) {
                   replaced = true;
-                  return { ...m, ...formatted, id: String(newMsgRow.id) };
+                  return { ...m, ...formatted, id: String(newMsgRow.id), read: m.read || Boolean(newMsgRow.read) };
                 }
                 return m;
               });
@@ -974,7 +995,7 @@ export default function ChatDrawer({ onNavigate }) {
             if (deletedMsgIdsRef.current.has(strId)) return;
             const isRead = Boolean(updatedMsgRow.read);
             setActiveMessages((prev) =>
-              prev.map((m) => (isSameMsg(m, updatedMsgRow) || String(m.id) === strId || String(m.clientMsgId) === strId ? { ...m, read: isRead } : m))
+              prev.map((m) => (isSameMsg(m, updatedMsgRow) || String(m.id) === strId || String(m.clientMsgId) === strId ? { ...m, read: m.read || isRead } : m))
             );
             setConversations((prev) =>
               prev.map((c) =>
@@ -1003,8 +1024,8 @@ export default function ChatDrawer({ onNavigate }) {
                 // Preserve clientMsgId from optimistic state to keep React keys 100% stable
                 const mergedFresh = freshFiltered.map((fm) => {
                   const existing = prev.find((pm) => isSameMsg(pm, fm));
-                  if (existing?.clientMsgId) {
-                    return { ...fm, clientMsgId: existing.clientMsgId };
+                  if (existing) {
+                    return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: existing.read || Boolean(fm.read) };
                   }
                   return fm;
                 });
@@ -1033,7 +1054,17 @@ export default function ChatDrawer({ onNavigate }) {
       };
     } else if (currentConv) {
       const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
-      setActiveMessages(filtered);
+      setActiveMessages((prev) => {
+        const mergedFiltered = filtered.map((fm) => {
+          const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
+          if (existing) {
+            return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: existing.read || Boolean(fm.read) };
+          }
+          return fm;
+        });
+        const unconfirmed = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)) && !mergedFiltered.some((fm) => isSameMsg(pm, fm)));
+        return [...mergedFiltered, ...unconfirmed];
+      });
       if (isChatDrawerOpen && currentConv.unread) {
         currentConv.unread = false;
       }
@@ -1050,9 +1081,10 @@ export default function ChatDrawer({ onNavigate }) {
       const merged = prev.map((m) => {
         const fresh = convMsgs.find((cm) => isSameMsg(m, cm));
         if (fresh) {
-          if (Boolean(fresh.read) !== Boolean(m.read) || (fresh.id !== m.id && fresh.clientMsgId === m.id)) {
+          const mergedRead = m.read || Boolean(fresh.read);
+          if (mergedRead !== Boolean(m.read) || (fresh.id !== m.id && fresh.clientMsgId === m.id)) {
             changed = true;
-            return { ...m, ...fresh, id: fresh.id, clientMsgId: m.clientMsgId || fresh.clientMsgId };
+            return { ...m, ...fresh, id: fresh.id, clientMsgId: m.clientMsgId || fresh.clientMsgId, read: mergedRead };
           }
         }
         return m;
@@ -1105,8 +1137,15 @@ export default function ChatDrawer({ onNavigate }) {
               if (fresh && Array.isArray(fresh)) {
                 const freshFiltered = fresh.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
                 setActiveMessages((prev) => {
-                  const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !freshFiltered.some((fm) => isSameMsg(pm, fm)));
-                  return [...freshFiltered, ...unconfirmed];
+                  const mergedFresh = freshFiltered.map((fm) => {
+                    const existing = prev.find((pm) => isSameMsg(pm, fm));
+                    if (existing) {
+                      return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: existing.read || Boolean(fm.read) };
+                    }
+                    return fm;
+                  });
+                  const unconfirmed = prev.filter((pm) => !deletedMsgIdsRef.current.has(String(pm.id)) && !mergedFresh.some((fm) => isSameMsg(pm, fm)));
+                  return [...mergedFresh, ...unconfirmed];
                 });
               }
             }).catch(() => {});
@@ -1753,12 +1792,24 @@ export default function ChatDrawer({ onNavigate }) {
             }
           }
 
-          const sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId);
+          let sentMsg = null;
+          try {
+            sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId);
+          } catch (firstErr) {
+            // Automatic retry before declaring failure to prevent false red warnings
+            await new Promise((r) => setTimeout(r, 600));
+            try {
+              sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId);
+            } catch (retryErr) {
+              console.warn('Message send attempt notice:', retryErr);
+            }
+          }
+
           if (sentMsg) {
             setActiveMessages((prev) =>
               prev.map((m) =>
                 (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId) || String(m.id) === String(sentMsg.id) || isSameMsg(m, sentMsg))
-                  ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: task.clientTempId, failed: false }
+                  ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: task.clientTempId, read: m.read || Boolean(sentMsg.read), failed: false }
                   : m
               )
             );
@@ -1771,15 +1822,6 @@ export default function ChatDrawer({ onNavigate }) {
               )
             );
           }
-        } catch (err) {
-          console.error('Error sending message in queue:', err);
-          setActiveMessages((prev) =>
-            prev.map((m) =>
-              (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
-                ? { ...m, failed: true }
-                : m
-            )
-          );
         } finally {
           sendQueueRef.current.shift();
         }
@@ -2398,7 +2440,7 @@ export default function ChatDrawer({ onNavigate }) {
                     }
 
                   const sentMessages = visibleMessages.filter((m) => checkIsMe(m));
-                  const lastSentMsg = sentMessages[sentMessages.length - 1];
+                  const lastReadSentMsg = [...sentMessages].reverse().find((m) => Boolean(m.read));
 
                   // Pinpoint first unread message ID from visible messages
                   const targetFirstUnreadId = (() => {
@@ -2460,8 +2502,8 @@ export default function ChatDrawer({ onNavigate }) {
                     const hasPrevInCluster = isSameSenderAsPrev && isWithinTimeCluster(prevMsg, msg);
                     const hasNextInCluster = isSameSenderAsNext && isWithinTimeCluster(msg, nextMsg);
 
-                    // "Seen" shows strictly on the latest message of the conversation when sent by current user AND read by recipient.
-                    const shouldShowSeen = isMe && isLatestMsg && Boolean(msg.read);
+                    // "Seen" shows stably on the user's latest read sent message
+                    const shouldShowSeen = isMe && Boolean(lastReadSentMsg) && (msg.id === lastReadSentMsg.id || (msg.clientMsgId && msg.clientMsgId === lastReadSentMsg.clientMsgId));
 
                     // Timestamp clustering rule:
                     // Hide timestamp if followed by another message from the SAME sender within 1 minute.

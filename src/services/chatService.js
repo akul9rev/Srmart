@@ -1017,11 +1017,16 @@ export const chatService = {
       }
 
       // Broadcast instant real-time new message over WebSocket channel with guaranteed recipientId and latest metadata
-      this.broadcastNewMessage(conversationId, msgData, {
-        ...(convMeta || {}),
-        lastMessage: lastMsgSnippet,
-        lastMessageAt: nowIso,
-      });
+      try {
+        this.broadcastNewMessage(conversationId, msgData, {
+          ...(convMeta || {}),
+          clientMsgId: customMsgId,
+          lastMessage: lastMsgSnippet,
+          lastMessageAt: nowIso,
+        });
+      } catch (broadcastErr) {
+        console.warn('[REALTIME] broadcast notice:', broadcastErr);
+      }
 
       const parsed = this.parseMessageContent(msgData.text);
 
@@ -1037,7 +1042,7 @@ export const chatService = {
         time: new Date(msgData.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
       };
     } catch (err) {
-      console.error('[CHAT] sendMessage FAILED:', err.code || err.message || err);
+      console.error('[CHAT] sendMessage FAILED:', err?.code || err?.message || err);
       throw err;
     }
   },

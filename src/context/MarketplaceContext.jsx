@@ -2143,7 +2143,7 @@ export function MarketplaceProvider({ children }) {
                         (m.clientMsgId && String(m.clientMsgId) === String(formattedMsg.id)) ||
                         (formattedMsg.clientMsgId && String(m.id) === String(formattedMsg.clientMsgId)) ||
                         (isMe && (m.sender === 'me' || String(m.sender_id) === String(currentUser?.id)) && m.text && formattedMsg.text && m.text.trim() === formattedMsg.text.trim() && Math.abs(new Date(m.createdAt || m.time || 0) - new Date(formattedMsg.createdAt || 0)) < 45000)
-                          ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id }
+                          ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id, read: m.read || Boolean(formattedMsg.read) }
                           : m
                       )
                     : [...msgs, formattedMsg];
@@ -2415,7 +2415,7 @@ export function MarketplaceProvider({ children }) {
                       (m.clientMsgId && formattedMsg.id && String(m.clientMsgId) === String(formattedMsg.id)) ||
                       (m.id && formattedMsg.clientMsgId && String(m.id) === String(formattedMsg.clientMsgId)) ||
                       (m.clientMsgId && formattedMsg.clientMsgId && String(m.clientMsgId) === String(formattedMsg.clientMsgId))
-                        ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id }
+                        ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id, read: m.read || Boolean(formattedMsg.read) }
                         : m
                     )
                   : [...msgs, formattedMsg];
@@ -2883,7 +2883,7 @@ export function MarketplaceProvider({ children }) {
                 (m.clientMsgId && msg.id && String(m.clientMsgId) === String(msg.id)) ||
                 (m.id && msg.clientMsgId && String(m.id) === String(msg.clientMsgId)) ||
                 (m.clientMsgId && msg.clientMsgId && String(m.clientMsgId) === String(msg.clientMsgId))
-                  ? { ...m, ...msg, id: String(msg.id || m.id), clientMsgId: m.clientMsgId || msg.clientMsgId }
+                  ? { ...m, ...msg, id: String(msg.id || m.id), clientMsgId: m.clientMsgId || msg.clientMsgId, read: m.read || Boolean(msg.read) }
                   : m
               )
             : [...msgs, msg];
