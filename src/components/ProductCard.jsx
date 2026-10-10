@@ -24,12 +24,12 @@ export default function ProductCard({ product, onNavigate }) {
     }
   };
 
-  const isSaved = savedProductIds?.includes(product.id);
-  const isSold = product.status === 'sold';
+  const isSaved = savedProductIds?.includes(product?.id);
+  const isSold = product?.status === 'sold';
 
   // Seamless image transition state: never show blank or placeholder if a valid previous image existed
-  const incomingImage = (product.images && product.images[0]) || product.image;
-  const isIncomingValid = incomingImage && !incomingImage.includes('placeholder.svg');
+  const incomingImage = (product?.images && product?.images[0]) || product?.image;
+  const isIncomingValid = Boolean(incomingImage && !incomingImage.includes('placeholder.svg'));
   const [displayImage, setDisplayImage] = useState(incomingImage || '/images/placeholder.svg');
   const lastValidImageRef = useRef(isIncomingValid ? incomingImage : null);
 

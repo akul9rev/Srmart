@@ -78,6 +78,92 @@ export const hasValidListingImages = (item) => {
 export function MarketplaceProvider({ children }) {
   const INITIAL_CONVERSATIONS = [];
 
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [isAppInitializing, setIsAppInitializing] = useState(true);
+  useEffect(() => {
+    const safetyTimer = setTimeout(() => {
+      setIsAppInitializing(false);
+      setLoading(false);
+    }, 2000);
+    return () => clearTimeout(safetyTimer);
+  }, []);
+  const [toast, setToast] = useState(null);
+  const toastTimeoutRef = useRef(null);
+
+  const showToast = (toastInput, duration = 4500) => {
+    if (toastTimeoutRef.current) {
+      clearTimeout(toastTimeoutRef.current);
+    }
+    const formatted = typeof toastInput === 'string'
+      ? { type: 'success', title: 'Update', message: toastInput }
+      : {
+          type: toastInput?.type || 'info',
+          title: toastInput?.title || (toastInput?.type === 'error' ? 'Notice' : toastInput?.type === 'warning' ? 'Warning' : 'Success'),
+          message: toastInput?.message || toastInput?.text || '',
+          onClick: typeof toastInput?.onClick === 'function' ? toastInput.onClick : undefined,
+        };
+    setToast(formatted);
+    if (duration > 0) {
+      toastTimeoutRef.current = setTimeout(() => {
+        setToast(null);
+      }, duration);
+    }
+  };
+
+  const dismissToast = () => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    setToast(null);
+  };
+
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [listingsError, setListingsError] = useState(null);
+
+  // User auth state (persisted across reloads until token expiry or explicit logout)
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('srmart_auth_session');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed) {
+          if (!parsed.name && parsed.full_name) parsed.name = parsed.full_name;
+          if (!parsed.full_name && parsed.name) parsed.full_name = parsed.name;
+          if (!parsed.year && parsed.year_of_study) parsed.year = parsed.year_of_study;
+          if (!parsed.year_of_study && parsed.year) parsed.year_of_study = parsed.year;
+          if (parsed.department === 'Management / MBA' || parsed.department === 'Management') parsed.department = 'MBA';
+          if (parsed.department === 'Aerospace / Automotive') parsed.department = 'Aerospace';
+          if (parsed.department === 'Computer Science & Eng (CSE)' || parsed.department === 'Computer Science' || parsed.department === 'CSE') parsed.department = 'CTech Department';
+          if (parsed.year === 'Postgraduate / M.Tech / MBA' || parsed.year === 'Post Graduate') parsed.year = 'Postgraduate';
+          if (parsed.year === 'PhD / Scholar') parsed.year = 'PhD';
+          if (parsed.year_of_study === 'Postgraduate / M.Tech / MBA' || parsed.year_of_study === 'Post Graduate') parsed.year_of_study = 'Postgraduate';
+          if (parsed.year_of_study === 'PhD / Scholar') parsed.year_of_study = 'PhD';
+          // Strip any Google-hosted avatar URLs to preserve campus initial badges
+          if (parsed.avatar && isGoogleAvatar(parsed.avatar)) {
+            parsed.avatar = null;
+          }
+        }
+        return parsed;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    if (currentUser) {
+      try {
+        localStorage.setItem('srmart_auth_session', JSON.stringify(currentUser));
+      } catch (err) {
+        console.warn('Session save error:', err);
+      }
+    } else {
+      localStorage.removeItem('srmart_auth_session');
+    }
+  }, [currentUser]);
+
   const [products, setProducts] = useState(loadInitialProducts);
   const imageUpdateDebounceRef = useRef(new Map());
 
@@ -731,92 +817,6 @@ export function MarketplaceProvider({ children }) {
     setActiveConversationId(null);
     setIsChatDrawerOpen(true);
   };
-
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [isAppInitializing, setIsAppInitializing] = useState(true);
-  useEffect(() => {
-    const safetyTimer = setTimeout(() => {
-      setIsAppInitializing(false);
-      setLoading(false);
-    }, 2000);
-    return () => clearTimeout(safetyTimer);
-  }, []);
-  const [toast, setToast] = useState(null);
-  const toastTimeoutRef = useRef(null);
-
-  const showToast = (toastInput, duration = 4500) => {
-    if (toastTimeoutRef.current) {
-      clearTimeout(toastTimeoutRef.current);
-    }
-    const formatted = typeof toastInput === 'string'
-      ? { type: 'success', title: 'Update', message: toastInput }
-      : {
-          type: toastInput?.type || 'info',
-          title: toastInput?.title || (toastInput?.type === 'error' ? 'Notice' : toastInput?.type === 'warning' ? 'Warning' : 'Success'),
-          message: toastInput?.message || toastInput?.text || '',
-          onClick: typeof toastInput?.onClick === 'function' ? toastInput.onClick : undefined,
-        };
-    setToast(formatted);
-    if (duration > 0) {
-      toastTimeoutRef.current = setTimeout(() => {
-        setToast(null);
-      }, duration);
-    }
-  };
-
-  const dismissToast = () => {
-    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-    setToast(null);
-  };
-
-  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
-  const [listingsError, setListingsError] = useState(null);
-
-  // User auth state (persisted across reloads until token expiry or explicit logout)
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('srmart_auth_session');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed) {
-          if (!parsed.name && parsed.full_name) parsed.name = parsed.full_name;
-          if (!parsed.full_name && parsed.name) parsed.full_name = parsed.name;
-          if (!parsed.year && parsed.year_of_study) parsed.year = parsed.year_of_study;
-          if (!parsed.year_of_study && parsed.year) parsed.year_of_study = parsed.year;
-          if (parsed.department === 'Management / MBA' || parsed.department === 'Management') parsed.department = 'MBA';
-          if (parsed.department === 'Aerospace / Automotive') parsed.department = 'Aerospace';
-          if (parsed.department === 'Computer Science & Eng (CSE)' || parsed.department === 'Computer Science' || parsed.department === 'CSE') parsed.department = 'CTech Department';
-          if (parsed.year === 'Postgraduate / M.Tech / MBA' || parsed.year === 'Post Graduate') parsed.year = 'Postgraduate';
-          if (parsed.year === 'PhD / Scholar') parsed.year = 'PhD';
-          if (parsed.year_of_study === 'Postgraduate / M.Tech / MBA' || parsed.year_of_study === 'Post Graduate') parsed.year_of_study = 'Postgraduate';
-          if (parsed.year_of_study === 'PhD / Scholar') parsed.year_of_study = 'PhD';
-          // Strip any Google-hosted avatar URLs to preserve campus initial badges
-          if (parsed.avatar && isGoogleAvatar(parsed.avatar)) {
-            parsed.avatar = null;
-          }
-        }
-        return parsed;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  });
-
-  useEffect(() => {
-    if (currentUser) {
-      try {
-        localStorage.setItem('srmart_auth_session', JSON.stringify(currentUser));
-      } catch (err) {
-        console.warn('Session save error:', err);
-      }
-    } else {
-      localStorage.removeItem('srmart_auth_session');
-    }
-  }, [currentUser]);
 
   const [viewingProfile, setViewingProfile] = useState(null);
 
