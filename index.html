@@ -3,6 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <script>
+      // Silence all Web Audio API oscillators/chimes globally to ensure 0 beep sounds
+      (function() {
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC && AC.prototype) {
+            const origCreateOsc = AC.prototype.createOscillator;
+            if (origCreateOsc) {
+              AC.prototype.createOscillator = function() {
+                const osc = origCreateOsc.apply(this, arguments);
+                osc.connect = function() { return osc; };
+                return osc;
+              };
+            }
+          }
+        } catch (e) {}
+      })();
       window.__deferredPwaPrompt = null;
       window.addEventListener('beforeinstallprompt', function(e) {
         e.preventDefault();

@@ -485,31 +485,6 @@ export default function ChatDrawer({ onNavigate }) {
     if (strBClient && strAId && strBClient === strAId) return true;
     if (strAClient && strBClient && strAClient === strBClient) return true;
 
-    // Two distinct CONFIRMED server UUIDs (neither is an unconfirmed optimistic client message)
-    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (strAId && strBId && uuidRe.test(strAId) && uuidRe.test(strBId) && strAId !== strBId) {
-      const aIsOptimistic = Boolean(strAClient && strAId === strAClient);
-      const bIsOptimistic = Boolean(strBClient && strBId === strBClient);
-      if (!aIsOptimistic && !bIsOptimistic) {
-        return false;
-      }
-    }
-
-    // Distinct optimistic client IDs are distinct messages sent in sequence!
-    if (strAClient && strBClient && strAClient !== strBClient) {
-      return false;
-    }
-
-    // Reconcile optimistic sender messages with confirmed server message rows only if not explicitly distinct
-    const isSameSender = (checkIsMe(a) && checkIsMe(b)) || (a.sender_id && b.sender_id && String(a.sender_id) === String(b.sender_id));
-    if (isSameSender && a.text && b.text && a.text.trim() === b.text.trim()) {
-      if (a.createdAt && b.createdAt) {
-        const timeDiff = Math.abs(new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-        if (timeDiff < 60000) return true;
-      } else {
-        return true;
-      }
-    }
     return false;
   };
 
@@ -579,6 +554,7 @@ export default function ChatDrawer({ onNavigate }) {
   // - If conversation has no unread messages, scroll directly to the latest message at the bottom
   useEffect(() => {
     if (!currentConvId || !isChatDrawerOpen || activeMessages.length === 0) return;
+    if (scrolledForConvIdRef.current === currentConvId) return;
 
     const hasUnread = Boolean(
       initialUnreadRef.current ||
@@ -1048,7 +1024,7 @@ export default function ChatDrawer({ onNavigate }) {
               });
             }
           }).catch(() => {});
-        }, 3000);
+        }, 8000);
       }
 
       return () => {
@@ -1877,6 +1853,12 @@ export default function ChatDrawer({ onNavigate }) {
       time: nowTime,
       createdAt: nowIso,
     };
+
+    firstUnreadMsgIdRef.current = null;
+    initialUnreadRef.current = false;
+    initialUnreadCountRef.current = 0;
+    userScrolledRef.current = false;
+    setShowScrollBottomBtn(false);
 
     setActiveMessages((prev) => [...prev, optimisticBubble]);
     requestAnimationFrame(() => {
