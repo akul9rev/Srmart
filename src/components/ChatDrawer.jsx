@@ -1911,21 +1911,6 @@ export default function ChatDrawer({ onNavigate }) {
     processSendQueue();
   };
 
-  const handleRetrySendMessage = (failedMsg) => {
-    if (!failedMsg) return;
-    setActiveMessages((prev) => prev.filter((m) => m.id !== failedMsg.id && m.clientMsgId !== failedMsg.clientMsgId));
-    if (failedMsg.text) {
-      setInputText(failedMsg.text);
-      try {
-        const key = getChatDraftKey(currentConvId, activeChatProduct?.id);
-        localStorage.setItem(key, failedMsg.text);
-        localStorage.setItem('srmart_chat_draft_last_key', key);
-        if (activeChatProduct?.id) {
-          localStorage.setItem(`srmart_chat_draft_prod_${activeChatProduct.id}`, failedMsg.text);
-        }
-      } catch {}
-    }
-  };
 
   const handleBackToConversations = () => {
     try {
@@ -2688,21 +2673,6 @@ export default function ChatDrawer({ onNavigate }) {
                             </div>
                           </div>
 
-                          {/* Small professional error signal if message failed to send */}
-                          {isMe && msg.failed && (
-                            <div 
-                              onClick={() => handleRetrySendMessage(msg)}
-                              className="flex items-center gap-1.5 mt-1 text-[11px] text-red-400 hover:text-red-300 font-medium cursor-pointer transition-colors select-none animate-fadeIn"
-                              title="Click to retry sending"
-                            >
-                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-red-400">
-                                <circle cx="12" cy="12" r="10" />
-                                <line x1="12" y1="8" x2="12" y2="12" />
-                                <line x1="12" y1="16" x2="12.01" y2="16" />
-                              </svg>
-                              <span>Not delivered • Tap to retry</span>
-                            </div>
-                          )}
 
                           {/* Clustered Timestamp & Seen Indicator (Only shown once per 1-minute cluster or on final message) */}
                           {shouldShowTimestamp && (
