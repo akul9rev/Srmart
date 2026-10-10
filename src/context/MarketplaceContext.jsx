@@ -409,17 +409,29 @@ export function MarketplaceProvider({ children }) {
 
           const isActivelyOpen = isViewingConversation(idStr);
           const lastReadTs = chatService.getLastReadTimestamp(idStr);
-          const isLastMsgBeforeRead = lastReadTs > 0 && fresh.lastMessageAt && new Date(fresh.lastMessageAt).getTime() <= lastReadTs;
-          
+          const hasLocalUnreadMsgs = sortedMsgs.some(
+            (m) => !m.read && m.sender !== 'me' && (!authUserId || String(m.sender_id) !== String(authUserId))
+          );
+          const isLastMsgBeforeRead =
+            !hasLocalUnreadMsgs &&
+            !existing.unread &&
+            lastReadTs > 0 &&
+            fresh.lastMessageAt &&
+            new Date(fresh.lastMessageAt).getTime() <= lastReadTs;
+
           let unreadCount = 0;
           let isUnread = false;
-          if (isActivelyOpen || isLastMsgBeforeRead) {
+          if (isActivelyOpen) {
+            unreadCount = 0;
+            isUnread = false;
+          } else if (isLastMsgBeforeRead) {
             unreadCount = 0;
             isUnread = false;
           } else {
+            const existingUnreadCount = Number(existing.unreadCount || (existing.unread ? 1 : 0));
             const freshCount = typeof fresh.unreadCount === 'number' ? Number(fresh.unreadCount) : (fresh.unread ? 1 : 0);
-            unreadCount = freshCount;
-            isUnread = unreadCount > 0;
+            unreadCount = Math.max(existingUnreadCount, freshCount);
+            isUnread = unreadCount > 0 || Boolean(existing.unread) || Boolean(fresh.unread);
           }
 
           // If conversation has no messages left and no snippet or is unsent, skip it
@@ -433,6 +445,7 @@ export function MarketplaceProvider({ children }) {
             ...fresh,
             lastMessage: actualSnippet,
             lastTime: actualTime,
+            lastMessageAt: fresh.lastMessageAt || existing.lastMessageAt || (lastMsgObj ? lastMsgObj.createdAt : null),
             messages: sortedMsgs,
             unread: isUnread,
             unreadCount: unreadCount,
@@ -490,6 +503,11 @@ export function MarketplaceProvider({ children }) {
         }
         merged.push(c);
       }
+      merged.sort((a, b) => {
+        const tA = new Date(a.lastMessageAt || a.lastTime || 0).getTime() || 0;
+        const tB = new Date(b.lastMessageAt || b.lastTime || 0).getTime() || 0;
+        return tB - tA;
+      });
       return merged;
     });
   };
@@ -1927,6 +1945,18 @@ export function MarketplaceProvider({ children }) {
     let userChatChannel = null;
     let notifUnsubscribe = () => {};
     let isCancelled = false;
+    let refreshTimer = null;
+
+    const refreshConvsDebounced = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        if (currentUser?.id && isSupabaseConfigured) {
+          chatService.getConversations(currentUser.id).then((updatedConvs) => {
+            if (Array.isArray(updatedConvs) && updatedConvs.length > 0) mergeConversations(updatedConvs);
+          }).catch(() => {});
+        }
+      }, 700);
+    };
 
     (async () => {
       try {
@@ -1951,26 +1981,29 @@ export function MarketplaceProvider({ children }) {
               if (viewing) {
                 notificationService.markConversationNotificationsRead(newNotif.conversationId, currentUser.id).catch(() => {});
               } else {
+                chatService.setLastReadTimestamp(newNotif.conversationId, 0);
                 // Instantly update conversations state so unread badge shows in real-time
-                setConversations((prev) =>
-                  prev.map((c) => {
-                    if (String(c.id) === String(newNotif.conversationId)) {
-                      return {
-                        ...c,
-                        unread: true,
-                        unreadCount: Math.max(1, Number(c.unreadCount || 0) + 1),
-                        lastMessage: newNotif.body || c.lastMessage,
-                        lastTime: 'Just now',
-                      };
-                    }
-                    return c;
-                  })
-                );
+                setConversations((prev) => {
+                  const idx = prev.findIndex((c) => String(c.id) === String(newNotif.conversationId));
+                  if (idx >= 0) {
+                    const updated = [...prev];
+                    const conv = updated[idx];
+                    updated[idx] = {
+                      ...conv,
+                      unread: true,
+                      unreadCount: Math.max(1, Number(conv.unreadCount || 0) + 1),
+                      lastMessage: newNotif.body || conv.lastMessage,
+                      lastTime: 'Just now',
+                      lastMessageAt: newNotif.createdAt || new Date().toISOString(),
+                    };
+                    const [moved] = updated.splice(idx, 1);
+                    return [moved, ...updated];
+                  }
+                  return prev;
+                });
               }
               notifyIncomingChat(newNotif.conversationId, newNotif.id);
-              chatService.getConversations(currentUser.id).then((updatedConvs) => {
-                if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
-              }).catch(() => {});
+              refreshConvsDebounced();
             }
           }
         );
@@ -2004,22 +2037,23 @@ export function MarketplaceProvider({ children }) {
                 const snippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
                 const timeStr = updatedConv.last_message_at ? new Date(updatedConv.last_message_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : 'Recently';
 
-                setConversations((prev) =>
-                  prev.map((c) => {
-                    if (String(c.id) === String(updatedConv.id)) {
-                      return {
-                        ...c,
-                        lastMessage: snippet,
-                        lastTime: timeStr,
-                      };
-                    }
-                    return c;
-                  })
-                );
+                setConversations((prev) => {
+                  const idx = prev.findIndex((c) => String(c.id) === String(updatedConv.id));
+                  if (idx >= 0) {
+                    const updated = [...prev];
+                    updated[idx] = {
+                      ...updated[idx],
+                      lastMessage: snippet,
+                      lastTime: timeStr,
+                      lastMessageAt: updatedConv.last_message_at || updated[idx].lastMessageAt,
+                    };
+                    const [moved] = updated.splice(idx, 1);
+                    return [moved, ...updated];
+                  }
+                  return prev;
+                });
               }
-              chatService.getConversations(currentUser.id).then((updatedConvs) => {
-                if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
-              }).catch(() => {});
+              refreshConvsDebounced();
             }
           )
       .on(
@@ -2047,6 +2081,7 @@ export function MarketplaceProvider({ children }) {
 
               // ⚡ Instant real-time badge and notification update
               if (!isMe && !isActivelyOpen) {
+                chatService.setLastReadTimestamp(newRow.conversation_id, 0);
                 setNotifications((prev) => [
                   {
                     id: `notif-msg-${newRow.id}`,
@@ -2093,6 +2128,7 @@ export function MarketplaceProvider({ children }) {
                     ...conv,
                     lastMessage: previewSnippet,
                     lastTime: formattedMsg.time,
+                    lastMessageAt: formattedMsg.createdAt,
                     unread: isMe ? conv.unread : (isActivelyOpen ? false : true),
                     unreadCount: nextUnreadCount,
                     messages: newMsgs,
@@ -2105,6 +2141,7 @@ export function MarketplaceProvider({ children }) {
                     role: 'buying',
                     lastMessage: previewSnippet,
                     lastTime: formattedMsg.time,
+                    lastMessageAt: formattedMsg.createdAt,
                     unread: !isActivelyOpen,
                     unreadCount: isActivelyOpen ? 0 : 1,
                     messages: [formattedMsg],
@@ -2173,9 +2210,7 @@ export function MarketplaceProvider({ children }) {
             }
           }
 
-          chatService.getConversations(currentUser.id).then((updatedConvs) => {
-            if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
-          }).catch(() => {});
+          refreshConvsDebounced();
         }
       )
       .on(
@@ -2366,6 +2401,7 @@ export function MarketplaceProvider({ children }) {
                   id: targetConvId || conv.id,
                   lastMessage: previewSnippet,
                   lastTime: formattedMsg.time,
+                  lastMessageAt: formattedMsg.createdAt,
                   unread: isMe ? conv.unread : (isActivelyOpen ? false : true),
                   unreadCount: newUnreadCount,
                   messages: newMsgs,
@@ -2394,6 +2430,7 @@ export function MarketplaceProvider({ children }) {
                 buyerName: p.buyerName,
                 lastMessage: previewSnippet,
                 lastTime: formattedMsg.time,
+                lastMessageAt: formattedMsg.createdAt,
                 unread: isMe ? false : (isActivelyOpenNew ? false : true),
                 unreadCount: isMe ? 0 : (isActivelyOpenNew ? 0 : 1),
                 messages: [formattedMsg],
@@ -2408,6 +2445,7 @@ export function MarketplaceProvider({ children }) {
               const viewingNow = isViewingConversation(targetConvId);
 
               if (!viewingNow) {
+                chatService.setLastReadTimestamp(targetConvId, 0);
                 setNotifications((prev) => [
                   {
                     id: `notif-msg-${newRow.id}`,
@@ -2429,9 +2467,7 @@ export function MarketplaceProvider({ children }) {
           }
 
           if (currentUser?.id) {
-            chatService.getConversations(currentUser.id).then((updatedConvs) => {
-              if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
-            }).catch(() => {});
+            refreshConvsDebounced();
           }
         }
       )
@@ -2474,6 +2510,7 @@ export function MarketplaceProvider({ children }) {
 
     return () => {
       isCancelled = true;
+      if (refreshTimer) clearTimeout(refreshTimer);
       notifUnsubscribe();
       if (userChatChannel) {
         supabase.removeChannel(userChatChannel);
@@ -3886,8 +3923,8 @@ export function MarketplaceProvider({ children }) {
           return;
         }
 
-        // b) If lastReadTs indicates the last message was already seen:
-        if (lastReadTs > 0 && c.lastMessageAt) {
+        // b) If lastReadTs indicates the last message was already seen (only when not explicitly marked unread):
+        if (!c.unread && (!c.unreadCount || c.unreadCount === 0) && lastReadTs > 0 && c.lastMessageAt) {
           const lastTs = new Date(c.lastMessageAt).getTime();
           if (lastTs > 0 && lastTs <= lastReadTs) {
             return; // Already read!
@@ -3907,8 +3944,7 @@ export function MarketplaceProvider({ children }) {
       }
     });
 
-    // 5. Check real-time incoming chat notifications ONLY for brand new conversations not yet present in `conversations`:
-    const knownConvIds = new Set(conversations.map((c) => String(c.id)));
+    // 5. Check real-time incoming chat notifications for live updates
     notifications
       .filter((n) => !n.read && n.type === 'chat' && (!n.messageId || !unsentSet.has(String(n.messageId))))
       .forEach((n) => {
@@ -3917,12 +3953,6 @@ export function MarketplaceProvider({ children }) {
         const cid = String(convId);
         if (spamSet.has(cid)) return;
         if (isChatDrawerOpen && activeConversationId && String(activeConversationId) === cid) return;
-
-        // If conversation is already known in `conversations`, its unread status has already been definitively decided!
-        // Stale notifications MUST NOT override the conversation!
-        if (knownConvIds.has(cid)) {
-          return;
-        }
 
         // Notification from myself must not be counted
         if (myId && (String(n.sender_id || n.senderId || '') === myId)) return;

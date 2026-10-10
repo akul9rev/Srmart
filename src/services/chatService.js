@@ -1006,23 +1006,28 @@ export const chatService = {
         }
       } catch (e) {}
 
-      // Broadcast instant real-time new message over WebSocket channel with guaranteed recipientId
-      this.broadcastNewMessage(conversationId, msgData, convMeta);
-
       const encodedLastMsg = this.encodeConversationLastMessage(lastMsgSnippet, existingUnsentIds);
+      const nowIso = msgData.created_at || new Date().toISOString();
 
-      // Update conversation last message timestamp safely
+      // Update conversation last message timestamp safely before broadcast
       try {
         await supabase
           .from('conversations')
           .update({
             last_message: encodedLastMsg,
-            last_message_at: new Date().toISOString(),
+            last_message_at: nowIso,
           })
           .eq('id', conversationId);
       } catch (updateErr) {
         console.warn('Last message update notice:', updateErr);
       }
+
+      // Broadcast instant real-time new message over WebSocket channel with guaranteed recipientId and latest metadata
+      this.broadcastNewMessage(conversationId, msgData, {
+        ...(convMeta || {}),
+        lastMessage: lastMsgSnippet,
+        lastMessageAt: nowIso,
+      });
 
       const parsed = this.parseMessageContent(msgData.text);
 

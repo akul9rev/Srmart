@@ -640,13 +640,19 @@ export default function ChatDrawer({ onNavigate }) {
         requestAnimationFrame(() => {
           scrollToBottom('smooth');
         });
+        setShowScrollBottomBtn(false);
       } else {
         // Incoming message from other user: only auto-scroll if user is already near bottom and not in unread reading mode
         const el = messagesContainerRef.current;
-        if (!initialUnreadRef.current && el && el.scrollHeight - el.scrollTop - el.clientHeight < 250) {
+        const isNearBottom = el && el.scrollHeight - el.scrollTop - el.clientHeight < 250;
+        if (!initialUnreadRef.current && isNearBottom) {
           requestAnimationFrame(() => {
             scrollToBottom('smooth');
           });
+          setShowScrollBottomBtn(false);
+        } else {
+          // If scrolled up reading history, trigger arrow notification button immediately!
+          setShowScrollBottomBtn(true);
         }
       }
     }
@@ -669,10 +675,12 @@ export default function ChatDrawer({ onNavigate }) {
       const scrollTarget = Math.max(0, targetRect.top - containerRect.top + el.scrollTop - 16);
       if (el.scrollTop < scrollTarget - 50 || el.scrollTop > scrollTarget + 50) {
         el.scrollTo({ top: scrollTarget, behavior: 'smooth' });
+        setShowScrollBottomBtn(false);
         return;
       }
     }
     scrollToBottom('smooth');
+    setShowScrollBottomBtn(false);
   };
 
   // Real-time helper: update conversation card snippet and unread status directly from last message
@@ -894,12 +902,15 @@ export default function ChatDrawer({ onNavigate }) {
             chatService.setLastReadTimestamp(currentConvId, Date.now());
           }
 
-          // If user is currently scrolled up reading history, anchor the "New" divider to this incoming message
+          // If user is currently scrolled up reading history, anchor the "New" divider to this incoming message and show arrow button
           const el = messagesContainerRef.current;
-          const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 160);
-          if (isScrolledUp && !firstUnreadMsgIdRef.current) {
-            firstUnreadMsgIdRef.current = String(newMsgRow.id);
-            initialUnreadRef.current = true;
+          const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
+          if (isScrolledUp) {
+            if (!firstUnreadMsgIdRef.current) {
+              firstUnreadMsgIdRef.current = String(newMsgRow.id);
+              initialUnreadRef.current = true;
+            }
+            setShowScrollBottomBtn(true);
           }
 
           setActiveMessages((prev) => {
@@ -1058,6 +1069,18 @@ export default function ChatDrawer({ onNavigate }) {
       if (toAdd.length > 0) {
         changed = true;
         merged.push(...toAdd);
+        const hasIncoming = toAdd.some((m) => !checkIsMe(m));
+        if (hasIncoming) {
+          const el = messagesContainerRef.current;
+          const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
+          if (isScrolledUp) {
+            if (!firstUnreadMsgIdRef.current) {
+              firstUnreadMsgIdRef.current = String(toAdd[0].id);
+              initialUnreadRef.current = true;
+            }
+            setShowScrollBottomBtn(true);
+          }
+        }
       }
 
       return changed ? merged : prev;
@@ -2656,10 +2679,14 @@ export default function ChatDrawer({ onNavigate }) {
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-[#70D100] group-hover:translate-y-0.5 transition-transform">
                     <path d="M12 5v14M19 12l-7 7-7-7" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  {firstUnreadRef.current &&
-                  typeof firstUnreadRef.current.offsetTop === 'number' &&
-                  messagesContainerRef.current &&
-                  messagesContainerRef.current.scrollTop < (firstUnreadRef.current.offsetTop - 50) ? (
+                  {Boolean(
+                    firstUnreadMsgIdRef.current ||
+                    initialUnreadRef.current ||
+                    (firstUnreadRef.current &&
+                      typeof firstUnreadRef.current.offsetTop === 'number' &&
+                      messagesContainerRef.current &&
+                      messagesContainerRef.current.scrollTop < (firstUnreadRef.current.offsetTop - 50))
+                  ) ? (
                     <span className="text-[#70D100] font-bold text-[11px] tracking-wide">
                       New messages
                     </span>
