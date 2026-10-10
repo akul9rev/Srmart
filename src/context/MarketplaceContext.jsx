@@ -1091,7 +1091,7 @@ export function MarketplaceProvider({ children }) {
     const refresh = () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       const now = Date.now();
-      if (now - lastRun < 3000) return;
+      if (now - lastRun < 1800) return;
       lastRun = now;
       chatService.getConversations(currentUser.id).then((fresh) => {
         if (Array.isArray(fresh) && fresh.__fromServer) mergeConversations(fresh);
@@ -1114,7 +1114,7 @@ export function MarketplaceProvider({ children }) {
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
-    const interval = setInterval(refresh, 20000);
+    const interval = setInterval(refresh, 3000);
     return () => {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
@@ -2310,6 +2310,25 @@ export function MarketplaceProvider({ children }) {
                     return false;
                   }
                   return true;
+                })
+              );
+            }
+          } else if (payload.eventType === 'UPDATE') {
+            const updatedRow = payload?.new;
+            if (updatedRow && updatedRow.id && updatedRow.conversation_id) {
+              const updatedMsgId = String(updatedRow.id);
+              const isRead = Boolean(updatedRow.read);
+              setConversations((prev) =>
+                prev.map((conv) => {
+                  if (String(conv.id) === String(updatedRow.conversation_id)) {
+                    return {
+                      ...conv,
+                      messages: (conv.messages || []).map((m) =>
+                        String(m.id) === updatedMsgId ? { ...m, read: isRead } : m
+                      ),
+                    };
+                  }
+                  return conv;
                 })
               );
             }

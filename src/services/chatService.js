@@ -335,9 +335,10 @@ export const chatService = {
             localUnsentIds.add(String(id));
           });
 
+          const unreadCount = unreadConvCounts.get(String(conv.id)) || 0;
           // Filter out conversations that are explicitly marked unsent or completely empty with no messages
           const isExplicitlyUnsent = cleanLastMsg === '[UNSENT]' || cleanLastMsg?.startsWith?.('[UNSENT]');
-          const isEmptyUnsent = !cleanLastMsg && !conv.last_message_at;
+          const isEmptyUnsent = !cleanLastMsg && !conv.last_message_at && unreadCount === 0;
           return !isExplicitlyUnsent && !isEmptyUnsent;
         })
         .map((conv) => {
