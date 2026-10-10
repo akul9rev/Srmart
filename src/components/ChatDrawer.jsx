@@ -3113,33 +3113,42 @@ export default function ChatDrawer({ onNavigate }) {
                         (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
                       );
                       const lastMsg = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
-                      const isFromMe = lastMsg
-                        ? (lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id))
-                        : false;
+                      const lastMsgTime = lastMsg ? new Date(lastMsg.createdAt || lastMsg.time || 0).getTime() : 0;
+                      const convLastTime = conv.lastMessageAt ? new Date(conv.lastMessageAt).getTime() : 0;
+
+                      // Is conv.lastMessage newer than local cached messages?
+                      const hasNewerConvMessage = Boolean(conv.lastMessage && convLastTime > (lastMsgTime + 1000));
+
+                      let isFromMe = false;
+                      if (hasNewerConvMessage) {
+                        isFromMe = (conv.lastSenderId && String(conv.lastSenderId) === String(currentUser?.id)) || String(conv.lastMessage || '').startsWith('You: ');
+                      } else if (lastMsg) {
+                        isFromMe = lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id);
+                      }
 
                       let isUnread = false;
                       let unreadCount = 0;
 
                       if (!isCurrentlyActive && !isExplicitlyRead) {
-                        const countFromProp = Number(conv.unreadCount || 0);
+                        const countFromProp = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                         const unreadMsgs = sortedMsgs.filter(
                           (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
                         );
-                        unreadCount = sortedMsgs.length > 0 ? unreadMsgs.length : countFromProp;
-                        if (unreadCount === 0 && Boolean(conv.unread) && !isFromMe && sortedMsgs.length === 0) {
+                        unreadCount = Math.max(countFromProp, unreadMsgs.length);
+                        if (unreadCount === 0 && Boolean(conv.unread) && !isFromMe) {
                           unreadCount = 1;
                         }
-                        isUnread = unreadCount > 0;
+                        isUnread = unreadCount > 0 || Boolean(conv.unread);
                       }
 
                       let rawSnippet = '';
-                      if (lastMsg) {
+                      if (hasNewerConvMessage || !lastMsg) {
+                        rawSnippet = String(conv.lastMessage || '').replace(/\s+/g, ' ').trim();
+                      } else {
                         const parsed = chatService.parseMessageContent(lastMsg.text);
                         rawSnippet = parsed.imageUrl
                           ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
                           : (parsed.text || '');
-                      } else {
-                        rawSnippet = String(conv.lastMessage || '').replace(/\s+/g, ' ').trim();
                       }
                       if (rawSnippet === '[UNSENT]' || rawSnippet.startsWith('[UNSENT]')) {
                         rawSnippet = '';

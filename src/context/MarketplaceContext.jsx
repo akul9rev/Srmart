@@ -1966,6 +1966,11 @@ export function MarketplaceProvider({ children }) {
         notifUnsubscribe = notificationService.subscribeToNotifications(
           currentUser.id,
           (newNotif, eventType) => {
+            if (eventType === 'DELETE' && newNotif?.id) {
+              setNotifications((prev) => prev.filter((n) => n.id !== newNotif.id));
+              return;
+            }
+
             if (eventType === 'UPDATE' && newNotif.read) {
               setNotifications((prev) =>
                 prev.map((n) => (n.id === newNotif.id ? { ...n, read: true } : n))
@@ -1992,14 +1997,30 @@ export function MarketplaceProvider({ children }) {
                       ...conv,
                       unread: true,
                       unreadCount: Math.max(1, Number(conv.unreadCount || 0) + 1),
-                      lastMessage: newNotif.body || conv.lastMessage,
+                      lastMessage: conv.lastMessage || newNotif.body || 'New message',
                       lastTime: 'Just now',
                       lastMessageAt: newNotif.createdAt || new Date().toISOString(),
                     };
                     const [moved] = updated.splice(idx, 1);
                     return [moved, ...updated];
+                  } else {
+                    const stub = {
+                      id: String(newNotif.conversationId),
+                      role: 'buying',
+                      productId: newNotif.listingId || null,
+                      productTitle: 'Campus Item',
+                      productPrice: null,
+                      productImage: '/images/placeholder.svg',
+                      sellerName: newNotif.title || 'Student',
+                      lastMessage: newNotif.body || 'New message',
+                      lastTime: 'Just now',
+                      lastMessageAt: newNotif.createdAt || new Date().toISOString(),
+                      unread: true,
+                      unreadCount: 1,
+                      messages: [],
+                    };
+                    return [stub, ...prev];
                   }
-                  return prev;
                 });
               }
               notifyIncomingChat(newNotif.conversationId, newNotif.id);
@@ -2037,15 +2058,24 @@ export function MarketplaceProvider({ children }) {
                 const snippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
                 const timeStr = updatedConv.last_message_at ? new Date(updatedConv.last_message_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : 'Recently';
 
+                const isActivelyOpen = isViewingConversation(updatedConv.id);
+                if (!isActivelyOpen) {
+                  chatService.setLastReadTimestamp(updatedConv.id, 0);
+                  notifyIncomingChat(updatedConv.id);
+                }
+
                 setConversations((prev) => {
                   const idx = prev.findIndex((c) => String(c.id) === String(updatedConv.id));
                   if (idx >= 0) {
                     const updated = [...prev];
+                    const existing = updated[idx];
                     updated[idx] = {
-                      ...updated[idx],
+                      ...existing,
                       lastMessage: snippet,
                       lastTime: timeStr,
-                      lastMessageAt: updatedConv.last_message_at || updated[idx].lastMessageAt,
+                      lastMessageAt: updatedConv.last_message_at || existing.lastMessageAt,
+                      unread: isActivelyOpen ? false : true,
+                      unreadCount: isActivelyOpen ? 0 : Math.max(1, Number(existing.unreadCount || 0) + 1),
                     };
                     const [moved] = updated.splice(idx, 1);
                     return [moved, ...updated];
@@ -3872,81 +3902,60 @@ export function MarketplaceProvider({ children }) {
       const cleanDecoded = chatService.decodeConversationLastMessage(c.lastMessage);
       const isDecodedUnsent = !cleanDecoded.text || cleanDecoded.text === '[UNSENT]' || cleanDecoded.text?.startsWith?.('[UNSENT]');
 
-      // Check messages array
-      const hasLoadedMessages = Array.isArray(c.messages);
       const validMsgs = (c.messages || []).filter(
         (m) => m && m.text && !unsentSet.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
       );
 
-      // If all messages were unsent, or no valid messages and no valid snippet -> definitely skip
-      if (hasLoadedMessages && c.messages.length > 0 && validMsgs.length === 0) {
+      if (Array.isArray(c.messages) && c.messages.length > 0 && validMsgs.length === 0) {
         return;
       }
       if (validMsgs.length === 0 && (!rawSnippet || isSnippetUnsent || isDecodedUnsent)) {
         return;
       }
 
-      // 4. Check last read timestamp
+      // 4. Last read timestamp for this conversation
       const lastReadTs = chatService.getLastReadTimestamp(cid);
 
-      // If messages are loaded:
-      if (validMsgs.length > 0) {
-        const sortedMsgs = [...validMsgs].sort(
-          (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
-        );
-        const lastMsg = sortedMsgs[sortedMsgs.length - 1];
-        const isFromMe = lastMsg
-          ? (lastMsg.sender === 'me' || (myId && String(lastMsg.sender_id) === myId))
-          : false;
+      // Check if the latest message is from myself
+      const sortedMsgs = validMsgs.length > 0 ? [...validMsgs].sort(
+        (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
+      ) : [];
+      const lastLocalMsg = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
+      const lastLocalTime = lastLocalMsg ? new Date(lastLocalMsg.createdAt || lastLocalMsg.time || 0).getTime() : 0;
+      const convLastTime = c.lastMessageAt ? new Date(c.lastMessageAt).getTime() : 0;
 
-        // If last message is from me, this inbox is not unread for me
-        if (isFromMe) return;
+      // Local messages are considered containing the latest message only if their timestamp is up-to-date with conv.lastMessageAt
+      const localHasLatestMsg = Boolean(lastLocalMsg && (!convLastTime || Math.abs(convLastTime - lastLocalTime) <= 2000));
 
-        // Find incoming unread messages that are NOT from me and created AFTER lastReadTs
-        const trulyUnreadMsgs = sortedMsgs.filter((m) => {
-          if (m.read === true) return false;
-          if (m.sender === 'me' || (myId && String(m.sender_id) === myId)) return false;
-          if (lastReadTs > 0) {
-            const msgTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-            if (msgTime > 0 && msgTime <= lastReadTs) return false;
-          }
-          return true;
-        });
-
-        if (trulyUnreadMsgs.length > 0) {
-          unreadConversationIdSet.add(cid);
-        }
+      let isLatestMsgFromMe = false;
+      if (localHasLatestMsg) {
+        isLatestMsgFromMe = lastLocalMsg.sender === 'me' || (myId && String(lastLocalMsg.sender_id) === myId);
       } else {
-        // If messages array is not loaded locally (inbox overview):
-        // a) If explicitly marked read:
-        if (c.unread === false && (!c.unreadCount || c.unreadCount === 0)) {
-          return;
-        }
+        isLatestMsgFromMe = (c.lastSenderId && myId && String(c.lastSenderId) === myId) || rawSnippet.startsWith('You: ');
+      }
 
-        // b) If lastReadTs indicates the last message was already seen (only when not explicitly marked unread):
-        if (!c.unread && (!c.unreadCount || c.unreadCount === 0) && lastReadTs > 0 && c.lastMessageAt) {
-          const lastTs = new Date(c.lastMessageAt).getTime();
-          if (lastTs > 0 && lastTs <= lastReadTs) {
-            return; // Already read!
-          }
-        }
+      if (isLatestMsgFromMe) return;
 
-        // c) If last message was from me:
-        if ((c.lastSenderId && myId && String(c.lastSenderId) === myId) || rawSnippet.startsWith('You: ')) {
-          return; // Outgoing, not unread for me
-        }
+      // Check if seen by read timestamp
+      const effectiveLastTime = Math.max(convLastTime, lastLocalTime);
+      if (lastReadTs > 0 && effectiveLastTime > 0 && effectiveLastTime <= lastReadTs) {
+        return; // Already read!
+      }
 
-        // d) If conversation has unreadCount > 0 or unread is true:
-        const unreadCountNum = Number(c.unreadCount || 0);
-        if (unreadCountNum > 0 || c.unread === true) {
-          unreadConversationIdSet.add(cid);
-        }
+      // Check unread status
+      const hasUnreadLocal = sortedMsgs.some(
+        (m) => !m.read && m.sender !== 'me' && (!myId || String(m.sender_id) !== myId) && (lastReadTs === 0 || new Date(m.createdAt || m.time || 0).getTime() > lastReadTs)
+      );
+      const isUnreadProp = Boolean(c.unread) || Number(c.unreadCount || 0) > 0;
+
+      if (hasUnreadLocal || isUnreadProp) {
+        unreadConversationIdSet.add(cid);
       }
     });
 
     // 5. Check real-time incoming chat notifications for live updates
     notifications
-      .filter((n) => !n.read && n.type === 'chat' && (!n.messageId || !unsentSet.has(String(n.messageId))))
+      .filter((n) => !n.read && (n.type === 'chat' || n.type === 'message') && (!n.messageId || !unsentSet.has(String(n.messageId))))
       .forEach((n) => {
         const convId = n.conversationId || n.conversation_id;
         if (!convId) return;
@@ -3957,7 +3966,6 @@ export function MarketplaceProvider({ children }) {
         // Notification from myself must not be counted
         if (myId && (String(n.sender_id || n.senderId || '') === myId)) return;
 
-        // Only count if conversation is NOT known and notification is NOT unsent
         const bodyText = String(n.body || n.message || '').trim();
         if (!bodyText || bodyText === '[UNSENT]' || bodyText.startsWith('[UNSENT]')) return;
 

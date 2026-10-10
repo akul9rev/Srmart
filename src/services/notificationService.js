@@ -174,6 +174,10 @@ export const notificationService = {
           filter: `user_id=eq.${userId}`,
         },
         (payload) => {
+          if (payload.eventType === 'DELETE' && payload.old) {
+            onNotificationReceived({ id: payload.old.id }, 'DELETE');
+            return;
+          }
           if (payload.new) {
             const notifData = {
               id: payload.new.id,

@@ -1107,6 +1107,9 @@ export const chatService = {
 
     if (channel.state === 'joined' || channel.state === 'subscribed') {
       doSend();
+    } else if (channel.state === 'joining' || channel.state === 'subscribing') {
+      setTimeout(doSend, 200);
+      setTimeout(doSend, 600);
     } else {
       channel.subscribe((status) => {
         if (status === 'SUBSCRIBED') {
@@ -1118,6 +1121,7 @@ export const chatService = {
           doSend();
         }
       }, 350);
+      setTimeout(doSend, 800);
     }
   },
 
