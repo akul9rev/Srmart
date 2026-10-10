@@ -9,7 +9,6 @@ import { notificationService } from '../services/notificationService';
 import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
 import { normalizeError } from '../utils/errorHandler';
-import { playMessageChime } from '../utils/soundEffects';
 import { isGoogleAvatar, sanitizeAvatar } from '../utils/avatarUtils';
 
 export { isGoogleAvatar, sanitizeAvatar };
@@ -1938,8 +1937,6 @@ export function MarketplaceProvider({ children }) {
         if (last.convId === String(convId) && now - last.at < 600) return;
         lastChatToastRef.current = { convId: String(convId), at: now };
       }
-
-      playMessageChime();
     };
 
     let userChatChannel = null;

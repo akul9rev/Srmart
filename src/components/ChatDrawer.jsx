@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { chatService } from '../services/chatService';
-import { playMessageChime } from '../utils/soundEffects';
 import { generateUUID } from '../utils/uuid';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import ImageLightboxModal from './ImageLightboxModal';
@@ -934,9 +933,6 @@ export default function ChatDrawer({ onNavigate }) {
             updateConvFromLastMessage(currentConvId, updated);
             return updated;
           });
-
-          // Play subtle message chime for incoming message from other user
-          playMessageChime();
 
           // Mark incoming message read ONLY if user is actively viewing this specific chat detail page inside open drawer
           const msgConvId = String(newMsgRow.conversation_id || currentConvId);
