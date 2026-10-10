@@ -960,23 +960,19 @@ export default function ChatDrawer({ onNavigate }) {
         },
         (updatedMsgRow) => {
           if (updatedMsgRow?.allSent) {
-            const readerId = updatedMsgRow?.readerId;
-            const isReaderMe = readerId && currentUser?.id && String(readerId).trim().toLowerCase() === String(currentUser.id).trim().toLowerCase();
-            if (!isReaderMe) {
-              setActiveMessages((prev) =>
-                prev.map((m) => (checkIsMe(m) ? { ...m, read: true } : m))
-              );
-              setConversations((prev) =>
-                prev.map((c) =>
-                  String(c.id) === String(currentConvId)
-                    ? {
-                        ...c,
-                        messages: (c.messages || []).map((m) => (checkIsMe(m) ? { ...m, read: true } : m)),
-                      }
-                    : c
-                )
-              );
-            }
+            setActiveMessages((prev) =>
+              prev.map((m) => (checkIsMe(m) ? { ...m, read: true } : m))
+            );
+            setConversations((prev) =>
+              prev.map((c) =>
+                String(c.id) === String(currentConvId)
+                  ? {
+                      ...c,
+                      messages: (c.messages || []).map((m) => (checkIsMe(m) ? { ...m, read: true } : m)),
+                    }
+                  : c
+              )
+            );
             return;
           }
           if (updatedMsgRow?.text === '[UNSENT]' || updatedMsgRow?.text?.startsWith?.('[UNSENT]')) {
@@ -1152,9 +1148,7 @@ export default function ChatDrawer({ onNavigate }) {
           }
         } else if (event.data?.type === 'MESSAGES_READ') {
           const incomingConvId = String(event.data.conversationId || '');
-          const readerId = event.data.readerId;
-          const isReaderMe = readerId && currentUser?.id && String(readerId).trim().toLowerCase() === String(currentUser.id).trim().toLowerCase();
-          if (String(currentConvId) === incomingConvId && !isReaderMe) {
+          if (String(currentConvId) === incomingConvId) {
             setActiveMessages((prev) =>
               prev.map((m) => (checkIsMe(m) ? { ...m, read: true } : m))
             );
@@ -2433,14 +2427,14 @@ export default function ChatDrawer({ onNavigate }) {
                         visibleMessages.push(m);
                       } else {
                         const existing = visibleMessages[dupIdx];
+                        const mergedRead = existing.read || Boolean(m.read);
                         if (m.id && !String(m.id).startsWith('msg-') && (String(existing.id).startsWith('msg-') || (existing.clientMsgId && existing.id === existing.clientMsgId))) {
-                          visibleMessages[dupIdx] = { ...existing, ...m };
+                          visibleMessages[dupIdx] = { ...existing, ...m, read: mergedRead };
+                        } else {
+                          visibleMessages[dupIdx] = { ...existing, read: mergedRead };
                         }
                       }
                     }
-
-                  const sentMessages = visibleMessages.filter((m) => checkIsMe(m));
-                  const lastReadSentMsg = [...sentMessages].reverse().find((m) => Boolean(m.read));
 
                   // Pinpoint first unread message ID from visible messages
                   const targetFirstUnreadId = (() => {
@@ -2502,8 +2496,8 @@ export default function ChatDrawer({ onNavigate }) {
                     const hasPrevInCluster = isSameSenderAsPrev && isWithinTimeCluster(prevMsg, msg);
                     const hasNextInCluster = isSameSenderAsNext && isWithinTimeCluster(msg, nextMsg);
 
-                    // "Seen" shows stably on the user's latest read sent message
-                    const shouldShowSeen = isMe && Boolean(lastReadSentMsg) && (msg.id === lastReadSentMsg.id || (msg.clientMsgId && msg.clientMsgId === lastReadSentMsg.clientMsgId));
+                    // "Seen" shows strictly on the latest message of the conversation when sent by current user AND viewed by recipient
+                    const shouldShowSeen = isMe && isLatestMsg && Boolean(msg.read);
 
                     // Timestamp clustering rule:
                     // Hide timestamp if followed by another message from the SAME sender within 1 minute.

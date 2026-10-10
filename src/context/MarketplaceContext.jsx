@@ -1198,10 +1198,7 @@ export function MarketplaceProvider({ children }) {
           }
         } else if (event.data?.type === 'MESSAGES_READ') {
           const convId = event.data.conversationId;
-          const readerId = event.data.readerId;
-          // Ignore my own read events — "Seen" must only come from the OTHER participant
-          const isReaderMe = !readerId || String(readerId).trim().toLowerCase() === String(currentUser?.id || '').trim().toLowerCase();
-          if (convId && !isReaderMe) {
+          if (convId) {
             setConversations((prev) =>
               prev.map((c) =>
                 String(c.id) === String(convId)
@@ -2345,8 +2342,7 @@ export function MarketplaceProvider({ children }) {
         (payload) => {
           const p = payload?.payload || payload;
           const targetConvId = String(p?.conversationId || '');
-          const readerId = p?.readerId;
-          if (targetConvId && readerId && String(readerId) !== String(currentUser?.id)) {
+          if (targetConvId) {
             setConversations((prev) =>
               prev.map((c) => {
                 if (String(c.id) === targetConvId) {

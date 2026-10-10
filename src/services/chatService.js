@@ -1662,8 +1662,8 @@ export const chatService = {
         { event: 'messages_read' },
         (payload) => {
           const readerId = payload?.payload?.readerId || payload?.readerId;
-          if (onUpdateMessage && readerId) {
-            onUpdateMessage({ allSent: true, readerId });
+          if (onUpdateMessage) {
+            onUpdateMessage({ allSent: true, readerId: readerId || null });
           }
         }
       )
