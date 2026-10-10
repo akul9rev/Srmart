@@ -1190,40 +1190,45 @@ export function MarketplaceProvider({ children }) {
               prev
                 .map((conv) => {
                   const matches =
-                    String(conv.id) === targetConvId ||
+                    (targetConvId && String(conv.id) === targetConvId) ||
                     (conv.messages && conv.messages.some((m) => String(m.id) === unsendMsgId));
 
                   if (matches) {
-                    const updatedMsgs = (conv.messages || []).filter(
+                    const currentMsgs = conv.messages || [];
+                    const updatedMsgs = currentMsgs.filter(
                       (m) => String(m.id) !== unsendMsgId && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                     );
 
-                    if (!hasRemaining && !newLastMsg && updatedMsgs.length === 0) {
-                      return {
-                        ...conv,
-                        lastMessage: '',
-                        lastTime: 'Recently',
-                        unread: false,
-                        unreadCount: 0,
-                        messages: [],
-                      };
+                    const isActivelyOpen = isViewingConversation(String(conv.id));
+                    let finalUnreadCount = 0;
+                    if (isActivelyOpen) {
+                      finalUnreadCount = 0;
+                    } else if (typeof payloadUnreadCount === 'number') {
+                      finalUnreadCount = payloadUnreadCount;
+                    } else if (currentMsgs.length > 0) {
+                      const unreadMsgs = updatedMsgs.filter(
+                        (m) => String(m.sender_id) !== String(currentUser?.id) && m.sender !== 'me' && !m.read
+                      );
+                      finalUnreadCount = unreadMsgs.length;
+                    } else {
+                      const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                      finalUnreadCount = Math.max(0, prevCount - 1);
                     }
 
-                    const lastMsg = updatedMsgs[updatedMsgs.length - 1];
-                    const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : null;
-                    const fallbackSnippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
-                    const newSnippet = newLastMsg || fallbackSnippet;
-                    const formattedTime = newLastTime ? formatTimeAmPm(newLastTime) : (lastMsg?.time || conv.lastTime || 'Recently');
-
-                    const isActivelyOpen = isViewingConversation(String(conv.id));
-                    const unreadMsgs = updatedMsgs.filter(
-                      (m) => String(m.sender_id) !== String(currentUser?.id) && !m.read
-                    );
-                    const finalUnreadCount = isActivelyOpen ? 0 : (typeof payloadUnreadCount === 'number' ? payloadUnreadCount : unreadMsgs.length);
+                    let snippet = newLastMsg;
+                    let formattedTime = newLastTime ? formatTimeAmPm(newLastTime) : (conv.lastTime || 'Recently');
+                    if (!snippet && updatedMsgs.length > 0) {
+                      const lastMsg = updatedMsgs[updatedMsgs.length - 1];
+                      const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : null;
+                      snippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
+                      formattedTime = lastMsg?.time || formattedTime;
+                    } else if (!snippet && !hasRemaining && updatedMsgs.length === 0) {
+                      snippet = '';
+                    }
 
                     return {
                       ...conv,
-                      lastMessage: newSnippet,
+                      lastMessage: snippet,
                       lastTime: formattedTime,
                       messages: updatedMsgs,
                       unread: finalUnreadCount > 0,
@@ -1237,7 +1242,18 @@ export function MarketplaceProvider({ children }) {
 
             // Clean up notifications for this unsent message
             setNotifications((prev) =>
-              prev.filter((n) => String(n.messageId) !== unsendMsgId && (!hasRemaining ? String(n.conversationId) !== targetConvId : true))
+              prev.filter((n) => {
+                if (unsendMsgId && (String(n.messageId) === unsendMsgId || String(n.id) === unsendMsgId || String(n.id) === `notif-msg-${unsendMsgId}`)) {
+                  return false;
+                }
+                const notifConvId = String(n.conversationId || n.conversation_id || '');
+                if (targetConvId && notifConvId === targetConvId) {
+                  if (!hasRemaining || payloadUnreadCount === 0) {
+                    return false;
+                  }
+                }
+                return true;
+              })
             );
           }
         } else if (event.data?.type === 'PROFILE_UPDATED') {
@@ -2061,29 +2077,56 @@ export function MarketplaceProvider({ children }) {
             }
           } else if (payload.eventType === 'DELETE') {
             const deletedId = String(payload?.old?.id || '');
+            const deletedConvId = payload?.old?.conversation_id ? String(payload.old.conversation_id) : '';
             if (deletedId) {
               chatService.rememberUnsentMessageId(deletedId);
               setConversations((prev) =>
                 prev.map((conv) => {
                   const msgs = conv.messages || [];
-                  if (msgs.some((m) => String(m.id) === deletedId)) {
+                  const matchesMsg = msgs.some((m) => String(m.id) === deletedId);
+                  const matchesConv = deletedConvId && String(conv.id) === deletedConvId;
+
+                  if (matchesMsg || matchesConv) {
                     const remaining = msgs.filter((m) => String(m.id) !== deletedId);
                     const last = remaining[remaining.length - 1];
                     const parsed = last ? chatService.parseMessageContent(last.text) : null;
                     const snippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
-                    const unreadMsgs = remaining.filter((m) => !m.read && String(m.sender_id) !== String(currentUser?.id));
+
+                    const isActivelyOpen = isViewingConversation(String(conv.id));
+                    let nextUnreadCount = 0;
+                    if (isActivelyOpen) {
+                      nextUnreadCount = 0;
+                    } else if (msgs.length > 0) {
+                      const unreadMsgs = remaining.filter((m) => !m.read && String(m.sender_id) !== String(currentUser?.id) && m.sender !== 'me');
+                      nextUnreadCount = unreadMsgs.length;
+                    } else {
+                      const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                      nextUnreadCount = Math.max(0, prevCount - 1);
+                    }
+
                     return {
                       ...conv,
                       messages: remaining,
-                      lastMessage: snippet || conv.lastMessage,
-                      unread: unreadMsgs.length > 0,
-                      unreadCount: unreadMsgs.length,
+                      lastMessage: snippet || (remaining.length === 0 ? '' : conv.lastMessage),
+                      unread: nextUnreadCount > 0,
+                      unreadCount: nextUnreadCount,
                     };
                   }
                   return conv;
                 })
               );
-              setNotifications((prev) => prev.filter((n) => String(n.messageId) !== deletedId));
+
+              setNotifications((prev) =>
+                prev.filter((n) => {
+                  if (String(n.messageId) === deletedId || String(n.id) === deletedId || String(n.id) === `notif-msg-${deletedId}`) {
+                    return false;
+                  }
+                  if (deletedConvId && (String(n.conversationId) === deletedConvId || String(n.conversation_id) === deletedConvId)) {
+                    return false;
+                  }
+                  return true;
+                })
+              );
             }
           }
 
@@ -2115,40 +2158,45 @@ export function MarketplaceProvider({ children }) {
             prev
               .map((conv) => {
                 const matches =
-                  String(conv.id) === targetConvId ||
+                  (targetConvId && String(conv.id) === targetConvId) ||
                   (conv.messages && conv.messages.some((m) => String(m.id) === unsendMsgId));
 
                 if (matches) {
-                  const updatedMsgs = (conv.messages || []).filter(
+                  const currentMsgs = conv.messages || [];
+                  const updatedMsgs = currentMsgs.filter(
                     (m) => String(m.id) !== unsendMsgId && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                   );
 
-                  if (!hasRemaining && !newLastMsg && updatedMsgs.length === 0) {
-                    return {
-                      ...conv,
-                      lastMessage: '',
-                      lastTime: 'Recently',
-                      unread: false,
-                      unreadCount: 0,
-                      messages: [],
-                    };
+                  const isActivelyOpen = isViewingConversation(String(conv.id));
+                  let finalUnreadCount = 0;
+                  if (isActivelyOpen) {
+                    finalUnreadCount = 0;
+                  } else if (typeof payloadUnreadCount === 'number') {
+                    finalUnreadCount = payloadUnreadCount;
+                  } else if (currentMsgs.length > 0) {
+                    const unreadMsgs = updatedMsgs.filter(
+                      (m) => String(m.sender_id) !== String(currentUser?.id) && m.sender !== 'me' && !m.read
+                    );
+                    finalUnreadCount = unreadMsgs.length;
+                  } else {
+                    const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                    finalUnreadCount = Math.max(0, prevCount - 1);
                   }
 
-                  const lastMsg = updatedMsgs[updatedMsgs.length - 1];
-                  const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : null;
-                  const fallbackSnippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
-                  const newSnippet = newLastMsg || fallbackSnippet;
-                  const formattedTime = newLastTime ? formatTimeAmPm(newLastTime) : (lastMsg?.time || conv.lastTime || 'Recently');
-
-                  const isActivelyOpen = isViewingConversation(String(conv.id));
-                  const unreadMsgs = updatedMsgs.filter(
-                    (m) => String(m.sender_id) !== String(currentUser?.id) && !m.read
-                  );
-                  const finalUnreadCount = isActivelyOpen ? 0 : (typeof payloadUnreadCount === 'number' ? payloadUnreadCount : unreadMsgs.length);
+                  let snippet = newLastMsg;
+                  let formattedTime = newLastTime ? formatTimeAmPm(newLastTime) : (conv.lastTime || 'Recently');
+                  if (!snippet && updatedMsgs.length > 0) {
+                    const lastMsg = updatedMsgs[updatedMsgs.length - 1];
+                    const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : null;
+                    snippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
+                    formattedTime = lastMsg?.time || formattedTime;
+                  } else if (!snippet && !hasRemaining && updatedMsgs.length === 0) {
+                    snippet = '';
+                  }
 
                   return {
                     ...conv,
-                    lastMessage: newSnippet,
+                    lastMessage: snippet,
                     lastTime: formattedTime,
                     unread: finalUnreadCount > 0,
                     unreadCount: finalUnreadCount,
@@ -2163,17 +2211,27 @@ export function MarketplaceProvider({ children }) {
           // Clear any notification associated with this unsent message immediately
           setNotifications((prev) =>
             prev.filter((n) => {
-              if (String(n.messageId) === unsendMsgId) return false;
-              if (String(n.id) === unsendMsgId) return false;
-              if (!hasRemaining && targetConvId && (String(n.conversationId) === targetConvId || String(n.conversation_id) === targetConvId)) return false;
+              if (unsendMsgId && (String(n.messageId) === unsendMsgId || String(n.id) === unsendMsgId || String(n.id) === `notif-msg-${unsendMsgId}`)) {
+                return false;
+              }
+              const notifConvId = String(n.conversationId || n.conversation_id || '');
+              if (targetConvId && notifConvId === targetConvId) {
+                if (!hasRemaining || payloadUnreadCount === 0) {
+                  return false;
+                }
+              }
               return true;
             })
           );
 
+          if (targetConvId && (!hasRemaining || payloadUnreadCount === 0) && currentUser?.id) {
+            notificationService.markConversationNotificationsRead(targetConvId, currentUser.id).catch(() => {});
+          }
+
           // And background refresh from server to confirm
           chatService.getConversations(currentUser.id).then((updatedConvs) => {
-            if (updatedConvs && updatedConvs.length > 0) mergeConversations(updatedConvs);
-          });
+            if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
+          }).catch(() => {});
         }
       )
       .on(
@@ -2294,15 +2352,17 @@ export function MarketplaceProvider({ children }) {
               if (!viewingNow) {
                 setNotifications((prev) => [
                   {
-                    id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+                    id: `notif-msg-${newRow.id}`,
+                    messageId: String(newRow.id),
                     type: 'chat',
                     conversationId: targetConvId,
                     title: senderDisplayName,
+                    body: previewSnippet || 'New message',
                     message: previewSnippet,
-                    created_at: new Date().toISOString(),
+                    created_at: newRow.created_at || new Date().toISOString(),
                     read: false,
                   },
-                  ...prev,
+                  ...prev.filter((n) => String(n.messageId) !== String(newRow.id) && n.id !== `notif-msg-${newRow.id}`),
                 ]);
               }
 
@@ -2994,8 +3054,12 @@ export function MarketplaceProvider({ children }) {
     // Clear or mark read any notification associated with this unsent message
     setNotifications((prev) =>
       prev.filter((n) => {
-        if (String(n.messageId) === strMsgId) return false;
-        if (String(n.id) === strMsgId) return false;
+        if (String(n.messageId) === strMsgId || String(n.id) === strMsgId || String(n.id) === `notif-msg-${strMsgId}`) return false;
+        if (convId && (String(n.conversationId) === String(convId) || String(n.conversation_id) === String(convId))) {
+          const target = conversations.find((c) => String(c.id) === String(convId));
+          const remainingUnread = (target?.messages || []).filter((m) => String(m.id) !== strMsgId && !m.read && m.sender !== 'me');
+          if (remainingUnread.length === 0) return false;
+        }
         return true;
       })
     );
@@ -3725,8 +3789,56 @@ export function MarketplaceProvider({ children }) {
     return unreadConversationIdSet.size;
   }, [conversations, notifications, spamConvIds, currentUser?.id, isChatDrawerOpen, activeConversationId]);
 
-  const unreadUsersCount = unreadInboxesCount;
-  const unreadConversationsCount = unreadInboxesCount;
+  // Total unread messages count for realtime increment on send and reduction on unsend
+  const unreadTotalCount = useMemo(() => {
+    const spamSet = new Set((spamConvIds || []).map((id) => String(id)));
+    const unsentSet = chatService.getUnsentMessageIds();
+    let total = 0;
+    const countedConvIds = new Set();
+
+    conversations.forEach((c) => {
+      if (!c || spamSet.has(String(c.id))) return;
+      const cid = String(c.id);
+
+      if (isChatDrawerOpen && activeConversationId && String(activeConversationId) === cid) {
+        return;
+      }
+
+      countedConvIds.add(cid);
+
+      const validMsgs = (c.messages || []).filter(
+        (m) => m && m.text && !unsentSet.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
+      );
+
+      if (validMsgs.length > 0) {
+        const unreadFromOther = validMsgs.filter(
+          (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+        );
+        total += unreadFromOther.length;
+      } else {
+        const count = Number(c.unreadCount || (c.unread ? 1 : 0));
+        total += count;
+      }
+    });
+
+    notifications
+      .filter((n) => !n.read && (!n.messageId || !unsentSet.has(String(n.messageId))))
+      .forEach((n) => {
+        const convId = n.conversationId || n.conversation_id;
+        if (!convId || spamSet.has(String(convId))) return;
+        if (isChatDrawerOpen && activeConversationId && String(activeConversationId) === String(convId)) return;
+        if (!countedConvIds.has(String(convId))) {
+          countedConvIds.add(String(convId));
+          total += 1;
+        }
+      });
+
+    return total;
+  }, [conversations, notifications, spamConvIds, currentUser?.id, isChatDrawerOpen, activeConversationId]);
+
+  const unreadUsersCount = unreadTotalCount;
+  const unreadConversationsCount = unreadTotalCount;
+  const unreadCount = unreadTotalCount;
 
   const markNotificationRead = async (notificationId) => {
     setNotifications((prev) =>
@@ -3876,6 +3988,9 @@ export function MarketplaceProvider({ children }) {
         unreadNotificationCount,
         unreadConversationsCount,
         unreadUsersCount,
+        unreadCount,
+        unreadTotalCount,
+        unreadInboxesCount,
         markNotificationRead,
         markAllNotificationsRead,
         markConversationNotificationsRead,

@@ -1919,7 +1919,7 @@ export default function ChatDrawer({ onNavigate }) {
           </svg>
 
           {unreadCount > 0 && (
-            <span className="absolute -top-3 -right-3 min-w-[20px] h-5 px-1.5 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full border-2 border-[#0f110d] shadow-lg animate-pulse">
+            <span className="absolute -top-3 -right-3 min-w-[20px] h-5 px-1.5 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full border-2 border-[#0f110d] shadow-lg">
               {unreadCount > 99 ? '99+' : unreadCount}
             </span>
           )}

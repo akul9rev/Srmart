@@ -1274,7 +1274,24 @@ export const chatService = {
           newLastTime = remaining[0].created_at;
 
           if (recipientId) {
-            recipientUnreadCount = remaining.filter((m) => !m.read && String(m.sender_id) !== String(recipientId)).length;
+            try {
+              const { count } = await supabase
+                .from('messages')
+                .select('id', { count: 'exact', head: true })
+                .eq('conversation_id', convId)
+                .neq('id', strId)
+                .eq('read', false)
+                .neq('sender_id', recipientId)
+                .neq('text', '[UNSENT]')
+                .not('text', 'like', '[UNSENT]%');
+              if (typeof count === 'number') {
+                recipientUnreadCount = count;
+              } else {
+                recipientUnreadCount = remaining.filter((m) => !m.read && String(m.sender_id) !== String(recipientId)).length;
+              }
+            } catch (cntErr) {
+              recipientUnreadCount = remaining.filter((m) => !m.read && String(m.sender_id) !== String(recipientId)).length;
+            }
           }
         }
       } catch (e) {}
