@@ -2188,19 +2188,18 @@ export function MarketplaceProvider({ children }) {
             if (newRow && newRow.conversation_id) {
               const isMe = String(newRow.sender_id) === String(currentUser?.id);
               const parsed = chatService.parseMessageContent(newRow.text);
+              const isActivelyOpen = isViewingConversation(newRow.conversation_id);
               const formattedMsg = {
                 id: String(newRow.id),
                 sender: isMe ? 'me' : 'seller',
                 sender_id: newRow.sender_id,
                 text: parsed.text,
                 imageUrl: parsed.imageUrl,
-                read: Boolean(newRow.read),
+                read: isMe ? Boolean(newRow.read) : (isActivelyOpen ? true : Boolean(newRow.read)),
                 createdAt: newRow.created_at || new Date().toISOString(),
                 time: new Date(newRow.created_at || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
               };
               const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
-
-              const isActivelyOpen = isViewingConversation(newRow.conversation_id);
 
               // ⚡ Instant real-time badge and notification update
               if (!isMe && !isActivelyOpen) {
@@ -2421,19 +2420,18 @@ export function MarketplaceProvider({ children }) {
           const convId = String(p?.conversationId || newMsgRow.conversation_id || '');
           const isMe = currentUser?.id && String(newMsgRow.sender_id) === String(currentUser.id);
           const parsed = chatService.parseMessageContent(newMsgRow.text);
+          const isActivelyOpen = isViewingConversation(convId);
           const formattedMsg = {
             id: String(newMsgRow.id),
             sender: isMe ? 'me' : 'seller',
             sender_id: newMsgRow.sender_id,
             text: parsed.text,
             imageUrl: parsed.imageUrl,
-            read: Boolean(newMsgRow.read),
+            read: isMe ? Boolean(newMsgRow.read) : (isActivelyOpen ? true : Boolean(newMsgRow.read)),
             createdAt: newMsgRow.created_at || new Date().toISOString(),
             time: new Date(newMsgRow.created_at || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
           };
           const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
-
-          const isActivelyOpen = isViewingConversation(convId);
 
           if (!isMe && !isActivelyOpen) {
             notifyIncomingChat(convId, newMsgRow.id);

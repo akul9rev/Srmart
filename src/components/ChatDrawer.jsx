@@ -445,7 +445,8 @@ export default function ChatDrawer({ onNavigate }) {
           if (checkIsMe(m)) return m;
           const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
           const upToTsNum = resolvedUpToTs ? new Date(resolvedUpToTs).getTime() : Infinity;
-          return mTime <= upToTsNum ? { ...m, read: true } : m;
+          const isTargetOrEarlier = (resolvedUpToId && String(m.id) === String(resolvedUpToId)) || (mTime <= upToTsNum + 2000);
+          return isTargetOrEarlier ? { ...m, read: true } : m;
         })
       );
       setConversations((prev) =>
@@ -459,7 +460,8 @@ export default function ChatDrawer({ onNavigate }) {
                   if (checkIsMe(m)) return m;
                   const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
                   const upToTsNum = resolvedUpToTs ? new Date(resolvedUpToTs).getTime() : Infinity;
-                  return mTime <= upToTsNum ? { ...m, read: true } : m;
+                  const isTargetOrEarlier = (resolvedUpToId && String(m.id) === String(resolvedUpToId)) || (mTime <= upToTsNum + 2000);
+                  return isTargetOrEarlier ? { ...m, read: true } : m;
                 }),
               }
             : c
@@ -791,6 +793,16 @@ export default function ChatDrawer({ onNavigate }) {
     if (!el) return;
     const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
     setShowScrollBottomBtn(!isNearBottom);
+
+    if (isNearBottom && isChatDrawerOpen && currentConvId) {
+      const isTabActive = typeof document === 'undefined' || document.visibilityState === 'visible';
+      if (isTabActive) {
+        const hasUnread = (activeMessages || []).some((m) => !checkIsMe(m) && !m.read);
+        if (hasUnread) {
+          safeMarkConversationAsRead(currentConvId);
+        }
+      }
+    }
   };
 
   const handleJumpToRelevant = () => {
@@ -808,6 +820,9 @@ export default function ChatDrawer({ onNavigate }) {
     }
     scrollToBottom('smooth');
     setShowScrollBottomBtn(false);
+    if (isChatDrawerOpen && currentConvId) {
+      safeMarkConversationAsRead(currentConvId);
+    }
   };
 
   // Real-time helper: update conversation card snippet and unread status directly from last message
@@ -1131,7 +1146,14 @@ export default function ChatDrawer({ onNavigate }) {
 
           // If user is currently scrolled up reading history, anchor the "New" divider to this incoming message and show arrow button
           const el = messagesContainerRef.current;
-          const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 120);
+          const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
+          const isTabActive = typeof document === 'undefined' || document.visibilityState === 'visible';
+          const isUserViewingNow = isChatDrawerOpen && isTabActive && !isScrolledUp;
+
+          if (isUserViewingNow) {
+            formatted.read = true;
+          }
+
           if (isScrolledUp) {
             if (!firstUnreadMsgIdRef.current) {
               firstUnreadMsgIdRef.current = String(newMsgRow.id);
@@ -1146,6 +1168,12 @@ export default function ChatDrawer({ onNavigate }) {
             updateConvFromLastMessage(currentConvId, updated);
             return updated;
           });
+
+          // If user is present in ongoing chat and has seen new message, dispatch read receipt immediately
+          if (isUserViewingNow) {
+            const otherUid = formatted.sender_id || getOtherUserId();
+            safeMarkConversationAsRead(currentConvId, otherUid, true, formatted.id, formatted.createdAt);
+          }
         },
         (deletedMsgRow) => {
           const targetId = deletedMsgRow?.id || deletedMsgRow?.messageId;
@@ -1475,6 +1503,31 @@ export default function ChatDrawer({ onNavigate }) {
       }
     };
   }, [currentConvId, activeConversationId, activeChatProduct?.id, activeChatProduct?.slug, currentUser?.id, isSupabaseConfigured, isChatDrawerOpen, conversations]);
+
+  // When user returns to window/tab while actively viewing ongoing conversation, mark unread messages seen
+  useEffect(() => {
+    if (!isChatDrawerOpen || !currentConvId) return;
+
+    const handleWindowActive = () => {
+      if (document.visibilityState === 'visible') {
+        const el = messagesContainerRef.current;
+        const isNearBottom = !el || (el.scrollHeight - el.scrollTop - el.clientHeight < 180);
+        if (isNearBottom) {
+          const hasUnread = (activeMessages || []).some((m) => !checkIsMe(m) && !m.read);
+          if (hasUnread) {
+            safeMarkConversationAsRead(currentConvId);
+          }
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleWindowActive);
+    window.addEventListener('focus', handleWindowActive);
+    return () => {
+      document.removeEventListener('visibilitychange', handleWindowActive);
+      window.removeEventListener('focus', handleWindowActive);
+    };
+  }, [isChatDrawerOpen, currentConvId, activeMessages]);
 
   // Close message action menu when clicking outside
   useEffect(() => {
