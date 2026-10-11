@@ -47,27 +47,16 @@ export const chatService = {
     const memTs = Number(this.recentlyReadConvMap.get(memKey)) || 0;
     if (memTs > maxTs) maxTs = memTs;
 
-    // 2. User-partitioned storage
-    if (resolvedId) {
-      try {
-        const rawUser = localStorage.getItem(`srmart_last_read_timestamps_${resolvedId}`);
-        if (rawUser) {
-          const map = JSON.parse(rawUser);
-          const ts = Number(map?.[strConvId]) || 0;
-          if (ts > maxTs) maxTs = ts;
-        }
-      } catch (e) {}
-    } else {
-      // 3. Shared storage (cross-component fallback strictly only if NO resolved user)
-      try {
-        const rawShared = localStorage.getItem('srmart_last_read_timestamps_shared');
-        if (rawShared) {
-          const map = JSON.parse(rawShared);
-          const ts = Number(map?.[strConvId]) || 0;
-          if (ts > maxTs) maxTs = ts;
-        }
-      } catch (e) {}
-    }
+    // 2. Storage partitioned by user key
+    try {
+      const storageKey = this.getReadTimestampKey(userId);
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const map = JSON.parse(raw);
+        const ts = Number(map?.[strConvId]) || 0;
+        if (ts > maxTs) maxTs = ts;
+      }
+    } catch (e) {}
 
     return maxTs;
   },
@@ -84,22 +73,13 @@ export const chatService = {
     const memKey = resolvedId ? `${resolvedId}:${strConvId}` : strConvId;
     this.recentlyReadConvMap.set(memKey, numTs);
 
-    if (!resolvedId) {
-      try {
-        const rawShared = localStorage.getItem('srmart_last_read_timestamps_shared');
-        const sharedMap = rawShared ? JSON.parse(rawShared) : {};
-        sharedMap[strConvId] = numTs;
-        localStorage.setItem('srmart_last_read_timestamps_shared', JSON.stringify(sharedMap));
-      } catch (e) {}
-    } else {
-      try {
-        const key = `srmart_last_read_timestamps_${resolvedId}`;
-        const rawUser = localStorage.getItem(key);
-        const userMap = rawUser ? JSON.parse(rawUser) : {};
-        userMap[strConvId] = numTs;
-        localStorage.setItem(key, JSON.stringify(userMap));
-      } catch (e) {}
-    }
+    try {
+      const storageKey = this.getReadTimestampKey(userId);
+      const raw = localStorage.getItem(storageKey);
+      const map = raw ? JSON.parse(raw) : {};
+      map[strConvId] = numTs;
+      localStorage.setItem(storageKey, JSON.stringify(map));
+    } catch (e) {}
   },
 
   formatTimeAmPm(dateInput) {
@@ -1181,7 +1161,10 @@ export const chatService = {
   sendBroadcast(channel, event, payload) {
     if (!channel) return;
     this.ensureRealtimeAuth().catch(() => {});
+    let hasSent = false;
     const doSend = () => {
+      if (hasSent) return;
+      hasSent = true;
       try {
         channel.send({
           type: 'broadcast',
@@ -1196,10 +1179,9 @@ export const chatService = {
     if (channel.state === 'joined' || channel.state === 'subscribed') {
       doSend();
     } else if (channel.state === 'joining' || channel.state === 'subscribing') {
-      setTimeout(doSend, 150);
-      setTimeout(doSend, 500);
+      setTimeout(doSend, 200);
     } else {
-      channel.subscribe(async (status) => {
+      channel.subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           doSend();
         } else if (status === 'CHANNEL_ERROR') {
@@ -1207,11 +1189,10 @@ export const chatService = {
         }
       });
       setTimeout(() => {
-        if (channel.state === 'joined' || channel.state === 'subscribed') {
+        if (!hasSent && (channel.state === 'joined' || channel.state === 'subscribed')) {
           doSend();
         }
-      }, 300);
-      setTimeout(doSend, 700);
+      }, 350);
     }
   },
 

@@ -568,16 +568,6 @@ export function MarketplaceProvider({ children }) {
     } catch {}
   }, [conversations, currentUser?.id]);
 
-  // Persist chat drawer state across page reloads in the current session
-  useEffect(() => {
-    try {
-      if (isChatDrawerOpen) {
-        sessionStorage.setItem('srmart_chat_drawer_open', 'true');
-      } else {
-        sessionStorage.removeItem('srmart_chat_drawer_open');
-      }
-    } catch {}
-  }, [isChatDrawerOpen]);
 
   useEffect(() => {
     try {

@@ -114,7 +114,6 @@ export default function ChatDrawer({ onNavigate }) {
   const fileInputRef = useRef(null);
   const animatedMsgIdsRef = useRef(new Set());
   const prevMsgCountRef = useRef(0);
-  const readReceiptDebounceRef = useRef(null);
 
   const formatTimeAmPm = (dateInput) => {
     if (!dateInput || dateInput === 'Just now') {
@@ -149,26 +148,7 @@ export default function ChatDrawer({ onNavigate }) {
   const chatPushesRef = useRef(0);
   const isNavigatingRef = useRef(false);
   const navigatingUntilRef = useRef(0);
-  const lastUserInteractionRef = useRef(Date.now());
   const openedFromInboxRef = useRef(null);
-
-  // Liveness / Activity tracking: track when user is genuinely interacting with the chat window
-  useEffect(() => {
-    if (!isChatDrawerOpen) return;
-    const handleActivity = () => {
-      lastUserInteractionRef.current = Date.now();
-    };
-    window.addEventListener('mousemove', handleActivity, { passive: true });
-    window.addEventListener('keydown', handleActivity, { passive: true });
-    window.addEventListener('touchstart', handleActivity, { passive: true });
-    window.addEventListener('pointerdown', handleActivity, { passive: true });
-    return () => {
-      window.removeEventListener('mousemove', handleActivity);
-      window.removeEventListener('keydown', handleActivity);
-      window.removeEventListener('touchstart', handleActivity);
-      window.removeEventListener('pointerdown', handleActivity);
-    };
-  }, [isChatDrawerOpen]);
 
   // Helper to check if a message was sent by the current user
   const checkIsMe = (m) => {
@@ -400,7 +380,6 @@ export default function ChatDrawer({ onNavigate }) {
   const handleInputChange = (e) => {
     const val = e.target.value;
     setInputText(val);
-    lastUserInteractionRef.current = Date.now();
     try {
       const key = getChatDraftKey(currentConvId, activeChatProduct?.id);
       if (val) {
@@ -488,8 +467,6 @@ export default function ChatDrawer({ onNavigate }) {
       );
     };
 
-    if (readReceiptDebounceRef.current) clearTimeout(readReceiptDebounceRef.current);
-    lastUserInteractionRef.current = Date.now();
     executeMark();
   };
 
@@ -1328,9 +1305,6 @@ export default function ChatDrawer({ onNavigate }) {
         });
         return [...mergedFiltered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
       });
-      if (isChatDrawerOpen && currentConv.unread) {
-        currentConv.unread = false;
-      }
     }
   }, [currentConvId, isChatDrawerOpen, isSupabaseConfigured, currentUser?.id]);
 
@@ -1501,17 +1475,6 @@ export default function ChatDrawer({ onNavigate }) {
       }
     };
   }, [currentConvId, activeConversationId, activeChatProduct?.id, activeChatProduct?.slug, currentUser?.id, isSupabaseConfigured, isChatDrawerOpen, conversations]);
-
-
-
-  // Clean up pending read receipt debounce when switching conversations or closing drawer
-  useEffect(() => {
-    return () => {
-      if (readReceiptDebounceRef.current) {
-        clearTimeout(readReceiptDebounceRef.current);
-      }
-    };
-  }, [currentConvId, isChatDrawerOpen]);
 
   // Close message action menu when clicking outside
   useEffect(() => {
@@ -2594,9 +2557,6 @@ export default function ChatDrawer({ onNavigate }) {
                 ref={messagesContainerRef}
                 onScroll={handleContainerScroll}
                 onWheel={() => { userScrolledRef.current = true; }}
-                onPointerDown={() => {
-                  lastUserInteractionRef.current = Date.now();
-                }}
                 style={{ overflowAnchor: 'auto' }}
                 className="flex-1 p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
               >
@@ -3135,7 +3095,6 @@ export default function ChatDrawer({ onNavigate }) {
                   value={inputText}
                   onChange={handleInputChange}
                   onFocus={() => {
-                    lastUserInteractionRef.current = Date.now();
                     setTimeout(() => {
                       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
                     }, 250);
