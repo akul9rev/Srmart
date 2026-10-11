@@ -3,73 +3,37 @@
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://srmart.pages.dev/</loc>
-    <lastmod>2026-10-05</lastmod>
+    <lastmod>2026-10-11</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
     <image:image>
       <image:loc>https://srmart.pages.dev/images/og-preview.png</image:loc>
-      <image:title>SRM Mart — SRMART | SRM Student Campus Marketplace Chennai</image:title>
-      <image:caption>The #1 campus marketplace for SRM students in Kattankulathur, Ramapuram, and Vadapalani Chennai</image:caption>
+      <image:title>Srmart — SRM Student Campus Marketplace Chennai</image:title>
+      <image:caption>The #1 verified campus marketplace for SRM students in Kattankulathur, Ramapuram, and Vadapalani Chennai</image:caption>
     </image:image>
   </url>
   <url>
     <loc>https://srmart.pages.dev/browse</loc>
-    <lastmod>2026-10-05</lastmod>
+    <lastmod>2026-10-11</lastmod>
     <changefreq>hourly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://srmart.pages.dev/browse?category=Calculators</loc>
-    <lastmod>2026-10-05</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://srmart.pages.dev/browse?category=Cycles</loc>
-    <lastmod>2026-10-05</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://srmart.pages.dev/browse?category=Lab%20%26%20Uniforms</loc>
-    <lastmod>2026-10-05</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://srmart.pages.dev/browse?category=Books</loc>
-    <lastmod>2026-10-05</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://srmart.pages.dev/browse?category=Furniture</loc>
-    <lastmod>2026-10-05</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://srmart.pages.dev/browse?category=Electronics</loc>
-    <lastmod>2026-10-05</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://srmart.pages.dev/browse?category=Projects</loc>
-    <lastmod>2026-10-05</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://srmart.pages.dev/browse?category=Flat%20Deals</loc>
-    <lastmod>2026-10-05</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
     <loc>https://srmart.pages.dev/process</loc>
-    <lastmod>2026-10-05</lastmod>
+    <lastmod>2026-10-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.75</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/product/dfmgw-2470</loc>
+    <lastmod>2026-10-11</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/product/ikjnjkm-3540</loc>
+    <lastmod>2026-10-11</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
   </url>
 </urlset>

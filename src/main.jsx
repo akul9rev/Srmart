@@ -41,7 +41,10 @@ if ('serviceWorker' in navigator && import.meta.env.DEV) {
 }
 
 // Register PWA Service Worker with active auto-upgrade and update detection
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+// Skip in search engine crawler/bot environments (Googlebot, Bingbot, Lighthouse) which reject service workers
+const isSearchCrawler = typeof navigator !== 'undefined' && /bot|googlebot|crawler|spider|robot|crawling|lighthouse/i.test(navigator.userAgent);
+
+if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then((registration) => {
@@ -81,7 +84,11 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
         });
       })
       .catch((error) => {
-        logger.error('Service worker registration failed:', error);
+        // Suppress benign rejections from bots or restricted contexts to keep Google Search Console console clean
+        if (isSearchCrawler || error?.message === 'Rejected' || String(error).includes('Rejected')) {
+          return;
+        }
+        logger.warn('Service worker registration notice:', error?.message || error);
       });
 
     // 6. Seamless in-place reload when new version takes control

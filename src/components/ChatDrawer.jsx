@@ -114,6 +114,7 @@ export default function ChatDrawer({ onNavigate }) {
   const fileInputRef = useRef(null);
   const animatedMsgIdsRef = useRef(new Set());
   const prevMsgCountRef = useRef(0);
+  const readReceiptDebounceRef = useRef(null);
 
   const formatTimeAmPm = (dateInput) => {
     if (!dateInput || dateInput === 'Just now') {
@@ -148,6 +149,26 @@ export default function ChatDrawer({ onNavigate }) {
   const chatPushesRef = useRef(0);
   const isNavigatingRef = useRef(false);
   const navigatingUntilRef = useRef(0);
+  const lastUserInteractionRef = useRef(Date.now());
+  const openedFromInboxRef = useRef(null);
+
+  // Liveness / Activity tracking: track when user is genuinely interacting with the chat window
+  useEffect(() => {
+    if (!isChatDrawerOpen) return;
+    const handleActivity = () => {
+      lastUserInteractionRef.current = Date.now();
+    };
+    window.addEventListener('mousemove', handleActivity, { passive: true });
+    window.addEventListener('keydown', handleActivity, { passive: true });
+    window.addEventListener('touchstart', handleActivity, { passive: true });
+    window.addEventListener('pointerdown', handleActivity, { passive: true });
+    return () => {
+      window.removeEventListener('mousemove', handleActivity);
+      window.removeEventListener('keydown', handleActivity);
+      window.removeEventListener('touchstart', handleActivity);
+      window.removeEventListener('pointerdown', handleActivity);
+    };
+  }, [isChatDrawerOpen]);
 
   // Helper to check if a message was sent by the current user
   const checkIsMe = (m) => {
@@ -309,14 +330,16 @@ export default function ChatDrawer({ onNavigate }) {
 
   const matchedConv =
     (currentConvId ? (conversations || []).find((c) => c && String(c.id) === String(currentConvId)) : null) ||
-    (activeChatProduct && !isOwnActiveProduct && (!activeConversationId || String(activeConversationId).startsWith('draft-'))
+    (activeChatProduct && (!activeConversationId || String(activeConversationId).startsWith('draft-'))
       ? (conversations || []).find(
           (c) =>
             c &&
             c.productId &&
             (String(c.productId) === String(activeChatProduct.id) ||
               (activeChatProduct.slug && String(c.productId) === String(activeChatProduct.slug))) &&
-            (!c.buyerId || !currentUser?.id || String(c.buyerId) === String(currentUser.id))
+            (isOwnActiveProduct
+              ? (!c.sellerId || !currentUser?.id || String(c.sellerId).toLowerCase() === String(currentUser.id).toLowerCase())
+              : (!c.buyerId || !currentUser?.id || String(c.buyerId).toLowerCase() === String(currentUser.id).toLowerCase()))
         )
       : null);
 
@@ -341,6 +364,21 @@ export default function ChatDrawer({ onNavigate }) {
 
   const currentConv = matchedConv || (activeChatProduct ? draftConv : fallbackConv);
 
+  // Auto-promote draft conversation to database UUID as soon as matched conversation exists
+  useEffect(() => {
+    if (
+      activeConversationId &&
+      String(activeConversationId).startsWith('draft-') &&
+      matchedConv?.id &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(matchedConv.id))
+    ) {
+      setActiveConversationId(String(matchedConv.id));
+      try {
+        sessionStorage.setItem('srmart_active_conv_id', String(matchedConv.id));
+      } catch (e) {}
+    }
+  }, [activeConversationId, matchedConv?.id]);
+
   const activeDraftConvKeyRef = useRef(currentConvId);
 
   useEffect(() => {
@@ -362,6 +400,7 @@ export default function ChatDrawer({ onNavigate }) {
   const handleInputChange = (e) => {
     const val = e.target.value;
     setInputText(val);
+    lastUserInteractionRef.current = Date.now();
     try {
       const key = getChatDraftKey(currentConvId, activeChatProduct?.id);
       if (val) {
@@ -393,6 +432,65 @@ export default function ChatDrawer({ onNavigate }) {
     );
     if (otherMsg?.sender_id) return String(otherMsg.sender_id);
     return currentConv?.sellerId || currentConv?.buyerId || null;
+  };
+
+  const safeMarkConversationAsRead = (convId = currentConvId, otherUid = null, immediate = true, upToMsgId = null, upToMsgTs = null) => {
+    if (!convId || !currentUser?.id || !isChatDrawerOpen) return;
+    const strConvId = String(convId);
+    if (strConvId.startsWith('draft-') || strConvId.startsWith('local-')) return;
+
+    // Strict Active Route Check: Must currently be viewing THIS specific conversation in the open drawer
+    if (String(currentConvId) !== strConvId && String(activeConversationId) !== strConvId) return;
+
+    const executeMark = () => {
+      if (!isChatDrawerOpen) return;
+      if (String(currentConvId) !== strConvId && String(activeConversationId) !== strConvId) return;
+
+      // Identify the latest incoming message we are marking as read
+      const incomingMsgs = (activeMessages || []).filter((m) => !checkIsMe(m));
+      const unreadIncoming = incomingMsgs.filter((m) => !m.read);
+      if (unreadIncoming.length === 0 && !upToMsgId) {
+        return; // Nothing unread to mark as read!
+      }
+      const targetIncoming = unreadIncoming[unreadIncoming.length - 1] || incomingMsgs[incomingMsgs.length - 1];
+      const resolvedUpToId = upToMsgId || targetIncoming?.id || null;
+      const resolvedUpToTs = upToMsgTs || targetIncoming?.createdAt || targetIncoming?.created_at || new Date().toISOString();
+
+      const resolvedOther = otherUid || getOtherUserId();
+      chatService.setLastReadTimestamp(strConvId, Date.now(), currentUser.id);
+      chatService.markMessagesRead(strConvId, currentUser.id, resolvedOther, resolvedUpToId, resolvedUpToTs);
+      markConversationNotificationsRead(strConvId);
+
+      setActiveMessages((prev) =>
+        prev.map((m) => {
+          if (checkIsMe(m)) return m;
+          const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+          const upToTsNum = resolvedUpToTs ? new Date(resolvedUpToTs).getTime() : Infinity;
+          return mTime <= upToTsNum ? { ...m, read: true } : m;
+        })
+      );
+      setConversations((prev) =>
+        prev.map((c) =>
+          String(c.id) === strConvId
+            ? {
+                ...c,
+                unread: false,
+                unreadCount: 0,
+                messages: (c.messages || []).map((m) => {
+                  if (checkIsMe(m)) return m;
+                  const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                  const upToTsNum = resolvedUpToTs ? new Date(resolvedUpToTs).getTime() : Infinity;
+                  return mTime <= upToTsNum ? { ...m, read: true } : m;
+                }),
+              }
+            : c
+        )
+      );
+    };
+
+    if (readReceiptDebounceRef.current) clearTimeout(readReceiptDebounceRef.current);
+    lastUserInteractionRef.current = Date.now();
+    executeMark();
   };
 
   const getFirstUnreadMessageId = (msgs, unreadCount = 0) => {
@@ -445,7 +543,7 @@ export default function ChatDrawer({ onNavigate }) {
     }
 
     // Instantly mark conversation read with timestamp so previous messages are never counted
-    chatService.setLastReadTimestamp(conv.id, Date.now());
+    chatService.setLastReadTimestamp(conv.id, Date.now(), currentUser?.id);
 
     // Instantly mark conversation read locally so badge disappears with 0ms lag
     setConversations((prev) =>
@@ -463,14 +561,39 @@ export default function ChatDrawer({ onNavigate }) {
       )
     );
 
-    // Instantly dispatch read receipt to other user if tab is visible
-    if (currentUser?.id && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
-      const otherUserId = conv.sellerId && conv.buyerId
-        ? (String(currentUser.id) === String(conv.sellerId) ? conv.buyerId : conv.sellerId)
-        : (conv.sellerId || conv.buyerId || null);
-      chatService.markMessagesRead(conv.id, currentUser.id, otherUserId);
-      markConversationNotificationsRead(conv.id);
+    // Dispatch read receipt to other user ONLY when user explicitly opens an unread chat from inbox
+    if (isConvUnread) {
+      openedFromInboxRef.current = String(conv.id);
+    } else {
+      openedFromInboxRef.current = null;
     }
+  };
+
+  // Universal message timestamp extractor (supports ISO, created_at, createdAt, epoch, and 12h time)
+  const getMsgTimeMs = (m) => {
+    if (!m) return 0;
+    const iso = m.createdAt || m.created_at;
+    if (iso) {
+      const t = new Date(iso).getTime();
+      if (!isNaN(t) && t > 0) return t;
+    }
+    if (m.time) {
+      const str = String(m.time).trim();
+      const t = new Date(str).getTime();
+      if (!isNaN(t) && t > 0) return t;
+      const match = str.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+      if (match) {
+        const now = new Date();
+        let hours = parseInt(match[1], 10);
+        const minutes = parseInt(match[2], 10);
+        const isPm = match[3].toUpperCase() === 'PM';
+        if (isPm && hours < 12) hours += 12;
+        if (!isPm && hours === 12) hours = 0;
+        now.setHours(hours, minutes, 0, 0);
+        return now.getTime();
+      }
+    }
+    return 0;
   };
 
   const isSameMsg = (a, b) => {
@@ -485,21 +608,33 @@ export default function ChatDrawer({ onNavigate }) {
     if (strBClient && strAId && strBClient === strAId) return true;
     if (strAClient && strBClient && strAClient === strBClient) return true;
 
-    // Fuzzy matching for optimistic bubble reconciliation with server-confirmed message
+    // Fuzzy matching ONLY for sender reconciling their own optimistic bubble with server-confirmed message
     const aIsMe = checkIsMe(a);
     const bIsMe = checkIsMe(b);
-    if (aIsMe === bIsMe) {
-      const textA = a.text ? String(a.text).trim() : '';
-      const textB = b.text ? String(b.text).trim() : '';
-      const imgA = a.imageUrl ? String(a.imageUrl).trim() : '';
-      const imgB = b.imageUrl ? String(b.imageUrl).trim() : '';
+    if (aIsMe && bIsMe) {
+      const isAUuid = strAId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strAId);
+      const isBUuid = strBId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strBId);
+      if (isAUuid && isBUuid) {
+        return strAId === strBId;
+      }
 
-      const contentMatches = (textA && textB && textA === textB) || (imgA && imgB && imgA === imgB);
-      if (contentMatches) {
-        const timeA = new Date(a.createdAt || a.time || 0).getTime();
-        const timeB = new Date(b.createdAt || b.time || 0).getTime();
-        if (isNaN(timeA) || isNaN(timeB) || Math.abs(timeA - timeB) <= 45000) {
-          return true;
+      // Must be matching an unconfirmed optimistic temporary ID with a confirmed server row
+      const isOneOptimistic = (!strAId || strAId.startsWith('msg-') || !isAUuid) || (!strBId || strBId.startsWith('msg-') || !isBUuid);
+      if (isOneOptimistic) {
+        const textA = a.text ? String(a.text).trim() : '';
+        const textB = b.text ? String(b.text).trim() : '';
+        const imgA = a.imageUrl ? String(a.imageUrl).trim() : '';
+        const imgB = b.imageUrl ? String(b.imageUrl).trim() : '';
+
+        const contentMatches = (textA && textB && textA === textB) || (imgA && imgB && imgA === imgB);
+        if (contentMatches) {
+          const timeA = getMsgTimeMs(a);
+          const timeB = getMsgTimeMs(b);
+          if (timeA > 0 && timeB > 0) {
+            if (Math.abs(timeA - timeB) <= 60000) return true;
+          } else {
+            return true;
+          }
         }
       }
     }
@@ -724,7 +859,7 @@ export default function ChatDrawer({ onNavigate }) {
               return conv; // Empty history or loading: keep existing card
             }
             const sorted = [...valid].sort(
-              (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
+              (a, b) => getMsgTimeMs(a) - getMsgTimeMs(b)
             );
             const lastMsg = sorted[sorted.length - 1];
             const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
@@ -767,9 +902,7 @@ export default function ChatDrawer({ onNavigate }) {
               ...conv,
               lastMessage: targetSnippet,
               lastTime: targetTime,
-              messages: isActivelyViewing
-                ? sorted.map((m) => (m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id) ? { ...m, read: true } : m))
-                : sorted,
+              messages: sorted,
               unread: targetUnread,
               unreadCount: calculatedCount,
             };
@@ -791,7 +924,9 @@ export default function ChatDrawer({ onNavigate }) {
     lastActiveConvIdRef.current = currentConvId;
 
     if (String(currentConvId).startsWith('draft-')) {
-      const draftMsgs = (currentConv?.messages || []).filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
+      const draftMsgs = (currentConv?.messages || [])
+        .filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)))
+        .sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
       if (isConvSwitch || draftMsgs.length > 0) {
         setActiveMessages(draftMsgs);
       }
@@ -799,23 +934,22 @@ export default function ChatDrawer({ onNavigate }) {
     }
 
     // Immediately load existing messages from currentConv so the screen is NEVER blank
-    if (currentConv?.messages && currentConv.messages.length > 0) {
+    if (isConvSwitch) {
+      const initialMsgs = (currentConv?.messages || [])
+        .filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)))
+        .sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+      setActiveMessages(initialMsgs);
+    } else if (currentConv?.messages && currentConv.messages.length > 0) {
       const filtered = currentConv.messages.filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
       setActiveMessages((prev) => {
         const unconfirmed = (prev || []).filter((pm) => {
           if (!pm || !pm.id) return false;
-          const isMe = checkIsMe(pm);
-          if (!isMe) return false;
           if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
+          if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
           if (filtered.some((fm) => isSameMsg(pm, fm))) return false;
-          return String(pm.id).startsWith('msg-') || pm.clientMsgId;
+          return true;
         });
-        return [...filtered, ...unconfirmed];
-      });
-    } else if (isConvSwitch) {
-      setActiveMessages((prev) => {
-        const remaining = (prev || []).filter((pm) => pm && pm.id && !deletedMsgIdsRef.current.has(String(pm.id)));
-        return remaining;
+        return [...filtered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
       });
     }
 
@@ -850,53 +984,80 @@ export default function ChatDrawer({ onNavigate }) {
               }
             }
 
-            const filtered = freshFiltered
-              .map((m) => {
-                if (isTabVisible && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))) {
-                  return { ...m, read: true };
-                }
-                return m;
-              });
+            const filtered = freshFiltered;
             setActiveMessages((prev) => {
               const mergedFiltered = filtered.map((fm) => {
                 const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
                 if (existing) {
-                  return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: existing.read || Boolean(fm.read) };
+                  return {
+                    ...fm,
+                    clientMsgId: existing.clientMsgId || fm.clientMsgId,
+                    read: checkIsMe(fm) ? Boolean(fm.read) : (existing.read || Boolean(fm.read)),
+                  };
                 }
                 return fm;
               });
               const unconfirmed = (prev || []).filter((pm) => {
                 if (!pm || !pm.id) return false;
-                const isMe = checkIsMe(pm);
-                if (!isMe) return false;
                 if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
+                if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
                 if (mergedFiltered.some((fm) => isSameMsg(pm, fm))) return false;
-                return String(pm.id).startsWith('msg-') || pm.clientMsgId;
+                return true;
               });
-              const combined = [...mergedFiltered, ...unconfirmed];
+              const combined = [...mergedFiltered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
               updateConvFromLastMessage(currentConvId, combined, false);
               return combined;
             });
+
+            // 2. Mark messages as read ONLY if this chat was explicitly opened from the inbox
+            if (openedFromInboxRef.current === String(currentConvId)) {
+              openedFromInboxRef.current = null;
+              const incoming = freshFiltered.filter((m) => !checkIsMe(m));
+              const unreadIncoming = incoming.filter((m) => !m.read);
+              if (unreadIncoming.length > 0) {
+                const latestIncoming = unreadIncoming[unreadIncoming.length - 1];
+                const upToId = latestIncoming?.id || null;
+                const upToTs = latestIncoming?.createdAt || latestIncoming?.created_at || new Date().toISOString();
+                const otherUserId = getOtherUserId();
+                safeMarkConversationAsRead(currentConvId, otherUserId, true, upToId, upToTs);
+              }
+            }
           } else if (currentConv?.messages && currentConv.messages.length > 0) {
             const filtered = (currentConv.messages || []).filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
             setActiveMessages((prev) => {
               const mergedFiltered = filtered.map((fm) => {
                 const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
                 if (existing) {
-                  return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: existing.read || Boolean(fm.read) };
+                  return {
+                    ...fm,
+                    clientMsgId: existing.clientMsgId || fm.clientMsgId,
+                    read: checkIsMe(fm) ? Boolean(fm.read) : (existing.read || Boolean(fm.read)),
+                  };
                 }
                 return fm;
               });
               const unconfirmed = (prev || []).filter((pm) => {
                 if (!pm || !pm.id) return false;
-                const isMe = checkIsMe(pm);
-                if (!isMe) return false;
                 if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
+                if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
                 if (mergedFiltered.some((fm) => isSameMsg(pm, fm))) return false;
-                return String(pm.id).startsWith('msg-') || pm.clientMsgId;
+                return true;
               });
-              return [...mergedFiltered, ...unconfirmed];
+              return [...mergedFiltered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
             });
+
+            if (openedFromInboxRef.current === String(currentConvId)) {
+              openedFromInboxRef.current = null;
+              const incoming = filtered.filter((m) => !checkIsMe(m));
+              const unreadIncoming = incoming.filter((m) => !m.read);
+              if (unreadIncoming.length > 0) {
+                const latestIncoming = unreadIncoming[unreadIncoming.length - 1];
+                const upToId = latestIncoming?.id || null;
+                const upToTs = latestIncoming?.createdAt || latestIncoming?.created_at || new Date().toISOString();
+                const otherUserId = getOtherUserId();
+                safeMarkConversationAsRead(currentConvId, otherUserId, true, upToId, upToTs);
+              }
+            }
           }
         });
       } else {
@@ -917,30 +1078,38 @@ export default function ChatDrawer({ onNavigate }) {
               const mergedFiltered = filtered.map((fm) => {
                 const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
                 if (existing) {
-                  return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: existing.read || Boolean(fm.read) };
+                  return {
+                    ...fm,
+                    clientMsgId: existing.clientMsgId || fm.clientMsgId,
+                    read: checkIsMe(fm) ? Boolean(fm.read) : (existing.read || Boolean(fm.read)),
+                  };
                 }
                 return fm;
               });
               const unconfirmed = (prev || []).filter((pm) => {
                 if (!pm || !pm.id) return false;
-                const isMe = checkIsMe(pm);
-                if (!isMe) return false;
                 if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
+                if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
                 if (mergedFiltered.some((fm) => isSameMsg(pm, fm))) return false;
-                return String(pm.id).startsWith('msg-') || pm.clientMsgId;
+                return true;
               });
-              return [...mergedFiltered, ...unconfirmed];
+              return [...mergedFiltered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
             });
+
+            if (openedFromInboxRef.current === String(currentConvId)) {
+              openedFromInboxRef.current = null;
+              const incoming = filtered.filter((m) => !checkIsMe(m));
+              const unreadIncoming = incoming.filter((m) => !m.read);
+              if (unreadIncoming.length > 0) {
+                const latestIncoming = unreadIncoming[unreadIncoming.length - 1];
+                const upToId = latestIncoming?.id || null;
+                const upToTs = latestIncoming?.createdAt || latestIncoming?.created_at || new Date().toISOString();
+                const otherUserId = getOtherUserId();
+                safeMarkConversationAsRead(currentConvId, otherUserId, true, upToId, upToTs);
+              }
+            }
           }
         });
-      }
-
-      // 2. Mark messages as read ONLY because user opened this specific chat detail page
-      const otherUserId = getOtherUserId();
-      // Only send a read receipt if the tab is actually visible (otherwise wait for focus/visibilitychange)
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        chatService.markMessagesRead(currentConvId, currentUser.id, otherUserId);
-        markConversationNotificationsRead(currentConvId);
       }
 
       // 3. Subscribe to Realtime incoming, deleted & updated messages
@@ -974,24 +1143,18 @@ export default function ChatDrawer({ onNavigate }) {
               const next = prev.map((m) => {
                 if (!replaced && isSameMsg(m, formatted)) {
                   replaced = true;
-                  return { ...m, ...formatted, id: String(newMsgRow.id), read: m.read || Boolean(newMsgRow.read) };
+                  return { ...m, ...formatted, id: String(newMsgRow.id), read: Boolean(newMsgRow.read) };
                 }
                 return m;
               });
-              return replaced ? next : [...prev, formatted];
+              return replaced ? next : [...prev, formatted].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
             });
             return;
           }
 
-          const isActivelyViewing = isChatDrawerOpen && String(currentConvId) === String(newMsgRow.conversation_id || currentConvId) && (typeof document === 'undefined' || document.visibilityState === 'visible');
-          if (isActivelyViewing) {
-            formatted.read = true;
-            chatService.setLastReadTimestamp(currentConvId, Date.now());
-          }
-
           // If user is currently scrolled up reading history, anchor the "New" divider to this incoming message and show arrow button
           const el = messagesContainerRef.current;
-          const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
+          const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 120);
           if (isScrolledUp) {
             if (!firstUnreadMsgIdRef.current) {
               firstUnreadMsgIdRef.current = String(newMsgRow.id);
@@ -1001,19 +1164,11 @@ export default function ChatDrawer({ onNavigate }) {
           }
 
           setActiveMessages((prev) => {
-            if (prev.some((m) => isSameMsg(m, formatted))) return prev;
-            const updated = [...prev, formatted];
+            if (prev.some((m) => String(m.id) === String(formatted.id))) return prev;
+            const updated = [...prev, formatted].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
             updateConvFromLastMessage(currentConvId, updated);
             return updated;
           });
-
-          // Mark incoming message read ONLY if user is actively viewing this specific chat detail page inside open drawer
-          const msgConvId = String(newMsgRow.conversation_id || currentConvId);
-          if (isChatDrawerOpen && String(currentConvId) === msgConvId && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
-            const senderId = newMsgRow.sender_id || getOtherUserId();
-            chatService.markMessagesRead(currentConvId, currentUser.id, senderId);
-            markConversationNotificationsRead(currentConvId);
-          }
         },
         (deletedMsgRow) => {
           const targetId = deletedMsgRow?.id || deletedMsgRow?.messageId;
@@ -1029,16 +1184,38 @@ export default function ChatDrawer({ onNavigate }) {
           }
         },
         (updatedMsgRow) => {
-          if (updatedMsgRow?.allSent || updatedMsgRow?.read === true) {
+          if (updatedMsgRow?.allSent) {
+            const readerId = updatedMsgRow?.readerId ? String(updatedMsgRow.readerId) : null;
+            const myId = currentUser?.id ? String(currentUser.id) : null;
+            // "Seen" must strictly only trigger when the OTHER participant is the confirmed reader
+            if (!readerId || (myId && readerId.toLowerCase() === myId.toLowerCase())) {
+              return;
+            }
+            const upToTimestamp = updatedMsgRow.upToTimestamp;
+            const upToTsNum = upToTimestamp ? new Date(upToTimestamp).getTime() : Infinity;
             setActiveMessages((prev) =>
-              prev.map((m) => (checkIsMe(m) ? { ...m, read: true } : m))
+              prev.map((m) => {
+                if (!checkIsMe(m)) return m;
+                const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                if (mTime <= upToTsNum + 2000) {
+                  return { ...m, read: true };
+                }
+                return m;
+              })
             );
             setConversations((prev) =>
               prev.map((c) =>
                 String(c.id) === String(currentConvId)
                   ? {
                       ...c,
-                      messages: (c.messages || []).map((m) => (checkIsMe(m) ? { ...m, read: true } : m)),
+                      messages: (c.messages || []).map((m) => {
+                        if (!checkIsMe(m)) return m;
+                        const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                        if (mTime <= upToTsNum + 2000) {
+                          return { ...m, read: true };
+                        }
+                        return m;
+                      }),
                     }
                   : c
               )
@@ -1061,7 +1238,7 @@ export default function ChatDrawer({ onNavigate }) {
             if (deletedMsgIdsRef.current.has(strId)) return;
             const isRead = Boolean(updatedMsgRow.read);
             setActiveMessages((prev) =>
-              prev.map((m) => (isSameMsg(m, updatedMsgRow) || String(m.id) === strId || String(m.clientMsgId) === strId ? { ...m, read: m.read || isRead } : m))
+              prev.map((m) => (isSameMsg(m, updatedMsgRow) || String(m.id) === strId || String(m.clientMsgId) === strId ? { ...m, read: isRead } : m))
             );
             setConversations((prev) =>
               prev.map((c) =>
@@ -1091,17 +1268,20 @@ export default function ChatDrawer({ onNavigate }) {
                 const mergedFresh = freshFiltered.map((fm) => {
                   const existing = prev.find((pm) => isSameMsg(pm, fm));
                   if (existing) {
-                    return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: Boolean(fm.read) || Boolean(existing.read) };
+                    return {
+                      ...fm,
+                      clientMsgId: existing.clientMsgId || fm.clientMsgId,
+                      read: checkIsMe(fm) ? Boolean(fm.read) : (Boolean(fm.read) || Boolean(existing.read)),
+                    };
                   }
                   return fm;
                 });
                 const unconfirmed = prev.filter((pm) => {
                   if (!pm || !pm.id) return false;
-                  const isMe = checkIsMe(pm);
-                  if (!isMe) return false;
                   if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
+                  if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
                   if (mergedFresh.some((fm) => isSameMsg(pm, fm))) return false;
-                  return String(pm.id).startsWith('msg-') || pm.clientMsgId;
+                  return true;
                 });
                 if (
                   prev.length === mergedFresh.length + unconfirmed.length &&
@@ -1112,20 +1292,10 @@ export default function ChatDrawer({ onNavigate }) {
                 ) {
                   return prev;
                 }
-                const mergedAll = [...mergedFresh, ...unconfirmed];
+                const mergedAll = [...mergedFresh, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
                 updateConvFromLastMessage(currentConvId, mergedAll, false);
                 return mergedAll;
               });
-
-              // If there are unread incoming messages while viewing this chat actively, mark them read immediately
-              const hasIncomingUnread = freshFiltered.some(
-                (m) => !checkIsMe(m) && !m.read && (typeof document === 'undefined' || document.visibilityState === 'visible')
-              );
-              if (hasIncomingUnread && isChatDrawerOpen) {
-                const otherUid = getOtherUserId();
-                chatService.markMessagesRead(currentConvId, currentUser.id, otherUid);
-                markConversationNotificationsRead(currentConvId);
-              }
             }
           }).catch(() => {});
         }, 1200);
@@ -1141,19 +1311,22 @@ export default function ChatDrawer({ onNavigate }) {
         const mergedFiltered = filtered.map((fm) => {
           const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
           if (existing) {
-            return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: existing.read || Boolean(fm.read) };
+            return {
+              ...fm,
+              clientMsgId: existing.clientMsgId || fm.clientMsgId,
+              read: checkIsMe(fm) ? Boolean(fm.read) : (existing.read || Boolean(fm.read)),
+            };
           }
           return fm;
         });
         const unconfirmed = (prev || []).filter((pm) => {
           if (!pm || !pm.id) return false;
-          const isMe = checkIsMe(pm);
-          if (!isMe) return false;
           if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
+          if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
           if (mergedFiltered.some((fm) => isSameMsg(pm, fm))) return false;
-          return String(pm.id).startsWith('msg-') || pm.clientMsgId;
+          return true;
         });
-        return [...mergedFiltered, ...unconfirmed];
+        return [...mergedFiltered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
       });
       if (isChatDrawerOpen && currentConv.unread) {
         currentConv.unread = false;
@@ -1163,15 +1336,16 @@ export default function ChatDrawer({ onNavigate }) {
 
   // Live synchronization: if matchedConv.messages receives new messages or updated read status from context, sync immediately into activeMessages
   useEffect(() => {
-    if (!matchedConv?.messages || matchedConv.messages.length === 0) return;
+    const targetMessages = matchedConv?.messages || (currentConv?.id === currentConvId ? currentConv?.messages : null);
+    if (!targetMessages || targetMessages.length === 0) return;
     const unsentIds = chatService.getUnsentMessageIds();
     setActiveMessages((prev) => {
-      const convMsgs = matchedConv.messages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)) && !unsentIds.has(String(m.id)));
+      const convMsgs = targetMessages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)) && !unsentIds.has(String(m.id)));
       let changed = false;
       const merged = prev.map((m) => {
         const fresh = convMsgs.find((cm) => isSameMsg(m, cm));
         if (fresh) {
-          const mergedRead = m.read || Boolean(fresh.read);
+          const mergedRead = checkIsMe(m) ? Boolean(fresh.read) : (m.read || Boolean(fresh.read));
           if (mergedRead !== Boolean(m.read) || (fresh.id !== m.id && fresh.clientMsgId === m.id)) {
             changed = true;
             return { ...m, ...fresh, id: fresh.id, clientMsgId: m.clientMsgId || fresh.clientMsgId, read: mergedRead };
@@ -1198,133 +1372,146 @@ export default function ChatDrawer({ onNavigate }) {
         }
       }
 
-      return changed ? merged : prev;
+      return changed ? [...merged].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b)) : prev;
     });
-  }, [matchedConv?.messages]);
+  }, [matchedConv?.messages, matchedConv?.lastMessageAt, matchedConv?.lastMessage, currentConv?.lastMessageAt]);
 
-  // Cross-tab real-time sync for open conversation
+  // Real-time sync for open conversation (cross-tab via BroadcastChannel & same-window via CustomEvent)
   useEffect(() => {
-    let bc = null;
-    try {
-      bc = new BroadcastChannel('srmart_chat_sync_channel');
-      bc.onmessage = (event) => {
-        if (event.data?.type === 'NEW_CHAT_MESSAGE') {
-          const incomingConvId = String(event.data.conversationId || '');
-          const rawMsg = event.data.message;
-          if (rawMsg && String(currentConvId) === incomingConvId) {
-            const isMe = checkIsMe(rawMsg);
-            const newMsg = {
-              ...rawMsg,
-              sender: isMe ? 'me' : 'seller',
-            };
-            setActiveMessages((prev) => {
-              if (prev.some((m) => isSameMsg(m, newMsg))) return prev;
-              return [...prev, newMsg];
-            });
-            // If recipient is viewing this chat drawer, mark as read immediately
-            if (isChatDrawerOpen && !isMe && currentUser?.id && isSupabaseConfigured && document.visibilityState === 'visible') {
-              chatService.markMessagesRead(currentConvId, currentUser.id, newMsg.sender_id || newMsg.sender);
-              markConversationNotificationsRead(currentConvId);
-            }
-          }
-          if (currentConvId && currentUser?.id && isSupabaseConfigured) {
-            chatService.getMessages(currentConvId, currentUser.id).then((fresh) => {
-              if (fresh && Array.isArray(fresh)) {
-                const freshFiltered = fresh.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
-                setActiveMessages((prev) => {
-                  const mergedFresh = freshFiltered.map((fm) => {
-                    const existing = prev.find((pm) => isSameMsg(pm, fm));
-                    if (existing) {
-                      return { ...fm, clientMsgId: existing.clientMsgId || fm.clientMsgId, read: existing.read || Boolean(fm.read) };
-                    }
-                    return fm;
-                  });
-                  const unconfirmed = prev.filter((pm) => {
-                    if (!pm || !pm.id) return false;
-                    const isMe = checkIsMe(pm);
-                    if (!isMe) return false;
-                    if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
-                    if (mergedFresh.some((fm) => isSameMsg(pm, fm))) return false;
-                    return String(pm.id).startsWith('msg-') || pm.clientMsgId;
-                  });
-                  return [...mergedFresh, ...unconfirmed];
-                });
-              }
-            }).catch(() => {});
-          }
-        } else if (event.data?.type === 'MESSAGES_READ') {
-          const incomingConvId = String(event.data.conversationId || '');
-          if (String(currentConvId) === incomingConvId) {
-            setActiveMessages((prev) =>
-              prev.map((m) => (checkIsMe(m) ? { ...m, read: true } : m))
-            );
-            setConversations((prev) =>
-              prev.map((c) =>
-                String(c.id) === String(currentConvId)
-                  ? {
-                      ...c,
-                      messages: (c.messages || []).map((m) => (checkIsMe(m) ? { ...m, read: true } : m)),
-                    }
-                  : c
-              )
-            );
-          }
-        } else if (event.data?.type === 'UNSEND_MESSAGE') {
-          const unsendId = String(event.data.messageId || '');
-          if (unsendId) {
-            deletedMsgIdsRef.current.add(unsendId);
-            chatService.rememberUnsentMessageId(unsendId);
-            setActiveMessages((prev) => {
-              const remaining = prev.filter((m) => String(m.id) !== unsendId);
-              updateConvFromLastMessage(currentConvId, remaining, true);
-              return remaining;
-            });
-          }
-        }
-      };
-    } catch {}
+    const handleSyncMsg = (data) => {
+      if (!data) return;
+      if (data.type === 'NEW_CHAT_MESSAGE') {
+        const incomingConvId = String(data.conversationId || '');
+        const rawMsg = data.message;
+        const bcProductId = data.productId ? String(data.productId) : null;
 
-    return () => {
-      if (bc) bc.close();
-    };
-  }, [currentConvId, currentUser?.id, isSupabaseConfigured, isChatDrawerOpen]);
+        // Rich matching against open conversation, draft, or product
+        const isCurrentMatch =
+          (rawMsg && incomingConvId && (String(currentConvId) === incomingConvId || String(activeConversationId) === incomingConvId)) ||
+          (rawMsg && bcProductId && (String(currentConvId) === `draft-${bcProductId}` || String(activeConversationId) === `draft-${bcProductId}`)) ||
+          (rawMsg && activeChatProduct?.id && bcProductId && (String(activeChatProduct.id) === bcProductId || String(activeChatProduct.slug) === bcProductId)) ||
+          (rawMsg && incomingConvId && activeChatProduct?.id && (conversations || []).some((c) => c && String(c.id) === incomingConvId && (String(c.productId) === String(activeChatProduct.id) || String(c.productId) === String(activeChatProduct.slug))));
 
-  // Instantly mark messages read when window gains focus or visibility with chat drawer open
-  useEffect(() => {
-    if (!currentConvId || !isChatDrawerOpen || !currentUser?.id || !isSupabaseConfigured) return;
+        if (rawMsg && isCurrentMatch) {
+          if (incomingConvId && (String(currentConvId).startsWith('draft-') || String(activeConversationId).startsWith('draft-'))) {
+            setActiveConversationId(incomingConvId);
+            try { sessionStorage.setItem('srmart_active_conv_id', incomingConvId); } catch (e) {}
+          }
+          const isMe = checkIsMe(rawMsg);
+          const parsed = chatService.parseMessageContent(rawMsg.text || '');
+          const newMsg = {
+            ...rawMsg,
+            id: String(rawMsg.id),
+            text: parsed.text,
+            imageUrl: rawMsg.imageUrl || parsed.imageUrl,
+            sender: isMe ? 'me' : 'seller',
+            time: formatTimeAmPm(rawMsg.created_at || rawMsg.createdAt || Date.now()),
+          };
 
-    const handleFocusOrVisible = () => {
-      if (document.visibilityState === 'visible' && !String(currentConvId).startsWith('draft-')) {
-        chatService.setLastReadTimestamp(currentConvId, Date.now());
-        const otherUserId = getOtherUserId();
-        chatService.markMessagesRead(currentConvId, currentUser.id, otherUserId);
-        markConversationNotificationsRead(currentConvId);
-        setConversations((prev) =>
-          prev.map((c) =>
-            String(c.id) === String(currentConvId)
-              ? {
-                  ...c,
-                  unread: false,
-                  unreadCount: 0,
-                  messages: (c.messages || []).map((m) =>
-                    m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
-                      ? { ...m, read: true }
-                      : m
-                  ),
+          setActiveMessages((prev) => {
+            if (prev.some((m) => String(m.id) === String(newMsg.id))) return prev;
+            // If sender is me, reconcile optimistic message bubble
+            if (isMe) {
+              let replaced = false;
+              const next = prev.map((m) => {
+                if (!replaced && (isSameMsg(m, newMsg) || (m.clientMsgId && newMsg.clientMsgId && m.clientMsgId === newMsg.clientMsgId))) {
+                  replaced = true;
+                  return { ...m, ...newMsg, id: String(newMsg.id), read: checkIsMe(newMsg) ? Boolean(newMsg.read) : (m.read || Boolean(newMsg.read)) };
                 }
-              : c
-          )
-        );
+                return m;
+              });
+              if (replaced) return next.sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+            }
+            const updated = [...prev, newMsg].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+            updateConvFromLastMessage(incomingConvId || currentConvId, updated, false);
+            return updated;
+          });
+        }
+      } else if (data.type === 'MESSAGES_READ') {
+        const incomingConvId = String(data.conversationId || '');
+        if (String(currentConvId) === incomingConvId || String(activeConversationId) === incomingConvId) {
+          const readerId = data.readerId ? String(data.readerId) : null;
+          const myId = currentUser?.id ? String(currentUser.id) : null;
+          // "Seen" must strictly only trigger when the OTHER participant is the confirmed reader
+          if (!readerId || (myId && readerId.toLowerCase() === myId.toLowerCase())) {
+            return;
+          }
+          const upToTimestamp = data.upToTimestamp;
+          const upToTsNum = upToTimestamp ? new Date(upToTimestamp).getTime() : Infinity;
+          setActiveMessages((prev) =>
+            prev.map((m) => {
+              if (!checkIsMe(m)) return m;
+              const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+              if (mTime <= upToTsNum + 2000) {
+                return { ...m, read: true };
+              }
+              return m;
+            })
+          );
+          setConversations((prev) =>
+            prev.map((c) =>
+              String(c.id) === String(currentConvId) || String(c.id) === String(activeConversationId)
+                ? {
+                    ...c,
+                    messages: (c.messages || []).map((m) => {
+                      if (!checkIsMe(m)) return m;
+                      const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                      if (mTime <= upToTsNum + 2000) {
+                        return { ...m, read: true };
+                      }
+                      return m;
+                    }),
+                  }
+                : c
+            )
+          );
+        }
+      } else if (data.type === 'UNSEND_MESSAGE') {
+        const unsendId = String(data.messageId || '');
+        if (unsendId) {
+          deletedMsgIdsRef.current.add(unsendId);
+          chatService.rememberUnsentMessageId(unsendId);
+          setActiveMessages((prev) => {
+            const remaining = prev.filter((m) => String(m.id) !== unsendId);
+            updateConvFromLastMessage(currentConvId, remaining, true);
+            return remaining;
+          });
+        }
       }
     };
 
-    window.addEventListener('focus', handleFocusOrVisible);
-    document.addEventListener('visibilitychange', handleFocusOrVisible);
-    return () => {
-      window.removeEventListener('focus', handleFocusOrVisible);
-      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+    let bc = null;
+    const handleWindowSync = (evt) => {
+      if (evt?.detail) handleSyncMsg(evt.detail);
     };
-  }, [currentConvId, isChatDrawerOpen, currentUser?.id, isSupabaseConfigured]);
+
+    try {
+      bc = new BroadcastChannel('srmart_chat_sync_channel');
+      bc.onmessage = (event) => handleSyncMsg(event.data);
+    } catch {}
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('srmart_chat_sync', handleWindowSync);
+    }
+
+    return () => {
+      if (bc) bc.close();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('srmart_chat_sync', handleWindowSync);
+      }
+    };
+  }, [currentConvId, activeConversationId, activeChatProduct?.id, activeChatProduct?.slug, currentUser?.id, isSupabaseConfigured, isChatDrawerOpen, conversations]);
+
+
+
+  // Clean up pending read receipt debounce when switching conversations or closing drawer
+  useEffect(() => {
+    return () => {
+      if (readReceiptDebounceRef.current) {
+        clearTimeout(readReceiptDebounceRef.current);
+      }
+    };
+  }, [currentConvId, isChatDrawerOpen]);
 
   // Close message action menu when clicking outside
   useEffect(() => {
@@ -1902,7 +2089,7 @@ export default function ChatDrawer({ onNavigate }) {
             setActiveMessages((prev) =>
               prev.map((m) =>
                 (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId) || String(m.id) === String(sentMsg.id) || isSameMsg(m, sentMsg))
-                  ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: task.clientTempId, read: m.read || Boolean(sentMsg.read), failed: false }
+                  ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: task.clientTempId, read: Boolean(sentMsg.read), failed: false }
                   : m
               )
             );
@@ -1995,7 +2182,7 @@ export default function ChatDrawer({ onNavigate }) {
     userScrolledRef.current = false;
     setShowScrollBottomBtn(false);
 
-    setActiveMessages((prev) => [...prev, optimisticBubble]);
+    setActiveMessages((prev) => [...prev, optimisticBubble].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b)));
     requestAnimationFrame(() => {
       scrollToBottom('smooth');
     });
@@ -2407,7 +2594,9 @@ export default function ChatDrawer({ onNavigate }) {
                 ref={messagesContainerRef}
                 onScroll={handleContainerScroll}
                 onWheel={() => { userScrolledRef.current = true; }}
-                onTouchMove={() => { userScrolledRef.current = true; }}
+                onPointerDown={() => {
+                  lastUserInteractionRef.current = Date.now();
+                }}
                 style={{ overflowAnchor: 'auto' }}
                 className="flex-1 p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
               >
@@ -2511,8 +2700,11 @@ export default function ChatDrawer({ onNavigate }) {
                         visibleMessages.push(m);
                       } else {
                         const existing = visibleMessages[dupIdx];
-                        const mergedRead = Boolean(existing.read) || Boolean(m.read);
+                        const isMe = checkIsMe(m);
                         const isMServer = m.id && !String(m.id).startsWith('msg-') && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(m.id));
+                        const mergedRead = isMe
+                          ? (isMServer ? Boolean(m.read) : (Boolean(existing.read) && Boolean(m.read)))
+                          : (Boolean(existing.read) || Boolean(m.read));
                         if (isMServer) {
                           visibleMessages[dupIdx] = {
                             ...existing,
@@ -2529,6 +2721,11 @@ export default function ChatDrawer({ onNavigate }) {
                         }
                       }
                     }
+
+                    // ⚡ STRICT CHRONOLOGICAL SORTING:
+                    // Guarantee that messages are rendered in exact chronological order according to timestamp.
+                    // Receiver and sent messages are aligned with zero misalignment.
+                    visibleMessages.sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
 
                   // Pinpoint first unread message ID from visible messages
                   const targetFirstUnreadId = (() => {
@@ -2938,6 +3135,7 @@ export default function ChatDrawer({ onNavigate }) {
                   value={inputText}
                   onChange={handleInputChange}
                   onFocus={() => {
+                    lastUserInteractionRef.current = Date.now();
                     setTimeout(() => {
                       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
                     }, 250);
@@ -3264,10 +3462,10 @@ export default function ChatDrawer({ onNavigate }) {
                         (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                       );
                       const sortedMsgs = [...validMsgs].sort(
-                        (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
+                        (a, b) => getMsgTimeMs(a) - getMsgTimeMs(b)
                       );
                       const lastMsg = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
-                      const lastMsgTime = lastMsg ? new Date(lastMsg.createdAt || lastMsg.time || 0).getTime() : 0;
+                      const lastMsgTime = lastMsg ? getMsgTimeMs(lastMsg) : 0;
                       const convLastTime = conv.lastMessageAt ? new Date(conv.lastMessageAt).getTime() : 0;
 
                       // Is conv.lastMessage newer than local cached messages?

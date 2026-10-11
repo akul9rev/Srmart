@@ -15,15 +15,21 @@ try {
 export const chatService = {
   recentlyReadConvMap: new Map(),
 
-  getReadTimestampKey(userId = null) {
-    if (userId) return `srmart_last_read_timestamps_${userId}`;
+  getResolvedUserId(userId = null) {
+    if (userId) return String(userId);
     try {
-      const raw = localStorage.getItem('srmart_active_user');
+      const raw = localStorage.getItem('srmart_auth_session');
       if (raw) {
         const u = JSON.parse(raw);
-        if (u?.id) return `srmart_last_read_timestamps_${u.id}`;
+        if (u?.id) return String(u.id);
       }
     } catch (e) {}
+    return null;
+  },
+
+  getReadTimestampKey(userId = null) {
+    const resolvedId = this.getResolvedUserId(userId);
+    if (resolvedId) return `srmart_last_read_timestamps_${resolvedId}`;
     return 'srmart_last_read_timestamps_shared';
   },
 
@@ -32,28 +38,68 @@ export const chatService = {
    */
   getLastReadTimestamp(convId, userId = null) {
     if (!convId) return 0;
-    try {
-      const key = this.getReadTimestampKey(userId);
-      const raw = localStorage.getItem(key);
-      if (raw) {
-        const map = JSON.parse(raw);
-        if (map && map[String(convId)]) {
-          return Number(map[String(convId)]) || 0;
+    const strConvId = String(convId);
+    const resolvedId = this.getResolvedUserId(userId);
+    let maxTs = 0;
+
+    // 1. In-memory map (isolated per user)
+    const memKey = resolvedId ? `${resolvedId}:${strConvId}` : strConvId;
+    const memTs = Number(this.recentlyReadConvMap.get(memKey)) || 0;
+    if (memTs > maxTs) maxTs = memTs;
+
+    // 2. User-partitioned storage
+    if (resolvedId) {
+      try {
+        const rawUser = localStorage.getItem(`srmart_last_read_timestamps_${resolvedId}`);
+        if (rawUser) {
+          const map = JSON.parse(rawUser);
+          const ts = Number(map?.[strConvId]) || 0;
+          if (ts > maxTs) maxTs = ts;
         }
-      }
-    } catch (e) {}
-    return 0;
+      } catch (e) {}
+    } else {
+      // 3. Shared storage (cross-component fallback strictly only if NO resolved user)
+      try {
+        const rawShared = localStorage.getItem('srmart_last_read_timestamps_shared');
+        if (rawShared) {
+          const map = JSON.parse(rawShared);
+          const ts = Number(map?.[strConvId]) || 0;
+          if (ts > maxTs) maxTs = ts;
+        }
+      } catch (e) {}
+    }
+
+    return maxTs;
   },
 
   setLastReadTimestamp(convId, timestamp = Date.now(), userId = null) {
     if (!convId) return;
-    try {
-      const key = this.getReadTimestampKey(userId);
-      const raw = localStorage.getItem(key);
-      const map = raw ? JSON.parse(raw) : {};
-      map[String(convId)] = Number(timestamp);
-      localStorage.setItem(key, JSON.stringify(map));
-    } catch (e) {}
+    const strConvId = String(convId);
+    const numTs = Number(timestamp) || 0;
+
+    // If caller passed 0 or negative, ignore it to prevent blowing away read history
+    if (numTs <= 0) return;
+
+    const resolvedId = this.getResolvedUserId(userId);
+    const memKey = resolvedId ? `${resolvedId}:${strConvId}` : strConvId;
+    this.recentlyReadConvMap.set(memKey, numTs);
+
+    if (!resolvedId) {
+      try {
+        const rawShared = localStorage.getItem('srmart_last_read_timestamps_shared');
+        const sharedMap = rawShared ? JSON.parse(rawShared) : {};
+        sharedMap[strConvId] = numTs;
+        localStorage.setItem('srmart_last_read_timestamps_shared', JSON.stringify(sharedMap));
+      } catch (e) {}
+    } else {
+      try {
+        const key = `srmart_last_read_timestamps_${resolvedId}`;
+        const rawUser = localStorage.getItem(key);
+        const userMap = rawUser ? JSON.parse(rawUser) : {};
+        userMap[strConvId] = numTs;
+        localStorage.setItem(key, JSON.stringify(userMap));
+      } catch (e) {}
+    }
   },
 
   formatTimeAmPm(dateInput) {
@@ -800,11 +846,7 @@ export const chatService = {
 
       // Instantly refresh inboxes in this browser once pushed chats exist on the server
       if (pushedAny) {
-        try {
-          const bc = new BroadcastChannel('srmart_chat_sync_channel');
-          bc.postMessage({ type: 'SYNC_CONVERSATIONS' });
-          bc.close();
-        } catch (e) {}
+        this.broadcastSync({ type: 'SYNC_CONVERSATIONS' });
       }
     } finally {
       this._syncingLocal = false;
@@ -1075,6 +1117,25 @@ export const chatService = {
   },
 
   /**
+   * Universal chat sync dispatcher:
+   * 1. Delivers across tabs/windows via HTML5 BroadcastChannel
+   * 2. Delivers synchronously within the current tab/window via CustomEvent
+   */
+  broadcastSync(payload) {
+    if (!payload) return;
+    try {
+      const bc = new BroadcastChannel('srmart_chat_sync_channel');
+      bc.postMessage(payload);
+      bc.close();
+    } catch (e) {}
+    try {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('srmart_chat_sync', { detail: payload }));
+      }
+    } catch (e) {}
+  },
+
+  /**
    * Channel management helpers for Realtime WebSocket messaging
    */
   async ensureRealtimeAuth() {
@@ -1082,14 +1143,14 @@ export const chatService = {
     try {
       const { data } = await supabase.auth.getSession();
       if (data?.session?.access_token) {
-        supabase.realtime.setAuth(data.session.access_token);
+        await supabase.realtime.setAuth(data.session.access_token);
       }
     } catch (e) {}
   },
 
   getOrCreateChannel(conversationId) {
     if (!isSupabaseConfigured || !conversationId) return null;
-    this.ensureRealtimeAuth();
+    this.ensureRealtimeAuth().catch(() => {});
     const channelName = `chat_${conversationId}`;
     const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
     const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
@@ -1104,7 +1165,7 @@ export const chatService = {
 
   getOrCreateUserChannel(userId) {
     if (!isSupabaseConfigured || !userId) return null;
-    this.ensureRealtimeAuth();
+    this.ensureRealtimeAuth().catch(() => {});
     const channelName = `user_inbox_${userId}`;
     const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
     const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
@@ -1119,6 +1180,7 @@ export const chatService = {
 
   sendBroadcast(channel, event, payload) {
     if (!channel) return;
+    this.ensureRealtimeAuth().catch(() => {});
     const doSend = () => {
       try {
         channel.send({
@@ -1134,20 +1196,22 @@ export const chatService = {
     if (channel.state === 'joined' || channel.state === 'subscribed') {
       doSend();
     } else if (channel.state === 'joining' || channel.state === 'subscribing') {
-      setTimeout(doSend, 200);
-      setTimeout(doSend, 600);
+      setTimeout(doSend, 150);
+      setTimeout(doSend, 500);
     } else {
-      channel.subscribe((status) => {
+      channel.subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
           doSend();
+        } else if (status === 'CHANNEL_ERROR') {
+          logger.warn(`[REALTIME] Channel ${channel.topic} subscription status:`, status);
         }
       });
       setTimeout(() => {
         if (channel.state === 'joined' || channel.state === 'subscribed') {
           doSend();
         }
-      }, 350);
-      setTimeout(doSend, 800);
+      }, 300);
+      setTimeout(doSend, 700);
     }
   },
 
@@ -1168,17 +1232,13 @@ export const chatService = {
       ...(convMeta || {}),
     };
 
-    // 1. Cross-tab instant local sync
-    try {
-      const bc = new BroadcastChannel('srmart_chat_sync_channel');
-      bc.postMessage({
-        type: 'NEW_CHAT_MESSAGE',
-        conversationId: String(conversationId),
-        message: msgRow,
-        ...payload,
-      });
-      bc.close();
-    } catch (e) {}
+    // 1. Cross-tab and same-window instant local sync
+    this.broadcastSync({
+      type: 'NEW_CHAT_MESSAGE',
+      conversationId: String(conversationId),
+      message: msgRow,
+      ...payload,
+    });
 
     if (!isSupabaseConfigured) return;
 
@@ -1190,11 +1250,17 @@ export const chatService = {
       // 3. Broadcast to recipient's private inbox channel (for instant badge, notifications, and inbox update)
       const targetUserIds = new Set();
       if (convMeta?.recipientId) targetUserIds.add(String(convMeta.recipientId));
+      if (convMeta?.recipient_id) targetUserIds.add(String(convMeta.recipient_id));
       if (Array.isArray(convMeta?.participantIds)) {
         convMeta.participantIds.forEach((pid) => pid && targetUserIds.add(String(pid)));
       }
-      if (convMeta?.sellerId && convMeta?.buyerId) {
-        const otherId = String(msgRow.sender_id) === String(convMeta.sellerId) ? convMeta.buyerId : convMeta.sellerId;
+      if (Array.isArray(convMeta?.participant_ids)) {
+        convMeta.participant_ids.forEach((pid) => pid && targetUserIds.add(String(pid)));
+      }
+      const sId = convMeta?.sellerId || convMeta?.seller_id;
+      const bId = convMeta?.buyerId || convMeta?.buyer_id;
+      if (sId && bId) {
+        const otherId = String(msgRow.sender_id) === String(sId) ? bId : sId;
         if (otherId) targetUserIds.add(String(otherId));
       }
       // Also notify the SENDER's own inbox so their other devices update in realtime.
@@ -1213,9 +1279,6 @@ export const chatService = {
   /**
    * Broadcast real-time message deletion event across WebSocket channel and local tabs
    */
-  /**
-   * Broadcast real-time message deletion event across WebSocket channel and local tabs
-   */
   broadcastUnsend(conversationId, messageId, newLastMsg = '', hasRemaining = false, recipientId = null, participantIds = [], newLastTime = null, unreadCount = null) {
     if (!messageId) return;
 
@@ -1228,15 +1291,11 @@ export const chatService = {
       unreadCount: typeof unreadCount === 'number' ? unreadCount : null,
     };
 
-    // Cross-tab broadcast for the same browser
-    try {
-      const bc = new BroadcastChannel('srmart_chat_sync_channel');
-      bc.postMessage({
-        type: 'UNSEND_MESSAGE',
-        ...payload,
-      });
-      bc.close();
-    } catch (e) {}
+    // Cross-tab and same-window broadcast
+    this.broadcastSync({
+      type: 'UNSEND_MESSAGE',
+      ...payload,
+    });
 
     if (!isSupabaseConfigured) return;
 
@@ -1500,20 +1559,21 @@ export const chatService = {
   /**
    * Broadcast real-time message read event across WebSocket channel
    */
-  broadcastMessagesRead(conversationId, readerId, otherUserId = null) {
+  broadcastMessagesRead(conversationId, readerId, otherUserId = null, upToMessageId = null, upToTimestamp = null) {
     if (!conversationId || !readerId) return;
 
-    try {
-      const bc = new BroadcastChannel('srmart_chat_sync_channel');
-      bc.postMessage({ type: 'MESSAGES_READ', conversationId: String(conversationId), readerId: String(readerId) });
-      bc.close();
-    } catch (e) {}
+    const payload = {
+      readerId: String(readerId),
+      conversationId: String(conversationId),
+      upToMessageId: upToMessageId ? String(upToMessageId) : null,
+      upToTimestamp: upToTimestamp || null,
+    };
+
+    this.broadcastSync({ type: 'MESSAGES_READ', ...payload });
 
     if (!isSupabaseConfigured) return;
 
     try {
-      const payload = { readerId: String(readerId), conversationId: String(conversationId) };
-
       // 1. Broadcast on the conversation channel (for participants actively viewing this chat)
       const convChannel = this.getOrCreateChannel(conversationId);
       this.sendBroadcast(convChannel, 'messages_read', payload);
@@ -1531,7 +1591,7 @@ export const chatService = {
   /**
    * Mark unread messages in conversation as read for current user
    */
-  async markMessagesRead(conversationId, currentUserId, otherUserId = null) {
+  async markMessagesRead(conversationId, currentUserId, otherUserId = null, upToMessageId = null, upToTimestamp = null) {
     if (!conversationId || !currentUserId) return;
 
     // Resolve otherUserId immediately from local cached conversations if not provided
@@ -1550,24 +1610,33 @@ export const chatService = {
     }
 
     const strConvId = String(conversationId);
-    this.recentlyReadConvMap.set(strConvId, Date.now());
     this.setLastReadTimestamp(strConvId, Date.now(), currentUserId);
 
-    // Instantly zero out unread in local cache
+    const safeUpToTs = upToTimestamp
+      ? new Date(Math.min(new Date(upToTimestamp).getTime(), Date.now())).toISOString()
+      : new Date().toISOString();
+
+    // Instantly zero out unread in local cache up to specified timestamp
     try {
       const list = this.getStoredConversations(currentUserId);
       if (list && list.length > 0) {
+        const upToTsNum = new Date(safeUpToTs).getTime();
         const updated = list.map((c) =>
           String(c.id) === strConvId
             ? {
                 ...c,
                 unread: false,
                 unreadCount: 0,
-                messages: (c.messages || []).map((m) =>
-                  String(m.sender_id) === String(currentUserId) || m.sender === 'me'
-                    ? m
-                    : { ...m, read: true }
-                ),
+                messages: (c.messages || []).map((m) => {
+                  if (String(m.sender_id) === String(currentUserId) || m.sender === 'me') {
+                    return m;
+                  }
+                  const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                  if (mTime <= upToTsNum) {
+                    return { ...m, read: true };
+                  }
+                  return m;
+                }),
               }
             : c
         );
@@ -1576,20 +1645,28 @@ export const chatService = {
     } catch (e) {}
 
     // 1. ⚡ INSTANT 0ms BROADCAST: Notify other participant immediately over WebSockets & local tabs!
-    this.broadcastMessagesRead(conversationId, currentUserId, resolvedOtherUserId);
+    this.broadcastMessagesRead(conversationId, currentUserId, resolvedOtherUserId, upToMessageId, safeUpToTs);
 
     if (!isSupabaseConfigured) return;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strConvId);
+    if (!isUuid) return;
 
     // 2. Run DB updates asynchronously in background without blocking caller
     (async () => {
       try {
         const safeUserId = String(currentUserId).trim();
-        const { error } = await supabase
+        let query = supabase
           .from('messages')
           .update({ read: true })
-          .eq('conversation_id', conversationId)
+          .eq('conversation_id', strConvId)
           .neq('sender_id', safeUserId)
           .eq('read', false);
+
+        if (upToTimestamp) {
+          query = query.lte('created_at', upToTimestamp);
+        }
+
+        const { error } = await query;
 
         if (error) {
           logger.warn('Notice marking messages read:', error.message);
@@ -1606,7 +1683,7 @@ export const chatService = {
             recipientId = String(currentUserId).trim().toLowerCase() === String(convData.seller_id).trim().toLowerCase()
               ? convData.buyer_id
               : convData.seller_id;
-            this.broadcastMessagesRead(conversationId, currentUserId, recipientId);
+            this.broadcastMessagesRead(conversationId, currentUserId, recipientId, upToMessageId, upToTimestamp);
           }
         }
 
@@ -1684,9 +1761,12 @@ export const chatService = {
         'broadcast',
         { event: 'messages_read' },
         (payload) => {
-          const readerId = payload?.payload?.readerId || payload?.readerId;
+          const p = payload?.payload || payload;
+          const readerId = p?.readerId;
+          const upToMessageId = p?.upToMessageId;
+          const upToTimestamp = p?.upToTimestamp;
           if (onUpdateMessage) {
-            onUpdateMessage({ allSent: true, readerId: readerId || null });
+            onUpdateMessage({ allSent: true, readerId: readerId || null, upToMessageId, upToTimestamp });
           }
         }
       )
@@ -1735,13 +1815,29 @@ export const chatService = {
           }
         }
       )
-      .subscribe((status, err) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          console.warn(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
-        }
-      });
+    let isClosed = false;
+    const initSubscription = async () => {
+      try {
+        await this.ensureRealtimeAuth();
+        if (isClosed) return;
+        channel.subscribe((status, err) => {
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            console.warn(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
+            if (!isClosed) {
+              setTimeout(async () => {
+                if (isClosed) return;
+                await this.ensureRealtimeAuth();
+                channel.subscribe();
+              }, 1200);
+            }
+          }
+        });
+      } catch (e) {}
+    };
+    initSubscription();
 
     return () => {
+      isClosed = true;
       try {
         supabase.removeChannel(channel);
       } catch (e) {}
