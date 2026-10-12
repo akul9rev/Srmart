@@ -76,6 +76,8 @@ DO $$
 BEGIN
   GRANT SELECT (id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at) 
   ON public.profiles TO anon, authenticated;
+  -- Clear any suspended test accounts
+  UPDATE public.profiles SET is_suspended = false WHERE is_suspended = true;
 EXCEPTION WHEN OTHERS THEN
   NULL;
 END $$;
@@ -117,62 +119,59 @@ CREATE POLICY "Users can read own submitted reports"
 
 
 -- -------------------------------------------------------------------------
+-- -------------------------------------------------------------------------
 -- 4. AUTOMATED MODERATION TRIGGER FUNCTION (REPORTS)
--- Auto-deletes listing at 3+ unique student reports
--- Auto-suspends user and deletes their listings at 3+ unique student reports
+-- Auto-deletes listing at 10+ unique student reports and sends a notification to the seller.
+-- No automated user account suspensions are performed.
 -- -------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.auto_moderate_on_report()
 RETURNS TRIGGER AS $$
 DECLARE
   v_listing_reports INT := 0;
   v_target_user_id UUID := NULL;
-  v_user_reports INT := 0;
+  v_listing_title TEXT := 'item';
 BEGIN
   -- 1. Listing Moderation Check
   IF NEW.listing_id IS NOT NULL THEN
-    -- If reported_user_id is not set, resolve it from listing seller
-    IF NEW.reported_user_id IS NULL THEN
-      SELECT seller_id INTO v_target_user_id FROM public.listings WHERE id = NEW.listing_id;
-      IF v_target_user_id IS NOT NULL THEN
-        NEW.reported_user_id := v_target_user_id;
-      END IF;
-    ELSE
-      v_target_user_id := NEW.reported_user_id;
+    -- Resolve seller and title from listing
+    SELECT seller_id, title INTO v_target_user_id, v_listing_title 
+    FROM public.listings 
+    WHERE id = NEW.listing_id;
+
+    IF NEW.reported_user_id IS NULL AND v_target_user_id IS NOT NULL THEN
+      NEW.reported_user_id := v_target_user_id;
     END IF;
 
-    -- Count distinct reporters for this listing
+    -- Count distinct student reporters for this listing
     SELECT COUNT(DISTINCT reporter_id) INTO v_listing_reports
     FROM public.reports
     WHERE listing_id = NEW.listing_id;
 
-    -- If 3 or more distinct students report this listing, auto-delete it
-    IF v_listing_reports >= 3 THEN
+    -- If 10 or more distinct students report this listing, auto-delete it and notify seller
+    IF v_listing_reports >= 10 THEN
       UPDATE public.listings
       SET status = 'deleted', updated_at = now()
       WHERE id = NEW.listing_id;
-    END IF;
-  ELSE
-    v_target_user_id := NEW.reported_user_id;
-  END IF;
 
-  -- 2. User Suspension Check
-  IF v_target_user_id IS NOT NULL THEN
-    -- Count distinct reporters targeting this user (direct user reports or reports on their listings)
-    SELECT COUNT(DISTINCT r.reporter_id) INTO v_user_reports
-    FROM public.reports r
-    LEFT JOIN public.listings l ON r.listing_id = l.id
-    WHERE r.reported_user_id = v_target_user_id OR l.seller_id = v_target_user_id;
-
-    -- If 7 or more distinct students report this user, auto-suspend and delete their listings
-    IF v_user_reports >= 7 THEN
-      UPDATE public.profiles
-      SET is_suspended = true, suspended_at = now(), updated_at = now()
-      WHERE id = v_target_user_id;
-
-      -- Soft-delete all available listings owned by the suspended user
-      UPDATE public.listings
-      SET status = 'deleted', updated_at = now()
-      WHERE seller_id = v_target_user_id AND status = 'available';
+      -- Create an informative notification for the seller explaining the takedown
+      IF v_target_user_id IS NOT NULL THEN
+        IF NOT EXISTS (
+          SELECT 1 FROM public.notifications 
+          WHERE user_id = v_target_user_id 
+            AND listing_id = NEW.listing_id 
+            AND title = 'Listing Removed'
+        ) THEN
+          INSERT INTO public.notifications (user_id, type, title, body, listing_id, read)
+          VALUES (
+            v_target_user_id,
+            'message',
+            'Listing Removed',
+            'Your listing "' || COALESCE(v_listing_title, 'item') || '" was removed because it received 10 community reports for violating campus guidelines.',
+            NEW.listing_id,
+            false
+          );
+        END IF;
+      END IF;
     END IF;
   END IF;
 
@@ -186,54 +185,8 @@ CREATE TRIGGER trg_auto_moderate_report
   FOR EACH ROW
   EXECUTE FUNCTION public.auto_moderate_on_report();
 
-
--- -------------------------------------------------------------------------
--- 5. AUTOMATED MODERATION TRIGGER FUNCTION (SPAM FLAGS)
--- Auto-suspends user if 3+ distinct students flag conversations with them as spam
--- -------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.auto_moderate_on_spam()
-RETURNS TRIGGER AS $$
-DECLARE
-  v_other_user_id UUID;
-  v_spam_flags_count INT := 0;
-BEGIN
-  -- Determine the other participant in the flagged conversation
-  SELECT 
-    CASE 
-      WHEN buyer_id = NEW.user_id THEN seller_id 
-      ELSE buyer_id 
-    END INTO v_other_user_id
-  FROM public.conversations
-  WHERE id = NEW.conversation_id;
-
-  IF v_other_user_id IS NOT NULL THEN
-    -- Count how many distinct students have marked conversations with this user as spam
-    SELECT COUNT(DISTINCT usc.user_id) INTO v_spam_flags_count
-    FROM public.user_spam_conversations usc
-    JOIN public.conversations c ON usc.conversation_id = c.id
-    WHERE (c.buyer_id = v_other_user_id OR c.seller_id = v_other_user_id)
-      AND usc.user_id <> v_other_user_id;
-
-    -- If 7 or more students flagged this user as spam, auto-suspend user and delete their listings
-    IF v_spam_flags_count >= 7 THEN
-      UPDATE public.profiles
-      SET is_suspended = true, suspended_at = now(), updated_at = now()
-      WHERE id = v_other_user_id;
-
-      UPDATE public.listings
-      SET status = 'deleted', updated_at = now()
-      WHERE seller_id = v_other_user_id AND status = 'available';
-    END IF;
-  END IF;
-
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
-
+-- Drop any previous spam suspension triggers
 DROP TRIGGER IF EXISTS trg_auto_moderate_spam ON public.user_spam_conversations;
-CREATE TRIGGER trg_auto_moderate_spam
-  AFTER INSERT ON public.user_spam_conversations
-  FOR EACH ROW
-  EXECUTE FUNCTION public.auto_moderate_on_spam();
+DROP FUNCTION IF EXISTS public.auto_moderate_on_spam();
 
 COMMIT;

@@ -525,19 +525,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
       <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
         
-        {/* PERMANENT SUSPENSION ALERT BANNER */}
-        {currentUser?.isSuspended && (
-          <div className="p-5 rounded-2xl bg-red-950/70 border border-red-500/50 text-red-200 shadow-xl flex items-start gap-3.5 animate-fadeIn">
-            <span className="text-2xl flex-shrink-0">⚠️</span>
-            <div className="space-y-1">
-              <div className="text-base font-bold text-white tracking-wide">Account Suspended</div>
-              <p className="text-xs sm:text-sm text-red-200/90 leading-relaxed">
-                Your campus student account has been suspended following community moderation reports. Your active listings have been taken down, and creating new listings or sending messages is disabled.
-              </p>
-            </div>
-          </div>
-        )}
-
         {/* ========================================================================= */}
         {/* HERO PROFILE HEADER CARD                                                  */}
         {/* ========================================================================= */}

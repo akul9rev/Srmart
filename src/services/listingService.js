@@ -809,12 +809,11 @@ export const listingService = {
       throw new Error("Couldn't submit report. Please check your connection and try again.");
     }
 
-    // Automated Moderation Enforcement Check (3+ unique student reports)
+    // Automated Moderation Enforcement Check (10+ unique student reports)
     let listingAutoDeleted = false;
-    let userAutoSuspended = false;
 
     try {
-      // 1. Check listing report threshold
+      // 1. Check listing report threshold (10+ unique student reports)
       if (listingId) {
         const { data: repList } = await supabase
           .from('reports')
@@ -822,34 +821,25 @@ export const listingService = {
           .eq('listing_id', listingId);
 
         const distinctReporters = new Set((repList || []).map((r) => r.reporter_id)).size;
-        if (distinctReporters >= 3) {
+        if (distinctReporters >= 10) {
           await this.deleteListing(listingId);
           listingAutoDeleted = true;
-        }
-      }
 
-      // 2. Check user suspension threshold
-      if (targetUserId) {
-        const { data: userRepList } = await supabase
-          .from('reports')
-          .select('reporter_id')
-          .eq('reported_user_id', targetUserId);
-
-        const distinctUserReporters = new Set((userRepList || []).map((r) => r.reporter_id)).size;
-        if (distinctUserReporters >= 7) {
-          await supabase
-            .from('profiles')
-            .update({ is_suspended: true, suspended_at: new Date().toISOString() })
-            .eq('id', targetUserId);
-
-          // Soft-delete all active listings for the suspended user
-          await supabase
-            .from('listings')
-            .update({ status: 'deleted', updated_at: new Date().toISOString() })
-            .eq('seller_id', targetUserId)
-            .eq('status', 'available');
-
-          userAutoSuspended = true;
+          // Send message/notification to seller explaining the removal
+          if (targetUserId) {
+            try {
+              await supabase.from('notifications').insert({
+                user_id: targetUserId,
+                type: 'message',
+                title: 'Listing Removed',
+                body: 'Your listing was removed because it received 10 community reports for violating campus guidelines.',
+                listing_id: listingId,
+                read: false,
+              });
+            } catch (notifErr) {
+              console.warn('Seller removal notification notice:', notifErr);
+            }
+          }
         }
       }
     } catch (modErr) {
@@ -859,7 +849,6 @@ export const listingService = {
     return {
       success: true,
       listingAutoDeleted,
-      userAutoSuspended,
     };
   },
 

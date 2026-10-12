@@ -845,11 +845,6 @@ export default function PublishPage({ onNavigate, currentPath }) {
       return;
     }
 
-    if (currentUser?.isSuspended) {
-      setErrors((prev) => ({ ...prev, general: 'Your account has been suspended due to policy reports. You cannot publish or edit items.' }));
-      setShowPreview(false);
-      return;
-    }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setErrors((prev) => ({ ...prev, general: "You're offline. Please check your connection and try again." }));
@@ -1055,35 +1050,6 @@ export default function PublishPage({ onNavigate, currentPath }) {
     );
   }
 
-  if (currentUser?.isSuspended) {
-    return (
-      <div className="min-h-screen bg-off-white font-supreme pt-28 sm:pt-36 lg:pt-40 pb-28 relative flex flex-col items-center justify-center px-4 text-center">
-        <div className="bg-black text-white max-w-md w-full rounded-[32px] border border-red-500/30 p-8 sm:p-10 shadow-2xl space-y-6 animate-fadeIn relative overflow-hidden">
-          <div className="w-20 h-20 rounded-full bg-red-500/20 border border-red-500/50 text-red-400 flex items-center justify-center mx-auto text-3xl shadow-[0_0_30px_rgba(239,68,68,0.25)]">
-            🚫
-          </div>
-
-          <div className="space-y-2">
-            <h2 className="font-unica text-3xl uppercase tracking-wider text-red-400">
-              Account Suspended
-            </h2>
-            <p className="text-white/70 text-sm leading-relaxed">
-              Your account has been suspended due to multiple policy violation reports from students. You cannot publish or edit listings.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-3 pt-2">
-            <button
-              onClick={() => onNavigate('/')}
-              className="w-full py-3.5 bg-white/10 hover:bg-white/15 text-white font-bold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer border border-white/20"
-            >
-              ← Back to Marketplace
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   if (publishedItem) {
     return (

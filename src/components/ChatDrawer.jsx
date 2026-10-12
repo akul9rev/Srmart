@@ -63,10 +63,8 @@ export default function ChatDrawer({ onNavigate }) {
     markConvAsSpam,
     unmarkConvSpam,
     submitReport,
-    submitUserReport,
     openUserProfileModal,
     isListingReported,
-    isUserReported,
     openAuthModal,
   } = useMarketplace();
 
@@ -237,50 +235,11 @@ export default function ChatDrawer({ onNavigate }) {
     return true;
   };
 
-  // Report User State
-  const [reportUserModalOpen, setReportUserModalOpen] = useState(false);
-  const [reportUserReason, setReportUserReason] = useState('Harassment or offensive behavior');
-  const [reportUserDescription, setReportUserDescription] = useState('');
-  const [submittingUserReport, setSubmittingUserReport] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
 
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
-  };
-
-  const handleOpenUserReportModal = () => {
-    setReportUserReason('Harassment or offensive behavior');
-    setReportUserDescription('');
-    setReportUserModalOpen(true);
-  };
-
-  const handleSubmitUserReport = async (e) => {
-    e.preventDefault();
-    if (!currentConv) return;
-
-    setSubmittingUserReport(true);
-    try {
-      const targetUserId = currentConv.sellerId || currentConv.buyerId || currentConv.otherUserId;
-      const res = await submitReport(
-        { reportedUserId: targetUserId, listingId: currentConv.productId },
-        reportUserReason,
-        reportUserDescription
-      );
-
-      if (res && res.success !== false) {
-        setReportUserModalOpen(false);
-        setReportUserDescription('');
-        showToast('User report submitted! Our campus moderation team will review this student within 24 hours.');
-      } else {
-        showToast(res?.error || "Couldn't submit the user report. Please try again.");
-      }
-    } catch (err) {
-      console.error('User report submission error:', err);
-      showToast(err?.message || "Couldn't submit the user report. Please try again.");
-    } finally {
-      setSubmittingUserReport(false);
-    }
   };
 
   const deletedMsgIdsRef = useRef(chatService.getUnsentMessageIds());
@@ -2184,10 +2143,6 @@ export default function ChatDrawer({ onNavigate }) {
 
     if (uploadingImage) return;
 
-    if (currentUser?.isSuspended) {
-      showToast('Your account is currently suspended. Messaging has been disabled.');
-      return;
-    }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       showToast("You're offline. Please check your connection and try again.");
@@ -2570,29 +2525,6 @@ export default function ChatDrawer({ onNavigate }) {
                     </svg>
                   </button>
                 )}
-
-                {(() => {
-                  const otherUid = currentConv?.sellerId || currentConv?.buyerId || currentConv?.otherUserId;
-                  const isUserRep = Boolean(otherUid && isUserReported && isUserReported(otherUid));
-                  return (
-                    <button
-                      type="button"
-                      onClick={isUserRep ? () => showToast('You have already reported this student. Our moderation team is reviewing this account.') : handleOpenUserReportModal}
-                      className={`p-2 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
-                        isUserRep
-                          ? 'bg-red-500/25 text-red-300 border border-red-500/40'
-                          : 'text-white/50 hover:text-red-400 hover:bg-white/10'
-                      }`}
-                      title={isUserRep ? 'User Reported (Under Review)' : `Report ${currentConv.sellerName}`}
-                      aria-label="Report User"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill={isUserRep ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-                        <line x1="4" y1="22" x2="4" y2="15" />
-                      </svg>
-                    </button>
-                  );
-                })()}
               </>
             )}
             <button
@@ -2631,42 +2563,18 @@ export default function ChatDrawer({ onNavigate }) {
               </div>
             )}
 
-            {/* PERMANENT USER REPORT ALERT BANNER */}
-            {(() => {
-              const otherUid = currentConv?.sellerId || currentConv?.buyerId || currentConv?.otherUserId;
-              const isUserRep = Boolean(otherUid && isUserReported && isUserReported(otherUid));
-              if (!isUserRep) return null;
-              return (
-                <div className="bg-red-500/15 border-b border-red-500/35 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-red-200 font-medium flex-shrink-0 animate-fadeIn">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-base flex-shrink-0">🛡️</span>
-                    <span>You have reported this student for policy review. Our moderation team is investigating.</span>
-                  </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-red-500/20 text-red-300 border border-red-500/30 flex-shrink-0">
-                    Under Review
-                  </span>
-                </div>
-              );
-            })()}
-
             {/* PERMANENT LISTING REPORT ALERT BANNER */}
-            {(() => {
-              const otherUid = currentConv?.sellerId || currentConv?.buyerId || currentConv?.otherUserId;
-              const isUserRep = Boolean(otherUid && isUserReported && isUserReported(otherUid));
-              const isItemRep = Boolean(currentConv?.productId && isListingReported && isListingReported(currentConv.productId));
-              if (isUserRep || !isItemRep) return null;
-              return (
-                <div className="bg-red-500/15 border-b border-red-500/35 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-red-200 font-medium flex-shrink-0 animate-fadeIn">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-base flex-shrink-0">🛡️</span>
-                    <span>You reported this item for campus community review.</span>
-                  </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-red-500/20 text-red-300 border border-red-500/30 flex-shrink-0">
-                    Under Review
-                  </span>
+            {Boolean(currentConv?.productId && isListingReported && isListingReported(currentConv.productId)) && (
+              <div className="bg-red-500/15 border-b border-red-500/35 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-red-200 font-medium flex-shrink-0 animate-fadeIn">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-base flex-shrink-0">🛡️</span>
+                  <span>You reported this item for campus community review.</span>
                 </div>
-              );
-            })()}
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-red-500/20 text-red-300 border border-red-500/30 flex-shrink-0">
+                  Under Review
+                </span>
+              </div>
+            )}
 
             {/* ITEM SOLD ALERT BANNER */}
             {(convProduct?.status === 'sold' || currentConv?.status === 'sold') && (() => {
@@ -3164,25 +3072,10 @@ export default function ChatDrawer({ onNavigate }) {
             </div>
 
             {/* MESSAGE INPUT DOCK */}
-            {currentUser?.isSuspended ? (
-              <div className="p-4 bg-[#141612] border-t border-red-500/20 text-center flex flex-col items-center justify-center gap-1.5 flex-shrink-0 relative z-20">
-                <div className="text-red-400 text-xs font-semibold flex items-center gap-1.5">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="flex-shrink-0">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="12" />
-                    <line x1="12" y1="16" x2="12.01" y2="16" />
-                  </svg>
-                  <span>Account Suspended</span>
-                </div>
-                <p className="text-white/50 text-[11px] max-w-xs">
-                  Your account has been suspended due to community reports. Sending messages is disabled.
-                </p>
-              </div>
-            ) : (
-              <form 
-                onSubmit={handleSend} 
-                className="p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-black border-t border-white/10 flex flex-col gap-2 sm:gap-2.5 flex-shrink-0 relative z-20"
-              >
+            <form 
+              onSubmit={handleSend} 
+              className="p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-black border-t border-white/10 flex flex-col gap-2 sm:gap-2.5 flex-shrink-0 relative z-20"
+            >
                 {/* Image Preview Bar before sending */}
               {imagePreviewUrl && (
                 <div className="flex items-center justify-between p-2 sm:p-2.5 bg-[#171914] border border-[#70D100]/40 rounded-xl animate-fadeIn">
@@ -3285,7 +3178,6 @@ export default function ChatDrawer({ onNavigate }) {
                 </button>
               </div>
             </form>
-            )}
 
           </div>
 
@@ -3831,98 +3723,6 @@ export default function ChatDrawer({ onNavigate }) {
       />
 
 
-      {/* Compact Aesthetic Report User Modal Popup */}
-      {reportUserModalOpen && currentConv && (
-        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <div>
-                <h3 className="font-unica text-xl text-white uppercase tracking-wider">
-                  Report User
-                </h3>
-                <p className="text-white/50 text-[11px] font-mono mt-0.5">
-                  Student: <strong className="text-white">{currentConv?.sellerName || 'Student'}</strong>
-                </p>
-              </div>
-              <button
-                onClick={() => setReportUserModalOpen(false)}
-                className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm"
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitUserReport} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-white/60 mb-2 font-mono text-[11px] uppercase tracking-wider">
-                  Reason for reporting user
-                </label>
-                <div className="space-y-1.5">
-                  {[
-                    'Harassment or offensive behavior',
-                    'Fraudulent or scam activity',
-                    'No-show or abusive communication',
-                    'Fake profile or impersonation',
-                    'Other campus safety concern',
-                  ].map((reason) => (
-                    <label
-                      key={reason}
-                      onClick={() => setReportUserReason(reason)}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border cursor-pointer transition-all ${
-                        reportUserReason === reason
-                          ? 'bg-[#70D100]/10 border-[#70D100] text-white'
-                          : 'bg-[#171914] border-white/10 text-white/70 hover:border-white/20 hover:text-white'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="reportUserReason"
-                        checked={reportUserReason === reason}
-                        onChange={() => setReportUserReason(reason)}
-                        className="w-3.5 h-3.5 accent-[#70D100] cursor-pointer"
-                      />
-                      <span className="font-medium text-xs">{reason}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-white/60 mb-1 font-mono text-[11px] uppercase tracking-wider">
-                  Description *
-                </label>
-                <textarea
-                  value={reportUserDescription}
-                  onChange={(e) => setReportUserDescription(e.target.value)}
-                  placeholder="Please describe the reason for reporting this student..."
-                  rows="2.5"
-                  required
-                  className="w-full bg-[#171914] border border-white/15 rounded-lg p-2.5 text-white placeholder:text-white/30 outline-none focus:border-[#70D100] resize-none text-xs transition-colors"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={() => setReportUserModalOpen(false)}
-                  className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingUserReport}
-                  className="px-5 py-2 bg-red-500 text-white font-bold uppercase text-[11px] tracking-wider rounded-full hover:bg-red-600 transition-all cursor-pointer shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {submittingUserReport ? 'Submitting...' : 'Submit Report'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </>
   );
 }

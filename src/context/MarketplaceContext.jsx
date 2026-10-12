@@ -654,26 +654,11 @@ export function MarketplaceProvider({ children }) {
     }
   });
 
-  const [reportedUserIds, setReportedUserIds] = useState(() => {
-    try {
-      const saved = localStorage.getItem('srmart_reported_user_ids');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
   useEffect(() => {
     try {
       localStorage.setItem('srmart_reported_listing_ids', JSON.stringify(reportedListingIds));
     } catch (e) {}
   }, [reportedListingIds]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('srmart_reported_user_ids', JSON.stringify(reportedUserIds));
-    } catch (e) {}
-  }, [reportedUserIds]);
 
   // Sync submitted reports from Supabase across all devices
   useEffect(() => {
@@ -682,17 +667,13 @@ export function MarketplaceProvider({ children }) {
       try {
         const { data, error } = await supabase
           .from('reports')
-          .select('listing_id, reported_user_id')
+          .select('listing_id')
           .eq('reporter_id', currentUser.id);
 
         if (!error && Array.isArray(data)) {
           const lIds = data.map((r) => r.listing_id).filter(Boolean).map(String);
-          const uIds = data.map((r) => r.reported_user_id).filter(Boolean).map(String);
           if (lIds.length > 0) {
             setReportedListingIds((prev) => Array.from(new Set([...prev, ...lIds])));
-          }
-          if (uIds.length > 0) {
-            setReportedUserIds((prev) => Array.from(new Set([...prev, ...uIds])));
           }
         }
       } catch (err) {}
@@ -704,12 +685,6 @@ export function MarketplaceProvider({ children }) {
     if (!id) return false;
     const str = String(id);
     return (reportedListingIds || []).some((item) => String(item) === str);
-  };
-
-  const isUserReported = (id) => {
-    if (!id) return false;
-    const str = String(id);
-    return (reportedUserIds || []).some((item) => String(item) === str);
   };
 
   const toggleSpamConv = (convId, e) => {
@@ -864,29 +839,9 @@ export function MarketplaceProvider({ children }) {
       )
       .subscribe();
 
-    const profileChannel = supabase
-      .channel(`profile_suspension_sync_${currentUser.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'profiles',
-          filter: `id=eq.${currentUser.id}`,
-        },
-        (payload) => {
-          if (payload.new && payload.new.is_suspended !== undefined) {
-            const suspended = Boolean(payload.new.is_suspended);
-            setCurrentUser((prev) => (prev ? { ...prev, isSuspended: suspended } : prev));
-          }
-        }
-      )
-      .subscribe();
-
     return () => {
       try {
         supabase.removeChannel(spamChannel);
-        supabase.removeChannel(profileChannel);
       } catch (e) {}
     };
   }, [currentUser?.id]);
@@ -3465,9 +3420,6 @@ export function MarketplaceProvider({ children }) {
   };
 
   const addProduct = async (newProduct) => {
-    if (currentUser?.isSuspended) {
-      throw new Error('Your account has been suspended due to policy reports. You cannot publish new listings.');
-    }
     let created = null;
 
     if (isSupabaseConfigured) {
@@ -4101,20 +4053,12 @@ export function MarketplaceProvider({ children }) {
         deleteListing(targetListingId).catch(() => {});
       }
 
-      // Permanently record submitted report for persistent user alerts
+      // Permanently record submitted report for persistent listing alerts
       if (res && res.success !== false) {
         if (targetListingId) {
           setReportedListingIds((prev) => {
             const next = Array.from(new Set([...prev, String(targetListingId)]));
             try { localStorage.setItem('srmart_reported_listing_ids', JSON.stringify(next)); } catch (e) {}
-            return next;
-          });
-        }
-        const repUid = target?.reportedUserId;
-        if (repUid) {
-          setReportedUserIds((prev) => {
-            const next = Array.from(new Set([...prev, String(repUid)]));
-            try { localStorage.setItem('srmart_reported_user_ids', JSON.stringify(next)); } catch (e) {}
             return next;
           });
         }
@@ -4125,10 +4069,6 @@ export function MarketplaceProvider({ children }) {
       console.error('Error submitting report:', err);
       return { success: false, error: err.message || 'Submission failed' };
     }
-  };
-
-  const submitUserReport = async (reportedUserId, reason, description) => {
-    return submitReport({ reportedUserId }, reason, description);
   };
 
   const unreadNotificationCount = useMemo(() => {
@@ -4387,11 +4327,8 @@ export function MarketplaceProvider({ children }) {
         isPasswordRecoveryMode,
         setIsPasswordRecoveryMode,
         submitReport,
-        submitUserReport,
         reportedListingIds,
-        reportedUserIds,
         isListingReported,
-        isUserReported,
         notifications,
         unreadNotificationCount,
         unreadConversationsCount,

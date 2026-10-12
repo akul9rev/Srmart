@@ -70,17 +70,6 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
         </div>
       )}
 
-      {currentUser?.isSuspended && (
-        <div className="bg-red-600 text-white px-4 py-2 text-xs font-mono font-bold text-center z-50 flex items-center justify-center gap-2 shadow-md sticky top-0">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="flex-shrink-0">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="8" x2="12" y2="12" />
-            <line x1="12" y1="16" x2="12.01" y2="16" />
-          </svg>
-          <span>Account Suspended: Your account has been suspended due to policy reports. New listings and messaging are disabled.</span>
-        </div>
-      )}
-
       {!isAuthPage && <Navbar currentPath={currentPath} onNavigate={navigate} />}
       <main className={`flex-1 ${isProductPage ? 'pb-24 lg:pb-0' : 'pb-24 md:pb-0'}`}>
         {contentToRender}
