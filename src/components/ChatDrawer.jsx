@@ -2949,80 +2949,91 @@ export default function ChatDrawer({ onNavigate }) {
                         >
                           <div className="relative flex items-center gap-2.5 sm:gap-3 max-w-[80%] sm:max-w-[75%] min-w-0">
                             {/* 3-dots trigger button on hover for sender */}
-                            {isMe && (
-                              <div className="relative flex-shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
-                                  }}
-                                  title="Message options"
-                                  aria-label="Message options"
-                                  className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer"
-                                >
-                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                                    <circle cx="12" cy="12" r="2.2" />
-                                    <circle cx="19" cy="12" r="2.2" />
-                                    <circle cx="5" cy="12" r="2.2" />
-                                  </svg>
-                                </button>
+                            {isMe && (() => {
+                              const isFullWidth = Boolean(
+                                (msg.text && (msg.text.length > 45 || msg.text.includes('\n'))) ||
+                                msg.imageUrl
+                              );
 
-                                {/* ── 3-Dots Action Popover Menu Beside the Chat Bubble ── */}
-                                {activeMenuMsgId === msg.id && (
-                                  <div
-                                    className="absolute z-30 right-full mr-2 top-1/2 -translate-y-1/2 bg-[#191c16] border border-white/20 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.85)] p-1.5 flex flex-col gap-1 min-w-[125px] backdrop-blur-md animate-fadeIn"
-                                    onClick={(e) => e.stopPropagation()}
+                              return (
+                                <div className="relative flex-shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setActiveMenuMsgId((prev) => (prev === msg.id ? null : msg.id));
+                                    }}
+                                    title="Message options"
+                                    aria-label="Message options"
+                                    className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer"
                                   >
-                                    {/* Copy Message Option */}
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleCopyMessage(msg);
-                                      }}
-                                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium text-white/90 hover:text-white hover:bg-white/10 transition-colors cursor-pointer w-full text-left"
-                                    >
-                                      {copiedMsgId === msg.id ? (
-                                        <>
-                                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#70D100" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                            <polyline points="20 6 9 17 4 12" />
-                                          </svg>
-                                          <span className="text-[#70D100] font-semibold text-[11px]">Copied!</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-white/60">
-                                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                                          </svg>
-                                          <span className="text-[11px]">Copy</span>
-                                        </>
-                                      )}
-                                    </button>
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                                      <circle cx="12" cy="12" r="2.2" />
+                                      <circle cx="19" cy="12" r="2.2" />
+                                      <circle cx="5" cy="12" r="2.2" />
+                                    </svg>
+                                  </button>
 
-                                    {/* Unsend Message Option */}
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setActiveMenuMsgId(null);
-                                        handleUnsendMessage(msg.id);
-                                      }}
-                                      disabled={deletingMsgId === msg.id}
-                                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer w-full text-left disabled:opacity-50"
+                                  {/* ── 3-Dots Action Popover Menu (Above 3-dots for full width, beside for normal messages) ── */}
+                                  {activeMenuMsgId === msg.id && (
+                                    <div
+                                      className={`absolute z-30 ${
+                                        isFullWidth
+                                          ? 'bottom-full mb-2 left-0'
+                                          : 'right-full mr-2 top-1/2 -translate-y-1/2'
+                                      } bg-[#191c16] border border-white/20 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.85)] p-1.5 flex flex-col gap-1 min-w-[125px] backdrop-blur-md animate-fadeIn`}
+                                      onClick={(e) => e.stopPropagation()}
                                     >
-                                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                        <path d="M3 6h18" />
-                                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                                      </svg>
-                                      <span className="text-[11px]">{deletingMsgId === msg.id ? 'Unsending…' : 'Unsend'}</span>
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            )}
+                                      {/* Copy Message Option */}
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleCopyMessage(msg);
+                                        }}
+                                        className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium text-white/90 hover:text-white hover:bg-white/10 transition-colors cursor-pointer w-full text-left"
+                                      >
+                                        {copiedMsgId === msg.id ? (
+                                          <>
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#70D100" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                              <polyline points="20 6 9 17 4 12" />
+                                            </svg>
+                                            <span className="text-[#70D100] font-semibold text-[11px]">Copied!</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-white/60">
+                                              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                                              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                            </svg>
+                                            <span className="text-[11px]">Copy</span>
+                                          </>
+                                        )}
+                                      </button>
+
+                                      {/* Unsend Message Option */}
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setActiveMenuMsgId(null);
+                                          handleUnsendMessage(msg.id);
+                                        }}
+                                        disabled={deletingMsgId === msg.id}
+                                        className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer w-full text-left disabled:opacity-50"
+                                      >
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                          <path d="M3 6h18" />
+                                          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                                          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                                        </svg>
+                                        <span className="text-[11px]">{deletingMsgId === msg.id ? 'Unsending…' : 'Unsend'}</span>
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
 
                             {/* Message Bubble Wrapper */}
                             <div className="relative min-w-0">
