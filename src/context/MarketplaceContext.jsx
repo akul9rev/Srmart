@@ -3737,6 +3737,7 @@ export function MarketplaceProvider({ children }) {
             itemDeleted: true,
             productId: c.productId || targetId,
             productTitle: c.productTitle || targetTitle || 'Campus Listing',
+            productImage: null,
             status: 'deleted',
           };
         }

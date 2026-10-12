@@ -3406,15 +3406,27 @@ export default function ChatDrawer({ onNavigate }) {
                           className="p-3 sm:p-3.5 bg-[#171914] hover:bg-white/10 border border-white/10 hover:border-[#70D100]/60 rounded-2xl flex items-center justify-between gap-3 transition-all cursor-pointer group shadow-sm"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <img
-                              src={itemImg}
-                              alt={item.title}
-                              onError={(e) => {
-                                e.target.onerror = null;
-                                e.target.src = '/images/placeholder.svg';
-                              }}
-                              className="w-12 h-12 rounded-xl object-cover border border-white/15 shadow-md flex-shrink-0"
-                            />
+                            {isItemDeleted ? (
+                              <div className="w-12 h-12 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center flex-shrink-0 text-red-400 shadow-md">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M3 6h18" />
+                                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                                  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                  <line x1="10" y1="11" x2="10" y2="17" />
+                                  <line x1="14" y1="11" x2="14" y2="17" />
+                                </svg>
+                              </div>
+                            ) : (
+                              <img
+                                src={itemImg}
+                                alt={item.title}
+                                onError={(e) => {
+                                  e.target.onerror = null;
+                                  e.target.src = '/images/placeholder.svg';
+                                }}
+                                className="w-12 h-12 rounded-xl object-cover border border-white/15 shadow-md flex-shrink-0"
+                              />
+                            )}
                             <div className="min-w-0 space-y-0.5">
                               <h5 className="font-medium text-xs sm:text-sm text-white group-hover:text-[#70D100] transition-colors truncate max-w-[160px] sm:max-w-[190px]">
                                 {item.title}

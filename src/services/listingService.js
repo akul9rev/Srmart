@@ -581,7 +581,48 @@ export const listingService = {
     const cleanId = String(listingId).trim();
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
-    // 1. Attempt soft-delete by setting status to 'deleted' (or 'hidden') to preserve conversations/messages
+    // 1. Permanently remove photos from Supabase Storage bucket 'listing-images' and clean up listing_images table
+    try {
+      let imgQuery = supabase.from('listing_images').select('image_url');
+      if (isUuid) {
+        imgQuery = imgQuery.eq('listing_id', cleanId);
+      }
+      const { data: imgRows } = await imgQuery;
+
+      const marker = '/storage/v1/object/public/listing-images/';
+      const storagePathsToRemove = [];
+
+      (imgRows || []).forEach((row) => {
+        const url = row?.image_url;
+        if (url && typeof url === 'string') {
+          let cleanPath = null;
+          const idx = url.indexOf(marker);
+          if (idx !== -1) {
+            cleanPath = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
+          } else if (url.startsWith('listing-images/')) {
+            cleanPath = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
+          }
+          if (cleanPath && !cleanPath.includes('..')) {
+            if (!storagePathsToRemove.includes(cleanPath)) {
+              storagePathsToRemove.push(cleanPath);
+            }
+          }
+        }
+      });
+
+      if (storagePathsToRemove.length > 0) {
+        await supabase.storage.from('listing-images').remove(storagePathsToRemove);
+      }
+      if (isUuid) {
+        await supabase.from('listing_images').delete().eq('listing_id', cleanId);
+      }
+    } catch (storageErr) {
+      if (import.meta.env.DEV) {
+        console.debug('Notice removing deleted listing images from storage:', storageErr);
+      }
+    }
+
+    // 2. Set status to 'deleted' (or 'hidden') to preserve conversations/messages history
     try {
       let updateQuery = supabase
         .from('listings')
