@@ -2551,19 +2551,7 @@ export default function ChatDrawer({ onNavigate }) {
           <div className="flex items-center gap-2">
             {currentConvId && currentConv && (
               <>
-                {(spamConvIds || []).includes(currentConv.id) ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      unmarkConvSpam(currentConv.id);
-                      showToast('Restored chat from Spam');
-                    }}
-                    className="px-2.5 py-1 text-xs rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/30 transition-colors cursor-pointer font-medium flex items-center gap-1"
-                    title="Restore chat to regular inbox"
-                  >
-                    <span>✓ Not Spam</span>
-                  </button>
-                ) : (
+                {!(spamConvIds || []).includes(currentConv.id) && (
                   <button
                     type="button"
                     onClick={() => {
