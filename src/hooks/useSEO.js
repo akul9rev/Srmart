@@ -64,7 +64,7 @@ export function useSEO({
 
     // 1. Document Title
     const formattedTitle = title
-      ? (title.includes('SRMART') || title.includes('Srmart') ? title : `${title} — SRMART`)
+      ? (title.includes('SRMART') || title.includes('Srmart') ? title : `${title} — Srmart`)
       : 'SRMART | Buy & Sell Campus Marketplace for SRM';
     document.title = formattedTitle;
 
