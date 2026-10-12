@@ -2617,97 +2617,102 @@ export default function ChatDrawer({ onNavigate }) {
                 style={{ overflowAnchor: 'auto' }}
                 className="flex-1 p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
               >
-                {/* STATIONARY PRODUCT CONTEXT ITEM CARD AT TOP OF CHAT SCROLL */}
+                {/* STICKY PRODUCT CONTEXT ITEM CARD AT TOP OF CHAT SCROLL */}
                 {currentConv && (
-                  (() => {
-                    const isDeleted = Boolean(
-                      currentConv.isItemDeleted ||
-                      currentConv.itemDeleted ||
-                      currentConv.status === 'deleted' ||
-                      currentConv.status === 'hidden' ||
-                      (convProduct && (convProduct.status === 'deleted' || convProduct.status === 'hidden' || convProduct.isDeleted)) ||
-                      (!convProduct && !currentConv.productId)
-                    );
-
-                    if (isDeleted) {
-                      return (
-                        <div className="bg-[#171914] border border-red-500/20 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-center text-xs shadow-sm">
-                          <span className="text-xs font-bold uppercase tracking-wider text-red-300 bg-red-500/15 border border-red-500/30 px-4 py-1.5 rounded-full flex items-center gap-2 select-none shadow-xs">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400">
-                              <polyline points="3 6 5 6 21 6" />
-                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                            </svg>
-                            Item has been deleted
-                          </span>
-                        </div>
+                  <div 
+                    style={{ overflowAnchor: 'none' }} 
+                    className="sticky top-0 z-20 -mx-4 sm:-mx-5 px-4 sm:px-5 -mt-4 sm:-mt-5 pt-3 sm:pt-3.5 pb-2.5 bg-[#0f110d]/95 backdrop-blur-md border-b border-white/[0.06] shadow-sm mb-3"
+                  >
+                    {(() => {
+                      const isDeleted = Boolean(
+                        currentConv.isItemDeleted ||
+                        currentConv.itemDeleted ||
+                        currentConv.status === 'deleted' ||
+                        currentConv.status === 'hidden' ||
+                        (convProduct && (convProduct.status === 'deleted' || convProduct.status === 'hidden' || convProduct.isDeleted)) ||
+                        (!convProduct && !currentConv.productId)
                       );
-                    }
 
-                    const targetProdKey = !isDeleted ? (convProduct?.id || convProduct?.slug || currentConv.productId) : null;
+                      if (isDeleted) {
+                        return (
+                          <div className="bg-[#171914] border border-red-500/20 rounded-2xl p-3 sm:p-3.5 flex items-center justify-center text-xs shadow-sm">
+                            <span className="text-xs font-bold uppercase tracking-wider text-red-300 bg-red-500/15 border border-red-500/30 px-4 py-1.5 rounded-full flex items-center gap-2 select-none shadow-xs">
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400">
+                                <polyline points="3 6 5 6 21 6" />
+                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                              </svg>
+                              Item has been deleted
+                            </span>
+                          </div>
+                        );
+                      }
 
-                    return (
-                      <div className="bg-[#171914] border border-white/10 rounded-2xl p-3 sm:p-3.5 mb-4 flex items-center justify-between text-xs shadow-sm">
-                        <div 
-                          onClick={() => targetProdKey && handleViewProduct(targetProdKey)}
-                          className="flex items-center gap-3 truncate cursor-pointer group"
-                        >
-                          {(() => {
-                            const isSoldExpired = Boolean(
-                              (convProduct?.status === 'sold' || currentConv?.status === 'sold') &&
-                              (!convProduct?.images?.length || convProduct?.images?.[0]?.includes('placeholder')) &&
-                              (!currentConv?.productImage || currentConv?.productImage?.includes('placeholder'))
-                            );
+                      const targetProdKey = !isDeleted ? (convProduct?.id || convProduct?.slug || currentConv.productId) : null;
 
-                            if (isSoldExpired) {
-                              return (
-                                <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-400">
-                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-                                    <line x1="7" y1="7" x2="7.01" y2="7" />
-                                  </svg>
-                                </div>
+                      return (
+                        <div className="bg-[#171914] border border-white/10 rounded-2xl p-3 sm:p-3.5 flex items-center justify-between text-xs shadow-sm">
+                          <div 
+                            onClick={() => targetProdKey && handleViewProduct(targetProdKey)}
+                            className="flex items-center gap-3 truncate cursor-pointer group"
+                          >
+                            {(() => {
+                              const isSoldExpired = Boolean(
+                                (convProduct?.status === 'sold' || currentConv?.status === 'sold') &&
+                                (!convProduct?.images?.length || convProduct?.images?.[0]?.includes('placeholder')) &&
+                                (!currentConv?.productImage || currentConv?.productImage?.includes('placeholder'))
                               );
-                            }
 
-                            return (
-                              <img 
-                                src={
-                                  (convProduct?.images?.[0] && !convProduct.images[0].includes('placeholder')) ? convProduct.images[0] :
-                                  (convProduct?.image && !convProduct.image.includes('placeholder')) ? convProduct.image :
-                                  (currentConv.productImage && !currentConv.productImage.includes('placeholder')) ? currentConv.productImage :
-                                  (convProduct?.images?.[0] || convProduct?.image || currentConv.productImage || '/images/placeholder.svg')
-                                } 
-                                alt={convProduct?.title || currentConv.productTitle || 'Item'}
-                                onError={(e) => {
-                                  e.target.onerror = null;
-                                  e.target.src = '/images/placeholder.svg';
-                                }}
-                                className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors" 
-                              />
-                            );
-                          })()}
-                          <div className="truncate space-y-0.5">
-                            <div className="font-unica text-base text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
-                              {convProduct?.title || currentConv.productTitle}
-                            </div>
-                            <div className="font-unica text-base text-[#70D100]">
-                              ₹{convProduct?.price ?? currentConv.productPrice ?? 0}
+                              if (isSoldExpired) {
+                                return (
+                                  <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-400">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                      <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                                      <line x1="7" y1="7" x2="7.01" y2="7" />
+                                    </svg>
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <img 
+                                  src={
+                                    (convProduct?.images?.[0] && !convProduct.images[0].includes('placeholder')) ? convProduct.images[0] :
+                                    (convProduct?.image && !convProduct.image.includes('placeholder')) ? convProduct.image :
+                                    (currentConv.productImage && !currentConv.productImage.includes('placeholder')) ? currentConv.productImage :
+                                    (convProduct?.images?.[0] || convProduct?.image || currentConv.productImage || '/images/placeholder.svg')
+                                  } 
+                                  alt={convProduct?.title || currentConv.productTitle || 'Item'}
+                                  onError={(e) => {
+                                    e.target.onerror = null;
+                                    e.target.src = '/images/placeholder.svg';
+                                  }}
+                                  className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors" 
+                                />
+                              );
+                            })()}
+                            <div className="truncate space-y-0.5">
+                              <div className="font-unica text-base text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
+                                {convProduct?.title || currentConv.productTitle}
+                              </div>
+                              <div className="font-unica text-base text-[#70D100]">
+                                ₹{convProduct?.price ?? currentConv.productPrice ?? 0}
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        {targetProdKey && (
-                          <button
-                            type="button"
-                            onClick={() => handleViewProduct(targetProdKey)}
-                            className="text-xs font-bold uppercase tracking-wider text-black bg-[#70D100] px-3.5 py-1.5 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-md"
-                          >
-                            View Item
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })()
+                          {targetProdKey && (
+                            <button
+                              type="button"
+                              onClick={() => handleViewProduct(targetProdKey)}
+                              className="text-xs font-bold uppercase tracking-wider text-black bg-[#70D100] px-3.5 py-1.5 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-md"
+                            >
+                              View Item
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
                 )}
 
                 {activeMessages.length === 0 ? (
