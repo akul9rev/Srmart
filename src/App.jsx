@@ -31,8 +31,27 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
 
   const isAuthPage = isAuthRoute && (!currentUser || isRecovery);
 
+  // Smoothly fade out and remove the initial pitch-black HTML splash loader once app initialization finishes
+  useEffect(() => {
+    if (!isAppInitializing) {
+      const splash = document.getElementById('app-splash');
+      if (splash) {
+        splash.style.transition = 'opacity 0.35s ease, transform 0.35s ease';
+        splash.style.opacity = '0';
+        splash.style.transform = 'scale(1.02)';
+        splash.style.pointerEvents = 'none';
+        const timer = setTimeout(() => {
+          if (splash && splash.parentNode) {
+            splash.remove();
+          }
+        }, 380);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [isAppInitializing]);
+
   if (isAppInitializing) {
-    return <AppLoader message="Loading Campus Marketplace..." />;
+    return null;
   }
 
   const contentToRender = (currentUser && isAuthRoute && !isRecovery)
