@@ -2682,21 +2682,36 @@ export default function ChatDrawer({ onNavigate }) {
             })()}
 
             {/* ITEM SOLD ALERT BANNER */}
-            {(convProduct?.status === 'sold' || currentConv?.status === 'sold') && (
-              <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-amber-300 font-medium flex-shrink-0 animate-fadeIn">
-                <div className="flex items-center gap-2">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="text-amber-400 flex-shrink-0">
-                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                    <line x1="12" y1="9" x2="12" y2="13" />
-                    <line x1="12" y1="17" x2="12.01" y2="17" />
-                  </svg>
-                  <span>Notice: This item has been marked as <strong className="font-bold underline">SOLD</strong> by the seller.</span>
+            {(convProduct?.status === 'sold' || currentConv?.status === 'sold') && (() => {
+              const isSeller = isListerOfConv(currentConv) || Boolean(
+                currentUser?.id && (
+                  (convProduct?.seller_id && String(convProduct.seller_id) === String(currentUser.id)) ||
+                  (currentConv?.sellerId && String(currentConv.sellerId) === String(currentUser.id))
+                )
+              );
+
+              return (
+                <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-amber-300 font-medium flex-shrink-0 animate-fadeIn">
+                  <div className="flex items-center gap-2">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="text-amber-400 flex-shrink-0">
+                      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                      <line x1="12" y1="9" x2="12" y2="13" />
+                      <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
+                    <span>
+                      {isSeller ? (
+                        <>Notice: This item has been marked as <strong className="font-bold underline">SOLD</strong> by you.</>
+                      ) : (
+                        <>Notice: This item has been marked as <strong className="font-bold underline">SOLD</strong> by the seller.</>
+                      )}
+                    </span>
+                  </div>
+                  <span className="text-[10px] uppercase font-mono font-bold px-2 py-0.5 rounded bg-amber-400/20 text-amber-200 border border-amber-400/30 flex-shrink-0">
+                    Sold Out
+                  </span>
                 </div>
-                <span className="text-[10px] uppercase font-mono font-bold px-2 py-0.5 rounded bg-amber-400/20 text-amber-200 border border-amber-400/30 flex-shrink-0">
-                  Sold Out
-                </span>
-              </div>
-            )}
+              );
+            })()}
 
             {/* MESSAGES FEED WRAPPER */}
             <div className="relative flex-1 min-h-0 flex flex-col">
