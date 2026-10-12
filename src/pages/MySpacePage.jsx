@@ -830,7 +830,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       </div>
                     ) : (
                       <img
-                        src={item.images?.[0] || item.image || '/images/placeholder.svg'}
+                        src={item.coverImage || item.specifications?.coverImage || item.image || item.images?.[0] || '/images/placeholder.svg'}
                         alt={item.title}
                         onError={(e) => {
                           e.target.onerror = null;

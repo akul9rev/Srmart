@@ -150,10 +150,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const isSold = product?.status === 'sold';
   const isProductReported = Boolean(product?.id && isListingReported && isListingReported(product.id));
   const incomingImages = useMemo(() => {
-    if (product?.images && product.images.length > 0) return product.images;
-    if (product?.image) return [product.image];
-    return ['/images/placeholder.svg'];
-  }, [product?.images, product?.image]);
+    let imgs = product?.images && product.images.length > 0 ? product.images : (product?.image ? [product.image] : ['/images/placeholder.svg']);
+    // Fallback for legacy listings where image 0 was previously overwritten by the cover card crop
+    const legacyCover = product?.coverImage || product?.specifications?.coverImage;
+    const originalFirst = product?.specifications?.originalImages?.[0];
+    if (legacyCover && originalFirst && imgs[0] === legacyCover && originalFirst !== legacyCover) {
+      imgs = [originalFirst, ...imgs.slice(1)];
+    }
+    return imgs;
+  }, [product?.images, product?.image, product?.coverImage, product?.specifications]);
 
   const hasRealIncomingImages = useMemo(() => {
     return incomingImages.some((img) => img && !img.includes('placeholder.svg'));

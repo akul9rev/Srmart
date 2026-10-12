@@ -27,8 +27,14 @@ export default function ProductCard({ product, onNavigate }) {
   const isSaved = savedProductIds?.includes(product?.id);
   const isSold = product?.status === 'sold';
 
-  // Seamless image transition state: never show blank or placeholder if a valid previous image existed
-  const incomingImage = (product?.images && product?.images[0]) || product?.image;
+  // Seamless image transition state: prioritize dedicated cover crop for cards, falling back to main image
+  const incomingImage =
+    product?.coverImage ||
+    product?.specifications?.coverImage ||
+    product?.cover_image ||
+    product?.specifications?.cover_image ||
+    product?.image ||
+    (product?.images && product?.images[0]);
   const isIncomingValid = Boolean(incomingImage && !incomingImage.includes('placeholder.svg'));
   const [displayImage, setDisplayImage] = useState(incomingImage || '/images/placeholder.svg');
   const lastValidImageRef = useRef(isIncomingValid ? incomingImage : null);

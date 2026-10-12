@@ -369,21 +369,46 @@ export const listingService = {
       const { error: imgInsertError } = await supabase.from('listing_images').insert(imageRecords);
       if (imgInsertError) throw imgInsertError;
 
-      // 3. Upload and persist original uncropped images if provided in specifications
+      // 3. Upload and persist coverImage & original uncropped images if provided in specifications
+      let uploadedCoverUrl = null;
+      const targetCoverImage = listingData.specifications?.coverImage || listingData.coverImage;
+      if (targetCoverImage && typeof targetCoverImage === 'string') {
+        if (targetCoverImage.startsWith('data:image/')) {
+          try {
+            const coverUploads = await this.uploadImages(effectiveSellerId, [targetCoverImage]);
+            if (coverUploads && coverUploads.length > 0) {
+              uploadedCoverUrl = coverUploads[0];
+            }
+          } catch (coverErr) {
+            console.warn('Cover view image storage upload notice:', coverErr);
+          }
+        } else if (this.isTrustedImageUrl(targetCoverImage)) {
+          uploadedCoverUrl = targetCoverImage;
+        }
+      }
+
+      let originalUrls = undefined;
       if (listingData.specifications?.originalImages && Array.isArray(listingData.specifications.originalImages)) {
         try {
-          const originalUrls = await this.uploadImages(effectiveSellerId, listingData.specifications.originalImages);
-          if (originalUrls && originalUrls.length > 0) {
-            await supabase.from('listings').update({
-              specifications: {
-                ...(newListing.specifications || {}),
-                originalImages: originalUrls,
-                savedCropConfigs: listingData.specifications.savedCropConfigs || {},
-              }
-            }).eq('id', newListing.id);
-          }
+          originalUrls = await this.uploadImages(effectiveSellerId, listingData.specifications.originalImages);
         } catch (origErr) {
           console.warn('Original photos storage upload notice:', origErr);
+        }
+      }
+
+      if (uploadedCoverUrl || (originalUrls && originalUrls.length > 0)) {
+        try {
+          await supabase.from('listings').update({
+            specifications: {
+              ...(newListing.specifications || {}),
+              ...(originalUrls && originalUrls.length > 0 ? { originalImages: originalUrls } : {}),
+              savedCropConfigs: listingData.specifications?.savedCropConfigs || {},
+              coverViewConfigs: listingData.specifications?.coverViewConfigs || {},
+              ...(uploadedCoverUrl ? { coverImage: uploadedCoverUrl } : {}),
+            }
+          }).eq('id', newListing.id);
+        } catch (specUpdateErr) {
+          console.warn('Listing specs update notice:', specUpdateErr);
         }
       }
     } catch (step2Err) {
@@ -529,23 +554,29 @@ export const listingService = {
       }
     }
 
-    // 2. Also upload and persist original uncropped images if provided in specifications
+    // 2. Also upload and persist coverImage & original uncropped images if provided in specifications
     let finalSpecifications = updatedFields.specifications ? { ...updatedFields.specifications } : undefined;
-    if (updatedFields.specifications?.originalImages && Array.isArray(updatedFields.specifications.originalImages)) {
+    if (finalSpecifications) {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         const activeUser = sessionData?.session?.user;
         if (activeUser?.id) {
-          const originalUrls = await this.uploadImages(activeUser.id, updatedFields.specifications.originalImages);
-          if (originalUrls && originalUrls.length > 0) {
-            finalSpecifications = {
-              ...(finalSpecifications || {}),
-              originalImages: originalUrls,
-            };
+          const targetCover = finalSpecifications.coverImage || updatedFields.coverImage;
+          if (targetCover && typeof targetCover === 'string' && targetCover.startsWith('data:image/')) {
+            const coverUploads = await this.uploadImages(activeUser.id, [targetCover]);
+            if (coverUploads && coverUploads.length > 0) {
+              finalSpecifications.coverImage = coverUploads[0];
+            }
+          }
+          if (finalSpecifications.originalImages && Array.isArray(finalSpecifications.originalImages)) {
+            const originalUrls = await this.uploadImages(activeUser.id, finalSpecifications.originalImages);
+            if (originalUrls && originalUrls.length > 0) {
+              finalSpecifications.originalImages = originalUrls;
+            }
           }
         }
       } catch (origErr) {
-        console.warn('Update original photos storage upload notice:', origErr);
+        console.warn('Update photos storage upload notice:', origErr);
       }
     }
 
@@ -867,6 +898,7 @@ export const listingService = {
     }
 
     const mainImage = imageList[0] || '/images/placeholder.svg';
+    const coverImage = row.specifications?.coverImage || row.specifications?.cover_image || null;
 
     return {
       id: row.id,
@@ -879,7 +911,8 @@ export const listingService = {
       pickupLocation: row.pickup_location,
       negotiable: row.negotiable,
       status: row.status,
-      image: mainImage,
+      coverImage: coverImage || mainImage,
+      image: coverImage || mainImage,
       images: imageList.length > 0 ? imageList : [mainImage],
       seller_id: row.seller_id || row.seller?.id,
       seller: {

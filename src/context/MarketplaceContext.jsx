@@ -3626,7 +3626,9 @@ export function MarketplaceProvider({ children }) {
           };
           if (updatedFields.images && updatedFields.images.length > 0) {
             updated.images = updatedFields.images;
-            updated.image = updatedFields.images[0];
+            const effCover = updatedFields.coverImage || updatedFields.specifications?.coverImage || updatedFields.image;
+            updated.image = effCover || updatedFields.images[0];
+            updated.coverImage = effCover || updatedFields.images[0];
           }
           return updated;
         }

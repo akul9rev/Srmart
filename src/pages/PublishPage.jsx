@@ -72,6 +72,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
 
   const [cropTargetIndex, setCropTargetIndex] = useState(null); // index or null
   const [cropSuccessToast, setCropSuccessToast] = useState(false);
+  const [cropToastMessage, setCropToastMessage] = useState('');
   const [savedCropConfigs, setSavedCropConfigs] = useState({});
 
   // Preview fit mode state (was missing, causing crash)
@@ -107,39 +108,31 @@ export default function PublishPage({ onNavigate, currentPath }) {
         setPreviewFitMode('contain');
       }
     }
+    setCropToastMessage('Photo cropped & updated for listing!');
     setCropSuccessToast(true);
     setTimeout(() => setCropSuccessToast(false), 2800);
   };
 
-  // Cover View adjustment state
+  // Cover View adjustment state (marketplace square card cover crop only)
   const [isCoverModalOpen, setIsCoverModalOpen] = useState(false);
   const [coverViewConfigs, setCoverViewConfigs] = useState({});
+  const [coverViewImages, setCoverViewImages] = useState({});
 
   const handleSaveCoverView = (adjustedDataUrl, config) => {
-    const targetIdx = coverIndex;
+    const targetIdx = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
 
-    // Retain pristine original image for full-screen detail view
-    setOriginalImages((prev) => {
-      const copy = [...prev];
-      if (!copy[targetIdx] && images[targetIdx]) {
-        copy[targetIdx] = images[targetIdx];
-      }
-      return copy;
-    });
-
-    setImages((prev) => {
-      const copy = [...prev];
-      if (copy[targetIdx] !== undefined) {
-        copy[targetIdx] = adjustedDataUrl;
-      }
-      return copy;
-    });
+    // Decoupled: Update Cover View exclusively for marketplace cards without altering the listing photos on Product Details Page!
+    setCoverViewImages((prev) => ({
+      ...prev,
+      [targetIdx]: adjustedDataUrl,
+    }));
 
     setCoverViewConfigs((prev) => ({
       ...prev,
       [targetIdx]: config,
     }));
 
+    setCropToastMessage('Cover View updated for marketplace cards!');
     setCropSuccessToast(true);
     setTimeout(() => setCropSuccessToast(false), 2800);
   };
@@ -295,6 +288,9 @@ export default function PublishPage({ onNavigate, currentPath }) {
     if (d.coverViewConfigs && typeof d.coverViewConfigs === 'object') {
       setCoverViewConfigs(d.coverViewConfigs);
     }
+    if (d.coverViewImages && typeof d.coverViewImages === 'object') {
+      setCoverViewImages(d.coverViewImages);
+    }
     if (d.coverIndex !== undefined && typeof d.coverIndex === 'number') {
       setCoverIndex(d.coverIndex);
     }
@@ -353,6 +349,13 @@ export default function PublishPage({ onNavigate, currentPath }) {
       setCoverViewConfigs(found.specifications.coverViewConfigs);
     } else {
       setCoverViewConfigs({});
+    }
+    if (found.specifications?.coverViewImages && typeof found.specifications.coverViewImages === 'object') {
+      setCoverViewImages(found.specifications.coverViewImages);
+    } else if (found.coverImage || found.specifications?.coverImage) {
+      setCoverViewImages({ 0: found.coverImage || found.specifications?.coverImage });
+    } else {
+      setCoverViewImages({});
     }
     if (found.fitMode || found.fit_mode || found.specifications?.fitMode) {
       setPreviewFitMode(found.fitMode || found.fit_mode || found.specifications?.fitMode);
@@ -442,7 +445,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
       gearCount, engine, age, material, dimensions, size,
       departmentSpec, author, edition, subject, notesIncluded,
       brokerage, securityDeposit, peopleCount, previewFitMode,
-      images, originalImages, savedCropConfigs, coverViewConfigs, coverIndex,
+      images, originalImages, savedCropConfigs, coverViewConfigs, coverViewImages, coverIndex,
       updatedAt: Date.now(),
     };
 
@@ -458,7 +461,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
     gearCount, engine, age, material, dimensions, size,
     departmentSpec, author, edition, subject, notesIncluded,
     brokerage, securityDeposit, peopleCount, previewFitMode,
-    images, originalImages, savedCropConfigs, coverViewConfigs, coverIndex,
+    images, originalImages, savedCropConfigs, coverViewConfigs, coverViewImages, coverIndex,
     editId, editingItem, publishedItem,
   ]);
 
@@ -695,6 +698,30 @@ export default function PublishPage({ onNavigate, currentPath }) {
       });
       return next;
     });
+    setCoverViewConfigs((prev) => {
+      const next = {};
+      Object.keys(prev).forEach((key) => {
+        const k = Number(key);
+        if (k < indexToRemove) {
+          next[k] = prev[k];
+        } else if (k > indexToRemove) {
+          next[k - 1] = prev[k];
+        }
+      });
+      return next;
+    });
+    setCoverViewImages((prev) => {
+      const next = {};
+      Object.keys(prev).forEach((key) => {
+        const k = Number(key);
+        if (k < indexToRemove) {
+          next[k] = prev[k];
+        } else if (k > indexToRemove) {
+          next[k - 1] = prev[k];
+        }
+      });
+      return next;
+    });
     setCoverIndex((prev) => {
       if (indexToRemove === prev) return 0;
       if (indexToRemove < prev) return prev - 1;
@@ -865,9 +892,12 @@ export default function PublishPage({ onNavigate, currentPath }) {
         }
       });
 
-      const defaultImage = reorderedImages.length > 0
+      const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
+      const activeCoverImage = coverViewImages[safeCoverIndex] || null;
+
+      const defaultImage = activeCoverImage || (reorderedImages.length > 0
         ? reorderedImages[0]
-        : '/images/placeholder.svg';
+        : '/images/placeholder.svg');
 
       const finalPickupLocation = locationSelect === 'Custom'
         ? customLocation.trim()
@@ -882,6 +912,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
         pickupLocation: finalPickupLocation,
         negotiable: isNegotiable,
         image: defaultImage,
+        coverImage: activeCoverImage || defaultImage,
         images: reorderedImages,
         fitMode: previewFitMode,
         fit_mode: previewFitMode,
@@ -890,6 +921,8 @@ export default function PublishPage({ onNavigate, currentPath }) {
           originalImages: reorderedOriginalImages,
           savedCropConfigs: reorderedCropConfigs,
           coverViewConfigs,
+          coverViewImages,
+          coverImage: activeCoverImage,
         },
 
         // Category specific properties
@@ -997,6 +1030,9 @@ export default function PublishPage({ onNavigate, currentPath }) {
     setPeopleCount('1 BHK (2 Members)');
     setImages([]);
     setOriginalImages([]);
+    setSavedCropConfigs({});
+    setCoverViewConfigs({});
+    setCoverViewImages({});
     setCoverIndex(0);
     setShowPreview(false);
     setPreviewActiveImageIndex(0);
@@ -1671,11 +1707,11 @@ export default function PublishPage({ onNavigate, currentPath }) {
               {/* Thumbnails preview, Frame Size / Fit & Custom Crop selector */}
               {images.length > 0 && (
                 <div className="mt-4 space-y-3">
-                  {/* Toast notification when image cropped */}
+                  {/* Toast notification when image cropped or cover view updated */}
                   {cropSuccessToast && (
                     <div className="p-2.5 rounded-xl bg-[#70D100]/15 border border-[#70D100]/40 text-[#70D100] text-xs font-medium flex items-center gap-2 animate-fadeIn">
                       <span>✓</span>
-                      <span>Photo cropped & updated successfully!</span>
+                      <span>{cropToastMessage || 'Photo cropped & updated successfully!'}</span>
                     </div>
                   )}
 
@@ -1722,9 +1758,16 @@ export default function PublishPage({ onNavigate, currentPath }) {
 
                           {/* Cover Badge */}
                           {isCover && (
-                            <div className="absolute top-2 left-2 bg-[#70D100] text-black text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md flex items-center gap-1 uppercase tracking-wider select-none z-10">
-                              <span>★</span>
-                              <span>Cover</span>
+                            <div className="absolute top-2 left-2 flex items-center gap-1 z-10">
+                              <div className="bg-[#70D100] text-black text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md flex items-center gap-1 uppercase tracking-wider select-none">
+                                <span>★</span>
+                                <span>Cover</span>
+                              </div>
+                              {coverViewImages[index] && (
+                                <div className="bg-black/85 text-[#70D100] text-[9px] font-bold px-1.5 py-0.5 rounded-full border border-[#70D100]/50 shadow-md backdrop-blur-sm" title="Custom cover view set for marketplace cards">
+                                  Card Set
+                                </div>
+                              )}
                             </div>
                           )}
 
@@ -2203,7 +2246,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
           <CoverViewModal
             isOpen={isCoverModalOpen && images.length > 0}
             imageUrl={
-              originalImages[safeCoverIndex] || images[safeCoverIndex] || null
+              images[safeCoverIndex] || null
             }
             initialConfig={
               coverViewConfigs[safeCoverIndex] || null
