@@ -64,12 +64,12 @@ export function useSEO({
 
     // 1. Document Title
     const formattedTitle = title
-      ? (title.includes('Srmart') ? title : `${title} — Srmart`)
-      : 'Srmart';
+      ? (title.includes('SRMART') || title.includes('Srmart') ? title : `${title} — SRMART`)
+      : 'SRMART | Buy & Sell Campus Marketplace for SRM';
     document.title = formattedTitle;
 
     // 2. Meta Description
-    const metaDesc = description || 'SRM Mart (SRMART) is the dedicated campus marketplace for SRM students in Chennai & Kattankulathur. Buy & sell cycles, calculators, lab coats, books, and hostel items on SRM market.';
+    const metaDesc = description || 'SRMART is the dedicated campus marketplace for SRM students in Chennai & Kattankulathur. Buy & sell cycles, calculators, lab coats, books, and hostel items on SRM market.';
     setMetaTag('meta[name="description"]', 'content', metaDesc);
 
     // 2b. Keywords

@@ -1803,7 +1803,9 @@ export const chatService = {
         if (isClosed) return;
         channel.subscribe((status, err) => {
           if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            console.warn(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
+            if (import.meta.env.DEV) {
+              console.debug(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
+            }
             if (!isClosed) {
               setTimeout(async () => {
                 if (isClosed) return;

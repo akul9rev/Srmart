@@ -196,7 +196,9 @@ export const notificationService = {
       )
       .subscribe((status, err) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          console.warn('Realtime notifications channel status notice:', status, err || '');
+          if (import.meta.env.DEV) {
+            console.debug('Realtime notifications channel status notice:', status, err || '');
+          }
         }
       });
 

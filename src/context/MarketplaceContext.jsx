@@ -1627,9 +1627,10 @@ export function MarketplaceProvider({ children }) {
   }, []);
 
   // Realtime Listings & Marketplace Synchronization (Instant multi-device live updates)
-  // Realtime Listings & Marketplace Synchronization (Instant multi-device live updates)
   useEffect(() => {
     if (!isSupabaseConfigured) return;
+    const isSearchBot = typeof navigator !== 'undefined' && /bot|googlebot|crawler|spider|robot|crawling/i.test(navigator.userAgent || '');
+    if (isSearchBot) return;
 
     let channel = null;
     let reconnectTimer = null;
@@ -1948,7 +1949,9 @@ export function MarketplaceProvider({ children }) {
             lastSyncTimeRef.current = Date.now();
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             isSubscribed = false;
-            console.warn('Realtime marketplace channel status notice:', status, err || '');
+            if (import.meta.env.DEV) {
+              console.debug('Realtime marketplace channel status notice:', status, err || '');
+            }
             clearTimeout(reconnectTimer);
             reconnectTimer = setTimeout(() => {
               if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
@@ -2682,7 +2685,9 @@ export function MarketplaceProvider({ children }) {
       )
         userChatChannel.subscribe(async (status, err) => {
           if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            console.warn('Realtime user_inbox status notice:', status, err || '');
+            if (import.meta.env.DEV) {
+              console.debug('Realtime user_inbox status notice:', status, err || '');
+            }
             if (!isCancelled) {
               setTimeout(async () => {
                 if (isCancelled) return;
@@ -2693,7 +2698,9 @@ export function MarketplaceProvider({ children }) {
           }
         });
       } catch (err) {
-        console.warn('Realtime user_inbox setup notice:', err);
+        if (import.meta.env.DEV) {
+          console.debug('Realtime user_inbox setup notice:', err);
+        }
       }
     })();
 
