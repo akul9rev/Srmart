@@ -436,6 +436,9 @@ export default function ChatDrawer({ onNavigate }) {
       const resolvedUpToTs = upToMsgTs || targetIncoming?.createdAt || targetIncoming?.created_at || new Date().toISOString();
 
       const resolvedOther = otherUid || getOtherUserId();
+      firstUnreadMsgIdRef.current = null;
+      initialUnreadRef.current = false;
+      initialUnreadCountRef.current = 0;
       chatService.setLastReadTimestamp(strConvId, Date.now(), currentUser.id);
       chatService.markMessagesRead(strConvId, currentUser.id, resolvedOther, resolvedUpToId, resolvedUpToTs);
       markConversationNotificationsRead(strConvId);
@@ -490,7 +493,10 @@ export default function ChatDrawer({ onNavigate }) {
       const safeCount = Math.min(count, incoming.length);
       const targetIdx = Math.max(0, incoming.length - safeCount);
       const target = incoming[targetIdx];
-      if (target?.id) return String(target.id);
+      // STRICT CHECK: Never return a message that is already read as the unread message!
+      if (target?.id && (!target.read || target.read === false)) {
+        return String(target.id);
+      }
     }
 
     return null;
@@ -637,13 +643,23 @@ export default function ChatDrawer({ onNavigate }) {
         if (currentConv.id) markSellerInquiryRead(currentConv.id);
         const unreadCountNum = Number(currentConv.unreadCount) || 0;
         const isUnread = Boolean(currentConv.unread || unreadCountNum > 0);
-        if (!initialUnreadRef.current && isUnread) {
-          initialUnreadRef.current = true;
-          initialUnreadCountRef.current = unreadCountNum > 0 ? unreadCountNum : 1;
+        if (isUnread) {
+          if (!initialUnreadRef.current) {
+            initialUnreadRef.current = true;
+            initialUnreadCountRef.current = unreadCountNum > 0 ? unreadCountNum : 1;
+          }
+          if (Array.isArray(currentConv.messages) && currentConv.messages.length > 0 && !firstUnreadMsgIdRef.current) {
+            firstUnreadMsgIdRef.current = getFirstUnreadMessageId(currentConv.messages, initialUnreadCountRef.current);
+          }
+        } else {
+          initialUnreadRef.current = false;
+          initialUnreadCountRef.current = 0;
+          firstUnreadMsgIdRef.current = null;
         }
-        if (isUnread && Array.isArray(currentConv.messages) && currentConv.messages.length > 0 && !firstUnreadMsgIdRef.current) {
-          firstUnreadMsgIdRef.current = getFirstUnreadMessageId(currentConv.messages, initialUnreadCountRef.current);
-        }
+      } else {
+        initialUnreadRef.current = false;
+        initialUnreadCountRef.current = 0;
+        firstUnreadMsgIdRef.current = null;
       }
     }
   }, [currentConvId, currentConv]);
@@ -965,15 +981,13 @@ export default function ChatDrawer({ onNavigate }) {
                 initialUnreadRef.current = true;
                 scrolledToUnreadRef.current = false;
                 scrolledForConvIdRef.current = null;
+              } else {
+                firstUnreadMsgIdRef.current = null;
+                initialUnreadRef.current = false;
               }
-            } else if (!firstUnreadMsgIdRef.current) {
-              const unreadId = getFirstUnreadMessageId(freshFiltered, 0);
-              if (unreadId) {
-                firstUnreadMsgIdRef.current = unreadId;
-                initialUnreadRef.current = true;
-                scrolledToUnreadRef.current = false;
-                scrolledForConvIdRef.current = null;
-              }
+            } else {
+              firstUnreadMsgIdRef.current = null;
+              initialUnreadRef.current = false;
             }
 
             const filtered = freshFiltered;
@@ -1057,14 +1071,20 @@ export default function ChatDrawer({ onNavigate }) {
           const sourceMsgs = (localMsgs && localMsgs.length > 0) ? localMsgs : (currentConv?.messages || []);
           if (sourceMsgs && sourceMsgs.length > 0) {
             const filtered = sourceMsgs.filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
-            if (initialUnreadRef.current || initialUnreadCountRef.current > 0 || !firstUnreadMsgIdRef.current) {
+            if (initialUnreadRef.current || initialUnreadCountRef.current > 0) {
               const unreadId = getFirstUnreadMessageId(filtered, initialUnreadCountRef.current);
               if (unreadId) {
                 firstUnreadMsgIdRef.current = unreadId;
                 initialUnreadRef.current = true;
                 scrolledToUnreadRef.current = false;
                 scrolledForConvIdRef.current = null;
+              } else {
+                firstUnreadMsgIdRef.current = null;
+                initialUnreadRef.current = false;
               }
+            } else {
+              firstUnreadMsgIdRef.current = null;
+              initialUnreadRef.current = false;
             }
             setActiveMessages((prev) => {
               const mergedFiltered = filtered.map((fm) => {
@@ -2740,13 +2760,20 @@ export default function ChatDrawer({ onNavigate }) {
                     // Receiver and sent messages are aligned with zero misalignment.
                     visibleMessages.sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
 
-                  // Pinpoint first unread message ID from visible messages
+                  // Pinpoint first unread message ID from visible messages (ONLY if there are actual unread incoming messages)
                   const targetFirstUnreadId = (() => {
+                    const hasUnreadIncoming = visibleMessages.some((m) => !checkIsMe(m) && !m.read);
+                    if (!hasUnreadIncoming) {
+                      return null;
+                    }
+
                     if (firstUnreadMsgIdRef.current) {
                       const match = visibleMessages.find(
                         (m) =>
                           m &&
                           m.id &&
+                          !checkIsMe(m) &&
+                          !m.read &&
                           (String(m.id) === String(firstUnreadMsgIdRef.current) ||
                             (m.clientMsgId && String(m.clientMsgId) === String(firstUnreadMsgIdRef.current)))
                       );
@@ -2754,10 +2781,16 @@ export default function ChatDrawer({ onNavigate }) {
                     }
                     if (initialUnreadRef.current || initialUnreadCountRef.current > 0) {
                       const foundId = getFirstUnreadMessageId(visibleMessages, initialUnreadCountRef.current);
-                      if (foundId) return foundId;
+                      if (foundId) {
+                        const match = visibleMessages.find((m) => String(m.id) === String(foundId) && !checkIsMe(m) && !m.read);
+                        if (match) return String(match.id);
+                      }
                     }
                     if (firstUnreadIdx >= 0 && activeMessages[firstUnreadIdx]?.id) {
-                      return String(activeMessages[firstUnreadIdx].id);
+                      const candidate = activeMessages[firstUnreadIdx];
+                      if (!checkIsMe(candidate) && !candidate.read) {
+                        return String(candidate.id);
+                      }
                     }
                     return null;
                   })();
@@ -2813,6 +2846,8 @@ export default function ChatDrawer({ onNavigate }) {
                     // Is this the first unread message?
                     const isTargetFirstUnread = Boolean(
                       targetFirstUnreadId &&
+                      !isMe &&
+                      !msg.read &&
                       msg &&
                       msg.id &&
                       (String(msg.id) === targetFirstUnreadId || (msg.clientMsgId && String(msg.clientMsgId) === targetFirstUnreadId))
@@ -3044,12 +3079,8 @@ export default function ChatDrawer({ onNavigate }) {
                     <path d="M12 5v14M19 12l-7 7-7-7" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                   {Boolean(
-                    firstUnreadMsgIdRef.current ||
-                    initialUnreadRef.current ||
-                    (firstUnreadRef.current &&
-                      typeof firstUnreadRef.current.offsetTop === 'number' &&
-                      messagesContainerRef.current &&
-                      messagesContainerRef.current.scrollTop < (firstUnreadRef.current.offsetTop - 50))
+                    (firstUnreadMsgIdRef.current || initialUnreadRef.current) &&
+                    (activeMessages || []).some((m) => !checkIsMe(m) && !m.read)
                   ) ? (
                     <span className="text-[#70D100] font-bold text-[11px] tracking-wide">
                       New messages
