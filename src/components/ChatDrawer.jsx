@@ -3076,7 +3076,7 @@ export default function ChatDrawer({ onNavigate }) {
                               {/* Message Bubble */}
                               <div
                                 title={formattedTime}
-                                className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:anywhere] transition-all duration-150 ${
+                                className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:break-word] [word-break:normal] transition-all duration-150 ${
                                   isMe
                                     ? 'bg-[#70D100] text-black font-normal shadow-md'
                                     : 'bg-[#171914] text-white font-normal border border-white/10 shadow-sm'
@@ -3104,7 +3104,7 @@ export default function ChatDrawer({ onNavigate }) {
 
                                 {/* Optional Caption Text */}
                                 {msg.text && (
-                                  <div className="px-0.5 text-left font-normal break-words break-all [overflow-wrap:anywhere] whitespace-pre-wrap leading-relaxed select-text">
+                                  <div className="px-0.5 text-left font-normal break-words [overflow-wrap:break-word] [word-break:normal] whitespace-pre-wrap leading-relaxed select-text">
                                     {msg.text}
                                   </div>
                                 )}
