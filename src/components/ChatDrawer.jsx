@@ -1765,14 +1765,13 @@ export default function ChatDrawer({ onNavigate }) {
        (activeChatProduct && (String(activeChatProduct.id) === String(currentConv.productId) || (activeChatProduct.slug && String(activeChatProduct.slug) === String(currentConv.productId))) && activeChatProduct.status !== 'deleted' && activeChatProduct.status !== 'hidden' ? activeChatProduct : null))
     : null;
 
-  // Seller's listed products
+  // Seller's listed products (strictly UUID matched for privacy and security)
   const myProducts = (products || []).filter((p) => {
-    if (!p || !currentUser) return false;
+    if (!p || !currentUser?.id) return false;
+    const myId = String(currentUser.id).toLowerCase();
     return (
-      (p.seller?.id && String(p.seller.id).toLowerCase() === String(currentUser.id).toLowerCase()) ||
-      (p.seller_id && String(p.seller_id).toLowerCase() === String(currentUser.id).toLowerCase()) ||
-      (p.seller?.email && p.seller.email === currentUser.email) ||
-      (currentUser.name && p.seller?.name && currentUser.name.trim().toLowerCase() === p.seller.name.trim().toLowerCase())
+      (p.seller?.id && String(p.seller.id).toLowerCase() === myId) ||
+      (p.seller_id && String(p.seller_id).toLowerCase() === myId)
     );
   });
 
@@ -2731,7 +2730,7 @@ export default function ChatDrawer({ onNavigate }) {
                       currentConv.status === 'deleted' ||
                       currentConv.status === 'hidden' ||
                       (convProduct && (convProduct.status === 'deleted' || convProduct.status === 'hidden' || convProduct.isDeleted)) ||
-                      (!convProduct && (!currentConv.productId || (Array.isArray(products) && products.length > 0 && !products.some((p) => p && (String(p.id) === String(currentConv.productId) || (p.slug && String(p.slug) === String(currentConv.productId)))))))
+                      (!convProduct && !currentConv.productId)
                     );
 
                     if (isDeleted) {
@@ -3015,7 +3014,7 @@ export default function ChatDrawer({ onNavigate }) {
                                     <div
                                       className={`absolute z-30 ${
                                         isFullWidth
-                                          ? 'bottom-full mb-2 left-0'
+                                          ? (idx <= 1 ? 'top-full mt-2 left-0' : 'bottom-full mb-2 left-0')
                                           : 'right-full mr-2 top-1/2 -translate-y-1/2'
                                       } bg-[#191c16] border border-white/20 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.85)] p-1.5 flex flex-col gap-1 min-w-[125px] backdrop-blur-md animate-fadeIn`}
                                       onClick={(e) => e.stopPropagation()}

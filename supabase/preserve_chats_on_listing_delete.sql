@@ -55,6 +55,6 @@ END $$;
 
 ALTER TABLE public.listings 
   ADD CONSTRAINT listings_status_check 
-  CHECK (status IN ('available', 'sold', 'hidden', 'deleted'));
+  CHECK (status IN ('available', 'sold', 'hidden', 'deleted', 'archived'));
 
 COMMIT;

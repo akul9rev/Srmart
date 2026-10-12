@@ -1521,9 +1521,12 @@ export function MarketplaceProvider({ children }) {
               });
             } catch (e) {}
 
-            // Opportunistically trigger expired sold images cleanup in background
+            // Opportunistically trigger expired sold images cleanup in background for current user
             try {
-              listingService.cleanupExpiredSoldImages();
+              const activeUserId = session?.user?.id || lastSyncedUserRef.current;
+              if (activeUserId) {
+                listingService.cleanupExpiredSoldImages(activeUserId);
+              }
             } catch (e) {}
           }
         } catch (fetchErr) {

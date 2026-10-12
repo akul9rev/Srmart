@@ -220,7 +220,7 @@ CREATE TABLE IF NOT EXISTS public.listings (
   description TEXT NOT NULL CHECK (char_length(description) <= 3000),
   pickup_location TEXT NOT NULL CHECK (char_length(pickup_location) <= 150),
   negotiable BOOLEAN DEFAULT true,
-  status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'sold', 'hidden')),
+  status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'sold', 'hidden', 'deleted', 'archived')),
   specifications JSONB DEFAULT '{}'::jsonb,
   views_count INT DEFAULT 0 CHECK (views_count >= 0),
   created_at TIMESTAMPTZ DEFAULT now(),
