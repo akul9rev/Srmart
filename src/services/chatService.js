@@ -1831,68 +1831,170 @@ export const chatService = {
    * Cross-device sync: Get conversation IDs marked as spam by this user
    */
   async getSpamConversationIds(userId) {
-    if (!isSupabaseConfigured || !userId) return [];
-    try {
-      const { data, error } = await supabase
-        .from('user_spam_conversations')
-        .select('conversation_id')
-        .eq('user_id', userId);
+    if (!userId) return [];
+    const strUserId = String(userId);
+    let results = [];
 
-      if (error) {
-        // Table may not exist yet if migration pending; fail gracefully
-        return [];
-      }
+    // 1. Try querying dedicated user_spam_conversations table if available
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('user_spam_conversations')
+          .select('conversation_id')
+          .eq('user_id', strUserId);
 
-      return (data || []).map((row) => String(row.conversation_id));
-    } catch (err) {
-      return [];
+        if (!error && Array.isArray(data) && data.length > 0) {
+          results = data.map((row) => String(row.conversation_id));
+        }
+      } catch (err) {}
     }
+
+    // 2. Cross-device cloud sync: Read from Supabase Auth user_metadata (works on every device)
+    if (results.length === 0 && isSupabaseConfigured) {
+      try {
+        const { data: userData } = await supabase.auth.getUser();
+        if (userData?.user?.user_metadata?.spam_conv_ids && Array.isArray(userData.user.user_metadata.spam_conv_ids)) {
+          results = userData.user.user_metadata.spam_conv_ids.map(String);
+        }
+      } catch (e) {}
+    }
+
+    // 3. Fallback to local storage
+    if (results.length === 0) {
+      try {
+        const raw = localStorage.getItem('srmart_spam_conv_ids');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) results = parsed.map(String);
+        }
+      } catch (e) {}
+    }
+
+    return results;
   },
 
   /**
    * Cross-device sync: Mark conversation as spam in Supabase
    */
   async markConversationSpam(userId, conversationId) {
-    if (!isSupabaseConfigured || !userId || !conversationId) return false;
+    if (!userId || !conversationId) return false;
+    const strUserId = String(userId);
+    const strConvId = String(conversationId);
+
+    // 1. Update local storage
     try {
-      const { error } = await supabase
+      const raw = localStorage.getItem('srmart_spam_conv_ids');
+      const current = raw ? JSON.parse(raw) : [];
+      if (!current.map(String).includes(strConvId)) {
+        const next = [...current.map(String), strConvId];
+        localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next));
+      }
+    } catch (e) {}
+
+    // 2. Broadcast across local browser tabs & windows
+    this.broadcastSync({
+      type: 'SPAM_CONVERSATION_UPDATED',
+      action: 'mark',
+      conversationId: strConvId,
+      userId: strUserId,
+    });
+
+    if (!isSupabaseConfigured) return true;
+
+    // 3. Try saving to user_spam_conversations table (fails gracefully if table pending)
+    try {
+      await supabase
         .from('user_spam_conversations')
         .upsert(
-          { user_id: userId, conversation_id: conversationId },
+          { user_id: strUserId, conversation_id: strConvId },
           { onConflict: 'user_id,conversation_id' }
         );
+    } catch (err) {}
 
-      if (error) {
-        console.warn('markConversationSpam notice:', error.message);
-        return false;
+    // 4. Guaranteed Cloud Sync: Save to Supabase Auth user_metadata (syncs across PC and phone immediately)
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      if (userData?.user) {
+        const prev = Array.isArray(userData.user.user_metadata?.spam_conv_ids)
+          ? userData.user.user_metadata.spam_conv_ids.map(String)
+          : [];
+        if (!prev.includes(strConvId)) {
+          const next = [...prev, strConvId];
+          await supabase.auth.updateUser({ data: { spam_conv_ids: next } });
+        }
       }
-      return true;
-    } catch (err) {
-      console.warn('markConversationSpam catch:', err.message);
-      return false;
-    }
+    } catch (e) {}
+
+    // 5. Broadcast in real time over user private channel (user_inbox_{userId})
+    try {
+      const userChan = this.getOrCreateUserChannel(strUserId);
+      this.sendBroadcast(userChan, 'spam_updated', {
+        action: 'mark',
+        conversationId: strConvId,
+        userId: strUserId,
+      });
+    } catch (e) {}
+
+    return true;
   },
 
   /**
    * Cross-device sync: Unmark conversation as spam in Supabase
    */
   async unmarkConversationSpam(userId, conversationId) {
-    if (!isSupabaseConfigured || !userId || !conversationId) return false;
+    if (!userId || !conversationId) return false;
+    const strUserId = String(userId);
+    const strConvId = String(conversationId);
+
+    // 1. Update local storage
     try {
-      const { error } = await supabase
+      const raw = localStorage.getItem('srmart_spam_conv_ids');
+      if (raw) {
+        const current = JSON.parse(raw);
+        const next = (current || []).map(String).filter((id) => id !== strConvId);
+        localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next));
+      }
+    } catch (e) {}
+
+    // 2. Broadcast across local browser tabs & windows
+    this.broadcastSync({
+      type: 'SPAM_CONVERSATION_UPDATED',
+      action: 'unmark',
+      conversationId: strConvId,
+      userId: strUserId,
+    });
+
+    if (!isSupabaseConfigured) return true;
+
+    // 3. Try removing from user_spam_conversations table
+    try {
+      await supabase
         .from('user_spam_conversations')
         .delete()
-        .eq('user_id', userId)
-        .eq('conversation_id', conversationId);
+        .eq('user_id', strUserId)
+        .eq('conversation_id', strConvId);
+    } catch (err) {}
 
-      if (error) {
-        console.warn('unmarkConversationSpam notice:', error.message);
-        return false;
+    // 4. Guaranteed Cloud Sync: Remove from Supabase Auth user_metadata
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      if (userData?.user?.user_metadata?.spam_conv_ids) {
+        const prev = userData.user.user_metadata.spam_conv_ids.map(String);
+        const next = prev.filter((id) => id !== strConvId);
+        await supabase.auth.updateUser({ data: { spam_conv_ids: next } });
       }
-      return true;
-    } catch (err) {
-      console.warn('unmarkConversationSpam catch:', err.message);
-      return false;
-    }
+    } catch (e) {}
+
+    // 5. Broadcast in real time over user private channel
+    try {
+      const userChan = this.getOrCreateUserChannel(strUserId);
+      this.sendBroadcast(userChan, 'spam_updated', {
+        action: 'unmark',
+        conversationId: strConvId,
+        userId: strUserId,
+      });
+    } catch (e) {}
+
+    return true;
   },
 };

@@ -1228,4 +1228,36 @@ CREATE TRIGGER trg_validate_listing_image_url
   FOR EACH ROW
   EXECUTE FUNCTION public.validate_listing_image_url();
 
+-- =========================================================================
+-- 15. USER SPAM CONVERSATIONS TABLE (CROSS-DEVICE SYNC)
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.user_spam_conversations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  conversation_id UUID NOT NULL REFERENCES public.conversations(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  CONSTRAINT unique_user_spam_conv UNIQUE (user_id, conversation_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_spam_conv_user ON public.user_spam_conversations(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_spam_conv_conversation ON public.user_spam_conversations(conversation_id);
+
+ALTER TABLE public.user_spam_conversations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can read own spam conversations" ON public.user_spam_conversations;
+CREATE POLICY "Users can read own spam conversations"
+  ON public.user_spam_conversations FOR SELECT TO authenticated
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert own spam conversations" ON public.user_spam_conversations;
+CREATE POLICY "Users can insert own spam conversations"
+  ON public.user_spam_conversations FOR INSERT TO authenticated
+  WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can delete own spam conversations" ON public.user_spam_conversations;
+CREATE POLICY "Users can delete own spam conversations"
+  ON public.user_spam_conversations FOR DELETE TO authenticated
+  USING (auth.uid() = user_id);
+
+
 

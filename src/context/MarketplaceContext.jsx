@@ -1350,6 +1350,15 @@ export function MarketplaceProvider({ children }) {
           }
         } else if (event.data?.type === 'PROFILE_UPDATED') {
           applyLiveProfileUpdate(event.data);
+        } else if (event.data?.type === 'SPAM_CONVERSATION_UPDATED') {
+          const targetConvId = event.data.conversationId ? String(event.data.conversationId) : null;
+          if (targetConvId) {
+            if (event.data.action === 'mark') {
+              setSpamConvIds((prev) => (prev.some((id) => String(id) === targetConvId) ? prev : [...prev, targetConvId]));
+            } else if (event.data.action === 'unmark') {
+              setSpamConvIds((prev) => prev.filter((id) => String(id) !== targetConvId));
+            }
+          }
         }
       };
     } catch {}
@@ -1411,6 +1420,16 @@ export function MarketplaceProvider({ children }) {
     };
     
     setCurrentUser(userObj);
+
+    // Cross-device sync: Load cloud spam conversations from user metadata
+    if (Array.isArray(sessionUser.user_metadata?.spam_conv_ids) && sessionUser.user_metadata.spam_conv_ids.length > 0) {
+      const cloudSpam = sessionUser.user_metadata.spam_conv_ids.map(String);
+      setSpamConvIds((prev) => {
+        const merged = Array.from(new Set([...(prev || []).map(String), ...cloudSpam]));
+        try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(merged)); } catch (e) {}
+        return merged;
+      });
+    }
 
     // If user arrived from Google Auth and has unconfigured or default department/year,
     // take them directly to MySpace with Edit Profile opened so they can pick their real details
@@ -2671,6 +2690,30 @@ export function MarketplaceProvider({ children }) {
           const p = payload?.payload || payload;
           if (p?.userId || p?.id) {
             applyLiveProfileUpdate(p);
+          }
+        }
+      )
+      .on(
+        'broadcast',
+        { event: 'spam_updated' },
+        (payload) => {
+          const p = payload?.payload || payload;
+          const targetConvId = p?.conversationId ? String(p.conversationId) : null;
+          if (targetConvId) {
+            if (p.action === 'mark') {
+              setSpamConvIds((prev) => {
+                if (prev.some((id) => String(id) === targetConvId)) return prev;
+                const next = [...prev, targetConvId];
+                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
+                return next;
+              });
+            } else if (p.action === 'unmark') {
+              setSpamConvIds((prev) => {
+                const next = prev.filter((id) => String(id) !== targetConvId);
+                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
+                return next;
+              });
+            }
           }
         }
       )
