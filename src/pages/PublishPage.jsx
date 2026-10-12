@@ -275,12 +275,16 @@ export default function PublishPage({ onNavigate, currentPath }) {
     if (d.peopleCount !== undefined) setPeopleCount(d.peopleCount);
     if (d.previewFitMode !== undefined) setPreviewFitMode(d.previewFitMode);
     if (d.images && Array.isArray(d.images) && d.images.length > 0) {
-      setImages(d.images);
-      if (d.originalImages && Array.isArray(d.originalImages) && d.originalImages.length > 0) {
-        setOriginalImages(d.originalImages);
-      } else {
-        setOriginalImages(d.images);
+      const cleanOriginals = d.originalImages && Array.isArray(d.originalImages) && d.originalImages.length > 0
+        ? d.originalImages
+        : d.images;
+      const coverCrop = d.coverImage || d.coverViewImages?.[0] || d.specifications?.coverImage;
+      const restoredImgs = [...d.images];
+      if (cleanOriginals[0] && coverCrop && restoredImgs[0] === coverCrop) {
+        restoredImgs[0] = cleanOriginals[0];
       }
+      setImages(restoredImgs);
+      setOriginalImages(cleanOriginals);
     }
     if (d.savedCropConfigs && typeof d.savedCropConfigs === 'object') {
       setSavedCropConfigs(d.savedCropConfigs);
@@ -324,21 +328,26 @@ export default function PublishPage({ onNavigate, currentPath }) {
     if (found.peopleCount) setPeopleCount(found.peopleCount);
     if (found.images && found.images.length > 0) {
       const loadedImgs = found.images.slice(0, MAX_IMAGES);
-      setImages(loadedImgs);
       const savedOriginals = found.specifications?.originalImages || found.originalImages || found.original_images;
-      if (Array.isArray(savedOriginals) && savedOriginals.length > 0) {
-        setOriginalImages(savedOriginals.slice(0, MAX_IMAGES));
-      } else {
-        setOriginalImages(loadedImgs);
+      const cleanOriginals = Array.isArray(savedOriginals) && savedOriginals.length > 0
+        ? savedOriginals.slice(0, MAX_IMAGES)
+        : loadedImgs;
+
+      const restoredImgs = [...loadedImgs];
+      const coverVal = found.coverImage || found.specifications?.coverImage;
+      if (cleanOriginals[0] && coverVal && (restoredImgs[0] === coverVal || cleanOriginals[0] !== restoredImgs[0])) {
+        restoredImgs[0] = cleanOriginals[0];
       }
+
+      setImages(restoredImgs);
+      setOriginalImages(cleanOriginals);
     } else if (found.image) {
-      setImages([found.image]);
       const savedOriginals = found.specifications?.originalImages || found.originalImages || found.original_images;
-      if (Array.isArray(savedOriginals) && savedOriginals.length > 0) {
-        setOriginalImages(savedOriginals.slice(0, MAX_IMAGES));
-      } else {
-        setOriginalImages([found.image]);
-      }
+      const cleanOriginal = Array.isArray(savedOriginals) && savedOriginals.length > 0
+        ? savedOriginals[0]
+        : found.image;
+      setImages([cleanOriginal]);
+      setOriginalImages([cleanOriginal]);
     }
     if (found.specifications?.savedCropConfigs && typeof found.specifications.savedCropConfigs === 'object') {
       setSavedCropConfigs(found.specifications.savedCropConfigs);
@@ -732,6 +741,23 @@ export default function PublishPage({ onNavigate, currentPath }) {
 
   const handleSetCover = (index) => {
     setCoverIndex(index);
+  };
+
+  const getFullPhoto = (targetIdx) => {
+    if (targetIdx === null || targetIdx === undefined) return null;
+    const orig = originalImages[targetIdx];
+    const img = images[targetIdx];
+    const coverCrop = coverViewImages[targetIdx] || editingItem?.coverImage || editingItem?.specifications?.coverImage;
+
+    // 1. Prefer original pristine photo if present and not equal to the cropped cover view
+    if (orig && (!coverCrop || orig !== coverCrop)) {
+      return orig;
+    }
+    // 2. Use images[targetIdx] if not equal to the cropped cover view
+    if (img && (!coverCrop || img !== coverCrop)) {
+      return img;
+    }
+    return orig || img || null;
   };
 
   const getReorderedImages = () => {
@@ -2229,7 +2255,7 @@ export default function PublishPage({ onNavigate, currentPath }) {
         isOpen={cropTargetIndex !== null && cropTargetIndex >= 0 && cropTargetIndex < images.length}
         imageUrl={
           cropTargetIndex !== null
-            ? (originalImages[cropTargetIndex] || images[cropTargetIndex])
+            ? getFullPhoto(cropTargetIndex)
             : null
         }
         imageIndex={cropTargetIndex ?? 0}
@@ -2242,12 +2268,11 @@ export default function PublishPage({ onNavigate, currentPath }) {
       {/* Cover View Adjustment Modal */}
       {(() => {
         const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
+        const fullCoverPhoto = getFullPhoto(safeCoverIndex);
         return (
           <CoverViewModal
             isOpen={isCoverModalOpen && images.length > 0}
-            imageUrl={
-              images[safeCoverIndex] || null
-            }
+            imageUrl={fullCoverPhoto}
             initialConfig={
               coverViewConfigs[safeCoverIndex] || null
             }
