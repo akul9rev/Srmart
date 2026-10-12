@@ -2741,20 +2741,41 @@ export default function ChatDrawer({ onNavigate }) {
                           onClick={() => targetProdKey && handleViewProduct(targetProdKey)}
                           className="flex items-center gap-3 truncate cursor-pointer group"
                         >
-                          <img 
-                            src={
-                              (convProduct?.images?.[0] && !convProduct.images[0].includes('placeholder')) ? convProduct.images[0] :
-                              (convProduct?.image && !convProduct.image.includes('placeholder')) ? convProduct.image :
-                              (currentConv.productImage && !currentConv.productImage.includes('placeholder')) ? currentConv.productImage :
-                              (convProduct?.images?.[0] || convProduct?.image || currentConv.productImage || '/images/placeholder.svg')
-                            } 
-                            alt={convProduct?.title || currentConv.productTitle || 'Item'}
-                            onError={(e) => {
-                              e.target.onerror = null;
-                              e.target.src = '/images/placeholder.svg';
-                            }}
-                            className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors" 
-                          />
+                          {(() => {
+                            const isSoldExpired = Boolean(
+                              (convProduct?.status === 'sold' || currentConv?.status === 'sold') &&
+                              (!convProduct?.images?.length || convProduct?.images?.[0]?.includes('placeholder')) &&
+                              (!currentConv?.productImage || currentConv?.productImage?.includes('placeholder'))
+                            );
+
+                            if (isSoldExpired) {
+                              return (
+                                <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-400">
+                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                                    <line x1="7" y1="7" x2="7.01" y2="7" />
+                                  </svg>
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <img 
+                                src={
+                                  (convProduct?.images?.[0] && !convProduct.images[0].includes('placeholder')) ? convProduct.images[0] :
+                                  (convProduct?.image && !convProduct.image.includes('placeholder')) ? convProduct.image :
+                                  (currentConv.productImage && !currentConv.productImage.includes('placeholder')) ? currentConv.productImage :
+                                  (convProduct?.images?.[0] || convProduct?.image || currentConv.productImage || '/images/placeholder.svg')
+                                } 
+                                alt={convProduct?.title || currentConv.productTitle || 'Item'}
+                                onError={(e) => {
+                                  e.target.onerror = null;
+                                  e.target.src = '/images/placeholder.svg';
+                                }}
+                                className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors" 
+                              />
+                            );
+                          })()}
                           <div className="truncate space-y-0.5">
                             <div className="font-unica text-base text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
                               {convProduct?.title || currentConv.productTitle}
@@ -3409,6 +3430,12 @@ export default function ChatDrawer({ onNavigate }) {
                       const unreadCount = getUnreadCountForItem(item);
                       const itemImg = item.images?.[0] || item.image || '/images/placeholder.svg';
                       const isItemDeleted = item.status === 'deleted' || item.isDeleted;
+                      const isItemSoldExpired = item.status === 'sold' && (
+                        !item.images?.length ||
+                        item.images?.[0]?.includes('placeholder') ||
+                        !item.images?.[0] ||
+                        (item.sold_at && (Date.now() - new Date(item.sold_at).getTime() > 7 * 24 * 60 * 60 * 1000))
+                      );
 
                       return (
                         <div
@@ -3425,6 +3452,13 @@ export default function ChatDrawer({ onNavigate }) {
                                   <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                                   <line x1="10" y1="11" x2="10" y2="17" />
                                   <line x1="14" y1="11" x2="14" y2="17" />
+                                </svg>
+                              </div>
+                            ) : isItemSoldExpired ? (
+                              <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-400 shadow-md">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                                  <line x1="7" y1="7" x2="7.01" y2="7" />
                                 </svg>
                               </div>
                             ) : (
@@ -3445,6 +3479,10 @@ export default function ChatDrawer({ onNavigate }) {
                               {isItemDeleted ? (
                                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-red-400 bg-red-500/15 border border-red-500/30 px-2 py-0.5 rounded-full inline-block">
                                   Deleted
+                                </span>
+                              ) : item.status === 'sold' ? (
+                                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-400 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full inline-block">
+                                  Sold Out
                                 </span>
                               ) : (
                                 <div className="font-unica text-sm text-[#70D100]">

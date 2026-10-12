@@ -1520,6 +1520,11 @@ export function MarketplaceProvider({ children }) {
                 }
               });
             } catch (e) {}
+
+            // Opportunistically trigger expired sold images cleanup in background
+            try {
+              listingService.cleanupExpiredSoldImages();
+            } catch (e) {}
           }
         } catch (fetchErr) {
           console.warn('Error fetching Supabase initial listings:', fetchErr);
@@ -3556,6 +3561,8 @@ export function MarketplaceProvider({ children }) {
     const previousStatus = target?.status || 'available';
     const newStatus = previousStatus === 'sold' ? 'available' : 'sold';
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const now = new Date();
+    const autoDelete = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
     setProducts((prev) =>
       prev.map((p) =>
@@ -3563,6 +3570,8 @@ export function MarketplaceProvider({ children }) {
           ? {
               ...p,
               status: newStatus,
+              sold_at: newStatus === 'sold' ? now.toISOString() : null,
+              auto_delete_at: newStatus === 'sold' ? autoDelete.toISOString() : null,
               lastUpdated: todayStr,
             }
           : p

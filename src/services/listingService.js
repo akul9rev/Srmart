@@ -582,45 +582,7 @@ export const listingService = {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
     // 1. Permanently remove photos from Supabase Storage bucket 'listing-images' and clean up listing_images table
-    try {
-      let imgQuery = supabase.from('listing_images').select('image_url');
-      if (isUuid) {
-        imgQuery = imgQuery.eq('listing_id', cleanId);
-      }
-      const { data: imgRows } = await imgQuery;
-
-      const marker = '/storage/v1/object/public/listing-images/';
-      const storagePathsToRemove = [];
-
-      (imgRows || []).forEach((row) => {
-        const url = row?.image_url;
-        if (url && typeof url === 'string') {
-          let cleanPath = null;
-          const idx = url.indexOf(marker);
-          if (idx !== -1) {
-            cleanPath = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
-          } else if (url.startsWith('listing-images/')) {
-            cleanPath = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
-          }
-          if (cleanPath && !cleanPath.includes('..')) {
-            if (!storagePathsToRemove.includes(cleanPath)) {
-              storagePathsToRemove.push(cleanPath);
-            }
-          }
-        }
-      });
-
-      if (storagePathsToRemove.length > 0) {
-        await supabase.storage.from('listing-images').remove(storagePathsToRemove);
-      }
-      if (isUuid) {
-        await supabase.from('listing_images').delete().eq('listing_id', cleanId);
-      }
-    } catch (storageErr) {
-      if (import.meta.env.DEV) {
-        console.debug('Notice removing deleted listing images from storage:', storageErr);
-      }
-    }
+    await this.purgeImagesForListing(cleanId);
 
     // 2. Set status to 'deleted' (or 'hidden') to preserve conversations/messages history
     try {
@@ -693,6 +655,108 @@ export const listingService = {
       payload.auto_delete_at = null;
     }
     return this.updateListing(listingId, payload);
+  },
+
+  /**
+   * Permanently purge all photos from Supabase Storage bucket 'listing-images'
+   * and clean up the listing_images table records for a given listing.
+   */
+  async purgeImagesForListing(listingId) {
+    if (!isSupabaseConfigured || !listingId) return { success: false, removedCount: 0 };
+    const cleanId = String(listingId).trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
+
+    try {
+      let imgQuery = supabase.from('listing_images').select('image_url');
+      if (isUuid) {
+        imgQuery = imgQuery.eq('listing_id', cleanId);
+      }
+      const { data: imgRows } = await imgQuery;
+
+      const marker = '/storage/v1/object/public/listing-images/';
+      const storagePathsToRemove = [];
+
+      (imgRows || []).forEach((row) => {
+        const url = row?.image_url;
+        if (url && typeof url === 'string') {
+          let cleanPath = null;
+          const idx = url.indexOf(marker);
+          if (idx !== -1) {
+            cleanPath = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
+          } else if (url.startsWith('listing-images/')) {
+            cleanPath = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
+          }
+          if (cleanPath && !cleanPath.includes('..')) {
+            if (!storagePathsToRemove.includes(cleanPath)) {
+              storagePathsToRemove.push(cleanPath);
+            }
+          }
+        }
+      });
+
+      if (storagePathsToRemove.length > 0) {
+        await supabase.storage.from('listing-images').remove(storagePathsToRemove);
+      }
+      if (isUuid) {
+        await supabase.from('listing_images').delete().eq('listing_id', cleanId);
+      }
+
+      return { success: true, removedCount: storagePathsToRemove.length };
+    } catch (storageErr) {
+      if (import.meta.env.DEV) {
+        console.debug('Notice purging listing images from storage:', storageErr);
+      }
+      return { success: false, error: storageErr };
+    }
+  },
+
+  /**
+   * Automatically check for and purge images of sold listings that have passed 7 days.
+   * If currentUserId is passed, filters to the authenticated user's sold listings to comply with storage RLS.
+   */
+  async cleanupExpiredSoldImages(currentUserId = null) {
+    if (!isSupabaseConfigured) return { purged: 0 };
+
+    try {
+      const nowIso = new Date().toISOString();
+      const sevenDaysAgoIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      let query = supabase
+        .from('listings')
+        .select('id, seller_id, status, sold_at, auto_delete_at')
+        .eq('status', 'sold');
+
+      if (currentUserId) {
+        query = query.eq('seller_id', currentUserId);
+      }
+
+      const { data: soldListings, error: fetchErr } = await query;
+      if (fetchErr || !soldListings || soldListings.length === 0) {
+        return { purged: 0 };
+      }
+
+      let count = 0;
+      for (const item of soldListings) {
+        const isExpired = Boolean(
+          (item.auto_delete_at && item.auto_delete_at <= nowIso) ||
+          (item.sold_at && item.sold_at <= sevenDaysAgoIso)
+        );
+
+        if (isExpired) {
+          const res = await this.purgeImagesForListing(item.id);
+          if (res.success && res.removedCount > 0) {
+            count++;
+          }
+        }
+      }
+
+      return { purged: count };
+    } catch (err) {
+      if (import.meta.env.DEV) {
+        console.debug('cleanupExpiredSoldImages error:', err);
+      }
+      return { purged: 0 };
+    }
   },
 
   /**
