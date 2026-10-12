@@ -67,6 +67,7 @@ export default function ChatDrawer({ onNavigate }) {
     openUserProfileModal,
     isListingReported,
     isUserReported,
+    openAuthModal,
   } = useMarketplace();
 
   const [inputText, setInputText] = useState(() => {
@@ -2317,10 +2318,62 @@ export default function ChatDrawer({ onNavigate }) {
     setActiveMessages([]);
   };
 
+  const handleSignInRedirect = () => {
+    try {
+      sessionStorage.removeItem('srmart_active_conv_id');
+      sessionStorage.removeItem('srmart_active_chat_product');
+    } catch {}
+    firstUnreadMsgIdRef.current = null;
+    initialUnreadRef.current = false;
+    initialUnreadCountRef.current = 0;
+    scrolledForConvIdRef.current = null;
+    scrolledToUnreadRef.current = false;
+    trackedConvIdRef.current = null;
+    setNewMessagesDividerId(null);
+    chatPushesRef.current = 0;
+    setIsChatDrawerOpen(false);
+    setActiveChatProduct(null);
+    setActiveConversationId(null);
+    setActiveMessages([]);
+
+    const returnUrl = (window.location.pathname && window.location.pathname !== '/login') ? window.location.pathname : '/';
+    try {
+      sessionStorage.setItem('authRedirectUrl', returnUrl);
+    } catch {}
+
+    if (openAuthModal) {
+      openAuthModal(returnUrl);
+    } else if (onNavigate) {
+      onNavigate('/login');
+    } else {
+      window.history.pushState({}, '', '/login');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
   const handleViewProduct = (productId) => {
-    handleClose();
+    try {
+      sessionStorage.removeItem('srmart_active_conv_id');
+      sessionStorage.removeItem('srmart_active_chat_product');
+    } catch {}
+    firstUnreadMsgIdRef.current = null;
+    initialUnreadRef.current = false;
+    initialUnreadCountRef.current = 0;
+    scrolledForConvIdRef.current = null;
+    scrolledToUnreadRef.current = false;
+    trackedConvIdRef.current = null;
+    setNewMessagesDividerId(null);
+    chatPushesRef.current = 0;
+    setIsChatDrawerOpen(false);
+    setActiveChatProduct(null);
+    setActiveConversationId(null);
+    setActiveMessages([]);
+
     if (onNavigate && productId) {
       onNavigate(`/product/${productId}`);
+    } else if (productId) {
+      window.history.pushState({}, '', `/product/${productId}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
     }
   };
 
@@ -2396,14 +2449,8 @@ export default function ChatDrawer({ onNavigate }) {
               </p>
             </div>
             <button
-              onClick={() => {
-                handleClose();
-                if (onNavigate) onNavigate('/login');
-                else {
-                  window.history.pushState({}, '', '/login');
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                }
-              }}
+              type="button"
+              onClick={handleSignInRedirect}
               className="w-full max-w-xs py-3 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-lg hover:scale-105"
             >
               Sign In / Register
