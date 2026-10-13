@@ -974,7 +974,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       errs.category = 'Please select a valid category.';
     }
 
-    if (!price || isNaN(price) || Number(price) <= 0) {
+    if (price === '' || isNaN(price) || Number(price) < 0) {
       errs.price = 'Please enter a valid price in ₹.';
     } else if (Number(price) > 1000000) {
       errs.price = 'Price cannot exceed ₹10,00,000.';
