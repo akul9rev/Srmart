@@ -2995,8 +2995,9 @@ export function MarketplaceProvider({ children }) {
     }
 
     const sellerId = product.seller?.id || product.seller_id;
-    if (currentUser.id === sellerId) {
+    if (currentUser?.id && sellerId && String(currentUser.id) === String(sellerId)) {
       // Seller clicking own item
+      showToast("This is your listing. Use 'View Requests' to view messages.");
       return;
     }
 
@@ -4247,7 +4248,7 @@ export function MarketplaceProvider({ children }) {
   // Filtered products calculation
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
-      if (!product) return false;
+      if (!product || product.status === 'deleted' || product.status === 'hidden' || product.isDeleted) return false;
       const matchesCategory =
         selectedCategory === 'All' ||
         (product.category && product.category.toLowerCase() === selectedCategory.toLowerCase());
