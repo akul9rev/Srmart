@@ -951,7 +951,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 {product.title}
               </h1>
               <div className="font-unica text-3xl sm:text-4xl text-[#70D100] font-normal flex items-baseline">
-                <span>₹{product.price.toLocaleString('en-IN')}</span>
+                <span>₹{Number(product.price ?? 0).toLocaleString('en-IN')}</span>
                 {product.category === 'Flat Deals' && (
                   <span className="text-sm text-white/70 font-sans tracking-normal ml-2 font-normal">
                     / month (Rent)
@@ -982,7 +982,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   )}
                   {product.securityDeposit !== undefined && product.securityDeposit !== null && (
                     <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
-                      Security: {product.securityDeposit === 0 ? 'Nil' : `₹${product.securityDeposit.toLocaleString('en-IN')}`}
+                      Security: {Number(product.securityDeposit ?? 0) === 0 || String(product.securityDeposit).toLowerCase().includes('nil') || String(product.securityDeposit).toLowerCase().includes('zero') || String(product.securityDeposit).toLowerCase().includes('no') ? 'Nil' : `₹${Number(product.securityDeposit).toLocaleString('en-IN')}`}
                     </span>
                   )}
                   {product.peopleCount && (
@@ -1357,7 +1357,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   <div>
                     <span className="text-dark-grey/60 text-xs block uppercase font-medium">Security Deposit</span>
                     <span className="font-semibold text-black">
-                      {product.securityDeposit === 0 ? 'Nil' : `₹${product.securityDeposit.toLocaleString('en-IN')}`}
+                      {Number(product.securityDeposit ?? 0) === 0 || String(product.securityDeposit).toLowerCase().includes('nil') || String(product.securityDeposit).toLowerCase().includes('zero') || String(product.securityDeposit).toLowerCase().includes('no') ? 'Nil' : `₹${Number(product.securityDeposit).toLocaleString('en-IN')}`}
                     </span>
                   </div>
                 )}
@@ -1423,7 +1423,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             {product.negotiable && <span className="text-[#70D100] font-sans font-normal">(Neg)</span>}
           </div>
           <div className="font-unica text-2xl text-[#70D100] font-normal truncate">
-            ₹{product.price.toLocaleString('en-IN')}
+            ₹{Number(product.price ?? 0).toLocaleString('en-IN')}
             {product.category === 'Flat Deals' && (
               <span className="text-xs text-white/60 font-sans ml-1">/mo</span>
             )}

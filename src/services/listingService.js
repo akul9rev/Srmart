@@ -327,7 +327,7 @@ export const listingService = {
       console.warn('Seller profile sync notice:', profErr);
     }
 
-    const slug = `${(listingData.title || 'item').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
+    const slug = `${(listingData.title || 'item').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-6)}-${Math.random().toString(36).substring(2, 6)}`;
 
     // 1. Insert into listings table
     const { data: newListing, error: insertError } = await supabase

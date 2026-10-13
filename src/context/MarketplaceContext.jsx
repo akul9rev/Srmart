@@ -1101,6 +1101,12 @@ export function MarketplaceProvider({ children }) {
           if (Array.isArray(parsed)) setSavedProductIds(parsed);
         } catch {}
       }
+      if (e.key === 'srmart_notifications' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setNotifications(parsed);
+        } catch {}
+      }
     };
 
     let bc = null;
