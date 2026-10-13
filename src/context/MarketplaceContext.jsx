@@ -4261,15 +4261,22 @@ export function MarketplaceProvider({ children }) {
         selectedCategory === 'All' ||
         (product.category && product.category.toLowerCase() === selectedCategory.toLowerCase());
 
-      const q = searchQuery.toLowerCase().trim();
+      const rawQ = searchQuery.toLowerCase().trim();
+      const tokens = rawQ ? rawQ.split(/\s+/).filter(Boolean) : [];
       const matchesSearch =
-        !q ||
-        (product.title && product.title.toLowerCase().includes(q)) ||
-        (product.description && product.description.toLowerCase().includes(q)) ||
-        (product.category && product.category.toLowerCase().includes(q)) ||
-        (product.seller?.name && product.seller.name.toLowerCase().includes(q)) ||
-        (product.seller?.department && product.seller.department.toLowerCase().includes(q)) ||
-        (product.pickupLocation && product.pickupLocation.toLowerCase().includes(q));
+        tokens.length === 0 ||
+        tokens.every((token) => {
+          return (
+            (product.title && product.title.toLowerCase().includes(token)) ||
+            (product.description && product.description.toLowerCase().includes(token)) ||
+            (product.category && product.category.toLowerCase().includes(token)) ||
+            (product.brand && String(product.brand).toLowerCase().includes(token)) ||
+            (product.model && String(product.model).toLowerCase().includes(token)) ||
+            (product.seller?.name && product.seller.name.toLowerCase().includes(token)) ||
+            (product.seller?.department && product.seller.department.toLowerCase().includes(token)) ||
+            (product.pickupLocation && product.pickupLocation.toLowerCase().includes(token))
+          );
+        });
 
       return matchesCategory && matchesSearch;
     });

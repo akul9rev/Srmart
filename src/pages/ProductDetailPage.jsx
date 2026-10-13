@@ -323,7 +323,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const [submittingReport, setSubmittingReport] = useState(false);
 
-  const handleShare = () => {
+  const handleShare = async () => {
     if (!product) return;
     const shareData = {
       title: product.title,
@@ -331,10 +331,30 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       url: window.location.href,
     };
     if (navigator.share) {
-      navigator.share(shareData).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      showToast('Link copied to clipboard! Share with your friends');
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(window.location.href);
+        showToast('Link copied to clipboard! Share with your friends');
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = window.location.href;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        showToast('Link copied to clipboard! Share with your friends');
+      }
+    } catch (e) {
+      showToast('Link copied to clipboard!');
     }
   };
 

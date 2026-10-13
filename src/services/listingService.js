@@ -345,6 +345,27 @@ export const listingService = {
         status: 'available',
         specifications: {
           ...(listingData.specifications || {}),
+          ...(listingData.brand ? { brand: listingData.brand } : {}),
+          ...(listingData.model ? { model: listingData.model } : {}),
+          ...(listingData.usageDuration ? { usageDuration: listingData.usageDuration } : {}),
+          ...(listingData.accessories ? { accessories: listingData.accessories } : {}),
+          ...(listingData.gearCount ? { gearCount: listingData.gearCount } : {}),
+          ...(listingData.engine ? { engine: listingData.engine } : {}),
+          ...(listingData.age ? { age: listingData.age } : {}),
+          ...(listingData.material ? { material: listingData.material } : {}),
+          ...(listingData.dimensions ? { dimensions: listingData.dimensions } : {}),
+          ...(listingData.size ? { size: listingData.size } : {}),
+          ...(listingData.departmentSpec ? { departmentSpec: listingData.departmentSpec } : {}),
+          ...(listingData.author ? { author: listingData.author } : {}),
+          ...(listingData.edition ? { edition: listingData.edition } : {}),
+          ...(listingData.subject ? { subject: listingData.subject } : {}),
+          ...(listingData.notesIncluded ? { notesIncluded: listingData.notesIncluded } : {}),
+          ...(listingData.brokerage !== undefined ? { brokerage: listingData.brokerage } : {}),
+          ...(listingData.securityDeposit !== undefined ? { securityDeposit: listingData.securityDeposit } : {}),
+          ...(listingData.peopleCount ? { peopleCount: listingData.peopleCount } : {}),
+          ...(listingData.projectCourse ? { projectCourse: listingData.projectCourse } : {}),
+          ...(listingData.components ? { components: listingData.components } : {}),
+          ...(listingData.projectStatus ? { projectStatus: listingData.projectStatus } : {}),
           coverViewImages: {},
           seller_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'SRM Student',
           seller_year: listingData.sellerYear || 'Student',
@@ -584,8 +605,22 @@ export const listingService = {
     }
 
     // 2. Also upload and persist coverImage & original uncropped images if provided in specifications
-    let finalSpecifications = updatedFields.specifications ? { ...updatedFields.specifications } : undefined;
+    const knownSpecKeys = [
+      'brand', 'model', 'usageDuration', 'accessories', 'gearCount', 'engine', 'age',
+      'material', 'dimensions', 'size', 'departmentSpec', 'author', 'edition', 'subject',
+      'notesIncluded', 'brokerage', 'securityDeposit', 'peopleCount', 'projectCourse',
+      'components', 'projectStatus', 'fitMode', 'fit_mode'
+    ];
+    let finalSpecifications = updatedFields.specifications
+      ? { ...updatedFields.specifications }
+      : (knownSpecKeys.some((k) => updatedFields[k] !== undefined) ? {} : undefined);
+
     if (finalSpecifications) {
+      knownSpecKeys.forEach((key) => {
+        if (updatedFields[key] !== undefined && finalSpecifications[key] === undefined) {
+          finalSpecifications[key] = updatedFields[key];
+        }
+      });
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         const activeUser = sessionData?.session?.user;

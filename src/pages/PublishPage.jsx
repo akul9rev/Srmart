@@ -319,17 +319,43 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       setCustomLocation(found.pickupLocation);
     }
     setIsNegotiable(found.negotiable ?? true);
-    if (found.brand) setBrand(found.brand);
-    if (found.model) setModel(found.model);
-    if (found.gearCount || found.engine) {
-      setGearCount(found.gearCount || '');
-      setEngine(found.engine || '');
+    const specs = found.specifications || {};
+    if (found.brand || specs.brand) setBrand(found.brand || specs.brand);
+    if (found.model || specs.model) setModel(found.model || specs.model);
+    if (found.gearCount || specs.gearCount || found.engine || specs.engine) {
+      setGearCount(found.gearCount || specs.gearCount || '');
+      setEngine(found.engine || specs.engine || '');
     }
-    if (found.projectCourse || found.projectType) setProjectCourse(found.projectCourse || found.projectType);
-    if (found.components) setComponents(found.components);
-    if (found.projectStatus) setProjectStatus(found.projectStatus);
-    if (found.securityDeposit !== undefined && found.securityDeposit !== null) setSecurityDeposit(String(found.securityDeposit));
-    if (found.peopleCount) setPeopleCount(found.peopleCount);
+    if (found.age || specs.age) setAge(found.age || specs.age);
+    if (found.usageDuration || specs.usageDuration) setUsageDuration(found.usageDuration || specs.usageDuration);
+    if (found.accessories || specs.accessories) setAccessories(found.accessories || specs.accessories);
+    if (found.material || specs.material) setMaterial(found.material || specs.material);
+    if (found.dimensions || specs.dimensions) setDimensions(found.dimensions || specs.dimensions);
+    if (found.size || specs.size) setSize(found.size || specs.size);
+    if (found.departmentSpec || specs.departmentSpec || found.department || specs.department) {
+      setDepartmentSpec(found.departmentSpec || specs.departmentSpec || found.department || specs.department);
+    }
+    if (found.author || specs.author) setAuthor(found.author || specs.author);
+    if (found.edition || specs.edition) setEdition(found.edition || specs.edition);
+    if (found.subject || specs.subject) setSubject(found.subject || specs.subject);
+    if (found.notesIncluded || specs.notesIncluded) setNotesIncluded(found.notesIncluded || specs.notesIncluded);
+
+    const effectiveBrokerage = found.brokerage !== undefined ? found.brokerage : specs.brokerage;
+    if (effectiveBrokerage !== undefined && effectiveBrokerage !== null) {
+      setBrokerage(String(effectiveBrokerage));
+    }
+    const effectiveDeposit = found.securityDeposit !== undefined ? found.securityDeposit : specs.securityDeposit;
+    if (effectiveDeposit !== undefined && effectiveDeposit !== null) {
+      setSecurityDeposit(String(effectiveDeposit));
+    }
+    const effectivePeople = found.peopleCount || specs.peopleCount;
+    if (effectivePeople) setPeopleCount(effectivePeople);
+
+    if (found.projectCourse || specs.projectCourse || found.projectType || specs.projectType) {
+      setProjectCourse(found.projectCourse || specs.projectCourse || found.projectType || specs.projectType);
+    }
+    if (found.components || specs.components) setComponents(found.components || specs.components);
+    if (found.projectStatus || specs.projectStatus) setProjectStatus(found.projectStatus || specs.projectStatus);
     if (found.images && found.images.length > 0) {
       const loadedImgs = found.images.slice(0, MAX_IMAGES);
       const savedOriginals = found.specifications?.originalImages || found.originalImages || found.original_images;
@@ -574,7 +600,20 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const handleCopyLink = () => {
     if (!publishedItem) return;
     const url = `${window.location.origin}/product/${publishedItem.slug || publishedItem.id}`;
-    navigator.clipboard.writeText(url);
+    try {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(url).catch(() => {});
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = url;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+    } catch (e) {}
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
@@ -998,6 +1037,24 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         ? customLocation.trim()
         : locationSelect;
 
+      // Category specific properties
+      const categorySpecs = {
+        ...(brand && { brand }),
+        ...(model && { model }),
+        ...(usageDuration && { usageDuration }),
+        ...(accessories && { accessories }),
+        ...(category === 'Projects' && { projectCourse, components, projectStatus }),
+        ...(category === 'Bike & Scooty' && { brand, gearCount, age, engine }),
+        ...(category === 'Furniture' && { material, dimensions, age }),
+        ...(category === 'Lab & Uniforms' && { size, department: departmentSpec, departmentSpec, usageDuration }),
+        ...(category === 'Textbooks & Notes' && { author, edition, subject, notesIncluded }),
+        ...(category === 'Flat Deals' && {
+          brokerage: brokerage !== '' && !isNaN(brokerage) ? Number(brokerage) : 0,
+          securityDeposit: securityDeposit !== '' && !isNaN(securityDeposit) ? Number(securityDeposit) : null,
+          peopleCount,
+        }),
+      };
+
       const payload = {
         title: title.trim(),
         category,
@@ -1018,22 +1075,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           coverViewConfigs,
           coverViewImages,
           coverImage: activeCoverImage,
+          ...categorySpecs,
         },
-
-        // Category specific properties
-        ...(brand && { brand }),
-        ...(model && { model }),
-        ...(usageDuration && { usageDuration }),
-        ...(accessories && { accessories }),
-        ...(category === 'Projects' && { projectCourse, components, projectStatus }),
-        ...(category === 'Bike & Scooty' && { brand, gearCount, age }),
-        ...(category === 'Furniture' && { material, dimensions, age }),
-        ...(category === 'Lab & Uniforms' && { size, department: departmentSpec, usageDuration }),
-        ...(category === 'Flat Deals' && {
-          brokerage: brokerage !== '' && !isNaN(brokerage) ? Number(brokerage) : 0,
-          securityDeposit: securityDeposit !== '' && !isNaN(securityDeposit) ? Number(securityDeposit) : null,
-          peopleCount,
-        }),
+        ...categorySpecs,
       };
 
       if (editingItem) {
