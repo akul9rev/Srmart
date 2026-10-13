@@ -1337,6 +1337,17 @@ export const chatService = {
             .eq('id', strId)
             .maybeSingle();
 
+          // Authorization guard: Only the original sender may unsend their message
+          if (targetMsg?.sender_id) {
+            const msgSender = String(targetMsg.sender_id).trim().toLowerCase();
+            const sessionUser = String(activeAuthId || '').trim().toLowerCase();
+            const fallbackUser = String(currentUserId || '').trim().toLowerCase();
+            if (msgSender !== sessionUser && msgSender !== fallbackUser) {
+              console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
+              return false;
+            }
+          }
+
           if (targetMsg?.conversation_id) {
             convId = targetMsg.conversation_id;
           }

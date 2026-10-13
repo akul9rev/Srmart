@@ -689,7 +689,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     }
 
     setIsCompressing(true);
-    let newlyAddedIndex = null;
+    const newItems = [];
     try {
       for (const file of filesToProcess) {
         try {
@@ -702,56 +702,41 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             compressed = file; // fallback to raw file
           }
 
-          await new Promise((resolve, reject) => {
+          const dataUrl = await new Promise((resolve) => {
             const reader = new FileReader();
             reader.onload = (e) => {
-              const dataUrl = e.target.result;
-              // Validate the data URL is non-empty and valid
-              if (!dataUrl || typeof dataUrl !== 'string' || dataUrl.length < 50) {
-                console.warn('FileReader produced empty or invalid data URL, skipping image');
-                resolve();
-                return;
+              const res = e.target.result;
+              if (res && typeof res === 'string' && res.length >= 50) {
+                resolve(res);
+              } else {
+                resolve(null);
               }
-              setImages((prev) => {
-                if (prev.length >= MAX_IMAGES) return prev;
-                if (newlyAddedIndex === null) {
-                  newlyAddedIndex = prev.length;
-                }
-                return [...prev, dataUrl];
-              });
-              setOriginalImages((prev) => {
-                if (prev.length >= MAX_IMAGES) return prev;
-                return [...prev, dataUrl];
-              });
-              resolve();
             };
-            reader.onerror = (err) => {
-              console.warn('FileReader error, attempting raw read:', err);
+            reader.onerror = () => {
               // Fallback: try reading the original uncompressed file
               const fallbackReader = new FileReader();
               fallbackReader.onload = (e2) => {
-                const dataUrl = e2.target.result;
-                if (dataUrl && typeof dataUrl === 'string' && dataUrl.length >= 50) {
-                  setImages((prev) => {
-                    if (prev.length >= MAX_IMAGES) return prev;
-                    if (newlyAddedIndex === null) newlyAddedIndex = prev.length;
-                    return [...prev, dataUrl];
-                  });
-                  setOriginalImages((prev) => {
-                    if (prev.length >= MAX_IMAGES) return prev;
-                    return [...prev, dataUrl];
-                  });
-                }
-                resolve();
+                const res = e2.target.result;
+                resolve((res && typeof res === 'string' && res.length >= 50) ? res : null);
               };
-              fallbackReader.onerror = () => resolve();
+              fallbackReader.onerror = () => resolve(null);
               fallbackReader.readAsDataURL(file);
             };
             reader.readAsDataURL(compressed);
           });
+
+          if (dataUrl) {
+            newItems.push(dataUrl);
+          }
         } catch (singleFileErr) {
           console.warn('Error processing single image file, skipping:', singleFileErr);
         }
+      }
+
+      // Batch state update: single re-render for all newly uploaded photos
+      if (newItems.length > 0) {
+        setImages((prev) => [...prev, ...newItems].slice(0, MAX_IMAGES));
+        setOriginalImages((prev) => [...prev, ...newItems].slice(0, MAX_IMAGES));
       }
     } catch (err) {
       console.error('Error compressing selected photos:', err);

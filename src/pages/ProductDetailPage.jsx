@@ -264,7 +264,16 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   // Related products from same category (excluding current product)
   const relatedProducts = product
     ? products
-        .filter((p) => p.category === product.category && p.id !== product.id)
+        .filter(
+          (p) =>
+            p &&
+            p.id !== product.id &&
+            p.slug !== product.slug &&
+            p.category === product.category &&
+            p.status !== 'deleted' &&
+            p.status !== 'hidden'
+        )
+        .sort((a, b) => (a.status === 'sold' ? 1 : 0) - (b.status === 'sold' ? 1 : 0))
         .slice(0, 4)
     : [];
 

@@ -2077,7 +2077,14 @@ export default function ChatDrawer({ onNavigate }) {
               showToast("Couldn't upload photo. Please check your connection and try again.");
             } finally {
               setUploadingImage(false);
-              if (task.localPreviewUrl) URL.revokeObjectURL(task.localPreviewUrl);
+              if (task.localPreviewUrl) {
+                // Safely delay revoking object URL so the preview transitions seamlessly to the uploaded image without flicker
+                setTimeout(() => {
+                  try {
+                    URL.revokeObjectURL(task.localPreviewUrl);
+                  } catch (e) {}
+                }, 3500);
+              }
             }
             if (!uploadedUrl && !task.textToSend) {
               setActiveMessages((prev) =>

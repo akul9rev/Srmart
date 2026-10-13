@@ -44,9 +44,12 @@ export async function compressImage(file, maxWidth = 850, quality = 0.72) {
           canvas.toBlob(
             (blob) => {
               if (blob && blob.size > 0) {
+                const baseName = (file && typeof file.name === 'string' && file.name)
+                  ? file.name.replace(/\.[^/.]+$/, '')
+                  : `image_${Date.now()}`;
                 const compressedFile = new File(
                   [blob],
-                  file.name.replace(/\.[^/.]+$/, '') + '.' + ext,
+                  `${baseName}.${ext}`,
                   { type: format, lastModified: Date.now() }
                 );
                 resolve(compressedFile);

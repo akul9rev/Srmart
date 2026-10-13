@@ -216,7 +216,7 @@ export default function ProductCard({ product, onNavigate }) {
           </h3>
           <div className="flex items-baseline gap-1.5 min-w-0 overflow-hidden">
             <span className="font-unica text-lg md:text-3xl text-[#70D100] tracking-wide font-normal flex-shrink-0">
-              ₹{product.price.toLocaleString('en-IN')}
+              ₹{Number(product.price ?? 0).toLocaleString('en-IN')}
             </span>
             {product.category === 'Flat Deals' && (
               <span className="text-xs md:text-sm text-white/70 font-sans tracking-normal flex-shrink-0 font-normal">
