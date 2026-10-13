@@ -1019,6 +1019,8 @@ export const listingService = {
         new Date(row.updated_at).getTime() - new Date(row.created_at).getTime() > 60000
           ? new Date(row.updated_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
           : null,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
       specifications: row.specifications || {},
       ...row.specifications,
     };

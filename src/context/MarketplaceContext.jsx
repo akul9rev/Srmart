@@ -3452,6 +3452,7 @@ export function MarketplaceProvider({ children }) {
       created = {
         id: `prod-${Date.now()}`,
         slug: slug,
+        created_at: new Date().toISOString(),
         listedDate: todayStr,
         status: 'available',
         image: mainImg,
