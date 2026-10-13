@@ -3704,8 +3704,7 @@ export function MarketplaceProvider({ children }) {
           p.id !== targetId &&
           p.slug !== targetId &&
           p.id !== targetSlug &&
-          p.slug !== targetSlug &&
-          (!targetTitle || p.title !== targetTitle)
+          p.slug !== targetSlug
       );
       try {
         localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
@@ -3737,8 +3736,7 @@ export function MarketplaceProvider({ children }) {
           c.productId === targetId ||
           c.productId === targetSlug ||
           String(c.productId) === String(targetId) ||
-          String(c.productId) === String(targetSlug) ||
-          (targetTitle && c.productTitle === targetTitle)
+          String(c.productId) === String(targetSlug)
         ) {
           return {
             ...c,

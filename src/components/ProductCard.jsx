@@ -73,25 +73,20 @@ export default function ProductCard({ product, onNavigate }) {
   }, [incomingImage, displayImage]);
 
   const isOwner = Boolean(
-    currentUser && (
-      (product.seller?.id && currentUser.id === product.seller.id) ||
-      (product.seller_id && currentUser.id === product.seller_id) ||
-      (product.seller?.email && currentUser.email && product.seller.email.toLowerCase() === currentUser.email.toLowerCase()) ||
-      ((currentUser.name || currentUser.full_name) && (product.seller?.name || product.specifications?.seller_name) && (
-        (currentUser.name || currentUser.full_name).trim().toLowerCase() === (product.seller?.name || product.specifications?.seller_name).trim().toLowerCase() ||
-        (currentUser.name || currentUser.full_name).toLowerCase().includes((product.seller?.name || product.specifications?.seller_name).toLowerCase()) ||
-        (product.seller?.name || product.specifications?.seller_name).toLowerCase().includes((currentUser.name || currentUser.full_name).toLowerCase())
-      ))
+    currentUser?.id &&
+    product &&
+    (
+      (product.seller?.id && String(currentUser.id) === String(product.seller.id)) ||
+      (product.seller_id && String(currentUser.id) === String(product.seller_id))
     )
   );
 
   const displaySellerName =
     (product.seller?.name && product.seller.name !== 'SRM Student' ? product.seller.name : null) ||
     product.specifications?.seller_name ||
-    (product.seller_id === '60b26985-1f59-4ebf-9536-ea5da07d9a90' || product.seller?.id === '60b26985-1f59-4ebf-9536-ea5da07d9a90' ? 'reck' : null) ||
     (isOwner && (currentUser?.name || currentUser?.full_name)) ||
     product.seller?.name ||
-    'reck';
+    'SRM Student';
 
   const displaySellerYear =
     (product.seller?.year && product.seller.year !== 'Student' ? product.seller.year : null) ||

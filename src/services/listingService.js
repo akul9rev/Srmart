@@ -265,6 +265,24 @@ export const listingService = {
     return uploadedUrls;
   },
 
+  async uploadCoverViewImagesMap(userId, coverViewImagesMap) {
+    if (!coverViewImagesMap || typeof coverViewImagesMap !== 'object') return coverViewImagesMap;
+    const result = { ...coverViewImagesMap };
+    for (const [key, val] of Object.entries(coverViewImagesMap)) {
+      if (typeof val === 'string' && val.startsWith('data:image/')) {
+        try {
+          const uploaded = await this.uploadImages(userId, [val]);
+          if (uploaded && uploaded.length > 0) {
+            result[key] = uploaded[0];
+          }
+        } catch (e) {
+          console.warn('Cover view images map upload notice:', e);
+        }
+      }
+    }
+    return result;
+  },
+
   /**
    * Create new product listing
    */
@@ -327,7 +345,8 @@ export const listingService = {
         status: 'available',
         specifications: {
           ...(listingData.specifications || {}),
-          seller_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'reck',
+          coverViewImages: {},
+          seller_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'SRM Student',
           seller_year: listingData.sellerYear || 'Student',
           seller_department: listingData.sellerDepartment || 'Engineering',
         },
@@ -396,7 +415,16 @@ export const listingService = {
         }
       }
 
-      if (uploadedCoverUrl || (originalUrls && originalUrls.length > 0)) {
+      let uploadedCoverViewImages = undefined;
+      if (listingData.specifications?.coverViewImages && typeof listingData.specifications.coverViewImages === 'object') {
+        try {
+          uploadedCoverViewImages = await this.uploadCoverViewImagesMap(effectiveSellerId, listingData.specifications.coverViewImages);
+        } catch (cvErr) {
+          console.warn('Cover view images storage upload notice:', cvErr);
+        }
+      }
+
+      if (uploadedCoverUrl || (originalUrls && originalUrls.length > 0) || uploadedCoverViewImages) {
         try {
           await supabase.from('listings').update({
             specifications: {
@@ -405,6 +433,7 @@ export const listingService = {
               savedCropConfigs: listingData.specifications?.savedCropConfigs || {},
               coverViewConfigs: listingData.specifications?.coverViewConfigs || {},
               ...(uploadedCoverUrl ? { coverImage: uploadedCoverUrl } : {}),
+              ...(uploadedCoverViewImages ? { coverViewImages: uploadedCoverViewImages } : {}),
             }
           }).eq('id', newListing.id);
         } catch (specUpdateErr) {
@@ -573,6 +602,9 @@ export const listingService = {
             if (originalUrls && originalUrls.length > 0) {
               finalSpecifications.originalImages = originalUrls;
             }
+          }
+          if (finalSpecifications.coverViewImages && typeof finalSpecifications.coverViewImages === 'object') {
+            finalSpecifications.coverViewImages = await this.uploadCoverViewImagesMap(activeUser.id, finalSpecifications.coverViewImages);
           }
         }
       } catch (origErr) {
@@ -919,7 +951,7 @@ export const listingService = {
         id: row.seller?.id || row.seller_id,
         name: (row.seller?.full_name && row.seller.full_name !== 'SRM Student')
           ? row.seller.full_name
-          : (row.specifications?.seller_name || (row.seller_id === '60b26985-1f59-4ebf-9536-ea5da07d9a90' || row.seller?.id === '60b26985-1f59-4ebf-9536-ea5da07d9a90' ? 'reck' : (row.seller?.full_name || 'reck'))),
+          : (row.specifications?.seller_name || row.seller?.full_name || 'SRM Student'),
         year: (row.seller?.year_of_study && row.seller.year_of_study !== 'Student')
           ? row.seller.year_of_study
           : (row.specifications?.seller_year || row.seller?.year_of_study || 'Student'),

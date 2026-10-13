@@ -115,10 +115,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const displaySellerName =
     (product?.seller?.name && product.seller.name !== 'SRM Student' ? product.seller.name : null) ||
     product?.specifications?.seller_name ||
-    (product?.seller_id === '60b26985-1f59-4ebf-9536-ea5da07d9a90' || product?.seller?.id === '60b26985-1f59-4ebf-9536-ea5da07d9a90' ? 'reck' : null) ||
     (isOwner && (currentUser?.name || currentUser?.full_name)) ||
     product?.seller?.name ||
-    'reck';
+    'SRM Student';
 
   const displaySellerYear =
     (product?.seller?.year && product.seller.year !== 'Student' ? product.seller.year : null) ||
