@@ -88,6 +88,22 @@ export default function App() {
     (typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/') || '/'
   );
 
+  const navGuardRef = React.useRef(null);
+  const currentPathRef = React.useRef(currentPath);
+
+  React.useEffect(() => {
+    currentPathRef.current = currentPath;
+  }, [currentPath]);
+
+  const registerNavGuard = React.useCallback((guardFn) => {
+    navGuardRef.current = guardFn;
+    return () => {
+      if (navGuardRef.current === guardFn) {
+        navGuardRef.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     // Only clean up recovery flags if URL does not indicate an active password recovery flow
     const hash = window.location.hash || '';
@@ -99,7 +115,20 @@ export default function App() {
     }
 
     const handlePopState = () => {
-      setCurrentPath((window.location.pathname + window.location.search) || '/');
+      const nextPath = (window.location.pathname + window.location.search) || '/';
+      if (navGuardRef.current) {
+        const canLeave = navGuardRef.current(() => {
+          window.history.replaceState(null, '', nextPath);
+          setCurrentPath(nextPath);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }, nextPath);
+
+        if (!canLeave) {
+          window.history.pushState(null, '', currentPathRef.current);
+          return;
+        }
+      }
+      setCurrentPath(nextPath);
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -109,10 +138,22 @@ export default function App() {
   const navigate = (path) => {
     if (!path) return;
     const fullCurrent = window.location.pathname + window.location.search;
-    if (fullCurrent !== path) {
-      window.history.pushState({}, '', path);
-      setCurrentPath(path);
+    if (fullCurrent === path) return;
+
+    if (navGuardRef.current) {
+      const canProceed = navGuardRef.current(() => {
+        window.history.pushState({}, '', path);
+        setCurrentPath(path);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }, path);
+
+      if (!canProceed) {
+        return;
+      }
     }
+
+    window.history.pushState({}, '', path);
+    setCurrentPath(path);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -137,7 +178,7 @@ export default function App() {
       case '/publish':
       case '/sell':
       case '/post':
-        return <PublishPage onNavigate={navigate} currentPath={currentPath} />;
+        return <PublishPage onNavigate={navigate} currentPath={currentPath} registerNavGuard={registerNavGuard} />;
       case '/myspace':
       case '/saved':
       case '/profile':

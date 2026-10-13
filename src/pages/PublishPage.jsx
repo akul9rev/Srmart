@@ -10,7 +10,7 @@ import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 
-export default function PublishPage({ onNavigate, currentPath }) {
+export default function PublishPage({ onNavigate, currentPath, registerNavGuard }) {
   useSEO({
     title: 'Sell an Item — Srmart',
     canonicalPath: '/publish',
@@ -77,6 +77,10 @@ export default function PublishPage({ onNavigate, currentPath }) {
 
   // Preview fit mode state (was missing, causing crash)
   const [previewFitMode, setPreviewFitMode] = useState('cover');
+
+  // Discard edits confirmation modal state
+  const [showDiscardConfirmModal, setShowDiscardConfirmModal] = useState(false);
+  const pendingNavigationRef = React.useRef(null);
 
   const handleSaveCrop = (croppedDataUrl, targetIdx, cropConfig) => {
     if (targetIdx === null || targetIdx === undefined) return;
@@ -488,6 +492,84 @@ export default function PublishPage({ onNavigate, currentPath }) {
     setHasRestoredDraft(false);
     applyDatabaseItemToForm(editingItem);
   };
+
+  const handleKeepEditing = () => {
+    setShowDiscardConfirmModal(false);
+    pendingNavigationRef.current = null;
+  };
+
+  const handleConfirmDiscardAndLeave = () => {
+    setShowDiscardConfirmModal(false);
+    if (editingItem) {
+      handleDiscardEditDraft();
+    } else {
+      isDiscardedRef.current = true;
+      try {
+        localStorage.removeItem(DRAFT_KEY_NEW);
+        sessionStorage.removeItem(DRAFT_KEY_NEW);
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
+      } catch (e) { }
+      resetForm();
+    }
+    const proceed = pendingNavigationRef.current;
+    pendingNavigationRef.current = null;
+    if (typeof proceed === 'function') {
+      proceed();
+    } else if (onNavigate) {
+      if (editingItem) {
+        onNavigate(`/product/${editingItem.slug || editingItem.id}`);
+      } else {
+        onNavigate('/browse');
+      }
+    }
+  };
+
+  // Register navigation guard for browser Back and in-app navigation
+  useEffect(() => {
+    if (!registerNavGuard) return;
+
+    if (hasUnsavedEdits && !isSubmitting && !publishedItem) {
+      return registerNavGuard((onConfirmLeave, targetPath) => {
+        pendingNavigationRef.current = onConfirmLeave;
+        setShowDiscardConfirmModal(true);
+        return false;
+      });
+    } else {
+      return registerNavGuard(null);
+    }
+  }, [registerNavGuard, hasUnsavedEdits, isSubmitting, publishedItem]);
+
+  // Prevent accidental tab close or page reload when there are unsaved edits
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (hasUnsavedEdits && !isSubmitting && !publishedItem) {
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedEdits, isSubmitting, publishedItem]);
+
+  // Modal accessibility: lock scroll and handle Escape key
+  useEffect(() => {
+    if (showDiscardConfirmModal) {
+      document.body.style.overflow = 'hidden';
+      const handleKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          handleKeepEditing();
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+      return () => {
+        document.body.style.overflow = '';
+        window.removeEventListener('keydown', handleKeyDown);
+      };
+    } else {
+      document.body.style.overflow = '';
+    }
+  }, [showDiscardConfirmModal]);
 
   const handleCopyLink = () => {
     if (!publishedItem) return;
@@ -1225,6 +1307,22 @@ export default function PublishPage({ onNavigate, currentPath }) {
         {/* Header (Only shown during draft mode, NOT in preview) */}
         {!showPreview && (
           <div className="text-center mb-4 sm:mb-6 pt-1 sm:pt-0 px-2">
+            {editingItem && (
+              <div className="flex items-center justify-start mb-3 max-w-4xl mx-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = `/product/${editingItem.slug || editingItem.id}`;
+                    if (onNavigate) onNavigate(target);
+                    else window.history.back();
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs text-black/60 hover:text-black font-semibold uppercase tracking-wider transition-all cursor-pointer group py-1.5 px-3 rounded-lg hover:bg-black/5 active:scale-95 border border-black/10 shadow-2xs"
+                >
+                  <span className="group-hover:-translate-x-0.5 transition-transform text-sm font-bold">←</span>
+                  <span>Back to Listing</span>
+                </button>
+              </div>
+            )}
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-medium text-black leading-tight mb-2 sm:mb-3">
               {editingItem ? 'Edit Your Listing' : (
                 <>
@@ -2281,6 +2379,66 @@ export default function PublishPage({ onNavigate, currentPath }) {
           />
         );
       })()}
+
+      {/* Discard Unsaved Changes Confirmation Modal */}
+      {showDiscardConfirmModal && typeof document !== 'undefined' && createPortal(
+        <div 
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
+          onClick={handleKeepEditing}
+        >
+          <div 
+            className="relative w-full max-w-[420px] bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-7 text-white shadow-2xl space-y-5 text-center overflow-hidden animate-scaleUp"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Subtle Ambient Background Glow */}
+            <div className="absolute -top-12 -right-12 w-36 h-36 bg-red-500/10 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -bottom-10 -left-10 w-36 h-36 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+
+            {/* Warning Icon Badge */}
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 text-2xl shadow-sm">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
+            </div>
+
+            {/* Content */}
+            <div className="space-y-1.5">
+              <h3 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                Discard Unsaved Changes?
+              </h3>
+              <p className="text-xs sm:text-sm text-white/60 leading-relaxed max-w-sm mx-auto">
+                You have unsaved changes to this listing. If you leave now, your changes will be discarded and will not be saved.
+              </p>
+            </div>
+
+            {/* Actions */}
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={handleKeepEditing}
+                className="w-full sm:w-auto flex-1 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 active:scale-95 text-white/90 text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border border-white/10"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDiscardAndLeave}
+                className="w-full sm:w-auto flex-1 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-lg flex items-center justify-center gap-1.5 border border-red-500/30"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                </svg>
+                <span>Discard & Leave</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
