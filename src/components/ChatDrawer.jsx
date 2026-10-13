@@ -2382,9 +2382,11 @@ export default function ChatDrawer({ onNavigate }) {
       <div 
         style={{
           ...(isMobile && isChatDrawerOpen ? {
-            height: `${Math.max(200, Math.floor(viewportHeight - (keyboardOffset > 0 ? 12 : 36)))}px`,
-            bottom: `${keyboardOffset}px`,
-            top: keyboardOffset > 0 ? '10px' : '2.5rem',
+            height: keyboardOffset > 0 
+              ? `${Math.max(200, Math.floor(viewportHeight - 12))}px` 
+              : 'calc(100dvh - 2.5rem)',
+            bottom: keyboardOffset > 0 ? `${keyboardOffset}px` : '0px',
+            top: keyboardOffset > 0 ? '10px' : 'auto',
             transition: keyboardOffset > 0 ? 'none' : undefined,
           } : {})
         }}
@@ -2392,6 +2394,9 @@ export default function ChatDrawer({ onNavigate }) {
           isChatDrawerOpen ? 'translate-y-0 sm:translate-x-0 opacity-100' : 'translate-y-full sm:translate-y-0 sm:translate-x-[110%] opacity-0 pointer-events-none'
         }`}
       >
+        {/* Safe area bleed to eliminate any white gap below the drawer on mobile web browsers */}
+        <div className="absolute top-full inset-x-0 h-40 bg-[#0f110d] pointer-events-none" />
+
         {/* Mobile Drag Indicator Bar */}
         <div className="w-12 h-1 bg-white/20 rounded-full mx-auto mt-2.5 mb-1 sm:hidden flex-shrink-0" />
         
@@ -3084,8 +3089,10 @@ export default function ChatDrawer({ onNavigate }) {
             {/* MESSAGE INPUT DOCK */}
             <form 
               onSubmit={handleSend} 
-              className="p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-black border-t border-white/10 flex flex-col gap-2 sm:gap-2.5 flex-shrink-0 relative z-20"
+              className="p-3 sm:p-4 mobile-safe-bottom-lg bg-black border-t border-white/10 flex flex-col gap-2 sm:gap-2.5 flex-shrink-0 relative z-20"
             >
+              {/* Safe area bleed under chat input */}
+              <div className="absolute top-full inset-x-0 h-40 bg-black pointer-events-none" />
                 {/* Image Preview Bar before sending */}
               {imagePreviewUrl && (
                 <div className="flex items-center justify-between p-2 sm:p-2.5 bg-[#171914] border border-[#70D100]/40 rounded-xl animate-fadeIn">

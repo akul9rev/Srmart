@@ -36,6 +36,12 @@ html, body {
   width: 100%;
 }
 
+@media (max-width: 768px) {
+  html, body {
+    background-color: #0f110d !important;
+  }
+}
+
 .font-unica {
   font-family: 'Unica One', cursive, sans-serif;
 }
