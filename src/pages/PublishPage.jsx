@@ -1776,7 +1776,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   <input
                     type="file"
                     multiple
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/jpg"
                     onChange={handleFileInput}
                     disabled={isCompressing}
                     className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-20"

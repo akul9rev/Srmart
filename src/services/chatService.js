@@ -155,6 +155,26 @@ export const chatService = {
   },
 
   /**
+   * Complete cache purge on user logout to prevent leakage on shared computers
+   */
+  clearUserCache(userId) {
+    if (typeof window === 'undefined') return;
+    try {
+      if (userId) {
+        localStorage.removeItem(`srmart_conversations_${userId}`);
+        sessionStorage.removeItem(`srmart_cached_conversations_${userId}`);
+      }
+      localStorage.removeItem('srmart_conversations');
+      localStorage.removeItem('srmart_cached_conversations');
+      localStorage.removeItem('srmart_spam_conv_ids');
+      localStorage.removeItem('srmart_synced_local_convs');
+      localStorage.removeItem('srmart_synced_local_msgs');
+      localStorage.removeItem('srmart_notifications');
+      this._sessionUnsentIds = new Set();
+    } catch (e) {}
+  },
+
+  /**
    * Safe in-memory session tracking for unsent messages
    */
   getUnsentMessageIds() {
@@ -248,15 +268,29 @@ export const chatService = {
     if (!isSupabaseConfigured || !file) return null;
 
     try {
-      // 1. Compress image client-side via imageCompressor.js
+      // 1. Resolve authentic user ID for storage RLS compliance
+      let effectiveUserId = userId;
+      if (!effectiveUserId && isSupabaseConfigured) {
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          effectiveUserId = sessionData?.session?.user?.id || null;
+        } catch (e) {}
+      }
+
+      if (!effectiveUserId) {
+        console.warn('Cannot upload chat image: unauthenticated user');
+        return null;
+      }
+
+      // 2. Compress image client-side via imageCompressor.js
       const compressed = await compressImage(file, 1200, 0.82);
 
-      // 2. Generate file path under top-level userId folder for Supabase Storage RLS compliance
-      const fileExt = (compressed.name || 'photo.webp').split('.').pop() || 'webp';
-      const folderUser = userId || 'public';
-      const fileName = `${folderUser}/chat/${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
+      // 3. Generate file path under top-level userId folder for Supabase Storage RLS compliance
+      const rawExt = (compressed.name || 'photo.webp').split('.').pop() || 'webp';
+      const fileExt = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(rawExt.toLowerCase()) ? rawExt.toLowerCase() : 'webp';
+      const fileName = `${effectiveUserId}/chat/${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
 
-      // 3. Upload to storage bucket
+      // 4. Upload to storage bucket
       const { error: uploadError } = await supabase.storage
         .from('listing-images')
         .upload(fileName, compressed, {
@@ -541,7 +575,7 @@ export const chatService = {
         .select('*')
         .eq('conversation_id', conversationId)
         .neq('text', '[UNSENT]')
-        .order('created_at', { ascending: true })
+        .order('created_at', { ascending: false })
         .limit(100);
 
       if (error) throw error;
@@ -549,7 +583,10 @@ export const chatService = {
       const unsentIds = this.getUnsentMessageIds();
       serverUnsentIds.forEach((id) => unsentIds.add(String(id)));
 
-      const formatted = (data || [])
+      // Reverse so chronological order (oldest to newest) is restored for display
+      const chronological = (data || []).slice().reverse();
+
+      const formatted = chronological
         .filter((msg) => !unsentIds.has(String(msg.id)) && msg.text !== '[UNSENT]' && !msg.text?.startsWith('[UNSENT]'))
         .map((msg) => {
           const parsed = this.parseMessageContent(msg.text);

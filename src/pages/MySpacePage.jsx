@@ -510,7 +510,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         type="file"
         ref={fileInputRef}
         onChange={handleAvatarChange}
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp,image/jpg"
         className="hidden"
       />
 

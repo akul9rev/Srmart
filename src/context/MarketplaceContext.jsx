@@ -1062,7 +1062,7 @@ export function MarketplaceProvider({ children }) {
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
-    const interval = setInterval(refresh, 2000);
+    const interval = setInterval(refresh, 20000);
     return () => {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
@@ -2721,7 +2721,7 @@ export function MarketplaceProvider({ children }) {
             }
           }).catch(() => {});
         }
-      }, 3000);
+      }, 30000);
     }
 
     return () => {
@@ -3946,8 +3946,10 @@ export function MarketplaceProvider({ children }) {
         console.error('Logout error:', err);
       }
     }
+    chatService.clearUserCache(currentUser?.id);
     localStorage.removeItem('srmart_saved_product_ids');
     localStorage.removeItem('srmart_auth_session');
+    localStorage.removeItem('srmart_notifications');
     setCurrentUser(null);
     setSavedProductIds([]);
     setConversations([]);

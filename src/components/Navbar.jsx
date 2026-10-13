@@ -4,7 +4,8 @@ import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function Navbar({ currentPath, onNavigate }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { currentUser, openAuthModal } = useMarketplace();
+  const { currentUser, openAuthModal, toggleChatDrawer, unreadUsersCount, unreadConversationsCount } = useMarketplace();
+  const unreadCount = (unreadUsersCount !== undefined ? unreadUsersCount : unreadConversationsCount) || 0;
 
   const handleNav = (path, e) => {
     if (e) e.preventDefault();
@@ -94,8 +95,27 @@ export default function Navbar({ currentPath, onNavigate }) {
           </a>
         </div>
 
-        {/* Right Auth / Profile Button (Visible on both Desktop & Mobile) */}
-        <div className="flex items-center flex-shrink-0">
+        {/* Right Auth / Profile & Messages (Visible on Desktop & Mobile) */}
+        <div className="flex items-center gap-3 sm:gap-4 flex-shrink-0">
+          {currentUser && (
+            <button
+              onClick={() => toggleChatDrawer()}
+              title="Messages"
+              aria-label="Messages"
+              className="hidden md:flex relative p-2 rounded-full text-black hover:text-[#3F7700] hover:bg-black/5 transition-all cursor-pointer items-center justify-center"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="-rotate-12">
+                <path d="M22 2L11 13" />
+                <path d="M22 2L15 22L11 13L2 9L22 2Z" />
+              </svg>
+              {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-1 min-w-[17px] h-[17px] px-1 flex items-center justify-center text-[10px] font-bold text-black bg-[#70D100] rounded-full shadow-sm">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </button>
+          )}
+
           {currentUser ? (
             <button 
               onClick={handleAuthClick}

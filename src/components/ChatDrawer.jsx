@@ -1308,7 +1308,7 @@ export default function ChatDrawer({ onNavigate }) {
               });
             }
           }).catch(() => {});
-        }, 1200);
+        }, 6000);
       }
 
       return () => {
@@ -3121,7 +3121,7 @@ export default function ChatDrawer({ onNavigate }) {
                   type="file"
                   ref={fileInputRef}
                   onChange={handleFileSelect}
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/jpg"
                   className="hidden"
                 />
 

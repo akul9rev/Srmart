@@ -41,7 +41,8 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
     if (c.productId && (String(c.productId) === String(product.id) || String(c.productId) === String(product.slug))) {
       return true;
     }
-    if (c.productTitle && product.title && c.productTitle.trim().toLowerCase() === product.title.trim().toLowerCase()) {
+    const sellerId = product.seller?.id || product.seller_id;
+    if (sellerId && c.sellerId && String(c.sellerId) === String(sellerId) && c.productTitle && product.title && c.productTitle.trim().toLowerCase() === product.title.trim().toLowerCase()) {
       return true;
     }
     return false;
