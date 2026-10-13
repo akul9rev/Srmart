@@ -184,6 +184,16 @@ export const listingService = {
   async uploadImages(userId, filesOrDataUrls) {
     if (!isSupabaseConfigured || !filesOrDataUrls || filesOrDataUrls.length === 0) return [];
 
+    let effectiveUserId = userId;
+    if (!effectiveUserId) {
+      try {
+        const { data } = await supabase.auth.getSession();
+        effectiveUserId = data?.session?.user?.id || 'anonymous';
+      } catch (e) {
+        effectiveUserId = 'anonymous';
+      }
+    }
+
     const uploadedUrls = [];
     const newStoragePaths = [];
 
@@ -229,7 +239,7 @@ export const listingService = {
 
       if (!fileToUpload) continue;
 
-      const fileName = `${userId}/${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}.webp`;
+      const fileName = `${effectiveUserId}/${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}.webp`;
 
       const { error: uploadError } = await supabase.storage
         .from('listing-images')

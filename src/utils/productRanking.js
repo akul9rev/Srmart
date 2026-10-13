@@ -23,7 +23,7 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
 
   // 1. Freshness (0–15 pts decaying over 7 days = 168 hours)
   const now = Date.now();
-  const createdAt = new Date(product.created_at || product.createdAt || now).getTime();
+  const createdAt = new Date(product.created_at || product.createdAt || product.listedDate || now).getTime();
   const ageHours = Math.max(0, (now - createdAt) / (1000 * 60 * 60));
   const freshnessScore = Math.max(0, 15 - (ageHours / 168) * 15);
 
@@ -90,8 +90,8 @@ export function sortProducts(products, sortBy = 'recommended', { conversations =
       return Number(b.price || 0) - Number(a.price || 0);
     }
     if (sortBy === 'recent') {
-      const timeA = new Date(a.created_at || a.createdAt || 0).getTime();
-      const timeB = new Date(b.created_at || b.createdAt || 0).getTime();
+      const timeA = new Date(a.created_at || a.createdAt || a.listedDate || 0).getTime();
+      const timeB = new Date(b.created_at || b.createdAt || b.listedDate || 0).getTime();
       return timeB - timeA;
     }
 

@@ -118,7 +118,7 @@ export default function Navbar({ currentPath, onNavigate }) {
 
           {currentUser ? (
             <button 
-              onClick={handleAuthClick}
+              onClick={(e) => handleNav('/myspace', e)}
               title={currentUser.name || 'Account'}
               aria-label="Account profile"
               className="w-8 h-8 sm:w-8.5 sm:h-8.5 md:w-9 md:h-9 rounded-full bg-black border-2 border-black hover:border-[#70D100] transition-all cursor-pointer select-none overflow-hidden relative flex items-center justify-center flex-shrink-0 shadow-sm hover:scale-105 active:scale-95"

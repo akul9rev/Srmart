@@ -46,6 +46,20 @@ export default function BrowsePage({ onNavigate }) {
   const sortRef = useRef(null);
 
   useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const catParam = params.get('category');
+      const qParam = params.get('q');
+      if (catParam) {
+        setSelectedCategory(catParam);
+      }
+      if (qParam) {
+        setSearchQuery(qParam);
+      }
+    } catch (e) {}
+  }, [setSelectedCategory, setSearchQuery]);
+
+  useEffect(() => {
     const handleClickOutside = (e) => {
       if (sortRef.current && !sortRef.current.contains(e.target)) {
         setIsSortOpen(false);

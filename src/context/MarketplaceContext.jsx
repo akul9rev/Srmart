@@ -159,7 +159,9 @@ export function MarketplaceProvider({ children }) {
         console.warn('Session save error:', err);
       }
     } else {
-      localStorage.removeItem('srmart_auth_session');
+      try {
+        localStorage.removeItem('srmart_auth_session');
+      } catch (e) {}
     }
   }, [currentUser]);
 
