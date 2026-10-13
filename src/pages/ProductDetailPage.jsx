@@ -1436,7 +1436,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       </div>
 
       {/* STICKY MOBILE CONVERSION BAR (Visible on Mobile Screens Only) */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0f110d]/95 backdrop-blur-xl border-t border-white/10 px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shadow-[0_-10px_30px_rgba(0,0,0,0.6)]">
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0f110d]/95 backdrop-blur-xl border-t border-white/10 px-4 pt-2.5 mobile-safe-bottom-lg flex items-center justify-between gap-3 shadow-[0_-10px_30px_rgba(0,0,0,0.6)]">
+        {/* Safe area bleed to eliminate any white gap below the bar on mobile web browsers */}
+        <div className="absolute top-full inset-x-0 h-40 bg-[#0f110d] pointer-events-none" />
         <div className="min-w-0 flex-1">
           <div className="text-[10px] text-white/50 uppercase tracking-wider font-unica flex items-center gap-1.5">
             <span>Price</span>

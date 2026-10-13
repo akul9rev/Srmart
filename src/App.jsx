@@ -59,7 +59,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     : renderPage();
 
   return (
-    <div className={`min-h-screen flex flex-col justify-between ${isAuthPage ? 'bg-off-white text-black' : 'bg-off-white'} selection:bg-[#70D100]/30 selection:text-black font-supreme`}>
+    <div className={`min-h-screen min-h-[100dvh] flex flex-col justify-between ${isAuthPage ? 'bg-off-white text-black' : 'bg-off-white'} selection:bg-[#70D100]/30 selection:text-black font-supreme`}>
       {/* Global Toast Notification System */}
       <Toast toast={toast} onDismiss={dismissToast} />
 
