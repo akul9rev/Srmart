@@ -444,7 +444,37 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     )
   );
 
-  const showDiscardButton = hasUnsavedEdits || (!editingItem && hasRestoredDraft);
+  const hasFormContent = Boolean(
+    hasRestoredDraft ||
+    title.trim() ||
+    category ||
+    price.trim() ||
+    description.trim() ||
+    customLocation.trim() ||
+    brand.trim() ||
+    model.trim() ||
+    usageDuration.trim() ||
+    accessories.trim() ||
+    projectCourse.trim() ||
+    components.trim() ||
+    gearCount.trim() ||
+    engine.trim() ||
+    age.trim() ||
+    material.trim() ||
+    dimensions.trim() ||
+    departmentSpec.trim() ||
+    author.trim() ||
+    edition.trim() ||
+    subject.trim() ||
+    notesIncluded.trim() ||
+    securityDeposit.trim() ||
+    (brokerage && brokerage !== '0') ||
+    (images && images.length > 0)
+  );
+
+  const hasUnsavedChanges = editingItem ? hasUnsavedEdits : hasFormContent;
+
+  const showDiscardButton = hasUnsavedChanges;
 
   // Auto-save form data to storage whenever user inputs or updates details
   useEffect(() => {
@@ -504,6 +534,50 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     editId, editingItem, publishedItem,
   ]);
 
+  const resetForm = () => {
+    setTitle('');
+    setCategory('');
+    setPrice('');
+    setCondition('Good');
+    setDescription('');
+    setLocationSelect('Arch Gate');
+    setCustomLocation('');
+    setIsNegotiable(true);
+    setBrand('');
+    setModel('');
+    setUsageDuration('');
+    setAccessories('');
+    setProjectCourse('');
+    setComponents('');
+    setProjectStatus('Working');
+    setGearCount('');
+    setEngine('');
+    setAge('');
+    setMaterial('');
+    setDimensions('');
+    setSize('L');
+    setDepartmentSpec('');
+    setAuthor('');
+    setEdition('');
+    setSubject('');
+    setNotesIncluded('');
+    setBrokerage('0');
+    setSecurityDeposit('');
+    setPeopleCount('1 BHK (2 Members)');
+    setImages([]);
+    setOriginalImages([]);
+    setCoverIndex(0);
+    setSavedCropConfigs({});
+    setCoverViewConfigs({});
+    setCoverViewImages({});
+    setPreviewFitMode('cover');
+    setShowPreview(false);
+    setPreviewActiveImageIndex(0);
+    setErrors({});
+    setPublishedItem(null);
+    setHasRestoredDraft(false);
+  };
+
   const handleDiscardEditDraft = () => {
     if (!editingItem) return;
     isDiscardedRef.current = true;
@@ -519,6 +593,16 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     applyDatabaseItemToForm(editingItem);
   };
 
+  const handleDiscardNewDraft = () => {
+    isDiscardedRef.current = true;
+    try {
+      localStorage.removeItem(DRAFT_KEY_NEW);
+      sessionStorage.removeItem(DRAFT_KEY_NEW);
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch (e) { }
+    resetForm();
+  };
+
   const handleKeepEditing = () => {
     setShowDiscardConfirmModal(false);
     pendingNavigationRef.current = null;
@@ -529,13 +613,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (editingItem) {
       handleDiscardEditDraft();
     } else {
-      isDiscardedRef.current = true;
-      try {
-        localStorage.removeItem(DRAFT_KEY_NEW);
-        sessionStorage.removeItem(DRAFT_KEY_NEW);
-        localStorage.removeItem(LEGACY_STORAGE_KEY);
-      } catch (e) { }
-      resetForm();
+      handleDiscardNewDraft();
     }
     const proceed = pendingNavigationRef.current;
     pendingNavigationRef.current = null;
@@ -554,7 +632,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   useEffect(() => {
     if (!registerNavGuard) return;
 
-    if (hasUnsavedEdits && !isSubmitting && !publishedItem) {
+    if (hasUnsavedChanges && !isSubmitting && !publishedItem) {
       return registerNavGuard((onConfirmLeave, targetPath) => {
         pendingNavigationRef.current = onConfirmLeave;
         setShowDiscardConfirmModal(true);
@@ -563,12 +641,12 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     } else {
       return registerNavGuard(null);
     }
-  }, [registerNavGuard, hasUnsavedEdits, isSubmitting, publishedItem]);
+  }, [registerNavGuard, hasUnsavedChanges, isSubmitting, publishedItem]);
 
   // Prevent accidental tab close or page reload when there are unsaved edits
   useEffect(() => {
     const handleBeforeUnload = (e) => {
-      if (hasUnsavedEdits && !isSubmitting && !publishedItem) {
+      if (hasUnsavedChanges && !isSubmitting && !publishedItem) {
         e.preventDefault();
         e.returnValue = '';
         return '';
@@ -576,7 +654,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [hasUnsavedEdits, isSubmitting, publishedItem]);
+  }, [hasUnsavedChanges, isSubmitting, publishedItem]);
 
   // Modal accessibility: lock scroll and handle Escape key
   useEffect(() => {
@@ -1136,57 +1214,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setPreviewActiveImageIndex(0);
     setShowPreview(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const resetForm = () => {
-    setTitle('');
-    setCategory('');
-    setPrice('');
-    setCondition('Good');
-    setDescription('');
-    setLocationSelect('Arch Gate');
-    setCustomLocation('');
-    setBrand('');
-    setModel('');
-    setUsageDuration('');
-    setAccessories('');
-    setProjectCourse('');
-    setComponents('');
-    setProjectStatus('Tested & Working');
-    setGearCount('');
-    setEngine('');
-    setAge('');
-    setMaterial('');
-    setDimensions('');
-    setSize('L');
-    setDepartmentSpec('');
-    setAuthor('');
-    setEdition('');
-    setSubject('');
-    setNotesIncluded('');
-    setBrokerage('0');
-    setSecurityDeposit('');
-    setPeopleCount('1 BHK (2 Members)');
-    setImages([]);
-    setOriginalImages([]);
-    setSavedCropConfigs({});
-    setCoverViewConfigs({});
-    setCoverViewImages({});
-    setCoverIndex(0);
-    setShowPreview(false);
-    setPreviewActiveImageIndex(0);
-    setErrors({});
-    setPublishedItem(null);
-    setPreviewFitMode('cover');
-    setHasRestoredDraft(false);
-    if (editingItem) {
-      removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.id}`);
-      if (editingItem.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.slug}`);
-      if (editId) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editId}`);
-    } else {
-      removeFromStorage(DRAFT_KEY_NEW);
-      removeFromStorage(LEGACY_STORAGE_KEY);
-    }
   };
 
   if (!currentUser) {
@@ -1774,7 +1801,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               <div className="flex items-center justify-end -mt-1 sm:-mt-2 -mb-2 sm:-mb-3 animate-fadeIn">
                 <button
                   type="button"
-                  onClick={editingItem ? handleDiscardEditDraft : resetForm}
+                  onClick={editingItem ? handleDiscardEditDraft : handleDiscardNewDraft}
                   className="px-4 py-1.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md flex items-center gap-1.5 border border-red-500/40"
                 >
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -1782,7 +1809,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                     <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
                   </svg>
-                  <span>Discard edits</span>
+                  <span>{editingItem ? 'Discard edits' : 'Discard'}</span>
                 </button>
               </div>
             )}
@@ -2446,7 +2473,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 onClick={handleKeepEditing}
                 className="w-full sm:w-auto flex-1 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 active:scale-95 text-white/90 text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border border-white/10"
               >
-                Keep Editing
+                {editingItem ? 'Keep Editing' : 'Keep Changes'}
               </button>
               <button
                 type="button"
