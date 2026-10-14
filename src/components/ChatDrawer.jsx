@@ -2741,8 +2741,8 @@ export default function ChatDrawer({ onNavigate }) {
                   </h3>
                   <p className="text-xs sm:text-sm text-white/60 max-w-[280px] leading-relaxed mb-6 font-mono">
                     {isSellingCurrent
-                      ? `${currentOtherName || 'The buyer'} unsent their message. This inquiry has been removed from both inboxes.`
-                      : 'You unsent this message. This inquiry has been removed from both inboxes.'}
+                      ? `${currentOtherName || 'The buyer'} unsent their message. You can wait for them to message again.`
+                      : 'You unsent this message.'}
                   </p>
 
                   {/* Back to Inbox Button */}
@@ -2885,7 +2885,7 @@ export default function ChatDrawer({ onNavigate }) {
                           {currentOtherName} unsent their message
                         </p>
                         <p className="text-[11px] text-white/45 max-w-xs leading-relaxed">
-                          The buyer unsent their inquiry. You can send a message or wait for them to reach out again.
+                          You can wait for them to message again.
                         </p>
                       </>
                     ) : (
