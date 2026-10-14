@@ -2617,38 +2617,32 @@ export default function ChatDrawer({ onNavigate }) {
                 ←
               </button>
               {(() => {
-                const isSellingCurrent = currentConv.role === 'selling' || (currentConv.sellerId && currentUser?.id && String(currentConv.sellerId) === String(currentUser.id));
-                const currentOtherName = isSellingCurrent
-                  ? (currentConv.buyerName || currentConv.buyer?.full_name || 'Buyer')
-                  : (currentConv.sellerName || currentConv.seller?.full_name || 'Seller');
-                const rawOtherAvatar = isSellingCurrent
-                  ? (currentConv.buyerAvatar || currentConv.buyer?.avatar_url || null)
-                  : (currentConv.sellerAvatar || currentConv.seller?.avatar_url || null);
-                const currentOtherAvatar = sanitizeAvatar(rawOtherAvatar);
-                const currentOtherId = isSellingCurrent
-                  ? (currentConv.buyerId || currentConv.buyer?.id || null)
-                  : (currentConv.sellerId || currentConv.seller?.id || null);
+                const isSellerView = Boolean(isSellingCurrent || isOrphanedOrUnsent || currentConv.role === 'selling');
+                const isUnsentView = Boolean(showUnsendPage && isSellerView);
+                const displayName = isUnsentView ? 'Buyer' : (currentOtherName || (isSellerView ? 'Buyer' : 'Seller'));
+                const displayInitial = isUnsentView ? 'B' : (displayName ? displayName.trim().charAt(0).toUpperCase() : 'U');
+                const displayAvatar = isUnsentView ? null : currentOtherAvatar;
 
                 return (
                   <div 
                     onClick={() => {
-                      if (openUserProfileModal) {
+                      if (!isUnsentView && openUserProfileModal) {
                         openUserProfileModal({
                           id: currentOtherId,
-                          name: currentOtherName,
-                          avatar: currentOtherAvatar,
-                          year: isSellingCurrent ? (currentConv.buyerYear || currentConv.buyer?.year_of_study || 'Student') : (currentConv.sellerYear || currentConv.seller?.year_of_study || 'Student'),
-                          department: isSellingCurrent ? (currentConv.buyerDepartment || currentConv.buyer?.department || 'Engineering') : (currentConv.sellerDepartment || currentConv.seller?.department || 'Engineering'),
+                          name: displayName,
+                          avatar: displayAvatar,
+                          year: isSellerView ? (currentConv.buyerYear || currentConv.buyer?.year_of_study || 'Student') : (currentConv.sellerYear || currentConv.seller?.year_of_study || 'Student'),
+                          department: isSellerView ? (currentConv.buyerDepartment || currentConv.buyer?.department || 'Engineering') : (currentConv.sellerDepartment || currentConv.seller?.department || 'Engineering'),
                         });
                       }
                     }}
                     className="flex items-center gap-2.5 cursor-pointer hover:opacity-90 group/convuser"
-                    title="Click to view profile"
+                    title={isUnsentView ? 'Buyer' : 'Click to view profile'}
                   >
-                    {currentOtherAvatar ? (
+                    {displayAvatar ? (
                       <img
-                        src={currentOtherAvatar}
-                        alt={currentOtherName}
+                        src={displayAvatar}
+                        alt={displayName}
                         onError={(e) => {
                           e.target.style.display = 'none';
                           if (e.target.nextElementSibling) {
@@ -2659,16 +2653,16 @@ export default function ChatDrawer({ onNavigate }) {
                       />
                     ) : null}
                     <div 
-                      style={{ display: currentOtherAvatar ? 'none' : 'flex' }}
+                      style={{ display: displayAvatar ? 'none' : 'flex' }}
                       className="w-10 h-10 rounded-full bg-[#70D100] text-black border-2 border-[#70D100] items-center justify-center font-unica text-base font-bold uppercase shadow-[0_0_14px_rgba(112,209,0,0.35)] flex-shrink-0 group-hover/convuser:scale-105 transition-transform"
                     >
-                      {currentOtherName ? currentOtherName.trim().charAt(0).toUpperCase() : 'U'}
+                      {displayInitial}
                     </div>
                     <div className="flex items-center gap-2">
                       <h3 className="font-bold text-base sm:text-lg text-white group-hover/convuser:text-[#70D100] transition-colors truncate max-w-[140px] sm:max-w-[180px]">
-                        {currentOtherName}
+                        {displayName}
                       </h3>
-                      {isSellingCurrent && (
+                      {isSellerView && (
                         <span className="inline-flex items-center gap-1 text-[9px] font-extrabold font-mono px-2 py-0.5 rounded-full bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 uppercase tracking-wider flex-shrink-0 shadow-xs">
                           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
@@ -2825,7 +2819,7 @@ export default function ChatDrawer({ onNavigate }) {
                   </h3>
                   <p className="text-xs sm:text-sm text-white/60 max-w-[280px] leading-relaxed mb-6 font-mono">
                     {isSellingCurrent || isOrphanedOrUnsent
-                      ? `${currentOtherName && currentOtherName !== 'Seller' ? currentOtherName : 'The buyer'} unsent their message. You can wait for them to message again.`
+                      ? 'Buyer unsent their message. You can wait for them to message again.'
                       : 'You unsent this message.'}
                   </p>
 
