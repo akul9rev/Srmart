@@ -2,7 +2,7 @@ import React from 'react';
 
 export default function AppLoader({ message = 'Campus Marketplace' }) {
   return (
-    <div className="fixed inset-0 bg-[#000000] flex flex-col items-center justify-center z-[99999] select-none font-supreme">
+    <div className="fixed inset-0 h-[100vh] h-[100dvh] bg-[#000000] flex flex-col items-center justify-center z-[99999] select-none font-supreme">
       {/* Ambient Radial Glow */}
       <div className="absolute w-72 h-72 rounded-full bg-[#70D100]/15 blur-3xl pointer-events-none animate-pulse" />
 
