@@ -201,6 +201,83 @@ export const chatService = {
   },
 
   /**
+   * Format timestamp for individual chat bubbles:
+   * - < 24 hours: "10:30 AM" (or "Just now")
+   * - 1 to 6 days: "1d ago · 10:30 AM", "2d ago · 10:30 AM"
+   * - 7 to 29 days: "1w ago · 10:30 AM", "2w ago · 10:30 AM"
+   * - 30 to 364 days: "1mo ago · 10:30 AM"
+   * - >= 365 days: "1y ago · 10:30 AM"
+   */
+  formatChatMessageTime(dateInput) {
+    if (!dateInput || dateInput === 'Just now' || dateInput === 'Recently') {
+      return dateInput || 'Recently';
+    }
+
+    let dateObj = null;
+
+    if (dateInput instanceof Date && !isNaN(dateInput.getTime())) {
+      dateObj = dateInput;
+    } else if (typeof dateInput === 'number') {
+      dateObj = new Date(dateInput);
+    } else if (typeof dateInput === 'string') {
+      const trimmed = dateInput.trim();
+      const parsed = new Date(trimmed);
+      if (!isNaN(parsed.getTime())) {
+        dateObj = parsed;
+      } else {
+        const match = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+        if (match) {
+          return `${match[1]}:${match[2]} ${match[3].toUpperCase()}`;
+        }
+      }
+    }
+
+    if (!dateObj || isNaN(dateObj.getTime())) {
+      return this.formatTimeAmPm(dateInput);
+    }
+
+    const now = Date.now();
+    const diffMs = now - dateObj.getTime();
+
+    if (diffMs < 60 * 1000 && diffMs >= -60 * 1000) {
+      return 'Just now';
+    }
+
+    const diffSeconds = Math.floor(diffMs / 1000);
+    const diffMinutes = Math.floor(diffSeconds / 60);
+    const diffHours = Math.floor(diffMinutes / 60);
+    const diffDays = Math.floor(diffHours / 24);
+
+    const clockTime = dateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+
+    // Within 24 hours: show 12-hour clock (e.g. "10:30 AM")
+    if (diffHours < 24 && diffDays < 1) {
+      return clockTime;
+    }
+
+    // Days: 1 to 6 days
+    if (diffDays < 7) {
+      return `${Math.max(1, diffDays)}d ago · ${clockTime}`;
+    }
+
+    // Weeks: 7 to 29 days
+    const diffWeeks = Math.floor(diffDays / 7);
+    if (diffDays < 30) {
+      return `${Math.max(1, diffWeeks)}w ago · ${clockTime}`;
+    }
+
+    // Months: 30 to 364 days
+    const diffMonths = Math.floor(diffDays / 30);
+    if (diffDays < 365) {
+      return `${Math.max(1, diffMonths)}mo ago · ${clockTime}`;
+    }
+
+    // Years: 365 days or more
+    const diffYears = Math.floor(diffDays / 365);
+    return `${Math.max(1, diffYears)}y ago · ${clockTime}`;
+  },
+
+  /**
    * Scoped localStorage cache helpers partitioned by user ID to prevent cross-account contamination
    */
   getConversationsStorageKey(userId) {
@@ -539,8 +616,9 @@ export const chatService = {
             actualLastMessage = parsed.imageUrl
               ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
               : (parsed.text || '');
-            if (conv.last_message_at) {
-              actualLastTime = this.formatInboxTime(conv.last_message_at);
+            const effectiveMsgDate = conv.last_message_at || conv.created_at;
+            if (effectiveMsgDate) {
+              actualLastTime = this.formatInboxTime(effectiveMsgDate);
             }
           }
 
@@ -572,7 +650,7 @@ export const chatService = {
             buyer: conv.buyer ? { ...conv.buyer, avatar_url: sanitizeAvatar(conv.buyer.avatar_url) } : null,
             lastMessage: actualLastMessage,
             lastTime: actualLastTime,
-            lastMessageAt: conv.last_message_at || null,
+            lastMessageAt: conv.last_message_at || conv.created_at || null,
             messages: [],
             unread: (() => {
               const lastReadTs = this.getLastReadTimestamp(conv.id, userId);

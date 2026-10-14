@@ -149,6 +149,10 @@ export default function ChatDrawer({ onNavigate }) {
     return chatService.formatInboxTime(dateInput, fallbackMsgs);
   };
 
+  const formatChatMessageTime = (dateInput) => {
+    return chatService.formatChatMessageTime(dateInput);
+  };
+
   // Mobile Viewport and Keyboard Tracking
   const [viewportHeight, setViewportHeight] = useState(() =>
     typeof window !== 'undefined' ? (window.visualViewport?.height || window.innerHeight) : 800
@@ -2917,7 +2921,7 @@ export default function ChatDrawer({ onNavigate }) {
                     // Show timestamp if it's the end of that 1-minute cluster, or next message is from other user, or >1 min away, or is latest message, or has Seen indicator.
                     const shouldShowTimestamp = !hasNextInCluster || isLatestMsg || shouldShowSeen;
 
-                    const formattedTime = formatTimeAmPm(msg.createdAt || msg.time);
+                    const formattedTime = formatChatMessageTime(msg.createdAt || msg.created_at || msg.time);
 
                     // Check if this message is the designated first unread/new message
                     const isTargetFirstUnread = Boolean(
@@ -3761,7 +3765,15 @@ export default function ChatDrawer({ onNavigate }) {
 
                               <div className="flex items-center gap-1.5 flex-shrink-0">
                                 <span className={`text-xs font-mono ${isUnread ? 'text-[#70D100] font-bold' : 'text-white/50'}`}>
-                                  {formatInboxTime(conv.lastMessageAt || conv.lastTime, conv.messages)}
+                                  {formatInboxTime(
+                                    conv.lastMessageAt ||
+                                    conv.last_message_at ||
+                                    conv.created_at ||
+                                    (conv.messages?.[conv.messages.length - 1]?.createdAt) ||
+                                    (conv.messages?.[conv.messages.length - 1]?.created_at) ||
+                                    conv.lastTime,
+                                    conv.messages
+                                  )}
                                 </span>
                                 {isUnread && unreadCount > 0 && (
                                   <span className="min-w-[18px] h-4.5 px-1.5 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full shadow-[0_0_10px_rgba(112,209,0,0.5)] animate-fadeIn">

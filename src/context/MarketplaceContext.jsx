@@ -358,8 +358,14 @@ export function MarketplaceProvider({ children }) {
               (c.productId && deletedIds.has(String(c.productId).toLowerCase()))
             );
 
+            const lastMsg = validMsgs.length > 0 ? validMsgs[validMsgs.length - 1] : null;
+            const effectiveTs = c.lastMessageAt || c.last_message_at || c.created_at || (lastMsg ? (lastMsg.createdAt || lastMsg.created_at) : null);
+            const dynamicallyFormattedTime = effectiveTs ? chatService.formatInboxTime(effectiveTs) : (c.lastTime || 'Recently');
+
             return {
               ...c,
+              lastTime: dynamicallyFormattedTime,
+              lastMessageAt: effectiveTs || c.lastMessageAt || null,
               unread: !isRead && Boolean(c.unread || (c.unreadCount && Number(c.unreadCount) > 0)),
               unreadCount: isRead ? 0 : Number(c.unreadCount || (c.unread ? 1 : 0)),
               messages: validMsgs,
@@ -484,7 +490,8 @@ export function MarketplaceProvider({ children }) {
           let actualSnippet = parsedLast
             ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || ''))
             : (fresh.lastMessage !== undefined && fresh.lastMessage !== null ? fresh.lastMessage : (existing.lastMessage || ''));
-          let actualTime = lastMsgObj?.time || fresh.lastTime || existing.lastTime || 'Recently';
+          const effectiveTimestamp = fresh.lastMessageAt || fresh.last_message_at || (lastMsgObj ? (lastMsgObj.createdAt || lastMsgObj.created_at) : null) || fresh.created_at || existing.lastMessageAt;
+          let actualTime = effectiveTimestamp ? chatService.formatInboxTime(effectiveTimestamp) : (fresh.lastTime || existing.lastTime || 'Recently');
           if (serverIsNewer) {
             actualSnippet = fresh.lastMessage;
             actualTime = fresh.lastTime || actualTime;
@@ -542,7 +549,8 @@ export function MarketplaceProvider({ children }) {
           const actualSnippet = parsedLast
             ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || ''))
             : (fresh.lastMessage || '');
-          const actualTime = lastMsgObj?.time || fresh.lastTime || 'Recently';
+          const effectiveTimestamp = fresh.lastMessageAt || fresh.last_message_at || (lastMsgObj ? (lastMsgObj.createdAt || lastMsgObj.created_at) : null) || fresh.created_at;
+          const actualTime = effectiveTimestamp ? chatService.formatInboxTime(effectiveTimestamp) : (fresh.lastTime || 'Recently');
 
           const isActivelyOpen = isViewingConversation(fresh.id);
           const lastReadTs = chatService.getLastReadTimestamp(fresh.id, authUserId);
