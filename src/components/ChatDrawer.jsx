@@ -1727,6 +1727,7 @@ export default function ChatDrawer({ onNavigate }) {
   // Seller's listed products (strictly UUID matched for privacy and security)
   const myProducts = (products || []).filter((p) => {
     if (!p || !currentUser?.id) return false;
+    if (p.status === 'deleted' || p.status === 'hidden' || p.isDeleted) return false;
     const myId = String(currentUser.id).toLowerCase();
     return (
       (p.seller?.id && String(p.seller.id).toLowerCase() === myId) ||
@@ -1779,18 +1780,51 @@ export default function ChatDrawer({ onNavigate }) {
 
   // Seller's listed products (strictly based on actual products listed by this user + currently active product if owned + past items with chats)
   const myListedItemsList = React.useMemo(() => {
-    const list = [...myProducts];
+    const deletedProductIds = new Set();
+    try {
+      const stored = JSON.parse(localStorage.getItem('srmart_deleted_listing_ids') || '[]');
+      if (Array.isArray(stored)) stored.forEach((id) => deletedProductIds.add(String(id).toLowerCase()));
+    } catch {}
+
+    for (const c of conversations) {
+      if (!c) continue;
+      if (c.isItemDeleted || c.itemDeleted || c.status === 'deleted' || c.status === 'hidden') {
+        if (c.productId) deletedProductIds.add(String(c.productId).toLowerCase());
+      }
+    }
+
+    // Active items only - filter out any that are deleted in DB, state, or in conversations
+    const list = myProducts
+      .filter((p) => {
+        if (!p) return false;
+        if (p.status === 'deleted' || p.status === 'hidden' || p.isDeleted) return false;
+        if (p.id && deletedProductIds.has(String(p.id).toLowerCase())) return false;
+        if (p.slug && deletedProductIds.has(String(p.slug).toLowerCase())) return false;
+        return true;
+      })
+      .map((p) => ({ ...p }));
+
     if (activeChatProduct && currentUser) {
       const sellerId = activeChatProduct.seller?.id || activeChatProduct.seller_id;
       if (sellerId && String(sellerId).toLowerCase() === String(currentUser.id).toLowerCase()) {
-        const alreadyIn = list.some(
-          (p) => String(p.id) === String(activeChatProduct.id) || (p.slug && activeChatProduct.slug && String(p.slug) === String(activeChatProduct.slug))
-        );
-        if (!alreadyIn) {
-          list.unshift(activeChatProduct);
+        const isDeleted =
+          activeChatProduct.status === 'deleted' ||
+          activeChatProduct.status === 'hidden' ||
+          activeChatProduct.isDeleted ||
+          (activeChatProduct.id && deletedProductIds.has(String(activeChatProduct.id).toLowerCase())) ||
+          (activeChatProduct.slug && deletedProductIds.has(String(activeChatProduct.slug).toLowerCase()));
+
+        if (!isDeleted) {
+          const alreadyIn = list.some(
+            (p) => String(p.id) === String(activeChatProduct.id) || (p.slug && activeChatProduct.slug && String(p.slug) === String(activeChatProduct.slug))
+          );
+          if (!alreadyIn) {
+            list.unshift(activeChatProduct);
+          }
         }
       }
     }
+
     // Also include any deleted items that this seller has conversations for
     if (currentUser?.id) {
       const currentUserId = String(currentUser.id).toLowerCase();
@@ -1798,12 +1832,13 @@ export default function ChatDrawer({ onNavigate }) {
         if (!c) continue;
         const isSeller = c.role === 'selling' || (c.sellerId && String(c.sellerId).toLowerCase() === currentUserId);
         if (!isSeller) continue;
-        const isDeleted = c.isItemDeleted || c.itemDeleted || c.status === 'deleted' || c.status === 'hidden';
+        const isDeleted = c.isItemDeleted || c.itemDeleted || c.status === 'deleted' || c.status === 'hidden' || (c.productId && deletedProductIds.has(String(c.productId).toLowerCase()));
         if (!isDeleted) continue;
         const cId = c.productId ? String(c.productId) : null;
         const cTitle = c.productTitle || 'Campus Listing';
         const alreadyIn = list.some(
-          (p) => (cId && (String(p.id) === cId || String(p.slug) === cId)) || (p.title && p.title.toLowerCase() === cTitle.toLowerCase())
+          (p) => (cId && (String(p.id).toLowerCase() === String(cId).toLowerCase() || (p.slug && String(p.slug).toLowerCase() === String(cId).toLowerCase()))) ||
+                 (p.title && p.title.toLowerCase() === cTitle.toLowerCase())
         );
         if (!alreadyIn) {
           list.push({
@@ -1812,7 +1847,8 @@ export default function ChatDrawer({ onNavigate }) {
             title: cTitle,
             status: 'deleted',
             isDeleted: true,
-            images: c.productImage ? [c.productImage] : [],
+            images: [],
+            price: null,
           });
         }
       }
@@ -3339,9 +3375,27 @@ export default function ChatDrawer({ onNavigate }) {
                       const itemKey = item.id || item.slug;
                       const chatCount = getConvCountForItem(item);
                       const unreadCount = getUnreadCountForItem(item);
-                      const itemImg = item.images?.[0] || item.image || '/images/placeholder.svg';
-                      const isItemDeleted = item.status === 'deleted' || item.isDeleted;
-                      const isItemSoldExpired = item.status === 'sold' && (
+                      const isItemDeleted = Boolean(
+                        item.status === 'deleted' ||
+                        item.isDeleted ||
+                        (item.id && String(item.id).startsWith('deleted-')) ||
+                        (() => {
+                          const k = String(item.id || item.slug || '').toLowerCase();
+                          if (!k) return false;
+                          try {
+                            const stored = JSON.parse(localStorage.getItem('srmart_deleted_listing_ids') || '[]');
+                            if (Array.isArray(stored) && (stored.includes(k) || (item.slug && stored.includes(String(item.slug).toLowerCase())) || (item.id && stored.includes(String(item.id).toLowerCase())))) {
+                              return true;
+                            }
+                          } catch {}
+                          const related = conversations.filter(
+                            (c) => c && c.productId && (String(c.productId).toLowerCase() === k || (item.slug && String(c.productId).toLowerCase() === String(item.slug).toLowerCase()))
+                          );
+                          return related.length > 0 && related.some((c) => c.isItemDeleted || c.itemDeleted || c.status === 'deleted' || c.status === 'hidden');
+                        })()
+                      );
+                      const itemImg = isItemDeleted ? null : (item.images?.[0] || item.image || '/images/placeholder.svg');
+                      const isItemSoldExpired = !isItemDeleted && item.status === 'sold' && (
                         !item.images?.length ||
                         item.images?.[0]?.includes('placeholder') ||
                         !item.images?.[0] ||
@@ -3485,7 +3539,9 @@ export default function ChatDrawer({ onNavigate }) {
                     <div className="absolute left-1/2 -translate-x-1/2 text-center text-base sm:text-lg font-extrabold tracking-wide text-[#70D100] font-mono truncate max-w-[55%] sm:max-w-[65%]">
                       {selectedItemFilter === 'show_all_selling'
                         ? 'All Item Chats'
-                        : ((products || []).find((p) => String(p.id) === String(selectedItemFilter) || (p.slug && String(p.slug) === String(selectedItemFilter)))?.title || activeChatProduct?.title || 'Item Chats')}
+                        : ((products || []).find((p) => String(p.id) === String(selectedItemFilter) || (p.slug && String(p.slug) === String(selectedItemFilter)))?.title ||
+                           (myListedItemsList || []).find((item) => String(item.id) === String(selectedItemFilter) || String(item.slug) === String(selectedItemFilter))?.title ||
+                           activeChatProduct?.title || 'Item Chats')}
                     </div>
                     <div className="w-10 flex-shrink-0 pointer-events-none" />
                   </div>

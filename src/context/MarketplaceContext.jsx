@@ -47,14 +47,44 @@ export const setCachedProfile = (id, profileData) => {
   return merged;
 };
 
+export const getDeletedListingIds = () => {
+  try {
+    const raw = localStorage.getItem('srmart_deleted_listing_ids');
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return new Set(Array.isArray(arr) ? arr.map((id) => String(id).toLowerCase()) : []);
+  } catch {
+    return new Set();
+  }
+};
+
+export const markListingAsDeletedLocal = (idOrSlug) => {
+  if (!idOrSlug) return;
+  try {
+    const set = getDeletedListingIds();
+    set.add(String(idOrSlug).toLowerCase());
+    localStorage.setItem('srmart_deleted_listing_ids', JSON.stringify([...set]));
+  } catch {}
+};
+
 const loadInitialProducts = () => {
   try {
+    const deletedIds = getDeletedListingIds();
     const saved = localStorage.getItem(PRODUCTS_STORAGE_KEY);
     if (saved) {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed)) {
-        // Purge any legacy dummy mock items (e.g. calculator-001, labcoat-002, etc.)
-        const realItemsOnly = parsed.filter(p => p && p.id && !String(p.id).includes('-00'));
+        // Purge any legacy dummy mock items and any known deleted items
+        const realItemsOnly = parsed.filter(p =>
+          p &&
+          p.id &&
+          !String(p.id).includes('-00') &&
+          p.status !== 'deleted' &&
+          p.status !== 'hidden' &&
+          !p.isDeleted &&
+          !deletedIds.has(String(p.id).toLowerCase()) &&
+          (!p.slug || !deletedIds.has(String(p.slug).toLowerCase()))
+        );
         if (realItemsOnly.length !== parsed.length) {
           localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(realItemsOnly));
         }
@@ -319,11 +349,25 @@ export function MarketplaceProvider({ children }) {
             const isExplicitlyRead = c.unread === false && (!c.unreadCount || c.unreadCount === 0);
             const isRead = isExplicitlyRead || isLastMsgBeforeRead;
 
+            const deletedIds = getDeletedListingIds();
+            const isDeletedListing = Boolean(
+              c.isItemDeleted ||
+              c.itemDeleted ||
+              c.status === 'deleted' ||
+              c.status === 'hidden' ||
+              (c.productId && deletedIds.has(String(c.productId).toLowerCase()))
+            );
+
             return {
               ...c,
               unread: !isRead && Boolean(c.unread || (c.unreadCount && Number(c.unreadCount) > 0)),
               unreadCount: isRead ? 0 : Number(c.unreadCount || (c.unread ? 1 : 0)),
               messages: validMsgs,
+              isItemDeleted: isDeletedListing,
+              itemDeleted: isDeletedListing,
+              status: isDeletedListing ? 'deleted' : (c.status || 'available'),
+              productImage: isDeletedListing ? null : c.productImage,
+              productPrice: isDeletedListing ? null : c.productPrice,
             };
           });
 
@@ -1155,6 +1199,7 @@ export function MarketplaceProvider({ children }) {
             return next;
           });
         } else if (data.action === 'DELETE' && data.listingId) {
+          markListingAsDeletedLocal(data.listingId);
           setProducts((prev) => {
             const next = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
             try {
@@ -1170,13 +1215,20 @@ export function MarketplaceProvider({ children }) {
                   ...c,
                   isItemDeleted: true,
                   itemDeleted: true,
+                  productImage: null,
+                  productPrice: null,
                   status: 'deleted',
                 };
               }
               return c;
             });
             try {
+              if (currentUser?.id) {
+                localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(next));
+                sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(next));
+              }
               localStorage.setItem('srmart_conversations', JSON.stringify(next));
+              sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(next));
             } catch (e) {}
             return next;
           });
@@ -1671,6 +1723,7 @@ export function MarketplaceProvider({ children }) {
             if (payload.eventType === 'DELETE' || (payload.eventType === 'UPDATE' && (payload.new?.status === 'deleted' || payload.new?.status === 'hidden'))) {
               const deletedId = payload.old?.id || payload.new?.id;
               if (deletedId) {
+                markListingAsDeletedLocal(deletedId);
                 setProducts((prev) => {
                   const filtered = prev.filter((p) => p.id !== deletedId && p.slug !== deletedId);
                   try {
@@ -1686,13 +1739,20 @@ export function MarketplaceProvider({ children }) {
                         ...c,
                         isItemDeleted: true,
                         itemDeleted: true,
+                        productImage: null,
+                        productPrice: null,
                         status: 'deleted',
                       };
                     }
                     return c;
                   });
                   try {
+                    if (currentUser?.id) {
+                      localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(updated));
+                      sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(updated));
+                    }
                     localStorage.setItem('srmart_conversations', JSON.stringify(updated));
+                    sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(updated));
                   } catch (e) {}
                   return updated;
                 });
@@ -3757,6 +3817,10 @@ export function MarketplaceProvider({ children }) {
 
     broadcastListingsChange({ action: 'DELETE', listingId: targetId });
 
+    // Record in persistent deleted listings cache
+    markListingAsDeletedLocal(targetId);
+    if (targetSlug) markListingAsDeletedLocal(targetSlug);
+
     setConversations((prev) => {
       const updatedConvs = prev.map((c) => {
         if (
@@ -3772,13 +3836,19 @@ export function MarketplaceProvider({ children }) {
             productId: c.productId || targetId,
             productTitle: c.productTitle || targetTitle || 'Campus Listing',
             productImage: null,
+            productPrice: null,
             status: 'deleted',
           };
         }
         return c;
       });
       try {
+        if (currentUser?.id) {
+          localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(updatedConvs));
+          sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(updatedConvs));
+        }
         localStorage.setItem('srmart_conversations', JSON.stringify(updatedConvs));
+        sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(updatedConvs));
       } catch (e) {}
       return updatedConvs;
     });
