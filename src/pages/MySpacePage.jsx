@@ -947,6 +947,24 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           </div>
         )}
 
+        {/* Subtle Feedback & Suggestions Link (Non-sticky, below all saved & listed items) */}
+        <div className="pt-6 pb-2 flex justify-center sm:justify-end">
+          <a
+            href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.location.href = 'mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions';
+            }}
+            className="inline-flex items-center gap-2 text-white/50 hover:text-[#70D100] text-xs font-mono transition-colors group cursor-pointer py-1.5 px-3 rounded-full hover:bg-white/5 border border-transparent hover:border-white/10"
+            title="Send feedback or suggestions"
+          >
+            <span>💡</span>
+            <span className="text-white/60 group-hover:text-white/80">Feedback & Suggestions:</span>
+            <span className="text-[#70D100] font-semibold underline group-hover:no-underline">reck16148@gmail.com</span>
+            <span className="text-[#70D100] text-[10px]">↗</span>
+          </a>
+        </div>
+
       </div>
 
       {/* EDIT PROFILE MODAL */}
@@ -1379,29 +1397,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           </div>
         </div>
       )}
-
-      {/* Floating Bottom-Right Corner Feedback */}
-      <a
-        href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
-        onClick={(e) => {
-          e.stopPropagation();
-          window.location.href = 'mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions';
-        }}
-        className="fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-40 bg-[#171914]/90 hover:bg-[#1f221a] text-white/80 hover:text-white border border-white/15 hover:border-[#70D100]/60 rounded-full px-3.5 py-2 shadow-2xl backdrop-blur-md flex items-center gap-2 transition-all duration-200 group cursor-pointer hover:scale-105 active:scale-95 select-none"
-        title="Send feedback or suggestions to reck16148@gmail.com"
-      >
-        <span className="text-xs">💡</span>
-        <span className="text-[11px] sm:text-xs text-white/60 group-hover:text-white/90 transition-colors">
-          Feedback:
-        </span>
-        <span className="text-[11px] sm:text-xs text-[#70D100] font-mono font-medium group-hover:underline">
-          reck16148@gmail.com
-        </span>
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-white/40 group-hover:text-[#70D100] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all flex-shrink-0">
-          <line x1="7" y1="17" x2="17" y2="7" />
-          <polyline points="7 7 17 7 17 17" />
-        </svg>
-      </a>
 
     </div>
   );

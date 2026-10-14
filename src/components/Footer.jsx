@@ -67,18 +67,33 @@ export default function Footer({ onNavigate }) {
 
         </div>
 
-        {/* Bottom Row: Copyright & Location */}
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/40">
+        {/* Bottom Row: Copyright, Feedback & Location */}
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/40">
           <p>
             © 2026 SR<span className="text-[#70D100]">MART</span>. Peer-to-peer campus marketplace built for SRM students.
           </p>
-          <p className="flex items-center gap-1.5 text-white/50">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-              <circle cx="12" cy="10" r="3" />
-            </svg>
-            Kattankulathur, Chennai Campus
-          </p>
+          <div className="flex flex-wrap items-center gap-5 sm:gap-6">
+            <a
+              href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
+              onClick={(e) => {
+                e.stopPropagation();
+                window.location.href = 'mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions';
+              }}
+              className="flex items-center gap-1.5 text-white/50 hover:text-[#70D100] transition-colors cursor-pointer group"
+              title="Send feedback or suggestions"
+            >
+              <span>💡</span>
+              <span>Feedback:</span>
+              <span className="text-[#70D100] font-mono group-hover:underline">reck16148@gmail.com</span>
+            </a>
+            <p className="flex items-center gap-1.5 text-white/50">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+              Kattankulathur, Chennai Campus
+            </p>
+          </div>
         </div>
 
       </div>
