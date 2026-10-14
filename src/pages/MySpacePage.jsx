@@ -947,21 +947,25 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           </div>
         )}
 
-        {/* Subtle Feedback & Suggestions Link (Non-sticky, below all saved & listed items) */}
-        <div className="pt-6 pb-2 flex justify-center sm:justify-end">
+        {/* Subtle Feedback & Suggestions Card (Non-sticky, below all saved & listed items) */}
+        <div className="pt-8 pb-4 flex justify-center sm:justify-end">
           <a
             href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
             onClick={(e) => {
               e.stopPropagation();
               window.location.href = 'mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions';
             }}
-            className="inline-flex items-center gap-2 text-white/50 hover:text-[#70D100] text-xs font-mono transition-colors group cursor-pointer py-1.5 px-3 rounded-full hover:bg-white/5 border border-transparent hover:border-white/10"
-            title="Send feedback or suggestions"
+            className="inline-flex items-center gap-2.5 bg-[#171914] text-white hover:text-[#70D100] border border-white/20 hover:border-[#70D100]/60 rounded-full px-4 py-2.5 shadow-xl transition-all duration-200 group cursor-pointer text-xs font-mono"
+            title="Send feedback or suggestions to reck16148@gmail.com"
           >
-            <span>💡</span>
-            <span className="text-white/60 group-hover:text-white/80">Feedback & Suggestions:</span>
-            <span className="text-[#70D100] font-semibold underline group-hover:no-underline">reck16148@gmail.com</span>
-            <span className="text-[#70D100] text-[10px]">↗</span>
+            <span className="text-sm">💡</span>
+            <span className="text-white/80 group-hover:text-white font-sans text-xs">
+              Feedback & Suggestions:
+            </span>
+            <span className="text-[#70D100] font-semibold underline group-hover:no-underline">
+              reck16148@gmail.com
+            </span>
+            <span className="text-[#70D100] text-xs">↗</span>
           </a>
         </div>
 
