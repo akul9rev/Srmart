@@ -103,7 +103,7 @@ export default function MobileNav({ currentPath, onNavigate }) {
   ];
 
   return (
-    <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0f110d]/95 backdrop-blur-xl border-t border-white/10 px-3 pt-1.5 mobile-safe-bottom flex items-center justify-around shadow-[0_-10px_30px_rgba(0,0,0,0.5)]">
+    <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0f110d]/95 backdrop-blur-xl border-t border-white/10 px-3 pt-1.5 mobile-safe-bottom flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.15)]">
       {/* Safe area bleed to eliminate any white gap below the bar on mobile web browsers */}
       <div className="absolute top-full inset-x-0 h-40 bg-[#0f110d] pointer-events-none" />
       {navItems.map((item) => {
