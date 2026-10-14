@@ -29,7 +29,7 @@ export const listingService = {
   /**
    * Fetch paginated listings with search, category filtering & sorting
    */
-  async getListings({ page = 1, limit = 100, category = 'All', searchQuery = '', sortBy = 'recent' } = {}) {
+  async getListings({ page = 1, limit = 500, category = 'All', searchQuery = '', sortBy = 'recent' } = {}) {
     if (!isSupabaseConfigured) return { data: [], count: 0 };
 
     const from = (page - 1) * limit;

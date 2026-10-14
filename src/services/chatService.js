@@ -375,31 +375,35 @@ export const chatService = {
 
       // Fetch unread message counts for this user in one quick query directly from Postgres unread flags
       let unreadConvCounts = new Map();
-      try {
-        const { data: unreadRows } = await supabase
-          .from('messages')
-          .select('id, conversation_id, text, created_at')
-          .eq('read', false)
-          .neq('sender_id', userId)
-          .neq('text', '[UNSENT]')
-          .not('text', 'like', '[UNSENT]%');
-        if (Array.isArray(unreadRows)) {
-          for (const row of unreadRows) {
-            if (row.conversation_id && !localUnsentIds.has(String(row.id))) {
-              const cid = String(row.conversation_id);
-              const lastReadTs = this.getLastReadTimestamp(cid, userId);
-              if (lastReadTs > 0) {
-                const msgTime = new Date(row.created_at || 0).getTime();
-                if (msgTime > 0 && msgTime <= lastReadTs) {
-                  // Message was already read by user in this browser session
-                  continue;
+      const userConvIds = (data || []).map((c) => c.id).filter(Boolean);
+      if (userConvIds.length > 0) {
+        try {
+          const { data: unreadRows } = await supabase
+            .from('messages')
+            .select('id, conversation_id, text, created_at')
+            .in('conversation_id', userConvIds)
+            .eq('read', false)
+            .neq('sender_id', userId)
+            .neq('text', '[UNSENT]')
+            .not('text', 'like', '[UNSENT]%');
+          if (Array.isArray(unreadRows)) {
+            for (const row of unreadRows) {
+              if (row.conversation_id && !localUnsentIds.has(String(row.id))) {
+                const cid = String(row.conversation_id);
+                const lastReadTs = this.getLastReadTimestamp(cid, userId);
+                if (lastReadTs > 0) {
+                  const msgTime = new Date(row.created_at || 0).getTime();
+                  if (msgTime > 0 && msgTime <= lastReadTs) {
+                    // Message was already read by user in this browser session
+                    continue;
+                  }
                 }
+                unreadConvCounts.set(cid, (unreadConvCounts.get(cid) || 0) + 1);
               }
-              unreadConvCounts.set(cid, (unreadConvCounts.get(cid) || 0) + 1);
             }
           }
-        }
-      } catch (uErr) {}
+        } catch (uErr) {}
+      }
 
       const mapped = (data || [])
         .filter((conv) => {

@@ -107,8 +107,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     currentUser?.id &&
     product &&
     (
-      (product.seller?.id && String(currentUser.id) === String(product.seller.id)) ||
-      (product.seller_id && String(currentUser.id) === String(product.seller_id))
+      (product.seller?.id && (currentUser.id === product.seller.id || String(currentUser.id) === String(product.seller.id))) ||
+      (product.seller_id && (currentUser.id === product.seller_id || String(currentUser.id) === String(product.seller_id)))
     )
   );
 
