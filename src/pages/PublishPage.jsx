@@ -1918,11 +1918,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                                 <span>★</span>
                                 <span>Cover</span>
                               </div>
-                              {coverViewImages[index] && (
-                                <div className="bg-black/85 text-[#70D100] text-[9px] font-bold px-1.5 py-0.5 rounded-full border border-[#70D100]/50 shadow-md backdrop-blur-sm" title="Custom cover view set for marketplace cards">
-                                  Card Set
-                                </div>
-                              )}
                             </div>
                           )}
 
