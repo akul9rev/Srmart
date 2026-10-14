@@ -12,6 +12,40 @@ export default function Footer({ onNavigate }) {
     }
   };
 
+  const [copied, setCopied] = React.useState(false);
+
+  const handleFeedbackClick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const email = 'reck16148@gmail.com';
+    const subject = encodeURIComponent('SRMART Feedback & Suggestions');
+    const mailtoUrl = `mailto:${email}?subject=${subject}`;
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${email}&su=${subject}`;
+
+    // 1. Copy email address to clipboard as immediate fail-safe
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(email);
+      }
+    } catch (err) {}
+
+    setCopied(true);
+    setTimeout(() => setCopied(false), 3000);
+
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (isMobile) {
+      window.location.href = mailtoUrl;
+    } else {
+      // On desktop website: open Gmail compose in a new tab (always works in web browsers)
+      const win = window.open(gmailUrl, '_blank', 'noopener,noreferrer');
+      // If popup was blocked or user prefers local mail client, fallback to mailto
+      if (!win) {
+        window.location.href = mailtoUrl;
+      }
+    }
+  };
+
   return (
     <footer className="hidden md:block bg-[#0b0d10] text-white relative z-10 border-t border-white/10 font-supreme">
       <div className="max-w-7xl mx-auto px-6 sm:px-10 py-10 sm:py-12">
@@ -76,16 +110,20 @@ export default function Footer({ onNavigate }) {
           <div className="flex flex-wrap items-center gap-5 sm:gap-6">
             <a
               href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
-              onClick={(e) => {
-                e.stopPropagation();
-                window.location.href = 'mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions';
-              }}
+              onClick={handleFeedbackClick}
               className="inline-flex items-center gap-1.5 text-white/50 hover:text-[#70D100] transition-colors cursor-pointer group"
-              title="Send feedback or suggestions"
+              title="Send feedback or suggestions (Click to email / copy)"
             >
               <span>💡</span>
               <span className="text-white/50 group-hover:text-white/80">Feedback:</span>
-              <span className="text-[#70D100] font-mono underline group-hover:no-underline">reck16148@gmail.com</span>
+              <span className="text-[#70D100] font-mono underline group-hover:no-underline">
+                reck16148@gmail.com
+              </span>
+              {copied && (
+                <span className="text-[10px] text-black bg-[#70D100] px-1.5 py-0.5 rounded-full font-sans font-bold animate-fadeIn">
+                  Copied!
+                </span>
+              )}
             </a>
 
             <p className="flex items-center gap-1.5 text-white/50">

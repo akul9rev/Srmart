@@ -69,7 +69,37 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
   const [toastMessage, setToastMessage] = useState(null);
+  const [copiedFeedback, setCopiedFeedback] = useState(false);
   const fileInputRef = useRef(null);
+
+  const handleFeedbackClick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const email = 'reck16148@gmail.com';
+    const subject = encodeURIComponent('SRMART Feedback & Suggestions');
+    const mailtoUrl = `mailto:${email}?subject=${subject}`;
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${email}&su=${subject}`;
+
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(email);
+      }
+    } catch (err) {}
+
+    setCopiedFeedback(true);
+    setTimeout(() => setCopiedFeedback(false), 3000);
+
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (isMobile) {
+      window.location.href = mailtoUrl;
+    } else {
+      const win = window.open(gmailUrl, '_blank', 'noopener,noreferrer');
+      if (!win) {
+        window.location.href = mailtoUrl;
+      }
+    }
+  };
 
   useEffect(() => {
     try {
@@ -951,12 +981,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         <div className="flex md:hidden justify-end !mt-4 pb-1 px-1">
           <a
             href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
-            onClick={(e) => {
-              e.stopPropagation();
-              window.location.href = 'mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions';
-            }}
+            onClick={handleFeedbackClick}
             className="inline-flex items-center gap-2 bg-[#171914] text-white/90 hover:text-[#70D100] border border-white/15 hover:border-[#70D100]/50 rounded-full px-3.5 py-1.5 shadow-md transition-all duration-200 group cursor-pointer text-xs font-mono"
-            title="Send feedback or suggestions to reck16148@gmail.com"
+            title="Send feedback or suggestions to reck16148@gmail.com (Click to email / copy)"
           >
             <span className="text-xs leading-none">💡</span>
             <span className="text-white/70 group-hover:text-white font-sans text-xs">
@@ -965,7 +992,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             <span className="text-[#70D100] font-semibold underline group-hover:no-underline text-xs">
               reck16148@gmail.com
             </span>
-            <span className="text-[#70D100] text-xs">↗</span>
+            {copiedFeedback ? (
+              <span className="text-[10px] text-black bg-[#70D100] px-1.5 py-0.5 rounded-full font-sans font-bold animate-fadeIn">
+                Copied!
+              </span>
+            ) : (
+              <span className="text-[#70D100] text-xs">↗</span>
+            )}
           </a>
         </div>
 
