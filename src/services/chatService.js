@@ -257,24 +257,24 @@ export const chatService = {
 
     // Days: 1 to 6 days
     if (diffDays < 7) {
-      return `${Math.max(1, diffDays)}d ago · ${clockTime}`;
+      return `${Math.max(1, diffDays)}d ago`;
     }
 
     // Weeks: 7 to 29 days
     const diffWeeks = Math.floor(diffDays / 7);
     if (diffDays < 30) {
-      return `${Math.max(1, diffWeeks)}w ago · ${clockTime}`;
+      return `${Math.max(1, diffWeeks)}w ago`;
     }
 
     // Months: 30 to 364 days
     const diffMonths = Math.floor(diffDays / 30);
     if (diffDays < 365) {
-      return `${Math.max(1, diffMonths)}mo ago · ${clockTime}`;
+      return `${Math.max(1, diffMonths)}mo ago`;
     }
 
     // Years: 365 days or more
     const diffYears = Math.floor(diffDays / 365);
-    return `${Math.max(1, diffYears)}y ago · ${clockTime}`;
+    return `${Math.max(1, diffYears)}y ago`;
   },
 
   /**
