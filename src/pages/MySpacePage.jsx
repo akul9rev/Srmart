@@ -947,25 +947,25 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           </div>
         )}
 
-        {/* Subtle Feedback & Suggestions (Phone / Mobile only, small & subtle in right bottom corner just above navbar) */}
-        <div className="flex md:hidden justify-end !mt-3 pb-1 px-1">
+        {/* Subtle Feedback Pill (Phone / Mobile only, right-aligned just above navbar when scrolled to bottom) */}
+        <div className="flex md:hidden justify-end !mt-4 pb-1 px-1">
           <a
             href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
             onClick={(e) => {
               e.stopPropagation();
               window.location.href = 'mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions';
             }}
-            className="inline-flex items-center gap-1.5 bg-[#171914]/90 backdrop-blur-sm text-white/80 hover:text-[#70D100] border border-white/10 hover:border-[#70D100]/40 rounded-full px-2.5 py-1 shadow-sm transition-all duration-200 group cursor-pointer text-[11px] font-mono"
+            className="inline-flex items-center gap-2 bg-[#171914] text-white/90 hover:text-[#70D100] border border-white/15 hover:border-[#70D100]/50 rounded-full px-3.5 py-1.5 shadow-md transition-all duration-200 group cursor-pointer text-xs font-mono"
             title="Send feedback or suggestions to reck16148@gmail.com"
           >
-            <span className="text-xs">💡</span>
-            <span className="text-white/60 group-hover:text-white font-sans text-[11px]">
-              Suggestions:
+            <span className="text-xs leading-none">💡</span>
+            <span className="text-white/70 group-hover:text-white font-sans text-xs">
+              Feedback:
             </span>
-            <span className="text-[#70D100]/90 font-medium underline group-hover:no-underline">
+            <span className="text-[#70D100] font-semibold underline group-hover:no-underline text-xs">
               reck16148@gmail.com
             </span>
-            <span className="text-[#70D100]/80 text-[10px]">↗</span>
+            <span className="text-[#70D100] text-xs">↗</span>
           </a>
         </div>
 
