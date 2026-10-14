@@ -234,30 +234,45 @@ export default function ProductCard({ product, onNavigate }) {
           </div>
         </div>
 
-        {/* Desktop Website View (100% Original & Locked) */}
+        {/* Desktop Website View (Aligned description across all categories) */}
         <div className="hidden md:block space-y-2">
-          {product.category === 'Flat Deals' && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              {(product.brokerage !== undefined && product.brokerage !== null) && (
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                  Number(product.brokerage) === 0 || String(product.brokerage).toLowerCase().includes('zero') || String(product.brokerage).toLowerCase().includes('no')
-                    ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
-                    : 'bg-white/10 text-white/80 border border-white/15'
-                }`}>
-                  {Number(product.brokerage) === 0 || String(product.brokerage).toLowerCase().includes('zero') || String(product.brokerage).toLowerCase().includes('no')
-                    ? 'Zero Brokerage'
-                    : !isNaN(Number(product.brokerage))
-                      ? `₹${Number(product.brokerage).toLocaleString('en-IN')} Brokerage`
-                      : product.brokerage}
-                </span>
-              )}
-              {product.peopleCount && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
-                  {product.peopleCount}
-                </span>
-              )}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 min-h-[22px]">
+            {product.category === 'Flat Deals' ? (
+              <>
+                {(product.brokerage !== undefined && product.brokerage !== null) && (
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                    Number(product.brokerage) === 0 || String(product.brokerage).toLowerCase().includes('zero') || String(product.brokerage).toLowerCase().includes('no')
+                      ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
+                      : 'bg-white/10 text-white/80 border border-white/15'
+                  }`}>
+                    {Number(product.brokerage) === 0 || String(product.brokerage).toLowerCase().includes('zero') || String(product.brokerage).toLowerCase().includes('no')
+                      ? 'Zero Brokerage'
+                      : !isNaN(Number(product.brokerage))
+                        ? `₹${Number(product.brokerage).toLocaleString('en-IN')} Brokerage`
+                        : product.brokerage}
+                  </span>
+                )}
+                {product.peopleCount && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
+                    {product.peopleCount}
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                {product.negotiable && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40">
+                    Negotiable
+                  </span>
+                )}
+                {product.brand && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
+                    {product.brand}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
           <p className="text-[11px] sm:text-sm text-white/60 line-clamp-1 leading-relaxed">
             {product.description}
           </p>
