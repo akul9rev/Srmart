@@ -709,6 +709,24 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           </div>
         </div>
 
+        {/* Subtle Feedback & Suggestions Card */}
+        <div className="bg-[#171914]/80 border border-white/10 hover:border-white/20 rounded-2xl px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs transition-colors shadow-sm">
+          <div className="flex items-center gap-2 text-white/70 text-[11px] sm:text-xs text-center sm:text-left">
+            <span className="text-sm">💡</span>
+            <span>Have an idea, feedback, or found a bug?</span>
+          </div>
+          <a
+            href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
+            className="text-[#70D100] hover:text-[#70D100]/80 font-mono text-[11px] sm:text-xs font-semibold flex items-center gap-1 transition-colors group cursor-pointer"
+          >
+            <span>Reach out at reck16148@gmail.com</span>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform flex-shrink-0">
+              <line x1="7" y1="17" x2="17" y2="7" />
+              <polyline points="7 7 17 7 17 17" />
+            </svg>
+          </a>
+        </div>
+
         {/* ========================================================================= */}
         {/* TAB SWITCHER (SAVED ITEMS & MY LISTED ITEMS ONLY)                         */}
         {/* ========================================================================= */}
