@@ -278,6 +278,7 @@ export default function ChatDrawer({ onNavigate }) {
   );
 
   const currentConvId = activeConversationId || (activeChatProduct && !isOwnActiveProduct ? `draft-${activeChatProduct.id}` : null);
+  const lastKnownConvMapRef = useRef(new Map());
 
   const matchedConv =
     (currentConvId ? (conversations || []).find((c) => c && String(c.id) === String(currentConvId)) : null) ||
@@ -294,18 +295,26 @@ export default function ChatDrawer({ onNavigate }) {
         )
       : null);
 
+  if (matchedConv && matchedConv.id) {
+    lastKnownConvMapRef.current.set(String(matchedConv.id), matchedConv);
+  }
+
+  const cachedKnownConv = currentConvId ? lastKnownConvMapRef.current.get(String(currentConvId)) : null;
+
   const fallbackConv = currentConvId
     ? {
         id: currentConvId,
-        role: 'buying',
-        productId: activeChatProduct?.id || null,
-        productTitle: activeChatProduct?.title || 'Chat',
-        productPrice: activeChatProduct?.price || 0,
-        productImage: activeChatProduct?.images?.[0] || activeChatProduct?.image || '/images/placeholder.svg',
-        sellerName: activeChatProduct?.seller?.name || 'Seller',
-        sellerAvatar: activeChatProduct?.seller?.avatar || null,
-        buyerName: currentUser?.name || 'Buyer',
-        buyerAvatar: currentUser?.avatar || null,
+        role: cachedKnownConv?.role || (isOwnActiveProduct ? 'selling' : 'buying'),
+        productId: cachedKnownConv?.productId || activeChatProduct?.id || null,
+        productTitle: cachedKnownConv?.productTitle || activeChatProduct?.title || 'Chat',
+        productPrice: cachedKnownConv?.productPrice ?? activeChatProduct?.price ?? 0,
+        productImage: cachedKnownConv?.productImage || activeChatProduct?.images?.[0] || activeChatProduct?.image || '/images/placeholder.svg',
+        sellerName: cachedKnownConv?.sellerName || (isOwnActiveProduct ? (currentUser?.name || 'Seller') : (activeChatProduct?.seller?.name || 'Seller')),
+        sellerAvatar: cachedKnownConv?.sellerAvatar || (isOwnActiveProduct ? currentUser?.avatar : (activeChatProduct?.seller?.avatar || null)),
+        sellerId: cachedKnownConv?.sellerId || (isOwnActiveProduct ? currentUser?.id : (activeChatProduct?.seller?.id || activeChatProduct?.seller_id || null)),
+        buyerId: cachedKnownConv?.buyerId || (!isOwnActiveProduct ? currentUser?.id : null),
+        buyerName: cachedKnownConv?.buyerName || (!isOwnActiveProduct ? (currentUser?.name || 'Buyer') : 'Buyer'),
+        buyerAvatar: cachedKnownConv?.buyerAvatar || (!isOwnActiveProduct ? currentUser?.avatar : null),
         lastMessage: '',
         lastTime: formatTimeAmPm(Date.now()),
         unread: false,
@@ -313,7 +322,23 @@ export default function ChatDrawer({ onNavigate }) {
       }
     : null;
 
-  const currentConv = matchedConv || (activeChatProduct ? draftConv : fallbackConv);
+  const currentConv = matchedConv || cachedKnownConv || (activeChatProduct ? draftConv : fallbackConv);
+
+  const isSellingCurrent = Boolean(
+    currentConv?.role === 'selling' ||
+    isListerOfConv(currentConv) ||
+    (currentConv?.sellerId && currentUser?.id && String(currentConv.sellerId).trim().toLowerCase() === String(currentUser.id).trim().toLowerCase())
+  );
+  const currentOtherName = isSellingCurrent
+    ? (currentConv?.buyerName || currentConv?.buyer?.full_name || 'Buyer')
+    : (currentConv?.sellerName || currentConv?.seller?.full_name || 'Seller');
+  const rawOtherAvatar = isSellingCurrent
+    ? (currentConv?.buyerAvatar || currentConv?.buyer?.avatar_url || null)
+    : (currentConv?.sellerAvatar || currentConv?.seller?.avatar_url || null);
+  const currentOtherAvatar = sanitizeAvatar(rawOtherAvatar);
+  const currentOtherId = isSellingCurrent
+    ? (currentConv?.buyerId || currentConv?.buyer?.id || null)
+    : (currentConv?.sellerId || currentConv?.seller?.id || null);
 
   // Auto-promote draft conversation to database UUID as soon as matched conversation exists
   useEffect(() => {
@@ -474,6 +499,9 @@ export default function ChatDrawer({ onNavigate }) {
 
   const handleOpenConversation = (conv) => {
     if (!conv) return;
+    if (conv.id) {
+      lastKnownConvMapRef.current.set(String(conv.id), conv);
+    }
     markSellerInquiryRead(conv.id);
     setActiveChatProduct(null);
     setActiveConversationId(conv.id);
@@ -2669,7 +2697,14 @@ export default function ChatDrawer({ onNavigate }) {
                       currentConv.status === 'deleted' ||
                       currentConv.status === 'hidden' ||
                       (convProduct && (convProduct.status === 'deleted' || convProduct.status === 'hidden' || convProduct.isDeleted)) ||
-                      (!convProduct && !currentConv.productId)
+                      (currentConv.productId && (() => {
+                        const k = String(currentConv.productId).toLowerCase();
+                        try {
+                          const stored = JSON.parse(localStorage.getItem('srmart_deleted_listing_ids') || '[]');
+                          if (Array.isArray(stored) && stored.includes(k)) return true;
+                        } catch {}
+                        return false;
+                      })())
                     );
 
                     if (isDeleted) {
@@ -2686,7 +2721,11 @@ export default function ChatDrawer({ onNavigate }) {
                       );
                     }
 
-                    const targetProdKey = !isDeleted ? (convProduct?.id || convProduct?.slug || currentConv.productId) : null;
+                    const targetProdKey = convProduct?.id || convProduct?.slug || currentConv.productId;
+                    const hasProductInfo = Boolean(targetProdKey || convProduct || currentConv.productTitle);
+                    if (!hasProductInfo) {
+                      return null;
+                    }
 
                     return (
                       <div className="bg-[#171914] border border-white/10 rounded-2xl p-2.5 sm:p-3 flex items-center justify-between text-xs shadow-sm">
@@ -2765,11 +2804,22 @@ export default function ChatDrawer({ onNavigate }) {
                 {activeMessages.length === 0 ? (
                   <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto text-white/50 space-y-2.5 select-none animate-fadeIn">
                     <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-xl text-[#70D100]">
-                      💬
+                      {isSellingCurrent ? '↩️' : '💬'}
                     </div>
-                    <p className="text-xs text-white/70 max-w-xs leading-relaxed">
-                      Say hello to {currentConv?.sellerName || 'the seller'}! Ask any questions or propose a meetup place on campus.
-                    </p>
+                    {isSellingCurrent ? (
+                      <>
+                        <p className="text-xs text-white/85 max-w-xs leading-relaxed font-semibold">
+                          {currentOtherName} unsent their message
+                        </p>
+                        <p className="text-[11px] text-white/45 max-w-xs leading-relaxed">
+                          The buyer unsent their inquiry. You can send a message or wait for them to reach out again.
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-xs text-white/70 max-w-xs leading-relaxed">
+                        Say hello to {currentOtherName || 'the seller'}! Ask any questions or propose a meetup place on campus.
+                      </p>
+                    )}
                   </div>
                 ) : (() => {
                   try {
@@ -3734,10 +3784,15 @@ export default function ChatDrawer({ onNavigate }) {
 
                             {(() => {
                               const isDeleted = conv.isItemDeleted || conv.itemDeleted || conv.status === 'deleted' || conv.status === 'hidden' || (() => {
-                                if (!conv.productId) return true;
+                                if (!conv.productId) return false;
+                                const k = String(conv.productId).toLowerCase();
+                                try {
+                                  const stored = JSON.parse(localStorage.getItem('srmart_deleted_listing_ids') || '[]');
+                                  if (Array.isArray(stored) && stored.includes(k)) return true;
+                                } catch {}
                                 const p = (products || []).find((pr) => pr && (String(pr.id) === String(conv.productId) || (pr.slug && String(pr.slug) === String(conv.productId))));
                                 if (p) return Boolean(p.status === 'deleted' || p.status === 'hidden' || p.isDeleted);
-                                return Array.isArray(products) && products.length > 0;
+                                return false;
                               })();
 
                               if (isDeleted) {

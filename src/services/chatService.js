@@ -1545,7 +1545,7 @@ export const chatService = {
             })
             .eq('id', convId);
         } else {
-          // If no messages remain, mark conversation empty with unsent tag
+          // If no messages remain, mark conversation empty with unsent tag (preserve conversation metadata & listing context)
           const encodedEmpty = this.encodeConversationLastMessage('', existingUnsentIds);
           await supabase
             .from('conversations')
@@ -1553,11 +1553,6 @@ export const chatService = {
               last_message: encodedEmpty,
               last_message_at: null,
             })
-            .eq('id', convId);
-
-          await supabase
-            .from('conversations')
-            .delete()
             .eq('id', convId)
             .catch(() => {});
         }
