@@ -2205,7 +2205,7 @@ export function MarketplaceProvider({ children }) {
 
                 const parsed = chatService.parseMessageContent(cleanLast);
                 const snippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
-                const timeStr = updatedConv.last_message_at ? new Date(updatedConv.last_message_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : 'Recently';
+                const timeStr = updatedConv.last_message_at ? chatService.formatInboxTime(updatedConv.last_message_at) : 'Recently';
 
                 const isActivelyOpen = isViewingConversation(updatedConv.id);
                 const lastReadTs = chatService.getLastReadTimestamp(updatedConv.id, currentUser?.id);

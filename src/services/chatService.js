@@ -103,6 +103,104 @@ export const chatService = {
   },
 
   /**
+   * Format timestamp for chat inbox:
+   * - < 24 hours: 12-hour clock (e.g. "10:30 AM")
+   * - 1 to 6 days: days ago (e.g. "1d ago", "2d ago")
+   * - 7 to 29 days: weeks ago (e.g. "1w ago", "2w ago")
+   * - 30 to 364 days: months ago (e.g. "1mo ago", "3mo ago")
+   * - >= 365 days: years ago (e.g. "1y ago", "2y ago")
+   */
+  formatInboxTime(dateInput, fallbackMsgs = []) {
+    if (!dateInput && (!fallbackMsgs || fallbackMsgs.length === 0)) {
+      return 'Recently';
+    }
+
+    let dateObj = null;
+
+    if (dateInput instanceof Date && !isNaN(dateInput.getTime())) {
+      dateObj = dateInput;
+    } else if (typeof dateInput === 'number') {
+      dateObj = new Date(dateInput);
+    } else if (typeof dateInput === 'string') {
+      const trimmed = dateInput.trim();
+      if (trimmed === 'Just now' || trimmed === 'Recently') {
+        return trimmed;
+      }
+      const timeMatch = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+      if (timeMatch && Array.isArray(fallbackMsgs) && fallbackMsgs.length > 0) {
+        const lastMsg = fallbackMsgs[fallbackMsgs.length - 1];
+        if (lastMsg?.createdAt || lastMsg?.created_at) {
+          const parsedMsgDate = new Date(lastMsg.createdAt || lastMsg.created_at);
+          if (!isNaN(parsedMsgDate.getTime())) {
+            dateObj = parsedMsgDate;
+          }
+        }
+      }
+
+      if (!dateObj) {
+        const parsed = new Date(trimmed);
+        if (!isNaN(parsed.getTime())) {
+          dateObj = parsed;
+        } else if (timeMatch) {
+          return `${timeMatch[1]}:${timeMatch[2]} ${timeMatch[3].toUpperCase()}`;
+        }
+      }
+    }
+
+    if (!dateObj && Array.isArray(fallbackMsgs) && fallbackMsgs.length > 0) {
+      const lastMsg = fallbackMsgs[fallbackMsgs.length - 1];
+      if (lastMsg?.createdAt || lastMsg?.created_at) {
+        const parsed = new Date(lastMsg.createdAt || lastMsg.created_at);
+        if (!isNaN(parsed.getTime())) {
+          dateObj = parsed;
+        }
+      }
+    }
+
+    if (!dateObj || isNaN(dateObj.getTime())) {
+      return dateInput ? String(dateInput) : 'Recently';
+    }
+
+    const now = Date.now();
+    const diffMs = now - dateObj.getTime();
+
+    if (diffMs < 60 * 1000 && diffMs >= -60 * 1000) {
+      return 'Just now';
+    }
+
+    const diffSeconds = Math.floor(diffMs / 1000);
+    const diffMinutes = Math.floor(diffSeconds / 60);
+    const diffHours = Math.floor(diffMinutes / 60);
+    const diffDays = Math.floor(diffHours / 24);
+
+    // Within 24 hours: show 12-hour clock (e.g. "10:30 AM")
+    if (diffHours < 24 && diffDays < 1) {
+      return dateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    }
+
+    // Days: 1 day to 6 days
+    if (diffDays < 7) {
+      return `${Math.max(1, diffDays)}d ago`;
+    }
+
+    // Weeks: 7 days to 29 days
+    const diffWeeks = Math.floor(diffDays / 7);
+    if (diffDays < 30) {
+      return `${Math.max(1, diffWeeks)}w ago`;
+    }
+
+    // Months: 30 days to 364 days
+    const diffMonths = Math.floor(diffDays / 30);
+    if (diffDays < 365) {
+      return `${Math.max(1, diffMonths)}mo ago`;
+    }
+
+    // Years: 365 days or more
+    const diffYears = Math.floor(diffDays / 365);
+    return `${Math.max(1, diffYears)}y ago`;
+  },
+
+  /**
    * Scoped localStorage cache helpers partitioned by user ID to prevent cross-account contamination
    */
   getConversationsStorageKey(userId) {
@@ -442,7 +540,7 @@ export const chatService = {
               ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
               : (parsed.text || '');
             if (conv.last_message_at) {
-              actualLastTime = new Date(conv.last_message_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+              actualLastTime = this.formatInboxTime(conv.last_message_at);
             }
           }
 

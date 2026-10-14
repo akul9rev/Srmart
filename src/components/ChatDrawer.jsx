@@ -145,6 +145,10 @@ export default function ChatDrawer({ onNavigate }) {
     }
   };
 
+  const formatInboxTime = (dateInput, fallbackMsgs = []) => {
+    return chatService.formatInboxTime(dateInput, fallbackMsgs);
+  };
+
   // Mobile Viewport and Keyboard Tracking
   const [viewportHeight, setViewportHeight] = useState(() =>
     typeof window !== 'undefined' ? (window.visualViewport?.height || window.innerHeight) : 800
@@ -3757,7 +3761,7 @@ export default function ChatDrawer({ onNavigate }) {
 
                               <div className="flex items-center gap-1.5 flex-shrink-0">
                                 <span className={`text-xs font-mono ${isUnread ? 'text-[#70D100] font-bold' : 'text-white/50'}`}>
-                                  {conv.lastTime}
+                                  {formatInboxTime(conv.lastMessageAt || conv.lastTime, conv.messages)}
                                 </span>
                                 {isUnread && unreadCount > 0 && (
                                   <span className="min-w-[18px] h-4.5 px-1.5 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full shadow-[0_0_10px_rgba(112,209,0,0.5)] animate-fadeIn">
