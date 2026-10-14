@@ -2143,7 +2143,7 @@ export function MarketplaceProvider({ children }) {
                     updated[idx] = {
                       ...conv,
                       unread: true,
-                      unreadCount: Math.max(1, Number(conv.unreadCount || 0) + 1),
+                      unreadCount: Math.max(1, Number(conv.unreadCount || 1)),
                       lastMessage: conv.lastMessage || newNotif.body || 'New message',
                       lastTime: 'Just now',
                       lastMessageAt: newNotif.createdAt || new Date().toISOString(),
@@ -2224,7 +2224,7 @@ export function MarketplaceProvider({ children }) {
                     const updated = [...prev];
                     const existing = updated[idx];
                     const nextUnread = isActivelyOpen ? false : (isNewMsg ? true : existing.unread);
-                    const nextCount = isActivelyOpen ? 0 : (isNewMsg ? Math.max(1, Number(existing.unreadCount || 0) + 1) : existing.unreadCount);
+                    const nextCount = isActivelyOpen ? 0 : (isNewMsg ? Math.max(1, Number(existing.unreadCount || 1)) : (existing.unreadCount || 0));
                     updated[idx] = {
                       ...existing,
                       lastMessage: snippet,
@@ -2317,8 +2317,17 @@ export function MarketplaceProvider({ children }) {
                       )
                     : [...msgs, formattedMsg];
 
+                  const unreadMsgs = newMsgs.filter(
+                    (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+                  );
                   const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
-                  const nextUnreadCount = isMe ? currentUnreadCount : (isActivelyOpen ? 0 : (currentUnreadCount + (alreadyHasMsg ? 0 : 1)));
+                  const nextUnreadCount = isMe
+                    ? currentUnreadCount
+                    : (isActivelyOpen
+                        ? 0
+                        : (unreadMsgs.length > 0
+                            ? unreadMsgs.length
+                            : Math.max(1, currentUnreadCount + (alreadyHasMsg ? 0 : 1))));
 
                   updated[idx] = {
                     ...conv,
@@ -2521,18 +2530,33 @@ export function MarketplaceProvider({ children }) {
           }
 
           setConversations((prev) => {
-            const idx = prev.findIndex((c) =>
-              String(c.id) === convId ||
-              (p.productId && (String(c.productId) === String(p.productId) || String(c.productId) === String(p.productSlug)))
-            );
+            const idx = prev.findIndex((c) => {
+              if (convId && String(c.id) === convId) return true;
+              if (!convId && p.productId && (String(c.productId) === String(p.productId) || String(c.productId) === String(p.productSlug))) {
+                const otherId = isMe ? (p.recipientId || null) : newMsgRow.sender_id;
+                if (otherId && (String(c.buyerId) === String(otherId) || String(c.sellerId) === String(otherId))) {
+                  return true;
+                }
+              }
+              return false;
+            });
             if (idx >= 0) {
               const updated = [...prev];
               const conv = updated[idx];
               const msgs = conv.messages || [];
               const alreadyHas = msgs.some((m) => String(m.id) === String(formattedMsg.id));
               const newMsgs = alreadyHas ? msgs : [...msgs, formattedMsg];
+              const unreadMsgs = newMsgs.filter(
+                (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+              );
               const currentUnread = Number(conv.unreadCount || (conv.unread ? 1 : 0));
-              const nextUnread = isMe ? currentUnread : (isActivelyOpen ? 0 : (currentUnread + (alreadyHas ? 0 : 1)));
+              const nextUnread = isMe
+                ? currentUnread
+                : (isActivelyOpen
+                    ? 0
+                    : (unreadMsgs.length > 0
+                        ? unreadMsgs.length
+                        : Math.max(1, currentUnread + (alreadyHas ? 0 : 1))));
 
               updated[idx] = {
                 ...conv,

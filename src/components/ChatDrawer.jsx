@@ -40,6 +40,7 @@ export default function ChatDrawer({ onNavigate }) {
     toggleChatDrawer,
     conversations,
     setConversations,
+    notifications,
     activeConversationId,
     setActiveConversationId,
     activeChatProduct,
@@ -3584,15 +3585,26 @@ export default function ChatDrawer({ onNavigate }) {
                         isFromMe = lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id);
                       }
 
+                      const unreadNotifsForConv = (notifications || []).filter(
+                        (n) => !n.read && (n.type === 'chat' || n.type === 'message' || !n.type) && String(n.conversationId || n.conversation_id) === cid
+                      );
+
                       let isUnread = false;
                       let unreadCount = 0;
 
                       if (!isCurrentlyActive && !isExplicitlyRead) {
-                        const countFromProp = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                         const unreadMsgs = sortedMsgs.filter(
                           (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
                         );
-                        unreadCount = Math.max(countFromProp, unreadMsgs.length);
+
+                        if (unreadMsgs.length > 0) {
+                          unreadCount = unreadMsgs.length;
+                        } else if (unreadNotifsForConv.length > 0) {
+                          unreadCount = unreadNotifsForConv.length;
+                        } else {
+                          unreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                        }
+
                         if (unreadCount === 0 && Boolean(conv.unread) && !isFromMe) {
                           unreadCount = 1;
                         }
