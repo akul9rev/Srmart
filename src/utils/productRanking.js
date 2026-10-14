@@ -18,13 +18,13 @@ export const SORT_OPTIONS = [
   { value: 'price-desc', label: 'Price: High to Low' },
 ];
 
-export function calculateRecommendedScore(product, { conversations = [], savedProductIds = [] } = {}) {
+export function calculateRecommendedScore(product, { conversations = [], savedProductIds = [], now = null } = {}) {
   if (!product) return 0;
 
   // 1. Freshness (0–15 pts decaying over 7 days = 168 hours)
-  const now = Date.now();
-  const createdAt = new Date(product.created_at || product.createdAt || product.listedDate || now).getTime();
-  const ageHours = Math.max(0, (now - createdAt) / (1000 * 60 * 60));
+  const currentTime = now || Date.now();
+  const createdAt = new Date(product.created_at || product.createdAt || product.listedDate || currentTime).getTime();
+  const ageHours = Math.max(0, (currentTime - createdAt) / (1000 * 60 * 60));
   const freshnessScore = Math.max(0, 15 - (ageHours / 168) * 15);
 
   // 2. Saves (0–15 pts: 3 pts per save, capped at 15)
@@ -74,6 +74,7 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
 
 export function sortProducts(products, sortBy = 'recommended', { conversations = [], savedProductIds = [] } = {}) {
   if (!Array.isArray(products)) return [];
+  const sortTimestamp = Date.now();
 
   return [...products].sort((a, b) => {
     // 1. Mandatory Availability Tier: Available items always appear before Sold items
@@ -84,28 +85,38 @@ export function sortProducts(products, sortBy = 'recommended', { conversations =
 
     // 2. Explicit sort options
     if (sortBy === 'price-asc') {
-      return Number(a.price || 0) - Number(b.price || 0);
+      const diff = Number(a.price || 0) - Number(b.price || 0);
+      if (diff !== 0) return diff;
+      return String(a.id || '').localeCompare(String(b.id || ''));
     }
     if (sortBy === 'price-desc') {
-      return Number(b.price || 0) - Number(a.price || 0);
+      const diff = Number(b.price || 0) - Number(a.price || 0);
+      if (diff !== 0) return diff;
+      return String(a.id || '').localeCompare(String(b.id || ''));
     }
     if (sortBy === 'recent') {
       const timeA = new Date(a.created_at || a.createdAt || a.listedDate || 0).getTime();
       const timeB = new Date(b.created_at || b.createdAt || b.listedDate || 0).getTime();
-      return timeB - timeA;
+      if (timeB !== timeA) return timeB - timeA;
+      return String(a.id || '').localeCompare(String(b.id || ''));
     }
 
     // 3. Default: ⭐ Recommended (Bounded 50-point score)
-    const scoreA = calculateRecommendedScore(a, { conversations, savedProductIds });
-    const scoreB = calculateRecommendedScore(b, { conversations, savedProductIds });
+    const scoreA = calculateRecommendedScore(a, { conversations, savedProductIds, now: sortTimestamp });
+    const scoreB = calculateRecommendedScore(b, { conversations, savedProductIds, now: sortTimestamp });
 
     if (Math.abs(scoreB - scoreA) > 0.001) {
       return scoreB - scoreA;
     }
 
     // Tie-breaker: newest first
-    const timeA = new Date(a.created_at || a.createdAt || 0).getTime();
-    const timeB = new Date(b.created_at || b.createdAt || 0).getTime();
-    return timeB - timeA;
+    const timeA = new Date(a.created_at || a.createdAt || a.listedDate || 0).getTime();
+    const timeB = new Date(b.created_at || b.createdAt || b.listedDate || 0).getTime();
+    if (timeB !== timeA) {
+      return timeB - timeA;
+    }
+
+    // Deterministic tie-breaker by ID to prevent random swapping/flickering
+    return String(a.id || '').localeCompare(String(b.id || ''));
   });
 }

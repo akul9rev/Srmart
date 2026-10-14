@@ -40,11 +40,11 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   ];
 
   const dealsItems = useMemo(() => {
-    const rawList = products && products.length > 0 ? products : filteredProducts || [];
-    return sortProducts(rawList, 'recommended', { conversations, savedProductIds })
+    const rawList = Array.isArray(products) && products.length > 0 ? products : [];
+    return sortProducts(rawList, 'recommended', { savedProductIds })
       .filter((p) => p && p.status !== 'sold')
       .slice(0, 2);
-  }, [products, filteredProducts, conversations, savedProductIds]);
+  }, [products, savedProductIds]);
 
   useEffect(() => {
     if (scrollToSection === 'how-it-works' || window.location.hash === '#how-it-works' || window.location.pathname === '/process') {
@@ -295,7 +295,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                 </button>
               </div>
             ) : dealsItems.length > 0 ? (
-              <div className="grid grid-cols-2 gap-3.5 items-start">
+              <div className="grid grid-cols-2 gap-3.5">
                 {dealsItems.map((product) => (
                   <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
                 ))}

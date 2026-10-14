@@ -34,43 +34,13 @@ export default function ProductCard({ product, onNavigate }) {
     product?.cover_image ||
     product?.specifications?.cover_image ||
     product?.image ||
-    (product?.images && product?.images[0]);
-  const isIncomingValid = Boolean(incomingImage && !incomingImage.includes('placeholder.svg'));
-  const [displayImage, setDisplayImage] = useState(incomingImage || '/images/placeholder.svg');
-  const lastValidImageRef = useRef(isIncomingValid ? incomingImage : null);
+    (product?.images && product?.images[0]) ||
+    '/images/placeholder.svg';
+  const [displayImage, setDisplayImage] = useState(incomingImage);
 
   useEffect(() => {
-    if (!incomingImage) return;
-
-    // Never downgrade an existing valid image to a placeholder
-    if (incomingImage.includes('placeholder.svg')) {
-      if (lastValidImageRef.current) {
-        setDisplayImage(lastValidImageRef.current);
-      }
-      return;
-    }
-
-    lastValidImageRef.current = incomingImage;
-
-    if (displayImage === incomingImage) return;
-
-    // Preload new image in background so previous image stays visible until new image is ready
-    let cancelled = false;
-    const preload = new Image();
-    preload.src = incomingImage;
-    preload.onload = () => {
-      if (!cancelled) {
-        setDisplayImage(incomingImage);
-      }
-    };
-    preload.onerror = () => {
-      // Keep previous valid image
-    };
-
-    return () => {
-      cancelled = true;
-    };
-  }, [incomingImage, displayImage]);
+    setDisplayImage(incomingImage);
+  }, [incomingImage]);
 
   const isOwner = Boolean(
     currentUser?.id &&
@@ -137,11 +107,11 @@ export default function ProductCard({ product, onNavigate }) {
     <div
       onMouseMove={handleMouseMove}
       onClick={handleClick}
-      className="group relative rounded-[16px] md:rounded-[22px] bg-[#171914] border border-white/10 p-3 md:p-6 flex flex-col md:justify-between transition-all duration-300 hover:border-[#70D100]/60 hover:-translate-y-1 shadow-lg hover:shadow-2xl cursor-pointer md:h-full overflow-hidden"
+      className="group relative rounded-[16px] md:rounded-[22px] bg-[#171914] border border-white/10 p-3 md:p-6 flex flex-col justify-between transition-all duration-300 md:hover:border-[#70D100]/60 md:hover:-translate-y-1 shadow-lg md:hover:shadow-2xl cursor-pointer h-full overflow-hidden"
     >
       {/* EduRent Radial Ambient Glow on Hover */}
       <div 
-        className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
+        className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
         style={{
           background: 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
         }}
@@ -151,17 +121,13 @@ export default function ProductCard({ product, onNavigate }) {
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
         <div className="relative aspect-square w-full overflow-hidden rounded-[12px] md:rounded-[18px] bg-[#12140f] border border-white/10">
           <img
-            src={displayImage || incomingImage || '/images/placeholder.svg'}
+            src={displayImage || '/images/placeholder.svg'}
             alt={`${product.title} - ${product.category || 'Item'} on SRMART`}
             onError={(e) => {
-              if (lastValidImageRef.current && lastValidImageRef.current !== displayImage) {
-                setDisplayImage(lastValidImageRef.current);
-              } else {
-                e.target.onerror = null;
-                e.target.src = '/images/placeholder.svg';
-              }
+              e.target.onerror = null;
+              e.target.src = '/images/placeholder.svg';
             }}
-            className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${
+            className={`w-full h-full object-cover transition-transform duration-500 md:group-hover:scale-105 ${
               isSold ? 'opacity-40 grayscale' : ''
             }`}
             loading="lazy"
