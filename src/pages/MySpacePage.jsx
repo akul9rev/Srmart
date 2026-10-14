@@ -947,8 +947,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           </div>
         )}
 
-        {/* Subtle Feedback & Suggestions Card (Non-sticky, below all saved & listed items) */}
-        <div className="pt-8 pb-4 flex justify-center sm:justify-end">
+        {/* Subtle Feedback & Suggestions Card (Phone / Mobile only, right-aligned at bottom) */}
+        <div className="flex md:hidden justify-end pt-6 pb-2 px-1">
           <a
             href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
             onClick={(e) => {

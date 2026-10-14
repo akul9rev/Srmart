@@ -38,7 +38,7 @@ export default function Footer({ onNavigate }) {
           </div>
 
           {/* Minimal Links */}
-          <div className="flex flex-wrap items-center gap-6 sm:gap-8 font-unica text-base sm:text-lg text-white/70">
+          <div className="flex items-center gap-6 sm:gap-8 font-unica text-base sm:text-lg text-white/70">
             <a 
               href="/browse" 
               onClick={(e) => handleNav('/browse', e)}
@@ -63,50 +63,39 @@ export default function Footer({ onNavigate }) {
                 <path d="M4.5 11.5L11.5 4.5M11.5 4.5H5.5M11.5 4.5V10.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </a>
-            <a
-              href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
-              onClick={(e) => {
-                e.stopPropagation();
-                window.location.href = 'mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions';
-              }}
-              className="text-[#70D100] hover:text-[#70D100]/80 transition-colors cursor-pointer uppercase tracking-wider flex items-center gap-1.5"
-              title="Send feedback or suggestions to reck16148@gmail.com"
-            >
-              <span>Feedback</span>
-              <span className="text-xs font-mono font-normal normal-case text-white/50">(reck16148@gmail.com)</span>
-            </a>
           </div>
 
         </div>
 
         {/* Bottom Row: Copyright, Feedback & Location */}
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/40">
-          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4 text-center sm:text-left">
-            <p>
-              © 2026 SR<span className="text-[#70D100]">MART</span>. Peer-to-peer campus marketplace built for SRM students.
-            </p>
-            <span className="hidden sm:inline text-white/20">•</span>
+          <p>
+            © 2026 SR<span className="text-[#70D100]">MART</span>. Peer-to-peer campus marketplace built for SRM students.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-5 sm:gap-6">
             <a
               href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
               onClick={(e) => {
                 e.stopPropagation();
                 window.location.href = 'mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions';
               }}
-              className="inline-flex items-center gap-1.5 text-white/60 hover:text-[#70D100] transition-colors cursor-pointer group"
+              className="inline-flex items-center gap-1.5 text-white/50 hover:text-[#70D100] transition-colors cursor-pointer group"
               title="Send feedback or suggestions"
             >
               <span>💡</span>
-              <span>Feedback:</span>
+              <span className="text-white/50 group-hover:text-white/80">Feedback:</span>
               <span className="text-[#70D100] font-mono underline group-hover:no-underline">reck16148@gmail.com</span>
             </a>
+
+            <p className="flex items-center gap-1.5 text-white/50">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+              Kattankulathur, Chennai Campus
+            </p>
           </div>
-          <p className="flex items-center gap-1.5 text-white/50">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-              <circle cx="12" cy="10" r="3" />
-            </svg>
-            Kattankulathur, Chennai Campus
-          </p>
         </div>
 
       </div>
