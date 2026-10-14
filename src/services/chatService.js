@@ -591,7 +591,7 @@ export const chatService = {
           const unreadCount = unreadConvCounts.get(String(conv.id)) || 0;
           // Filter out conversations that are explicitly marked unsent or completely empty with no messages
           const isExplicitlyUnsent = cleanLastMsg === '[UNSENT]' || cleanLastMsg?.startsWith?.('[UNSENT]');
-          const isEmptyUnsent = !cleanLastMsg && !conv.last_message_at && unreadCount === 0;
+          const isEmptyUnsent = !cleanLastMsg;
           return !isExplicitlyUnsent && !isEmptyUnsent;
         })
         .map((conv) => {
@@ -1721,16 +1721,36 @@ export const chatService = {
             })
             .eq('id', convId);
         } else {
-          // If no messages remain, mark conversation empty with unsent tag (preserve conversation metadata & listing context)
-          const encodedEmpty = this.encodeConversationLastMessage('', existingUnsentIds);
-          await supabase
-            .from('conversations')
-            .update({
-              last_message: encodedEmpty,
-              last_message_at: null,
-            })
-            .eq('id', convId)
-            .catch(() => {});
+          // If no messages remain, delete the empty conversation completely from both inboxes
+          try {
+            await supabase
+              .from('conversations')
+              .delete()
+              .eq('id', convId);
+          } catch (delErr) {
+            const encodedEmpty = this.encodeConversationLastMessage('', existingUnsentIds);
+            await supabase
+              .from('conversations')
+              .update({
+                last_message: encodedEmpty,
+                last_message_at: null,
+              })
+              .eq('id', convId)
+              .catch(() => {});
+          }
+
+          // Clean up stored conversations for all participants so local cache doesn't retain empty conversation
+          if (Array.isArray(participantIds)) {
+            participantIds.forEach((pid) => {
+              if (pid) {
+                try {
+                  const stored = this.getStoredConversations(pid);
+                  const filtered = stored.filter((c) => String(c.id) !== String(convId));
+                  this.setStoredConversations(pid, filtered);
+                } catch (e) {}
+              }
+            });
+          }
         }
 
         // Clean up unread notifications associated with this conversation

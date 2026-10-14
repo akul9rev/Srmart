@@ -1314,6 +1314,10 @@ export function MarketplaceProvider({ children }) {
                       (m) => String(m.id) !== unsendMsgId && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                     );
 
+                    if (!hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
+                      return null; // Totally remove from inbox
+                    }
+
                     const isActivelyOpen = isViewingConversation(String(conv.id));
                     let finalUnreadCount = 0;
                     if (isActivelyOpen || !hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
@@ -2633,6 +2637,16 @@ export function MarketplaceProvider({ children }) {
             chatService.rememberUnsentMessageId(unsendMsgId);
           }
 
+          // Forward to local components (ChatDrawer) so active chat screen reacts instantly
+          chatService.broadcastSync({
+            type: 'UNSEND_MESSAGE',
+            messageId: unsendMsgId,
+            conversationId: targetConvId,
+            lastMessage: newLastMsg,
+            lastTime: newLastTime,
+            hasRemaining: hasRemaining,
+          });
+
           if (!unsendMsgId && !targetConvId) return;
 
           // INSTANT optimistic real-time update to conversation cards in inbox!
@@ -2648,6 +2662,10 @@ export function MarketplaceProvider({ children }) {
                   const updatedMsgs = currentMsgs.filter(
                     (m) => String(m.id) !== unsendMsgId && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                   );
+
+                  if (!hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
+                    return null; // Totally remove from inbox
+                  }
 
                   const isActivelyOpen = isViewingConversation(String(conv.id));
                   let finalUnreadCount = 0;
@@ -3488,6 +3506,10 @@ export function MarketplaceProvider({ children }) {
               (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
             );
             const updatedMsgs = currentMsgs.filter((m) => String(m.id) !== strMsgId);
+
+            if (updatedMsgs.length === 0) {
+              return null; // Totally remove from inbox
+            }
 
             let lastMsgSnippet = conv.lastMessage || '';
             let lastMsgTime = conv.lastTime || 'Recently';

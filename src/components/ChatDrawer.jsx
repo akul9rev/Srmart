@@ -161,6 +161,7 @@ export default function ChatDrawer({ onNavigate }) {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
   );
+  const [isCurrentConvUnsent, setIsCurrentConvUnsent] = useState(false);
 
   // Browser History Management for Mobile Phone Back Button & Gestures
   const chatPushesRef = useRef(0);
@@ -347,6 +348,15 @@ export default function ChatDrawer({ onNavigate }) {
   const currentOtherId = isSellingCurrent
     ? (currentConv?.buyerId || currentConv?.buyer?.id || null)
     : (currentConv?.sellerId || currentConv?.seller?.id || null);
+
+  useEffect(() => {
+    setIsCurrentConvUnsent(false);
+  }, [currentConvId]);
+
+  const showUnsendPage = Boolean(
+    isCurrentConvUnsent ||
+    (activeMessages.length === 0 && isSellingCurrent && currentConv && (!currentConv.lastMessage || currentConv.lastMessage === '[UNSENT]'))
+  );
 
   // Auto-promote draft conversation to database UUID as soon as matched conversation exists
   useEffect(() => {
@@ -1512,14 +1522,28 @@ export default function ChatDrawer({ onNavigate }) {
         }
       } else if (data.type === 'UNSEND_MESSAGE') {
         const unsendId = String(data.messageId || '');
+        const targetConvId = String(data.conversationId || '');
+        const hasRemaining = data.hasRemaining ?? false;
+
         if (unsendId) {
           deletedMsgIdsRef.current.add(unsendId);
           chatService.rememberUnsentMessageId(unsendId);
+        }
+
+        const matchesThisConv = !targetConvId || (currentConvId && String(currentConvId) === targetConvId);
+
+        if (matchesThisConv) {
           setActiveMessages((prev) => {
             const remaining = prev.filter((m) => String(m.id) !== unsendId);
+            if (remaining.length === 0 || !hasRemaining) {
+              setIsCurrentConvUnsent(true);
+            }
             updateConvFromLastMessage(currentConvId, remaining, true);
             return remaining;
           });
+          if (!hasRemaining) {
+            setIsCurrentConvUnsent(true);
+          }
         }
       }
     };
@@ -1784,7 +1808,7 @@ export default function ChatDrawer({ onNavigate }) {
       }
       const cleanLastMsg = (c.lastMessage || c.last_message || '').trim();
       const hasValidLast =
-        (cleanLastMsg !== '' || Boolean(c.lastMessageAt)) &&
+        cleanLastMsg !== '' &&
         cleanLastMsg !== 'Started a new campus inquiry.' &&
         cleanLastMsg !== '[UNSENT]' &&
         !cleanLastMsg.startsWith('[UNSENT]');
@@ -2039,19 +2063,9 @@ export default function ChatDrawer({ onNavigate }) {
     // Immediately update the conversation card in the inbox list!
     if (currentConvId) {
       if (remaining.length === 0) {
+        setIsCurrentConvUnsent(true);
         setConversations((prev) =>
-          prev.map((c) =>
-            String(c.id) === String(currentConvId)
-              ? {
-                  ...c,
-                  lastMessage: '',
-                  lastTime: 'Recently',
-                  messages: [],
-                  unread: false,
-                  unreadCount: 0,
-                }
-              : c
-          )
+          prev.filter((c) => String(c.id) !== String(currentConvId))
         );
       } else {
         const lastMsg = remaining[remaining.length - 1];
@@ -2313,6 +2327,10 @@ export default function ChatDrawer({ onNavigate }) {
       chatPushesRef.current = 1;
       window.history.replaceState({ srmart_chat: true, level: 1 }, '', window.location.pathname + window.location.search + '#chat');
     }
+    if (isCurrentConvUnsent && currentConvId) {
+      setConversations((prev) => prev.filter((c) => String(c.id) !== String(currentConvId)));
+    }
+    setIsCurrentConvUnsent(false);
     firstUnreadMsgIdRef.current = null;
     initialUnreadRef.current = false;
     initialUnreadCountRef.current = 0;
@@ -2330,6 +2348,10 @@ export default function ChatDrawer({ onNavigate }) {
       sessionStorage.removeItem('srmart_active_conv_id');
       sessionStorage.removeItem('srmart_active_chat_product');
     } catch {}
+    if (isCurrentConvUnsent && currentConvId) {
+      setConversations((prev) => prev.filter((c) => String(c.id) !== String(currentConvId)));
+    }
+    setIsCurrentConvUnsent(false);
     firstUnreadMsgIdRef.current = null;
     initialUnreadRef.current = false;
     initialUnreadCountRef.current = 0;
@@ -2695,8 +2717,51 @@ export default function ChatDrawer({ onNavigate }) {
 
             {/* MESSAGES FEED WRAPPER */}
             <div className="relative flex-1 min-h-0 flex flex-col">
-              {/* STICKY TOP PRODUCT CONTEXT CARD */}
-              {currentConv && (
+              {showUnsendPage ? (
+                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center select-none animate-fadeIn my-auto">
+                  {/* Glowing Unsend / Undo Icon */}
+                  <div className="relative mb-5">
+                    <div className="w-20 h-20 rounded-full bg-gradient-to-b from-[#70D100]/20 to-transparent border border-[#70D100]/40 flex items-center justify-center shadow-[0_0_35px_rgba(112,209,0,0.25)]">
+                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-[#70D100]">
+                        <polyline points="9 14 4 9 9 4" />
+                        <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+                      </svg>
+                    </div>
+                    <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-red-500/20 border border-red-500/40 flex items-center justify-center text-red-400">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                      </svg>
+                    </div>
+                  </div>
+
+                  {/* Title & Subtitle */}
+                  <h3 className="text-lg sm:text-xl font-bold font-unica tracking-tight text-white mb-2">
+                    Message Unsent
+                  </h3>
+                  <p className="text-xs sm:text-sm text-white/60 max-w-[280px] leading-relaxed mb-6 font-mono">
+                    {isSellingCurrent
+                      ? `${currentOtherName || 'The buyer'} unsent their message. This inquiry has been removed from both inboxes.`
+                      : 'You unsent this message. This inquiry has been removed from both inboxes.'}
+                  </p>
+
+                  {/* Back to Inbox Button */}
+                  <button
+                    type="button"
+                    onClick={handleBackToConversations}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs sm:text-sm transition-all shadow-[0_0_20px_rgba(112,209,0,0.4)] hover:scale-105 cursor-pointer font-mono"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="19" y1="12" x2="5" y2="12" />
+                      <polyline points="12 19 5 12 12 5" />
+                    </svg>
+                    Back to Inbox
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* STICKY TOP PRODUCT CONTEXT CARD */}
+                  {currentConv && (
                 <div className="px-3.5 sm:px-4.5 pt-2 pb-2 bg-[#0f110d] flex-shrink-0 z-20 border-b border-white/[0.06] shadow-xs">
                   {(() => {
                     const isDeleted = Boolean(
@@ -3179,11 +3244,14 @@ export default function ChatDrawer({ onNavigate }) {
                   )}
                 </button>
               )}
-            </div>
+            </>
+          )}
+        </div>
 
-            {/* MESSAGE INPUT DOCK */}
-            <form 
-              onSubmit={handleSend} 
+        {/* MESSAGE INPUT DOCK */}
+        {!showUnsendPage && (
+          <form 
+            onSubmit={handleSend} 
               className="p-3 sm:p-4 mobile-safe-bottom-lg bg-black border-t border-white/10 flex flex-col gap-2 sm:gap-2.5 flex-shrink-0 relative z-20"
             >
               {/* Safe area bleed under chat input */}
@@ -3290,6 +3358,7 @@ export default function ChatDrawer({ onNavigate }) {
                 </button>
               </div>
             </form>
+          )}
 
           </div>
 
