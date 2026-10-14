@@ -50,6 +50,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     toggleSoldStatus,
     deleteListing,
     isSupabaseConfigured,
+    refreshUserData,
   } = useMarketplace();
 
   const getInitialTab = () => {
@@ -110,9 +111,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const deptRef = useRef(null);
   const yearRef = useRef(null);
 
-  // Opportunistically clean up user's expired sold listings on visit
+  // Automatically refresh user's listings and saved items on visit without requiring a manual reload
   useEffect(() => {
     if (currentUser?.id) {
+      refreshUserData?.();
       listingService.cleanupExpiredSoldImages(currentUser.id).catch(() => {});
     }
   }, [currentUser?.id]);
@@ -485,7 +487,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
           <div className="flex flex-col gap-3 pt-2">
             <button
-              onClick={() => onNavigate('/login')}
+              onClick={() => {
+                try { sessionStorage.setItem('authRedirectUrl', '/myspace'); } catch (e) {}
+                onNavigate('/login');
+              }}
               className="w-full py-3.5 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-[1.02]"
             >
               Sign In / Create Account

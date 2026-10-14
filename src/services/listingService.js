@@ -40,6 +40,7 @@ export const listingService = {
       .select(
         `
         id,
+        seller_id,
         slug,
         title,
         price,

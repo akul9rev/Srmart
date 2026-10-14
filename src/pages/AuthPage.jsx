@@ -289,8 +289,15 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   const finishAuthAndRedirect = () => {
-    sessionStorage.removeItem('authRedirectUrl');
-    onNavigate('/');
+    let redirectUrl = '/';
+    try {
+      const stored = sessionStorage.getItem('authRedirectUrl');
+      if (stored) {
+        sessionStorage.removeItem('authRedirectUrl');
+        redirectUrl = stored;
+      }
+    } catch (e) {}
+    onNavigate(redirectUrl);
   };
 
   const googleClientId = (
@@ -325,7 +332,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                 } else {
                   setSuccessMessage('Successfully signed in with Google!');
                   setTimeout(() => {
-                    onNavigate('/');
+                    finishAuthAndRedirect();
                   }, 600);
                 }
               } catch (err) {

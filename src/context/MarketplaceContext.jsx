@@ -1414,13 +1414,29 @@ export function MarketplaceProvider({ children }) {
     }
 
     try {
-      const [savedIds, userConvs, userNotifs] = await Promise.all([
+      const [savedIds, userConvs, userNotifs, myListings, fullSavedListings] = await Promise.all([
         savedService.getSavedListingIds(sessionUser.id),
         chatService.getConversations(sessionUser.id),
         notificationService.getNotifications(sessionUser.id, 20),
+        listingService.getMyListings(sessionUser.id).catch(() => []),
+        savedService.getSavedListings(sessionUser.id).catch(() => []),
       ]);
       if (savedIds && savedIds.length > 0) {
         setSavedProductIds((prev) => Array.from(new Set([...prev, ...savedIds])));
+      }
+      // Merge user's own listings and saved listings directly into products state so MySpace is immediately populated
+      const extraListings = [...(myListings || []), ...(fullSavedListings || [])];
+      if (extraListings.length > 0) {
+        setProducts((prev) => {
+          const map = new Map();
+          (prev || []).forEach((p) => { if (p?.id) map.set(p.id, p); });
+          extraListings.forEach((p) => { if (p?.id) map.set(p.id, p); });
+          const merged = Array.from(map.values());
+          try {
+            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
+          } catch (e) {}
+          return merged;
+        });
       }
       if (Array.isArray(userConvs)) {
         userConvs.__fromServer = true;
@@ -1587,6 +1603,7 @@ export function MarketplaceProvider({ children }) {
           }
           lastSyncedUserRef.current = session.user.id;
           await syncUserData(session.user);
+          await refreshListings(true);
           setSelectedCategory('All');
           setSearchQuery('');
         }
@@ -3937,13 +3954,30 @@ export function MarketplaceProvider({ children }) {
 
     try {
       const data = await authService.signInWithGoogleIdToken(idToken);
-      if (data?.session?.user) {
-        await handleAuthSession(data.session.user);
+      const sessionUser = data?.session?.user || data?.user;
+      if (sessionUser) {
+        lastSyncedUserRef.current = sessionUser.id;
+        await syncUserData(sessionUser);
+        await refreshListings(true);
       }
       return { data, error: null };
     } catch (err) {
       console.error('Google ID Token Sign-In Error:', err);
       return { user: null, error: err.message || 'Google sign-in could not be completed.' };
+    }
+  };
+
+  const refreshUserData = async () => {
+    try {
+      if (!isSupabaseConfigured) return;
+      const session = await authService.getSession();
+      const activeUser = session?.user || (currentUser?.id ? currentUser : null);
+      if (activeUser?.id) {
+        await syncUserData(activeUser);
+        await refreshListings(true);
+      }
+    } catch (e) {
+      console.warn('refreshUserData notice:', e);
     }
   };
 
@@ -4367,6 +4401,7 @@ export function MarketplaceProvider({ children }) {
         isOnline,
         listingsError,
         refreshListings,
+        refreshUserData,
       }}
     >
       {children}
