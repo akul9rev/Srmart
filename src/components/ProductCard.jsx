@@ -225,7 +225,7 @@ export default function ProductCard({ product, onNavigate }) {
             )}
             {product.negotiable && (
               <span 
-                className="inline-block md:hidden text-[10px] font-sans font-medium text-[#70D100] tracking-normal truncate min-w-0 select-none"
+                className="inline-block text-[10px] md:text-xs font-sans font-medium text-[#70D100] tracking-normal truncate min-w-0 select-none"
                 title="Negotiable"
               >
                 (Negotiable)
@@ -260,11 +260,6 @@ export default function ProductCard({ product, onNavigate }) {
               </>
             ) : (
               <>
-                {product.negotiable && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40">
-                    Negotiable
-                  </span>
-                )}
                 {product.brand && (
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
                     {product.brand}
