@@ -161,7 +161,6 @@ export default function ChatDrawer({ onNavigate }) {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
   );
-  const [isCurrentConvUnsent, setIsCurrentConvUnsent] = useState(false);
 
   // Browser History Management for Mobile Phone Back Button & Gestures
   const chatPushesRef = useRef(0);
@@ -306,9 +305,42 @@ export default function ChatDrawer({ onNavigate }) {
 
   if (matchedConv && matchedConv.id) {
     lastKnownConvMapRef.current.set(String(matchedConv.id), matchedConv);
+    try {
+      sessionStorage.setItem(`srmart_conv_meta_${matchedConv.id}`, JSON.stringify(matchedConv));
+    } catch {}
   }
 
-  const cachedKnownConv = currentConvId ? lastKnownConvMapRef.current.get(String(currentConvId)) : null;
+  const cachedKnownConv = currentConvId
+    ? (lastKnownConvMapRef.current.get(String(currentConvId)) || (() => {
+        try {
+          const raw = sessionStorage.getItem(`srmart_conv_meta_${currentConvId}`);
+          return raw ? JSON.parse(raw) : null;
+        } catch {
+          return null;
+        }
+      })())
+    : null;
+
+  const isPersistedUnsent = (() => {
+    try {
+      if (typeof window === 'undefined' || !currentConvId) return false;
+      const raw = sessionStorage.getItem(`srmart_unsent_conv_${currentConvId}`);
+      if (raw) return true;
+      const list = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
+      if (Array.isArray(list) && list.includes(String(currentConvId))) return true;
+    } catch {}
+    return false;
+  })();
+
+  const savedUnsentMeta = (() => {
+    try {
+      if (typeof window === 'undefined' || !currentConvId) return null;
+      const raw = sessionStorage.getItem(`srmart_unsent_conv_${currentConvId}`);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
 
   const fallbackConv = currentConvId
     ? {
@@ -333,28 +365,52 @@ export default function ChatDrawer({ onNavigate }) {
 
   const currentConv = matchedConv || cachedKnownConv || (activeChatProduct ? draftConv : fallbackConv);
 
-  const isSellingCurrent = Boolean(
-    currentConv?.role === 'selling' ||
-    isListerOfConv(currentConv) ||
-    (currentConv?.sellerId && currentUser?.id && String(currentConv.sellerId).trim().toLowerCase() === String(currentUser.id).trim().toLowerCase())
+  const isOrphanedOrUnsent = Boolean(
+    !matchedConv &&
+    !activeChatProduct &&
+    currentConvId &&
+    !String(currentConvId).startsWith('draft-') &&
+    activeMessages.length === 0
   );
-  const currentOtherName = isSellingCurrent
-    ? (currentConv?.buyerName || currentConv?.buyer?.full_name || 'Buyer')
-    : (currentConv?.sellerName || currentConv?.seller?.full_name || 'Seller');
+
+  const isSellingCurrent = Boolean(
+    savedUnsentMeta?.isSelling ?? (
+      currentConv?.role === 'selling' ||
+      cachedKnownConv?.role === 'selling' ||
+      isListerOfConv(currentConv) ||
+      isListerOfConv(cachedKnownConv) ||
+      (currentConv?.sellerId && currentUser?.id && String(currentConv.sellerId).trim().toLowerCase() === String(currentUser.id).trim().toLowerCase()) ||
+      (cachedKnownConv?.sellerId && currentUser?.id && String(cachedKnownConv.sellerId).trim().toLowerCase() === String(currentUser.id).trim().toLowerCase()) ||
+      (isOrphanedOrUnsent && (!cachedKnownConv || cachedKnownConv.role !== 'buying'))
+    )
+  );
+
+  const rawOtherName = savedUnsentMeta?.otherName || (
+    isSellingCurrent
+      ? (currentConv?.buyerName || currentConv?.buyer?.full_name || cachedKnownConv?.buyerName || cachedKnownConv?.buyer?.full_name)
+      : (currentConv?.sellerName || currentConv?.seller?.full_name || cachedKnownConv?.sellerName || cachedKnownConv?.seller?.full_name)
+  );
+  const currentOtherName = (rawOtherName && rawOtherName !== 'Seller' && rawOtherName !== 'Buyer')
+    ? rawOtherName
+    : (isSellingCurrent ? (cachedKnownConv?.buyerName || 'The buyer') : (cachedKnownConv?.sellerName || 'Seller'));
   const rawOtherAvatar = isSellingCurrent
-    ? (currentConv?.buyerAvatar || currentConv?.buyer?.avatar_url || null)
-    : (currentConv?.sellerAvatar || currentConv?.seller?.avatar_url || null);
+    ? (currentConv?.buyerAvatar || currentConv?.buyer?.avatar_url || cachedKnownConv?.buyerAvatar || null)
+    : (currentConv?.sellerAvatar || currentConv?.seller?.avatar_url || cachedKnownConv?.sellerAvatar || null);
   const currentOtherAvatar = sanitizeAvatar(rawOtherAvatar);
   const currentOtherId = isSellingCurrent
-    ? (currentConv?.buyerId || currentConv?.buyer?.id || null)
-    : (currentConv?.sellerId || currentConv?.seller?.id || null);
+    ? (currentConv?.buyerId || currentConv?.buyer?.id || cachedKnownConv?.buyerId || null)
+    : (currentConv?.sellerId || currentConv?.seller?.id || cachedKnownConv?.sellerId || null);
+
+  const [isCurrentConvUnsent, setIsCurrentConvUnsent] = useState(() => Boolean(isPersistedUnsent || isOrphanedOrUnsent));
 
   useEffect(() => {
-    setIsCurrentConvUnsent(false);
-  }, [currentConvId]);
+    setIsCurrentConvUnsent(Boolean(isPersistedUnsent || isOrphanedOrUnsent));
+  }, [currentConvId, isPersistedUnsent, isOrphanedOrUnsent]);
 
   const showUnsendPage = Boolean(
     isCurrentConvUnsent ||
+    isPersistedUnsent ||
+    isOrphanedOrUnsent ||
     (activeMessages.length === 0 && isSellingCurrent && currentConv && (!currentConv.lastMessage || currentConv.lastMessage === '[UNSENT]'))
   );
 
@@ -519,6 +575,9 @@ export default function ChatDrawer({ onNavigate }) {
     if (!conv) return;
     if (conv.id) {
       lastKnownConvMapRef.current.set(String(conv.id), conv);
+      try {
+        sessionStorage.setItem(`srmart_conv_meta_${conv.id}`, JSON.stringify(conv));
+      } catch {}
     }
     markSellerInquiryRead(conv.id);
     setActiveChatProduct(null);
@@ -1533,6 +1592,24 @@ export default function ChatDrawer({ onNavigate }) {
         const matchesThisConv = !targetConvId || (currentConvId && String(currentConvId) === targetConvId);
 
         if (matchesThisConv) {
+          const unsentConvId = currentConvId || targetConvId;
+          if (unsentConvId) {
+            try {
+              const unsentMeta = {
+                otherName: currentOtherName,
+                isSelling: isSellingCurrent,
+                productTitle: currentConv?.productTitle || '',
+                productPrice: currentConv?.productPrice ?? 0,
+              };
+              sessionStorage.setItem(`srmart_unsent_conv_${unsentConvId}`, JSON.stringify(unsentMeta));
+              const unsentList = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
+              if (!unsentList.includes(String(unsentConvId))) {
+                unsentList.push(String(unsentConvId));
+                sessionStorage.setItem('srmart_unsent_conv_ids', JSON.stringify(unsentList));
+              }
+            } catch {}
+          }
+
           setActiveMessages((prev) => {
             const remaining = prev.filter((m) => String(m.id) !== unsendId);
             if (remaining.length === 0 || !hasRemaining) {
@@ -2310,6 +2387,13 @@ export default function ChatDrawer({ onNavigate }) {
 
   const handleBackToConversations = () => {
     try {
+      if (currentConvId) {
+        sessionStorage.removeItem(`srmart_unsent_conv_${currentConvId}`);
+        sessionStorage.removeItem(`srmart_conv_meta_${currentConvId}`);
+        const unsentList = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
+        const nextList = unsentList.filter((id) => String(id) !== String(currentConvId));
+        sessionStorage.setItem('srmart_unsent_conv_ids', JSON.stringify(nextList));
+      }
       sessionStorage.removeItem('srmart_active_conv_id');
       sessionStorage.removeItem('srmart_active_chat_product');
     } catch {}
@@ -2740,8 +2824,8 @@ export default function ChatDrawer({ onNavigate }) {
                     Message Unsent
                   </h3>
                   <p className="text-xs sm:text-sm text-white/60 max-w-[280px] leading-relaxed mb-6 font-mono">
-                    {isSellingCurrent
-                      ? `${currentOtherName || 'The buyer'} unsent their message. You can wait for them to message again.`
+                    {isSellingCurrent || isOrphanedOrUnsent
+                      ? `${currentOtherName && currentOtherName !== 'Seller' ? currentOtherName : 'The buyer'} unsent their message. You can wait for them to message again.`
                       : 'You unsent this message.'}
                   </p>
 
