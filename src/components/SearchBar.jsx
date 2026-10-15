@@ -126,7 +126,7 @@ export default function SearchBar({ placeholder, showCount = true }) {
                 onClick={() => setSelectedCategory(category)}
                 className={`px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer flex-shrink-0 ${
                   isActive
-                    ? 'bg-black text-[#70D100] shadow-[0_0_14px_rgba(112,209,0,0.4)] scale-105 border border-black font-semibold ring-2 ring-[#70D100]'
+                    ? 'bg-black text-[#70D100] shadow-md scale-105 border border-black font-semibold'
                     : 'bg-white text-black/70 hover:text-black border border-black/10 hover:border-black/30'
                 }`}
               >
