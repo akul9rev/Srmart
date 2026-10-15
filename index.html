@@ -310,6 +310,16 @@
           100% { opacity: 1; transform: scale(1.15); }
         }
       </style>
+      <script>
+        setTimeout(function() {
+          var s = document.getElementById('app-splash');
+          if (s) {
+            s.style.transition = 'opacity 0.35s ease';
+            s.style.opacity = '0';
+            setTimeout(function() { if (s && s.parentNode) s.remove(); }, 380);
+          }
+        }, 3000);
+      </script>
     <noscript>
       <div style="padding:32px;text-align:center;background:#0a0a0a;color:#ffffff;font-family:sans-serif;max-width:900px;margin:0 auto;">
         <h1 style="font-size:26px;color:#70D100;margin-bottom:12px;">SRMART | Buy &amp; Sell Campus Marketplace for SRM</h1>
