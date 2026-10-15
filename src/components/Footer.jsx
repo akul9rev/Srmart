@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function Footer({ onNavigate }) {
+export default function Footer({ currentPath, onNavigate }) {
   const handleNav = (path, e) => {
     if (e) e.preventDefault();
     if (onNavigate) {
@@ -12,10 +12,11 @@ export default function Footer({ onNavigate }) {
     }
   };
 
+  const isHomePage = !currentPath || currentPath === '/' || currentPath === '' || currentPath.startsWith('/?');
   const whatsappCommunityUrl = 'https://chat.whatsapp.com/YOUR_COMMUNITY_INVITE';
 
   return (
-    <footer className="hidden md:block bg-[#0b0d10] text-white relative z-10 border-t border-white/10 font-supreme">
+    <footer className={`${isHomePage ? 'block' : 'hidden md:block'} bg-[#0b0d10] text-white relative z-10 border-t border-white/10 font-supreme ${isHomePage ? 'pb-28 md:pb-0' : ''}`}>
       <div className="max-w-7xl mx-auto px-6 sm:px-10 py-10 sm:py-12">
         
         {/* Top Row: Brand & Quick Navigation */}
@@ -40,7 +41,7 @@ export default function Footer({ onNavigate }) {
           </div>
 
           {/* Minimal Links */}
-          <div className="flex items-center gap-6 sm:gap-8 font-unica text-base sm:text-lg text-white/70">
+          <div className="flex flex-wrap items-center gap-6 sm:gap-8 font-unica text-base sm:text-lg text-white/70">
             <a 
               href="/browse" 
               onClick={(e) => handleNav('/browse', e)}
@@ -69,7 +70,7 @@ export default function Footer({ onNavigate }) {
 
         </div>
 
-        {/* Bottom Row: Copyright, WhatsApp Feedback & Location */}
+        {/* Bottom Row: Copyright, Subtle WhatsApp Feedback & Location */}
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/40">
           <p>
             © 2026 SR<span className="text-[#70D100]">MART</span>. Peer-to-peer campus marketplace built for SRM students.
@@ -80,19 +81,17 @@ export default function Footer({ onNavigate }) {
               href={whatsappCommunityUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 hover:bg-[#25D366]/15 border border-white/10 hover:border-[#25D366]/40 text-white/70 hover:text-white transition-all cursor-pointer group shadow-sm"
-              title="Join official SRMART WhatsApp Community for Feedback & Suggestions"
+              className="inline-flex items-center gap-1.5 text-white/50 hover:text-[#25D366] transition-colors cursor-pointer group"
+              title="Join WhatsApp Community for Feedback & Suggestions"
             >
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" className="text-[#25D366] flex-shrink-0 group-hover:scale-110 transition-transform">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" className="text-[#25D366] flex-shrink-0 group-hover:scale-110 transition-transform">
                 <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.41a8.17 8.17 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.19 8.19 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24m4.57 11.66c-.19-.09-1.12-.55-1.29-.62-.17-.06-.3-.09-.43.09-.13.19-.49.62-.6.75-.11.12-.22.14-.41.05-.19-.09-.8-.29-1.52-.94-.56-.5-.94-1.12-1.05-1.31-.11-.19-.01-.29.08-.38.09-.09.19-.22.28-.34.1-.11.13-.19.19-.31.06-.13.03-.24-.02-.33-.05-.09-.43-1.03-.59-1.41-.15-.37-.31-.32-.43-.33h-.37c-.13 0-.33.05-.5.24-.17.19-.66.65-.66 1.58 0 .93.68 1.83.77 1.96.1.13 1.34 2.05 3.25 2.87.45.2.81.31 1.08.4.46.15.87.12 1.2.08.37-.06 1.12-.46 1.28-.9.16-.45.16-.83.11-.91-.05-.08-.18-.13-.37-.22"/>
               </svg>
-              <span className="text-white/60 group-hover:text-white text-xs">Feedback:</span>
-              <span className="text-[#25D366] font-semibold text-xs flex items-center gap-1 group-hover:underline">
+              <span className="text-white/50 group-hover:text-white/80 transition-colors">Feedback:</span>
+              <span className="text-[#25D366] font-medium underline group-hover:no-underline">
                 WhatsApp Community
-                <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M1 11L11 1M11 1H4M11 1V8" />
-                </svg>
               </span>
+              <span className="text-[#25D366] text-xs">↗</span>
             </a>
 
             <p className="flex items-center gap-1.5 text-white/50">
