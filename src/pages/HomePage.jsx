@@ -29,6 +29,11 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   } = useMarketplace();
   const marketplaceRef = useRef(null);
 
+  // Intentional test trigger for user verification (only fires if ?test_error=true is in URL)
+  if (typeof window !== 'undefined' && window.location.search.includes('test_error=true')) {
+    throw new Error("Test Error: Simulating unhandled crash to test ErrorBoundary popup");
+  }
+
   // 5 top official campus categories + More (total 6 tiles)
   const displayCategoryTiles = [
     { name: 'Projects', category: 'Projects' },
