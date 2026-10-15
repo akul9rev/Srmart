@@ -324,6 +324,7 @@ export default function ChatDrawer({ onNavigate }) {
   const isPersistedUnsent = (() => {
     try {
       if (typeof window === 'undefined' || !currentConvId) return false;
+      if (activeMessages.length > 0) return false;
       const raw = sessionStorage.getItem(`srmart_unsent_conv_${currentConvId}`);
       if (raw) return true;
       const list = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
@@ -401,17 +402,48 @@ export default function ChatDrawer({ onNavigate }) {
     ? (currentConv?.buyerId || currentConv?.buyer?.id || cachedKnownConv?.buyerId || null)
     : (currentConv?.sellerId || currentConv?.seller?.id || cachedKnownConv?.sellerId || null);
 
-  const [isCurrentConvUnsent, setIsCurrentConvUnsent] = useState(() => Boolean(isPersistedUnsent || isOrphanedOrUnsent));
+  const sellerHasEverSent = React.useMemo(() => {
+    if (!currentConv) return false;
+    const sellerId = currentConv.sellerId || currentConv.seller?.id || (isSellingCurrent ? currentUser?.id : null);
+    
+    const msgsToCheck = (Array.isArray(activeMessages) && activeMessages.length > 0)
+      ? activeMessages
+      : (Array.isArray(currentConv.messages) ? currentConv.messages : []);
+
+    const hasSellerMsg = msgsToCheck.some((m) => {
+      if (!m) return false;
+      if (m.sender === 'seller') return true;
+      if (sellerId && (String(m.sender_id) === String(sellerId) || String(m.senderId) === String(sellerId))) return true;
+      if (isSellingCurrent && (m.sender === 'me' || (currentUser?.id && String(m.sender_id) === String(currentUser.id)))) return true;
+      if (!isSellingCurrent && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))) return true;
+      return false;
+    });
+
+    if (hasSellerMsg) return true;
+    if (currentConv.sellerReplied || currentConv.hasSellerReplied) return true;
+    return false;
+  }, [currentConv, isSellingCurrent, currentUser?.id, activeMessages]);
+
+  const [isCurrentConvUnsent, setIsCurrentConvUnsent] = useState(false);
 
   useEffect(() => {
-    setIsCurrentConvUnsent(Boolean(isPersistedUnsent || isOrphanedOrUnsent));
-  }, [currentConvId, isPersistedUnsent, isOrphanedOrUnsent]);
+    if (activeMessages.length > 0 || sellerHasEverSent) {
+      setIsCurrentConvUnsent(false);
+    } else {
+      setIsCurrentConvUnsent(Boolean((isPersistedUnsent || isOrphanedOrUnsent) && !sellerHasEverSent));
+    }
+  }, [currentConvId, isPersistedUnsent, isOrphanedOrUnsent, activeMessages.length, sellerHasEverSent]);
 
   const showUnsendPage = Boolean(
-    isCurrentConvUnsent ||
-    isPersistedUnsent ||
-    isOrphanedOrUnsent ||
-    (activeMessages.length === 0 && isSellingCurrent && currentConv && (!currentConv.lastMessage || currentConv.lastMessage === '[UNSENT]'))
+    activeMessages.length === 0 &&
+    !sellerHasEverSent &&
+    currentConvId &&
+    (
+      isCurrentConvUnsent ||
+      isPersistedUnsent ||
+      isOrphanedOrUnsent ||
+      (isSellingCurrent && currentConv && (!currentConv.lastMessage || currentConv.lastMessage === '[UNSENT]'))
+    )
   );
 
   // Auto-promote draft conversation to database UUID as soon as matched conversation exists
@@ -1593,34 +1625,43 @@ export default function ChatDrawer({ onNavigate }) {
 
         if (matchesThisConv) {
           const unsentConvId = currentConvId || targetConvId;
-          if (unsentConvId) {
-            try {
-              const unsentMeta = {
-                otherName: currentOtherName,
-                isSelling: isSellingCurrent,
-                productTitle: currentConv?.productTitle || '',
-                productPrice: currentConv?.productPrice ?? 0,
-              };
-              sessionStorage.setItem(`srmart_unsent_conv_${unsentConvId}`, JSON.stringify(unsentMeta));
-              const unsentList = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
-              if (!unsentList.includes(String(unsentConvId))) {
-                unsentList.push(String(unsentConvId));
-                sessionStorage.setItem('srmart_unsent_conv_ids', JSON.stringify(unsentList));
-              }
-            } catch {}
-          }
-
           setActiveMessages((prev) => {
             const remaining = prev.filter((m) => String(m.id) !== unsendId);
-            if (remaining.length === 0 || !hasRemaining) {
+            const hasRemainingMsgs = remaining.length > 0;
+
+            if (!hasRemainingMsgs && !sellerHasEverSent) {
+              if (unsentConvId) {
+                try {
+                  const unsentMeta = {
+                    otherName: currentOtherName,
+                    isSelling: isSellingCurrent,
+                    productTitle: currentConv?.productTitle || '',
+                    productPrice: currentConv?.productPrice ?? 0,
+                  };
+                  sessionStorage.setItem(`srmart_unsent_conv_${unsentConvId}`, JSON.stringify(unsentMeta));
+                  const unsentList = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
+                  if (!unsentList.includes(String(unsentConvId))) {
+                    unsentList.push(String(unsentConvId));
+                    sessionStorage.setItem('srmart_unsent_conv_ids', JSON.stringify(unsentList));
+                  }
+                } catch {}
+              }
               setIsCurrentConvUnsent(true);
+            } else {
+              setIsCurrentConvUnsent(false);
+              if (unsentConvId) {
+                try {
+                  sessionStorage.removeItem(`srmart_unsent_conv_${unsentConvId}`);
+                  const unsentList = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
+                  const nextList = unsentList.filter((id) => String(id) !== String(unsentConvId));
+                  sessionStorage.setItem('srmart_unsent_conv_ids', JSON.stringify(nextList));
+                } catch {}
+              }
             }
+
             updateConvFromLastMessage(currentConvId, remaining, true);
             return remaining;
           });
-          if (!hasRemaining) {
-            setIsCurrentConvUnsent(true);
-          }
         }
       }
     };
@@ -2160,11 +2201,34 @@ export default function ChatDrawer({ onNavigate }) {
     // Immediately update the conversation card in the inbox list!
     if (currentConvId) {
       if (remaining.length === 0) {
-        setIsCurrentConvUnsent(true);
+        if (!sellerHasEverSent) {
+          setIsCurrentConvUnsent(true);
+          try {
+            const unsentMeta = {
+              otherName: currentOtherName,
+              isSelling: isSellingCurrent,
+              productTitle: currentConv?.productTitle || '',
+              productPrice: currentConv?.productPrice ?? 0,
+            };
+            sessionStorage.setItem(`srmart_unsent_conv_${currentConvId}`, JSON.stringify(unsentMeta));
+            const unsentList = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
+            if (!unsentList.includes(String(currentConvId))) {
+              unsentList.push(String(currentConvId));
+              sessionStorage.setItem('srmart_unsent_conv_ids', JSON.stringify(unsentList));
+            }
+          } catch {}
+        }
         setConversations((prev) =>
           prev.filter((c) => String(c.id) !== String(currentConvId))
         );
       } else {
+        setIsCurrentConvUnsent(false);
+        try {
+          sessionStorage.removeItem(`srmart_unsent_conv_${currentConvId}`);
+          const unsentList = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
+          const nextList = unsentList.filter((id) => String(id) !== String(currentConvId));
+          sessionStorage.setItem('srmart_unsent_conv_ids', JSON.stringify(nextList));
+        } catch {}
         const lastMsg = remaining[remaining.length - 1];
         const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
         const newSnippet = parsed.imageUrl
