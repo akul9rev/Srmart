@@ -2031,7 +2031,27 @@ export default function ChatDrawer({ onNavigate }) {
 
     return regularConversations.filter((c) => {
       const isSeller = c.role === 'selling' || (c.sellerId && currentUser?.id && String(c.sellerId).toLowerCase() === String(currentUser.id).toLowerCase());
-      if (!isSeller || !c.unread) return false;
+      if (!isSeller) return false;
+
+      const cid = String(c.id);
+      const isCurrentlyActive = isChatDrawerOpen && String(currentConvId) === cid;
+      const isExplicitlyRead = c.unread === false && (!c.unreadCount || c.unreadCount === 0);
+      if (isCurrentlyActive || isExplicitlyRead) return false;
+
+      const unreadNotifsForConv = (notifications || []).filter(
+        (n) => !n.read && (n.type === 'chat' || n.type === 'message' || !n.type) && String(n.conversationId || n.conversation_id) === cid
+      );
+      const unreadMsgs = (c.messages || []).filter(
+        (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+      );
+      const isUnread = Boolean(
+        c.unread ||
+        Number(c.unreadCount || 0) > 0 ||
+        unreadMsgs.length > 0 ||
+        unreadNotifsForConv.length > 0
+      );
+      if (!isUnread) return false;
+
       const cProdId = c.productId ? String(c.productId) : null;
       const cTitle = (c.productTitle || '').trim().toLowerCase();
       const matchesId = (targetId && cProdId === targetId) || (targetSlug && cProdId === targetSlug);
@@ -3715,15 +3735,12 @@ export default function ChatDrawer({ onNavigate }) {
                           </div>
 
                           <div className="flex items-center gap-2 flex-shrink-0">
-                            {unreadCount > 0 ? (
-                              <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30">
-                                {unreadCount} {unreadCount === 1 ? 'chat' : 'chats'}
+                            {unreadCount > 0 && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 animate-fadeIn">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#70D100]" />
+                                <span>{unreadCount} {unreadCount === 1 ? 'chat' : 'chats'}</span>
                               </span>
-                            ) : chatCount > 0 ? (
-                              <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-white/10 text-white/70 border border-white/10">
-                                {chatCount} {chatCount === 1 ? 'chat' : 'chats'}
-                              </span>
-                            ) : null}
+                            )}
                             <span className="text-white/40 group-hover:text-white group-hover:translate-x-1 transition-all text-sm font-bold">
                               →
                             </span>
