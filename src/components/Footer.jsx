@@ -53,7 +53,7 @@ export default function Footer({ onNavigate }) {
                 className="flex items-center gap-3 group cursor-pointer"
               >
                 <img 
-                  src="/images/logo-icon.png?v=origin-v2" 
+                  src="/images/logo-icon.png?v=restore-2" 
                   alt="SRMART Logo" 
                   className="w-10 h-10 sm:w-11 sm:h-11 object-contain brightness-0 invert group-hover:scale-105 transition-transform" 
                 />

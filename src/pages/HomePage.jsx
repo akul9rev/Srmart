@@ -164,7 +164,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           <div className="flex items-center justify-between py-1 mb-14">
             <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 bg-white/95 backdrop-blur-[16px] rounded-full border border-white/80 shadow-[0_10px_35px_rgba(0,0,0,0.08)]">
               <img
-                src="/images/logo-icon.png?v=origin-v2"
+                src="/images/logo-icon.png?v=restore-2"
                 alt="SRMART Logo"
                 className="w-7 h-7 object-contain"
               />

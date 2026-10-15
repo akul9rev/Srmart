@@ -748,7 +748,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
           className="flex items-center gap-2.5 group cursor-pointer"
         >
           <img 
-            src="/images/logo-icon.png?v=origin-v2" 
+            src="/images/logo-icon.png?v=restore-2" 
             alt="SRMART Logo" 
             className="w-8 h-8 object-contain transition-transform group-hover:scale-105" 
           />

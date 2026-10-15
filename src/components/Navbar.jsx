@@ -49,7 +49,7 @@ export default function Navbar({ currentPath, onNavigate }) {
         >
           <img 
             alt="SRMART Logo" 
-            src="/images/logo-icon.png?v=origin-v2" 
+            src="/images/logo-icon.png?v=restore-2" 
             className="w-8 h-8 sm:w-8.5 sm:h-8.5 md:w-9 md:h-9 object-contain transition-transform group-hover:scale-105" 
           />
           <span className="font-unica text-2xl sm:text-[26px] leading-none text-black tracking-wider uppercase font-normal">
