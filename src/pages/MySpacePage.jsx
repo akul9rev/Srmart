@@ -540,7 +540,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }
 
   return (
-    <div className="min-h-screen bg-off-white font-supreme pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-20 sm:pb-28 relative overflow-hidden">
+    <div className="min-h-screen bg-off-white font-supreme pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-16 sm:pb-28 relative overflow-hidden flex flex-col justify-between">
       {renderToastNotification()}
       {/* Hidden File Input for Profile Photo Upload */}
       <input
@@ -560,7 +560,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         />
       </div>
 
-      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
+      <div className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 flex-1 flex flex-col justify-between">
+        <div className="space-y-8 flex-1">
         
         {/* ========================================================================= */}
         {/* HERO PROFILE HEADER CARD                                                  */}
@@ -978,9 +979,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           )}
           </div>
         )}
+        </div>
 
-        {/* Subtle Feedback Pill (Phone / Mobile only, right-aligned just above navbar when scrolled to bottom) */}
-        <div className="flex md:hidden justify-end !mt-4 pb-1 px-1">
+        {/* Subtle Feedback Pill (Phone / Mobile only, right-aligned in bottom corner just above navbar) */}
+        <div className="flex md:hidden justify-end mt-auto pt-6 pb-2">
           <a
             href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
             onClick={handleFeedbackClick}
