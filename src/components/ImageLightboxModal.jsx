@@ -222,7 +222,13 @@ export default function ImageLightboxModal({
 
   if (!isOpen || !images || images.length === 0) return null;
 
-  const currentImage = images[currentIndex] || images[0] || '/images/placeholder.svg';
+  const resolveImageSrc = (img) => {
+    if (!img) return '/images/placeholder.svg';
+    if (typeof img === 'string') return img;
+    return img.url || img.imageUrl || img.image_url || img.src || '/images/placeholder.svg';
+  };
+
+  const currentImage = resolveImageSrc(images[currentIndex] || images[0]);
   const hasMultiple = images.length > 1;
 
   return (

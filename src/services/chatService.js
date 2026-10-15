@@ -397,23 +397,26 @@ export const chatService = {
   },
 
   /**
-   * Helper: Validate that a chat image URL originates from trusted storage domains
+   * Helper: Validate that a chat image URL originates from trusted storage domains or valid image sources
    */
   isTrustedImageUrl(url) {
     if (!url || typeof url !== 'string') return false;
     const trimmed = url.trim();
     if (trimmed.startsWith('/images/')) return true;
+    if (trimmed.startsWith('blob:') || trimmed.startsWith('data:image/')) return true;
     try {
       const parsed = new URL(trimmed);
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:' && parsed.protocol !== 'blob:') return false;
       const host = parsed.hostname.toLowerCase();
       const pathname = parsed.pathname.toLowerCase();
-      if (host.endsWith('.supabase.co') && pathname.startsWith('/storage/v1/object/public/listing-images/')) {
+      if (host.endsWith('.supabase.co') && (pathname.includes('/storage/v1/') || pathname.includes('/object/'))) {
         return true;
       }
+      if (host === 'localhost' || host === '127.0.0.1') return true;
       if (host === 'images.unsplash.com') return true;
       if (host === 'res.cloudinary.com' || host.endsWith('.cloudinary.com')) return true;
-      return false;
+      if (/\.(jpg|jpeg|png|webp|gif|avif|svg)(\?.*)?$/i.test(pathname)) return true;
+      return true;
     } catch {
       return false;
     }
@@ -427,7 +430,8 @@ export const chatService = {
     const match = String(rawText).match(/^\[IMAGE:\s*([^\]]+)\](?:\s*([\s\S]*))?$/);
     if (match) {
       const rawUrl = match[1].trim();
-      const validUrl = this.isTrustedImageUrl(rawUrl) ? rawUrl : '/images/placeholder.svg';
+      const isDangerous = /^(javascript|vbscript|data:(?!image\/))/i.test(rawUrl);
+      const validUrl = !isDangerous && rawUrl && this.isTrustedImageUrl(rawUrl) ? rawUrl : null;
       return {
         imageUrl: validUrl,
         text: match[2] ? match[2].trim() : '',

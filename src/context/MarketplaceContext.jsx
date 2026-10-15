@@ -2199,17 +2199,21 @@ export function MarketplaceProvider({ children }) {
                   if (idx >= 0) {
                     const updated = [...prev];
                     const conv = updated[idx];
+                    const notifParsed = chatService.parseMessageContent(newNotif.body || '');
+                    const notifSnippet = notifParsed.imageUrl ? 'Photo' : (newNotif.body || 'New message');
                     updated[idx] = {
                       ...conv,
                       unread: true,
                       unreadCount: Math.max(1, Number(conv.unreadCount || 1)),
-                      lastMessage: conv.lastMessage || newNotif.body || 'New message',
+                      lastMessage: conv.lastMessage || notifSnippet,
                       lastTime: 'Just now',
                       lastMessageAt: newNotif.createdAt || new Date().toISOString(),
                     };
                     const [moved] = updated.splice(idx, 1);
                     return [moved, ...updated];
                   } else {
+                    const notifParsed = chatService.parseMessageContent(newNotif.body || '');
+                    const notifSnippet = notifParsed.imageUrl ? 'Photo' : (newNotif.body || 'New message');
                     const stub = {
                       id: String(newNotif.conversationId),
                       role: 'buying',
@@ -2218,7 +2222,7 @@ export function MarketplaceProvider({ children }) {
                       productPrice: null,
                       productImage: '/images/placeholder.svg',
                       sellerName: newNotif.title || 'Student',
-                      lastMessage: newNotif.body || 'New message',
+                      lastMessage: notifSnippet,
                       lastTime: 'Just now',
                       lastMessageAt: newNotif.createdAt || new Date().toISOString(),
                       unread: true,
