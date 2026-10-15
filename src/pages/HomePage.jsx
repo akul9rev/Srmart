@@ -232,7 +232,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                   type="button"
                   onClick={() => {
                     setSelectedCategory(tile.category);
-                    handleNav('/browse');
+                    try {
+                      sessionStorage.setItem('srmart_scroll_to_cat', 'true');
+                    } catch {}
+                    handleNav(tile.category === 'All' ? '/browse' : `/browse?category=${encodeURIComponent(tile.category)}&from=home`);
                   }}
                   className="group relative flex items-center justify-center py-3.5 px-1.5 bg-[#141611] hover:bg-[#182112] rounded-xl text-center text-[11px] min-[380px]:text-[12px] sm:text-[13px] font-semibold text-white hover:text-[#70D100] hover:scale-105 active:scale-95 active:text-[#70D100] transition-all duration-200 shadow-md hover:shadow-[0_0_18px_rgba(112,209,0,0.35)] cursor-pointer select-none overflow-hidden"
                 >

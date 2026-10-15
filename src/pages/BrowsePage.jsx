@@ -41,9 +41,9 @@ export default function BrowsePage({ onNavigate }) {
     noindex: false,
     keywords: seoKeywords,
   });
-  const [sortBy, setSortBy] = useState('recommended'); // 'recommended' | 'recent' | 'price-asc' | 'price-desc'
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortRef = useRef(null);
+  const searchBarRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -58,6 +58,38 @@ export default function BrowsePage({ onNavigate }) {
       }
     } catch (e) {}
   }, [setSelectedCategory, setSearchQuery]);
+
+  // Smoothly scroll to the category and items section on mobile when opening a category from HomePage
+  useEffect(() => {
+    let shouldScroll = false;
+    try {
+      if (sessionStorage.getItem('srmart_scroll_to_cat') === 'true') {
+        shouldScroll = true;
+        sessionStorage.removeItem('srmart_scroll_to_cat');
+      }
+    } catch {}
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('from') === 'home' || params.get('category')) {
+        shouldScroll = true;
+      }
+    } catch {}
+
+    if (shouldScroll && selectedCategory && selectedCategory !== 'All') {
+      const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
+      if (isMobile) {
+        const timer = setTimeout(() => {
+          if (searchBarRef.current) {
+            const yOffset = -70; // Offset for mobile sticky header
+            const y = searchBarRef.current.getBoundingClientRect().top + window.pageYOffset + yOffset;
+            window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+          }
+        }, 120);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [selectedCategory]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -97,24 +129,32 @@ export default function BrowsePage({ onNavigate }) {
         {/* Header */}
         <div className="text-center mb-10 max-w-2xl mx-auto">
           <span className="text-[#3F7700] text-xs font-semibold uppercase tracking-widest bg-[#70D100]/15 border border-[#70D100]/30 px-3.5 py-1 rounded-full inline-block mb-3 shadow-sm">
-            Campus Marketplace Feed
+            {selectedCategory && selectedCategory !== 'All' ? `Category: ${selectedCategory}` : 'Campus Marketplace Feed'}
           </span>
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-medium text-black mb-3">
-            Browse All <span className="text-[#3F7700]">Campus Items</span>
+            Browse {selectedCategory && selectedCategory !== 'All' ? (
+              <span className="text-[#3F7700]">{selectedCategory}</span>
+            ) : (
+              <>All <span className="text-[#3F7700]">Campus Items</span></>
+            )}
           </h1>
           <p className="text-dark-grey text-base sm:text-lg">
-            Campus deals on projects, uniforms, calculators, and everyday essentials.
+            {selectedCategory && selectedCategory !== 'All'
+              ? `Showing verified student deals and listings for ${selectedCategory}.`
+              : 'Campus deals on projects, uniforms, calculators, and everyday essentials.'}
           </p>
         </div>
 
         {/* SearchBar */}
-        <SearchBar showCount={false} />
+        <div ref={searchBarRef} className="scroll-mt-20">
+          <SearchBar showCount={false} />
+        </div>
 
         {/* Sorting and Controls Bar - Single Line on Mobile & Desktop */}
         <div className="mt-5 flex items-center justify-between gap-2 border-b border-black/10 pb-3 font-medium">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-black/75 truncate text-[11px] min-[360px]:text-xs sm:text-sm">
-              Showing <strong className="text-black font-semibold">{sortedProducts.length}</strong> items listed on campus
+              Showing <strong className="text-black font-semibold">{sortedProducts.length}</strong> items {selectedCategory !== 'All' ? <>in <strong className="text-[#3F7700]">{selectedCategory}</strong></> : 'listed on campus'}
             </span>
             {(searchQuery || selectedCategory !== 'All') && (
               <button

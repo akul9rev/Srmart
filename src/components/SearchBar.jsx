@@ -39,6 +39,31 @@ export default function SearchBar({ placeholder, showCount = true }) {
     }
   };
 
+  // Auto-scroll active category pill into center of view whenever selectedCategory changes or on mount
+  useEffect(() => {
+    if (!pillsRef.current) return;
+    const scrollActivePill = () => {
+      const container = pillsRef.current;
+      if (!container) return;
+      const targetBtn = container.querySelector('[data-active="true"]');
+      if (targetBtn) {
+        const btnLeft = targetBtn.offsetLeft;
+        const btnWidth = targetBtn.offsetWidth;
+        const containerWidth = container.clientWidth;
+        const targetScrollLeft = Math.max(0, btnLeft - (containerWidth / 2) + (btnWidth / 2));
+        container.scrollTo({ left: targetScrollLeft, behavior: 'smooth' });
+        setTimeout(checkScroll, 350);
+      }
+    };
+
+    const timer1 = setTimeout(scrollActivePill, 60);
+    const timer2 = setTimeout(scrollActivePill, 250);
+    return () => {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+    };
+  }, [selectedCategory]);
+
   return (
     <div className="w-full max-w-4xl mx-auto space-y-4 sm:space-y-5">
       {/* Search Input Box */}
@@ -96,10 +121,12 @@ export default function SearchBar({ placeholder, showCount = true }) {
             return (
               <button
                 key={category}
+                data-category={category}
+                data-active={isActive ? "true" : "false"}
                 onClick={() => setSelectedCategory(category)}
                 className={`px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer flex-shrink-0 ${
                   isActive
-                    ? 'bg-black text-[#70D100] shadow-md scale-105 border border-black font-semibold'
+                    ? 'bg-black text-[#70D100] shadow-[0_0_14px_rgba(112,209,0,0.4)] scale-105 border border-black font-semibold ring-2 ring-[#70D100]'
                     : 'bg-white text-black/70 hover:text-black border border-black/10 hover:border-black/30'
                 }`}
               >
