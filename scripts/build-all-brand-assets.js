@@ -165,20 +165,6 @@ async function buildAllAssets() {
   fs.writeFileSync('public/favicon.ico', icoBuffer);
   console.log('✓ Created public/favicon.ico');
 
-  // Also generate explicit sized favicons matching index.html
-  await sharp(Buffer.from(faviconSvg)).resize(192, 192).png().toFile('public/favicon-192x192.png');
-  await sharp(Buffer.from(faviconSvg)).resize(96, 96).png().toFile('public/favicon-96x96.png');
-  await sharp(Buffer.from(faviconSvg)).resize(48, 48).png().toFile('public/favicon-48x48.png');
-  console.log('✓ Created public/favicon-192x192.png, 96x96.png, 48x48.png');
-
-  // Generate crisp vector favicon.svg
-  fs.writeFileSync('public/favicon.svg', faviconSvg.trim());
-  console.log('✓ Created public/favicon.svg (crisp vector)');
-
-  // Synchronize logo.png with standard 512 icon
-  fs.copyFileSync('public/images/pwa-512x512.png', 'public/images/logo.png');
-  console.log('✓ Updated public/images/logo.png');
-
   // 7. Base64 string for index.html splash screen
   const splashLogoBuffer = await sharp(Buffer.from(logoWhiteSvg)).resize(96, 96).png().toBuffer();
   const splashBase64 = `data:image/png;base64,${splashLogoBuffer.toString('base64')}`;
