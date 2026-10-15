@@ -7,6 +7,7 @@ import { useSEO } from '../hooks/useSEO';
 
 export default function BrowsePage({ onNavigate }) {
   const {
+    products,
     filteredProducts,
     searchQuery,
     setSearchQuery,
@@ -107,8 +108,8 @@ export default function BrowsePage({ onNavigate }) {
   }, []);
 
   const sortedProducts = useMemo(() => {
-    return sortProducts(filteredProducts, sortBy, { conversations, savedProductIds });
-  }, [filteredProducts, sortBy, conversations, savedProductIds]);
+    return sortProducts(filteredProducts, sortBy, { conversations, savedProductIds, allProducts: products });
+  }, [filteredProducts, sortBy, conversations, savedProductIds, products]);
 
   const handleClearSearch = () => {
     setSearchQuery('');

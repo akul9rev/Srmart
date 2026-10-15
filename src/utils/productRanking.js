@@ -74,17 +74,60 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
     photoScore = 3;
   }
 
-  // Bounded total out of 50
+  // 5. Category Affinity Boost (0–5 pts: Personalized relevance based on user's saves & inquiries)
+  // If the student has saved or messaged about items in this category, surface new/popular items from that category higher
+  let affinityScore = 0;
+  if (userCategoryWeights && product.category) {
+    const catKey = product.category.toLowerCase().trim();
+    const interactions = userCategoryWeights.get ? userCategoryWeights.get(catKey) : userCategoryWeights[catKey];
+    if (interactions && interactions > 0) {
+      // 1 interaction = 2.5 pts, 2 interactions = 4.0 pts, 3+ interactions = 5.0 pts max
+      affinityScore = Math.min(5, Math.log2(1 + interactions) * 2.5);
+    }
+  }
+
+  // Bounded total out of 55
   const validFreshness = Number.isFinite(freshnessScore) ? freshnessScore : 0;
   const validSaves = Number.isFinite(savesScore) ? savesScore : 0;
   const validInquiries = Number.isFinite(inquiriesScore) ? inquiriesScore : 0;
   const validPhoto = Number.isFinite(photoScore) ? photoScore : 0;
-  return validFreshness + validSaves + validInquiries + validPhoto;
+  const validAffinity = Number.isFinite(affinityScore) ? affinityScore : 0;
+  return validFreshness + validSaves + validInquiries + validPhoto + validAffinity;
 }
 
-export function sortProducts(products, sortBy = 'recommended', { conversations = [], savedProductIds = [] } = {}) {
+export function sortProducts(products, sortBy = 'recommended', { conversations = [], savedProductIds = [], allProducts = [] } = {}) {
   if (!Array.isArray(products)) return [];
   const sortTimestamp = Date.now();
+
+  // Pre-calculate userCategoryWeights once for high performance across all items
+  const userCategoryWeights = new Map();
+  const catalog = (Array.isArray(allProducts) && allProducts.length > 0) ? allProducts : products;
+
+  if (Array.isArray(savedProductIds) && savedProductIds.length > 0) {
+    for (const sid of savedProductIds) {
+      const match = catalog.find((p) => p && (String(p.id) === String(sid) || String(p.slug) === String(sid)));
+      if (match && match.category && match.category !== 'All') {
+        const k = match.category.toLowerCase().trim();
+        userCategoryWeights.set(k, (userCategoryWeights.get(k) || 0) + 1);
+      }
+    }
+  }
+
+  if (Array.isArray(conversations) && conversations.length > 0) {
+    for (const c of conversations) {
+      if (!c) continue;
+      let cat = c.category;
+      if (!cat && (c.productId || c.product_id)) {
+        const pid = c.productId || c.product_id;
+        const match = catalog.find((p) => p && (String(p.id) === String(pid) || String(p.slug) === String(pid)));
+        if (match) cat = match.category;
+      }
+      if (cat && cat !== 'All') {
+        const k = cat.toLowerCase().trim();
+        userCategoryWeights.set(k, (userCategoryWeights.get(k) || 0) + 1);
+      }
+    }
+  }
 
   return [...products].sort((a, b) => {
     // 1. Mandatory Availability Tier: Available items always appear before Sold items
@@ -115,9 +158,9 @@ export function sortProducts(products, sortBy = 'recommended', { conversations =
       return String(a.id || '').localeCompare(String(b.id || ''));
     }
 
-    // 3. Default: ⭐ Recommended (Bounded 50-point score)
-    const rawA = calculateRecommendedScore(a, { conversations, savedProductIds, now: sortTimestamp });
-    const rawB = calculateRecommendedScore(b, { conversations, savedProductIds, now: sortTimestamp });
+    // 3. Default: ⭐ Recommended (Bounded score with personalized Category Affinity)
+    const rawA = calculateRecommendedScore(a, { conversations, savedProductIds, userCategoryWeights, now: sortTimestamp });
+    const rawB = calculateRecommendedScore(b, { conversations, savedProductIds, userCategoryWeights, now: sortTimestamp });
     const scoreA = Number.isFinite(rawA) ? rawA : 0;
     const scoreB = Number.isFinite(rawB) ? rawB : 0;
 
