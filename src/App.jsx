@@ -71,7 +71,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       )}
 
       {!isAuthPage && <Navbar currentPath={currentPath} onNavigate={navigate} />}
-      <main className={`flex-1 ${isProductPage ? 'pb-24 lg:pb-0' : 'pb-24 md:pb-0'}`}>
+      <main className={`flex-1 ${isProductPage ? 'pb-24 lg:pb-0' : (cleanPath === '/' ? 'pb-0' : 'pb-24 md:pb-0')}`}>
         {contentToRender}
       </main>
       {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
