@@ -23,7 +23,9 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
 
   // 1. Freshness (0–15 pts decaying over 7 days = 168 hours)
   const currentTime = now || Date.now();
-  const createdAt = new Date(product.created_at || product.createdAt || product.listedDate || currentTime).getTime();
+  const dateVal = product.created_at || product.createdAt || product.listedDate;
+  const parsedTime = dateVal ? new Date(dateVal).getTime() : NaN;
+  const createdAt = !isNaN(parsedTime) && parsedTime > 0 ? parsedTime : currentTime;
   const ageHours = Math.max(0, (currentTime - createdAt) / (1000 * 60 * 60));
   const freshnessScore = Math.max(0, 15 - (ageHours / 168) * 15);
 
@@ -32,7 +34,7 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
     (id) => String(id) === String(product.id) || String(id) === String(product.slug)
   );
   const baseSaves = Number(product.specifications?.saves_count || product.saves || product.save_count || 0);
-  const totalSaves = baseSaves + (isSavedByUser ? 1 : 0);
+  const totalSaves = (Number.isFinite(baseSaves) ? baseSaves : 0) + (isSavedByUser ? 1 : 0);
   const savesScore = Math.min(15, totalSaves * 3);
 
   // 3. Inquiries / Active chats (0–15 pts: 5 pts per inquiry, capped at 15)
@@ -48,7 +50,7 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
     return false;
   }).length;
   const baseInquiries = Number(product.specifications?.inquiries || product.inquiries || 0);
-  const totalInquiries = matchingChats + baseInquiries;
+  const totalInquiries = matchingChats + (Number.isFinite(baseInquiries) ? baseInquiries : 0);
   const inquiriesScore = Math.min(15, totalInquiries * 5);
 
   // 4. Photo Quality (0–5 pts: 2+ valid photos = 5, 1 photo = 3, placeholder = 0)
@@ -69,7 +71,11 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
   }
 
   // Bounded total out of 50
-  return freshnessScore + savesScore + inquiriesScore + photoScore;
+  const validFreshness = Number.isFinite(freshnessScore) ? freshnessScore : 0;
+  const validSaves = Number.isFinite(savesScore) ? savesScore : 0;
+  const validInquiries = Number.isFinite(inquiriesScore) ? inquiriesScore : 0;
+  const validPhoto = Number.isFinite(photoScore) ? photoScore : 0;
+  return validFreshness + validSaves + validInquiries + validPhoto;
 }
 
 export function sortProducts(products, sortBy = 'recommended', { conversations = [], savedProductIds = [] } = {}) {
@@ -95,25 +101,36 @@ export function sortProducts(products, sortBy = 'recommended', { conversations =
       return String(a.id || '').localeCompare(String(b.id || ''));
     }
     if (sortBy === 'recent') {
-      const timeA = new Date(a.created_at || a.createdAt || a.listedDate || 0).getTime();
-      const timeB = new Date(b.created_at || b.createdAt || b.listedDate || 0).getTime();
-      if (timeB !== timeA) return timeB - timeA;
+      const dateA = a.created_at || a.createdAt || a.listedDate;
+      const dateB = b.created_at || b.createdAt || b.listedDate;
+      const timeA = dateA ? new Date(dateA).getTime() : 0;
+      const timeB = dateB ? new Date(dateB).getTime() : 0;
+      const safeTimeA = !isNaN(timeA) ? timeA : 0;
+      const safeTimeB = !isNaN(timeB) ? timeB : 0;
+      if (safeTimeB !== safeTimeA) return safeTimeB - safeTimeA;
       return String(a.id || '').localeCompare(String(b.id || ''));
     }
 
     // 3. Default: ⭐ Recommended (Bounded 50-point score)
-    const scoreA = calculateRecommendedScore(a, { conversations, savedProductIds, now: sortTimestamp });
-    const scoreB = calculateRecommendedScore(b, { conversations, savedProductIds, now: sortTimestamp });
+    const rawA = calculateRecommendedScore(a, { conversations, savedProductIds, now: sortTimestamp });
+    const rawB = calculateRecommendedScore(b, { conversations, savedProductIds, now: sortTimestamp });
+    const scoreA = Number.isFinite(rawA) ? rawA : 0;
+    const scoreB = Number.isFinite(rawB) ? rawB : 0;
 
-    if (Math.abs(scoreB - scoreA) > 0.001) {
+    // Use a stable 0.5 point threshold to prevent tiny millisecond rounding from flapping items
+    if (Math.abs(scoreB - scoreA) >= 0.5) {
       return scoreB - scoreA;
     }
 
     // Tie-breaker: newest first
-    const timeA = new Date(a.created_at || a.createdAt || a.listedDate || 0).getTime();
-    const timeB = new Date(b.created_at || b.createdAt || b.listedDate || 0).getTime();
-    if (timeB !== timeA) {
-      return timeB - timeA;
+    const dateA = a.created_at || a.createdAt || a.listedDate;
+    const dateB = b.created_at || b.createdAt || b.listedDate;
+    const timeA = dateA ? new Date(dateA).getTime() : 0;
+    const timeB = dateB ? new Date(dateB).getTime() : 0;
+    const safeTimeA = !isNaN(timeA) ? timeA : 0;
+    const safeTimeB = !isNaN(timeB) ? timeB : 0;
+    if (safeTimeB !== safeTimeA) {
+      return safeTimeB - safeTimeA;
     }
 
     // Deterministic tie-breaker by ID to prevent random swapping/flickering

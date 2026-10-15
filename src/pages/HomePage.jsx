@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useMemo } from 'react';
+import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { CATEGORIES } from '../data/products';
 import SearchBar from '../components/SearchBar';
@@ -39,12 +39,44 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     { name: 'More →', category: 'All', isMore: true },
   ];
 
-  const dealsItems = useMemo(() => {
+  // Stabilized campus deals: maintain rock-solid card positions during app boot to eliminate flickering
+  const [dealsItems, setDealsItems] = useState(() => {
     const rawList = Array.isArray(products) && products.length > 0 ? products : [];
-    return sortProducts(rawList, 'recommended', { savedProductIds })
-      .filter((p) => p && p.status !== 'sold')
-      .slice(0, 2);
-  }, [products, savedProductIds]);
+    const valid = rawList.filter(
+      (p) => p && p.id && p.status === 'available' && !p.isDeleted && p.status !== 'deleted' && p.status !== 'hidden'
+    );
+    return sortProducts(valid, 'recommended').slice(0, 2);
+  });
+
+  useEffect(() => {
+    const valid = (Array.isArray(products) ? products : []).filter(
+      (p) => p && p.id && p.status === 'available' && !p.isDeleted && p.status !== 'deleted' && p.status !== 'hidden'
+    );
+    if (valid.length === 0) {
+      setDealsItems([]);
+      return;
+    }
+
+    const freshDeals = sortProducts(valid, 'recommended').slice(0, 2);
+    if (freshDeals.length === 0) return;
+
+    setDealsItems((prev) => {
+      if (!prev || prev.length === 0) return freshDeals;
+
+      // Check if both currently displayed deals are still active and available in the catalog
+      const prevAvailable = prev.every((oldP) =>
+        valid.some((v) => String(v.id) === String(oldP.id))
+      );
+
+      // If existing displayed deals are still valid, update them in-place with latest data (e.g. price updates)
+      // without swapping card positions so the UI never flickers on app open
+      if (prevAvailable) {
+        return prev.map((oldP) => valid.find((v) => String(v.id) === String(oldP.id)) || oldP);
+      }
+
+      return freshDeals;
+    });
+  }, [products]);
 
   useEffect(() => {
     if (scrollToSection === 'how-it-works' || window.location.hash === '#how-it-works' || window.location.pathname === '/process') {
