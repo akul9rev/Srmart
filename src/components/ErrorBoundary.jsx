@@ -54,12 +54,6 @@ export class ErrorBoundary extends React.Component {
               An unexpected error occurred while displaying this page. Your listings, account, and messages remain completely safe.
             </p>
 
-            {import.meta.env.DEV && this.state.error && (
-              <div className="text-left bg-black/50 border border-white/10 rounded-xl p-3 text-xs font-mono text-red-300 max-h-32 overflow-y-auto">
-                <p className="font-semibold text-white/70 text-[11px] mb-1">[Dev Only Error]</p>
-                <p className="text-[11px] text-red-300">{this.state.error.message || String(this.state.error)}</p>
-              </div>
-            )}
 
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
               <button

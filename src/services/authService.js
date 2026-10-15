@@ -116,9 +116,15 @@ export function formatAuthError(error) {
     msg.includes('apikey') ||
     msg.includes('postgresql') ||
     msg.includes('Postgres') ||
-    msg.includes('PGRST')
+    msg.includes('PGRST') ||
+    msg.includes('Error:') ||
+    msg.includes('stack') ||
+    msg.includes(' at ') ||
+    msg.includes('{') ||
+    msg.includes('}') ||
+    msg.length > 120
   ) {
-    return 'An unexpected system error occurred. Please try again later.';
+    return 'An unexpected error occurred. Please try again.';
   }
 
   return msg;

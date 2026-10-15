@@ -29,9 +29,6 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   } = useMarketplace();
   const marketplaceRef = useRef(null);
 
-  // Intentional test trigger: user wants to see ErrorBoundary on reload without code exposure
-  throw new Error("Test Error: ErrorBoundary verification");
-
   // 5 top official campus categories + More (total 6 tiles)
   const displayCategoryTiles = [
     { name: 'Projects', category: 'Projects' },
