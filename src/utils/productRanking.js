@@ -4,8 +4,8 @@
  * Bounded 50-point scoring model (₹0 cost, client-side, zero runaway effect):
  * 1. Availability  -> Mandatory tier (Available items bucket 1, Sold bucket 2)
  * 2. Freshness     -> 0 to 15 pts (linear decay over 7 days / 168 hours)
- * 3. Saves         -> 0 to 15 pts (3 pts per save, capped at 15)
- * 4. Inquiries     -> 0 to 15 pts (5 pts per active chat inquiry, capped at 15)
+ * 3. Saves         -> 0 to 15 pts (scalable log2 curve, 31+ saves = 15 pts max)
+ * 4. Inquiries     -> 0 to 15 pts (scalable log2 curve, 15+ chats = 15 pts max)
  * 5. Photo Quality -> 0 to 5 pts (2+ real photos = 5, 1 photo = 3, placeholder = 0)
  * ─────────────────────────────────────────────────────────────
  * Maximum Score    -> 50 pts
@@ -29,15 +29,19 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
   const ageHours = Math.max(0, (currentTime - createdAt) / (1000 * 60 * 60));
   const freshnessScore = Math.max(0, 15 - (ageHours / 168) * 15);
 
-  // 2. Saves (0–15 pts: 3 pts per save, capped at 15)
+  // 2. Saves (0–15 pts: Scalable logarithmic diminishing returns)
+  // 1 save = 3.0 pts, 3 saves = 6.0 pts, 7 saves = 9.0 pts, 15 saves = 12.0 pts, 31+ saves = 15.0 pts
+  // Prevents gaming by small friend groups while scaling gracefully to hundreds of campus saves.
   const isSavedByUser = (savedProductIds || []).some(
     (id) => String(id) === String(product.id) || String(id) === String(product.slug)
   );
   const baseSaves = Number(product.specifications?.saves_count || product.saves || product.save_count || 0);
-  const totalSaves = (Number.isFinite(baseSaves) ? baseSaves : 0) + (isSavedByUser ? 1 : 0);
-  const savesScore = Math.min(15, totalSaves * 3);
+  const totalSaves = Math.max(0, (Number.isFinite(baseSaves) ? baseSaves : 0) + (isSavedByUser ? 1 : 0));
+  const savesScore = Math.min(15, Math.log2(1 + totalSaves) * 3);
 
-  // 3. Inquiries / Active chats (0–15 pts: 5 pts per inquiry, capped at 15)
+  // 3. Inquiries / Active chats (0–15 pts: Scalable logarithmic diminishing returns)
+  // 1 chat = 3.75 pts, 3 chats = 7.5 pts, 7 chats = 11.25 pts, 15+ chats = 15.0 pts
+  // High-intent buyer signal that cannot be artificially inflated with 2-3 quick messages.
   const matchingChats = (conversations || []).filter((c) => {
     if (!c) return false;
     if (c.productId && (String(c.productId) === String(product.id) || String(c.productId) === String(product.slug))) {
@@ -50,8 +54,8 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
     return false;
   }).length;
   const baseInquiries = Number(product.specifications?.inquiries || product.inquiries || 0);
-  const totalInquiries = matchingChats + (Number.isFinite(baseInquiries) ? baseInquiries : 0);
-  const inquiriesScore = Math.min(15, totalInquiries * 5);
+  const totalInquiries = Math.max(0, matchingChats + (Number.isFinite(baseInquiries) ? baseInquiries : 0));
+  const inquiriesScore = Math.min(15, Math.log2(1 + totalInquiries) * 3.75);
 
   // 4. Photo Quality (0–5 pts: 2+ valid photos = 5, 1 photo = 3, placeholder = 0)
   const rawImages = Array.isArray(product.images)
