@@ -3260,10 +3260,9 @@ export default function ChatDrawer({ onNavigate }) {
                               </div>
                             </div>
 
-                            {/* 3-dots trigger button for incoming message / photo */}
-                            {!isMe && (() => {
-                              const isPhoto = Boolean(msg.imageUrl);
-                              const isFullWidth = Boolean((msg.text && (msg.text.length > 45 || msg.text.includes('\n'))) || isPhoto);
+                            {/* 3-dots trigger button for incoming text messages only (pictures 3-dots only seen by sender) */}
+                            {!isMe && !msg.imageUrl && (() => {
+                              const isFullWidth = Boolean(msg.text && (msg.text.length > 45 || msg.text.includes('\n')));
 
                               return (
                                 <div className="relative flex-shrink-0">
@@ -3275,7 +3274,7 @@ export default function ChatDrawer({ onNavigate }) {
                                     }}
                                     title="Message options"
                                     aria-label="Message options"
-                                    className={`${isPhoto ? 'opacity-85 hover:opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity p-1.5 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer`}
+                                    className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer"
                                   >
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
                                       <circle cx="12" cy="12" r="2.2" />
@@ -3316,31 +3315,10 @@ export default function ChatDrawer({ onNavigate }) {
                                               <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
                                               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
                                             </svg>
-                                            <span className="text-[11px]">{isPhoto ? 'Copy Photo' : 'Copy'}</span>
+                                            <span className="text-[11px]">Copy</span>
                                           </>
                                         )}
                                       </button>
-
-                                      {/* View Fullscreen for photo */}
-                                      {isPhoto && (
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setActiveMenuMsgId(null);
-                                            setLightboxImage(msg.imageUrl);
-                                          }}
-                                          className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium text-white/90 hover:text-white hover:bg-white/10 transition-colors cursor-pointer w-full text-left"
-                                        >
-                                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-white/60">
-                                            <polyline points="15 3 21 3 21 9" />
-                                            <polyline points="9 21 3 21 3 15" />
-                                            <line x1="21" y1="3" x2="14" y2="10" />
-                                            <line x1="3" y1="21" x2="10" y2="14" />
-                                          </svg>
-                                          <span className="text-[11px]">View Photo</span>
-                                        </button>
-                                      )}
                                     </div>
                                   )}
                                 </div>
