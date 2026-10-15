@@ -228,6 +228,48 @@ export function MarketplaceProvider({ children }) {
     return true;
   };
 
+  const currentUserRef = useRef(currentUser);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  // Merge incoming public listings with user's own listings in prev to prevent active item count flickering
+  const mergeWithUserOwnListings = (incomingListings, prevListings, userId) => {
+    if (!Array.isArray(incomingListings)) return prevListings || [];
+    const map = new Map();
+    // 1. Add all incoming public listings from server
+    incomingListings.forEach((p) => {
+      if (p && p.id) {
+        map.set(String(p.id), p);
+      }
+    });
+    // 2. Retain any user-owned listings from prev so user items never get wiped during background sync
+    const effectiveUserId = userId || currentUserRef.current?.id;
+    if (effectiveUserId && Array.isArray(prevListings)) {
+      const uIdStr = String(effectiveUserId).toLowerCase();
+      prevListings.forEach((p) => {
+        if (!p || !p.id) return;
+        if (p.status === 'deleted' || p.isDeleted) return;
+        const sId = p.seller?.id || p.seller_id;
+        if (sId && String(sId).toLowerCase() === uIdStr) {
+          const key = String(p.id);
+          if (!map.has(key)) {
+            map.set(key, p);
+          } else {
+            const existing = map.get(key);
+            map.set(key, {
+              ...p,
+              ...existing,
+              seller: existing.seller || p.seller,
+              seller_id: existing.seller_id || p.seller_id,
+            });
+          }
+        }
+      });
+    }
+    return Array.from(map.values());
+  };
+
   // Cross-tab instantaneous listing synchronizer
   const broadcastListingsChange = (payload) => {
     try {
@@ -1564,11 +1606,16 @@ export function MarketplaceProvider({ children }) {
           if (fetchErr) throw fetchErr;
 
           if (dbListings !== null && dbListings !== undefined && Array.isArray(dbListings)) {
-            setProducts(dbListings);
+            setProducts((prev) => {
+              const activeUserId = session?.user?.id || lastSyncedUserRef.current;
+              const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
+              if (areProductListsEqual(prev, merged)) return prev;
+              try {
+                localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
+              } catch (e) {}
+              return merged;
+            });
             setListingsError(null);
-            try {
-              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
-            } catch (e) {}
             try {
               dbListings.forEach((item) => {
                 const sId = item.seller?.id || item.seller_id;
@@ -2877,10 +2924,15 @@ export function MarketplaceProvider({ children }) {
       try {
         const { data: dbListings } = await listingService.getListings();
         if (dbListings && Array.isArray(dbListings) && dbListings.length > 0) {
-          setProducts(dbListings);
-          try {
-            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
-          } catch (e) {}
+          setProducts((prev) => {
+            const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
+            const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
+            if (areProductListsEqual(prev, merged)) return prev;
+            try {
+              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
+            } catch (e) {}
+            return merged;
+          });
         }
       } catch (e) {}
 
@@ -3644,13 +3696,15 @@ export function MarketplaceProvider({ children }) {
       if (fetchErr) throw fetchErr;
       if (Array.isArray(dbListings)) {
         setProducts((prev) => {
-          if (areProductListsEqual(prev, dbListings)) {
+          const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
+          const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
+          if (areProductListsEqual(prev, merged)) {
             return prev;
           }
           try {
-            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
+            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
           } catch (e) {}
-          return dbListings;
+          return merged;
         });
         setListingsError(null);
       }

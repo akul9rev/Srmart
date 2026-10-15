@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { supabase } from '../lib/supabaseClient';
 import { listingService } from '../services/listingService';
@@ -405,7 +405,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
   };
 
-  const savedProducts = products.filter((p) => p && savedProductIds.includes(p.id) && p.status !== 'deleted' && !p.isDeleted);
+  const savedProducts = useMemo(() => {
+    return products.filter((p) => p && savedProductIds.includes(p.id) && p.status !== 'deleted' && !p.isDeleted);
+  }, [products, savedProductIds]);
   
   // My listed items (excluding deleted items)
   const myListedItems = products.filter((p) => {
