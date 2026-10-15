@@ -1,14 +1,15 @@
 /**
- * SRMART Campus Marketplace — Algorithmic Ranking Strategy
+ * SRMART Campus Marketplace — Production Algorithmic Ranking Strategy
  * 
- * Bounded 50-point scoring model (₹0 cost, client-side, zero runaway effect):
+ * Bounded 55-point scoring model (₹0 cost, client-side, zero runaway effect):
  * 1. Availability  -> Mandatory tier (Available items bucket 1, Sold bucket 2)
  * 2. Freshness     -> 0 to 15 pts (linear decay over 7 days / 168 hours)
  * 3. Saves         -> 0 to 15 pts (scalable log2 curve, 31+ saves = 15 pts max)
  * 4. Inquiries     -> 0 to 15 pts (scalable log2 curve, 15+ chats = 15 pts max)
  * 5. Photo Quality -> 0 to 5 pts (2+ real photos = 5, 1 photo = 3, placeholder = 0)
+ * 6. Category Affinity -> 0 to 5 pts (personalized relevance from user's saves & inquiries)
  * ─────────────────────────────────────────────────────────────
- * Maximum Score    -> 50 pts
+ * Maximum Score    -> 55 pts
  */
 
 export const SORT_OPTIONS = [
@@ -18,21 +19,27 @@ export const SORT_OPTIONS = [
   { value: 'price-desc', label: 'Price: High to Low' },
 ];
 
-export function calculateRecommendedScore(product, { conversations = [], savedProductIds = [], now = null } = {}) {
-  if (!product) return 0;
+/**
+ * Calculates the algorithmic recommendation score (0–55) for an individual product.
+ */
+export function calculateRecommendedScore(
+  product,
+  { conversations = [], savedProductIds = [], userCategoryWeights = null, now = null } = {}
+) {
+  if (!product || typeof product !== 'object') return 0;
 
-  // 1. Freshness (0–15 pts decaying over 7 days = 168 hours)
-  const currentTime = now || Date.now();
+  // 1. Freshness (0–15 pts decaying linearly over 7 days / 168 hours)
+  const currentTime = Number.isFinite(now) ? now : Date.now();
   const dateVal = product.created_at || product.createdAt || product.listedDate;
   const parsedTime = dateVal ? new Date(dateVal).getTime() : NaN;
   const createdAt = !isNaN(parsedTime) && parsedTime > 0 ? parsedTime : currentTime;
   const ageHours = Math.max(0, (currentTime - createdAt) / (1000 * 60 * 60));
-  const freshnessScore = Math.max(0, 15 - (ageHours / 168) * 15);
+  const freshnessScore = Math.min(15, Math.max(0, 15 - (ageHours / 168) * 15));
 
   // 2. Saves (0–15 pts: Scalable logarithmic diminishing returns)
   // 1 save = 3.0 pts, 3 saves = 6.0 pts, 7 saves = 9.0 pts, 15 saves = 12.0 pts, 31+ saves = 15.0 pts
   // Prevents gaming by small friend groups while scaling gracefully to hundreds of campus saves.
-  const isSavedByUser = (savedProductIds || []).some(
+  const isSavedByUser = Array.isArray(savedProductIds) && savedProductIds.some(
     (id) => String(id) === String(product.id) || String(id) === String(product.slug)
   );
   const baseSaves = Number(product.specifications?.saves_count || product.saves || product.save_count || 0);
@@ -41,18 +48,29 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
 
   // 3. Inquiries / Active chats (0–15 pts: Scalable logarithmic diminishing returns)
   // 1 chat = 3.75 pts, 3 chats = 7.5 pts, 7 chats = 11.25 pts, 15+ chats = 15.0 pts
-  // High-intent buyer signal that cannot be artificially inflated with 2-3 quick messages.
-  const matchingChats = (conversations || []).filter((c) => {
-    if (!c) return false;
-    if (c.productId && (String(c.productId) === String(product.id) || String(c.productId) === String(product.slug))) {
+  // Matches both camelCase and snake_case DB fields to prevent inquiry dropouts.
+  const matchingChats = Array.isArray(conversations) ? conversations.filter((c) => {
+    if (!c || typeof c !== 'object') return false;
+    const convProdId = c.productId || c.product_id;
+    if (convProdId && (String(convProdId) === String(product.id) || String(convProdId) === String(product.slug))) {
       return true;
     }
     const sellerId = product.seller?.id || product.seller_id;
-    if (sellerId && c.sellerId && String(c.sellerId) === String(sellerId) && c.productTitle && product.title && c.productTitle.trim().toLowerCase() === product.title.trim().toLowerCase()) {
+    const convSellerId = c.sellerId || c.seller_id;
+    const convProdTitle = c.productTitle || c.product_title;
+    if (
+      sellerId &&
+      convSellerId &&
+      String(convSellerId) === String(sellerId) &&
+      convProdTitle &&
+      product.title &&
+      String(convProdTitle).trim().toLowerCase() === String(product.title).trim().toLowerCase()
+    ) {
       return true;
     }
     return false;
-  }).length;
+  }).length : 0;
+
   const baseInquiries = Number(product.specifications?.inquiries || product.inquiries || 0);
   const totalInquiries = Math.max(0, matchingChats + (Number.isFinite(baseInquiries) ? baseInquiries : 0));
   const inquiriesScore = Math.min(15, Math.log2(1 + totalInquiries) * 3.75);
@@ -65,7 +83,7 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
     : [];
   const validPhotos = rawImages.filter((img) => {
     const url = typeof img === 'string' ? img : img?.image_url;
-    return url && url !== '/images/placeholder.svg' && !url.includes('placeholder');
+    return url && url !== '/images/placeholder.svg' && !String(url).includes('placeholder');
   });
   let photoScore = 0;
   if (validPhotos.length >= 2) {
@@ -74,15 +92,16 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
     photoScore = 3;
   }
 
-  // 5. Category Affinity Boost (0–5 pts: Personalized relevance based on user's saves & inquiries)
-  // If the student has saved or messaged about items in this category, surface new/popular items from that category higher
+  // 5. Category Affinity Boost (0–5 pts: Personalized relevance from user's saves & inquiries)
   let affinityScore = 0;
   if (userCategoryWeights && product.category) {
-    const catKey = product.category.toLowerCase().trim();
-    const interactions = userCategoryWeights.get ? userCategoryWeights.get(catKey) : userCategoryWeights[catKey];
-    if (interactions && interactions > 0) {
+    const catKey = String(product.category).toLowerCase().trim();
+    const interactions = typeof userCategoryWeights.get === 'function'
+      ? userCategoryWeights.get(catKey)
+      : userCategoryWeights[catKey];
+    if (interactions && Number(interactions) > 0) {
       // 1 interaction = 2.5 pts, 2 interactions = 4.0 pts, 3+ interactions = 5.0 pts max
-      affinityScore = Math.min(5, Math.log2(1 + interactions) * 2.5);
+      affinityScore = Math.min(5, Math.log2(1 + Number(interactions)) * 2.5);
     }
   }
 
@@ -95,19 +114,84 @@ export function calculateRecommendedScore(product, { conversations = [], savedPr
   return validFreshness + validSaves + validInquiries + validPhoto + validAffinity;
 }
 
-export function sortProducts(products, sortBy = 'recommended', { conversations = [], savedProductIds = [], allProducts = [] } = {}) {
-  if (!Array.isArray(products)) return [];
-  const sortTimestamp = Date.now();
+/**
+ * Production-grade sorting engine with Schwartzian Transform (Map-Sort-Unmap).
+ * Precomputes metadata in a single O(N) pass for high performance and zero jitter.
+ */
+export function sortProducts(
+  products,
+  sortBy = 'recommended',
+  { conversations = [], savedProductIds = [], allProducts = [] } = {}
+) {
+  if (!Array.isArray(products) || products.length === 0) return [];
 
-  // Pre-calculate userCategoryWeights once for high performance across all items
+  // Filter out any null/undefined items safely
+  const cleanProducts = products.filter((p) => p && typeof p === 'object');
+  if (cleanProducts.length === 0) return [];
+
+  // 1. Explicit sorts (Price, Recent)
+  if (sortBy === 'price-asc') {
+    return cleanProducts.slice().sort((a, b) => {
+      const aAvail = a.status !== 'sold';
+      const bAvail = b.status !== 'sold';
+      if (aAvail && !bAvail) return -1;
+      if (!aAvail && bAvail) return 1;
+
+      const priceA = Number(a.price);
+      const priceB = Number(b.price);
+      const safePriceA = Number.isFinite(priceA) ? priceA : 0;
+      const safePriceB = Number.isFinite(priceB) ? priceB : 0;
+      if (safePriceA !== safePriceB) return safePriceA - safePriceB;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+  }
+
+  if (sortBy === 'price-desc') {
+    return cleanProducts.slice().sort((a, b) => {
+      const aAvail = a.status !== 'sold';
+      const bAvail = b.status !== 'sold';
+      if (aAvail && !bAvail) return -1;
+      if (!aAvail && bAvail) return 1;
+
+      const priceA = Number(a.price);
+      const priceB = Number(b.price);
+      const safePriceA = Number.isFinite(priceA) ? priceA : 0;
+      const safePriceB = Number.isFinite(priceB) ? priceB : 0;
+      if (safePriceA !== safePriceB) return safePriceB - safePriceA;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+  }
+
+  if (sortBy === 'recent') {
+    return cleanProducts.slice().sort((a, b) => {
+      const aAvail = a.status !== 'sold';
+      const bAvail = b.status !== 'sold';
+      if (aAvail && !bAvail) return -1;
+      if (!aAvail && bAvail) return 1;
+
+      const dateA = a.created_at || a.createdAt || a.listedDate;
+      const dateB = b.created_at || b.createdAt || b.listedDate;
+      const timeA = dateA ? new Date(dateA).getTime() : 0;
+      const timeB = dateB ? new Date(dateB).getTime() : 0;
+      const safeTimeA = !isNaN(timeA) ? timeA : 0;
+      const safeTimeB = !isNaN(timeB) ? timeB : 0;
+      if (safeTimeB !== safeTimeA) return safeTimeB - safeTimeA;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+  }
+
+  // 2. Default: Recommended (Schwartzian Transform for high performance & stability)
+  const sortTimestamp = Date.now();
+  const catalog = Array.isArray(allProducts) && allProducts.length > 0 ? allProducts : cleanProducts;
+
+  // Build category affinity weights once in O(K)
   const userCategoryWeights = new Map();
-  const catalog = (Array.isArray(allProducts) && allProducts.length > 0) ? allProducts : products;
 
   if (Array.isArray(savedProductIds) && savedProductIds.length > 0) {
     for (const sid of savedProductIds) {
       const match = catalog.find((p) => p && (String(p.id) === String(sid) || String(p.slug) === String(sid)));
       if (match && match.category && match.category !== 'All') {
-        const k = match.category.toLowerCase().trim();
+        const k = String(match.category).toLowerCase().trim();
         userCategoryWeights.set(k, (userCategoryWeights.get(k) || 0) + 1);
       }
     }
@@ -123,64 +207,53 @@ export function sortProducts(products, sortBy = 'recommended', { conversations =
         if (match) cat = match.category;
       }
       if (cat && cat !== 'All') {
-        const k = cat.toLowerCase().trim();
+        const k = String(cat).toLowerCase().trim();
         userCategoryWeights.set(k, (userCategoryWeights.get(k) || 0) + 1);
       }
     }
   }
 
-  return [...products].sort((a, b) => {
-    // 1. Mandatory Availability Tier: Available items always appear before Sold items
-    const aAvailable = a.status !== 'sold';
-    const bAvailable = b.status !== 'sold';
-    if (aAvailable && !bAvailable) return -1;
-    if (!aAvailable && bAvailable) return 1;
+  // Map phase: compute metadata once per item
+  const mapped = cleanProducts.map((product) => {
+    const rawScore = calculateRecommendedScore(product, {
+      conversations,
+      savedProductIds,
+      userCategoryWeights,
+      now: sortTimestamp,
+    });
+    const dateVal = product.created_at || product.createdAt || product.listedDate;
+    const parsedTime = dateVal ? new Date(dateVal).getTime() : 0;
 
-    // 2. Explicit sort options
-    if (sortBy === 'price-asc') {
-      const diff = Number(a.price || 0) - Number(b.price || 0);
-      if (diff !== 0) return diff;
-      return String(a.id || '').localeCompare(String(b.id || ''));
-    }
-    if (sortBy === 'price-desc') {
-      const diff = Number(b.price || 0) - Number(a.price || 0);
-      if (diff !== 0) return diff;
-      return String(a.id || '').localeCompare(String(b.id || ''));
-    }
-    if (sortBy === 'recent') {
-      const dateA = a.created_at || a.createdAt || a.listedDate;
-      const dateB = b.created_at || b.createdAt || b.listedDate;
-      const timeA = dateA ? new Date(dateA).getTime() : 0;
-      const timeB = dateB ? new Date(dateB).getTime() : 0;
-      const safeTimeA = !isNaN(timeA) ? timeA : 0;
-      const safeTimeB = !isNaN(timeB) ? timeB : 0;
-      if (safeTimeB !== safeTimeA) return safeTimeB - safeTimeA;
-      return String(a.id || '').localeCompare(String(b.id || ''));
-    }
-
-    // 3. Default: ⭐ Recommended (Bounded score with personalized Category Affinity)
-    const rawA = calculateRecommendedScore(a, { conversations, savedProductIds, userCategoryWeights, now: sortTimestamp });
-    const rawB = calculateRecommendedScore(b, { conversations, savedProductIds, userCategoryWeights, now: sortTimestamp });
-    const scoreA = Number.isFinite(rawA) ? rawA : 0;
-    const scoreB = Number.isFinite(rawB) ? rawB : 0;
-
-    // Use a stable 0.5 point threshold to prevent tiny millisecond rounding from flapping items
-    if (Math.abs(scoreB - scoreA) >= 0.5) {
-      return scoreB - scoreA;
-    }
-
-    // Tie-breaker: newest first
-    const dateA = a.created_at || a.createdAt || a.listedDate;
-    const dateB = b.created_at || b.createdAt || b.listedDate;
-    const timeA = dateA ? new Date(dateA).getTime() : 0;
-    const timeB = dateB ? new Date(dateB).getTime() : 0;
-    const safeTimeA = !isNaN(timeA) ? timeA : 0;
-    const safeTimeB = !isNaN(timeB) ? timeB : 0;
-    if (safeTimeB !== safeTimeA) {
-      return safeTimeB - safeTimeA;
-    }
-
-    // Deterministic tie-breaker by ID to prevent random swapping/flickering
-    return String(a.id || '').localeCompare(String(b.id || ''));
+    return {
+      product,
+      isAvailable: product.status !== 'sold',
+      // Round score to 2 decimal places to avoid microsecond floating-point flutter
+      score: Math.round((Number.isFinite(rawScore) ? rawScore : 0) * 100) / 100,
+      timestamp: !isNaN(parsedTime) ? parsedTime : 0,
+      idStr: String(product.id || ''),
+    };
   });
+
+  // Sort phase: compare lightweight precomputed numbers
+  mapped.sort((a, b) => {
+    // 1. Availability Tier: Available items always appear before Sold items
+    if (a.isAvailable && !b.isAvailable) return -1;
+    if (!a.isAvailable && b.isAvailable) return 1;
+
+    // 2. Score comparison
+    if (b.score !== a.score) {
+      return b.score - a.score;
+    }
+
+    // 3. Tie-breaker: Newer items first
+    if (b.timestamp !== a.timestamp) {
+      return b.timestamp - a.timestamp;
+    }
+
+    // 4. Deterministic Tie-breaker: Consistent string order by ID
+    return a.idStr.localeCompare(b.idStr);
+  });
+
+  // Unmap phase: return original product objects
+  return mapped.map((m) => m.product);
 }
