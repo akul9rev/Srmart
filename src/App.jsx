@@ -58,6 +58,8 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     ? <HomePage onNavigate={navigate} />
     : renderPage();
 
+  const isHomePage = currentPath === '/' || currentPath === '' || (currentUser && isAuthRoute && !isRecovery);
+
   return (
     <div className={`min-h-screen min-h-[100dvh] flex flex-col justify-between ${isAuthPage ? 'bg-off-white text-black' : 'bg-off-white'} selection:bg-[#70D100]/30 selection:text-black font-supreme`}>
       {/* Global Toast Notification System */}
@@ -78,7 +80,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       {!isAuthPage && <ChatDrawer onNavigate={navigate} />}
       <UserProfileModal onNavigate={navigate} />
       {!isAuthPage && <InstallPwaBanner />}
-      {!isAuthPage && <Footer onNavigate={navigate} />}
+      {!isAuthPage && !isHomePage && <Footer onNavigate={navigate} />}
     </div>
   );
 }

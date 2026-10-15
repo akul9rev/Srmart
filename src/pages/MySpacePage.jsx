@@ -69,37 +69,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
   const [toastMessage, setToastMessage] = useState(null);
-  const [copiedFeedback, setCopiedFeedback] = useState(false);
-  const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
   const fileInputRef = useRef(null);
-
-  const feedbackEmail = 'reck16148@gmail.com';
-  const feedbackSubject = encodeURIComponent('SRMART Feedback & Suggestions');
-  const feedbackMailto = `mailto:${feedbackEmail}?subject=${feedbackSubject}`;
-  const feedbackGmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${feedbackEmail}&su=${feedbackSubject}`;
-
-  const copyFeedbackEmail = () => {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(feedbackEmail);
-      }
-    } catch (err) {}
-    setCopiedFeedback(true);
-    setTimeout(() => setCopiedFeedback(false), 3000);
-  };
-
-  const handleFeedbackClick = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    copyFeedbackEmail();
-
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    if (isMobile) {
-      window.location.href = feedbackMailto;
-    } else {
-      setIsFeedbackModalOpen(true);
-    }
-  };
 
   useEffect(() => {
     try {
@@ -981,110 +951,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         )}
         </div>
 
-        {/* Subtle Feedback Pill (Phone / Mobile only, right-aligned in bottom corner just above navbar) */}
-        <div className="flex md:hidden justify-end mt-auto pt-6 pb-2">
-          <a
-            href="mailto:reck16148@gmail.com?subject=SRMART%20Feedback%20%26%20Suggestions"
-            onClick={handleFeedbackClick}
-            className="inline-flex items-center gap-2 bg-[#171914] text-white/90 hover:text-[#70D100] border border-white/15 hover:border-[#70D100]/50 rounded-full px-3.5 py-1.5 shadow-md transition-all duration-200 group cursor-pointer text-xs font-mono"
-            title="Send feedback or suggestions to reck16148@gmail.com (Click to email / copy)"
-          >
-            <span className="text-xs leading-none">💡</span>
-            <span className="text-white/70 group-hover:text-white font-sans text-xs">
-              Feedback:
-            </span>
-            <span className="text-[#70D100] font-semibold underline group-hover:no-underline text-xs">
-              reck16148@gmail.com
-            </span>
-            {copiedFeedback ? (
-              <span className="text-[10px] text-black bg-[#70D100] px-1.5 py-0.5 rounded-full font-sans font-bold animate-fadeIn">
-                Copied!
-              </span>
-            ) : (
-              <span className="text-[#70D100] text-xs">↗</span>
-            )}
-          </a>
-        </div>
-
       </div>
-
-      {/* FEEDBACK & SUGGESTIONS MODAL */}
-      {isFeedbackModalOpen && (
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
-          onClick={() => setIsFeedbackModalOpen(false)}
-        >
-          <div 
-            className="relative w-full max-w-md bg-[#121411] rounded-3xl border border-white/15 p-6 sm:p-7 text-white shadow-2xl space-y-5 animate-fadeIn"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <div className="flex items-center gap-2.5">
-                <span className="text-xl">💡</span>
-                <h3 className="font-unica text-2xl uppercase tracking-wider text-white">
-                  Feedback & Suggestions
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsFeedbackModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white flex items-center justify-center transition-colors cursor-pointer text-sm font-bold"
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </div>
-
-            <p className="text-white/70 text-xs sm:text-sm leading-relaxed">
-              Found a bug, have an idea, or want to suggest a new feature for SRMART? We'd love to hear from you!
-            </p>
-
-            {/* Email display & 1-click copy */}
-            <div className="flex items-center justify-between gap-3 p-3 bg-black/60 border border-white/10 rounded-2xl">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[#70D100] text-sm">✉️</span>
-                <span className="font-mono text-xs sm:text-sm text-white/90 truncate select-all">
-                  {feedbackEmail}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={copyFeedbackEmail}
-                className="px-3 py-1.5 bg-white/10 hover:bg-white/20 active:scale-95 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer flex-shrink-0 flex items-center gap-1.5"
-              >
-                {copiedFeedback ? (
-                  <span className="text-[#70D100] flex items-center gap-1 font-bold">✓ Copied!</span>
-                ) : (
-                  <span>Copy</span>
-                )}
-              </button>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="flex flex-col gap-2.5 pt-1">
-              <a
-                href={feedbackGmail}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setIsFeedbackModalOpen(false)}
-                className="w-full py-3 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(112,209,0,0.25)] hover:scale-[1.01]"
-              >
-                <span>Compose in Gmail (Web)</span>
-                <span>↗</span>
-              </a>
-
-              <a
-                href={feedbackMailto}
-                onClick={() => setIsFeedbackModalOpen(false)}
-                className="w-full py-2.5 bg-white/5 hover:bg-white/10 text-white/80 hover:text-white font-medium text-xs rounded-xl border border-white/10 transition-all cursor-pointer flex items-center justify-center gap-2 text-center"
-              >
-                <span>Open Default Mail App</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* EDIT PROFILE MODAL */}
       {isEditModalOpen && (

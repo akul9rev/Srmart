@@ -621,6 +621,119 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           </button>
         </div>
       </section>
+
+      {/* HOMEPAGE FOOTER (Mobile & Desktop) with WhatsApp Community Link */}
+      <footer className="w-full bg-[#07090b] text-white border-t border-white/10 pt-12 pb-32 sm:pb-16 px-4 sm:px-6 lg:px-8 font-supreme relative z-10">
+        <div className="max-w-7xl mx-auto space-y-10">
+          
+          {/* WhatsApp Community & Feedback Highlight Card */}
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0e1711] via-[#0d1310] to-[#0a0c0e] border border-[#25D366]/25 p-6 sm:p-8 shadow-[0_10px_35px_rgba(0,0,0,0.5)]">
+            <div className="absolute top-0 right-0 w-80 h-80 bg-[#25D366]/10 rounded-full blur-3xl pointer-events-none" />
+            
+            <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="space-y-2 max-w-xl">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#25D366]/15 border border-[#25D366]/30 text-[#25D366] text-xs font-semibold uppercase tracking-wider">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                    <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.41a8.17 8.17 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.19 8.19 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24m4.57 11.66c-.19-.09-1.12-.55-1.29-.62-.17-.06-.3-.09-.43.09-.13.19-.49.62-.6.75-.11.12-.22.14-.41.05-.19-.09-.8-.29-1.52-.94-.56-.5-.94-1.12-1.05-1.31-.11-.19-.01-.29.08-.38.09-.09.19-.22.28-.34.1-.11.13-.19.19-.31.06-.13.03-.24-.02-.33-.05-.09-.43-1.03-.59-1.41-.15-.37-.31-.32-.43-.33h-.37c-.13 0-.33.05-.5.24-.17.19-.66.65-.66 1.58 0 .93.68 1.83.77 1.96.1.13 1.34 2.05 3.25 2.87.45.2.81.31 1.08.4.46.15.87.12 1.2.08.37-.06 1.12-.46 1.28-.9.16-.45.16-.83.11-.91-.05-.08-.18-.13-.37-.22"/>
+                  </svg>
+                  <span>Official WhatsApp Community</span>
+                </div>
+                <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                  Have Feedback or Suggestions for SRMART?
+                </h3>
+                <p className="text-white/70 text-xs sm:text-sm leading-relaxed">
+                  Join our SRM student WhatsApp community! Suggest new features, report bugs, ask questions, or connect with peers across campus in real time.
+                </p>
+              </div>
+
+              <div className="flex-shrink-0">
+                <a
+                  href="https://chat.whatsapp.com/YOUR_COMMUNITY_INVITE"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2.5 px-6 py-3.5 bg-[#25D366] hover:bg-[#20bd59] active:scale-95 text-black font-bold text-sm rounded-full shadow-[0_0_30px_rgba(37,211,102,0.35)] transition-all hover:scale-105 cursor-pointer group"
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                    <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.41a8.17 8.17 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.19 8.19 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24m4.57 11.66c-.19-.09-1.12-.55-1.29-.62-.17-.06-.3-.09-.43.09-.13.19-.49.62-.6.75-.11.12-.22.14-.41.05-.19-.09-.8-.29-1.52-.94-.56-.5-.94-1.12-1.05-1.31-.11-.19-.01-.29.08-.38.09-.09.19-.22.28-.34.1-.11.13-.19.19-.31.06-.13.03-.24-.02-.33-.05-.09-.43-1.03-.59-1.41-.15-.37-.31-.32-.43-.33h-.37c-.13 0-.33.05-.5.24-.17.19-.66.65-.66 1.58 0 .93.68 1.83.77 1.96.1.13 1.34 2.05 3.25 2.87.45.2.81.31 1.08.4.46.15.87.12 1.2.08.37-.06 1.12-.46 1.28-.9.16-.45.16-.83.11-.91-.05-.08-.18-.13-.37-.22"/>
+                  </svg>
+                  <span>Join WhatsApp Community</span>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform">
+                    <path d="M1 11L11 1M11 1H4M11 1V8" />
+                  </svg>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          {/* Links & Brand Section */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pt-4 border-t border-white/10">
+            <div className="flex items-center gap-3">
+              <a
+                href="/"
+                onClick={(e) => handleNav('/', e)}
+                className="flex items-center gap-2.5 group cursor-pointer"
+              >
+                <img
+                  src="/images/logo-icon.png?v=restore-2"
+                  alt="SRMART Logo"
+                  className="w-8 h-8 object-contain brightness-0 invert group-hover:scale-105 transition-transform"
+                />
+                <span className="font-unica text-2xl text-white tracking-wider uppercase font-bold">
+                  SR<span className="text-[#70D100]">MART</span>
+                </span>
+              </a>
+              <span className="text-white/30 text-xs hidden sm:inline">|</span>
+              <span className="text-white/50 text-xs hidden sm:inline">Campus Marketplace for SRMIST</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-5 sm:gap-7 font-unica text-sm sm:text-base text-white/70">
+              <a
+                href="/browse"
+                onClick={(e) => handleNav('/browse', e)}
+                className="hover:text-[#70D100] transition-colors cursor-pointer uppercase tracking-wider"
+              >
+                Browse
+              </a>
+              <a
+                href="/publish"
+                onClick={(e) => handleNav('/publish', e)}
+                className="hover:text-[#70D100] transition-colors cursor-pointer uppercase tracking-wider"
+              >
+                Sell Item
+              </a>
+              <a
+                href="/myspace"
+                onClick={(e) => handleNav('/myspace', e)}
+                className="hover:text-[#70D100] transition-colors cursor-pointer uppercase tracking-wider"
+              >
+                MySpace
+              </a>
+              <a
+                href="/process"
+                onClick={(e) => handleNav('/process', e)}
+                className="hover:text-[#70D100] transition-colors cursor-pointer uppercase tracking-wider"
+              >
+                How It Works
+              </a>
+            </div>
+          </div>
+
+          {/* Bottom Bar: Copyright & Location */}
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/40">
+            <p>
+              © 2026 SR<span className="text-[#70D100]">MART</span>. Built exclusively for SRM students.
+            </p>
+            <div className="flex items-center gap-2 text-white/50 text-[11px] sm:text-xs">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0 text-[#70D100]">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+              <span>Kattankulathur, Chennai Campus</span>
+            </div>
+          </div>
+
+        </div>
+      </footer>
     </div>
   );
 }
