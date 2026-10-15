@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v71';
+const CACHE_NAME = 'srmart-cache-v72';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
