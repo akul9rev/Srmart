@@ -41,6 +41,7 @@ export default function BrowsePage({ onNavigate }) {
     noindex: false,
     keywords: seoKeywords,
   });
+  const [sortBy, setSortBy] = useState('recommended'); // 'recommended' | 'recent' | 'price-asc' | 'price-desc'
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortRef = useRef(null);
   const searchBarRef = useRef(null);
