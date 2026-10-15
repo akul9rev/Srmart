@@ -3614,21 +3614,6 @@ export default function ChatDrawer({ onNavigate }) {
             {activeRoleFilter === 'selling' && (selectedItemFilter === 'all' || !selectedItemFilter) ? (
               /* CHATS BY ITEM SELECTION LIST */
               <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3 no-scrollbar animate-fadeIn">
-                {/* Section Header */}
-                <div className="flex items-center justify-between px-1 pb-1">
-                  <div>
-                    <h4 className="font-unica text-sm sm:text-base text-white uppercase tracking-wider">
-                      My Listed Items
-                    </h4>
-                    <p className="text-[11px] text-white/50 font-mono">
-                      Select an item to view inquiries
-                    </p>
-                  </div>
-                  <span className="text-xs font-mono text-[#70D100] bg-[#70D100]/10 px-2.5 py-0.5 rounded-full border border-[#70D100]/20 font-bold">
-                    {myListedItemsList.length} {myListedItemsList.length === 1 ? 'Item' : 'Items'}
-                  </span>
-                </div>
-
                 {/* Items List */}
                 {myListedItemsList.length > 0 ? (
                   <div className="space-y-2.5">
