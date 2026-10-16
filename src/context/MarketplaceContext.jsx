@@ -229,6 +229,8 @@ export function MarketplaceProvider({ children }) {
       if (!a || !b) return false;
       if (a.id !== b.id) return false;
       if (a.status !== b.status) return false;
+      if (a.sold_at !== b.sold_at) return false;
+      if (a.auto_delete_at !== b.auto_delete_at) return false;
       if (a.price !== b.price) return false;
       if (a.title !== b.title) return false;
       if (a.isEdited !== b.isEdited) return false;
@@ -1601,8 +1603,14 @@ export function MarketplaceProvider({ children }) {
       if (extraListings.length > 0) {
         setProducts((prev) => {
           const map = new Map();
-          (prev || []).forEach((p) => { if (p?.id) map.set(p.id, p); });
-          extraListings.forEach((p) => { if (p?.id) map.set(p.id, p); });
+          (prev || []).forEach((p) => { if (p?.id) map.set(String(p.id), p); });
+          extraListings.forEach((p) => {
+            if (p?.id) {
+              const key = String(p.id);
+              const prevItem = map.get(key) || {};
+              map.set(key, { ...prevItem, ...p });
+            }
+          });
           const merged = Array.from(map.values());
           try {
             localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
@@ -4638,7 +4646,11 @@ export function MarketplaceProvider({ children }) {
   // Filtered products calculation (only strictly available items shown on browse & search)
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
-      if (!product || product.status !== 'available' || product.isDeleted) return false;
+      if (!product || product.isDeleted) return false;
+      const s = String(product.status || '').toLowerCase().trim();
+      if (s !== 'available') return false;
+      if (product.sold_at && (Date.now() - new Date(product.sold_at).getTime() > 0)) return false;
+      if (product.auto_delete_at && new Date(product.auto_delete_at).getTime() <= Date.now()) return false;
       const matchesCategory =
         selectedCategory === 'All' ||
         (product.category && product.category.toLowerCase() === selectedCategory.toLowerCase());

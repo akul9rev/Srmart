@@ -145,8 +145,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [confirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const isSaved = product ? (savedProductIds || []).some((id) => String(id) === String(product.id)) : false;
-  const isSold = product?.status === 'sold';
+  const isSold = Boolean(
+    product &&
+    (
+      String(product.status || '').toLowerCase().trim() === 'sold' ||
+      String(product.status || '').toLowerCase().trim() === 'archived' ||
+      (product.sold_at && (Date.now() - new Date(product.sold_at).getTime() > 0)) ||
+      (product.auto_delete_at && new Date(product.auto_delete_at).getTime() <= Date.now())
+    )
+  );
 
   const isProductReported = Boolean(product?.id && isListingReported && isListingReported(product.id));
   const incomingImages = useMemo(() => {
@@ -396,14 +403,17 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   };
 
   const isPastGracePeriod = (p) => {
-    if (!p || p.status !== 'sold') return false;
+    if (!p) return false;
     const now = Date.now();
     if (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= now) return true;
     if (p.sold_at && (now - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
-    const hasPhotos = (Array.isArray(p.images) && p.images.length > 0 && !p.images[0]?.includes('placeholder')) ||
-      (p.coverImage && !p.coverImage.includes('placeholder')) ||
-      (p.image && !p.image.includes('placeholder'));
-    if (!hasPhotos) return true;
+    const s = String(p.status || '').toLowerCase().trim();
+    if (s === 'sold' || s === 'archived') {
+      const hasPhotos = (Array.isArray(p.images) && p.images.length > 0 && !p.images[0]?.includes('placeholder')) ||
+        (p.coverImage && !p.coverImage.includes('placeholder')) ||
+        (p.image && !p.image.includes('placeholder'));
+      if (!hasPhotos) return true;
+    }
     return false;
   };
 

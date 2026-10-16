@@ -121,15 +121,26 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
   }, [currentUser?.id, currentUser?.avatar]);
 
+  const checkIsSold = (item) => {
+    if (!item) return false;
+    const s = String(item.status || '').toLowerCase().trim();
+    if (s === 'sold' || s === 'archived') return true;
+    if (item.sold_at && (Date.now() - new Date(item.sold_at).getTime() > 0)) return true;
+    if (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= Date.now()) return true;
+    return false;
+  };
+
   const isPastGracePeriod = (item) => {
-    if (!item || item.status !== 'sold') return false;
+    if (!item) return false;
     const now = Date.now();
     if (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= now) return true;
     if (item.sold_at && (now - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
-    const hasPhotos = (Array.isArray(item.images) && item.images.length > 0 && !item.images[0]?.includes('placeholder')) ||
-      (item.coverImage && !item.coverImage.includes('placeholder')) ||
-      (item.image && !item.image.includes('placeholder'));
-    if (!hasPhotos) return true;
+    if (checkIsSold(item)) {
+      const hasPhotos = (Array.isArray(item.images) && item.images.length > 0 && !item.images[0]?.includes('placeholder')) ||
+        (item.coverImage && !item.coverImage.includes('placeholder')) ||
+        (item.image && !item.image.includes('placeholder'));
+      if (!hasPhotos) return true;
+    }
     return false;
   };
 
@@ -423,12 +434,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   // Active items (only available, strictly excluding sold, archived and deleted items)
   const activeItemsCount = myListedItems.filter(
-    (item) => item && item.status !== 'sold' && item.status !== 'archived' && item.status !== 'deleted' && !item.isDeleted
+    (item) => item && !checkIsSold(item) && item.status !== 'deleted' && !item.isDeleted
   ).length;
 
-  // Count sold items (strictly sold or archived, not deleted)
+  // Count sold items (strictly sold, archived or expired, not deleted)
   const soldItemsCount = myListedItems.filter(
-    (item) => item && (item.status === 'sold' || item.status === 'archived') && item.status !== 'deleted' && !item.isDeleted
+    (item) => item && checkIsSold(item) && item.status !== 'deleted' && !item.isDeleted
   ).length;
 
   const handleMouseMove = (e) => {
@@ -863,7 +874,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     title={`View ${item.title}`}
                   >
                   {(() => {
-                    const isItemSold = item.status === 'sold';
+                    const isItemSold = checkIsSold(item);
 
                     return (
                       <>
@@ -918,12 +929,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   <button
                     onClick={() => setSoldModalItem(item)}
                     className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                      (item.status === 'sold' || item.status === 'archived')
+                      checkIsSold(item)
                         ? 'bg-white/10 text-white hover:bg-white/20 border border-white/20'
                         : 'bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/40'
                     }`}
                   >
-                    {(item.status === 'sold' || item.status === 'archived') ? 'Re-List Item' : 'Mark as Sold'}
+                    {checkIsSold(item) ? 'Re-List Item' : 'Mark as Sold'}
                   </button>
 
                   <button
@@ -1254,7 +1265,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       {/* Standardized Mark Sold / Re-List Confirmation Modal */}
       {soldModalItem && (() => {
         const pastGrace = isPastGracePeriod(soldModalItem);
-        const isCurrentlySold = soldModalItem.status === 'sold';
+        const isCurrentlySold = checkIsSold(soldModalItem);
 
         return (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">

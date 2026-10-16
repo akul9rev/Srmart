@@ -1178,9 +1178,6 @@ export const listingService = {
       description: row.description,
       pickupLocation: row.pickup_location,
       negotiable: row.negotiable,
-      status: row.status,
-      sold_at: row.sold_at || null,
-      auto_delete_at: row.auto_delete_at || null,
       coverImage: coverImage,
       image: coverImage,
       images: imageList.length > 0 ? imageList : ['/images/placeholder.svg'],
@@ -1216,6 +1213,9 @@ export const listingService = {
       updated_at: row.updated_at,
       specifications: row.specifications || {},
       ...row.specifications,
+      status: row.status,
+      sold_at: row.sold_at || null,
+      auto_delete_at: row.auto_delete_at || null,
     };
   },
 };
