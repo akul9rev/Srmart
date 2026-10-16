@@ -207,17 +207,20 @@ export default function ChatDrawer({ onNavigate }) {
     const bId = conv.buyerId || conv.buyer_id || conv.buyer?.id;
     if (bId && String(bId).trim().toLowerCase() === myId) return false;
 
-    if (conv.role === 'selling') return true;
-    if (conv.role === 'buying') return false;
-
+    // Bulletproof check: if the product belongs to current user in products, current user is the seller
     const pId = conv.productId || conv.product_id;
     if (pId && Array.isArray(products)) {
-      const prod = products.find((p) => p && (String(p.id) === String(pId) || (p.slug && String(p.slug) === String(pId))));
+      const prod = products.find((p) => p && (String(p.id).toLowerCase() === String(pId).toLowerCase() || (p.slug && String(p.slug).toLowerCase() === String(pId).toLowerCase())));
       if (prod) {
         const prodSellerId = prod.seller_id || prod.seller?.id;
         if (prodSellerId && String(prodSellerId).trim().toLowerCase() === myId) return true;
+        if (prodSellerId && String(prodSellerId).trim().toLowerCase() !== myId) return false;
       }
     }
+
+    if (conv.role === 'selling') return true;
+    if (conv.role === 'buying') return false;
+
     return false;
   };
 
@@ -247,7 +250,9 @@ export default function ChatDrawer({ onNavigate }) {
 
   const checkIsFreshInquiry = (conv, msgs = [], isExplicitUnread = null) => {
     if (!conv || !conv.id) return false;
-    if (!isListerOfConv(conv)) return false;
+    const myId = currentUser?.id ? String(currentUser.id).trim().toLowerCase() : null;
+    const isSelling = isListerOfConv(conv) || (myId && conv.sellerId && String(conv.sellerId).trim().toLowerCase() === myId);
+    if (!isSelling) return false;
 
     const strId = String(conv.id);
     if (sellerReadInquiryIds.has(strId)) return false;
@@ -2162,7 +2167,7 @@ export default function ChatDrawer({ onNavigate }) {
     }
 
     return regularConversations.filter((conv) => {
-      const isSellingConv = conv.role === 'selling' || (conv.sellerId && currentUser?.id && String(conv.sellerId).toLowerCase() === String(currentUser.id).toLowerCase());
+      const isSellingConv = isListerOfConv(conv);
       if (activeRoleFilter === 'buying' && isSellingConv) return false;
       if (activeRoleFilter === 'selling' && !isSellingConv) return false;
 
@@ -2200,8 +2205,8 @@ export default function ChatDrawer({ onNavigate }) {
   });
 
   const countAll = regularConversations.length;
-  const countBuying = regularConversations.filter((c) => c.role === 'buying').length;
-  const countSelling = hasListedItems ? regularConversations.filter((c) => c.role === 'selling').length : 0;
+  const countSelling = hasListedItems ? regularConversations.filter((c) => isListerOfConv(c)).length : 0;
+  const countBuying = regularConversations.filter((c) => !isListerOfConv(c)).length;
   const countSpam = spamConversations.length;
   const unreadCount = (unreadUsersCount !== undefined ? unreadUsersCount : unreadConversationsCount) || 0;
 
@@ -4101,7 +4106,7 @@ export default function ChatDrawer({ onNavigate }) {
                                       <span className={`text-base truncate transition-colors ${isUnread ? 'font-black text-white' : 'font-bold text-white/90 group-hover:text-[#70D100]'}`}>
                                         {cardOtherName}
                                       </span>
-                                      {isSellingConv && (
+                                      {effectivelySelling && (
                                         <span className="inline-flex items-center gap-1 text-[9px] font-extrabold font-mono px-2 py-0.5 rounded-full bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 uppercase tracking-wider flex-shrink-0 shadow-xs">
                                           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                                             <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />

@@ -522,6 +522,7 @@ export const chatService = {
             title,
             price,
             status,
+            seller_id,
             images:listing_images (
               image_url,
               sort_order
@@ -602,7 +603,12 @@ export const chatService = {
           const { text: cleanLastSnippet, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
           convUnsentIds.forEach((id) => localUnsentIds.add(String(id)));
 
-          const isSeller = conv.seller_id === userId;
+          const listingSellerId = conv.listing?.seller_id;
+          const effectiveSellerId = conv.seller_id || listingSellerId;
+          const isSeller = Boolean(
+            userId && effectiveSellerId &&
+            String(effectiveSellerId).trim().toLowerCase() === String(userId).trim().toLowerCase()
+          );
 
           let imageList = [];
           if (Array.isArray(conv.listing?.images)) {
@@ -645,7 +651,7 @@ export const chatService = {
             sellerAvatar: sanitizeAvatar(conv.seller?.avatar_url),
             sellerDepartment: conv.seller?.department || 'Engineering',
             sellerYear: conv.seller?.year_of_study || 'Student',
-            sellerId: conv.seller_id,
+            sellerId: effectiveSellerId || conv.seller_id,
             buyerId: conv.buyer_id,
             buyerName: conv.buyer?.full_name || 'Student Buyer',
             buyerAvatar: sanitizeAvatar(conv.buyer?.avatar_url),
@@ -744,6 +750,7 @@ export const chatService = {
               title,
               price,
               status,
+              seller_id,
               images:listing_images (
                 image_url,
                 sort_order
@@ -769,7 +776,12 @@ export const chatService = {
 
         if (error || !data) return null;
 
-        const isSeller = String(data.seller_id) === String(userId);
+        const listingSellerId = data.listing?.seller_id;
+        const effectiveSellerId = data.seller_id || listingSellerId;
+        const isSeller = Boolean(
+          userId && effectiveSellerId &&
+          String(effectiveSellerId).trim().toLowerCase() === String(userId).trim().toLowerCase()
+        );
         let imageList = [];
         if (Array.isArray(data.listing?.images)) {
           imageList = [...data.listing.images]
@@ -809,7 +821,7 @@ export const chatService = {
           sellerAvatar: sanitizeAvatar(data.seller?.avatar_url),
           sellerDepartment: data.seller?.department || 'Engineering',
           sellerYear: data.seller?.year_of_study || 'Student',
-          sellerId: data.seller_id,
+          sellerId: effectiveSellerId || data.seller_id,
           buyerId: data.buyer_id,
           buyerName: data.buyer?.full_name || 'Student Buyer',
           buyerAvatar: sanitizeAvatar(data.buyer?.avatar_url),

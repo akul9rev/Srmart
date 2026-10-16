@@ -493,6 +493,20 @@ export function MarketplaceProvider({ children }) {
       for (const fresh of freshList) {
         const idStr = String(fresh.id);
         handled.add(idStr);
+
+        // Normalize seller role: if product belongs to currentUser, lock role to 'selling'
+        const myId = currentUser?.id ? String(currentUser.id).trim().toLowerCase() : null;
+        if (myId && fresh.productId && Array.isArray(products)) {
+          const matchedProd = products.find((p) => p && (String(p.id).toLowerCase() === String(fresh.productId).toLowerCase() || (p.slug && String(p.slug).toLowerCase() === String(fresh.productId).toLowerCase())));
+          if (matchedProd) {
+            const prodSellerId = matchedProd.seller_id || matchedProd.seller?.id;
+            if (prodSellerId && String(prodSellerId).trim().toLowerCase() === myId) {
+              fresh.role = 'selling';
+              fresh.sellerId = currentUser.id;
+            }
+          }
+        }
+
         const existing = prevMap.get(idStr) || Array.from(prevMap.values()).find(
           (c) => c && c.productId && String(c.productId) === String(fresh.productId) && (String(c.id).startsWith('draft-') || String(c.id).startsWith('local-'))
         );
