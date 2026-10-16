@@ -1825,7 +1825,15 @@ export function MarketplaceProvider({ children }) {
 
               // Immediate fetch to show listing right away
               try {
-                const freshListing = await listingService.getListingBySlug(newId);
+                let freshListing = await listingService.getListingBySlug(newId);
+                if (freshListing && !hasValidListingImages(freshListing)) {
+                  // Give image upload a brief moment to attach so we don't flash placeholder.svg
+                  await new Promise((r) => setTimeout(r, 400));
+                  const withImages = await listingService.getListingBySlug(newId);
+                  if (withImages && hasValidListingImages(withImages)) {
+                    freshListing = withImages;
+                  }
+                }
                 if (freshListing && (freshListing.status === 'available' || freshListing.status === 'sold')) {
                   setProducts((prev) => {
                     const existsIdx = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
@@ -2600,30 +2608,24 @@ export function MarketplaceProvider({ children }) {
               const [moved] = updated.splice(idx, 1);
               return [moved, ...updated];
             } else {
-              const placeholderConv = {
-                id: convId,
-                role: 'buying',
-                productId: p.productId || null,
-                productTitle: p.productTitle || 'Campus Item',
-                productPrice: p.productPrice || null,
-                productImage: p.productImage || '/images/placeholder.svg',
-                sellerId: isMe ? currentUser?.id : newMsgRow.sender_id,
-                buyerId: isMe ? (p.recipientId || null) : currentUser?.id,
-                sellerName: p.sellerName || 'Seller',
-                buyerName: p.buyerName || 'Buyer',
-                lastMessage: previewSnippet,
-                lastTime: formattedMsg.time,
-                lastMessageAt: formattedMsg.createdAt,
-                unread: !isActivelyOpen,
-                unreadCount: isActivelyOpen ? 0 : 1,
-                messages: [formattedMsg],
-              };
-              if (currentUser?.id && isSupabaseConfigured) {
-                chatService.getConversations(currentUser.id).then((fresh) => {
-                  if (fresh && Array.isArray(fresh) && fresh.length > 0) mergeConversations(fresh);
+              // Do NOT insert an incomplete placeholderConv into UI state
+              if (currentUser?.id && isSupabaseConfigured && convId) {
+                chatService.fetchSingleConversation(convId, currentUser.id).then((fresh) => {
+                  if (fresh) {
+                    const msgs = fresh.messages || [];
+                    if (!msgs.some((m) => String(m.id) === String(formattedMsg.id))) {
+                      fresh.messages = [...msgs, formattedMsg];
+                    }
+                    fresh.lastMessage = previewSnippet || fresh.lastMessage;
+                    fresh.lastTime = formattedMsg.time || fresh.lastTime;
+                    fresh.lastMessageAt = formattedMsg.createdAt || fresh.lastMessageAt;
+                    fresh.unread = !isActivelyOpen;
+                    fresh.unreadCount = isActivelyOpen ? 0 : Math.max(1, fresh.unreadCount || 1);
+                    mergeConversations([fresh]);
+                  }
                 }).catch(() => {});
               }
-              return [placeholderConv, ...prev];
+              return prev;
             }
           });
 
@@ -3273,18 +3275,21 @@ export function MarketplaceProvider({ children }) {
           productPrice: activeChatProduct?.price || 0,
           productImage:
             activeChatProduct?.images?.[0] || activeChatProduct?.image || '/images/placeholder.svg',
-          sellerName:
-            activeChatProduct?.seller?.name ||
-            activeChatProduct?.seller?.full_name ||
-            activeChatProduct?.specifications?.seller_name ||
-            'Student Seller',
-          sellerAvatar: sanitizeAvatar(activeChatProduct?.seller?.avatar || activeChatProduct?.seller?.avatar_url || null),
-          sellerId: activeChatProduct?.seller?.id || activeChatProduct?.seller_id || null,
-          sellerDepartment: activeChatProduct?.seller?.department || 'Student',
-          sellerYear: activeChatProduct?.seller?.year || 'Student',
-          buyerId: currentUser?.id || null,
-          buyerName: currentUser?.name || currentUser?.full_name || 'Buyer',
-          buyerAvatar: sanitizeAvatar(currentUser?.avatar || null),
+          sellerName: isCurrentSeller
+            ? (currentUser?.name || currentUser?.full_name || 'Student Seller')
+            : (activeChatProduct?.seller?.name ||
+               activeChatProduct?.seller?.full_name ||
+               activeChatProduct?.specifications?.seller_name ||
+               'Student Seller'),
+          sellerAvatar: isCurrentSeller
+            ? sanitizeAvatar(currentUser?.avatar || null)
+            : sanitizeAvatar(activeChatProduct?.seller?.avatar || activeChatProduct?.seller?.avatar_url || null),
+          sellerId: isCurrentSeller ? currentUser?.id : (activeChatProduct?.seller?.id || activeChatProduct?.seller_id || null),
+          sellerDepartment: isCurrentSeller ? (currentUser?.department || 'Student') : (activeChatProduct?.seller?.department || 'Student'),
+          sellerYear: isCurrentSeller ? (currentUser?.year || 'Student') : (activeChatProduct?.seller?.year || 'Student'),
+          buyerId: isCurrentSeller ? (activeChatProduct?.buyerId || null) : (currentUser?.id || null),
+          buyerName: isCurrentSeller ? (activeChatProduct?.buyerName || 'Buyer') : (currentUser?.name || currentUser?.full_name || 'Buyer'),
+          buyerAvatar: isCurrentSeller ? sanitizeAvatar(activeChatProduct?.buyerAvatar || null) : sanitizeAvatar(currentUser?.avatar || null),
           lastMessage: previewSnippet,
           lastTime: optimisticNowTime,
           lastSenderId: currentUser?.id,
@@ -3695,9 +3700,10 @@ export function MarketplaceProvider({ children }) {
       return;
     }
 
-    const isSaved = savedProductIds.includes(productId);
+    const strTargetId = String(productId);
+    const isSaved = (savedProductIds || []).some((id) => String(id) === strTargetId);
     setSavedProductIds((prev) =>
-      isSaved ? prev.filter((id) => id !== productId) : [...prev, productId]
+      isSaved ? prev.filter((id) => String(id) !== strTargetId) : [...prev, productId]
     );
 
     if (isSupabaseConfigured && currentUser?.id) {
@@ -3707,7 +3713,7 @@ export function MarketplaceProvider({ children }) {
         console.error('Error toggling save in Supabase:', err);
         // Rollback state if DB write fails
         setSavedProductIds((prev) =>
-          isSaved ? [...prev, productId] : prev.filter((id) => id !== productId)
+          isSaved ? [...prev, productId] : prev.filter((id) => String(id) !== strTargetId)
         );
         showToast({
           type: 'error',

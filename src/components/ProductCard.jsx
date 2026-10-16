@@ -24,7 +24,7 @@ export default function ProductCard({ product, onNavigate }) {
     }
   };
 
-  const isSaved = savedProductIds?.includes(product?.id);
+  const isSaved = (savedProductIds || []).some((id) => String(id) === String(product?.id));
   const isSold = product?.status === 'sold';
 
   // Seamless image transition state: prioritize dedicated cover crop for cards, falling back to main image

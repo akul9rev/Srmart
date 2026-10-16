@@ -145,7 +145,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [confirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const isSaved = product ? savedProductIds.includes(product.id) : false;
+  const isSaved = product ? (savedProductIds || []).some((id) => String(id) === String(product.id)) : false;
   const isSold = product?.status === 'sold';
   const isProductReported = Boolean(product?.id && isListingReported && isListingReported(product.id));
   const incomingImages = useMemo(() => {

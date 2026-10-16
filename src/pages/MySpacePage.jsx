@@ -376,7 +376,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   };
 
   const savedProducts = useMemo(() => {
-    return products.filter((p) => p && savedProductIds.includes(p.id) && p.status !== 'deleted' && !p.isDeleted);
+    return products.filter((p) => p && (savedProductIds || []).some((id) => String(id) === String(p.id)) && p.status !== 'deleted' && !p.isDeleted);
   }, [products, savedProductIds]);
   
   // My listed items (excluding deleted items)
