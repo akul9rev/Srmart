@@ -198,13 +198,18 @@ export default function ChatDrawer({ onNavigate }) {
   // Helper to check if current user is the seller / lister for this conversation
   const isListerOfConv = (conv) => {
     if (!conv) return false;
-    if (conv.role === 'selling') return true;
     const myId = currentUser?.id ? String(currentUser.id).trim().toLowerCase() : null;
-    if (!myId) return false;
+    if (!myId) return conv.role === 'selling';
+
     const sId = conv.sellerId || conv.seller_id || conv.seller?.id;
     if (sId && String(sId).trim().toLowerCase() === myId) return true;
+
     const bId = conv.buyerId || conv.buyer_id || conv.buyer?.id;
     if (bId && String(bId).trim().toLowerCase() === myId) return false;
+
+    if (conv.role === 'selling') return true;
+    if (conv.role === 'buying') return false;
+
     const pId = conv.productId || conv.product_id;
     if (pId && Array.isArray(products)) {
       const prod = products.find((p) => p && (String(p.id) === String(pId) || (p.slug && String(p.slug) === String(pId))));
@@ -4043,12 +4048,17 @@ export default function ChatDrawer({ onNavigate }) {
                           {(() => {
                             const isSellingConv = isListerOfConv(conv);
                             const isFreshInquiry = checkIsFreshInquiry(conv, sortedMsgs, isUnread);
-                            const cardOtherName = isSellingConv
-                              ? (conv.buyerName || conv.buyer?.full_name || 'Buyer')
-                              : (conv.sellerName || conv.seller?.full_name || 'Seller');
-                            const rawCardAvatar = isSellingConv
-                              ? (conv.buyerAvatar || conv.buyer?.avatar_url || null)
-                              : (conv.sellerAvatar || conv.seller?.avatar_url || null);
+                            const myId = currentUser?.id ? String(currentUser.id).trim().toLowerCase() : null;
+                            const isConfirmedSeller = myId && conv.sellerId && String(conv.sellerId).trim().toLowerCase() === myId;
+                            const isConfirmedBuyer = myId && conv.buyerId && String(conv.buyerId).trim().toLowerCase() === myId;
+                            const effectivelySelling = isConfirmedSeller ? true : (isConfirmedBuyer ? false : isSellingConv);
+
+                            const cardOtherName = effectivelySelling
+                              ? (conv.buyerName || conv.buyer?.full_name || (conv.sellerName && conv.sellerName !== currentUser?.name ? conv.sellerName : 'Buyer'))
+                              : (conv.sellerName || conv.seller?.full_name || (conv.buyerName && conv.buyerName !== currentUser?.name ? conv.buyerName : 'Seller'));
+                            const rawCardAvatar = effectivelySelling
+                              ? (conv.buyerAvatar || conv.buyer?.avatar_url || (conv.sellerAvatar && conv.sellerAvatar !== currentUser?.avatar ? conv.sellerAvatar : null))
+                              : (conv.sellerAvatar || conv.seller?.avatar_url || (conv.buyerAvatar && conv.buyerAvatar !== currentUser?.avatar ? conv.buyerAvatar : null));
                             const cardOtherAvatar = sanitizeAvatar(rawCardAvatar);
 
                             return (

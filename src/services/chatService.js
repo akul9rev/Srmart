@@ -714,6 +714,127 @@ export const chatService = {
     }
   },
 
+  _fetchingSingleConvMap: new Map(),
+
+  /**
+   * Fetch a single fully-populated conversation from Supabase by ID
+   * Guarantees all joins (profiles, avatars, badges, listings) are complete with zero placeholder glitch.
+   */
+  async fetchSingleConversation(conversationId, userId) {
+    if (!isSupabaseConfigured || !conversationId || !userId) return null;
+    const cacheKey = `${conversationId}:${userId}`;
+    if (this._fetchingSingleConvMap.has(cacheKey)) {
+      return this._fetchingSingleConvMap.get(cacheKey);
+    }
+
+    const fetchPromise = (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('conversations')
+          .select(`
+            id,
+            listing_id,
+            buyer_id,
+            seller_id,
+            last_message,
+            last_message_at,
+            created_at,
+            listing:listings!listing_id!left (
+              id,
+              title,
+              price,
+              status,
+              images:listing_images (
+                image_url,
+                sort_order
+              )
+            ),
+            buyer:profiles!buyer_id!left (
+              id,
+              full_name,
+              year_of_study,
+              department,
+              avatar_url
+            ),
+            seller:profiles!seller_id!left (
+              id,
+              full_name,
+              year_of_study,
+              department,
+              avatar_url
+            )
+          `)
+          .eq('id', conversationId)
+          .maybeSingle();
+
+        if (error || !data) return null;
+
+        const isSeller = String(data.seller_id) === String(userId);
+        let imageList = [];
+        if (Array.isArray(data.listing?.images)) {
+          imageList = [...data.listing.images]
+            .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+            .map((img) => (typeof img === 'string' ? img : img.image_url || ''));
+        }
+        const primaryPhoto = imageList[0] || '/images/placeholder.svg';
+        const isItemDeleted = !data.listing || data.listing.status === 'deleted' || data.listing.status === 'hidden';
+
+        const { text: cleanLastSnippet, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(data.last_message);
+        convUnsentIds.forEach((id) => this.rememberUnsentMessageId(id));
+
+        let actualLastMessage = '';
+        let actualLastTime = 'Recently';
+        if (cleanLastSnippet) {
+          const parsed = this.parseMessageContent(cleanLastSnippet);
+          actualLastMessage = parsed.imageUrl
+            ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+            : (parsed.text || '');
+          const effectiveMsgDate = data.last_message_at || data.created_at;
+          if (effectiveMsgDate) {
+            actualLastTime = this.formatInboxTime(effectiveMsgDate);
+          }
+        }
+
+        return {
+          id: data.id,
+          role: isSeller ? 'selling' : 'buying',
+          productId: data.listing_id || (data.listing?.id ?? null),
+          productTitle: data.listing?.title || 'Campus Item',
+          productPrice: isItemDeleted ? null : Number(data.listing?.price || 0),
+          productImage: primaryPhoto,
+          isItemDeleted,
+          itemDeleted: isItemDeleted,
+          status: isItemDeleted ? 'deleted' : (data.listing?.status || 'available'),
+          sellerName: data.seller?.full_name || 'Student Seller',
+          sellerAvatar: sanitizeAvatar(data.seller?.avatar_url),
+          sellerDepartment: data.seller?.department || 'Engineering',
+          sellerYear: data.seller?.year_of_study || 'Student',
+          sellerId: data.seller_id,
+          buyerId: data.buyer_id,
+          buyerName: data.buyer?.full_name || 'Student Buyer',
+          buyerAvatar: sanitizeAvatar(data.buyer?.avatar_url),
+          seller: data.seller ? { ...data.seller, avatar_url: sanitizeAvatar(data.seller.avatar_url) } : null,
+          buyer: data.buyer ? { ...data.buyer, avatar_url: sanitizeAvatar(data.buyer.avatar_url) } : null,
+          lastMessage: actualLastMessage,
+          lastTime: actualLastTime,
+          lastMessageAt: data.last_message_at || data.created_at || null,
+          messages: [],
+          unread: true,
+          unreadCount: 1,
+        };
+      } catch (e) {
+        return null;
+      } finally {
+        setTimeout(() => {
+          this._fetchingSingleConvMap.delete(cacheKey);
+        }, 3000);
+      }
+    })();
+
+    this._fetchingSingleConvMap.set(cacheKey, fetchPromise);
+    return fetchPromise;
+  },
+
   /**
    * Fetch message history for a conversation
    */

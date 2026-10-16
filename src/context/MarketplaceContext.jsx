@@ -2212,24 +2212,14 @@ export function MarketplaceProvider({ children }) {
                     const [moved] = updated.splice(idx, 1);
                     return [moved, ...updated];
                   } else {
-                    const notifParsed = chatService.parseMessageContent(newNotif.body || '');
-                    const notifSnippet = notifParsed.imageUrl ? 'Photo' : (newNotif.body || 'New message');
-                    const stub = {
-                      id: String(newNotif.conversationId),
-                      role: 'buying',
-                      productId: newNotif.listingId || null,
-                      productTitle: 'Campus Item',
-                      productPrice: null,
-                      productImage: '/images/placeholder.svg',
-                      sellerName: newNotif.title || 'Student',
-                      lastMessage: notifSnippet,
-                      lastTime: 'Just now',
-                      lastMessageAt: newNotif.createdAt || new Date().toISOString(),
-                      unread: true,
-                      unreadCount: 1,
-                      messages: [],
-                    };
-                    return [stub, ...prev];
+                    // Do NOT insert an incomplete/broken stub into UI state!
+                    // Fetch the complete conversation immediately from Supabase with zero delay
+                    if (currentUser?.id && isSupabaseConfigured && newNotif.conversationId) {
+                      chatService.fetchSingleConversation(newNotif.conversationId, currentUser.id).then((fresh) => {
+                        if (fresh) mergeConversations([fresh]);
+                      }).catch(() => {});
+                    }
+                    return prev;
                   }
                 });
               }
@@ -2300,9 +2290,9 @@ export function MarketplaceProvider({ children }) {
                     return [moved, ...updated];
                   } else {
                     // Conversation newly created on database; fetch immediately
-                    if (currentUser?.id && isSupabaseConfigured) {
-                      chatService.getConversations(currentUser.id).then((fresh) => {
-                        if (fresh && Array.isArray(fresh) && fresh.length > 0) mergeConversations(fresh);
+                    if (currentUser?.id && isSupabaseConfigured && updatedConv.id) {
+                      chatService.fetchSingleConversation(updatedConv.id, currentUser.id).then((fresh) => {
+                        if (fresh) mergeConversations([fresh]);
                       }).catch(() => {});
                     }
                   }
@@ -2404,70 +2394,46 @@ export function MarketplaceProvider({ children }) {
                   const [moved] = updated.splice(idx, 1);
                   return [moved, ...updated];
                 } else if (!isMe) {
-                  // Fallback: If conversation isn't yet in prev, find if this user owns the listing (is seller)
-                  const matchingProd = (products || []).find((p) => p && (String(p.id) === String(newRow.listing_id || '') || (newRow.conversation_id && p.conversations?.some?.((c) => String(c.id) === String(newRow.conversation_id)))));
-                  targetProductId = matchingProd?.id || null;
-                  const isRecipientSeller = matchingProd && currentUser?.id && (String(matchingProd.seller_id) === String(currentUser.id) || String(matchingProd.seller?.id) === String(currentUser.id));
-                  const placeholderConv = {
-                    id: String(newRow.conversation_id),
-                    role: isRecipientSeller ? 'selling' : 'buying',
-                    productId: matchingProd?.id || null,
-                    productTitle: matchingProd?.title || 'Campus Item',
-                    productPrice: matchingProd?.price || null,
-                    productImage: matchingProd?.images?.[0] || '/images/placeholder.svg',
-                    sellerId: isRecipientSeller ? currentUser?.id : null,
-                    buyerId: isRecipientSeller ? (newRow.sender_id || null) : currentUser?.id,
-                    lastMessage: previewSnippet,
-                    lastTime: formattedMsg.time,
-                    lastMessageAt: formattedMsg.createdAt,
-                    unread: !isActivelyOpen,
-                    unreadCount: isActivelyOpen ? 0 : 1,
-                    messages: [formattedMsg],
-                  };
-                  if (currentUser?.id && isSupabaseConfigured) {
-                    chatService.getConversations(currentUser.id).then((fresh) => {
-                      if (fresh && Array.isArray(fresh) && fresh.length > 0) mergeConversations(fresh);
+                  // Do NOT insert an incomplete placeholderConv that lacks profiles, avatars, and badges!
+                  // Fetch the complete conversation immediately from Supabase with zero delay
+                  if (currentUser?.id && isSupabaseConfigured && newRow.conversation_id) {
+                    chatService.fetchSingleConversation(newRow.conversation_id, currentUser.id).then((fresh) => {
+                      if (fresh) {
+                        const msgs = fresh.messages || [];
+                        if (!msgs.some((m) => String(m.id) === String(formattedMsg.id))) {
+                          fresh.messages = [...msgs, formattedMsg];
+                        }
+                        fresh.lastMessage = previewSnippet || fresh.lastMessage;
+                        fresh.lastTime = formattedMsg.time || fresh.lastTime;
+                        fresh.lastMessageAt = formattedMsg.createdAt || fresh.lastMessageAt;
+                        fresh.unread = !isActivelyOpen;
+                        fresh.unreadCount = isActivelyOpen ? 0 : Math.max(1, fresh.unreadCount || 1);
+                        mergeConversations([fresh]);
+
+                        if (fresh.productId) {
+                          chatService.broadcastSync({
+                            type: 'NEW_CHAT_MESSAGE',
+                            conversationId: String(newRow.conversation_id),
+                            message: formattedMsg,
+                            productId: fresh.productId,
+                          });
+                        }
+                      }
                     }).catch(() => {});
                   }
-                  return [placeholderConv, ...prev];
+                  return prev;
                 }
                 return prev;
               });
 
               // ⚡ Post to cross-tab BroadcastChannel and same-window CustomEvent for instantaneous UI update across open ChatDrawers
-              chatService.broadcastSync({
-                type: 'NEW_CHAT_MESSAGE',
-                conversationId: String(newRow.conversation_id),
-                message: formattedMsg,
-                productId: targetProductId,
-              });
-
-              // If conversation is new and productId wasn't known, fetch it from Supabase and broadcast with productId
-              if (!targetProductId && isSupabaseConfigured) {
-                supabase
-                  .from('conversations')
-                  .select('id, listing_id, buyer_id, seller_id, listing:listings!listing_id!left(id, title, price, images:listing_images(image_url)), buyer:profiles!buyer_id!left(id, full_name, avatar_url), seller:profiles!seller_id!left(id, full_name, avatar_url)')
-                  .eq('id', newRow.conversation_id)
-                  .maybeSingle()
-                  .then(({ data: convData }) => {
-                    if (convData) {
-                      const lid = convData.listing_id || convData.listing?.id;
-                      if (lid) {
-                        chatService.broadcastSync({
-                          type: 'NEW_CHAT_MESSAGE',
-                          conversationId: String(newRow.conversation_id),
-                          message: formattedMsg,
-                          productId: lid,
-                        });
-                      }
-                      if (currentUser?.id) {
-                        chatService.getConversations(currentUser.id).then((fresh) => {
-                          if (fresh && Array.isArray(fresh) && fresh.length > 0) mergeConversations(fresh);
-                        }).catch(() => {});
-                      }
-                    }
-                  })
-                  .catch(() => {});
+              if (targetProductId) {
+                chatService.broadcastSync({
+                  type: 'NEW_CHAT_MESSAGE',
+                  conversationId: String(newRow.conversation_id),
+                  message: formattedMsg,
+                  productId: targetProductId,
+                });
               }
 
               if (!isMe) {
