@@ -147,11 +147,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const isSaved = product ? (savedProductIds || []).some((id) => String(id) === String(product.id)) : false;
   const hasRealImages = (Array.isArray(product?.images) && product.images.length > 0 && !product.images[0]?.includes('placeholder')) || (product?.image && !product.image.includes('placeholder'));
-  const isSold = product?.status === 'sold' || product?.status === 'archived' || !hasRealImages;
-  const isPurged = product?.status === 'archived' || Boolean(product?.specifications?.images_purged) || !hasRealImages;
+  const isAvailable = product?.status === 'available';
+  const isSold = !isAvailable && (product?.status === 'sold' || product?.status === 'archived' || !hasRealImages);
+  const isPurged = !isAvailable && (product?.status === 'archived' || Boolean(product?.specifications?.images_purged) || !hasRealImages);
 
   const isPastGracePeriod = (prod) => {
     if (!prod) return false;
+    if (prod.status === 'available') return false;
     if (prod.status === 'archived' || Boolean(prod.specifications?.images_purged)) return true;
     const hasRealImgs = Array.isArray(prod.images) && prod.images.length > 0 && !prod.images[0]?.includes?.('placeholder');
     if (!hasRealImgs) return true;

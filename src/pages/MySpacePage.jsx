@@ -123,6 +123,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const isPastGracePeriod = (item) => {
     if (!item) return false;
+    if (item.status === 'available') return false;
     if (item.status === 'archived' || Boolean(item.specifications?.images_purged)) return true;
     const hasImages = Array.isArray(item.images) && item.images.length > 0 && !item.images[0]?.includes?.('placeholder');
     if (!hasImages) return true;

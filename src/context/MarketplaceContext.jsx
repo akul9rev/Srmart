@@ -67,6 +67,18 @@ export const markListingAsDeletedLocal = (idOrSlug) => {
   } catch {}
 };
 
+export const unmarkListingAsDeletedLocal = (idOrSlug) => {
+  if (!idOrSlug) return;
+  try {
+    const set = getDeletedListingIds();
+    const key = String(idOrSlug).toLowerCase();
+    if (set.has(key)) {
+      set.delete(key);
+      localStorage.setItem('srmart_deleted_listing_ids', JSON.stringify([...set]));
+    }
+  } catch {}
+};
+
 const loadInitialProducts = () => {
   try {
     const deletedIds = getDeletedListingIds();
@@ -3883,6 +3895,29 @@ export function MarketplaceProvider({ children }) {
       )
     );
 
+    if (newStatus === 'available') {
+      unmarkListingAsDeletedLocal(targetId);
+      if (target?.slug) unmarkListingAsDeletedLocal(target.slug);
+      if (target?.id) unmarkListingAsDeletedLocal(target.id);
+      setConversations((prev) =>
+        prev.map((c) => {
+          if (!c) return c;
+          const match = String(c.productId) === String(targetId) ||
+            (target?.slug && String(c.productId) === String(target.slug)) ||
+            (target?.id && String(c.productId) === String(target.id));
+          if (match) {
+            return {
+              ...c,
+              isItemDeleted: false,
+              itemDeleted: false,
+              status: 'available',
+            };
+          }
+          return c;
+        })
+      );
+    }
+
     try {
       listingsChannelRef.current?.send({
         type: 'broadcast',
@@ -3927,6 +3962,30 @@ export function MarketplaceProvider({ children }) {
 
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const previousProducts = products;
+
+    if (updatedFields.status === 'available') {
+      unmarkListingAsDeletedLocal(productId);
+      const targetP = products.find((p) => p.id === productId || p.slug === productId);
+      if (targetP?.slug) unmarkListingAsDeletedLocal(targetP.slug);
+      if (targetP?.id) unmarkListingAsDeletedLocal(targetP.id);
+      setConversations((prev) =>
+        prev.map((c) => {
+          if (!c) return c;
+          const match = String(c.productId) === String(productId) ||
+            (targetP?.slug && String(c.productId) === String(targetP.slug)) ||
+            (targetP?.id && String(c.productId) === String(targetP.id));
+          if (match) {
+            return {
+              ...c,
+              isItemDeleted: false,
+              itemDeleted: false,
+              status: 'available',
+            };
+          }
+          return c;
+        })
+      );
+    }
 
     try {
       setProducts((prev) =>

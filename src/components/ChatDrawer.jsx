@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useMarketplace } from '../context/MarketplaceContext';
+import { useMarketplace, unmarkListingAsDeletedLocal } from '../context/MarketplaceContext';
 import { chatService } from '../services/chatService';
 import { generateUUID } from '../utils/uuid';
 import { sanitizeAvatar } from '../utils/avatarUtils';
@@ -1934,10 +1934,17 @@ export default function ChatDrawer({ onNavigate }) {
     };
   }, [isChatDrawerOpen]);
 
-  const convProduct = currentConv && currentConv.productId && !currentConv.isItemDeleted && currentConv.status !== 'deleted' && currentConv.status !== 'hidden'
+  const convProduct = currentConv && currentConv.productId
     ? ((products || []).find((p) => p && (String(p.id) === String(currentConv.productId) || (p.slug && String(p.slug) === String(currentConv.productId))) && p.status !== 'deleted' && p.status !== 'hidden') ||
        (activeChatProduct && (String(activeChatProduct.id) === String(currentConv.productId) || (activeChatProduct.slug && String(activeChatProduct.slug) === String(currentConv.productId))) && activeChatProduct.status !== 'deleted' && activeChatProduct.status !== 'hidden' ? activeChatProduct : null))
     : null;
+
+  useEffect(() => {
+    if (convProduct && (convProduct.status === 'available' || convProduct.status === 'sold') && !convProduct.isDeleted && convProduct.status !== 'deleted' && convProduct.status !== 'hidden') {
+      unmarkListingAsDeletedLocal(convProduct.id);
+      if (convProduct.slug) unmarkListingAsDeletedLocal(convProduct.slug);
+    }
+  }, [convProduct]);
 
   // Seller's listed products (strictly UUID matched for privacy and security)
   const myProducts = (products || []).filter((p) => {
@@ -2007,6 +2014,14 @@ export default function ChatDrawer({ onNavigate }) {
         if (c.productId) deletedProductIds.add(String(c.productId).toLowerCase());
       }
     }
+
+    // If an item is active/available in myProducts, it is NOT deleted!
+    myProducts.forEach((p) => {
+      if (p && (p.status === 'available' || p.status === 'sold') && !p.isDeleted && p.status !== 'deleted' && p.status !== 'hidden') {
+        if (p.id) deletedProductIds.delete(String(p.id).toLowerCase());
+        if (p.slug) deletedProductIds.delete(String(p.slug).toLowerCase());
+      }
+    });
 
     // Active items only - filter out any that are deleted in DB, state, or in conversations
     const list = myProducts
@@ -3003,7 +3018,15 @@ export default function ChatDrawer({ onNavigate }) {
                   {currentConv && (
                 <div className="px-3.5 sm:px-4.5 pt-2 pb-2 bg-[#0f110d] flex-shrink-0 z-20 border-b border-white/[0.06] shadow-xs">
                   {(() => {
-                    const isDeleted = Boolean(
+                    const isRelistedAvailable = Boolean(
+                      convProduct &&
+                      (convProduct.status === 'available' || convProduct.status === 'sold') &&
+                      !convProduct.isDeleted &&
+                      convProduct.status !== 'deleted' &&
+                      convProduct.status !== 'hidden'
+                    );
+
+                    const isDeleted = !isRelistedAvailable && Boolean(
                       currentConv.isItemDeleted ||
                       currentConv.itemDeleted ||
                       currentConv.status === 'deleted' ||
@@ -4182,17 +4205,24 @@ export default function ChatDrawer({ onNavigate }) {
                             </div>
 
                             {(() => {
-                              const isDeleted = conv.isItemDeleted || conv.itemDeleted || conv.status === 'deleted' || conv.status === 'hidden' || (() => {
+                              const p = (products || []).find((pr) => pr && (String(pr.id) === String(conv.productId) || (pr.slug && String(pr.slug) === String(conv.productId))));
+                              const isRelistedAvailable = Boolean(
+                                p &&
+                                (p.status === 'available' || p.status === 'sold') &&
+                                !p.isDeleted &&
+                                p.status !== 'deleted' &&
+                                p.status !== 'hidden'
+                              );
+                              const isDeleted = !isRelistedAvailable && (conv.isItemDeleted || conv.itemDeleted || conv.status === 'deleted' || conv.status === 'hidden' || (() => {
                                 if (!conv.productId) return false;
                                 const k = String(conv.productId).toLowerCase();
                                 try {
                                   const stored = JSON.parse(localStorage.getItem('srmart_deleted_listing_ids') || '[]');
                                   if (Array.isArray(stored) && stored.includes(k)) return true;
                                 } catch {}
-                                const p = (products || []).find((pr) => pr && (String(pr.id) === String(conv.productId) || (pr.slug && String(pr.slug) === String(conv.productId))));
                                 if (p) return Boolean(p.status === 'deleted' || p.status === 'hidden' || p.isDeleted);
                                 return false;
-                              })();
+                              })());
 
                               if (isDeleted) {
                                 return (
@@ -4203,7 +4233,6 @@ export default function ChatDrawer({ onNavigate }) {
                                 );
                               }
 
-                              const p = (products || []).find((pr) => pr && (pr.id === conv.productId || pr.slug === conv.productId));
                               return (
                                 <div className="text-xs font-mono text-[#70D100] truncate font-medium pr-3 tracking-tight flex items-center gap-2">
                                   <span className="truncate">{p?.title || conv.productTitle}</span>

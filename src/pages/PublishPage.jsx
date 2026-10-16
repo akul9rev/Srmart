@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useMarketplace } from '../context/MarketplaceContext';
+import { useMarketplace, unmarkListingAsDeletedLocal } from '../context/MarketplaceContext';
 import { CATEGORIES } from '../data/products';
 import { compressImage } from '../utils/imageCompressor';
 import ImageCropModal from '../components/ImageCropModal';
@@ -280,16 +280,19 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (d.peopleCount !== undefined) setPeopleCount(d.peopleCount);
     if (d.previewFitMode !== undefined) setPreviewFitMode(d.previewFitMode);
     if (d.images && Array.isArray(d.images) && d.images.length > 0) {
-      const cleanOriginals = d.originalImages && Array.isArray(d.originalImages) && d.originalImages.length > 0
-        ? d.originalImages
-        : d.images;
-      const coverCrop = d.coverImage || d.coverViewImages?.[0] || d.specifications?.coverImage;
-      const restoredImgs = [...d.images];
-      if (cleanOriginals[0] && coverCrop && restoredImgs[0] === coverCrop) {
-        restoredImgs[0] = cleanOriginals[0];
+      const cleanImgs = d.images.filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+      if (cleanImgs.length > 0) {
+        const cleanOriginals = d.originalImages && Array.isArray(d.originalImages) && d.originalImages.length > 0
+          ? d.originalImages.filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'))
+          : cleanImgs;
+        const coverCrop = d.coverImage || d.coverViewImages?.[0] || d.specifications?.coverImage;
+        const restoredImgs = [...cleanImgs];
+        if (cleanOriginals[0] && coverCrop && typeof coverCrop === 'string' && !coverCrop.includes('placeholder') && restoredImgs[0] === coverCrop) {
+          restoredImgs[0] = cleanOriginals[0];
+        }
+        setImages(restoredImgs);
+        setOriginalImages(cleanOriginals.length > 0 ? cleanOriginals : cleanImgs);
       }
-      setImages(restoredImgs);
-      setOriginalImages(cleanOriginals);
     }
     if (d.savedCropConfigs && typeof d.savedCropConfigs === 'object') {
       setSavedCropConfigs(d.savedCropConfigs);
@@ -298,7 +301,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       setCoverViewConfigs(d.coverViewConfigs);
     }
     if (d.coverViewImages && typeof d.coverViewImages === 'object') {
-      setCoverViewImages(d.coverViewImages);
+      const cleanCoverViews = {};
+      Object.entries(d.coverViewImages).forEach(([k, v]) => {
+        if (v && typeof v === 'string' && !v.includes('placeholder')) {
+          cleanCoverViews[k] = v;
+        }
+      });
+      setCoverViewImages(cleanCoverViews);
     }
     if (d.coverIndex !== undefined && typeof d.coverIndex === 'number') {
       setCoverIndex(d.coverIndex);
@@ -377,30 +386,35 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
       setImages(restoredImgs);
       setOriginalImages(cleanOriginals);
+
+      if (found.specifications?.savedCropConfigs && typeof found.specifications.savedCropConfigs === 'object') {
+        setSavedCropConfigs(found.specifications.savedCropConfigs);
+      } else {
+        setSavedCropConfigs({});
+      }
+      if (found.specifications?.coverViewConfigs && typeof found.specifications.coverViewConfigs === 'object') {
+        setCoverViewConfigs(found.specifications.coverViewConfigs);
+      } else {
+        setCoverViewConfigs({});
+      }
+      const cleanCoverViews = {};
+      if (found.specifications?.coverViewImages && typeof found.specifications.coverViewImages === 'object') {
+        Object.entries(found.specifications.coverViewImages).forEach(([k, v]) => {
+          if (v && typeof v === 'string' && !v.includes('placeholder')) {
+            cleanCoverViews[k] = v;
+          }
+        });
+      } else if (coverVal && typeof coverVal === 'string' && !coverVal.includes('placeholder')) {
+        cleanCoverViews[0] = coverVal;
+      }
+      setCoverViewImages(cleanCoverViews);
     } else {
       setImages([]);
       setOriginalImages([]);
       setCoverViewImages({});
       setCoverViewConfigs({});
-      setSavedCropConfigs([]);
-      setCoverIndex(0);
-    }
-    if (found.specifications?.savedCropConfigs && typeof found.specifications.savedCropConfigs === 'object') {
-      setSavedCropConfigs(found.specifications.savedCropConfigs);
-    } else {
       setSavedCropConfigs({});
-    }
-    if (found.specifications?.coverViewConfigs && typeof found.specifications.coverViewConfigs === 'object') {
-      setCoverViewConfigs(found.specifications.coverViewConfigs);
-    } else {
-      setCoverViewConfigs({});
-    }
-    if (found.specifications?.coverViewImages && typeof found.specifications.coverViewImages === 'object') {
-      setCoverViewImages(found.specifications.coverViewImages);
-    } else if (found.coverImage || found.specifications?.coverImage) {
-      setCoverViewImages({ 0: found.coverImage || found.specifications?.coverImage });
-    } else {
-      setCoverViewImages({});
+      setCoverIndex(0);
     }
     if (found.fitMode || found.fit_mode || found.specifications?.fitMode) {
       setPreviewFitMode(found.fitMode || found.fit_mode || found.specifications?.fitMode);
@@ -858,8 +872,22 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
       // Batch state update: single re-render for all newly uploaded photos
       if (newItems.length > 0) {
-        setImages((prev) => [...prev, ...newItems].slice(0, MAX_IMAGES));
+        setImages((prev) => {
+          if (prev.length === 0) {
+            setCoverIndex(0);
+          }
+          return [...prev, ...newItems].slice(0, MAX_IMAGES);
+        });
         setOriginalImages((prev) => [...prev, ...newItems].slice(0, MAX_IMAGES));
+        setCoverViewImages((prev) => {
+          const clean = {};
+          Object.entries(prev).forEach(([k, v]) => {
+            if (v && typeof v === 'string' && !v.includes('placeholder')) {
+              clean[k] = v;
+            }
+          });
+          return clean;
+        });
       }
     } catch (err) {
       console.error('Error compressing selected photos:', err);
@@ -937,7 +965,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (targetIdx === null || targetIdx === undefined) return null;
     const orig = originalImages[targetIdx];
     const img = images[targetIdx];
-    const coverCrop = coverViewImages[targetIdx] || editingItem?.coverImage || editingItem?.specifications?.coverImage;
+    const rawCoverCrop = coverViewImages[targetIdx] || editingItem?.coverImage || editingItem?.specifications?.coverImage;
+    const coverCrop = rawCoverCrop && typeof rawCoverCrop === 'string' && !rawCoverCrop.includes('placeholder')
+      ? rawCoverCrop
+      : null;
 
     // 1. Prefer original pristine photo if present and not equal to the cropped cover view
     if (orig && (!coverCrop || orig !== coverCrop)) {
@@ -1113,11 +1144,23 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       });
 
       const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
-      const activeCoverImage = coverViewImages[safeCoverIndex] || null;
+      const rawActiveCoverImage = coverViewImages[safeCoverIndex] || null;
+      const activeCoverImage = rawActiveCoverImage && typeof rawActiveCoverImage === 'string' && !rawActiveCoverImage.includes('placeholder')
+        ? rawActiveCoverImage
+        : null;
 
-      const defaultImage = activeCoverImage || (reorderedImages.length > 0
-        ? reorderedImages[0]
-        : '/images/placeholder.svg');
+      const cleanCoverImage = activeCoverImage || (reorderedImages.length > 0 ? reorderedImages[0] : '/images/placeholder.svg');
+      const defaultImage = cleanCoverImage;
+
+      const cleanCoverViewImages = {};
+      Object.entries(coverViewImages || {}).forEach(([k, v]) => {
+        if (v && typeof v === 'string' && !v.includes('placeholder')) {
+          cleanCoverViewImages[k] = v;
+        }
+      });
+      if (activeCoverImage) {
+        cleanCoverViewImages[safeCoverIndex] = activeCoverImage;
+      }
 
       const finalPickupLocation = locationSelect === 'Custom'
         ? customLocation.trim()
@@ -1149,8 +1192,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         description: description.trim(),
         pickupLocation: finalPickupLocation,
         negotiable: isNegotiable,
-        image: defaultImage,
-        coverImage: activeCoverImage || defaultImage,
+        image: cleanCoverImage,
+        coverImage: cleanCoverImage,
         images: reorderedImages,
         fitMode: previewFitMode,
         fit_mode: previewFitMode,
@@ -1159,8 +1202,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           originalImages: reorderedOriginalImages,
           savedCropConfigs: reorderedCropConfigs,
           coverViewConfigs,
-          coverViewImages,
-          coverImage: activeCoverImage,
+          coverViewImages: cleanCoverViewImages,
+          coverImage: cleanCoverImage,
+          images_purged: false,
           ...categorySpecs,
         },
         ...categorySpecs,
@@ -1181,9 +1225,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           return;
         }
 
-        // When re-listing an item whose photos were purged or marked sold/archived,
+        // When re-listing an item whose photos were purged or marked sold/archived/deleted/hidden,
         // restore status to available and clear auto-delete timers.
-        if (editingItem.status === 'sold' || editingItem.status === 'archived' || editingItem.specifications?.images_purged) {
+        if (editingItem.status === 'sold' || editingItem.status === 'archived' || editingItem.status === 'deleted' || editingItem.status === 'hidden' || editingItem.specifications?.images_purged) {
           payload.status = 'available';
           payload.sold_at = null;
           payload.auto_delete_at = null;
@@ -1194,6 +1238,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         }
 
         await updateProduct(editingItem.id, payload);
+        unmarkListingAsDeletedLocal(editingItem.id);
+        if (editingItem.slug) unmarkListingAsDeletedLocal(editingItem.slug);
         setPublishedItem({ ...editingItem, ...payload });
       } else {
         const newItem = await addProduct(payload);

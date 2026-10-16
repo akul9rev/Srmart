@@ -714,7 +714,12 @@ export const listingService = {
               if (coverUploads && coverUploads.length > 0) {
                 finalSpecifications.coverImage = coverUploads[0];
               }
+            } else if (typeof targetCover === 'string' && this.isTrustedImageUrl(targetCover)) {
+              finalSpecifications.coverImage = targetCover;
             }
+          }
+          if (!finalSpecifications.coverImage && finalUrls[0]) {
+            finalSpecifications.coverImage = finalUrls[0];
           }
           if (finalSpecifications.originalImages && Array.isArray(finalSpecifications.originalImages)) {
             const origs = finalSpecifications.originalImages;
@@ -769,6 +774,16 @@ export const listingService = {
     if (updatedFields.pickupLocation) dbPayload.pickup_location = updatedFields.pickupLocation;
     if (updatedFields.negotiable !== undefined) dbPayload.negotiable = updatedFields.negotiable;
     if (updatedFields.status) dbPayload.status = updatedFields.status;
+    if (updatedFields.status === 'available') {
+      dbPayload.sold_at = null;
+      dbPayload.auto_delete_at = null;
+      if (finalSpecifications) {
+        finalSpecifications.images_purged = false;
+        delete finalSpecifications.images_purged_at;
+      }
+    }
+    if (updatedFields.sold_at !== undefined) dbPayload.sold_at = updatedFields.sold_at;
+    if (updatedFields.auto_delete_at !== undefined) dbPayload.auto_delete_at = updatedFields.auto_delete_at;
     if (finalSpecifications) dbPayload.specifications = finalSpecifications;
     dbPayload.updated_at = new Date().toISOString();
 
