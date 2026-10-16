@@ -164,4 +164,71 @@ GRANT EXECUTE ON FUNCTION public.cleanup_expired_sold_images() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cleanup_expired_sold_images() TO anon;
 GRANT EXECUTE ON FUNCTION public.cleanup_expired_sold_images() TO service_role;
 
+-- 4. Immediate one-click orphan cleanup: removes ANY storage files not referenced anywhere
+CREATE OR REPLACE FUNCTION public.purge_orphaned_storage_files()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions, storage
+AS $$
+DECLARE
+  v_deleted_count INT := 0;
+BEGIN
+  -- Create temporary table of all active valid file paths
+  CREATE TEMP TABLE IF NOT EXISTS active_paths (path TEXT PRIMARY KEY) ON COMMIT DROP;
+  TRUNCATE active_paths;
+
+  -- 1. Active profile avatars
+  INSERT INTO active_paths (path)
+  SELECT DISTINCT public.extract_storage_path(avatar_url, 'listing-images')
+  FROM public.profiles
+  WHERE avatar_url IS NOT NULL
+    AND public.extract_storage_path(avatar_url, 'listing-images') IS NOT NULL
+  ON CONFLICT DO NOTHING;
+
+  -- 2. Active listing photos from listing_images
+  INSERT INTO active_paths (path)
+  SELECT DISTINCT COALESCE(storage_path, public.extract_storage_path(image_url, 'listing-images'))
+  FROM public.listing_images
+  WHERE image_url IS NOT NULL
+    AND COALESCE(storage_path, public.extract_storage_path(image_url, 'listing-images')) IS NOT NULL
+  ON CONFLICT DO NOTHING;
+
+  -- 3. Active cover images in specifications
+  INSERT INTO active_paths (path)
+  SELECT DISTINCT public.extract_storage_path(specifications->>'coverImage', 'listing-images')
+  FROM public.listings
+  WHERE specifications->>'coverImage' IS NOT NULL
+    AND public.extract_storage_path(specifications->>'coverImage', 'listing-images') IS NOT NULL
+  ON CONFLICT DO NOTHING;
+
+  -- Delete all unreferenced files in storage.objects that are older than 1 hour (giving ongoing uploads time to finish)
+  WITH deleted AS (
+    DELETE FROM storage.objects o
+    WHERE o.bucket_id = 'listing-images'
+      AND o.created_at < NOW() - INTERVAL '1 hour'
+      AND NOT EXISTS (
+        SELECT 1 FROM active_paths ap WHERE ap.path = o.name
+      )
+      AND NOT EXISTS (
+        -- Protect any chat images still referenced in messages
+        SELECT 1 FROM public.messages m
+        WHERE m.text LIKE '%[IMAGE:%'
+          AND m.text LIKE '%' || o.name || '%'
+      )
+    RETURNING o.id
+  )
+  SELECT count(*) INTO v_deleted_count FROM deleted;
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'orphaned_storage_files_purged', v_deleted_count,
+    'timestamp', NOW()
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.purge_orphaned_storage_files() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.purge_orphaned_storage_files() TO service_role;
+
 COMMIT;
