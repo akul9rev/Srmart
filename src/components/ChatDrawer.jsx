@@ -1663,7 +1663,7 @@ export default function ChatDrawer({ onNavigate }) {
         if (matchesThisConv) {
           const unsentConvId = currentConvId || targetConvId;
           setActiveMessages((prev) => {
-            const remaining = prev.filter((m) => String(m.id) !== unsendId);
+            const remaining = prev.filter((m) => String(m.id) !== unsendId && (!m.clientMsgId || String(m.clientMsgId) !== unsendId));
             const hasRemainingMsgs = remaining.length > 0;
 
             if (!hasRemainingMsgs && !sellerHasEverSent) {

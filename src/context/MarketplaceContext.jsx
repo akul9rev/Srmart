@@ -3616,9 +3616,15 @@ export function MarketplaceProvider({ children }) {
 
     if (isSupabaseConfigured) {
       try {
-        const session = await authService.getSession();
-        const userId = session?.user?.id || currentUser?.id;
-        await chatService.unsendMessage(messageId, userId, convId, recipientId, participantIds);
+        let userId = currentUser?.id;
+        try {
+          const session = await authService.getSession();
+          if (session?.user?.id) userId = session.user.id;
+        } catch (e) {}
+
+        for (const uId of uniqueIds) {
+          await chatService.unsendMessage(uId, userId, convId, recipientId, participantIds);
+        }
       } catch (err) {
         console.warn('Error unsending message in Supabase:', err);
       }

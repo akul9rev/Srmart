@@ -132,6 +132,34 @@ export function formatAuthError(error) {
 
 export const authService = {
   /**
+   * Helper: Retrieve active auth session from Supabase
+   */
+  async getSession() {
+    if (!isSupabaseConfigured) return null;
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+      return data?.session || null;
+    } catch (e) {
+      return null;
+    }
+  },
+
+  /**
+   * Helper: Retrieve active authenticated user from Supabase
+   */
+  async getCurrentUser() {
+    if (!isSupabaseConfigured) return null;
+    try {
+      const { data: { user }, error } = await supabase.auth.getUser();
+      if (error) throw error;
+      return user || null;
+    } catch (e) {
+      return null;
+    }
+  },
+
+  /**
    * Helper: Check if email/client is currently rate-limited by server
    */
   async checkLoginRateLimit(email) {

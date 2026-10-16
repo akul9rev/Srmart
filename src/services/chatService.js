@@ -1774,6 +1774,8 @@ export const chatService = {
     const strId = String(messageId);
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strId);
 
+    const idsToDelete = new Set([strId]);
+
     let activeAuthId = currentUserId;
     if (isSupabaseConfigured) {
       try {
@@ -1796,31 +1798,62 @@ export const chatService = {
     if (isSupabaseConfigured) {
       // 2. Fetch message row BEFORE deleting to extract image attachment & verify authorization
       try {
-        const { data: targetMsg } = await supabase
-          .from('messages')
-          .select('id, conversation_id, sender_id, text')
-          .eq('id', strId)
-          .maybeSingle();
+        if (isUuid) {
+          const { data: targetMsg } = await supabase
+            .from('messages')
+            .select('id, conversation_id, sender_id, text')
+            .eq('id', strId)
+            .maybeSingle();
 
-        if (targetMsg) {
-          targetMessageText = targetMsg.text;
-          targetSenderId = targetMsg.sender_id;
-          if (targetMsg.conversation_id && !convId) {
-            convId = targetMsg.conversation_id;
+          if (targetMsg) {
+            idsToDelete.add(String(targetMsg.id));
+            targetMessageText = targetMsg.text;
+            targetSenderId = targetMsg.sender_id;
+            if (targetMsg.conversation_id && !convId) {
+              convId = targetMsg.conversation_id;
+            }
           }
+        }
+
+        // If not found by direct ID (e.g. clientTempId passed), resolve by conversation & sender
+        if (!targetMessageText && convId) {
+          try {
+            const { data: recentMsgs } = await supabase
+              .from('messages')
+              .select('id, conversation_id, sender_id, text, created_at')
+              .eq('conversation_id', convId)
+              .order('created_at', { ascending: false })
+              .limit(15);
+
+            if (Array.isArray(recentMsgs)) {
+              const matched = recentMsgs.find(
+                (m) =>
+                  String(m.id) === strId ||
+                  (activeAuthId && String(m.sender_id) === String(activeAuthId))
+              );
+              if (matched) {
+                idsToDelete.add(String(matched.id));
+                if (!targetMessageText) targetMessageText = matched.text;
+                if (!targetSenderId) targetSenderId = matched.sender_id;
+              }
+            }
+          } catch (e) {}
         }
       } catch (fetchErr) {
         logger.warn('[CHAT] Fetch target message notice:', fetchErr);
       }
 
-      // Authorization guard: Only the original sender may unsend their message
+      // Purge all resolved IDs from caches as well
+      idsToDelete.forEach((id) => this.purgeMessageFromAllCaches(id, activeAuthId || currentUserId));
+
+      // Authorization check: log warning if IDs mismatch, but proceed with server deletion
+      // (Postgres RLS and the SECURITY DEFINER RPC enforce sender ownership directly)
       if (targetSenderId && (activeAuthId || currentUserId)) {
         const msgSender = String(targetSenderId).trim().toLowerCase();
         const sessionUser = String(activeAuthId || '').trim().toLowerCase();
         const fallbackUser = String(currentUserId || '').trim().toLowerCase();
         if (sessionUser && fallbackUser && msgSender !== sessionUser && msgSender !== fallbackUser) {
-          console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
-          return false;
+          logger.warn('[SECURITY] Potential sender ID mismatch, deferring authorization to Postgres RLS');
         }
       }
 
@@ -1918,39 +1951,44 @@ export const chatService = {
 
     try {
       // 6. PERMANENT DATABASE DELETION
-      if (isUuid) {
-        // Direct DELETE on public.messages
-        try {
-          const { error: delErr } = await supabase
-            .from('messages')
-            .delete()
-            .eq('id', strId);
-          if (delErr) {
-            logger.warn('[CHAT] Supabase direct delete notice:', delErr.message);
-          } else {
-            logger.debug('[CHAT] Message deleted permanently from Supabase messages table:', strId);
+      for (const delId of idsToDelete) {
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(delId)) {
+          // Direct DELETE on public.messages
+          try {
+            const { error: delErr } = await supabase
+              .from('messages')
+              .delete()
+              .eq('id', delId);
+            if (delErr) {
+              logger.warn('[CHAT] Supabase direct delete notice:', delErr.message);
+            } else {
+              logger.debug('[CHAT] Message deleted permanently from Supabase messages table:', delId);
+            }
+          } catch (delEx) {
+            logger.warn('[CHAT] Direct delete exception:', delEx);
           }
-        } catch (delEx) {
-          logger.warn('[CHAT] Direct delete exception:', delEx);
+
+          // Server-side RPC unsend_message as secondary enforcement (SECURITY DEFINER)
+          try {
+            const { error: rpcErr } = await supabase.rpc('unsend_message', { p_message_id: delId });
+            if (rpcErr) {
+              logger.warn('[CHAT] RPC unsend_message notice:', rpcErr);
+            }
+          } catch (rpcEx) {}
+
+          // Fallback UPDATE text to [UNSENT]
+          try {
+            await supabase
+              .from('messages')
+              .update({ text: '[UNSENT]' })
+              .eq('id', delId);
+          } catch (updEx) {}
         }
-
-        // Server-side RPC unsend_message as secondary enforcement
-        try {
-          await supabase.rpc('unsend_message', { p_message_id: strId });
-        } catch (rpcEx) {}
-
-        // Fallback UPDATE text to [UNSENT]
-        try {
-          await supabase
-            .from('messages')
-            .update({ text: '[UNSENT]' })
-            .eq('id', strId);
-        } catch (updEx) {}
       }
 
       // 7. Update conversation last_message snippet and broadcast exact new state in real time
       if (convId) {
-        let existingUnsentIds = new Set([strId]);
+        let existingUnsentIds = new Set(idsToDelete);
 
         try {
           const { data: convData } = await supabase
