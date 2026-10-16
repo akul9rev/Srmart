@@ -7,6 +7,7 @@ import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
+import { deleteStorageFile } from '../utils/storageUtils';
 
 const DEPARTMENTS = [
   'CTech Department',
@@ -315,7 +316,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         });
       }
 
+      const oldAvatar = currentUser?.avatar;
       await updateUserProfile({ avatar: avatarUrl });
+
+      // Clean up previous custom avatar from Supabase Storage to prevent storage leaks
+      if (oldAvatar && oldAvatar !== avatarUrl && !isGoogleAvatar(oldAvatar)) {
+        deleteStorageFile(oldAvatar, 'listing-images').catch(() => {});
+      }
     } catch (err) {
       console.error('Failed to update avatar photo:', err);
       setToastMessage({
@@ -358,7 +365,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       setIsRemovingPhoto(true);
       setImgError(false);
       setIsPhotoModalOpen(false);
+
+      const oldAvatar = currentUser?.avatar;
       await updateUserProfile({ avatar: null });
+
+      // Permanently remove previous custom avatar from Supabase Storage
+      if (oldAvatar && !isGoogleAvatar(oldAvatar)) {
+        await deleteStorageFile(oldAvatar, 'listing-images');
+      }
     } catch (err) {
       console.error('Failed to remove avatar photo:', err);
       setToastMessage({

@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { compressImage } from '../utils/imageCompressor';
 import { sanitizeAvatar } from '../utils/avatarUtils';
+import { deleteStorageFiles, extractStoragePathFromUrl } from '../utils/storageUtils';
 
 export const listingService = {
   /**
@@ -572,42 +573,13 @@ export const listingService = {
 
             // Safely clean up old physical storage files that are no longer part of this listing
             if (Array.isArray(existingImgRows) && existingImgRows.length > 0) {
-              const marker = '/storage/v1/object/public/listing-images/';
               const finalUrlsSet = new Set(finalUrls);
-              const expectedPrefix = `${activeUser.id}/`;
-              const storagePathsToRemove = [];
+              const urlsToRemove = existingImgRows
+                .map((row) => row?.image_url)
+                .filter((url) => url && typeof url === 'string' && !finalUrlsSet.has(url));
 
-              existingImgRows.forEach((row) => {
-                const url = row?.image_url;
-                if (url && typeof url === 'string' && !finalUrlsSet.has(url)) {
-                  let cleanPath = null;
-                  const idx = url.indexOf(marker);
-                  if (idx !== -1) {
-                    cleanPath = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
-                  } else if (url.startsWith('listing-images/')) {
-                    cleanPath = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
-                  }
-
-                  // Strict safety: must belong to the active user's folder and contain no traversal
-                  if (cleanPath && !cleanPath.includes('..') && cleanPath.startsWith(expectedPrefix)) {
-                    if (!storagePathsToRemove.includes(cleanPath)) {
-                      storagePathsToRemove.push(cleanPath);
-                    }
-                  }
-                }
-              });
-
-              if (storagePathsToRemove.length > 0) {
-                try {
-                  const { error: removeErr } = await supabase.storage
-                    .from('listing-images')
-                    .remove(storagePathsToRemove);
-                  if (removeErr) {
-                    console.warn('Notice removing replaced listing images from storage:', removeErr);
-                  }
-                } catch (cleanCatchErr) {
-                  console.warn('Storage cleanup catch notice during listing edit:', cleanCatchErr);
-                }
+              if (urlsToRemove.length > 0) {
+                await deleteStorageFiles(urlsToRemove, 'listing-images');
               }
             }
           }
@@ -779,41 +751,82 @@ export const listingService = {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
     try {
-      let imgQuery = supabase.from('listing_images').select('image_url');
-      if (isUuid) {
-        imgQuery = imgQuery.eq('listing_id', cleanId);
-      }
-      const { data: imgRows } = await imgQuery;
+      // 1. Resolve UUID and fetch specifications to find all image URLs (cover, originals, etc.)
+      let targetUuid = isUuid ? cleanId : null;
+      let listingData = null;
 
-      const marker = '/storage/v1/object/public/listing-images/';
-      const storagePathsToRemove = [];
-
-      (imgRows || []).forEach((row) => {
-        const url = row?.image_url;
-        if (url && typeof url === 'string') {
-          let cleanPath = null;
-          const idx = url.indexOf(marker);
-          if (idx !== -1) {
-            cleanPath = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
-          } else if (url.startsWith('listing-images/')) {
-            cleanPath = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
-          }
-          if (cleanPath && !cleanPath.includes('..')) {
-            if (!storagePathsToRemove.includes(cleanPath)) {
-              storagePathsToRemove.push(cleanPath);
-            }
-          }
+      try {
+        let listingQuery = supabase.from('listings').select('id, seller_id, specifications');
+        if (isUuid) {
+          listingQuery = listingQuery.eq('id', cleanId);
+        } else {
+          listingQuery = listingQuery.eq('slug', cleanId);
         }
+        const { data } = await listingQuery.maybeSingle();
+        if (data) {
+          targetUuid = data.id;
+          listingData = data;
+        }
+      } catch (err) {}
+
+      if (!targetUuid) {
+        if (!isUuid) return { success: false, removedCount: 0 };
+        targetUuid = cleanId;
+      }
+
+      // 2. Fetch all image URLs from listing_images table
+      const { data: imgRows } = await supabase
+        .from('listing_images')
+        .select('image_url')
+        .eq('listing_id', targetUuid);
+
+      const candidateUrls = [];
+      (imgRows || []).forEach((row) => {
+        if (row?.image_url) candidateUrls.push(row.image_url);
       });
 
-      if (storagePathsToRemove.length > 0) {
-        await supabase.storage.from('listing-images').remove(storagePathsToRemove);
-      }
-      if (isUuid) {
-        await supabase.from('listing_images').delete().eq('listing_id', cleanId);
+      // 3. Also include coverImage, originalImages, coverViewImages from specifications
+      const specs = listingData?.specifications;
+      if (specs && typeof specs === 'object') {
+        if (specs.coverImage && typeof specs.coverImage === 'string') {
+          candidateUrls.push(specs.coverImage);
+        }
+        if (Array.isArray(specs.originalImages)) {
+          specs.originalImages.forEach((u) => {
+            if (typeof u === 'string') candidateUrls.push(u);
+          });
+        }
+        if (specs.coverViewImages && typeof specs.coverViewImages === 'object') {
+          Object.values(specs.coverViewImages).forEach((u) => {
+            if (typeof u === 'string') candidateUrls.push(u);
+          });
+        }
       }
 
-      return { success: true, removedCount: storagePathsToRemove.length };
+      // 4. Permanently remove all storage files from bucket 'listing-images'
+      const { removedCount } = await deleteStorageFiles(candidateUrls, 'listing-images');
+
+      // 5. Delete records from listing_images table
+      await supabase.from('listing_images').delete().eq('listing_id', targetUuid);
+
+      // 6. Clean image references from specifications on the listing record
+      if (specs && (specs.coverImage || specs.originalImages || specs.coverViewImages)) {
+        try {
+          const cleanedSpecs = { ...specs };
+          delete cleanedSpecs.coverImage;
+          delete cleanedSpecs.originalImages;
+          delete cleanedSpecs.coverViewImages;
+          cleanedSpecs.images_purged = true;
+          cleanedSpecs.images_purged_at = new Date().toISOString();
+
+          await supabase
+            .from('listings')
+            .update({ specifications: cleanedSpecs })
+            .eq('id', targetUuid);
+        } catch (e) {}
+      }
+
+      return { success: true, removedCount };
     } catch (storageErr) {
       if (import.meta.env.DEV) {
         console.debug('Notice purging listing images from storage:', storageErr);
@@ -833,13 +846,21 @@ export const listingService = {
       const nowIso = new Date().toISOString();
       const sevenDaysAgoIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
+      let effectiveUserId = currentUserId;
+      if (!effectiveUserId) {
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          effectiveUserId = sessionData?.session?.user?.id || null;
+        } catch (e) {}
+      }
+
       let query = supabase
         .from('listings')
         .select('id, seller_id, status, sold_at, auto_delete_at')
         .eq('status', 'sold');
 
-      if (currentUserId) {
-        query = query.eq('seller_id', currentUserId);
+      if (effectiveUserId) {
+        query = query.eq('seller_id', effectiveUserId);
       }
 
       const { data: soldListings, error: fetchErr } = await query;

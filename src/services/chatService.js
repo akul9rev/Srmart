@@ -4,6 +4,7 @@ import { authService } from './authService';
 import { compressImage } from '../utils/imageCompressor';
 import { logger } from '../utils/logger';
 import { sanitizeAvatar } from '../utils/avatarUtils';
+import { deleteStorageFile } from '../utils/storageUtils';
 
 // Immediately clear any poisoned unsent message cache from localStorage
 try {
@@ -1672,7 +1673,7 @@ export const chatService = {
     let convId = fallbackConvId;
     let recipientId = initialRecipientId;
     let participantIds = Array.isArray(initialParticipantIds) ? [...initialParticipantIds] : [];
-    let activeAuthId = currentUserId;
+    let targetMessageText = null;
 
     if (isSupabaseConfigured) {
       try {
@@ -1687,9 +1688,13 @@ export const chatService = {
         try {
           const { data: targetMsg } = await supabase
             .from('messages')
-            .select('conversation_id, sender_id')
+            .select('conversation_id, sender_id, text')
             .eq('id', strId)
             .maybeSingle();
+
+          if (targetMsg?.text) {
+            targetMessageText = targetMsg.text;
+          }
 
           // Authorization guard: Only the original sender may unsend their message
           if (targetMsg?.sender_id) {
@@ -1788,9 +1793,13 @@ export const chatService = {
       // 3. Query conversation_id and verify sender authorization
       const { data: targetMsg } = await supabase
         .from('messages')
-        .select('conversation_id, sender_id')
+        .select('conversation_id, sender_id, text')
         .eq('id', strId)
         .maybeSingle();
+
+      if (targetMsg?.text && !targetMessageText) {
+        targetMessageText = targetMsg.text;
+      }
 
       // Authorization guard: Only the original sender may unsend their message
       if (targetMsg?.sender_id) {
@@ -1800,6 +1809,16 @@ export const chatService = {
         if (String(targetMsg.sender_id) !== String(currentUserId) && sessionUser && msgSender !== sessionUser && fallbackUser && msgSender !== fallbackUser) {
           console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
           return false;
+        }
+      }
+
+      // Permanently remove any uploaded image attachment from Supabase Storage
+      if (targetMessageText) {
+        const parsed = this.parseMessageContent(targetMessageText);
+        if (parsed?.imageUrl) {
+          deleteStorageFile(parsed.imageUrl, 'listing-images').catch((storageErr) => {
+            logger.warn('[CHAT] Notice deleting unsent chat image from storage:', storageErr);
+          });
         }
       }
 
