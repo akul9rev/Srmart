@@ -6,12 +6,6 @@ import { logger } from '../utils/logger';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { deleteStorageFile } from '../utils/storageUtils';
 
-// Immediately clear any poisoned unsent message cache from localStorage
-try {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    localStorage.removeItem('srmart_unsent_message_ids');
-  }
-} catch (e) {}
 
 export const chatService = {
   recentlyReadConvMap: new Map(),
@@ -351,26 +345,92 @@ export const chatService = {
   },
 
   /**
-   * Safe in-memory session tracking for unsent messages
+   * Persistent tracking for unsent messages across browser reloads
    */
   getUnsentMessageIds() {
-    try {
-      if (typeof window !== 'undefined' && localStorage.getItem('srmart_unsent_message_ids')) {
-        localStorage.removeItem('srmart_unsent_message_ids');
-      }
-    } catch (e) {}
     if (!this._sessionUnsentIds) {
       this._sessionUnsentIds = new Set();
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          const raw = localStorage.getItem('srmart_unsent_message_ids');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              parsed.forEach((id) => {
+                if (id) this._sessionUnsentIds.add(String(id));
+              });
+            }
+          }
+        }
+      } catch (e) {}
     }
     return this._sessionUnsentIds;
   },
 
   rememberUnsentMessageId(messageId) {
     if (!messageId) return;
+    const strId = String(messageId);
     if (!this._sessionUnsentIds) {
-      this._sessionUnsentIds = new Set();
+      this.getUnsentMessageIds();
     }
-    this._sessionUnsentIds.add(String(messageId));
+    this._sessionUnsentIds.add(strId);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const arr = Array.from(this._sessionUnsentIds);
+        const trimmed = arr.slice(-1000); // Retain last 1000 unsent message IDs
+        localStorage.setItem('srmart_unsent_message_ids', JSON.stringify(trimmed));
+      }
+    } catch (e) {}
+  },
+
+  /**
+   * Instantly purges an unsent message from all localStorage and sessionStorage caches
+   */
+  purgeMessageFromAllCaches(messageId, userId = null) {
+    if (!messageId) return;
+    const strId = String(messageId);
+    this.rememberUnsentMessageId(strId);
+
+    if (typeof window === 'undefined' || !window.localStorage) return;
+
+    try {
+      const keysToClean = ['srmart_conversations'];
+      if (userId) {
+        keysToClean.push(`srmart_conversations_${userId}`);
+      }
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('srmart_conversations_')) {
+          keysToClean.push(k);
+        }
+      }
+
+      const uniqueKeys = [...new Set(keysToClean)];
+      uniqueKeys.forEach((key) => {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return;
+          const convs = JSON.parse(raw);
+          if (!Array.isArray(convs)) return;
+          let modified = false;
+          const updated = convs.map((c) => {
+            if (c && Array.isArray(c.messages) && c.messages.some((m) => String(m.id) === strId)) {
+              modified = true;
+              return {
+                ...c,
+                messages: c.messages.filter((m) => String(m.id) !== strId),
+              };
+            }
+            return c;
+          });
+          if (modified) {
+            localStorage.setItem(key, JSON.stringify(updated));
+            const sessKey = key.replace('srmart_conversations', 'srmart_cached_conversations');
+            try { sessionStorage.setItem(sessKey, JSON.stringify(updated)); } catch (e) {}
+          }
+        } catch (e) {}
+      });
+    } catch (e) {}
   },
 
   /**
@@ -893,6 +953,7 @@ export const chatService = {
         .select('*')
         .eq('conversation_id', conversationId)
         .neq('text', '[UNSENT]')
+        .not('text', 'like', '[UNSENT]%')
         .order('created_at', { ascending: false })
         .limit(100);
 
@@ -1667,14 +1728,7 @@ export const chatService = {
     const strId = String(messageId);
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strId);
 
-    // 1. Immediately remember in persistent unsent cache so reload never resurrects this message on this client
-    this.rememberUnsentMessageId(strId);
-
-    let convId = fallbackConvId;
-    let recipientId = initialRecipientId;
-    let participantIds = Array.isArray(initialParticipantIds) ? [...initialParticipantIds] : [];
-    let targetMessageText = null;
-
+    let activeAuthId = currentUserId;
     if (isSupabaseConfigured) {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
@@ -1682,56 +1736,83 @@ export const chatService = {
           activeAuthId = sessionData.session.user.id;
         }
       } catch (e) {}
+    }
 
-      // Resolve conversation and participants if not fully provided
-      if (!convId || !recipientId || participantIds.length < 2) {
-        try {
-          const { data: targetMsg } = await supabase
-            .from('messages')
-            .select('conversation_id, sender_id, text')
-            .eq('id', strId)
-            .maybeSingle();
+    // 1. Immediately purge from persistent unsent cache & local/session storage so reload NEVER resurrects this message
+    this.purgeMessageFromAllCaches(strId, activeAuthId || currentUserId);
 
-          if (targetMsg?.text) {
-            targetMessageText = targetMsg.text;
-          }
+    let convId = fallbackConvId;
+    let recipientId = initialRecipientId;
+    let participantIds = Array.isArray(initialParticipantIds) ? [...initialParticipantIds] : [];
+    let targetMessageText = null;
+    let targetSenderId = null;
 
-          // Authorization guard: Only the original sender may unsend their message
-          if (targetMsg?.sender_id) {
-            const msgSender = String(targetMsg.sender_id).trim().toLowerCase();
-            const sessionUser = String(activeAuthId || '').trim().toLowerCase();
-            const fallbackUser = String(currentUserId || '').trim().toLowerCase();
-            if (msgSender !== sessionUser && msgSender !== fallbackUser) {
-              console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
-              return false;
-            }
-          }
+    if (isSupabaseConfigured) {
+      // 2. Fetch message row BEFORE deleting to extract image attachment & verify authorization
+      try {
+        const { data: targetMsg } = await supabase
+          .from('messages')
+          .select('id, conversation_id, sender_id, text')
+          .eq('id', strId)
+          .maybeSingle();
 
-          if (targetMsg?.conversation_id) {
+        if (targetMsg) {
+          targetMessageText = targetMsg.text;
+          targetSenderId = targetMsg.sender_id;
+          if (targetMsg.conversation_id && !convId) {
             convId = targetMsg.conversation_id;
           }
-        } catch (e) {}
-
-        if (convId) {
-          try {
-            const { data: convData } = await supabase
-              .from('conversations')
-              .select('buyer_id, seller_id')
-              .eq('id', convId)
-              .maybeSingle();
-
-            if (convData) {
-              participantIds = [convData.buyer_id, convData.seller_id].filter(Boolean);
-              const myIdStr = String(activeAuthId || currentUserId || '').trim().toLowerCase();
-              const isSellerMe = myIdStr === String(convData.seller_id).trim().toLowerCase();
-              recipientId = isSellerMe ? convData.buyer_id : convData.seller_id;
-            }
-          } catch (e) {}
         }
+      } catch (fetchErr) {
+        logger.warn('[CHAT] Fetch target message notice:', fetchErr);
+      }
+
+      // Authorization guard: Only the original sender may unsend their message
+      if (targetSenderId) {
+        const msgSender = String(targetSenderId).trim().toLowerCase();
+        const sessionUser = String(activeAuthId || '').trim().toLowerCase();
+        const fallbackUser = String(currentUserId || '').trim().toLowerCase();
+        if (msgSender !== sessionUser && msgSender !== fallbackUser) {
+          console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
+          return false;
+        }
+      }
+
+      // Resolve conversation and participants if not fully provided
+      if (convId && (!recipientId || participantIds.length < 2)) {
+        try {
+          const { data: convData } = await supabase
+            .from('conversations')
+            .select('buyer_id, seller_id')
+            .eq('id', convId)
+            .maybeSingle();
+
+          if (convData) {
+            participantIds = [convData.buyer_id, convData.seller_id].filter(Boolean);
+            const myIdStr = String(activeAuthId || currentUserId || '').trim().toLowerCase();
+            const isSellerMe = myIdStr === String(convData.seller_id).trim().toLowerCase();
+            recipientId = isSellerMe ? convData.buyer_id : convData.seller_id;
+          }
+        } catch (e) {}
       }
     }
 
-    // Calculate remaining messages, snippet, timestamp, and unread count upfront
+    // 3. Permanently remove any uploaded image attachment from Supabase Storage bucket 'listing-images'
+    if (targetMessageText) {
+      try {
+        const rawMatch = String(targetMessageText).match(/\[IMAGE:\s*([^\]]+)\]/);
+        const parsed = this.parseMessageContent(targetMessageText);
+        const imgUrlToDelete = (parsed && parsed.imageUrl) ? parsed.imageUrl : (rawMatch ? rawMatch[1].trim() : null);
+        if (imgUrlToDelete) {
+          await deleteStorageFile(imgUrlToDelete, 'listing-images');
+          logger.info('[CHAT] Unsent chat image permanently purged from storage:', imgUrlToDelete);
+        }
+      } catch (storageErr) {
+        logger.warn('[CHAT] Notice deleting unsent chat image from storage:', storageErr);
+      }
+    }
+
+    // 4. Calculate remaining messages, snippet, timestamp, and unread count upfront
     let newLastMsg = '';
     let newLastTime = null;
     let hasRemaining = false;
@@ -1782,7 +1863,7 @@ export const chatService = {
       } catch (e) {}
     }
 
-    // 2. ⚡ INSTANT 0ms REAL-TIME BROADCAST with exact last message snippet, timestamp, and unread count!
+    // 5. ⚡ INSTANT 0ms REAL-TIME BROADCAST with exact last message snippet, timestamp, and unread count!
     this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount);
 
     if (!isSupabaseConfigured) {
@@ -1790,67 +1871,30 @@ export const chatService = {
     }
 
     try {
-      // 3. Query conversation_id and verify sender authorization
-      const { data: targetMsg } = await supabase
-        .from('messages')
-        .select('conversation_id, sender_id, text')
-        .eq('id', strId)
-        .maybeSingle();
-
-      if (targetMsg?.text && !targetMessageText) {
-        targetMessageText = targetMsg.text;
-      }
-
-      // Authorization guard: Only the original sender may unsend their message
-      if (targetMsg?.sender_id) {
-        const msgSender = String(targetMsg.sender_id).trim().toLowerCase();
-        const sessionUser = String(activeAuthId || '').trim().toLowerCase();
-        const fallbackUser = String(currentUserId || '').trim().toLowerCase();
-        if (String(targetMsg.sender_id) !== String(currentUserId) && sessionUser && msgSender !== sessionUser && fallbackUser && msgSender !== fallbackUser) {
-          console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
-          return false;
-        }
-      }
-
-      // Permanently remove any uploaded image attachment from Supabase Storage
-      if (targetMessageText) {
-        const parsed = this.parseMessageContent(targetMessageText);
-        if (parsed?.imageUrl) {
-          deleteStorageFile(parsed.imageUrl, 'listing-images').catch((storageErr) => {
-            logger.warn('[CHAT] Notice deleting unsent chat image from storage:', storageErr);
-          });
-        }
-      }
-
-      // 4. Primary attempt: Server-side SECURITY DEFINER RPC unsend_message
+      // 6. PERMANENT DATABASE DELETION
       if (isUuid) {
+        // Direct DELETE on public.messages
         try {
-          const { data: rpcSuccess, error: rpcErr } = await supabase.rpc('unsend_message', { p_message_id: strId });
-          if (!rpcErr && rpcSuccess) {
-            logger.debug('[CHAT] Message successfully unsent via Supabase RPC');
+          const { error: delErr } = await supabase
+            .from('messages')
+            .delete()
+            .eq('id', strId);
+          if (delErr) {
+            logger.warn('[CHAT] Supabase direct delete notice:', delErr.message);
+          } else {
+            logger.debug('[CHAT] Message deleted permanently from Supabase messages table:', strId);
           }
+        } catch (delEx) {
+          logger.warn('[CHAT] Direct delete exception:', delEx);
+        }
+
+        // Server-side RPC unsend_message as secondary enforcement
+        try {
+          await supabase.rpc('unsend_message', { p_message_id: strId });
         } catch (rpcEx) {}
       }
 
-      // 5. Direct DELETE and fallback UPDATE on messages table
-      if (isUuid) {
-        try {
-          const { data: delRows, error: delErr } = await supabase
-            .from('messages')
-            .delete()
-            .eq('id', strId)
-            .select();
-          if (delErr) {
-            logger.warn('[CHAT] Supabase delete notice:', delErr.message);
-          } else {
-            logger.debug('[CHAT] Message deleted successfully from Supabase:', strId, delRows?.length);
-          }
-        } catch (delEx) {
-          logger.warn('[CHAT] Supabase delete exception:', delEx?.message || delEx);
-        }
-      }
-
-      // 6. Update conversation last_message snippet and broadcast exact new state in real time
+      // 7. Update conversation last_message snippet and broadcast exact new state in real time
       if (convId) {
         let existingUnsentIds = new Set([strId]);
 

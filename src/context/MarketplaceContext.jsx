@@ -3518,24 +3518,16 @@ export function MarketplaceProvider({ children }) {
     const strMsgId = String(messageId);
     chatService.rememberUnsentMessageId(strMsgId);
 
+    chatService.purgeMessageFromAllCaches(strMsgId, currentUser?.id);
+
     const targetConv = conversations.find((c) => String(c.id) === String(convId));
     const recipientId = (targetConv?.buyerId || targetConv?.buyer_id) && (targetConv?.sellerId || targetConv?.seller_id)
       ? (String(currentUser?.id) === String(targetConv.sellerId || targetConv.seller_id) ? (targetConv.buyerId || targetConv.buyer_id) : (targetConv.sellerId || targetConv.seller_id))
       : (targetConv?.sellerId || targetConv?.seller_id || targetConv?.buyerId || targetConv?.buyer_id || null);
     const participantIds = [targetConv?.sellerId || targetConv?.seller_id, targetConv?.buyerId || targetConv?.buyer_id].filter(Boolean);
 
-    if (isSupabaseConfigured) {
-      try {
-        const session = await authService.getSession();
-        const userId = session?.user?.id || currentUser?.id;
-        await chatService.unsendMessage(messageId, userId, convId, recipientId, participantIds);
-      } catch (err) {
-        console.warn('Error unsending message in Supabase:', err);
-      }
-    }
-
-    setConversations((prev) =>
-      prev
+    setConversations((prev) => {
+      const updatedList = prev
         .map((conv) => {
           const matchesConv =
             (convId && String(conv.id) === String(convId)) ||
@@ -3581,8 +3573,29 @@ export function MarketplaceProvider({ children }) {
           }
           return conv;
         })
-        .filter(Boolean)
-    );
+        .filter(Boolean);
+
+      try {
+        if (currentUser?.id) {
+          localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(updatedList));
+          sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(updatedList));
+        }
+        localStorage.setItem('srmart_conversations', JSON.stringify(updatedList));
+        sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(updatedList));
+      } catch (e) {}
+
+      return updatedList;
+    });
+
+    if (isSupabaseConfigured) {
+      try {
+        const session = await authService.getSession();
+        const userId = session?.user?.id || currentUser?.id;
+        await chatService.unsendMessage(messageId, userId, convId, recipientId, participantIds);
+      } catch (err) {
+        console.warn('Error unsending message in Supabase:', err);
+      }
+    }
 
     // Clear or mark read any notification associated with this unsent message
     setNotifications((prev) =>

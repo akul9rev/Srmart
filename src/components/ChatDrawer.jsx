@@ -2252,6 +2252,7 @@ export default function ChatDrawer({ onNavigate }) {
     const strMsgId = String(msgId);
     deletedMsgIdsRef.current.add(strMsgId);
     chatService.rememberUnsentMessageId(strMsgId);
+    chatService.purgeMessageFromAllCaches(strMsgId, currentUser?.id);
 
     // Calculate remaining active messages
     const remaining = activeMessages.filter((m) => String(m.id) !== strMsgId);
@@ -2277,9 +2278,18 @@ export default function ChatDrawer({ onNavigate }) {
             }
           } catch {}
         }
-        setConversations((prev) =>
-          prev.filter((c) => String(c.id) !== String(currentConvId))
-        );
+        setConversations((prev) => {
+          const next = prev.filter((c) => String(c.id) !== String(currentConvId));
+          try {
+            if (currentUser?.id) {
+              localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(next));
+              sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(next));
+            }
+            localStorage.setItem('srmart_conversations', JSON.stringify(next));
+            sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(next));
+          } catch (e) {}
+          return next;
+        });
       } else {
         setIsCurrentConvUnsent(false);
         try {
@@ -2299,8 +2309,8 @@ export default function ChatDrawer({ onNavigate }) {
           (m) => (m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser?.id))) && !m.read
         );
 
-        setConversations((prev) =>
-          prev.map((c) =>
+        setConversations((prev) => {
+          const next = prev.map((c) =>
             String(c.id) === String(currentConvId)
               ? {
                   ...c,
@@ -2311,8 +2321,17 @@ export default function ChatDrawer({ onNavigate }) {
                   unreadCount: unreadMsgs.length,
                 }
               : c
-          )
-        );
+          );
+          try {
+            if (currentUser?.id) {
+              localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(next));
+              sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(next));
+            }
+            localStorage.setItem('srmart_conversations', JSON.stringify(next));
+            sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(next));
+          } catch (e) {}
+          return next;
+        });
       }
     }
 
