@@ -964,7 +964,7 @@ export const listingService = {
         await supabase
           .from('listings')
           .update({
-            status: 'deleted',
+            status: 'sold',
             auto_delete_at: null,
             specifications: cleanedSpecs,
             updated_at: new Date().toISOString(),
@@ -1022,8 +1022,8 @@ export const listingService = {
         );
 
         if (isExpired) {
-          const res = await this.deleteListing(item.id);
-          if (res) {
+          const res = await this.purgeImagesForListing(item.id);
+          if (res.success && res.removedCount > 0) {
             count++;
           }
         }

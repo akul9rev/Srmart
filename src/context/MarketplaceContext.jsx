@@ -4635,10 +4635,10 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
-  // Filtered products calculation
+  // Filtered products calculation (only strictly available items shown on browse & search)
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
-      if (!product || product.status === 'deleted' || product.status === 'hidden' || product.isDeleted) return false;
+      if (!product || product.status !== 'available' || product.isDeleted) return false;
       const matchesCategory =
         selectedCategory === 'All' ||
         (product.category && product.category.toLowerCase() === selectedCategory.toLowerCase());

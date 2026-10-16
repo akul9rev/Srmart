@@ -177,7 +177,7 @@ export async function runSoldListingCleanup(supabaseClient = null) {
         console.error(`[CLEANUP] Error deleting listing_images records for ${listing.id}:`, dbImgErr);
       }
 
-      // 6. Permanently transition listing status to 'deleted' & strip image fields from specifications (Preserves listing row and chat conversations!)
+      // 6. Purge image fields from specifications and clear auto_delete_at (leaves status as 'sold' in seller's My Space)
       const rawSpecs = specs && typeof specs === 'object' ? specs : {};
       const cleanedSpecs = { ...rawSpecs };
       delete cleanedSpecs.coverImage;
@@ -190,7 +190,7 @@ export async function runSoldListingCleanup(supabaseClient = null) {
       const { error: updateErr } = await client
         .from('listings')
         .update({
-          status: 'deleted',
+          status: 'sold',
           auto_delete_at: null,
           specifications: cleanedSpecs,
           updated_at: new Date().toISOString()
@@ -198,10 +198,10 @@ export async function runSoldListingCleanup(supabaseClient = null) {
         .eq('id', listing.id);
 
       if (updateErr) {
-        console.error(`[CLEANUP] Failed to update listing ${listing.id} to deleted:`, updateErr);
+        console.error(`[CLEANUP] Failed to update listing ${listing.id}:`, updateErr);
       } else {
         cleanedCount++;
-        console.log(`[CLEANUP] Successfully deleted listing ${listing.id}. Chat history preserved.`);
+        console.log(`[CLEANUP] Successfully purged storage photos for listing ${listing.id}. Chat history preserved.`);
       }
     } catch (itemErr) {
       console.error(`[CLEANUP] Error cleaning listing ${listing.id}:`, itemErr);

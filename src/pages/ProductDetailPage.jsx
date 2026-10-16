@@ -395,6 +395,18 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   };
 
+  const isPastGracePeriod = (p) => {
+    if (!p || p.status !== 'sold') return false;
+    const now = Date.now();
+    if (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= now) return true;
+    if (p.sold_at && (now - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
+    const hasPhotos = (Array.isArray(p.images) && p.images.length > 0 && !p.images[0]?.includes('placeholder')) ||
+      (p.coverImage && !p.coverImage.includes('placeholder')) ||
+      (p.image && !p.image.includes('placeholder'));
+    if (!hasPhotos) return true;
+    return false;
+  };
+
   const handleConfirmMarkSold = async () => {
     if (!product) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -530,55 +542,97 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
 
       {/* Standardized Mark Sold / Re-List Confirmation Modal */}
-      {confirmSoldModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <h3 className="font-unica text-xl text-white uppercase tracking-wider">
-                {isSold ? 'Re-List Listing' : 'Mark As Sold'}
-              </h3>
-              <button
-                onClick={() => setConfirmSoldModalOpen(false)}
-                className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm"
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </div>
+      {confirmSoldModalOpen && (() => {
+        const pastGrace = isPastGracePeriod(product);
 
-            {/* Content Body */}
-            <div className="space-y-4 text-xs">
-              <p className="text-white/80 leading-relaxed">
-                {isSold
-                  ? `Are you sure you want to re-list "${product?.title || 'this item'}"? It will become AVAILABLE on the campus marketplace so buyers can chat with you.`
-                  : `Are you sure you want to mark "${product?.title || 'this item'}" as SOLD? You have 7 days to relist it before it is permanently removed.`}
-              </p>
-
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
+        return (
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+            <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
+              {/* Header */}
+              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <h3 className="font-unica text-xl text-white uppercase tracking-wider">
+                  {isSold
+                    ? pastGrace
+                      ? 'Item Permanently Deleted'
+                      : 'Re-List Listing'
+                    : 'Mark As Sold'}
+                </h3>
                 <button
-                  type="button"
                   onClick={() => setConfirmSoldModalOpen(false)}
-                  className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer"
+                  className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm"
+                  aria-label="Close"
                 >
-                  Cancel
+                  ✕
                 </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmMarkSold}
-                  className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
-                    isSold
-                      ? 'bg-[#70D100] text-black hover:bg-[#70D100]/90'
-                      : 'bg-red-500 text-white hover:bg-red-600'
-                  }`}
-                >
-                  {isSold ? 'Re-List Item' : 'Mark Sold'}
-                </button>
+              </div>
+
+              {/* Content Body */}
+              <div className="space-y-4 text-xs">
+                <p className="text-white/80 leading-relaxed">
+                  {isSold
+                    ? pastGrace
+                      ? `"${product?.title || 'This item'}" has been permanently deleted after the 7-day retention period to save campus storage space. You can delete all data of it from our database now. To sell this item again, please upload a new listing.`
+                      : `Are you sure you want to re-list "${product?.title || 'this item'}"? It will become AVAILABLE on the campus marketplace so buyers can chat with you.`
+                    : `Are you sure you want to mark "${product?.title || 'this item'}" as SOLD? You have 7 days to relist it before it is permanently removed.`}
+                </p>
+
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmSoldModalOpen(false)}
+                    className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+
+                  {isSold && pastGrace ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setConfirmSoldModalOpen(false);
+                          try {
+                            await deleteListing(product.id);
+                            showToast(`All data for "${product?.title || 'this item'}" has been deleted from the database.`);
+                            onNavigate('/myspace');
+                          } catch (e) {
+                            showToast('Could not delete item from database. Please try again.');
+                          }
+                        }}
+                        className="px-4 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-red-600 hover:bg-red-700 text-white transition-all cursor-pointer shadow-md"
+                      >
+                        Delete from DB
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmSoldModalOpen(false);
+                          onNavigate('/publish');
+                        }}
+                        className="px-4 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-[#70D100] text-black hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
+                      >
+                        Upload New Item
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleConfirmMarkSold}
+                      className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
+                        isSold
+                          ? 'bg-[#70D100] text-black hover:bg-[#70D100]/90'
+                          : 'bg-red-500 text-white hover:bg-red-600'
+                      }`}
+                    >
+                      {isSold ? 'Re-List Item' : 'Mark Sold'}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Delete Listing Confirmation Modal */}
       {confirmDeleteModalOpen && (
