@@ -54,6 +54,8 @@ export const listingService = {
         pickup_location,
         negotiable,
         status,
+        sold_at,
+        auto_delete_at,
         specifications,
         created_at,
         updated_at,
@@ -982,6 +984,22 @@ export const listingService = {
   },
 
   /**
+   * Toggle or set sold status for a listing
+   */
+  async toggleSoldStatus(listingId, currentStatus) {
+    if (!isSupabaseConfigured || !listingId) return null;
+    const isCurrentlySold = currentStatus === 'sold';
+    const newStatus = isCurrentlySold ? 'available' : 'sold';
+    const now = new Date();
+    const autoDelete = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    return this.updateListing(listingId, {
+      status: newStatus,
+      sold_at: newStatus === 'sold' ? now.toISOString() : null,
+      auto_delete_at: newStatus === 'sold' ? autoDelete.toISOString() : null,
+    });
+  },
+
+  /**
    * Automatically check for and purge images of sold listings that have passed 7 days.
    * If currentUserId is passed, filters to the authenticated user's sold listings to comply with storage RLS.
    */
@@ -1161,6 +1179,8 @@ export const listingService = {
       pickupLocation: row.pickup_location,
       negotiable: row.negotiable,
       status: row.status,
+      sold_at: row.sold_at || null,
+      auto_delete_at: row.auto_delete_at || null,
       coverImage: coverImage,
       image: coverImage,
       images: imageList.length > 0 ? imageList : ['/images/placeholder.svg'],
