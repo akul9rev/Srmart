@@ -1042,6 +1042,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const titleFieldInfo = getTitleFieldInfo(category);
 
   const validateForm = () => {
+    const errs = {};
     const validImages = (images || []).filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
     if (validImages.length === 0) {
       errs.images = 'At least one photo is required to list your item on the marketplace.';
