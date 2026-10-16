@@ -25,23 +25,17 @@ export default function ProductCard({ product, onNavigate }) {
   };
 
   const isSaved = (savedProductIds || []).some((id) => String(id) === String(product?.id));
-  const hasRealImages = (Array.isArray(product?.images) && product.images.length > 0 && !product.images[0]?.includes('placeholder')) || (product?.image && !product.image.includes('placeholder'));
-  const isAvailable = product?.status === 'available';
-  const isPurged = !isAvailable && (product?.status === 'archived' || Boolean(product?.specifications?.images_purged) || !hasRealImages);
-  const isSold = !isAvailable && (product?.status === 'sold' || product?.status === 'archived' || !hasRealImages);
+  const isSold = product?.status === 'sold';
 
   // Seamless image transition state: prioritize dedicated cover crop for cards, falling back to main image
-  const incomingImage = isPurged
-    ? '/images/placeholder.svg'
-    : (
-        product?.coverImage ||
-        product?.specifications?.coverImage ||
-        product?.cover_image ||
-        product?.specifications?.cover_image ||
-        product?.image ||
-        (product?.images && product?.images[0]) ||
-        '/images/placeholder.svg'
-      );
+  const incomingImage =
+    product?.coverImage ||
+    product?.specifications?.coverImage ||
+    product?.cover_image ||
+    product?.specifications?.cover_image ||
+    product?.image ||
+    (product?.images && product?.images[0]) ||
+    '/images/placeholder.svg';
   const [displayImage, setDisplayImage] = useState(incomingImage);
 
   useEffect(() => {

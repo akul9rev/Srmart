@@ -43,9 +43,9 @@ BEGIN
     DELETE FROM public.listing_images
     WHERE listing_id = v_listing.id;
 
-    -- Clean all specifications image references and transition status to archived
+    -- Clean all specifications image references and transition status to deleted
     UPDATE public.listings
-    SET status = 'archived',
+    SET status = 'deleted',
         auto_delete_at = NULL,
         specifications = (
           COALESCE(specifications, '{}'::jsonb)
@@ -55,7 +55,7 @@ BEGIN
           - 'coverViewImages'
           - 'coverViewConfigs'
           - 'savedCropConfigs'
-        ) || jsonb_build_object('images_purged', true, 'images_purged_at', NOW()),
+        ),
         updated_at = NOW()
     WHERE id = v_listing.id;
 

@@ -6,7 +6,7 @@
  * - Verifies listing is still SOLD immediately before cleanup.
  * - Deletes physical photo files from Supabase Storage 'listing-images' bucket.
  * - Deletes corresponding listing_images table records.
- * - Sets listing status to 'archived'.
+ * - Sets listing status to 'deleted'.
  * - Preserves the listing row and all conversation/chat message history.
  * - Never touches active or relisted listings.
  */
@@ -177,7 +177,7 @@ export async function runSoldListingCleanup(supabaseClient = null) {
         console.error(`[CLEANUP] Error deleting listing_images records for ${listing.id}:`, dbImgErr);
       }
 
-      // 6. Transition listing status to 'archived' & strip image fields from specifications (Preserves listing row and chat conversations!)
+      // 6. Permanently transition listing status to 'deleted' & strip image fields from specifications (Preserves listing row and chat conversations!)
       const rawSpecs = specs && typeof specs === 'object' ? specs : {};
       const cleanedSpecs = { ...rawSpecs };
       delete cleanedSpecs.coverImage;
@@ -186,13 +186,11 @@ export async function runSoldListingCleanup(supabaseClient = null) {
       delete cleanedSpecs.coverViewImages;
       delete cleanedSpecs.coverViewConfigs;
       delete cleanedSpecs.savedCropConfigs;
-      cleanedSpecs.images_purged = true;
-      cleanedSpecs.images_purged_at = new Date().toISOString();
 
       const { error: updateErr } = await client
         .from('listings')
         .update({
-          status: 'archived',
+          status: 'deleted',
           auto_delete_at: null,
           specifications: cleanedSpecs,
           updated_at: new Date().toISOString()
@@ -200,17 +198,17 @@ export async function runSoldListingCleanup(supabaseClient = null) {
         .eq('id', listing.id);
 
       if (updateErr) {
-        console.error(`[CLEANUP] Failed to update listing ${listing.id} to archived:`, updateErr);
+        console.error(`[CLEANUP] Failed to update listing ${listing.id} to deleted:`, updateErr);
       } else {
         cleanedCount++;
-        console.log(`[CLEANUP] Successfully archived listing ${listing.id}. Chat history preserved.`);
+        console.log(`[CLEANUP] Successfully deleted listing ${listing.id}. Chat history preserved.`);
       }
     } catch (itemErr) {
       console.error(`[CLEANUP] Error cleaning listing ${listing.id}:`, itemErr);
     }
   }
 
-  console.log(`[CLEANUP] Finished run. Archived ${cleanedCount} listing(s) and removed ${totalPhotosRemoved} photo(s).`);
+  console.log(`[CLEANUP] Finished run. Deleted ${cleanedCount} listing(s) and removed ${totalPhotosRemoved} photo(s).`);
   return { cleanedCount, photosRemoved: totalPhotosRemoved };
 }
 

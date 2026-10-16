@@ -121,21 +121,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
   }, [currentUser?.id, currentUser?.avatar]);
 
-  const isPastGracePeriod = (item) => {
-    if (!item) return false;
-    if (item.status === 'available') return false;
-    if (item.status === 'archived' || Boolean(item.specifications?.images_purged)) return true;
-    const hasImages = Array.isArray(item.images) && item.images.length > 0 && !item.images[0]?.includes?.('placeholder');
-    if (!hasImages) return true;
-    if (item.status !== 'sold') return false;
-    const soldTime = item.sold_at
-      ? new Date(item.sold_at).getTime()
-      : item.auto_delete_at
-      ? new Date(item.auto_delete_at).getTime() - 7 * 24 * 60 * 60 * 1000
-      : null;
-    if (!soldTime) return false;
-    return (Date.now() - soldTime) > 7 * 24 * 60 * 60 * 1000;
-  };
+
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -867,39 +853,25 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     title={`View ${item.title}`}
                   >
                   {(() => {
-                    const hasItemImages = Array.isArray(item.images) && item.images.length > 0 && !item.images[0]?.includes?.('placeholder');
-                    const isItemSold = item.status === 'sold' || item.status === 'archived' || !hasItemImages;
-                    const pastGrace = isPastGracePeriod(item);
+                    const isItemSold = item.status === 'sold';
 
                     return (
                       <>
-                        {isItemSold && pastGrace ? (
-                          <div className="w-24 h-24 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col items-center justify-center text-amber-400 shadow-md group-hover/img:scale-105 transition-transform duration-300">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-                              <line x1="7" y1="7" x2="7.01" y2="7" />
-                            </svg>
-                            <span className="text-[10px] font-mono font-bold uppercase tracking-wider mt-1.5">Sold Out</span>
-                          </div>
-                        ) : (
-                          <img
-                            src={pastGrace ? '/images/placeholder.svg' : (item.coverImage || item.specifications?.coverImage || item.image || item.images?.[0] || '/images/placeholder.svg')}
-                            alt={item.title}
-                            onError={(e) => {
-                              e.target.onerror = null;
-                              e.target.src = '/images/placeholder.svg';
-                            }}
-                            className="w-24 h-24 rounded-2xl object-cover border border-white/10 shadow-md group-hover/img:scale-105 transition-transform duration-300"
-                          />
-                        )}
+                        <img
+                          src={item.coverImage || item.specifications?.coverImage || item.image || item.images?.[0] || '/images/placeholder.svg'}
+                          alt={item.title}
+                          onError={(e) => {
+                            e.target.onerror = null;
+                            e.target.src = '/images/placeholder.svg';
+                          }}
+                          className="w-24 h-24 rounded-2xl object-cover border border-white/10 shadow-md group-hover/img:scale-105 transition-transform duration-300"
+                        />
                         <span className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shadow-md ${
                           isItemSold
-                            ? pastGrace
-                              ? 'bg-amber-500/80 text-black border border-amber-400/30'
-                              : 'bg-amber-500 text-black'
+                            ? 'bg-amber-500 text-black'
                             : 'bg-[#70D100] text-black'
                         }`}>
-                          {isItemSold ? (pastGrace ? 'Sold Out' : 'Sold') : 'Active'}
+                          {isItemSold ? 'Sold' : 'Active'}
                         </span>
                       </>
                     );
@@ -1270,96 +1242,74 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       )}
 
       {/* Standardized Mark Sold / Re-List Confirmation Modal */}
-      {soldModalItem && (() => {
-        const pastGrace = isPastGracePeriod(soldModalItem);
-        const hasModalImages = Array.isArray(soldModalItem.images) && soldModalItem.images.length > 0 && !soldModalItem.images[0]?.includes?.('placeholder');
-        const isCurrentlySold = soldModalItem.status === 'sold' || soldModalItem.status === 'archived' || !hasModalImages;
+      {soldModalItem && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h3 className="font-unica text-xl text-white uppercase tracking-wider">
+                {soldModalItem.status === 'sold' ? 'Re-List Listing' : 'Mark As Sold'}
+              </h3>
+              <button
+                onClick={() => setSoldModalItem(null)}
+                className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
 
-        return (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
-            <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
-              {/* Header */}
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                <h3 className="font-unica text-xl text-white uppercase tracking-wider">
-                  {isCurrentlySold ? 'Re-List Listing' : 'Mark As Sold'}
-                </h3>
+            {/* Content Body */}
+            <div className="space-y-4 text-xs">
+              <p className="text-white/80 leading-relaxed">
+                {soldModalItem.status === 'sold'
+                  ? `Are you sure you want to re-list "${soldModalItem.title}"? It will become AVAILABLE on the campus marketplace.`
+                  : `Are you sure you want to mark "${soldModalItem.title}" as SOLD? You have 7 days to relist it before it is permanently removed.`}
+              </p>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
                 <button
+                  type="button"
                   onClick={() => setSoldModalItem(null)}
-                  className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm"
-                  aria-label="Close"
+                  className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer"
                 >
-                  ✕
+                  Cancel
                 </button>
-              </div>
-
-              {/* Content Body */}
-              <div className="space-y-4 text-xs">
-                <p className="text-white/80 leading-relaxed">
-                  {isCurrentlySold
-                    ? pastGrace
-                      ? `Photos for "${soldModalItem.title}" were permanently cleared after the 7-day retention period to conserve campus storage. Please upload new photos to re-list this item.`
-                      : `Are you sure you want to re-list "${soldModalItem.title}"? It will become AVAILABLE on the campus marketplace.`
-                    : `Are you sure you want to mark "${soldModalItem.title}" as SOLD? Its photos will be automatically removed after 7 days. You can relist it anytime before then.`}
-                </p>
-
-                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => setSoldModalItem(null)}
-                    className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  {isCurrentlySold && pastGrace ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetId = soldModalItem.id || soldModalItem.slug;
-                        setSoldModalItem(null);
-                        onNavigate(`/publish?edit=${targetId}`);
-                      }}
-                      className="px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-[#70D100] text-black hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
-                    >
-                      Upload Photos & Re-List
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const wasSold = isCurrentlySold;
-                        toggleSoldStatus(soldModalItem.id);
-                        setSoldModalItem(null);
-                        if (!wasSold) {
-                          setToastMessage({
-                            type: 'success',
-                            title: 'Item Marked as Sold',
-                            text: 'Listing marked as sold. Its photos will be automatically removed after 7 days. You can relist it anytime before then.',
-                          });
-                          setTimeout(() => setToastMessage(null), 6000);
-                        } else {
-                          setToastMessage({
-                            type: 'success',
-                            title: 'Item Relisted',
-                            text: 'Listing re-marked as Available!',
-                          });
-                          setTimeout(() => setToastMessage(null), 4000);
-                        }
-                      }}
-                      className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
-                        isCurrentlySold
-                          ? 'bg-[#70D100] text-black hover:bg-[#70D100]/90'
-                          : 'bg-red-500 text-white hover:bg-red-600'
-                      }`}
-                    >
-                      {isCurrentlySold ? 'Re-List Item' : 'Mark Sold'}
-                    </button>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const wasSold = soldModalItem.status === 'sold';
+                    toggleSoldStatus(soldModalItem.id);
+                    setSoldModalItem(null);
+                    if (!wasSold) {
+                      setToastMessage({
+                        type: 'success',
+                        title: 'Item Marked as Sold',
+                        text: 'Listing marked as sold. You have 7 days to relist it before it is permanently removed.',
+                      });
+                      setTimeout(() => setToastMessage(null), 6000);
+                    } else {
+                      setToastMessage({
+                        type: 'success',
+                        title: 'Item Relisted',
+                        text: 'Listing re-marked as Available!',
+                      });
+                      setTimeout(() => setToastMessage(null), 4000);
+                    }
+                  }}
+                  className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
+                    soldModalItem.status === 'sold'
+                      ? 'bg-[#70D100] text-black hover:bg-[#70D100]/90'
+                      : 'bg-red-500 text-white hover:bg-red-600'
+                  }`}
+                >
+                  {soldModalItem.status === 'sold' ? 'Re-List Item' : 'Mark Sold'}
+                </button>
               </div>
             </div>
           </div>
-        );
-      })()}
+        </div>
+      )}
 
       {/* Standardized Delete Confirmation Modal */}
       {deleteModalItem && (

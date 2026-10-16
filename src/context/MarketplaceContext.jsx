@@ -3861,21 +3861,7 @@ export function MarketplaceProvider({ children }) {
     const target = products.find((p) => p.id === productId || p.slug === productId);
     const targetId = target?.id || productId;
     const previousStatus = target?.status || 'available';
-    const isTargetSold = previousStatus === 'sold' || previousStatus === 'archived';
-
-    // Safety guard: If an item has had its photos purged or is archived,
-    // prevent auto-relisting with empty photos.
-    const hasRealImages = Array.isArray(target?.images) && target.images.length > 0 && !target.images[0]?.includes('placeholder');
-    const isPurged = previousStatus === 'archived' || Boolean(target?.specifications?.images_purged) || !hasRealImages;
-    if (isTargetSold && isPurged) {
-      showToast({
-        type: 'info',
-        title: 'Photos Required to Re-List',
-        message: 'Photos for this listing were removed after the 7-day sold period. Please edit the listing and upload new photos to re-list.',
-      });
-      throw new Error('Photos required to re-list expired listing');
-    }
-
+    const isTargetSold = previousStatus === 'sold';
     const newStatus = isTargetSold ? 'available' : 'sold';
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const now = new Date();

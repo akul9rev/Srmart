@@ -777,10 +777,6 @@ export const listingService = {
     if (updatedFields.status === 'available') {
       dbPayload.sold_at = null;
       dbPayload.auto_delete_at = null;
-      if (finalSpecifications) {
-        finalSpecifications.images_purged = false;
-        delete finalSpecifications.images_purged_at;
-      }
     }
     if (updatedFields.sold_at !== undefined) dbPayload.sold_at = updatedFields.sold_at;
     if (updatedFields.auto_delete_at !== undefined) dbPayload.auto_delete_at = updatedFields.auto_delete_at;
@@ -964,13 +960,11 @@ export const listingService = {
         delete cleanedSpecs.coverViewImages;
         delete cleanedSpecs.coverViewConfigs;
         delete cleanedSpecs.savedCropConfigs;
-        cleanedSpecs.images_purged = true;
-        cleanedSpecs.images_purged_at = new Date().toISOString();
 
         await supabase
           .from('listings')
           .update({
-            status: 'archived',
+            status: 'deleted',
             auto_delete_at: null,
             specifications: cleanedSpecs,
             updated_at: new Date().toISOString(),
@@ -1028,8 +1022,8 @@ export const listingService = {
         );
 
         if (isExpired) {
-          const res = await this.purgeImagesForListing(item.id);
-          if (res.success && res.removedCount > 0) {
+          const res = await this.deleteListing(item.id);
+          if (res) {
             count++;
           }
         }
@@ -1152,9 +1146,8 @@ export const listingService = {
     }
 
     const hasRealImages = imageList.length > 0;
-    const isPurged = row.status === 'archived' || Boolean(row.specifications?.images_purged) || !hasRealImages;
-    const mainImage = !isPurged && hasRealImages ? imageList[0] : '/images/placeholder.svg';
-    const rawCover = !isPurged && hasRealImages ? (row.specifications?.coverImage || row.specifications?.cover_image || null) : null;
+    const mainImage = hasRealImages ? imageList[0] : '/images/placeholder.svg';
+    const rawCover = hasRealImages ? (row.specifications?.coverImage || row.specifications?.cover_image || null) : null;
     const coverImage = rawCover && !rawCover.includes('placeholder') ? rawCover : mainImage;
 
     return {
@@ -1170,7 +1163,7 @@ export const listingService = {
       status: row.status,
       coverImage: coverImage,
       image: coverImage,
-      images: !isPurged && imageList.length > 0 ? imageList : ['/images/placeholder.svg'],
+      images: imageList.length > 0 ? imageList : ['/images/placeholder.svg'],
       seller_id: row.seller_id || row.seller?.id,
       seller: {
         id: row.seller?.id || row.seller_id,

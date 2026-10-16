@@ -366,11 +366,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     }
     if (found.components || specs.components) setComponents(found.components || specs.components);
     if (found.projectStatus || specs.projectStatus) setProjectStatus(found.projectStatus || specs.projectStatus);
-    const isPurgedItem = found.status === 'archived' || Boolean(found.specifications?.images_purged);
     const rawFoundImgs = (Array.isArray(found.images) ? found.images : (found.image ? [found.image] : []))
       .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
 
-    if (!isPurgedItem && rawFoundImgs.length > 0) {
+    if (rawFoundImgs.length > 0) {
       const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
       const savedOriginals = (found.specifications?.originalImages || found.originalImages || found.original_images || [])
         .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
@@ -741,6 +740,18 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             onNavigate('/browse');
           } else {
             window.history.pushState({}, '', '/browse');
+            window.dispatchEvent(new Event('popstate'));
+          }
+          return;
+        }
+
+        if (found.status === 'deleted' || found.isDeleted) {
+          // Permanently deleted items cannot be edited
+          setEditingItem(null);
+          if (onNavigate) {
+            onNavigate('/myspace');
+          } else {
+            window.history.pushState({}, '', '/myspace');
             window.dispatchEvent(new Event('popstate'));
           }
           return;
@@ -1204,7 +1215,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           coverViewConfigs,
           coverViewImages: cleanCoverViewImages,
           coverImage: cleanCoverImage,
-          images_purged: false,
           ...categorySpecs,
         },
         ...categorySpecs,
@@ -1225,16 +1235,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           return;
         }
 
-        // When re-listing an item whose photos were purged or marked sold/archived/deleted/hidden,
-        // restore status to available and clear auto-delete timers.
-        if (editingItem.status === 'sold' || editingItem.status === 'archived' || editingItem.status === 'deleted' || editingItem.status === 'hidden' || editingItem.specifications?.images_purged) {
+        // When re-listing an item marked sold, restore status to available and clear auto-delete timers.
+        if (editingItem.status === 'sold' || editingItem.status === 'hidden') {
           payload.status = 'available';
           payload.sold_at = null;
           payload.auto_delete_at = null;
-          if (payload.specifications) {
-            payload.specifications.images_purged = false;
-            delete payload.specifications.images_purged_at;
-          }
         }
 
         await updateProduct(editingItem.id, payload);
@@ -1854,7 +1859,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                       <span>Publishing...</span>
                     </>
                   ) : (
-                    <span>{editingItem ? ((editingItem.status === 'sold' || editingItem.status === 'archived' || editingItem.specifications?.images_purged) ? 'Upload Photos & Re-List →' : 'Update Listing →') : 'Publish Item →'}</span>
+                    <span>{editingItem ? 'Update Listing →' : 'Publish Item →'}</span>
                   )}
                 </button>
               </div>
@@ -1893,15 +1898,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
             {/* 1. Drag & Drop Image Uploader */}
             <div>
-              {editingItem && (editingItem.status === 'sold' || editingItem.status === 'archived' || editingItem.specifications?.images_purged) && images.length === 0 && (
-                <div className="mb-4 p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs flex items-start gap-2.5">
-                  <span className="text-base leading-none">⚠️</span>
-                  <div className="leading-relaxed">
-                    <strong className="block font-semibold text-amber-200 uppercase tracking-wider text-[11px] mb-0.5">Photos Removed After 7-Day Sold Period</strong>
-                    <span>Photos for this listing were permanently cleared from campus storage. Please upload at least one photo below to re-list this item on the marketplace.</span>
-                  </div>
-                </div>
-              )}
 
               <div className="flex items-center justify-between mb-2">
                 <label className="block text-xs uppercase tracking-wider text-white/70 font-medium">
@@ -2464,7 +2460,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   <span>Publishing...</span>
                 ) : (
                   <>
-                    <span>{editingItem ? ((editingItem.status === 'sold' || editingItem.status === 'archived' || editingItem.specifications?.images_purged) ? 'Upload Photos & Re-List' : 'Save & Update Listing') : 'Publish Item'}</span>
+                    <span>{editingItem ? 'Save & Update Listing' : 'Publish Item'}</span>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                       <line x1="5" y1="12" x2="19" y2="12" />
                       <polyline points="12 5 19 12 12 19" />
