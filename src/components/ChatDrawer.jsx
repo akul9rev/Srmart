@@ -280,6 +280,7 @@ export default function ChatDrawer({ onNavigate }) {
   const deletedMsgIdsRef = useRef(chatService.getUnsentMessageIds());
   const lastActiveConvIdRef = useRef(null);
   const isSendingMessageRef = useRef(false);
+  const sendQueueRef = useRef([]);
 
   const draftConv = activeChatProduct
     ? {
@@ -330,9 +331,10 @@ export default function ChatDrawer({ onNavigate }) {
       : null);
 
   if (matchedConv && matchedConv.id) {
-    lastKnownConvMapRef.current.set(String(matchedConv.id), matchedConv);
+    const metaOnly = { ...matchedConv, messages: [] };
+    lastKnownConvMapRef.current.set(String(matchedConv.id), metaOnly);
     try {
-      sessionStorage.setItem(`srmart_conv_meta_${matchedConv.id}`, JSON.stringify(matchedConv));
+      sessionStorage.setItem(`srmart_conv_meta_${matchedConv.id}`, JSON.stringify(metaOnly));
     } catch {}
   }
 
@@ -632,9 +634,10 @@ export default function ChatDrawer({ onNavigate }) {
   const handleOpenConversation = (conv) => {
     if (!conv) return;
     if (conv.id) {
-      lastKnownConvMapRef.current.set(String(conv.id), conv);
+      const metaOnly = { ...conv, messages: [] };
+      lastKnownConvMapRef.current.set(String(conv.id), metaOnly);
       try {
-        sessionStorage.setItem(`srmart_conv_meta_${conv.id}`, JSON.stringify(conv));
+        sessionStorage.setItem(`srmart_conv_meta_${conv.id}`, JSON.stringify(metaOnly));
       } catch {}
     }
     markSellerInquiryRead(conv.id);
@@ -771,6 +774,41 @@ export default function ChatDrawer({ onNavigate }) {
     }
 
     return false;
+  };
+
+  const isDeletedMsg = (m) => {
+    if (!m) return true;
+    if (m.text === '[UNSENT]' || m.text?.startsWith?.('[UNSENT]')) return true;
+    const strId = m.id ? String(m.id) : null;
+    const strClient = m.clientMsgId ? String(m.clientMsgId) : null;
+    const unsentSet = chatService.getUnsentMessageIds();
+    if (strId && (deletedMsgIdsRef.current.has(strId) || unsentSet.has(strId))) return true;
+    if (strClient && (deletedMsgIdsRef.current.has(strClient) || unsentSet.has(strClient))) return true;
+    return false;
+  };
+
+  const isRecentlySentOptimistic = (pm) => {
+    if (!pm || !pm.id) return false;
+    if (isDeletedMsg(pm)) return false;
+    const strId = String(pm.id);
+    const strClient = pm.clientMsgId ? String(pm.clientMsgId) : null;
+    const isInQueue = sendQueueRef.current && sendQueueRef.current.some((task) =>
+      String(task.clientTempId) === strId || (strClient && String(task.clientTempId) === strClient)
+    );
+    if (isInQueue) return true;
+    if (pm.failed || pm.sending) return true;
+    const createdTs = new Date(pm.createdAt || pm.created_at || 0).getTime();
+    const isRecent = createdTs > 0 && (Date.now() - createdTs < 20000);
+    const isMe = checkIsMe(pm);
+    return Boolean(isMe && isRecent);
+  };
+
+  const filterPendingOptimistic = (candidates, confirmedList = []) => {
+    return (candidates || []).filter((pm) => {
+      if (!isRecentlySentOptimistic(pm)) return false;
+      if (confirmedList.some((fm) => isSameMsg(pm, fm))) return false;
+      return true;
+    });
   };
 
   // Capture unread status when switching conversation
@@ -1107,7 +1145,7 @@ export default function ChatDrawer({ onNavigate }) {
 
     if (String(currentConvId).startsWith('draft-')) {
       const draftMsgs = (currentConv?.messages || [])
-        .filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)))
+        .filter((m) => !isDeletedMsg(m))
         .sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
       if (isConvSwitch || draftMsgs.length > 0) {
         setActiveMessages(draftMsgs);
@@ -1118,19 +1156,13 @@ export default function ChatDrawer({ onNavigate }) {
     // Immediately load existing messages from currentConv so the screen is NEVER blank
     if (isConvSwitch) {
       const initialMsgs = (currentConv?.messages || [])
-        .filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)))
+        .filter((m) => !isDeletedMsg(m))
         .sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
       setActiveMessages(initialMsgs);
     } else if (currentConv?.messages && currentConv.messages.length > 0) {
-      const filtered = currentConv.messages.filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
+      const filtered = currentConv.messages.filter((m) => !isDeletedMsg(m));
       setActiveMessages((prev) => {
-        const unconfirmed = (prev || []).filter((pm) => {
-          if (!pm || !pm.id) return false;
-          if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
-          if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
-          if (filtered.some((fm) => isSameMsg(pm, fm))) return false;
-          return true;
-        });
+        const unconfirmed = filterPendingOptimistic(prev, filtered);
         return [...filtered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
       });
     }
@@ -1143,9 +1175,18 @@ export default function ChatDrawer({ onNavigate }) {
         chatService.getMessages(currentConvId, currentUser.id).then((fetchedMsgs) => {
           const freshUnsent = chatService.getUnsentMessageIds();
           freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
-          if (fetchedMsgs && Array.isArray(fetchedMsgs) && fetchedMsgs.length > 0) {
-            const isTabVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
-            const freshFiltered = fetchedMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+          if (fetchedMsgs && Array.isArray(fetchedMsgs)) {
+            const freshFiltered = fetchedMsgs.filter((m) => !isDeletedMsg(m));
+
+            // If empty on server (all messages unsent / deleted)
+            if (freshFiltered.length === 0) {
+              setActiveMessages((prev) => {
+                const unconfirmed = filterPendingOptimistic(prev, []);
+                updateConvFromLastMessage(currentConvId, unconfirmed, false);
+                return unconfirmed;
+              });
+              return;
+            }
 
             // Capture the first unread message ID when opening an unread conversation
             const isSessionUnread = Boolean(
@@ -1179,13 +1220,7 @@ export default function ChatDrawer({ onNavigate }) {
                 }
                 return fm;
               });
-              const unconfirmed = (prev || []).filter((pm) => {
-                if (!pm || !pm.id) return false;
-                if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
-                if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
-                if (mergedFiltered.some((fm) => isSameMsg(pm, fm))) return false;
-                return true;
-              });
+              const unconfirmed = filterPendingOptimistic(prev, mergedFiltered);
               const combined = [...mergedFiltered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
               updateConvFromLastMessage(currentConvId, combined, false);
               return combined;
@@ -1204,99 +1239,55 @@ export default function ChatDrawer({ onNavigate }) {
                 safeMarkConversationAsRead(currentConvId, otherUserId, true, upToId, upToTs);
               }
             }
-          } else if (currentConv?.messages && currentConv.messages.length > 0) {
-            const filtered = (currentConv.messages || []).filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
-            setActiveMessages((prev) => {
-              const mergedFiltered = filtered.map((fm) => {
-                const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
-                if (existing) {
-                  return {
-                    ...fm,
-                    clientMsgId: existing.clientMsgId || fm.clientMsgId,
-                    read: checkIsMe(fm) ? Boolean(fm.read) : (existing.read || Boolean(fm.read)),
-                  };
-                }
-                return fm;
-              });
-              const unconfirmed = (prev || []).filter((pm) => {
-                if (!pm || !pm.id) return false;
-                if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
-                if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
-                if (mergedFiltered.some((fm) => isSameMsg(pm, fm))) return false;
-                return true;
-              });
-              return [...mergedFiltered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
-            });
-
-            if (openedFromInboxRef.current === String(currentConvId)) {
-              openedFromInboxRef.current = null;
-              const incoming = filtered.filter((m) => !checkIsMe(m));
-              const unreadIncoming = incoming.filter((m) => !m.read);
-              if (unreadIncoming.length > 0) {
-                const latestIncoming = unreadIncoming[unreadIncoming.length - 1];
-                const upToId = latestIncoming?.id || null;
-                const upToTs = latestIncoming?.createdAt || latestIncoming?.created_at || new Date().toISOString();
-                const otherUserId = getOtherUserId();
-                safeMarkConversationAsRead(currentConvId, otherUserId, true, upToId, upToTs);
-              }
-            }
           }
         });
       } else {
         chatService.getMessages(currentConvId, currentUser?.id).then((localMsgs) => {
           const sourceMsgs = (localMsgs && localMsgs.length > 0) ? localMsgs : (currentConv?.messages || []);
-          if (sourceMsgs && sourceMsgs.length > 0) {
-            const filtered = sourceMsgs.filter((m) => m && m.id && !deletedMsgIdsRef.current.has(String(m.id)));
-            const isSessionUnread = Boolean(
-              initialUnreadRef.current ||
-              initialUnreadCountRef.current > 0 ||
-              (unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.initialUnread)
-            );
-            const targetCount = initialUnreadCountRef.current || unreadSessionRef.current.unreadCount || 1;
+          const filtered = (sourceMsgs || []).filter((m) => !isDeletedMsg(m));
+          const isSessionUnread = Boolean(
+            initialUnreadRef.current ||
+            initialUnreadCountRef.current > 0 ||
+            (unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.initialUnread)
+          );
+          const targetCount = initialUnreadCountRef.current || unreadSessionRef.current.unreadCount || 1;
 
-            if (isSessionUnread) {
-              const unreadId = getFirstUnreadMessageId(filtered, targetCount);
-              if (unreadId) {
-                firstUnreadMsgIdRef.current = unreadId;
-                setNewMessagesDividerId(unreadId);
-                initialUnreadRef.current = true;
-                scrolledToUnreadRef.current = false;
-                scrolledForConvIdRef.current = null;
-              }
+          if (isSessionUnread && filtered.length > 0) {
+            const unreadId = getFirstUnreadMessageId(filtered, targetCount);
+            if (unreadId) {
+              firstUnreadMsgIdRef.current = unreadId;
+              setNewMessagesDividerId(unreadId);
+              initialUnreadRef.current = true;
+              scrolledToUnreadRef.current = false;
+              scrolledForConvIdRef.current = null;
             }
-            setActiveMessages((prev) => {
-              const mergedFiltered = filtered.map((fm) => {
-                const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
-                if (existing) {
-                  return {
-                    ...fm,
-                    clientMsgId: existing.clientMsgId || fm.clientMsgId,
-                    read: checkIsMe(fm) ? Boolean(fm.read) : (existing.read || Boolean(fm.read)),
-                  };
-                }
-                return fm;
-              });
-              const unconfirmed = (prev || []).filter((pm) => {
-                if (!pm || !pm.id) return false;
-                if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
-                if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
-                if (mergedFiltered.some((fm) => isSameMsg(pm, fm))) return false;
-                return true;
-              });
-              return [...mergedFiltered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
-            });
-
-            if (openedFromInboxRef.current === String(currentConvId)) {
-              openedFromInboxRef.current = null;
-              const incoming = filtered.filter((m) => !checkIsMe(m));
-              const unreadIncoming = incoming.filter((m) => !m.read);
-              if (unreadIncoming.length > 0) {
-                const latestIncoming = unreadIncoming[unreadIncoming.length - 1];
-                const upToId = latestIncoming?.id || null;
-                const upToTs = latestIncoming?.createdAt || latestIncoming?.created_at || new Date().toISOString();
-                const otherUserId = getOtherUserId();
-                safeMarkConversationAsRead(currentConvId, otherUserId, true, upToId, upToTs);
+          }
+          setActiveMessages((prev) => {
+            const mergedFiltered = filtered.map((fm) => {
+              const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
+              if (existing) {
+                return {
+                  ...fm,
+                  clientMsgId: existing.clientMsgId || fm.clientMsgId,
+                  read: checkIsMe(fm) ? Boolean(fm.read) : (existing.read || Boolean(fm.read)),
+                };
               }
+              return fm;
+            });
+            const unconfirmed = filterPendingOptimistic(prev, mergedFiltered);
+            return [...mergedFiltered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+          });
+
+          if (openedFromInboxRef.current === String(currentConvId)) {
+            openedFromInboxRef.current = null;
+            const incoming = filtered.filter((m) => !checkIsMe(m));
+            const unreadIncoming = incoming.filter((m) => !m.read);
+            if (unreadIncoming.length > 0) {
+              const latestIncoming = unreadIncoming[unreadIncoming.length - 1];
+              const upToId = latestIncoming?.id || null;
+              const upToTs = latestIncoming?.createdAt || latestIncoming?.created_at || new Date().toISOString();
+              const otherUserId = getOtherUserId();
+              safeMarkConversationAsRead(currentConvId, otherUserId, true, upToId, upToTs);
             }
           }
         });
@@ -1469,7 +1460,7 @@ export default function ChatDrawer({ onNavigate }) {
         pollInterval = setInterval(() => {
           chatService.getMessages(currentConvId, currentUser.id).then((freshMsgs) => {
             if (freshMsgs && Array.isArray(freshMsgs)) {
-              const freshFiltered = freshMsgs.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+              const freshFiltered = freshMsgs.filter((m) => !isDeletedMsg(m));
               setActiveMessages((prev) => {
                 // Preserve clientMsgId from optimistic state to keep React keys 100% stable
                 const mergedFresh = freshFiltered.map((fm) => {
@@ -1483,13 +1474,7 @@ export default function ChatDrawer({ onNavigate }) {
                   }
                   return fm;
                 });
-                const unconfirmed = prev.filter((pm) => {
-                  if (!pm || !pm.id) return false;
-                  if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
-                  if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
-                  if (mergedFresh.some((fm) => isSameMsg(pm, fm))) return false;
-                  return true;
-                });
+                const unconfirmed = filterPendingOptimistic(prev, mergedFresh);
                 if (
                   prev.length === mergedFresh.length + unconfirmed.length &&
                   prev.every((m, idx) => {
@@ -1513,7 +1498,7 @@ export default function ChatDrawer({ onNavigate }) {
         unsubscribe();
       };
     } else if (currentConv) {
-      const filtered = (currentConv.messages || []).filter((m) => !deletedMsgIdsRef.current.has(String(m.id)));
+      const filtered = (currentConv.messages || []).filter((m) => !isDeletedMsg(m));
       setActiveMessages((prev) => {
         const mergedFiltered = filtered.map((fm) => {
           const existing = (prev || []).find((pm) => isSameMsg(pm, fm));
@@ -1526,13 +1511,7 @@ export default function ChatDrawer({ onNavigate }) {
           }
           return fm;
         });
-        const unconfirmed = (prev || []).filter((pm) => {
-          if (!pm || !pm.id) return false;
-          if (deletedMsgIdsRef.current.has(String(pm.id))) return false;
-          if (pm.text === '[UNSENT]' || pm.text?.startsWith?.('[UNSENT]')) return false;
-          if (mergedFiltered.some((fm) => isSameMsg(pm, fm))) return false;
-          return true;
-        });
+        const unconfirmed = filterPendingOptimistic(prev, mergedFiltered);
         return [...mergedFiltered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
       });
     }
@@ -1542,11 +1521,10 @@ export default function ChatDrawer({ onNavigate }) {
   useEffect(() => {
     const targetMessages = matchedConv?.messages || (currentConv?.id === currentConvId ? currentConv?.messages : null);
     if (!targetMessages || targetMessages.length === 0) return;
-    const unsentIds = chatService.getUnsentMessageIds();
     setActiveMessages((prev) => {
-      const convMsgs = targetMessages.filter((m) => !deletedMsgIdsRef.current.has(String(m.id)) && !unsentIds.has(String(m.id)));
+      const convMsgs = targetMessages.filter((m) => !isDeletedMsg(m));
       let changed = false;
-      const merged = prev.map((m) => {
+      const merged = prev.filter((m) => !isDeletedMsg(m)).map((m) => {
         const fresh = convMsgs.find((cm) => isSameMsg(m, cm));
         if (fresh) {
           const mergedRead = checkIsMe(m) ? Boolean(fresh.read) : (m.read || Boolean(fresh.read));
@@ -2250,12 +2228,27 @@ export default function ChatDrawer({ onNavigate }) {
     setActiveMenuMsgId(null);
 
     const strMsgId = String(msgId);
-    deletedMsgIdsRef.current.add(strMsgId);
-    chatService.rememberUnsentMessageId(strMsgId);
-    chatService.purgeMessageFromAllCaches(strMsgId, currentUser?.id);
+    const targetMsg = activeMessages.find(
+      (m) => m && (String(m.id) === strMsgId || (m.clientMsgId && String(m.clientMsgId) === strMsgId))
+    );
+
+    const idList = [strMsgId];
+    if (targetMsg) {
+      if (targetMsg.id) idList.push(String(targetMsg.id));
+      if (targetMsg.clientMsgId) idList.push(String(targetMsg.clientMsgId));
+    }
+    const uniqueIds = [...new Set(idList.filter(Boolean))];
+
+    uniqueIds.forEach((id) => {
+      deletedMsgIdsRef.current.add(id);
+      chatService.rememberUnsentMessageId(id);
+      chatService.purgeMessageFromAllCaches(id, currentUser?.id);
+    });
 
     // Calculate remaining active messages
-    const remaining = activeMessages.filter((m) => String(m.id) !== strMsgId);
+    const remaining = activeMessages.filter(
+      (m) => m && !uniqueIds.includes(String(m.id)) && (!m.clientMsgId || !uniqueIds.includes(String(m.clientMsgId)))
+    );
     setActiveMessages(remaining);
 
     // Immediately update the conversation card in the inbox list!
@@ -2373,7 +2366,6 @@ export default function ChatDrawer({ onNavigate }) {
     }
   };
 
-  const sendQueueRef = useRef([]);
   const isProcessingQueueRef = useRef(false);
 
   const processSendQueue = async () => {

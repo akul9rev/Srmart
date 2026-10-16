@@ -350,34 +350,32 @@ export const chatService = {
   getUnsentMessageIds() {
     if (!this._sessionUnsentIds) {
       this._sessionUnsentIds = new Set();
-      try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-          const raw = localStorage.getItem('srmart_unsent_message_ids');
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) {
-              parsed.forEach((id) => {
-                if (id) this._sessionUnsentIds.add(String(id));
-              });
-            }
+    }
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const raw = localStorage.getItem('srmart_unsent_message_ids');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            parsed.forEach((id) => {
+              if (id) this._sessionUnsentIds.add(String(id));
+            });
           }
         }
-      } catch (e) {}
-    }
+      }
+    } catch (e) {}
     return this._sessionUnsentIds;
   },
 
   rememberUnsentMessageId(messageId) {
     if (!messageId) return;
     const strId = String(messageId);
-    if (!this._sessionUnsentIds) {
-      this.getUnsentMessageIds();
-    }
-    this._sessionUnsentIds.add(strId);
+    const set = this.getUnsentMessageIds();
+    set.add(strId);
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
-        const arr = Array.from(this._sessionUnsentIds);
-        const trimmed = arr.slice(-1000); // Retain last 1000 unsent message IDs
+        const arr = Array.from(set);
+        const trimmed = arr.slice(-2000); // Retain last 2000 unsent message IDs
         localStorage.setItem('srmart_unsent_message_ids', JSON.stringify(trimmed));
       }
     } catch (e) {}
@@ -391,45 +389,93 @@ export const chatService = {
     const strId = String(messageId);
     this.rememberUnsentMessageId(strId);
 
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (typeof window === 'undefined') return;
 
     try {
-      const keysToClean = ['srmart_conversations'];
-      if (userId) {
-        keysToClean.push(`srmart_conversations_${userId}`);
-      }
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith('srmart_conversations_')) {
-          keysToClean.push(k);
+      if (window.localStorage) {
+        const keysToClean = ['srmart_conversations'];
+        if (userId) {
+          keysToClean.push(`srmart_conversations_${userId}`);
         }
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith('srmart_conversations_') || k.startsWith('srmart_cached_conversations_'))) {
+            keysToClean.push(k);
+          }
+        }
+
+        const uniqueKeys = [...new Set(keysToClean)];
+        uniqueKeys.forEach((key) => {
+          try {
+            const raw = localStorage.getItem(key);
+            if (!raw) return;
+            const convs = JSON.parse(raw);
+            if (!Array.isArray(convs)) return;
+            let modified = false;
+            const updated = convs
+              .map((c) => {
+                if (c && Array.isArray(c.messages) && c.messages.some((m) => String(m.id) === strId || (m.clientMsgId && String(m.clientMsgId) === strId))) {
+                  modified = true;
+                  const remainingMsgs = c.messages.filter((m) => String(m.id) !== strId && (!m.clientMsgId || String(m.clientMsgId) !== strId));
+                  if (remainingMsgs.length === 0 && !String(c.id).startsWith('draft-')) {
+                    return null; // Totally delete empty conversation
+                  }
+                  let nextLastMsg = c.lastMessage || '';
+                  let nextLastTime = c.lastTime || 'Recently';
+                  if (remainingMsgs.length > 0) {
+                    const last = remainingMsgs[remainingMsgs.length - 1];
+                    const parsed = this.parseMessageContent(last.text);
+                    nextLastMsg = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
+                    nextLastTime = last.time || nextLastTime;
+                  } else {
+                    nextLastMsg = '';
+                  }
+                  return {
+                    ...c,
+                    messages: remainingMsgs,
+                    lastMessage: nextLastMsg,
+                    lastTime: nextLastTime,
+                  };
+                }
+                return c;
+              })
+              .filter(Boolean);
+
+            if (modified) {
+              localStorage.setItem(key, JSON.stringify(updated));
+              const sessKey = key.replace('srmart_conversations', 'srmart_cached_conversations');
+              try { sessionStorage.setItem(sessKey, JSON.stringify(updated)); } catch (e) {}
+            }
+          } catch (e) {}
+        });
       }
 
-      const uniqueKeys = [...new Set(keysToClean)];
-      uniqueKeys.forEach((key) => {
-        try {
-          const raw = localStorage.getItem(key);
-          if (!raw) return;
-          const convs = JSON.parse(raw);
-          if (!Array.isArray(convs)) return;
-          let modified = false;
-          const updated = convs.map((c) => {
-            if (c && Array.isArray(c.messages) && c.messages.some((m) => String(m.id) === strId)) {
-              modified = true;
-              return {
-                ...c,
-                messages: c.messages.filter((m) => String(m.id) !== strId),
-              };
-            }
-            return c;
-          });
-          if (modified) {
-            localStorage.setItem(key, JSON.stringify(updated));
-            const sessKey = key.replace('srmart_conversations', 'srmart_cached_conversations');
-            try { sessionStorage.setItem(sessKey, JSON.stringify(updated)); } catch (e) {}
+      // Also sanitize sessionStorage conv_meta and cached conversation objects
+      if (window.sessionStorage) {
+        for (let i = 0; i < sessionStorage.length; i++) {
+          const k = sessionStorage.key(i);
+          if (k && (k.startsWith('srmart_conv_meta_') || k.startsWith('srmart_cached_conversations'))) {
+            try {
+              const raw = sessionStorage.getItem(k);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                  const filtered = parsed.map((c) => {
+                    if (c && Array.isArray(c.messages)) {
+                      c.messages = c.messages.filter((m) => String(m.id) !== strId && (!m.clientMsgId || String(m.clientMsgId) !== strId));
+                    }
+                    return c;
+                  });
+                  sessionStorage.setItem(k, JSON.stringify(filtered));
+                } else if (parsed && Array.isArray(parsed.messages)) {
+                  parsed.messages = parsed.messages.filter((m) => String(m.id) !== strId && (!m.clientMsgId || String(m.clientMsgId) !== strId));
+                  sessionStorage.setItem(k, JSON.stringify(parsed));
+                }
+              }
+            } catch (e) {}
           }
-        } catch (e) {}
-      });
+        }
+      }
     } catch (e) {}
   },
 
@@ -1768,11 +1814,11 @@ export const chatService = {
       }
 
       // Authorization guard: Only the original sender may unsend their message
-      if (targetSenderId) {
+      if (targetSenderId && (activeAuthId || currentUserId)) {
         const msgSender = String(targetSenderId).trim().toLowerCase();
         const sessionUser = String(activeAuthId || '').trim().toLowerCase();
         const fallbackUser = String(currentUserId || '').trim().toLowerCase();
-        if (msgSender !== sessionUser && msgSender !== fallbackUser) {
+        if (sessionUser && fallbackUser && msgSender !== sessionUser && msgSender !== fallbackUser) {
           console.warn('[SECURITY] Unauthorized unsend attempt: current user is not message sender');
           return false;
         }
@@ -1892,6 +1938,14 @@ export const chatService = {
         try {
           await supabase.rpc('unsend_message', { p_message_id: strId });
         } catch (rpcEx) {}
+
+        // Fallback UPDATE text to [UNSENT]
+        try {
+          await supabase
+            .from('messages')
+            .update({ text: '[UNSENT]' })
+            .eq('id', strId);
+        } catch (updEx) {}
       }
 
       // 7. Update conversation last_message snippet and broadcast exact new state in real time

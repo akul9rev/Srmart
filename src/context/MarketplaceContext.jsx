@@ -372,6 +372,14 @@ export function MarketplaceProvider({ children }) {
   const [conversations, setConversations] = useState(() => {
     try {
       const unsentIds = chatService.getUnsentMessageIds();
+      const isMsgDeleted = (m) =>
+        !m ||
+        !m.id ||
+        unsentIds.has(String(m.id)) ||
+        (m.clientMsgId && unsentIds.has(String(m.clientMsgId))) ||
+        m.text === '[UNSENT]' ||
+        m.text?.startsWith?.('[UNSENT]');
+
       const filterUnsent = (list) =>
         (list || [])
           .filter((c) => {
@@ -379,14 +387,17 @@ export function MarketplaceProvider({ children }) {
             const raw = String(c.lastMessage || '').trim();
             const decoded = chatService.decodeConversationLastMessage(c.lastMessage);
             const isUnsent = raw === '[UNSENT]' || raw.startsWith('[UNSENT]') || decoded.text === '[UNSENT]' || decoded.text?.startsWith?.('[UNSENT]');
-            return !isUnsent;
+            if (isUnsent) return false;
+            if (Array.isArray(c.messages) && c.messages.length > 0) {
+              const hasValid = c.messages.some((m) => !isMsgDeleted(m));
+              if (!hasValid && !String(c.id).startsWith('draft-')) return false;
+            }
+            return true;
           })
           .map((c) => {
             const cid = String(c.id);
             const lastReadTs = chatService.getLastReadTimestamp(cid);
-            const validMsgs = (c.messages || []).filter(
-              (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
-            );
+            const validMsgs = (c.messages || []).filter((m) => !isMsgDeleted(m));
             const isLastMsgBeforeRead = lastReadTs > 0 && c.lastMessageAt && new Date(c.lastMessageAt).getTime() <= lastReadTs;
             const isExplicitlyRead = c.unread === false && (!c.unreadCount || c.unreadCount === 0);
             const isRead = isExplicitlyRead || isLastMsgBeforeRead;
@@ -514,10 +525,10 @@ export function MarketplaceProvider({ children }) {
           handled.add(String(existing.id));
           // Preserve existing loaded messages or optimistic messages
           const cleanExistingMsgs = (existing.messages || []).filter(
-            (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+            (m) => m && !unsentIds.has(String(m.id)) && (!m.clientMsgId || !unsentIds.has(String(m.clientMsgId))) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
           );
           const serverMsgs = (fresh.messages || []).filter(
-            (m) => m && m.id && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+            (m) => m && m.id && !unsentIds.has(String(m.id)) && (!m.clientMsgId || !unsentIds.has(String(m.clientMsgId))) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
           );
           const pendingLocal = cleanExistingMsgs.filter(
             (m) => m && m.id && (String(m.id).startsWith('msg-') || m.clientMsgId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(m.id)))
@@ -530,7 +541,7 @@ export function MarketplaceProvider({ children }) {
               if (!msgMap.has(String(m.id))) msgMap.set(String(m.id), m);
             }
             mergedMsgs = Array.from(msgMap.values()).filter(
-              (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+              (m) => m && !unsentIds.has(String(m.id)) && (!m.clientMsgId || !unsentIds.has(String(m.clientMsgId))) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
             );
           }
 
@@ -3516,11 +3527,25 @@ export function MarketplaceProvider({ children }) {
 
     const convId = targetConvId || activeConversationId;
     const strMsgId = String(messageId);
-    chatService.rememberUnsentMessageId(strMsgId);
 
-    chatService.purgeMessageFromAllCaches(strMsgId, currentUser?.id);
-
+    // Look for target message in memory to resolve both server id and clientMsgId
     const targetConv = conversations.find((c) => String(c.id) === String(convId));
+    const targetMsg = targetConv?.messages?.find(
+      (m) => m && (String(m.id) === strMsgId || (m.clientMsgId && String(m.clientMsgId) === strMsgId))
+    );
+
+    const idList = [strMsgId];
+    if (targetMsg) {
+      if (targetMsg.id) idList.push(String(targetMsg.id));
+      if (targetMsg.clientMsgId) idList.push(String(targetMsg.clientMsgId));
+    }
+    const uniqueIds = [...new Set(idList.filter(Boolean))];
+
+    uniqueIds.forEach((id) => {
+      chatService.rememberUnsentMessageId(id);
+      chatService.purgeMessageFromAllCaches(id, currentUser?.id);
+    });
+
     const recipientId = (targetConv?.buyerId || targetConv?.buyer_id) && (targetConv?.sellerId || targetConv?.seller_id)
       ? (String(currentUser?.id) === String(targetConv.sellerId || targetConv.seller_id) ? (targetConv.buyerId || targetConv.buyer_id) : (targetConv.sellerId || targetConv.seller_id))
       : (targetConv?.sellerId || targetConv?.seller_id || targetConv?.buyerId || targetConv?.buyer_id || null);
@@ -3532,13 +3557,15 @@ export function MarketplaceProvider({ children }) {
           const matchesConv =
             (convId && String(conv.id) === String(convId)) ||
             (activeConversationId && String(conv.id) === String(activeConversationId)) ||
-            (conv.messages && conv.messages.some((m) => String(m.id) === strMsgId));
+            (conv.messages && conv.messages.some((m) => uniqueIds.includes(String(m.id)) || (m.clientMsgId && uniqueIds.includes(String(m.clientMsgId)))));
 
           if (matchesConv) {
             const currentMsgs = (conv.messages || []).filter(
               (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
             );
-            const updatedMsgs = currentMsgs.filter((m) => String(m.id) !== strMsgId);
+            const updatedMsgs = currentMsgs.filter(
+              (m) => !uniqueIds.includes(String(m.id)) && (!m.clientMsgId || !uniqueIds.includes(String(m.clientMsgId)))
+            );
 
             if (updatedMsgs.length === 0) {
               return null; // Totally remove from inbox
