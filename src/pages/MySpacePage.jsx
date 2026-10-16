@@ -124,14 +124,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const isPastGracePeriod = (item) => {
     if (!item) return false;
     if (item.status === 'archived' || Boolean(item.specifications?.images_purged)) return true;
+    const hasImages = Array.isArray(item.images) && item.images.length > 0 && !item.images[0]?.includes?.('placeholder');
+    if (!hasImages) return true;
     if (item.status !== 'sold') return false;
     const soldTime = item.sold_at
       ? new Date(item.sold_at).getTime()
       : item.auto_delete_at
       ? new Date(item.auto_delete_at).getTime() - 7 * 24 * 60 * 60 * 1000
       : null;
-    const hasImages = Array.isArray(item.images) && item.images.length > 0 && !item.images[0]?.includes?.('placeholder');
-    if (!hasImages) return true;
     if (!soldTime) return false;
     return (Date.now() - soldTime) > 7 * 24 * 60 * 60 * 1000;
   };
@@ -866,7 +866,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     title={`View ${item.title}`}
                   >
                   {(() => {
-                    const isItemSold = item.status === 'sold' || item.status === 'archived';
+                    const hasItemImages = Array.isArray(item.images) && item.images.length > 0 && !item.images[0]?.includes?.('placeholder');
+                    const isItemSold = item.status === 'sold' || item.status === 'archived' || !hasItemImages;
                     const pastGrace = isPastGracePeriod(item);
 
                     return (
@@ -1270,7 +1271,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       {/* Standardized Mark Sold / Re-List Confirmation Modal */}
       {soldModalItem && (() => {
         const pastGrace = isPastGracePeriod(soldModalItem);
-        const isCurrentlySold = soldModalItem.status === 'sold' || soldModalItem.status === 'archived';
+        const hasModalImages = Array.isArray(soldModalItem.images) && soldModalItem.images.length > 0 && !soldModalItem.images[0]?.includes?.('placeholder');
+        const isCurrentlySold = soldModalItem.status === 'sold' || soldModalItem.status === 'archived' || !hasModalImages;
 
         return (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">

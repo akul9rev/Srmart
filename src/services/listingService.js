@@ -1136,9 +1136,10 @@ export const listingService = {
         .filter((url) => listingService.isTrustedImageUrl(url) && !url.includes('placeholder'));
     }
 
-    const isPurged = row.status === 'archived' || Boolean(row.specifications?.images_purged);
-    const mainImage = !isPurged && imageList.length > 0 ? imageList[0] : '/images/placeholder.svg';
-    const rawCover = !isPurged ? (row.specifications?.coverImage || row.specifications?.cover_image || null) : null;
+    const hasRealImages = imageList.length > 0;
+    const isPurged = row.status === 'archived' || Boolean(row.specifications?.images_purged) || !hasRealImages;
+    const mainImage = !isPurged && hasRealImages ? imageList[0] : '/images/placeholder.svg';
+    const rawCover = !isPurged && hasRealImages ? (row.specifications?.coverImage || row.specifications?.cover_image || null) : null;
     const coverImage = rawCover && !rawCover.includes('placeholder') ? rawCover : mainImage;
 
     return {

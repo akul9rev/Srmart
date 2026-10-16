@@ -25,8 +25,9 @@ export default function ProductCard({ product, onNavigate }) {
   };
 
   const isSaved = (savedProductIds || []).some((id) => String(id) === String(product?.id));
-  const isSold = product?.status === 'sold' || product?.status === 'archived';
-  const isPurged = product?.status === 'archived' || Boolean(product?.specifications?.images_purged);
+  const hasRealImages = (Array.isArray(product?.images) && product.images.length > 0 && !product.images[0]?.includes('placeholder')) || (product?.image && !product.image.includes('placeholder'));
+  const isSold = product?.status === 'sold' || product?.status === 'archived' || !hasRealImages;
+  const isPurged = product?.status === 'archived' || Boolean(product?.specifications?.images_purged) || !hasRealImages;
 
   // Seamless image transition state: prioritize dedicated cover crop for cards, falling back to main image
   const incomingImage = isPurged
