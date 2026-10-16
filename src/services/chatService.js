@@ -382,17 +382,101 @@ export const chatService = {
   },
 
   /**
+   * Persistent tracking for unsent message content texts across browser reloads
+   * Ensures that even if an unsent message ID varied between client and server,
+   * reloading the page will NEVER resurrect the deleted message.
+   */
+  getUnsentMessageTexts() {
+    if (!this._sessionUnsentTexts) {
+      this._sessionUnsentTexts = new Set();
+    }
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const raw = localStorage.getItem('srmart_unsent_message_texts');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            parsed.forEach((t) => {
+              if (t) this._sessionUnsentTexts.add(String(t).trim());
+            });
+          }
+        }
+      }
+    } catch (e) {}
+    return this._sessionUnsentTexts;
+  },
+
+  rememberUnsentMessageText(text) {
+    if (!text) return;
+    const cleanText = String(text).trim();
+    if (!cleanText) return;
+    const set = this.getUnsentMessageTexts();
+    set.add(cleanText);
+    const parsed = this.parseMessageContent(cleanText);
+    if (parsed.text) set.add(String(parsed.text).trim());
+    if (parsed.imageUrl) set.add(String(parsed.imageUrl).trim());
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const arr = Array.from(set);
+        const trimmed = arr.slice(-2000); // Retain last 2000 unsent message texts
+        localStorage.setItem('srmart_unsent_message_texts', JSON.stringify(trimmed));
+      }
+    } catch (e) {}
+  },
+
+  /**
    * Instantly purges an unsent message from all localStorage and sessionStorage caches
    */
-  purgeMessageFromAllCaches(messageId, userId = null) {
-    if (!messageId) return;
-    const strId = String(messageId);
-    this.rememberUnsentMessageId(strId);
+  purgeMessageFromAllCaches(messageId, userId = null, targetText = null) {
+    if (!messageId && !targetText) return;
+    const strId = messageId ? String(messageId) : null;
+    if (strId) this.rememberUnsentMessageId(strId);
+    if (targetText) this.rememberUnsentMessageText(targetText);
 
     if (typeof window === 'undefined') return;
 
+    const unsentIds = this.getUnsentMessageIds();
+    const unsentTexts = this.getUnsentMessageTexts();
+    const cleanTarget = targetText ? String(targetText).trim() : null;
+
+    const isMatch = (m) => {
+      if (!m) return false;
+      const mId = m.id ? String(m.id) : null;
+      const mClient = m.clientMsgId ? String(m.clientMsgId) : null;
+      if (strId && (mId === strId || mClient === strId)) return true;
+      if (mId && unsentIds.has(mId)) return true;
+      if (mClient && unsentIds.has(mClient)) return true;
+
+      const mRaw = m.text ? String(m.text).trim() : '';
+      if (mRaw === '[UNSENT]' || mRaw.startsWith('[UNSENT]')) return true;
+      if (mRaw && unsentTexts.has(mRaw)) return true;
+
+      const parsed = this.parseMessageContent(m.text);
+      const parsedText = parsed?.text ? String(parsed.text).trim() : '';
+      const parsedImg = parsed?.imageUrl ? String(parsed.imageUrl).trim() : '';
+      if (parsedText && unsentTexts.has(parsedText)) return true;
+      if (parsedImg && unsentTexts.has(parsedImg)) return true;
+
+      if (cleanTarget) {
+        if (mRaw === cleanTarget) return true;
+        if (parsedText && parsedText === cleanTarget) return true;
+        if (parsedImg && cleanTarget.includes(parsedImg)) return true;
+      }
+      return false;
+    };
+
     try {
       if (window.localStorage) {
+        // Also remove from synced message tracking
+        if (strId) {
+          try {
+            const synced = JSON.parse(localStorage.getItem('srmart_synced_local_msgs') || '[]');
+            if (Array.isArray(synced) && synced.includes(strId)) {
+              localStorage.setItem('srmart_synced_local_msgs', JSON.stringify(synced.filter((id) => id !== strId)));
+            }
+          } catch (e) {}
+        }
+
         const keysToClean = ['srmart_conversations'];
         if (userId) {
           keysToClean.push(`srmart_conversations_${userId}`);
@@ -414,9 +498,9 @@ export const chatService = {
             let modified = false;
             const updated = convs
               .map((c) => {
-                if (c && Array.isArray(c.messages) && c.messages.some((m) => String(m.id) === strId || (m.clientMsgId && String(m.clientMsgId) === strId))) {
+                if (c && Array.isArray(c.messages) && c.messages.some(isMatch)) {
                   modified = true;
-                  const remainingMsgs = c.messages.filter((m) => String(m.id) !== strId && (!m.clientMsgId || String(m.clientMsgId) !== strId));
+                  const remainingMsgs = c.messages.filter((m) => !isMatch(m));
                   if (remainingMsgs.length === 0 && !String(c.id).startsWith('draft-')) {
                     return null; // Totally delete empty conversation
                   }
@@ -462,13 +546,13 @@ export const chatService = {
                 if (Array.isArray(parsed)) {
                   const filtered = parsed.map((c) => {
                     if (c && Array.isArray(c.messages)) {
-                      c.messages = c.messages.filter((m) => String(m.id) !== strId && (!m.clientMsgId || String(m.clientMsgId) !== strId));
+                      c.messages = c.messages.filter((m) => !isMatch(m));
                     }
                     return c;
                   });
                   sessionStorage.setItem(k, JSON.stringify(filtered));
                 } else if (parsed && Array.isArray(parsed.messages)) {
-                  parsed.messages = parsed.messages.filter((m) => String(m.id) !== strId && (!m.clientMsgId || String(m.clientMsgId) !== strId));
+                  parsed.messages = parsed.messages.filter((m) => !isMatch(m));
                   sessionStorage.setItem(k, JSON.stringify(parsed));
                 }
               }
@@ -497,10 +581,8 @@ export const chatService = {
     return { text: cleanText, unsentIds };
   },
 
-  encodeConversationLastMessage(cleanSnippet, unsentIds) {
-    const idsArr = Array.from(unsentIds || []).filter(Boolean);
-    const tag = idsArr.length > 0 ? ` <!--unsent:${idsArr.join(',')}-->` : '';
-    return `${cleanSnippet || ''}${tag}`.trim();
+  encodeConversationLastMessage(cleanSnippet) {
+    return cleanSnippet ? String(cleanSnippet).trim() : '';
   },
 
   /**
@@ -702,8 +784,10 @@ export const chatService = {
 
           const unreadCount = unreadConvCounts.get(String(conv.id)) || 0;
           // Filter out conversations that are explicitly marked unsent or completely empty with no messages
-          const isExplicitlyUnsent = cleanLastMsg === '[UNSENT]' || cleanLastMsg?.startsWith?.('[UNSENT]');
-          const isEmptyUnsent = !cleanLastMsg;
+          const unsentTexts = this.getUnsentMessageTexts();
+          const cleanTrimmed = String(cleanLastMsg || '').trim();
+          const isExplicitlyUnsent = cleanTrimmed === '[UNSENT]' || cleanTrimmed.startsWith('[UNSENT]') || unsentTexts.has(cleanTrimmed);
+          const isEmptyUnsent = !cleanTrimmed;
           return !isExplicitlyUnsent && !isEmptyUnsent;
         })
         .map((conv) => {
@@ -1008,11 +1092,23 @@ export const chatService = {
       const unsentIds = this.getUnsentMessageIds();
       serverUnsentIds.forEach((id) => unsentIds.add(String(id)));
 
+      const unsentTexts = this.getUnsentMessageTexts();
+
       // Reverse so chronological order (oldest to newest) is restored for display
       const chronological = (data || []).slice().reverse();
 
       const formatted = chronological
-        .filter((msg) => !unsentIds.has(String(msg.id)) && msg.text !== '[UNSENT]' && !msg.text?.startsWith('[UNSENT]'))
+        .filter((msg) => {
+          if (!msg) return false;
+          if (unsentIds.has(String(msg.id))) return false;
+          const raw = (msg.text || '').trim();
+          if (raw === '[UNSENT]' || raw.startsWith('[UNSENT]')) return false;
+          if (unsentTexts.has(raw)) return false;
+          const parsed = this.parseMessageContent(msg.text);
+          if (parsed.text && unsentTexts.has(parsed.text.trim())) return false;
+          if (parsed.imageUrl && unsentTexts.has(parsed.imageUrl.trim())) return false;
+          return true;
+        })
         .map((msg) => {
           const parsed = this.parseMessageContent(msg.text);
           const isSenderMe = currentUserId && msg.sender_id
@@ -1037,7 +1133,20 @@ export const chatService = {
         const list = this.getStoredConversations(currentUserId);
         const found = list.find((c) => String(c.id) === String(conversationId));
         if (found && Array.isArray(found.messages)) {
-          return found.messages;
+          const unsentIds = this.getUnsentMessageIds();
+          const unsentTexts = this.getUnsentMessageTexts();
+          return found.messages.filter((m) => {
+            if (!m) return false;
+            if (unsentIds.has(String(m.id))) return false;
+            if (m.clientMsgId && unsentIds.has(String(m.clientMsgId))) return false;
+            const raw = (m.text || '').trim();
+            if (raw === '[UNSENT]' || raw.startsWith?.('[UNSENT]')) return false;
+            if (unsentTexts.has(raw)) return false;
+            const parsed = this.parseMessageContent(m.text);
+            if (parsed.text && unsentTexts.has(parsed.text.trim())) return false;
+            if (parsed.imageUrl && unsentTexts.has(parsed.imageUrl.trim())) return false;
+            return true;
+          });
         }
       } catch (e) {}
       return [];
@@ -1231,9 +1340,22 @@ export const chatService = {
             continue;
           }
 
+          const unsentTexts = this.getUnsentMessageTexts();
           const myMsgs = (conv.messages || [])
             .filter((m) => m && (m.sender === 'me' || String(m.sender_id) === uid))
-            .filter((m) => !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]'))
+            .filter((m) => {
+              if (!m) return false;
+              const strId = String(m.id || '');
+              const clientKey = String(m.clientMsgId || '');
+              if (unsentIds.has(strId) || unsentIds.has(clientKey)) return false;
+              const raw = (m.text || '').trim();
+              if (raw === '[UNSENT]' || raw.startsWith('[UNSENT]')) return false;
+              if (raw && unsentTexts.has(raw)) return false;
+              const parsed = this.parseMessageContent(m.text);
+              if (parsed.text && unsentTexts.has(parsed.text.trim())) return false;
+              if (parsed.imageUrl && unsentTexts.has(parsed.imageUrl.trim())) return false;
+              return true;
+            })
             .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
 
           // Fetch already existing server messages to guarantee zero duplicate sends
@@ -1247,6 +1369,7 @@ export const chatService = {
           for (const m of myMsgs) {
             const key = String(m.clientMsgId || m.id);
             if (sentMsgIds.has(key)) continue;
+            if (unsentIds.has(key) || (m.text && unsentTexts.has(m.text.trim()))) continue;
             if (!m.text && !m.imageUrl) continue;
 
             const alreadyOnServer = serverMsgs.some((s) => {
@@ -1511,7 +1634,7 @@ export const chatService = {
         } catch (e) {}
       }
 
-      const encodedLastMsg = this.encodeConversationLastMessage(lastMsgSnippet, existingUnsentIds);
+      const encodedLastMsg = this.encodeConversationLastMessage(lastMsgSnippet);
       const nowIso = msgData.created_at || new Date().toISOString();
 
       // Update conversation last message timestamp safely before broadcast
@@ -1722,16 +1845,17 @@ export const chatService = {
   /**
    * Broadcast real-time message deletion event across WebSocket channel and local tabs
    */
-  broadcastUnsend(conversationId, messageId, newLastMsg = '', hasRemaining = false, recipientId = null, participantIds = [], newLastTime = null, unreadCount = null) {
-    if (!messageId) return;
+  broadcastUnsend(conversationId, messageId, newLastMsg = '', hasRemaining = false, recipientId = null, participantIds = [], newLastTime = null, unreadCount = null, targetText = null) {
+    if (!messageId && !targetText) return;
 
     const payload = {
-      messageId: String(messageId),
+      messageId: messageId ? String(messageId) : null,
       conversationId: conversationId ? String(conversationId) : null,
       lastMessage: newLastMsg,
       lastTime: newLastTime,
       hasRemaining: Boolean(hasRemaining),
       unreadCount: typeof unreadCount === 'number' ? unreadCount : null,
+      targetText: targetText || null,
     };
 
     // Cross-tab and same-window broadcast
@@ -1768,13 +1892,16 @@ export const chatService = {
   /**
    * Unsend/delete a message sent by current user
    */
-  async unsendMessage(messageId, currentUserId, fallbackConvId = null, initialRecipientId = null, initialParticipantIds = []) {
+  async unsendMessage(messageId, currentUserId, fallbackConvId = null, initialRecipientId = null, initialParticipantIds = [], passedUniqueIds = [], passedMsg = null) {
     if (!messageId) return false;
 
     const strId = String(messageId);
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strId);
-
-    const idsToDelete = new Set([strId]);
+    const idList = [strId, ...(Array.isArray(passedUniqueIds) ? passedUniqueIds : [])];
+    if (passedMsg) {
+      if (passedMsg.id) idList.push(String(passedMsg.id));
+      if (passedMsg.clientMsgId) idList.push(String(passedMsg.clientMsgId));
+    }
+    const idsToDelete = new Set(idList.filter(Boolean));
 
     let activeAuthId = currentUserId;
     if (isSupabaseConfigured) {
@@ -1786,51 +1913,111 @@ export const chatService = {
       } catch (e) {}
     }
 
-    // 1. Immediately purge from persistent unsent cache & local/session storage so reload NEVER resurrects this message
-    this.purgeMessageFromAllCaches(strId, activeAuthId || currentUserId);
+    let convId = fallbackConvId || passedMsg?.conversation_id || null;
+    if (convId && (String(convId).startsWith('draft-') || String(convId).startsWith('local-'))) {
+      try {
+        const synced = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}');
+        if (synced[convId]) {
+          convId = synced[convId];
+        }
+      } catch (e) {}
+    }
+    if ((!convId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) && passedMsg?.productId) {
+      try {
+        const { data: cData } = await supabase
+          .from('conversations')
+          .select('id')
+          .eq('listing_id', passedMsg.productId)
+          .maybeSingle();
+        if (cData?.id) {
+          convId = cData.id;
+        }
+      } catch (e) {}
+    }
 
-    let convId = fallbackConvId;
     let recipientId = initialRecipientId;
     let participantIds = Array.isArray(initialParticipantIds) ? [...initialParticipantIds] : [];
-    let targetMessageText = null;
-    let targetSenderId = null;
+    let targetMessageText = passedMsg?.text || null;
+    if (passedMsg?.imageUrl) {
+      targetMessageText = `[IMAGE: ${passedMsg.imageUrl}]${passedMsg.text ? ' ' + passedMsg.text : ''}`;
+    }
+    let targetSenderId = passedMsg?.sender_id || null;
+
+    if (targetMessageText) {
+      this.rememberUnsentMessageText(targetMessageText);
+    }
+
+    // 1. Immediately purge from persistent unsent cache & local/session storage so reload NEVER resurrects this message
+    idsToDelete.forEach((id) => {
+      this.rememberUnsentMessageId(id);
+      this.purgeMessageFromAllCaches(id, activeAuthId || currentUserId, targetMessageText);
+    });
 
     if (isSupabaseConfigured) {
       // 2. Fetch message row BEFORE deleting to extract image attachment & verify authorization
       try {
-        if (isUuid) {
-          const { data: targetMsg } = await supabase
-            .from('messages')
-            .select('id, conversation_id, sender_id, text')
-            .eq('id', strId)
-            .maybeSingle();
+        for (const candId of Array.from(idsToDelete)) {
+          if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candId)) {
+            const { data: targetMsg } = await supabase
+              .from('messages')
+              .select('id, conversation_id, sender_id, text')
+              .eq('id', candId)
+              .maybeSingle();
 
-          if (targetMsg) {
-            idsToDelete.add(String(targetMsg.id));
-            targetMessageText = targetMsg.text;
-            targetSenderId = targetMsg.sender_id;
-            if (targetMsg.conversation_id && !convId) {
-              convId = targetMsg.conversation_id;
+            if (targetMsg) {
+              idsToDelete.add(String(targetMsg.id));
+              if (!targetMessageText) targetMessageText = targetMsg.text;
+              if (!targetSenderId) targetSenderId = targetMsg.sender_id;
+              if (targetMsg.conversation_id && !convId) {
+                convId = targetMsg.conversation_id;
+              }
             }
           }
         }
 
         // If not found by direct ID (e.g. clientTempId passed), resolve by conversation & sender
-        if (!targetMessageText && convId) {
+        if (convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
           try {
-            const { data: recentMsgs } = await supabase
+            const { data: convMsgs } = await supabase
               .from('messages')
               .select('id, conversation_id, sender_id, text, created_at')
               .eq('conversation_id', convId)
               .order('created_at', { ascending: false })
-              .limit(15);
+              .limit(50);
 
-            if (Array.isArray(recentMsgs)) {
-              const matched = recentMsgs.find(
-                (m) =>
-                  String(m.id) === strId ||
-                  (activeAuthId && String(m.sender_id) === String(activeAuthId))
-              );
+            if (Array.isArray(convMsgs) && convMsgs.length > 0) {
+              let matched = convMsgs.find((m) => idsToDelete.has(String(m.id)));
+
+              if (!matched && targetMessageText) {
+                const tParsed = this.parseMessageContent(targetMessageText);
+                const tTrimmed = (targetMessageText || '').trim();
+                const tTextTrimmed = (tParsed.text || '').trim();
+                matched = convMsgs.find((m) => {
+                  const mParsed = this.parseMessageContent(m.text);
+                  const mTrimmed = (m.text || '').trim();
+                  const mTextTrimmed = (mParsed.text || '').trim();
+                  if (tParsed.imageUrl && mParsed.imageUrl) {
+                    return tParsed.imageUrl === mParsed.imageUrl;
+                  }
+                  return (
+                    mTrimmed === tTrimmed ||
+                    (mTextTrimmed && mTextTrimmed === tTextTrimmed) ||
+                    mTrimmed.includes(tTrimmed) ||
+                    tTrimmed.includes(mTrimmed)
+                  );
+                });
+              }
+
+              if (!matched && (passedMsg?.createdAt || passedMsg?.time)) {
+                const pTime = new Date(passedMsg.createdAt || passedMsg.time).getTime();
+                if (!isNaN(pTime)) {
+                  matched = convMsgs.find((m) => {
+                    const mTime = new Date(m.created_at).getTime();
+                    return !isNaN(mTime) && Math.abs(pTime - mTime) <= 120000;
+                  });
+                }
+              }
+
               if (matched) {
                 idsToDelete.add(String(matched.id));
                 if (!targetMessageText) targetMessageText = matched.text;
@@ -1839,12 +2026,34 @@ export const chatService = {
             }
           } catch (e) {}
         }
+
+        // Global content lookup in Supabase messages table if ID wasn't matched yet
+        if (targetMessageText && (!convId || !Array.from(idsToDelete).some((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))) {
+          try {
+            const tTrimmed = (targetMessageText || '').trim();
+            if (tTrimmed) {
+              const { data: textMatches } = await supabase
+                .from('messages')
+                .select('id, conversation_id, sender_id, text')
+                .eq('text', tTrimmed)
+                .order('created_at', { ascending: false })
+                .limit(5);
+              if (Array.isArray(textMatches) && textMatches.length > 0) {
+                textMatches.forEach((tm) => {
+                  idsToDelete.add(String(tm.id));
+                  if (!convId && tm.conversation_id) convId = tm.conversation_id;
+                  if (!targetSenderId) targetSenderId = tm.sender_id;
+                });
+              }
+            }
+          } catch (e) {}
+        }
       } catch (fetchErr) {
         logger.warn('[CHAT] Fetch target message notice:', fetchErr);
       }
 
-      // Purge all resolved IDs from caches as well
-      idsToDelete.forEach((id) => this.purgeMessageFromAllCaches(id, activeAuthId || currentUserId));
+      // Purge all resolved IDs and texts from caches as well
+      idsToDelete.forEach((id) => this.purgeMessageFromAllCaches(id, activeAuthId || currentUserId, targetMessageText));
 
       // Authorization check: log warning if IDs mismatch, but proceed with server deletion
       // (Postgres RLS and the SECURITY DEFINER RPC enforce sender ownership directly)
@@ -1943,14 +2152,14 @@ export const chatService = {
     }
 
     // 5. ⚡ INSTANT 0ms REAL-TIME BROADCAST with exact last message snippet, timestamp, and unread count!
-    this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount);
+    this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
 
     if (!isSupabaseConfigured) {
       return true;
     }
 
     try {
-      // 6. PERMANENT DATABASE DELETION
+      // 6. PERMANENT DATABASE DELETION (Hard delete only, NO soft-delete)
       for (const delId of idsToDelete) {
         if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(delId)) {
           // Direct DELETE on public.messages
@@ -1970,61 +2179,76 @@ export const chatService = {
 
           // Server-side RPC unsend_message as secondary enforcement (SECURITY DEFINER)
           try {
-            const { error: rpcErr } = await supabase.rpc('unsend_message', { p_message_id: delId });
+            const { error: rpcErr } = await supabase.rpc('unsend_message', {
+              p_message_id: delId,
+              p_conversation_id: convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId)) ? convId : null,
+              p_text: targetMessageText || null,
+            });
             if (rpcErr) {
               logger.warn('[CHAT] RPC unsend_message notice:', rpcErr);
             }
           } catch (rpcEx) {}
+        }
+      }
 
-          // Fallback UPDATE text to [UNSENT]
+      // Direct content deletion as backup if client UUID differed from server UUID
+      if (convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
+        const textCandidates = new Set();
+        if (targetMessageText) {
+          textCandidates.add(targetMessageText);
+          textCandidates.add(targetMessageText.trim());
+          const parsed = this.parseMessageContent(targetMessageText);
+          if (parsed.text) textCandidates.add(parsed.text.trim());
+          if (parsed.imageUrl) textCandidates.add(parsed.imageUrl);
+        }
+        if (passedMsg?.text) {
+          textCandidates.add(passedMsg.text);
+          textCandidates.add(passedMsg.text.trim());
+        }
+
+        for (const candText of textCandidates) {
+          if (!candText) continue;
           try {
             await supabase
               .from('messages')
-              .update({ text: '[UNSENT]' })
-              .eq('id', delId);
-          } catch (updEx) {}
+              .delete()
+              .eq('conversation_id', convId)
+              .eq('text', candText);
+          } catch (delTxtErr) {}
+
+          try {
+            await supabase.rpc('unsend_message', {
+              p_message_id: null,
+              p_conversation_id: convId,
+              p_text: candText,
+            });
+          } catch (rpcTxtErr) {}
         }
       }
 
       // 7. Update conversation last_message snippet and broadcast exact new state in real time
-      if (convId) {
-        let existingUnsentIds = new Set(idsToDelete);
-
-        try {
-          const { data: convData } = await supabase
-            .from('conversations')
-            .select('buyer_id, seller_id, last_message')
-            .eq('id', convId)
-            .maybeSingle();
-
-          if (convData && convData.last_message) {
-            const decoded = this.decodeConversationLastMessage(convData.last_message);
-            decoded.unsentIds.forEach((id) => existingUnsentIds.add(id));
-          }
-        } catch (e) {}
-
+      if (convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
         if (hasRemaining && newLastMsg) {
-          const encodedLastMsg = this.encodeConversationLastMessage(newLastMsg, existingUnsentIds);
           await supabase
             .from('conversations')
             .update({
-              last_message: encodedLastMsg,
+              last_message: newLastMsg,
               last_message_at: newLastTime,
             })
-            .eq('id', convId);
+            .eq('id', convId)
+            .catch(() => {});
         } else {
-          // If no messages remain, delete the empty conversation completely from both inboxes
+          // If no messages remain, delete the empty conversation completely or blank out last_message
           try {
             await supabase
               .from('conversations')
               .delete()
               .eq('id', convId);
           } catch (delErr) {
-            const encodedEmpty = this.encodeConversationLastMessage('', existingUnsentIds);
             await supabase
               .from('conversations')
               .update({
-                last_message: encodedEmpty,
+                last_message: '',
                 last_message_at: null,
               })
               .eq('id', convId)

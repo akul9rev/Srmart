@@ -742,33 +742,23 @@ export default function ChatDrawer({ onNavigate }) {
     if (strBClient && strAId && strBClient === strAId) return true;
     if (strAClient && strBClient && strAClient === strBClient) return true;
 
-    // Fuzzy matching ONLY for sender reconciling their own optimistic bubble with server-confirmed message
+    // Sender reconciling their own optimistic bubble with server-confirmed message
     const aIsMe = checkIsMe(a);
     const bIsMe = checkIsMe(b);
     if (aIsMe && bIsMe) {
-      const isAUuid = strAId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strAId);
-      const isBUuid = strBId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strBId);
-      if (isAUuid && isBUuid) {
-        return strAId === strBId;
-      }
+      const textA = a.text ? String(a.text).trim() : '';
+      const textB = b.text ? String(b.text).trim() : '';
+      const imgA = a.imageUrl ? String(a.imageUrl).trim() : '';
+      const imgB = b.imageUrl ? String(b.imageUrl).trim() : '';
 
-      // Must be matching an unconfirmed optimistic temporary ID with a confirmed server row
-      const isOneOptimistic = (!strAId || strAId.startsWith('msg-') || !isAUuid) || (!strBId || strBId.startsWith('msg-') || !isBUuid);
-      if (isOneOptimistic) {
-        const textA = a.text ? String(a.text).trim() : '';
-        const textB = b.text ? String(b.text).trim() : '';
-        const imgA = a.imageUrl ? String(a.imageUrl).trim() : '';
-        const imgB = b.imageUrl ? String(b.imageUrl).trim() : '';
-
-        const contentMatches = (textA && textB && textA === textB) || (imgA && imgB && imgA === imgB);
-        if (contentMatches) {
-          const timeA = getMsgTimeMs(a);
-          const timeB = getMsgTimeMs(b);
-          if (timeA > 0 && timeB > 0) {
-            if (Math.abs(timeA - timeB) <= 60000) return true;
-          } else {
-            return true;
-          }
+      const contentMatches = (textA && textB && textA === textB) || (imgA && imgB && imgA === imgB);
+      if (contentMatches) {
+        const timeA = getMsgTimeMs(a);
+        const timeB = getMsgTimeMs(b);
+        if (timeA > 0 && timeB > 0) {
+          if (Math.abs(timeA - timeB) <= 90000) return true;
+        } else {
+          return true;
         }
       }
     }
@@ -784,6 +774,14 @@ export default function ChatDrawer({ onNavigate }) {
     const unsentSet = chatService.getUnsentMessageIds();
     if (strId && (deletedMsgIdsRef.current.has(strId) || unsentSet.has(strId))) return true;
     if (strClient && (deletedMsgIdsRef.current.has(strClient) || unsentSet.has(strClient))) return true;
+
+    const unsentTexts = chatService.getUnsentMessageTexts();
+    const raw = (m.text || '').trim();
+    if (raw && unsentTexts.has(raw)) return true;
+    const parsed = chatService.parseMessageContent(m.text);
+    if (parsed.text && unsentTexts.has(parsed.text.trim())) return true;
+    if (parsed.imageUrl && unsentTexts.has(parsed.imageUrl.trim())) return true;
+
     return false;
   };
 
@@ -797,10 +795,7 @@ export default function ChatDrawer({ onNavigate }) {
     );
     if (isInQueue) return true;
     if (pm.failed || pm.sending) return true;
-    const createdTs = new Date(pm.createdAt || pm.created_at || 0).getTime();
-    const isRecent = createdTs > 0 && (Date.now() - createdTs < 20000);
-    const isMe = checkIsMe(pm);
-    return Boolean(isMe && isRecent);
+    return false;
   };
 
   const filterPendingOptimistic = (candidates, confirmedList = []) => {
@@ -1061,9 +1056,7 @@ export default function ChatDrawer({ onNavigate }) {
       const nextConvs = prevConvs
         .map((conv) => {
           if (String(conv.id) === String(convId)) {
-            const valid = (remainingMsgs || []).filter(
-              (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
-            );
+            const valid = (remainingMsgs || []).filter((m) => !isDeletedMsg(m));
             if (isUnsend && valid.length === 0) {
               anyChanged = true;
               return {
@@ -1182,7 +1175,7 @@ export default function ChatDrawer({ onNavigate }) {
             if (freshFiltered.length === 0) {
               setActiveMessages((prev) => {
                 const unconfirmed = filterPendingOptimistic(prev, []);
-                updateConvFromLastMessage(currentConvId, unconfirmed, false);
+                updateConvFromLastMessage(currentConvId, unconfirmed, true);
                 return unconfirmed;
               });
               return;
@@ -1651,11 +1644,13 @@ export default function ChatDrawer({ onNavigate }) {
       } else if (data.type === 'UNSEND_MESSAGE') {
         const unsendId = String(data.messageId || '');
         const targetConvId = String(data.conversationId || '');
+        const targetText = data.targetText || null;
         const hasRemaining = data.hasRemaining ?? false;
 
         if (unsendId) {
           deletedMsgIdsRef.current.add(unsendId);
           chatService.rememberUnsentMessageId(unsendId);
+          chatService.purgeMessageFromAllCaches(unsendId, currentUser?.id, targetText);
         }
 
         const matchesThisConv = !targetConvId || (currentConvId && String(currentConvId) === targetConvId);
@@ -1663,7 +1658,11 @@ export default function ChatDrawer({ onNavigate }) {
         if (matchesThisConv) {
           const unsentConvId = currentConvId || targetConvId;
           setActiveMessages((prev) => {
-            const remaining = prev.filter((m) => String(m.id) !== unsendId && (!m.clientMsgId || String(m.clientMsgId) !== unsendId));
+            const remaining = prev.filter((m) => {
+              if (String(m.id) === unsendId || (m.clientMsgId && String(m.clientMsgId) === unsendId)) return false;
+              if (targetText && (m.text === targetText || (chatService.parseMessageContent(m.text).text === targetText))) return false;
+              return true;
+            });
             const hasRemainingMsgs = remaining.length > 0;
 
             if (!hasRemainingMsgs && !sellerHasEverSent) {
@@ -2239,15 +2238,23 @@ export default function ChatDrawer({ onNavigate }) {
     }
     const uniqueIds = [...new Set(idList.filter(Boolean))];
 
+    if (targetMsg?.text) {
+      chatService.rememberUnsentMessageText(targetMsg.text);
+    }
+
     uniqueIds.forEach((id) => {
       deletedMsgIdsRef.current.add(id);
       chatService.rememberUnsentMessageId(id);
-      chatService.purgeMessageFromAllCaches(id, currentUser?.id);
+      chatService.purgeMessageFromAllCaches(id, currentUser?.id, targetMsg?.text);
     });
 
     // Calculate remaining active messages
     const remaining = activeMessages.filter(
-      (m) => m && !uniqueIds.includes(String(m.id)) && (!m.clientMsgId || !uniqueIds.includes(String(m.clientMsgId)))
+      (m) =>
+        m &&
+        !uniqueIds.includes(String(m.id)) &&
+        (!m.clientMsgId || !uniqueIds.includes(String(m.clientMsgId))) &&
+        (!targetMsg || !isSameMsg(m, targetMsg))
     );
     setActiveMessages(remaining);
 
@@ -2329,7 +2336,7 @@ export default function ChatDrawer({ onNavigate }) {
     }
 
     try {
-      await unsendMessage(msgId, currentConvId);
+      await unsendMessage(msgId, currentConvId, uniqueIds, targetMsg);
       showToast('Message unsent');
     } catch (err) {
       console.warn('Failed to unsend message on backend:', err);
