@@ -122,7 +122,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }, [currentUser?.id, currentUser?.avatar]);
 
   const isPastGracePeriod = (item) => {
-    if (!item || item.status !== 'sold') return false;
+    if (!item) return false;
+    if (item.status === 'archived' || Boolean(item.specifications?.images_purged)) return true;
+    if (item.status !== 'sold') return false;
     const soldTime = item.sold_at
       ? new Date(item.sold_at).getTime()
       : item.auto_delete_at
@@ -422,14 +424,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     return Boolean(sellerId && String(sellerId) === String(currentUser.id));
   });
 
-  // Active items (only available, strictly excluding sold and deleted items)
+  // Active items (only available, strictly excluding sold, archived and deleted items)
   const activeItemsCount = myListedItems.filter(
-    (item) => item && item.status !== 'sold' && item.status !== 'deleted' && !item.isDeleted
+    (item) => item && item.status !== 'sold' && item.status !== 'archived' && item.status !== 'deleted' && !item.isDeleted
   ).length;
 
-  // Count sold items (strictly sold and not deleted)
+  // Count sold items (strictly sold or archived, not deleted)
   const soldItemsCount = myListedItems.filter(
-    (item) => item && item.status === 'sold' && item.status !== 'deleted' && !item.isDeleted
+    (item) => item && (item.status === 'sold' || item.status === 'archived') && item.status !== 'deleted' && !item.isDeleted
   ).length;
 
   const handleMouseMove = (e) => {
@@ -863,34 +865,43 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     className="relative flex-shrink-0 cursor-pointer group/img"
                     title={`View ${item.title}`}
                   >
-                    {item.status === 'sold' && isPastGracePeriod(item) ? (
-                      <div className="w-24 h-24 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col items-center justify-center text-amber-400 shadow-md group-hover/img:scale-105 transition-transform duration-300">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-                          <line x1="7" y1="7" x2="7.01" y2="7" />
-                        </svg>
-                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider mt-1.5">Sold Out</span>
-                      </div>
-                    ) : (
-                      <img
-                        src={item.coverImage || item.specifications?.coverImage || item.image || item.images?.[0] || '/images/placeholder.svg'}
-                        alt={item.title}
-                        onError={(e) => {
-                          e.target.onerror = null;
-                          e.target.src = '/images/placeholder.svg';
-                        }}
-                        className="w-24 h-24 rounded-2xl object-cover border border-white/10 shadow-md group-hover/img:scale-105 transition-transform duration-300"
-                      />
-                    )}
-                    <span className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shadow-md ${
-                      item.status === 'sold'
-                        ? isPastGracePeriod(item)
-                          ? 'bg-amber-500/80 text-black border border-amber-400/30'
-                          : 'bg-amber-500 text-black'
-                        : 'bg-[#70D100] text-black'
-                    }`}>
-                      {item.status === 'sold' ? (isPastGracePeriod(item) ? 'Sold Out' : 'Sold') : 'Active'}
-                    </span>
+                  {(() => {
+                    const isItemSold = item.status === 'sold' || item.status === 'archived';
+                    const pastGrace = isPastGracePeriod(item);
+
+                    return (
+                      <>
+                        {isItemSold && pastGrace ? (
+                          <div className="w-24 h-24 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col items-center justify-center text-amber-400 shadow-md group-hover/img:scale-105 transition-transform duration-300">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                              <line x1="7" y1="7" x2="7.01" y2="7" />
+                            </svg>
+                            <span className="text-[10px] font-mono font-bold uppercase tracking-wider mt-1.5">Sold Out</span>
+                          </div>
+                        ) : (
+                          <img
+                            src={pastGrace ? '/images/placeholder.svg' : (item.coverImage || item.specifications?.coverImage || item.image || item.images?.[0] || '/images/placeholder.svg')}
+                            alt={item.title}
+                            onError={(e) => {
+                              e.target.onerror = null;
+                              e.target.src = '/images/placeholder.svg';
+                            }}
+                            className="w-24 h-24 rounded-2xl object-cover border border-white/10 shadow-md group-hover/img:scale-105 transition-transform duration-300"
+                          />
+                        )}
+                        <span className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shadow-md ${
+                          isItemSold
+                            ? pastGrace
+                              ? 'bg-amber-500/80 text-black border border-amber-400/30'
+                              : 'bg-amber-500 text-black'
+                            : 'bg-[#70D100] text-black'
+                        }`}>
+                          {isItemSold ? (pastGrace ? 'Sold Out' : 'Sold') : 'Active'}
+                        </span>
+                      </>
+                    );
+                  })()}
                   </div>
 
                   <div className="space-y-1 truncate">
@@ -923,12 +934,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   <button
                     onClick={() => setSoldModalItem(item)}
                     className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                      item.status === 'sold'
+                      (item.status === 'sold' || item.status === 'archived')
                         ? 'bg-white/10 text-white hover:bg-white/20 border border-white/20'
                         : 'bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/40'
                     }`}
                   >
-                    {item.status === 'sold' ? 'Re-List Item' : 'Mark as Sold'}
+                    {(item.status === 'sold' || item.status === 'archived') ? 'Re-List Item' : 'Mark as Sold'}
                   </button>
 
                   <button
@@ -1259,7 +1270,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       {/* Standardized Mark Sold / Re-List Confirmation Modal */}
       {soldModalItem && (() => {
         const pastGrace = isPastGracePeriod(soldModalItem);
-        const isCurrentlySold = soldModalItem.status === 'sold';
+        const isCurrentlySold = soldModalItem.status === 'sold' || soldModalItem.status === 'archived';
 
         return (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">

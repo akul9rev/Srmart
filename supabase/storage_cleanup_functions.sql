@@ -83,9 +83,20 @@ BEGIN
   WHERE listing_id = p_listing_id;
   GET DIAGNOSTICS v_deleted_rows_count = ROW_COUNT;
 
-  -- Clear any specifications image references on the listing row
+  -- Clear all specifications image references and transition status to archived
   UPDATE public.listings
-  SET specifications = specifications - 'coverImage' - 'originalImages' - 'coverViewImages' || jsonb_build_object('images_purged', true, 'images_purged_at', NOW())
+  SET status = 'archived',
+      auto_delete_at = NULL,
+      specifications = (
+        COALESCE(specifications, '{}'::jsonb)
+        - 'coverImage'
+        - 'cover_image'
+        - 'originalImages'
+        - 'coverViewImages'
+        - 'coverViewConfigs'
+        - 'savedCropConfigs'
+      ) || jsonb_build_object('images_purged', true, 'images_purged_at', NOW()),
+      updated_at = NOW()
   WHERE id = p_listing_id;
 
   RETURN jsonb_build_object(

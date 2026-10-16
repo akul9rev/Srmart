@@ -25,17 +25,21 @@ export default function ProductCard({ product, onNavigate }) {
   };
 
   const isSaved = (savedProductIds || []).some((id) => String(id) === String(product?.id));
-  const isSold = product?.status === 'sold';
+  const isSold = product?.status === 'sold' || product?.status === 'archived';
+  const isPurged = product?.status === 'archived' || Boolean(product?.specifications?.images_purged);
 
   // Seamless image transition state: prioritize dedicated cover crop for cards, falling back to main image
-  const incomingImage =
-    product?.coverImage ||
-    product?.specifications?.coverImage ||
-    product?.cover_image ||
-    product?.specifications?.cover_image ||
-    product?.image ||
-    (product?.images && product?.images[0]) ||
-    '/images/placeholder.svg';
+  const incomingImage = isPurged
+    ? '/images/placeholder.svg'
+    : (
+        product?.coverImage ||
+        product?.specifications?.coverImage ||
+        product?.cover_image ||
+        product?.specifications?.cover_image ||
+        product?.image ||
+        (product?.images && product?.images[0]) ||
+        '/images/placeholder.svg'
+      );
   const [displayImage, setDisplayImage] = useState(incomingImage);
 
   useEffect(() => {

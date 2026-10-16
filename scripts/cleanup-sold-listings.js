@@ -54,6 +54,7 @@ export async function runSoldListingCleanup(supabaseClient = null) {
       status,
       sold_at,
       auto_delete_at,
+      specifications,
       images:listing_images (
         id,
         image_url
@@ -94,30 +95,58 @@ export async function runSoldListingCleanup(supabaseClient = null) {
 
       console.log(`[CLEANUP] Processing expired listing: ${listing.id} ("${listing.title}")`);
 
-      // 3. Collect storage paths from image_url (Strictly isolated to seller_id folder)
+      // 3. Collect storage paths from image_url and specifications (Strictly isolated to seller_id folder)
       const storagePaths = [];
       const marker = '/storage/v1/object/public/listing-images/';
+      const renderMarker = '/storage/v1/render/image/public/listing-images/';
+      const signMarker = '/storage/v1/object/sign/listing-images/';
       const expectedPrefix = listing.seller_id ? `${listing.seller_id}/` : null;
 
+      const candidateUrls = [];
       if (Array.isArray(listing.images)) {
         for (const img of listing.images) {
-          const url = img?.image_url;
-          if (typeof url === 'string') {
-            let clean = null;
-            const idx = url.indexOf(marker);
-            if (idx !== -1) {
-              clean = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
-            } else if (url.startsWith('listing-images/')) {
-              clean = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
-            }
+          if (img?.image_url) candidateUrls.push(img.image_url);
+        }
+      }
 
-            // Security: Prevent path traversal and verify path is strictly inside seller's folder
-            if (clean && !clean.includes('..')) {
-              if (expectedPrefix && !clean.startsWith(expectedPrefix)) {
-                console.warn(`[CLEANUP SECURITY] Skipping unauthorized storage path "${clean}" for listing ${listing.id}: does not match seller ${listing.seller_id}`);
-              } else if (!storagePaths.includes(clean)) {
-                storagePaths.push(clean);
-              }
+      const specs = listing.specifications;
+      if (specs && typeof specs === 'object') {
+        if (specs.coverImage && typeof specs.coverImage === 'string') candidateUrls.push(specs.coverImage);
+        if (specs.cover_image && typeof specs.cover_image === 'string') candidateUrls.push(specs.cover_image);
+        if (Array.isArray(specs.originalImages)) {
+          specs.originalImages.forEach((u) => { if (typeof u === 'string') candidateUrls.push(u); });
+        }
+        if (specs.coverViewImages && typeof specs.coverViewImages === 'object') {
+          Object.values(specs.coverViewImages).forEach((u) => { if (typeof u === 'string') candidateUrls.push(u); });
+        }
+      }
+
+      for (const url of candidateUrls) {
+        if (typeof url === 'string') {
+          let clean = null;
+          const idx = url.indexOf(marker);
+          const rIdx = url.indexOf(renderMarker);
+          const sIdx = url.indexOf(signMarker);
+
+          if (idx !== -1) {
+            clean = decodeURIComponent(url.substring(idx + marker.length).split('?')[0]);
+          } else if (rIdx !== -1) {
+            clean = decodeURIComponent(url.substring(rIdx + renderMarker.length).split('?')[0]);
+          } else if (sIdx !== -1) {
+            clean = decodeURIComponent(url.substring(sIdx + signMarker.length).split('?')[0]);
+          } else if (url.startsWith('listing-images/')) {
+            clean = decodeURIComponent(url.substring('listing-images/'.length).split('?')[0]);
+          } else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\//i.test(url)) {
+            clean = decodeURIComponent(url.split('?')[0]);
+          }
+
+          // Security: Prevent path traversal and verify path is strictly inside seller's folder
+          if (clean && !clean.includes('..') && clean.trim().length > 0) {
+            clean = clean.trim();
+            if (expectedPrefix && !clean.startsWith(expectedPrefix)) {
+              console.warn(`[CLEANUP SECURITY] Skipping unauthorized storage path "${clean}" for listing ${listing.id}: does not match seller ${listing.seller_id}`);
+            } else if (!storagePaths.includes(clean)) {
+              storagePaths.push(clean);
             }
           }
         }
@@ -148,12 +177,24 @@ export async function runSoldListingCleanup(supabaseClient = null) {
         console.error(`[CLEANUP] Error deleting listing_images records for ${listing.id}:`, dbImgErr);
       }
 
-      // 6. Transition listing status to 'archived' (Preserves listing row and chat conversations!)
+      // 6. Transition listing status to 'archived' & strip image fields from specifications (Preserves listing row and chat conversations!)
+      const rawSpecs = specs && typeof specs === 'object' ? specs : {};
+      const cleanedSpecs = { ...rawSpecs };
+      delete cleanedSpecs.coverImage;
+      delete cleanedSpecs.cover_image;
+      delete cleanedSpecs.originalImages;
+      delete cleanedSpecs.coverViewImages;
+      delete cleanedSpecs.coverViewConfigs;
+      delete cleanedSpecs.savedCropConfigs;
+      cleanedSpecs.images_purged = true;
+      cleanedSpecs.images_purged_at = new Date().toISOString();
+
       const { error: updateErr } = await client
         .from('listings')
         .update({
           status: 'archived',
           auto_delete_at: null,
+          specifications: cleanedSpecs,
           updated_at: new Date().toISOString()
         })
         .eq('id', listing.id);

@@ -299,6 +299,8 @@ CREATE TABLE IF NOT EXISTS public.listing_images (
 ALTER TABLE public.listing_images ENABLE ROW LEVEL SECURITY;
 
 CREATE INDEX IF NOT EXISTS idx_listing_images_listing ON public.listing_images(listing_id, sort_order ASC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_uq_listing_images_listing_url ON public.listing_images(listing_id, image_url);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_uq_listing_images_listing_sort ON public.listing_images(listing_id, sort_order);
 
 DROP POLICY IF EXISTS "Listing images viewable if listing is viewable" ON public.listing_images;
 CREATE POLICY "Listing images viewable if listing is viewable"

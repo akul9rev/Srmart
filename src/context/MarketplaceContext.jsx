@@ -197,6 +197,7 @@ export function MarketplaceProvider({ children }) {
 
   const [products, setProducts] = useState(loadInitialProducts);
   const imageUpdateDebounceRef = useRef(new Map());
+  const inFlightListingOpsRef = useRef(new Set());
 
   useEffect(() => {
     try {
@@ -3697,79 +3698,89 @@ export function MarketplaceProvider({ children }) {
   };
 
   const addProduct = async (newProduct) => {
-    let created = null;
-
-    if (isSupabaseConfigured) {
-      const session = await authService.getSession();
-      const sellerId = session?.user?.id || currentUser?.id;
-      created = await listingService.createListing(sellerId, {
-        ...newProduct,
-        sellerName: currentUser?.name,
-        sellerDepartment: currentUser?.department,
-        sellerYear: currentUser?.year,
-      });
-
-      if (!created) {
-        throw new Error("Couldn't save listing to server. Please try again.");
-      }
-    } else {
-      // Offline / Local fallback only if Supabase is completely unconfigured
-      const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-      const slug = `${(newProduct.title || 'campus-item').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
-      const mainImg = newProduct.images && newProduct.images.length > 0 ? newProduct.images[0] : (newProduct.image || '/images/placeholder.svg');
-      created = {
-        id: `prod-${Date.now()}`,
-        slug: slug,
-        created_at: new Date().toISOString(),
-        listedDate: todayStr,
-        status: 'available',
-        image: mainImg,
-        images: newProduct.images && newProduct.images.length > 0 ? newProduct.images : [mainImg],
-        seller: {
-          id: currentUser?.id || 'demo-user',
-          name: currentUser?.name || 'Student Seller',
-          year: currentUser?.year || 'Student',
-          department: currentUser?.department || 'Engineering',
-          avatar: currentUser?.avatar || null,
-        },
-        ...newProduct,
-      };
+    const opKey = `add_${newProduct?.title || ''}_${newProduct?.price || ''}`;
+    if (inFlightListingOpsRef.current.has(opKey)) {
+      return null;
     }
-
-    setProducts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+    inFlightListingOpsRef.current.add(opKey);
 
     try {
-      listingsChannelRef.current?.send({
-        type: 'broadcast',
-        event: 'listing_sync',
-        payload: { action: 'INSERT', listing: created },
-      });
-    } catch (e) {}
+      let created = null;
 
-    broadcastListingsChange({ action: 'INSERT', listing: created });
+      if (isSupabaseConfigured) {
+        const session = await authService.getSession();
+        const sellerId = session?.user?.id || currentUser?.id;
+        created = await listingService.createListing(sellerId, {
+          ...newProduct,
+          sellerName: currentUser?.name,
+          sellerDepartment: currentUser?.department,
+          sellerYear: currentUser?.year,
+        });
 
-    if (isSupabaseConfigured) {
-      listingService.getListings().then(({ data }) => {
-        if (data && data.length > 0) {
-          setProducts((prev) => {
-            const map = new Map();
-            data.forEach((p) => {
-              if (p && (p.id || p.slug)) {
-                map.set(p.id || p.slug, p);
-              }
-            });
-            prev.forEach((p) => {
-              if (p && (p.id || p.slug) && !map.has(p.id || p.slug)) {
-                map.set(p.id || p.slug, p);
-              }
-            });
-            return Array.from(map.values());
-          });
+        if (!created) {
+          throw new Error("Couldn't save listing to server. Please try again.");
         }
-      });
-    }
+      } else {
+        // Offline / Local fallback only if Supabase is completely unconfigured
+        const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        const slug = `${(newProduct.title || 'campus-item').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
+        const mainImg = newProduct.images && newProduct.images.length > 0 ? newProduct.images[0] : (newProduct.image || '/images/placeholder.svg');
+        created = {
+          id: `prod-${Date.now()}`,
+          slug: slug,
+          created_at: new Date().toISOString(),
+          listedDate: todayStr,
+          status: 'available',
+          image: mainImg,
+          images: newProduct.images && newProduct.images.length > 0 ? newProduct.images : [mainImg],
+          seller: {
+            id: currentUser?.id || 'demo-user',
+            name: currentUser?.name || 'Student Seller',
+            year: currentUser?.year || 'Student',
+            department: currentUser?.department || 'Engineering',
+            avatar: currentUser?.avatar || null,
+          },
+          ...newProduct,
+        };
+      }
 
-    return created;
+      setProducts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+
+      try {
+        listingsChannelRef.current?.send({
+          type: 'broadcast',
+          event: 'listing_sync',
+          payload: { action: 'INSERT', listing: created },
+        });
+      } catch (e) {}
+
+      broadcastListingsChange({ action: 'INSERT', listing: created });
+
+      if (isSupabaseConfigured) {
+        listingService.getListings().then(({ data }) => {
+          if (data && data.length > 0) {
+            setProducts((prev) => {
+              const map = new Map();
+              data.forEach((p) => {
+                if (p && (p.id || p.slug)) {
+                  map.set(p.id || p.slug, p);
+                }
+              });
+              prev.forEach((p) => {
+                if (p && (p.id || p.slug) && !map.has(p.id || p.slug)) {
+                  map.set(p.id || p.slug, p);
+                }
+              });
+              return Array.from(map.values());
+            });
+          }
+        });
+      }
+
+      return created;
+    } finally {
+      inFlightListingOpsRef.current.delete(opKey);
+    }
   };
 
   const refreshListings = async (silent = false) => {
@@ -3838,7 +3849,22 @@ export function MarketplaceProvider({ children }) {
     const target = products.find((p) => p.id === productId || p.slug === productId);
     const targetId = target?.id || productId;
     const previousStatus = target?.status || 'available';
-    const newStatus = previousStatus === 'sold' ? 'available' : 'sold';
+    const isTargetSold = previousStatus === 'sold' || previousStatus === 'archived';
+
+    // Safety guard: If an item has had its photos purged or is archived,
+    // prevent auto-relisting with empty photos.
+    const hasRealImages = Array.isArray(target?.images) && target.images.length > 0 && !target.images[0]?.includes('placeholder');
+    const isPurged = previousStatus === 'archived' || Boolean(target?.specifications?.images_purged) || !hasRealImages;
+    if (isTargetSold && isPurged) {
+      showToast({
+        type: 'info',
+        title: 'Photos Required to Re-List',
+        message: 'Photos for this listing were removed after the 7-day sold period. Please edit the listing and upload new photos to re-list.',
+      });
+      throw new Error('Photos required to re-list expired listing');
+    }
+
+    const newStatus = isTargetSold ? 'available' : 'sold';
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const now = new Date();
     const autoDelete = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
@@ -3893,79 +3919,89 @@ export function MarketplaceProvider({ children }) {
   };
 
   const updateProduct = async (productId, updatedFields) => {
+    const opKey = `update_${productId}`;
+    if (inFlightListingOpsRef.current.has(opKey)) {
+      return null;
+    }
+    inFlightListingOpsRef.current.add(opKey);
+
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const previousProducts = products;
 
-    setProducts((prev) =>
-      prev.map((p) => {
-        if (p.id === productId || p.slug === productId) {
-          const updated = {
-            ...p,
-            ...updatedFields,
-            isEdited: true,
-            lastUpdated: todayStr,
-          };
-          if (updatedFields.images && updatedFields.images.length > 0) {
-            updated.images = updatedFields.images;
-            const effCover = updatedFields.coverImage || updatedFields.specifications?.coverImage || updatedFields.image;
-            updated.image = effCover || updatedFields.images[0];
-            updated.coverImage = effCover || updatedFields.images[0];
-          }
-          return updated;
-        }
-        return p;
-      })
-    );
-
     try {
-      const sanitizedOptimistic = { id: productId, ...updatedFields };
-      if (sanitizedOptimistic.images && sanitizedOptimistic.images.some((img) => typeof img === 'string' && img.startsWith('data:'))) {
-        delete sanitizedOptimistic.images;
-        delete sanitizedOptimistic.image;
-      }
-      listingsChannelRef.current?.send({
-        type: 'broadcast',
-        event: 'listing_sync',
-        payload: { action: 'UPDATE', listing: sanitizedOptimistic },
-      });
-    } catch (e) {}
+      setProducts((prev) =>
+        prev.map((p) => {
+          if (p.id === productId || p.slug === productId) {
+            const updated = {
+              ...p,
+              ...updatedFields,
+              isEdited: true,
+              lastUpdated: todayStr,
+            };
+            if (updatedFields.images && updatedFields.images.length > 0) {
+              updated.images = updatedFields.images;
+              const effCover = updatedFields.coverImage || updatedFields.specifications?.coverImage || updatedFields.image;
+              updated.image = effCover || updatedFields.images[0];
+              updated.coverImage = effCover || updatedFields.images[0];
+            }
+            return updated;
+          }
+          return p;
+        })
+      );
 
-    broadcastListingsChange({ action: 'UPDATE', listing: { id: productId, ...updatedFields } });
-
-    if (isSupabaseConfigured) {
       try {
-        const savedListing = await listingService.updateListing(productId, updatedFields);
-        if (savedListing) {
-          setProducts((prev) =>
-            prev.map((p) => {
-              if (p.id === savedListing.id || p.slug === savedListing.slug) {
-                return {
-                  ...savedListing,
-                  images: hasValidListingImages(savedListing) ? savedListing.images : (p.images || savedListing.images),
-                  image: hasValidListingImages(savedListing) ? savedListing.image : (p.image || savedListing.image),
-                };
-              }
-              return p;
-            })
-          );
-          try {
-            listingsChannelRef.current?.send({
-              type: 'broadcast',
-              event: 'listing_sync',
-              payload: { action: 'UPDATE', listing: savedListing },
-            });
-          } catch (e) {}
-          broadcastListingsChange({ action: 'UPDATE', listing: savedListing });
-          try {
-            window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: savedListing } }));
-          } catch (e) {}
+        const sanitizedOptimistic = { id: productId, ...updatedFields };
+        if (sanitizedOptimistic.images && sanitizedOptimistic.images.some((img) => typeof img === 'string' && img.startsWith('data:'))) {
+          delete sanitizedOptimistic.images;
+          delete sanitizedOptimistic.image;
         }
-      } catch (err) {
-        console.error('Error updating listing in Supabase:', err);
-        // Rollback optimistic state if DB write fails
-        setProducts(previousProducts);
-        throw err;
+        listingsChannelRef.current?.send({
+          type: 'broadcast',
+          event: 'listing_sync',
+          payload: { action: 'UPDATE', listing: sanitizedOptimistic },
+        });
+      } catch (e) {}
+
+      broadcastListingsChange({ action: 'UPDATE', listing: { id: productId, ...updatedFields } });
+
+      if (isSupabaseConfigured) {
+        try {
+          const savedListing = await listingService.updateListing(productId, updatedFields);
+          if (savedListing) {
+            setProducts((prev) =>
+              prev.map((p) => {
+                if (p.id === savedListing.id || p.slug === savedListing.slug) {
+                  return {
+                    ...savedListing,
+                    images: hasValidListingImages(savedListing) ? savedListing.images : (p.images || savedListing.images),
+                    image: hasValidListingImages(savedListing) ? savedListing.image : (p.image || savedListing.image),
+                  };
+                }
+                return p;
+              })
+            );
+            try {
+              listingsChannelRef.current?.send({
+                type: 'broadcast',
+                event: 'listing_sync',
+                payload: { action: 'UPDATE', listing: savedListing },
+              });
+            } catch (e) {}
+            broadcastListingsChange({ action: 'UPDATE', listing: savedListing });
+            try {
+              window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: savedListing } }));
+            } catch (e) {}
+          }
+        } catch (err) {
+          console.error('Error updating listing in Supabase:', err);
+          // Rollback optimistic state if DB write fails
+          setProducts(previousProducts);
+          throw err;
+        }
       }
+    } finally {
+      inFlightListingOpsRef.current.delete(opKey);
     }
   };
 

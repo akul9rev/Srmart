@@ -2923,7 +2923,7 @@ export default function ChatDrawer({ onNavigate }) {
             )}
 
             {/* ITEM SOLD ALERT BANNER */}
-            {(convProduct?.status === 'sold' || currentConv?.status === 'sold') && (() => {
+            {(convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived') && (() => {
               const isSeller = isListerOfConv(currentConv) || Boolean(
                 currentUser?.id && (
                   (convProduct?.seller_id && String(convProduct.seller_id) === String(currentUser.id)) ||
@@ -3047,7 +3047,7 @@ export default function ChatDrawer({ onNavigate }) {
                         >
                           {(() => {
                             const isSoldExpired = Boolean(
-                              (convProduct?.status === 'sold' || currentConv?.status === 'sold') &&
+                              (convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived') &&
                               (!convProduct?.images?.length || convProduct?.images?.[0]?.includes('placeholder')) &&
                               (!currentConv?.productImage || currentConv?.productImage?.includes('placeholder'))
                             );
@@ -3821,10 +3821,11 @@ export default function ChatDrawer({ onNavigate }) {
                         })()
                       );
                       const itemImg = isItemDeleted ? null : (item.images?.[0] || item.image || '/images/placeholder.svg');
-                      const isItemSoldExpired = !isItemDeleted && item.status === 'sold' && (
+                      const isItemSoldExpired = !isItemDeleted && (item.status === 'sold' || item.status === 'archived') && (
                         !item.images?.length ||
                         item.images?.[0]?.includes('placeholder') ||
                         !item.images?.[0] ||
+                        item.status === 'archived' ||
                         (item.sold_at && (Date.now() - new Date(item.sold_at).getTime() > 7 * 24 * 60 * 60 * 1000))
                       );
 
@@ -3871,7 +3872,7 @@ export default function ChatDrawer({ onNavigate }) {
                                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-red-400 bg-red-500/15 border border-red-500/30 px-2 py-0.5 rounded-full inline-block">
                                   Deleted
                                 </span>
-                              ) : item.status === 'sold' ? (
+                              ) : (item.status === 'sold' || item.status === 'archived') ? (
                                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-400 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full inline-block">
                                   Sold Out
                                 </span>

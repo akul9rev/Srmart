@@ -184,9 +184,9 @@ export const listingService = {
   },
 
   /**
-   * Upload listing photos to Supabase Storage bucket 'listing-images'
+   * Upload listing photos to Supabase Storage bucket 'listing-images' with deduplication caching
    */
-  async uploadImages(userId, filesOrDataUrls) {
+  async uploadImages(userId, filesOrDataUrls, uploadCache = null) {
     if (!isSupabaseConfigured || !filesOrDataUrls || filesOrDataUrls.length === 0) return [];
 
     let effectiveUserId = userId;
@@ -201,15 +201,24 @@ export const listingService = {
 
     const uploadedUrls = [];
     const newStoragePaths = [];
+    const cache = uploadCache || new Map();
 
     for (let i = 0; i < filesOrDataUrls.length; i++) {
       const item = filesOrDataUrls[i];
+      if (!item) continue;
 
       // If already a public HTTP URL, verify it is hosted on trusted storage
       if (typeof item === 'string' && item.startsWith('http')) {
         if (this.isTrustedImageUrl(item)) {
           uploadedUrls.push(item);
+          cache.set(item, item);
         }
+        continue;
+      }
+
+      // Check upload cache to avoid uploading identical data URLs / files multiple times
+      if (cache.has(item)) {
+        uploadedUrls.push(cache.get(item));
         continue;
       }
 
@@ -274,19 +283,24 @@ export const listingService = {
 
       if (publicUrlData?.publicUrl) {
         uploadedUrls.push(publicUrlData.publicUrl);
+        cache.set(item, publicUrlData.publicUrl);
       }
     }
 
     return uploadedUrls;
   },
 
-  async uploadCoverViewImagesMap(userId, coverViewImagesMap) {
+  async uploadCoverViewImagesMap(userId, coverViewImagesMap, uploadCache = null) {
     if (!coverViewImagesMap || typeof coverViewImagesMap !== 'object') return coverViewImagesMap;
+    const cache = uploadCache || new Map();
     const result = { ...coverViewImagesMap };
     for (const [key, val] of Object.entries(coverViewImagesMap)) {
-      if (typeof val === 'string' && val.startsWith('data:image/')) {
+      if (!val) continue;
+      if (cache.has(val)) {
+        result[key] = cache.get(val);
+      } else if (typeof val === 'string' && val.startsWith('data:image/')) {
         try {
-          const uploaded = await this.uploadImages(userId, [val]);
+          const uploaded = await this.uploadImages(userId, [val], cache);
           if (uploaded && uploaded.length > 0) {
             result[key] = uploaded[0];
           }
@@ -395,15 +409,27 @@ export const listingService = {
       throw insertError;
     }
 
-    // 2. Upload photos to storage and insert into listing_images with rollback guarantee
+    // 2. Upload photos to storage and insert into listing_images with rollback guarantee & deduplication
     let finalUrls = [];
-    const sourceImages = listingData.images && listingData.images.length > 0 
+    const rawSourceImages = listingData.images && listingData.images.length > 0 
       ? listingData.images 
       : (listingData.image ? [listingData.image] : []);
 
+    // Deduplicate input source images to avoid uploading the same image multiple times
+    const sourceImages = [];
+    const seenSrc = new Set();
+    for (const img of rawSourceImages) {
+      if (img && !seenSrc.has(img)) {
+        seenSrc.add(img);
+        sourceImages.push(img);
+      }
+    }
+
+    const uploadCache = new Map();
+
     try {
       if (sourceImages.length > 0) {
-        const imageUrls = await this.uploadImages(effectiveSellerId, sourceImages);
+        const imageUrls = await this.uploadImages(effectiveSellerId, sourceImages, uploadCache);
         if (imageUrls && imageUrls.length > 0) {
           finalUrls = imageUrls;
         }
@@ -415,7 +441,17 @@ export const listingService = {
         finalUrls = ['/images/placeholder.svg'];
       }
 
-      const imageRecords = finalUrls.slice(0, 5).map((url, index) => ({
+      // Deduplicate final URLs to strictly guarantee no duplicate rows in listing_images
+      const uniqueFinalUrls = [];
+      const seenFinal = new Set();
+      finalUrls.forEach((u) => {
+        if (u && !seenFinal.has(u)) {
+          seenFinal.add(u);
+          uniqueFinalUrls.push(u);
+        }
+      });
+
+      const imageRecords = uniqueFinalUrls.slice(0, 5).map((url, index) => ({
         listing_id: newListing.id,
         image_url: url,
         sort_order: index,
@@ -424,18 +460,27 @@ export const listingService = {
       const { error: imgInsertError } = await supabase.from('listing_images').insert(imageRecords);
       if (imgInsertError) throw imgInsertError;
 
-      // 3. Upload and persist coverImage & original uncropped images if provided in specifications
+      // 3. Upload and persist coverImage & original uncropped images if provided in specifications (reusing URLs without duplicate uploads)
       let uploadedCoverUrl = null;
       const targetCoverImage = listingData.specifications?.coverImage || listingData.coverImage;
-      if (targetCoverImage && typeof targetCoverImage === 'string') {
-        if (targetCoverImage.startsWith('data:image/')) {
-          try {
-            const coverUploads = await this.uploadImages(effectiveSellerId, [targetCoverImage]);
-            if (coverUploads && coverUploads.length > 0) {
-              uploadedCoverUrl = coverUploads[0];
+      if (targetCoverImage) {
+        if (uploadCache.has(targetCoverImage)) {
+          uploadedCoverUrl = uploadCache.get(targetCoverImage);
+        } else if (typeof targetCoverImage === 'string' && targetCoverImage.startsWith('data:image/')) {
+          // If matches any sourceImage that was already uploaded, reuse its URL
+          const matchIdx = sourceImages.findIndex((si) => si === targetCoverImage);
+          if (matchIdx !== -1 && finalUrls[matchIdx]) {
+            uploadedCoverUrl = finalUrls[matchIdx];
+            uploadCache.set(targetCoverImage, uploadedCoverUrl);
+          } else {
+            try {
+              const coverUploads = await this.uploadImages(effectiveSellerId, [targetCoverImage], uploadCache);
+              if (coverUploads && coverUploads.length > 0) {
+                uploadedCoverUrl = coverUploads[0];
+              }
+            } catch (coverErr) {
+              console.warn('Cover view image storage upload notice:', coverErr);
             }
-          } catch (coverErr) {
-            console.warn('Cover view image storage upload notice:', coverErr);
           }
         } else if (this.isTrustedImageUrl(targetCoverImage)) {
           uploadedCoverUrl = targetCoverImage;
@@ -444,17 +489,51 @@ export const listingService = {
 
       let originalUrls = undefined;
       if (listingData.specifications?.originalImages && Array.isArray(listingData.specifications.originalImages)) {
-        try {
-          originalUrls = await this.uploadImages(effectiveSellerId, listingData.specifications.originalImages);
-        } catch (origErr) {
-          console.warn('Original photos storage upload notice:', origErr);
+        const origs = listingData.specifications.originalImages;
+        const resolvedOrigs = [];
+        const neededUploads = [];
+        for (let i = 0; i < origs.length; i++) {
+          const o = origs[i];
+          if (!o) continue;
+          if (uploadCache.has(o)) {
+            resolvedOrigs[i] = uploadCache.get(o);
+          } else if (sourceImages[i] && o === sourceImages[i] && finalUrls[i]) {
+            resolvedOrigs[i] = finalUrls[i];
+            uploadCache.set(o, finalUrls[i]);
+          } else if (typeof o === 'string' && this.isTrustedImageUrl(o)) {
+            resolvedOrigs[i] = o;
+          } else if (typeof o === 'string' && o.startsWith('data:image/')) {
+            neededUploads.push({ index: i, item: o });
+          }
         }
+
+        if (neededUploads.length > 0) {
+          try {
+            const newlyUploaded = await this.uploadImages(
+              effectiveSellerId,
+              neededUploads.map((nu) => nu.item),
+              uploadCache
+            );
+            neededUploads.forEach((nu, idx) => {
+              if (newlyUploaded[idx]) {
+                resolvedOrigs[nu.index] = newlyUploaded[idx];
+              }
+            });
+          } catch (origErr) {
+            console.warn('Original photos storage upload notice:', origErr);
+          }
+        }
+        originalUrls = resolvedOrigs.filter(Boolean);
       }
 
       let uploadedCoverViewImages = undefined;
       if (listingData.specifications?.coverViewImages && typeof listingData.specifications.coverViewImages === 'object') {
         try {
-          uploadedCoverViewImages = await this.uploadCoverViewImagesMap(effectiveSellerId, listingData.specifications.coverViewImages);
+          uploadedCoverViewImages = await this.uploadCoverViewImagesMap(
+            effectiveSellerId,
+            listingData.specifications.coverViewImages,
+            uploadCache
+          );
         } catch (cvErr) {
           console.warn('Cover view images storage upload notice:', cvErr);
         }
@@ -501,6 +580,9 @@ export const listingService = {
     if (!isUuid) return null;
 
     // 1. Process and upload updated images if provided
+    const uploadCache = new Map();
+    let finalUrls = [];
+
     if (updatedFields.images && updatedFields.images.length > 0) {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
@@ -513,9 +595,21 @@ export const listingService = {
             .eq('listing_id', listingId)
             .order('sort_order', { ascending: true });
 
-          const finalUrls = await this.uploadImages(activeUser.id, updatedFields.images);
+          // Deduplicate incoming images array
+          const rawIncoming = updatedFields.images;
+          const dedupedIncoming = [];
+          const seenIncoming = new Set();
+          for (const img of rawIncoming) {
+            if (img && !seenIncoming.has(img)) {
+              seenIncoming.add(img);
+              dedupedIncoming.push(img);
+            }
+          }
+
+          finalUrls = await this.uploadImages(activeUser.id, dedupedIncoming, uploadCache);
           if (finalUrls && finalUrls.length > 0) {
-            const targetUrls = finalUrls.slice(0, 5);
+            // Strictly unique URLs to avoid duplicate rows in listing_images
+            const targetUrls = Array.from(new Set(finalUrls)).slice(0, 5);
             const existingRows = Array.isArray(existingImgRows) ? existingImgRows : [];
 
             // In-place update existing rows first so listing_images is NEVER empty (prevents blank images for other users)
@@ -540,7 +634,7 @@ export const listingService = {
               }
             });
 
-            // Extra old rows if user removed some photos
+            // Extra old rows if user removed some photos or if duplicate rows existed previously
             if (existingRows.length > targetUrls.length) {
               const surplusRows = existingRows.slice(targetUrls.length);
               surplusRows.forEach((r) => idsToDelete.push(r.id));
@@ -573,10 +667,10 @@ export const listingService = {
 
             // Safely clean up old physical storage files that are no longer part of this listing
             if (Array.isArray(existingImgRows) && existingImgRows.length > 0) {
-              const finalUrlsSet = new Set(finalUrls);
+              const targetUrlsSet = new Set(targetUrls);
               const urlsToRemove = existingImgRows
                 .map((row) => row?.image_url)
-                .filter((url) => url && typeof url === 'string' && !finalUrlsSet.has(url));
+                .filter((url) => url && typeof url === 'string' && !targetUrlsSet.has(url));
 
               if (urlsToRemove.length > 0) {
                 await deleteStorageFiles(urlsToRemove, 'listing-images');
@@ -590,7 +684,7 @@ export const listingService = {
       }
     }
 
-    // 2. Also upload and persist coverImage & original uncropped images if provided in specifications
+    // 2. Also upload and persist coverImage & original uncropped images if provided in specifications (reusing URLs without duplicate uploads)
     const knownSpecKeys = [
       'brand', 'model', 'usageDuration', 'accessories', 'gearCount', 'engine', 'age',
       'material', 'dimensions', 'size', 'departmentSpec', 'author', 'edition', 'subject',
@@ -612,20 +706,52 @@ export const listingService = {
         const activeUser = sessionData?.session?.user;
         if (activeUser?.id) {
           const targetCover = finalSpecifications.coverImage || updatedFields.coverImage;
-          if (targetCover && typeof targetCover === 'string' && targetCover.startsWith('data:image/')) {
-            const coverUploads = await this.uploadImages(activeUser.id, [targetCover]);
-            if (coverUploads && coverUploads.length > 0) {
-              finalSpecifications.coverImage = coverUploads[0];
+          if (targetCover) {
+            if (uploadCache.has(targetCover)) {
+              finalSpecifications.coverImage = uploadCache.get(targetCover);
+            } else if (typeof targetCover === 'string' && targetCover.startsWith('data:image/')) {
+              const coverUploads = await this.uploadImages(activeUser.id, [targetCover], uploadCache);
+              if (coverUploads && coverUploads.length > 0) {
+                finalSpecifications.coverImage = coverUploads[0];
+              }
             }
           }
           if (finalSpecifications.originalImages && Array.isArray(finalSpecifications.originalImages)) {
-            const originalUrls = await this.uploadImages(activeUser.id, finalSpecifications.originalImages);
-            if (originalUrls && originalUrls.length > 0) {
-              finalSpecifications.originalImages = originalUrls;
+            const origs = finalSpecifications.originalImages;
+            const resolvedOrigs = [];
+            const neededOrigUploads = [];
+            for (let i = 0; i < origs.length; i++) {
+              const o = origs[i];
+              if (!o) continue;
+              if (uploadCache.has(o)) {
+                resolvedOrigs[i] = uploadCache.get(o);
+              } else if (updatedFields.images && updatedFields.images[i] && o === updatedFields.images[i] && finalUrls[i]) {
+                resolvedOrigs[i] = finalUrls[i];
+                uploadCache.set(o, finalUrls[i]);
+              } else if (typeof o === 'string' && this.isTrustedImageUrl(o)) {
+                resolvedOrigs[i] = o;
+              } else if (typeof o === 'string' && o.startsWith('data:image/')) {
+                neededOrigUploads.push({ index: i, item: o });
+              }
             }
+            if (neededOrigUploads.length > 0) {
+              const newlyUp = await this.uploadImages(
+                activeUser.id,
+                neededOrigUploads.map((n) => n.item),
+                uploadCache
+              );
+              neededOrigUploads.forEach((nu, idx) => {
+                if (newlyUp[idx]) resolvedOrigs[nu.index] = newlyUp[idx];
+              });
+            }
+            finalSpecifications.originalImages = resolvedOrigs.filter(Boolean);
           }
           if (finalSpecifications.coverViewImages && typeof finalSpecifications.coverViewImages === 'object') {
-            finalSpecifications.coverViewImages = await this.uploadCoverViewImagesMap(activeUser.id, finalSpecifications.coverViewImages);
+            finalSpecifications.coverViewImages = await this.uploadCoverViewImagesMap(
+              activeUser.id,
+              finalSpecifications.coverViewImages,
+              uploadCache
+            );
           }
         }
       } catch (origErr) {
@@ -727,7 +853,8 @@ export const listingService = {
    * Toggle or set sold status (7-day storage lifecycle management)
    */
   async toggleSoldStatus(listingId, currentStatus) {
-    const newStatus = currentStatus === 'sold' ? 'available' : 'sold';
+    const isSoldOrArchived = currentStatus === 'sold' || currentStatus === 'archived';
+    const newStatus = isSoldOrArchived ? 'available' : 'sold';
     const payload = { status: newStatus };
     if (newStatus === 'sold') {
       const now = new Date();
@@ -791,6 +918,9 @@ export const listingService = {
         if (specs.coverImage && typeof specs.coverImage === 'string') {
           candidateUrls.push(specs.coverImage);
         }
+        if (specs.cover_image && typeof specs.cover_image === 'string') {
+          candidateUrls.push(specs.cover_image);
+        }
         if (Array.isArray(specs.originalImages)) {
           specs.originalImages.forEach((u) => {
             if (typeof u === 'string') candidateUrls.push(u);
@@ -809,22 +939,29 @@ export const listingService = {
       // 5. Delete records from listing_images table
       await supabase.from('listing_images').delete().eq('listing_id', targetUuid);
 
-      // 6. Clean image references from specifications on the listing record
-      if (specs && (specs.coverImage || specs.originalImages || specs.coverViewImages)) {
-        try {
-          const cleanedSpecs = { ...specs };
-          delete cleanedSpecs.coverImage;
-          delete cleanedSpecs.originalImages;
-          delete cleanedSpecs.coverViewImages;
-          cleanedSpecs.images_purged = true;
-          cleanedSpecs.images_purged_at = new Date().toISOString();
+      // 6. Clean image references from specifications and transition to 'archived'
+      try {
+        const rawSpecs = specs && typeof specs === 'object' ? specs : {};
+        const cleanedSpecs = { ...rawSpecs };
+        delete cleanedSpecs.coverImage;
+        delete cleanedSpecs.cover_image;
+        delete cleanedSpecs.originalImages;
+        delete cleanedSpecs.coverViewImages;
+        delete cleanedSpecs.coverViewConfigs;
+        delete cleanedSpecs.savedCropConfigs;
+        cleanedSpecs.images_purged = true;
+        cleanedSpecs.images_purged_at = new Date().toISOString();
 
-          await supabase
-            .from('listings')
-            .update({ specifications: cleanedSpecs })
-            .eq('id', targetUuid);
-        } catch (e) {}
-      }
+        await supabase
+          .from('listings')
+          .update({
+            status: 'archived',
+            auto_delete_at: null,
+            specifications: cleanedSpecs,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', targetUuid);
+      } catch (e) {}
 
       return { success: true, removedCount };
     } catch (storageErr) {
@@ -996,11 +1133,13 @@ export const listingService = {
       imageList = [...row.images]
         .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
         .map((img) => (typeof img === 'string' ? img : img.image_url || ''))
-        .filter((url) => listingService.isTrustedImageUrl(url));
+        .filter((url) => listingService.isTrustedImageUrl(url) && !url.includes('placeholder'));
     }
 
-    const mainImage = imageList[0] || '/images/placeholder.svg';
-    const coverImage = row.specifications?.coverImage || row.specifications?.cover_image || null;
+    const isPurged = row.status === 'archived' || Boolean(row.specifications?.images_purged);
+    const mainImage = !isPurged && imageList.length > 0 ? imageList[0] : '/images/placeholder.svg';
+    const rawCover = !isPurged ? (row.specifications?.coverImage || row.specifications?.cover_image || null) : null;
+    const coverImage = rawCover && !rawCover.includes('placeholder') ? rawCover : mainImage;
 
     return {
       id: row.id,
@@ -1013,9 +1152,9 @@ export const listingService = {
       pickupLocation: row.pickup_location,
       negotiable: row.negotiable,
       status: row.status,
-      coverImage: coverImage || mainImage,
-      image: coverImage || mainImage,
-      images: imageList.length > 0 ? imageList : [mainImage],
+      coverImage: coverImage,
+      image: coverImage,
+      images: !isPurged && imageList.length > 0 ? imageList : ['/images/placeholder.svg'],
       seller_id: row.seller_id || row.seller?.id,
       seller: {
         id: row.seller?.id || row.seller_id,

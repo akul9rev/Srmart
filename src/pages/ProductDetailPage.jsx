@@ -146,9 +146,27 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const isSaved = product ? (savedProductIds || []).some((id) => String(id) === String(product.id)) : false;
-  const isSold = product?.status === 'sold';
+  const isSold = product?.status === 'sold' || product?.status === 'archived';
+  const isPurged = product?.status === 'archived' || Boolean(product?.specifications?.images_purged);
+
+  const isPastGracePeriod = (prod) => {
+    if (!prod) return false;
+    if (prod.status === 'archived' || Boolean(prod.specifications?.images_purged)) return true;
+    if (prod.status !== 'sold') return false;
+    const soldTime = prod.sold_at
+      ? new Date(prod.sold_at).getTime()
+      : prod.auto_delete_at
+      ? new Date(prod.auto_delete_at).getTime() - 7 * 24 * 60 * 60 * 1000
+      : null;
+    const hasRealImgs = Array.isArray(prod.images) && prod.images.length > 0 && !prod.images[0]?.includes?.('placeholder');
+    if (!hasRealImgs) return true;
+    if (!soldTime) return false;
+    return (Date.now() - soldTime) > 7 * 24 * 60 * 60 * 1000;
+  };
+
   const isProductReported = Boolean(product?.id && isListingReported && isListingReported(product.id));
   const incomingImages = useMemo(() => {
+    if (isPurged) return ['/images/placeholder.svg'];
     let imgs = product?.images && product.images.length > 0 ? product.images : (product?.image ? [product.image] : ['/images/placeholder.svg']);
     // Fallback for legacy listings where image 0 was previously overwritten by the cover card crop
     const legacyCover = product?.coverImage || product?.specifications?.coverImage;
@@ -157,11 +175,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       imgs = [originalFirst, ...imgs.slice(1)];
     }
     return imgs;
-  }, [product?.images, product?.image, product?.coverImage, product?.specifications]);
+  }, [product?.images, product?.image, product?.coverImage, product?.specifications, isPurged]);
 
   const hasRealIncomingImages = useMemo(() => {
-    return incomingImages.some((img) => img && !img.includes('placeholder.svg'));
-  }, [incomingImages]);
+    return !isPurged && incomingImages.some((img) => img && !img.includes('placeholder.svg'));
+  }, [incomingImages, isPurged]);
 
   // Keep track of the last known valid images
   const lastValidImagesRef = useRef(hasRealIncomingImages ? incomingImages : []);
@@ -169,10 +187,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     lastValidImagesRef.current = incomingImages;
   }
 
-  // If incoming images temporarily dropped to placeholder, retain last valid images
-  const productImages = hasRealIncomingImages 
-    ? incomingImages 
-    : (lastValidImagesRef.current.length > 0 ? lastValidImagesRef.current : incomingImages);
+  // If incoming images temporarily dropped to placeholder, retain last valid images only if not purged
+  const productImages = isPurged
+    ? ['/images/placeholder.svg']
+    : (hasRealIncomingImages 
+        ? incomingImages 
+        : (lastValidImagesRef.current.length > 0 ? lastValidImagesRef.current : incomingImages));
 
   const rawActiveImage = productImages[selectedImageIndex] || productImages[0];
 
@@ -402,13 +422,19 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       setConfirmSoldModalOpen(false);
       return;
     }
+    const pastGrace = isPastGracePeriod(product);
+    if (isSold && pastGrace) {
+      setConfirmSoldModalOpen(false);
+      onNavigate(`/publish?edit=${product.slug || product.id}`);
+      return;
+    }
     try {
       await toggleSoldStatus(product.id);
       setConfirmSoldModalOpen(false);
-      showToast(product.status === 'sold' ? 'Listing re-marked as Available!' : 'Listing marked as sold. Its photos will be automatically removed after 7 days. You can relist it anytime before then.');
+      showToast(isSold ? 'Listing re-marked as Available!' : 'Listing marked as sold. Its photos will be automatically removed after 7 days. You can relist it anytime before then.');
     } catch (err) {
       setConfirmSoldModalOpen(false);
-      showToast("Failed to update listing status. Please try again.");
+      showToast(err?.message || "Failed to update listing status. Please try again.");
     }
   };
 
@@ -530,55 +556,74 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
 
       {/* Standardized Mark Sold / Re-List Confirmation Modal */}
-      {confirmSoldModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <h3 className="font-unica text-xl text-white uppercase tracking-wider">
-                {isSold ? 'Re-List Listing' : 'Mark As Sold'}
-              </h3>
-              <button
-                onClick={() => setConfirmSoldModalOpen(false)}
-                className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm"
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </div>
+      {confirmSoldModalOpen && (() => {
+        const pastGrace = isPastGracePeriod(product);
 
-            {/* Content Body */}
-            <div className="space-y-4 text-xs">
-              <p className="text-white/80 leading-relaxed">
-                {isSold
-                  ? 'Are you sure you want to re-list this item? It will become AVAILABLE on the campus marketplace so buyers can chat with you.'
-                  : 'Are you sure you want to mark this item as SOLD? Its photos will be automatically removed after 7 days. You can relist it anytime before then.'}
-              </p>
-
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
+        return (
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+            <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
+              {/* Header */}
+              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <h3 className="font-unica text-xl text-white uppercase tracking-wider">
+                  {isSold ? 'Re-List Listing' : 'Mark As Sold'}
+                </h3>
                 <button
-                  type="button"
                   onClick={() => setConfirmSoldModalOpen(false)}
-                  className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer"
+                  className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm"
+                  aria-label="Close"
                 >
-                  Cancel
+                  ✕
                 </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmMarkSold}
-                  className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
-                    isSold
-                      ? 'bg-[#70D100] text-black hover:bg-[#70D100]/90'
-                      : 'bg-red-500 text-white hover:bg-red-600'
-                  }`}
-                >
-                  {isSold ? 'Re-List Item' : 'Mark Sold'}
-                </button>
+              </div>
+
+              {/* Content Body */}
+              <div className="space-y-4 text-xs">
+                <p className="text-white/80 leading-relaxed">
+                  {isSold
+                    ? pastGrace
+                      ? `Photos for "${product?.title || 'this item'}" were permanently cleared after the 7-day retention period to conserve campus storage. Please upload new photos to re-list this item.`
+                      : `Are you sure you want to re-list "${product?.title || 'this item'}"? It will become AVAILABLE on the campus marketplace so buyers can chat with you.`
+                    : `Are you sure you want to mark "${product?.title || 'this item'}" as SOLD? Its photos will be automatically removed after 7 days. You can relist it anytime before then.`}
+                </p>
+
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmSoldModalOpen(false)}
+                    className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  {isSold && pastGrace ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmSoldModalOpen(false);
+                        onNavigate(`/publish?edit=${product.slug || product.id}`);
+                      }}
+                      className="px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-[#70D100] text-black hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
+                    >
+                      Upload Photos & Re-List
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleConfirmMarkSold}
+                      className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
+                        isSold
+                          ? 'bg-[#70D100] text-black hover:bg-[#70D100]/90'
+                          : 'bg-red-500 text-white hover:bg-red-600'
+                      }`}
+                    >
+                      {isSold ? 'Re-List Item' : 'Mark Sold'}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Delete Listing Confirmation Modal */}
       {confirmDeleteModalOpen && (
