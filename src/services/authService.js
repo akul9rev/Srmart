@@ -388,8 +388,13 @@ export const authService = {
         .maybeSingle();
 
       if (existing?.id) {
-        // Profile already exists: keep existing custom avatar if user uploaded one, purge if Google avatar
-        let preservedAvatar = sanitizeAvatar(existing.avatar_url);
+        // Profile already exists: respect explicit avatar update (including removal to null)
+        let preservedAvatar = 'avatar_url' in extraMetaData
+          ? sanitizeAvatar(extraMetaData.avatar_url)
+          : ('avatar' in extraMetaData
+            ? sanitizeAvatar(extraMetaData.avatar)
+            : sanitizeAvatar(existing.avatar_url));
+
         if (existing.avatar_url && isGoogleAvatar(existing.avatar_url)) {
           supabase
             .from('profiles')

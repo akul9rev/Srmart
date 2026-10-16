@@ -5,7 +5,7 @@
  * deleted listings, and expired sold items.
  */
 
-import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { supabase, isSupabaseConfigured } from '../lib/supabaseClient.js';
 
 /**
  * Extracts the storage object path (e.g., "userId/avatar_123.webp") from a public/render/signed Supabase URL.

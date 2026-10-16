@@ -366,10 +366,24 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       setImgError(false);
       setIsPhotoModalOpen(false);
 
-      const oldAvatar = currentUser?.avatar;
+      const oldAvatar = currentUser?.avatar || currentUser?.avatar_url;
+
+      // 1. Direct DB update on public.profiles for instant database persistence
+      if (currentUser?.id && isSupabaseConfigured) {
+        try {
+          await supabase
+            .from('profiles')
+            .update({ avatar_url: null, updated_at: new Date().toISOString() })
+            .eq('id', currentUser.id);
+        } catch (dbErr) {
+          console.warn('Direct profile avatar reset notice:', dbErr);
+        }
+      }
+
+      // 2. Global state & auth metadata synchronization
       await updateUserProfile({ avatar: null });
 
-      // Permanently remove previous custom avatar from Supabase Storage
+      // 3. Permanently remove previous custom avatar from Supabase Storage
       if (oldAvatar && !isGoogleAvatar(oldAvatar)) {
         await deleteStorageFile(oldAvatar, 'listing-images');
       }
