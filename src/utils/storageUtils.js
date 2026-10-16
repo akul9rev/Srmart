@@ -88,3 +88,50 @@ export async function deleteStorageFile(url, bucket = 'listing-images') {
   const res = await deleteStorageFiles([url], bucket);
   return res.removedCount > 0;
 }
+
+/**
+ * Cleans up all orphaned or previous avatar files in a user's isolated storage folder.
+ * If activeAvatarUrl is null, all avatar files for this user are purged.
+ * If activeAvatarUrl is provided, all avatar files EXCEPT the active one are purged.
+ * @param {string} userId 
+ * @param {string|null} activeAvatarUrl 
+ * @param {string} bucket 
+ * @returns {Promise<{ purgedCount: number }>}
+ */
+export async function cleanupUnusedUserAvatars(userId, activeAvatarUrl = null, bucket = 'listing-images') {
+  if (!isSupabaseConfigured || !userId) return { purgedCount: 0 };
+
+  try {
+    const { data: files, error } = await supabase.storage
+      .from(bucket)
+      .list(userId, { limit: 100 });
+
+    if (error || !Array.isArray(files) || files.length === 0) {
+      return { purgedCount: 0 };
+    }
+
+    const activePath = extractStoragePathFromUrl(activeAvatarUrl, bucket);
+    const activeFileName = activePath ? activePath.split('/').pop() : null;
+
+    const filesToRemove = files
+      .filter((f) => f && f.name && f.name.startsWith('avatar_') && f.name !== activeFileName)
+      .map((f) => `${userId}/${f.name}`);
+
+    if (filesToRemove.length === 0) return { purgedCount: 0 };
+
+    const { error: removeErr } = await supabase.storage
+      .from(bucket)
+      .remove(filesToRemove);
+
+    if (removeErr) {
+      console.warn('[STORAGE] Notice removing unused avatars:', removeErr.message);
+      return { purgedCount: 0 };
+    }
+
+    return { purgedCount: filesToRemove.length };
+  } catch (err) {
+    console.warn('[STORAGE] Exception cleaning unused avatars:', err?.message || err);
+    return { purgedCount: 0 };
+  }
+}
+

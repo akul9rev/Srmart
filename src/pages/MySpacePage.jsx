@@ -7,7 +7,7 @@ import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
-import { deleteStorageFile } from '../utils/storageUtils';
+import { deleteStorageFile, cleanupUnusedUserAvatars } from '../utils/storageUtils';
 
 const DEPARTMENTS = [
   'CTech Department',
@@ -112,13 +112,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const deptRef = useRef(null);
   const yearRef = useRef(null);
 
-  // Automatically refresh user's listings and saved items on visit without requiring a manual reload
+  // Automatically refresh user's listings, saved items, and clean unused storage files on visit
   useEffect(() => {
     if (currentUser?.id) {
       refreshUserData?.();
       listingService.cleanupExpiredSoldImages(currentUser.id).catch(() => {});
+      cleanupUnusedUserAvatars(currentUser.id, currentUser.avatar).catch(() => {});
     }
-  }, [currentUser?.id]);
+  }, [currentUser?.id, currentUser?.avatar]);
 
   const isPastGracePeriod = (item) => {
     if (!item || item.status !== 'sold') return false;
@@ -316,10 +317,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         });
       }
 
-      const oldAvatar = currentUser?.avatar;
+      const oldAvatar = currentUser?.avatar || currentUser?.avatar_url;
       await updateUserProfile({ avatar: avatarUrl });
 
-      // Clean up previous custom avatar from Supabase Storage to prevent storage leaks
+      // Clean up previous custom avatar and any orphaned avatar files from Supabase Storage
+      if (currentUser?.id) {
+        cleanupUnusedUserAvatars(currentUser.id, avatarUrl).catch(() => {});
+      }
       if (oldAvatar && oldAvatar !== avatarUrl && !isGoogleAvatar(oldAvatar)) {
         deleteStorageFile(oldAvatar, 'listing-images').catch(() => {});
       }
@@ -383,7 +387,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       // 2. Global state & auth metadata synchronization
       await updateUserProfile({ avatar: null });
 
-      // 3. Permanently remove previous custom avatar from Supabase Storage
+      // 3. Permanently remove all avatar files from Supabase Storage
+      if (currentUser?.id) {
+        await cleanupUnusedUserAvatars(currentUser.id, null);
+      }
       if (oldAvatar && !isGoogleAvatar(oldAvatar)) {
         await deleteStorageFile(oldAvatar, 'listing-images');
       }
