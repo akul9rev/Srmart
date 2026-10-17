@@ -128,23 +128,18 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const checkIsSold = (item) => {
     if (!item) return false;
     const s = String(item.status || '').toLowerCase().trim();
-    if (s === 'sold' || s === 'archived') return true;
-    if (item.sold_at && (Date.now() - new Date(item.sold_at).getTime() > 0)) return true;
-    if (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= Date.now()) return true;
-    return false;
+    return s === 'sold' || s === 'archived';
   };
 
   const isPastGracePeriod = (item) => {
-    if (!item) return false;
+    if (!item || !checkIsSold(item)) return false;
     const now = Date.now();
     if (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= now) return true;
     if (item.sold_at && (now - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
-    if (checkIsSold(item)) {
-      const hasPhotos = (Array.isArray(item.images) && item.images.length > 0 && !item.images[0]?.includes('placeholder')) ||
-        (item.coverImage && !item.coverImage.includes('placeholder')) ||
-        (item.image && !item.image.includes('placeholder'));
-      if (!hasPhotos) return true;
-    }
+    const hasPhotos = (Array.isArray(item.images) && item.images.length > 0 && !item.images[0]?.includes('placeholder')) ||
+      (item.coverImage && !item.coverImage.includes('placeholder')) ||
+      (item.image && !item.image.includes('placeholder'));
+    if (!hasPhotos) return true;
     return false;
   };
 

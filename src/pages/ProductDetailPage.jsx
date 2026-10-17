@@ -147,16 +147,16 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const isPastGracePeriod = (p) => {
     if (!p) return false;
+    const s = String(p.status || '').toLowerCase().trim();
+    if (s !== 'sold' && s !== 'archived') return false;
+
     const now = Date.now();
     if (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= now) return true;
     if (p.sold_at && (now - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
-    const s = String(p.status || '').toLowerCase().trim();
-    if (s === 'sold' || s === 'archived') {
-      const hasPhotos = (Array.isArray(p.images) && p.images.length > 0 && !p.images[0]?.includes('placeholder')) ||
-        (p.coverImage && !p.coverImage.includes('placeholder')) ||
-        (p.image && !p.image.includes('placeholder'));
-      if (!hasPhotos) return true;
-    }
+    const hasPhotos = (Array.isArray(p.images) && p.images.length > 0 && !p.images[0]?.includes('placeholder')) ||
+      (p.coverImage && !p.coverImage.includes('placeholder')) ||
+      (p.image && !p.image.includes('placeholder'));
+    if (!hasPhotos) return true;
     return false;
   };
 
@@ -164,10 +164,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     product &&
     (
       String(product.status || '').toLowerCase().trim() === 'sold' ||
-      String(product.status || '').toLowerCase().trim() === 'archived' ||
-      (product.sold_at && (Date.now() - new Date(product.sold_at).getTime() > 0)) ||
-      (product.auto_delete_at && new Date(product.auto_delete_at).getTime() <= Date.now()) ||
-      isPastGracePeriod(product)
+      String(product.status || '').toLowerCase().trim() === 'archived'
     )
   );
 
@@ -420,7 +417,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     );
   }
 
-  if (fetching && !product) {
+  if (fetching || (!product && !fetchError)) {
     return (
       <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
         <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
@@ -465,7 +462,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     );
   }
 
-  if (!product || (expiredSold && !isOwner)) {
+  if (!product) {
     return (
       <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
         <div className="max-w-md w-full mx-auto bg-[#0f110d] text-white rounded-[24px] border border-white/15 p-8 shadow-2xl space-y-4 animate-fadeIn">
@@ -475,13 +472,37 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               <line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
           </div>
-          <h2 className="text-xl font-unica uppercase tracking-wider text-white">
-            {expiredSold ? 'Listing Unavailable' : 'Listing Not Found'}
-          </h2>
+          <h2 className="text-xl font-unica uppercase tracking-wider text-white">Listing Not Found</h2>
           <p className="text-white/60 text-xs sm:text-sm">
-            {expiredSold
-              ? 'This item was sold and has been permanently removed from the campus marketplace.'
-              : 'This listing may have been removed or is no longer available on the campus marketplace.'}
+            This listing may have been removed or is no longer available on the campus marketplace.
+          </p>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('/browse')}
+              className="px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md"
+            >
+              Browse Other Listings
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (expiredSold && !isOwner) {
+    return (
+      <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
+        <div className="max-w-md w-full mx-auto bg-[#0f110d] text-white rounded-[24px] border border-white/15 p-8 shadow-2xl space-y-4 animate-fadeIn">
+          <div className="w-12 h-12 rounded-xl bg-white/10 border border-white/15 text-white/70 flex items-center justify-center mx-auto text-xl font-bold">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+          </div>
+          <h2 className="text-xl font-unica uppercase tracking-wider text-white">Listing Unavailable</h2>
+          <p className="text-white/60 text-xs sm:text-sm">
+            This item was sold and has been permanently removed from the campus marketplace.
           </p>
           <div className="pt-2">
             <button

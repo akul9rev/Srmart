@@ -4661,8 +4661,6 @@ export function MarketplaceProvider({ children }) {
       if (!product || product.isDeleted) return false;
       const s = String(product.status || '').toLowerCase().trim();
       if (s !== 'available') return false;
-      if (product.sold_at && (Date.now() - new Date(product.sold_at).getTime() > 0)) return false;
-      if (product.auto_delete_at && new Date(product.auto_delete_at).getTime() <= Date.now()) return false;
       const matchesCategory =
         selectedCategory === 'All' ||
         (product.category && product.category.toLowerCase() === selectedCategory.toLowerCase());
