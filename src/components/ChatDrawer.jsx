@@ -2127,8 +2127,7 @@ export default function ChatDrawer({ onNavigate }) {
 
       const cid = String(c.id);
       const isCurrentlyActive = isChatDrawerOpen && String(currentConvId) === cid;
-      const isExplicitlyRead = c.unread === false && (!c.unreadCount || c.unreadCount === 0);
-      if (isCurrentlyActive || isExplicitlyRead) return false;
+      if (isCurrentlyActive) return false;
 
       const unreadNotifsForConv = (notifications || []).filter(
         (n) => !n.read && (n.type === 'chat' || n.type === 'message' || !n.type) && String(n.conversationId || n.conversation_id) === cid
@@ -4008,7 +4007,6 @@ export default function ChatDrawer({ onNavigate }) {
                       const isPinned = (pinnedConvIds || []).includes(conv.id);
                       const cid = String(conv.id);
                       const isCurrentlyActive = isChatDrawerOpen && String(currentConvId) === cid;
-                      const isExplicitlyRead = conv.unread === false && (!conv.unreadCount || conv.unreadCount === 0);
 
                       const unsentIds = chatService.getUnsentMessageIds();
                       const validMsgs = (conv.messages || []).filter(
@@ -4038,7 +4036,7 @@ export default function ChatDrawer({ onNavigate }) {
                       let isUnread = false;
                       let unreadCount = 0;
 
-                      if (!isCurrentlyActive && !isExplicitlyRead) {
+                      if (!isCurrentlyActive) {
                         const unreadMsgs = sortedMsgs.filter(
                           (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
                         );
@@ -4047,13 +4045,12 @@ export default function ChatDrawer({ onNavigate }) {
                           unreadCount = unreadMsgs.length;
                         } else if (unreadNotifsForConv.length > 0) {
                           unreadCount = unreadNotifsForConv.length;
-                        } else {
-                          unreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
-                        }
-
-                        if (unreadCount === 0 && Boolean(conv.unread) && !isFromMe) {
+                        } else if (Number(conv.unreadCount || 0) > 0) {
+                          unreadCount = Number(conv.unreadCount);
+                        } else if (Boolean(conv.unread) && !isFromMe) {
                           unreadCount = 1;
                         }
+
                         isUnread = unreadCount > 0 || Boolean(conv.unread);
                       }
 

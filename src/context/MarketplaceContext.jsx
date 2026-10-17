@@ -442,9 +442,16 @@ export function MarketplaceProvider({ children }) {
             const cid = String(c.id);
             const lastReadTs = chatService.getLastReadTimestamp(cid);
             const validMsgs = (c.messages || []).filter((m) => !isMsgDeleted(m));
-            const isLastMsgBeforeRead = lastReadTs > 0 && c.lastMessageAt && new Date(c.lastMessageAt).getTime() <= lastReadTs;
-            const isExplicitlyRead = c.unread === false && (!c.unreadCount || c.unreadCount === 0);
-            const isRead = isExplicitlyRead || isLastMsgBeforeRead;
+            const lastMsg = validMsgs.length > 0 ? validMsgs[validMsgs.length - 1] : null;
+            const effectiveTs = c.lastMessageAt || c.last_message_at || c.created_at || (lastMsg ? (lastMsg.createdAt || lastMsg.created_at) : null);
+            const isLastMsgBeforeRead = lastReadTs > 0 && effectiveTs && new Date(effectiveTs).getTime() <= lastReadTs;
+
+            // Check if there are unread messages from other user
+            const hasUnreadIncoming = validMsgs.some(
+              (m) => !m.read && m.sender !== 'me' && (!cachedUserId || String(m.sender_id) !== String(cachedUserId))
+            );
+            const isUnread = !isLastMsgBeforeRead && (hasUnreadIncoming || Boolean(c.unread) || Number(c.unreadCount || 0) > 0);
+            const unreadCount = isUnread ? Math.max(1, Number(c.unreadCount || (hasUnreadIncoming ? validMsgs.filter((m) => !m.read && m.sender !== 'me').length : 1))) : 0;
 
             const deletedIds = getDeletedListingIds();
             const isDeletedListing = Boolean(
@@ -455,16 +462,14 @@ export function MarketplaceProvider({ children }) {
               (c.productId && deletedIds.has(String(c.productId).toLowerCase()))
             );
 
-            const lastMsg = validMsgs.length > 0 ? validMsgs[validMsgs.length - 1] : null;
-            const effectiveTs = c.lastMessageAt || c.last_message_at || c.created_at || (lastMsg ? (lastMsg.createdAt || lastMsg.created_at) : null);
             const dynamicallyFormattedTime = effectiveTs ? chatService.formatInboxTime(effectiveTs) : (c.lastTime || 'Recently');
 
             return {
               ...c,
               lastTime: dynamicallyFormattedTime,
               lastMessageAt: effectiveTs || c.lastMessageAt || null,
-              unread: !isRead && Boolean(c.unread || (c.unreadCount && Number(c.unreadCount) > 0)),
-              unreadCount: isRead ? 0 : Number(c.unreadCount || (c.unread ? 1 : 0)),
+              unread: isUnread,
+              unreadCount: unreadCount,
               messages: validMsgs,
               isItemDeleted: isDeletedListing,
               itemDeleted: isDeletedListing,
