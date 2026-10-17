@@ -28,16 +28,32 @@ RETURNS TRIGGER AS $$
 BEGIN
   -- When item is marked sold, compute 7-day auto-delete deadline
   IF NEW.status = 'sold' AND (OLD.status IS DISTINCT FROM 'sold') THEN
-    NEW.sold_at := NOW();
-    NEW.auto_delete_at := NOW() + INTERVAL '7 days';
+    IF NEW.sold_at IS NULL THEN
+      NEW.sold_at := NOW();
+    END IF;
+    IF NEW.auto_delete_at IS NULL THEN
+      NEW.auto_delete_at := NEW.sold_at + INTERVAL '7 days';
+    END IF;
   -- Protect existing sold timestamps from client tampering while listing remains sold
   ELSIF NEW.status = 'sold' AND OLD.status = 'sold' THEN
-    IF current_user <> 'service_role' THEN
-      NEW.sold_at := OLD.sold_at;
-      NEW.auto_delete_at := OLD.auto_delete_at;
+    -- Only protect against client-role tampering (auth.role() = 'authenticated' or 'anon')
+    -- Allow direct database admins/testers (postgres, supabase_admin, service_role) to update sold_at / auto_delete_at freely
+    IF current_user IN ('authenticated', 'anon') OR (COALESCE(current_setting('request.jwt.claim.role', true), '') IN ('authenticated', 'anon')) THEN
+      IF NEW.sold_at IS NOT NULL AND OLD.sold_at IS NOT NULL AND NEW.sold_at <> OLD.sold_at THEN
+        NEW.sold_at := OLD.sold_at;
+      END IF;
+      IF NEW.auto_delete_at IS NOT NULL AND OLD.auto_delete_at IS NOT NULL AND NEW.auto_delete_at <> OLD.auto_delete_at THEN
+        NEW.auto_delete_at := OLD.auto_delete_at;
+      END IF;
     END IF;
-  -- When item is relisted back to available, immediately cancel auto-delete
+  -- When item is relisted back to available
   ELSIF NEW.status = 'available' AND OLD.status = 'sold' THEN
+    -- HARD GUARD: Do NOT allow relisting if 7-day period has passed or photos have been purged!
+    IF (OLD.auto_delete_at IS NOT NULL AND OLD.auto_delete_at <= NOW())
+       OR (OLD.sold_at IS NOT NULL AND OLD.sold_at <= NOW() - INTERVAL '7 days')
+       OR (OLD.specifications->>'photos_purged' = 'true') THEN
+      RAISE EXCEPTION 'Cannot relist expired listing after 7-day retention period. Photos have been permanently deleted.';
+    END IF;
     NEW.sold_at := NULL;
     NEW.auto_delete_at := NULL;
   END IF;
@@ -56,7 +72,51 @@ CREATE INDEX IF NOT EXISTS idx_listings_sold_auto_delete
   ON public.listings(status, auto_delete_at) 
   WHERE status = 'sold' AND auto_delete_at IS NOT NULL;
 
--- 5. Grant required permissions to service_role for backend cleanup runner
+-- 5. Helper function to simulate an expired sold listing for testing
+CREATE OR REPLACE FUNCTION public.test_expire_sold_listing(p_listing_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_count INT := 0;
+BEGIN
+  -- 1. Remove rows from listing_images table
+  DELETE FROM public.listing_images WHERE listing_id = p_listing_id;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+
+  -- 2. Update listing row: sold 8 days ago, clean specs, mark photos_purged
+  UPDATE public.listings
+  SET status = 'sold',
+      sold_at = NOW() - INTERVAL '8 days',
+      auto_delete_at = NOW() - INTERVAL '1 day',
+      specifications = (
+        COALESCE(specifications, '{}'::jsonb)
+        - 'coverImage'
+        - 'cover_image'
+        - 'originalImages'
+        - 'coverViewImages'
+        - 'coverViewConfigs'
+        - 'savedCropConfigs'
+        || jsonb_build_object('photos_purged', true)
+      ),
+      updated_at = NOW()
+  WHERE id = p_listing_id;
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'listing_id', p_listing_id,
+    'images_table_rows_deleted', v_count,
+    'message', 'Listing successfully marked as sold 8 days ago with photos purged.'
+  );
+END;
+$$;
+GRANT EXECUTE ON FUNCTION public.test_expire_sold_listing(UUID) TO postgres;
+GRANT EXECUTE ON FUNCTION public.test_expire_sold_listing(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.test_expire_sold_listing(UUID) TO service_role;
+
+-- 6. Grant required permissions to service_role for backend cleanup runner
 GRANT USAGE ON SCHEMA public TO service_role;
 GRANT SELECT, UPDATE ON public.listings TO service_role;
 GRANT SELECT, DELETE ON public.listing_images TO service_role;

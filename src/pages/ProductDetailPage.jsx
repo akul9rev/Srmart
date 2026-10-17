@@ -154,6 +154,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     const s = String(p.status || '').toLowerCase().trim();
     if (s !== 'sold' && s !== 'archived') return false;
 
+    if (p.photos_purged === true || p.specifications?.photos_purged === true) return true;
+
     const now = Date.now();
     if (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= now) return true;
     if (p.sold_at && (now - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
@@ -174,6 +176,30 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const expiredSold = isPastGracePeriod(product);
   const isProductReported = Boolean(product?.id && isListingReported && isListingReported(product.id));
+
+  // If listing is sold past 7 days, trigger background purge of photos if not yet purged
+  useEffect(() => {
+    if (product?.id && isSold && isSeller) {
+      const now = Date.now();
+      const isExpired = Boolean(
+        product.photos_purged ||
+        product.specifications?.photos_purged ||
+        (product.auto_delete_at && new Date(product.auto_delete_at).getTime() <= now) ||
+        (product.sold_at && (now - new Date(product.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+      );
+      if (isExpired && !product.photos_purged && !product.specifications?.photos_purged) {
+        const hasRealPhotos = (Array.isArray(product.images) && product.images.length > 0 && !product.images[0]?.includes('placeholder')) ||
+          (product.coverImage && !product.coverImage.includes('placeholder'));
+        if (hasRealPhotos) {
+          listingService.purgeImagesForListing(product.id).then((res) => {
+            if (res && res.success) {
+              refreshUserData?.();
+            }
+          }).catch(() => {});
+        }
+      }
+    }
+  }, [product?.id, isSold, isSeller]);
 
   const incomingImages = useMemo(() => {
     if (expiredSold) {
@@ -395,6 +421,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     // Never relist an expired sold listing whose photos were deleted
     if (isSold && isPastGracePeriod(product)) {
       setConfirmSoldModalOpen(true);
+      showToast('This listing completed its 7-day retention period. Photos were deleted to save storage. Please upload a new listing.');
       return;
     }
     try {

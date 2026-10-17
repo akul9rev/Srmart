@@ -3874,6 +3874,8 @@ export function MarketplaceProvider({ children }) {
     if (isTargetSold && target) {
       const now = Date.now();
       const pastGrace = Boolean(
+        target.photos_purged ||
+        target.specifications?.photos_purged ||
         (target.auto_delete_at && new Date(target.auto_delete_at).getTime() <= now) ||
         (target.sold_at && (now - new Date(target.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
       );

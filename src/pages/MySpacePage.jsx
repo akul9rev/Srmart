@@ -133,6 +133,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const isPastGracePeriod = (item) => {
     if (!item || !checkIsSold(item)) return false;
+    if (item.photos_purged === true || item.specifications?.photos_purged === true) return true;
     const now = Date.now();
     if (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= now) return true;
     if (item.sold_at && (now - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;

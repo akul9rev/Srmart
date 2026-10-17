@@ -968,7 +968,10 @@ export const listingService = {
           .update({
             status: 'sold',
             auto_delete_at: null,
-            specifications: cleanedSpecs,
+            specifications: {
+              ...cleanedSpecs,
+              photos_purged: true,
+            },
             updated_at: new Date().toISOString(),
           })
           .eq('id', targetUuid);
@@ -989,6 +992,34 @@ export const listingService = {
   async toggleSoldStatus(listingId, currentStatus) {
     if (!isSupabaseConfigured || !listingId) return null;
     const isCurrentlySold = currentStatus === 'sold';
+
+    // Safety check: verify item is not expired before relisting
+    if (isCurrentlySold) {
+      try {
+        const { data: currentListing } = await supabase
+          .from('listings')
+          .select('id, status, sold_at, auto_delete_at, specifications')
+          .eq('id', listingId)
+          .maybeSingle();
+
+        if (currentListing) {
+          const now = Date.now();
+          const isExpired = Boolean(
+            currentListing.specifications?.photos_purged ||
+            (currentListing.auto_delete_at && new Date(currentListing.auto_delete_at).getTime() <= now) ||
+            (currentListing.sold_at && (now - new Date(currentListing.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+          );
+          if (isExpired) {
+            throw new Error('This listing has expired after the 7-day retention period. Photos were deleted to save campus storage space. Please upload a new listing.');
+          }
+        }
+      } catch (err) {
+        if (err.message?.includes('expired') || err.message?.includes('7-day')) {
+          throw err;
+        }
+      }
+    }
+
     const newStatus = isCurrentlySold ? 'available' : 'sold';
     const now = new Date();
     const autoDelete = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
@@ -1020,7 +1051,7 @@ export const listingService = {
 
       let query = supabase
         .from('listings')
-        .select('id, seller_id, status, sold_at, auto_delete_at')
+        .select('id, seller_id, status, sold_at, auto_delete_at, specifications')
         .eq('status', 'sold');
 
       if (effectiveUserId) {
@@ -1035,11 +1066,12 @@ export const listingService = {
       let count = 0;
       for (const item of soldListings) {
         const isExpired = Boolean(
+          item.specifications?.photos_purged ||
           (item.auto_delete_at && item.auto_delete_at <= nowIso) ||
           (item.sold_at && item.sold_at <= sevenDaysAgoIso)
         );
 
-        if (isExpired) {
+        if (isExpired && !item.specifications?.photos_purged) {
           const res = await this.purgeImagesForListing(item.id);
           if (res.success && res.removedCount > 0) {
             count++;
@@ -1163,7 +1195,8 @@ export const listingService = {
         .filter((url) => listingService.isTrustedImageUrl(url) && !url.includes('placeholder'));
     }
 
-    const hasRealImages = imageList.length > 0;
+    const isPhotosPurged = Boolean(row.specifications?.photos_purged || row.photos_purged);
+    const hasRealImages = !isPhotosPurged && imageList.length > 0;
     const mainImage = hasRealImages ? imageList[0] : '/images/placeholder.svg';
     const rawCover = hasRealImages ? (row.specifications?.coverImage || row.specifications?.cover_image || null) : null;
     const coverImage = rawCover && !rawCover.includes('placeholder') ? rawCover : mainImage;
@@ -1180,7 +1213,7 @@ export const listingService = {
       negotiable: row.negotiable,
       coverImage: coverImage,
       image: coverImage,
-      images: imageList.length > 0 ? imageList : ['/images/placeholder.svg'],
+      images: hasRealImages ? imageList : ['/images/placeholder.svg'],
       seller_id: row.seller_id || row.seller?.id,
       seller: {
         id: row.seller?.id || row.seller_id,
@@ -1216,6 +1249,7 @@ export const listingService = {
       status: row.status,
       sold_at: row.sold_at || null,
       auto_delete_at: row.auto_delete_at || null,
+      photos_purged: isPhotosPurged,
     };
   },
 };
