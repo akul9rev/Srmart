@@ -145,6 +145,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [confirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const isSaved = Boolean(
+    product?.id && (savedProductIds || []).some((id) => String(id) === String(product.id))
+  );
+
   const isPastGracePeriod = (p) => {
     if (!p) return false;
     const s = String(p.status || '').toLowerCase().trim();
