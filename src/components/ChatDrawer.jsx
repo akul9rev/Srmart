@@ -2237,19 +2237,26 @@ export default function ChatDrawer({ onNavigate }) {
       const isCurrentlyActive = isChatDrawerOpen && String(currentConvId) === cid;
       if (isCurrentlyActive) return false;
 
-      const unreadNotifsForConv = (notifications || []).filter(
-        (n) => !n.read && (n.type === 'chat' || n.type === 'message' || !n.type) && String(n.conversationId || n.conversation_id) === cid
-      );
+      const lastReadTs = chatService.getLastReadTimestamp(cid, currentUser?.id);
+      const convLastTime = c.lastMessageAt ? new Date(c.lastMessageAt).getTime() : 0;
+      if (lastReadTs > 0 && convLastTime > 0 && convLastTime <= lastReadTs) {
+        return false;
+      }
+
+      // If user sent the latest message, it is not unread
+      const rawSnippet = String(c.lastMessage || '').trim();
+      const isFromMe = (c.lastSenderId && currentUser?.id && String(c.lastSenderId) === String(currentUser.id)) || rawSnippet.startsWith('You: ');
+      if (isFromMe) return false;
+
       const unreadMsgs = (c.messages || []).filter(
         (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
       );
-      const isUnread = Boolean(
-        c.unread ||
-        Number(c.unreadCount || 0) > 0 ||
-        unreadMsgs.length > 0 ||
-        unreadNotifsForConv.length > 0
-      );
-      if (!isUnread) return false;
+      if (Array.isArray(c.messages) && c.messages.length > 0) {
+        if (unreadMsgs.length === 0) return false;
+      } else {
+        const isUnread = Boolean(c.unread || Number(c.unreadCount || 0) > 0);
+        if (!isUnread) return false;
+      }
 
       const cProdId = c.productId ? String(c.productId) : null;
       const cTitle = (c.productTitle || '').trim().toLowerCase();
@@ -4162,8 +4169,11 @@ export default function ChatDrawer({ onNavigate }) {
                         (a, b) => getMsgTimeMs(a) - getMsgTimeMs(b)
                       );
                       const lastMsg = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
-                      const lastMsgTime = lastMsg ? getMsgTimeMs(lastMsg) : 0;
+                      const lastReadTs = chatService.getLastReadTimestamp(cid, currentUser?.id);
                       const convLastTime = conv.lastMessageAt ? new Date(conv.lastMessageAt).getTime() : 0;
+                      const lastMsgTime = lastMsg ? getMsgTimeMs(lastMsg) : 0;
+                      const effectiveLastTime = Math.max(convLastTime, lastMsgTime);
+                      const isReadByTimestamp = Boolean(lastReadTs > 0 && effectiveLastTime > 0 && effectiveLastTime <= lastReadTs);
 
                       // Is conv.lastMessage newer than local cached messages?
                       const hasNewerConvMessage = Boolean(conv.lastMessage && convLastTime > (lastMsgTime + 1000));
@@ -4175,13 +4185,21 @@ export default function ChatDrawer({ onNavigate }) {
                         isFromMe = lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id);
                       }
 
-                      // Deduplicate unread notifications for this conversation so double-broadcasts never show count 2
+                      // Deduplicate unread notifications for this conversation
                       const seenNotifKeys = new Set();
                       let uniqueNotifsCount = 0;
                       (notifications || [])
-                        .filter(
-                          (n) => !n.read && (n.type === 'chat' || n.type === 'message' || !n.type) && String(n.conversationId || n.conversation_id) === cid
-                        )
+                        .filter((n) => {
+                          if (n.read) return false;
+                          if (n.type && n.type !== 'chat' && n.type !== 'message') return false;
+                          if (String(n.conversationId || n.conversation_id) !== cid) return false;
+                          if (currentUser?.id && String(n.sender_id || n.senderId || '') === String(currentUser.id)) return false;
+                          if (lastReadTs > 0 && (n.created_at || n.createdAt)) {
+                            const notifTime = new Date(n.created_at || n.createdAt).getTime();
+                            if (notifTime > 0 && notifTime <= lastReadTs) return false;
+                          }
+                          return true;
+                        })
                         .forEach((n) => {
                           const key = n.messageId ? String(n.messageId) : (n.body ? `${String(n.body).trim()}_${Math.floor(new Date(n.created_at || n.createdAt || 0).getTime() / 4000)}` : String(n.id));
                           if (!seenNotifKeys.has(key)) {
@@ -4190,14 +4208,18 @@ export default function ChatDrawer({ onNavigate }) {
                           }
                         });
 
-                      // Deduplicate unread messages by message ID and by content+time to prevent any duplicate object from showing count 2
+                      // Deduplicate unread messages by message ID and by content+time
                       const seenMsgKeys = new Set();
                       const unreadMsgs = sortedMsgs.filter((m) => {
                         if (m.read || m.sender === 'me' || (currentUser?.id && String(m.sender_id) === String(currentUser.id))) {
                           return false;
                         }
+                        const mTime = getMsgTimeMs(m);
+                        if (lastReadTs > 0 && mTime > 0 && mTime <= lastReadTs) {
+                          return false;
+                        }
                         const mId = m.id ? String(m.id) : null;
-                        const contentKey = `${m.sender_id || m.sender}_${String(m.text || '').trim()}_${Math.floor(new Date(m.createdAt || m.created_at || m.time || 0).getTime() / 4000)}`;
+                        const contentKey = `${m.sender_id || m.sender}_${String(m.text || '').trim()}_${Math.floor(mTime / 4000)}`;
                         if (mId && seenMsgKeys.has(mId)) return false;
                         if (contentKey && seenMsgKeys.has(contentKey)) return false;
                         if (mId) seenMsgKeys.add(mId);
@@ -4208,18 +4230,17 @@ export default function ChatDrawer({ onNavigate }) {
                       let isUnread = false;
                       let unreadCount = 0;
 
-                      if (!isCurrentlyActive) {
-                        if (unreadMsgs.length > 0) {
+                      if (!isCurrentlyActive && !isReadByTimestamp && !isFromMe) {
+                        if (sortedMsgs.length > 0) {
                           unreadCount = unreadMsgs.length;
-                        } else if (uniqueNotifsCount > 0) {
-                          unreadCount = uniqueNotifsCount;
                         } else if (Number(conv.unreadCount || 0) > 0) {
                           unreadCount = Number(conv.unreadCount);
-                        } else if (Boolean(conv.unread) && !isFromMe) {
+                        } else if (uniqueNotifsCount > 0) {
+                          unreadCount = uniqueNotifsCount;
+                        } else if (Boolean(conv.unread)) {
                           unreadCount = 1;
                         }
-
-                        isUnread = unreadCount > 0 || Boolean(conv.unread);
+                        isUnread = unreadCount > 0;
                       }
 
                       let isPhotoMsg = false;

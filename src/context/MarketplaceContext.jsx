@@ -4572,7 +4572,7 @@ export function MarketplaceProvider({ children }) {
       }
 
       // 4. Last read timestamp for this conversation
-      const lastReadTs = chatService.getLastReadTimestamp(cid);
+      const lastReadTs = chatService.getLastReadTimestamp(cid, myId);
 
       // Check if the latest message is from myself
       const sortedMsgs = validMsgs.length > 0 ? [...validMsgs].sort(
@@ -4601,13 +4601,18 @@ export function MarketplaceProvider({ children }) {
       }
 
       // Check unread status
-      const hasUnreadLocal = sortedMsgs.some(
-        (m) => !m.read && m.sender !== 'me' && (!myId || String(m.sender_id) !== myId) && (lastReadTs === 0 || new Date(m.createdAt || m.time || 0).getTime() > lastReadTs)
-      );
-      const isUnreadProp = Boolean(c.unread) || Number(c.unreadCount || 0) > 0;
-
-      if (hasUnreadLocal || isUnreadProp) {
-        unreadConversationIdSet.add(cid);
+      if (sortedMsgs.length > 0) {
+        const hasUnreadLocal = sortedMsgs.some(
+          (m) => !m.read && m.sender !== 'me' && (!myId || String(m.sender_id) !== myId) && (lastReadTs === 0 || chatService.getMsgTimeMs(m) > lastReadTs)
+        );
+        if (hasUnreadLocal) {
+          unreadConversationIdSet.add(cid);
+        }
+      } else {
+        const isUnreadProp = Boolean(c.unread) || Number(c.unreadCount || 0) > 0;
+        if (isUnreadProp) {
+          unreadConversationIdSet.add(cid);
+        }
       }
     });
 
