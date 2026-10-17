@@ -414,13 +414,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     // Never relist an expired sold listing whose photos were deleted
     if (isSold && isPastGracePeriod(product)) {
       setConfirmSoldModalOpen(true);
-      showToast('This listing completed its 7-day retention period. Photos were deleted to save storage. Please upload a new listing.');
+      showToast('This item is sold. If you want to sell it again, please upload a new listing.');
       return;
     }
     try {
       await toggleSoldStatus(product.id);
       setConfirmSoldModalOpen(false);
-      showToast(isSold ? 'Listing re-marked as Available!' : 'Listing marked as sold. You have 7 days to relist it before it is permanently removed.');
+      showToast(isSold ? 'Listing re-marked as Available!' : 'Listing marked as sold.');
     } catch (err) {
       setConfirmSoldModalOpen(false);
       showToast(err?.message || "Failed to update listing status. Please try again.");
@@ -602,9 +602,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 <p className="text-white/80 leading-relaxed">
                   {isSold
                     ? pastGrace
-                      ? `"${product?.title || 'This item'}" is sold. Photos were cleared after 7 days. If you want to sell this item again, please upload it as a new listing.`
+                      ? `"${product?.title || 'This item'}" is sold. If you want to sell this item again, please upload it as a new listing.`
                       : `Are you sure you want to re-list "${product?.title || 'this item'}"? It will become AVAILABLE on the campus marketplace so buyers can chat with you.`
-                    : `Are you sure you want to mark "${product?.title || 'this item'}" as SOLD? You have 7 days to relist it before it is permanently removed.`}
+                    : `Are you sure you want to mark "${product?.title || 'this item'}" as SOLD?`}
                 </p>
 
                 <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10 flex-wrap">
@@ -861,7 +861,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               <div>
                 <p className="font-semibold text-white text-sm">Item Sold</p>
                 <p className="text-white/60 text-xs mt-0.5 leading-relaxed">
-                  Photos were removed after 7 days. If you want to sell this item again, please upload it as a new listing.
+                  This item is sold. If you want to sell it again, please list it as a new item.
                 </p>
               </div>
             </div>
@@ -970,30 +970,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 </div>
               )}
 
-              {expiredSold ? (
-                <div className="absolute inset-0 z-20 bg-black/75 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
-                  <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center justify-center mb-3">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                      <circle cx="8.5" cy="8.5" r="1.5"/>
-                      <polyline points="21 15 16 10 5 21"/>
-                      <line x1="2" y1="2" x2="22" y2="22" stroke="currentColor" strokeWidth="2.5"/>
-                    </svg>
-                  </div>
-                  <span className="font-unica text-2xl sm:text-3xl text-amber-400 uppercase tracking-wider">
-                    Photos Deleted
-                  </span>
-                  <p className="text-white/70 text-xs mt-1.5 max-w-xs leading-relaxed">
-                    Photos were deleted after 7 days to conserve server space. All item specifications and details remain preserved below.
-                  </p>
-                </div>
-              ) : isSold ? (
+              {isSold && (
                 <div className="absolute inset-0 z-20 bg-black/60 backdrop-blur-sm flex items-center justify-center">
                   <span className="font-unica text-4xl text-red-400 uppercase tracking-widest px-6 py-2 border-2 border-red-400 rounded-xl rotate-[-6deg]">
                     SOLD OUT
                   </span>
                 </div>
-              ) : null}
+              )}
             </div>
 
             {/* Thumbnail Row */}
@@ -1068,13 +1051,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 )}
 
                 <span className={`px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[11px] lg:text-xs font-semibold uppercase tracking-wider border ${
-                  expiredSold
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                    : isSold 
+                  isSold 
                     ? 'bg-red-500/20 text-red-400 border-red-500/40' 
                     : 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/40'
                 }`}>
-                  {expiredSold ? 'Sold (Photos Deleted)' : isSold ? 'Sold' : product.condition}
+                  {isSold ? 'Sold' : product.condition}
                 </span>
               </div>
             </div>

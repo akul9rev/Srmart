@@ -1308,9 +1308,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 <p className="text-white/80 leading-relaxed">
                   {isCurrentlySold
                     ? pastGrace
-                      ? `"${soldModalItem.title}" is sold. Photos were cleared after 7 days. If you want to sell this item again, please upload it as a new listing.`
+                      ? `"${soldModalItem.title}" is sold. If you want to sell this item again, please upload it as a new listing.`
                       : `Are you sure you want to re-list "${soldModalItem.title}"? It will become AVAILABLE on the campus marketplace.`
-                    : `Are you sure you want to mark "${soldModalItem.title}" as SOLD? You have 7 days to relist it before it is permanently removed.`}
+                    : `Are you sure you want to mark "${soldModalItem.title}" as SOLD?`}
                 </p>
 
                 <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10 flex-wrap">
@@ -1341,8 +1341,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           setSoldModalItem(null);
                           setToastMessage({
                             type: 'error',
-                            title: 'Cannot Relist Expired Item',
-                            text: 'This item completed its 7-day retention period and photos were deleted. Please upload a new listing.',
+                            title: 'Cannot Relist Item',
+                            text: 'This item is sold. Please upload a new listing to sell it again.',
                           });
                           setTimeout(() => setToastMessage(null), 5000);
                           return;
@@ -1354,7 +1354,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           setToastMessage({
                             type: 'success',
                             title: 'Item Marked as Sold',
-                            text: 'Listing marked as sold. You have 7 days to relist it before it is permanently removed.',
+                            text: 'Listing marked as sold.',
                           });
                           setTimeout(() => setToastMessage(null), 6000);
                         } else {
