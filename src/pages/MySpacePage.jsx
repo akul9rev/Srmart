@@ -893,13 +893,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           className="w-24 h-24 rounded-2xl object-cover border border-white/10 shadow-md group-hover/img:scale-105 transition-transform duration-300"
                         />
                         <span className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shadow-md ${
-                          isItemPastGrace
-                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                            : isItemSold
+                          isItemSold
                             ? 'bg-amber-500 text-black'
                             : 'bg-[#70D100] text-black'
                         }`}>
-                          {isItemPastGrace ? 'Sold (Expired)' : isItemSold ? 'Sold' : 'Active'}
+                          {isItemSold ? 'Sold' : 'Active'}
                         </span>
                       </>
                     );
@@ -933,16 +931,26 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 </div>
 
                 <div className="flex items-center gap-2 sm:gap-2.5 relative z-10 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10 flex-wrap">
-                  <button
-                    onClick={() => setSoldModalItem(item)}
-                    className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                      checkIsSold(item)
-                        ? 'bg-white/10 text-white hover:bg-white/20 border border-white/20'
-                        : 'bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/40'
-                    }`}
-                  >
-                    {checkIsSold(item) ? (isPastGracePeriod(item) ? 'Re-List' : 'Re-List Item') : 'Mark as Sold'}
-                  </button>
+                  {checkIsSold(item) && isPastGracePeriod(item) ? (
+                    <button
+                      onClick={() => onNavigate('/publish')}
+                      className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
+                      title="Sell this item again as a new listing"
+                    >
+                      Sell Again
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setSoldModalItem(item)}
+                      className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                        checkIsSold(item)
+                          ? 'bg-white/10 text-white hover:bg-white/20 border border-white/20'
+                          : 'bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/40'
+                      }`}
+                    >
+                      {checkIsSold(item) ? 'Re-List' : 'Mark as Sold'}
+                    </button>
+                  )}
 
                   <button
                     onClick={() => onNavigate(`/publish?edit=${item.id || item.slug}`)}
@@ -1282,7 +1290,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 <h3 className="font-unica text-xl text-white uppercase tracking-wider">
                   {isCurrentlySold
                     ? pastGrace
-                      ? 'Item Permanently Deleted'
+                      ? 'Item Sold'
                       : 'Re-List Listing'
                     : 'Mark As Sold'}
                 </h3>
@@ -1300,7 +1308,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 <p className="text-white/80 leading-relaxed">
                   {isCurrentlySold
                     ? pastGrace
-                      ? `"${soldModalItem.title}" has been permanently deleted after the 7-day retention period to save campus storage space. You can delete all data of it from our database now. To sell this item again, please upload a new listing.`
+                      ? `"${soldModalItem.title}" is sold. Photos were cleared after 7 days. If you want to sell this item again, please upload it as a new listing.`
                       : `Are you sure you want to re-list "${soldModalItem.title}"? It will become AVAILABLE on the campus marketplace.`
                     : `Are you sure you want to mark "${soldModalItem.title}" as SOLD? You have 7 days to relist it before it is permanently removed.`}
                 </p>
@@ -1315,44 +1323,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   </button>
 
                   {isCurrentlySold && pastGrace ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const targetItem = soldModalItem;
-                          setSoldModalItem(null);
-                          try {
-                            await deleteListing(targetItem.id);
-                            setToastMessage({
-                              type: 'success',
-                              title: 'Item Deleted',
-                              text: `All data for "${targetItem.title}" has been deleted from the database.`,
-                            });
-                            setTimeout(() => setToastMessage(null), 5000);
-                          } catch (e) {
-                            setToastMessage({
-                              type: 'error',
-                              title: 'Delete Failed',
-                              text: 'Could not delete item from database. Please try again.',
-                            });
-                            setTimeout(() => setToastMessage(null), 4000);
-                          }
-                        }}
-                        className="px-4 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-red-600 hover:bg-red-700 text-white transition-all cursor-pointer shadow-md"
-                      >
-                        Delete from DB
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSoldModalItem(null);
-                          onNavigate('/publish');
-                        }}
-                        className="px-4 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-[#70D100] text-black hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
-                      >
-                        Upload New Item
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSoldModalItem(null);
+                        onNavigate('/publish');
+                      }}
+                      className="px-4 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-[#70D100] text-black hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
+                    >
+                      Sell as New Item
+                    </button>
                   ) : (
                     <button
                       type="button"

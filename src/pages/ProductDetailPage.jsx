@@ -584,7 +584,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 <h3 className="font-unica text-xl text-white uppercase tracking-wider">
                   {isSold
                     ? pastGrace
-                      ? 'Item Permanently Deleted'
+                      ? 'Item Sold'
                       : 'Re-List Listing'
                     : 'Mark As Sold'}
                 </h3>
@@ -602,7 +602,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 <p className="text-white/80 leading-relaxed">
                   {isSold
                     ? pastGrace
-                      ? `"${product?.title || 'This item'}" has been permanently deleted after the 7-day retention period to save campus storage space. You can delete all data of it from our database now. To sell this item again, please upload a new listing.`
+                      ? `"${product?.title || 'This item'}" is sold. Photos were cleared after 7 days. If you want to sell this item again, please upload it as a new listing.`
                       : `Are you sure you want to re-list "${product?.title || 'this item'}"? It will become AVAILABLE on the campus marketplace so buyers can chat with you.`
                     : `Are you sure you want to mark "${product?.title || 'this item'}" as SOLD? You have 7 days to relist it before it is permanently removed.`}
                 </p>
@@ -617,34 +617,16 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   </button>
 
                   {isSold && pastGrace ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setConfirmSoldModalOpen(false);
-                          try {
-                            await deleteListing(product.id);
-                            showToast(`All data for "${product?.title || 'this item'}" has been deleted from the database.`);
-                            onNavigate('/myspace');
-                          } catch (e) {
-                            showToast('Could not delete item from database. Please try again.');
-                          }
-                        }}
-                        className="px-4 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-red-600 hover:bg-red-700 text-white transition-all cursor-pointer shadow-md"
-                      >
-                        Delete from DB
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setConfirmSoldModalOpen(false);
-                          onNavigate('/publish');
-                        }}
-                        className="px-4 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-[#70D100] text-black hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
-                      >
-                        Upload New Item
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmSoldModalOpen(false);
+                        onNavigate('/publish');
+                      }}
+                      className="px-4 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-[#70D100] text-black hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
+                    >
+                      Sell as New Item
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -867,9 +849,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
         {/* EXPIRED SOLD LISTING NOTICE FOR SELLER */}
         {expiredSold && isOwner && (
-          <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-[#0f110d] border border-amber-500/40 text-amber-200 text-xs sm:text-sm shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-fadeIn">
+          <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-[#0f110d] border border-amber-500/30 text-amber-200 text-xs sm:text-sm shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-fadeIn">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center justify-center flex-shrink-0 mt-0.5">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-center justify-center flex-shrink-0 mt-0.5">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="12" r="10" />
                   <line x1="12" y1="8" x2="12" y2="12" />
@@ -877,28 +859,19 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 </svg>
               </div>
               <div>
-                <p className="font-semibold text-amber-300 text-sm">Expired Sold Listing — Photos Deleted</p>
-                <p className="text-white/70 text-xs mt-0.5 leading-relaxed">
-                  This item completed its 7-day retention period. Photos were deleted to save storage space. All specifications and details are visible below. You can delete all data of it from our database now, or upload a new item.
+                <p className="font-semibold text-white text-sm">Item Sold</p>
+                <p className="text-white/60 text-xs mt-0.5 leading-relaxed">
+                  Photos were removed after 7 days. If you want to sell this item again, please upload it as a new listing.
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2.5 flex-shrink-0 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={() => setConfirmSoldModalOpen(true)}
-                className="flex-1 sm:flex-none px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer shadow-md"
-              >
-                Delete from DB
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('/publish')}
-                className="flex-1 sm:flex-none px-4 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-bold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer shadow-md"
-              >
-                Upload New Item
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/publish')}
+              className="w-full sm:w-auto px-5 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-bold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer shadow-md shrink-0"
+            >
+              Sell Again
+            </button>
           </div>
         )}
 
@@ -1251,13 +1224,23 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                         <span>Edit</span>
                       </button>
 
-                      <button
-                        onClick={() => setConfirmSoldModalOpen(true)}
-                        className="flex-1 py-2 bg-white/5 text-white/90 hover:text-white border border-white/20 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                        title="Mark item status"
-                      >
-                        <span>{isSold ? 'Re-List' : 'Mark Sold'}</span>
-                      </button>
+                      {isSold && expiredSold ? (
+                        <button
+                          onClick={() => onNavigate('/publish')}
+                          className="flex-1 py-2 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                          title="Sell this item again as a new listing"
+                        >
+                          <span>Sell Again</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmSoldModalOpen(true)}
+                          className="flex-1 py-2 bg-white/5 text-white/90 hover:text-white border border-white/20 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                          title="Mark item status"
+                        >
+                          <span>{isSold ? 'Re-List' : 'Mark Sold'}</span>
+                        </button>
+                      )}
 
                       <button
                         onClick={() => setConfirmDeleteModalOpen(true)}
@@ -1356,13 +1339,23 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                       <span>Edit</span>
                     </button>
 
-                    <button
-                      onClick={() => setConfirmSoldModalOpen(true)}
-                      className="flex-1 py-3 bg-white/5 text-white/90 hover:text-white border border-white/20 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                      title="Mark item status"
-                    >
-                      <span>{isSold ? 'Re-List' : 'Mark Sold'}</span>
-                    </button>
+                    {isSold && expiredSold ? (
+                      <button
+                        onClick={() => onNavigate('/publish')}
+                        className="flex-1 py-3 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                        title="Sell this item again as a new listing"
+                      >
+                        <span>Sell Again</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmSoldModalOpen(true)}
+                        className="flex-1 py-3 bg-white/5 text-white/90 hover:text-white border border-white/20 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                        title="Mark item status"
+                      >
+                        <span>{isSold ? 'Re-List' : 'Mark Sold'}</span>
+                      </button>
+                    )}
 
                     <button
                       onClick={() => setConfirmDeleteModalOpen(true)}
