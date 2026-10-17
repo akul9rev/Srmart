@@ -77,6 +77,23 @@ export const chatService = {
     } catch (e) {}
   },
 
+  clearLastReadTimestamp(convId, userId = null) {
+    if (!convId) return;
+    const strConvId = String(convId);
+    const resolvedId = this.getResolvedUserId(userId);
+    const memKey = resolvedId ? `${resolvedId}:${strConvId}` : strConvId;
+    this.recentlyReadConvMap.delete(memKey);
+    try {
+      const storageKey = this.getReadTimestampKey(userId);
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const map = JSON.parse(raw);
+        delete map[strConvId];
+        localStorage.setItem(storageKey, JSON.stringify(map));
+      }
+    } catch (e) {}
+  },
+
   formatTimeAmPm(dateInput) {
     if (!dateInput || dateInput === 'Just now' || dateInput === 'Recently') {
       return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
@@ -788,14 +805,15 @@ export const chatService = {
             .neq('text', '[UNSENT]')
             .not('text', 'like', '[UNSENT]%');
           if (Array.isArray(unreadRows)) {
+            const now = Date.now();
             for (const row of unreadRows) {
               if (row.conversation_id && !localUnsentIds.has(String(row.id))) {
                 const cid = String(row.conversation_id);
                 const lastReadTs = this.getLastReadTimestamp(cid, userId);
-                if (lastReadTs > 0) {
+                // Only suppress if the conversation was viewed VERY recently (last 8 seconds) in this active session
+                if (lastReadTs > 0 && (now - lastReadTs) < 8000) {
                   const msgTime = new Date(row.created_at || 0).getTime();
                   if (msgTime > 0 && msgTime <= lastReadTs) {
-                    // Message was already read by user in this browser session
                     continue;
                   }
                 }
@@ -885,16 +903,8 @@ export const chatService = {
             lastTime: actualLastTime,
             lastMessageAt: conv.last_message_at || conv.created_at || null,
             messages: [],
-            unread: (() => {
-              const lastReadTs = this.getLastReadTimestamp(conv.id, userId);
-              if (lastReadTs > 0 && conv.last_message_at && new Date(conv.last_message_at).getTime() <= lastReadTs) return false;
-              return unreadCount > 0;
-            })(),
-            unreadCount: (() => {
-              const lastReadTs = this.getLastReadTimestamp(conv.id, userId);
-              if (lastReadTs > 0 && conv.last_message_at && new Date(conv.last_message_at).getTime() <= lastReadTs) return 0;
-              return unreadCount;
-            })(),
+            unread: unreadCount > 0,
+            unreadCount: unreadCount,
             status: isItemDeleted ? 'deleted' : (conv.listing?.status || 'available'),
           };
         });

@@ -137,6 +137,36 @@ export const hasValidListingImages = (item) => {
   return Array.isArray(imgs) && imgs.length > 0 && !imgs[0].includes('placeholder.svg') && !imgs[0].includes('placeholder');
 };
 
+export const isSameIncomingOrOutgoingMsg = (m, target) => {
+  if (!m || !target) return false;
+  const mId = String(m.id || '');
+  const tId = String(target.id || '');
+  if (mId && tId && mId === tId) return true;
+  if (m.clientMsgId && String(m.clientMsgId) === tId) return true;
+  if (target.clientMsgId && mId === String(target.clientMsgId)) return true;
+  if (m.clientMsgId && target.clientMsgId && String(m.clientMsgId) === String(target.clientMsgId)) return true;
+
+  // Content + sender + time proximity match (covers WebSocket broadcast vs Postgres CDC arrival)
+  const mSender = String(m.sender_id || m.sender || '');
+  const tSender = String(target.sender_id || target.sender || '');
+  const mText = String(m.text || '').trim();
+  const tText = String(target.text || '').trim();
+  if (mText && tText && mText === tText) {
+    const isSenderMatch =
+      (mSender && tSender && mSender.toLowerCase() === tSender.toLowerCase()) ||
+      (m.sender === 'me' && target.sender === 'me') ||
+      (m.sender !== 'me' && target.sender !== 'me');
+    if (isSenderMatch) {
+      const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+      const tTime = new Date(target.createdAt || target.created_at || target.time || 0).getTime();
+      if (mTime > 0 && tTime > 0 && Math.abs(mTime - tTime) < 30000) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
 export function MarketplaceProvider({ children }) {
   const INITIAL_CONVERSATIONS = [];
 
@@ -440,19 +470,17 @@ export function MarketplaceProvider({ children }) {
           })
           .map((c) => {
             const cid = String(c.id);
-            const lastReadTs = chatService.getLastReadTimestamp(cid);
             const validMsgs = (c.messages || []).filter((m) => !isMsgDeleted(m));
             const lastMsg = validMsgs.length > 0 ? validMsgs[validMsgs.length - 1] : null;
             const effectiveTs = c.lastMessageAt || c.last_message_at || c.created_at || (lastMsg ? (lastMsg.createdAt || lastMsg.created_at) : null);
-            const isLastMsgBeforeRead = lastReadTs > 0 && effectiveTs && new Date(effectiveTs).getTime() <= lastReadTs;
 
             // Check if there are unread messages from other user
             const unreadIncomingCount = validMsgs.filter(
               (m) => !m.read && m.sender !== 'me' && (!cachedUserId || String(m.sender_id) !== String(cachedUserId))
             ).length;
             const hasUnreadIncoming = unreadIncomingCount > 0;
-            const isUnread = !isLastMsgBeforeRead && (hasUnreadIncoming || Boolean(c.unread) || Number(c.unreadCount || 0) > 0);
-            const unreadCount = isUnread ? (unreadIncomingCount > 0 ? unreadIncomingCount : Math.max(1, Number(c.unreadCount || 1))) : 0;
+            const isUnread = hasUnreadIncoming || Boolean(c.unread) || Number(c.unreadCount || 0) > 0;
+            const unreadCount = isUnread ? Math.max(unreadIncomingCount, Number(c.unreadCount || 1)) : 0;
 
             const deletedIds = getDeletedListingIds();
             const isDeletedListing = Boolean(
@@ -629,30 +657,19 @@ export function MarketplaceProvider({ children }) {
           }
 
           const isActivelyOpen = isViewingConversation(idStr);
-          const lastReadTs = chatService.getLastReadTimestamp(idStr, authUserId);
-          const isLastMsgBeforeRead = Boolean(
-            lastReadTs > 0 &&
-            fresh.lastMessageAt &&
-            new Date(fresh.lastMessageAt).getTime() <= lastReadTs
-          );
 
           let unreadCount = 0;
           let isUnread = false;
-          if (isActivelyOpen || isLastMsgBeforeRead) {
+          if (isActivelyOpen) {
             unreadCount = 0;
             isUnread = false;
           } else {
-            // If existing conversation was already read locally and no newer message arrived from server, keep it read
-            const existingLastTs = existing.lastMessageAt ? new Date(existing.lastMessageAt).getTime() : 0;
-            const serverLastTs = fresh.lastMessageAt ? new Date(fresh.lastMessageAt).getTime() : 0;
-            const hasNewServerMsg = serverLastTs > existingLastTs + 1000;
-            if (!existing.unread && !hasNewServerMsg) {
-              unreadCount = 0;
-              isUnread = false;
-            } else {
-              unreadCount = typeof fresh.unreadCount === 'number' ? Number(fresh.unreadCount) : (fresh.unread ? 1 : 0);
-              isUnread = unreadCount > 0 || Boolean(fresh.unread);
-            }
+            const serverCount = typeof fresh.unreadCount === 'number' ? Number(fresh.unreadCount) : (fresh.unread ? 1 : 0);
+            const localCount = (sortedMsgs || []).filter(
+              (m) => !m.read && m.sender !== 'me' && (!authUserId || String(m.sender_id) !== String(authUserId))
+            ).length;
+            unreadCount = Math.max(serverCount, localCount);
+            isUnread = unreadCount > 0 || Boolean(fresh.unread);
           }
 
           // If conversation has no messages left and no snippet or is unsent, skip it
@@ -684,12 +701,8 @@ export function MarketplaceProvider({ children }) {
           const actualTime = effectiveTimestamp ? chatService.formatInboxTime(effectiveTimestamp) : (fresh.lastTime || 'Recently');
 
           const isActivelyOpen = isViewingConversation(fresh.id);
-          const lastReadTs = chatService.getLastReadTimestamp(fresh.id, authUserId);
-          const isLastMsgBeforeRead = Boolean(
-            lastReadTs > 0 && fresh.lastMessageAt && new Date(fresh.lastMessageAt).getTime() <= lastReadTs
-          );
-          const unreadCount = (isActivelyOpen || isLastMsgBeforeRead) ? 0 : (fresh.unreadCount || 0);
-          const isUnread = (isActivelyOpen || isLastMsgBeforeRead) ? false : Boolean(fresh.unread || (unreadCount > 0));
+          const unreadCount = isActivelyOpen ? 0 : (typeof fresh.unreadCount === 'number' ? Number(fresh.unreadCount) : (fresh.unread ? 1 : 0));
+          const isUnread = isActivelyOpen ? false : Boolean(fresh.unread || (unreadCount > 0));
 
           const isSnippetUnsent = actualSnippet === '[UNSENT]' || actualSnippet.startsWith('[UNSENT]');
           if ((!actualSnippet || isSnippetUnsent) && filteredMsgs.length === 0) {
@@ -2471,19 +2484,10 @@ export function MarketplaceProvider({ children }) {
                   const conv = updated[idx];
                   if (conv.productId) targetProductId = conv.productId;
                   const msgs = conv.messages || [];
-                  const alreadyHasMsg = msgs.some(
-                    (m) =>
-                      String(m.id) === String(formattedMsg.id) ||
-                      (m.clientMsgId && String(m.clientMsgId) === String(formattedMsg.id)) ||
-                      (formattedMsg.clientMsgId && String(m.id) === String(formattedMsg.clientMsgId)) ||
-                      (isMe && (m.sender === 'me' || String(m.sender_id) === String(currentUser?.id)) && m.text && formattedMsg.text && m.text.trim() === formattedMsg.text.trim() && Math.abs(new Date(m.createdAt || m.time || 0) - new Date(formattedMsg.createdAt || 0)) < 45000)
-                  );
+                  const alreadyHasMsg = msgs.some((m) => isSameIncomingOrOutgoingMsg(m, formattedMsg));
                   const newMsgs = alreadyHasMsg
                     ? msgs.map((m) =>
-                        String(m.id) === String(formattedMsg.id) ||
-                        (m.clientMsgId && String(m.clientMsgId) === String(formattedMsg.id)) ||
-                        (formattedMsg.clientMsgId && String(m.id) === String(formattedMsg.clientMsgId)) ||
-                        (isMe && (m.sender === 'me' || String(m.sender_id) === String(currentUser?.id)) && m.text && formattedMsg.text && m.text.trim() === formattedMsg.text.trim() && Math.abs(new Date(m.createdAt || m.time || 0) - new Date(formattedMsg.createdAt || 0)) < 45000)
+                        isSameIncomingOrOutgoingMsg(m, formattedMsg)
                           ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id, read: isMe ? Boolean(formattedMsg.read) : (m.read || Boolean(formattedMsg.read)) }
                           : m
                       )
@@ -2499,7 +2503,11 @@ export function MarketplaceProvider({ children }) {
                         ? 0
                         : (unreadMsgs.length > 0
                             ? unreadMsgs.length
-                            : Math.max(1, currentUnreadCount + (alreadyHasMsg ? 0 : 1))));
+                            : Math.max(1, currentUnreadCount)));
+
+                  if (!isMe && !isActivelyOpen) {
+                    chatService.clearLastReadTimestamp(newRow.conversation_id, currentUser?.id);
+                  }
 
                   updated[idx] = {
                     ...conv,
@@ -2692,8 +2700,14 @@ export function MarketplaceProvider({ children }) {
               const updated = [...prev];
               const conv = updated[idx];
               const msgs = conv.messages || [];
-              const alreadyHas = msgs.some((m) => String(m.id) === String(formattedMsg.id));
-              const newMsgs = alreadyHas ? msgs : [...msgs, formattedMsg];
+              const alreadyHas = msgs.some((m) => isSameIncomingOrOutgoingMsg(m, formattedMsg));
+              const newMsgs = alreadyHas
+                ? msgs.map((m) =>
+                    isSameIncomingOrOutgoingMsg(m, formattedMsg)
+                      ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id, read: isMe ? Boolean(formattedMsg.read) : (m.read || Boolean(formattedMsg.read)) }
+                      : m
+                  )
+                : [...msgs, formattedMsg];
               const unreadMsgs = newMsgs.filter(
                 (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
               );
@@ -2704,7 +2718,11 @@ export function MarketplaceProvider({ children }) {
                     ? 0
                     : (unreadMsgs.length > 0
                         ? unreadMsgs.length
-                        : Math.max(1, currentUnread + (alreadyHas ? 0 : 1))));
+                        : Math.max(1, currentUnread)));
+
+              if (!isMe && !isActivelyOpen && convId) {
+                chatService.clearLastReadTimestamp(convId, currentUser?.id);
+              }
 
               updated[idx] = {
                 ...conv,
@@ -4571,49 +4589,29 @@ export function MarketplaceProvider({ children }) {
         return;
       }
 
-      // 4. Last read timestamp for this conversation
-      const lastReadTs = chatService.getLastReadTimestamp(cid, myId);
+      // 4. Check unread status from both server and local messages
+      const serverUnreadCount = Number(c.unreadCount || 0);
+      const isServerUnread = Boolean(c.unread) || serverUnreadCount > 0;
 
-      // Check if the latest message is from myself
-      const sortedMsgs = validMsgs.length > 0 ? [...validMsgs].sort(
-        (a, b) => chatService.getMsgTimeMs(a) - chatService.getMsgTimeMs(b)
-      ) : [];
-      const lastLocalMsg = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
-      const lastLocalTime = lastLocalMsg ? chatService.getMsgTimeMs(lastLocalMsg) : 0;
-      const convLastTime = c.lastMessageAt ? new Date(c.lastMessageAt).getTime() : 0;
+      const hasUnreadLocal = validMsgs.some(
+        (m) => !m.read && m.sender !== 'me' && (!myId || String(m.sender_id) !== myId)
+      );
 
-      // Local messages are considered containing the latest message only if their timestamp is up-to-date with conv.lastMessageAt
-      const localHasLatestMsg = Boolean(lastLocalMsg && (!convLastTime || Math.abs(convLastTime - lastLocalTime) <= 2000));
+      if (!isServerUnread && !hasUnreadLocal) {
+        return; // Definitely not unread
+      }
 
+      // If the latest message was sent by myself, do not count as unread
       let isLatestMsgFromMe = false;
-      if (localHasLatestMsg) {
-        isLatestMsgFromMe = lastLocalMsg.sender === 'me' || (myId && String(lastLocalMsg.sender_id) === myId);
-      } else {
-        isLatestMsgFromMe = (c.lastSenderId && myId && String(c.lastSenderId) === myId) || rawSnippet.startsWith('You: ');
+      if (c.lastSenderId && myId && String(c.lastSenderId) === myId) {
+        isLatestMsgFromMe = true;
+      } else if (rawSnippet.startsWith('You: ')) {
+        isLatestMsgFromMe = true;
       }
 
       if (isLatestMsgFromMe) return;
 
-      // Check if seen by read timestamp
-      const effectiveLastTime = Math.max(convLastTime, lastLocalTime);
-      if (lastReadTs > 0 && effectiveLastTime > 0 && effectiveLastTime <= lastReadTs) {
-        return; // Already read!
-      }
-
-      // Check unread status
-      if (sortedMsgs.length > 0) {
-        const hasUnreadLocal = sortedMsgs.some(
-          (m) => !m.read && m.sender !== 'me' && (!myId || String(m.sender_id) !== myId) && (lastReadTs === 0 || chatService.getMsgTimeMs(m) > lastReadTs)
-        );
-        if (hasUnreadLocal) {
-          unreadConversationIdSet.add(cid);
-        }
-      } else {
-        const isUnreadProp = Boolean(c.unread) || Number(c.unreadCount || 0) > 0;
-        if (isUnreadProp) {
-          unreadConversationIdSet.add(cid);
-        }
-      }
+      unreadConversationIdSet.add(cid);
     });
 
     // 5. Check real-time incoming chat notifications for live updates
