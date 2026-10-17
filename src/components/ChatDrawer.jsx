@@ -1336,9 +1336,7 @@ export default function ChatDrawer({ onNavigate }) {
             formatted.read = true;
           }
 
-          if (!isMe) {
-            setNewMessagesDividerId((prev) => prev || String(newMsgRow.id));
-          }
+          // Do not show New Messages divider banner during ongoing active chat; it only appears when opening from inbox
 
           if (isScrolledUp) {
             if (!firstUnreadMsgIdRef.current) {
