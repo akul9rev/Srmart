@@ -3080,11 +3080,6 @@ export default function ChatDrawer({ onNavigate }) {
               <span className="text-xs sm:text-sm text-[#70D100] font-mono font-bold bg-[#70D100]/10 px-2.5 py-0.5 rounded-full border border-[#70D100]/20">
                 {conversations.length}
               </span>
-              {unreadCount > 0 && (
-                <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-[#70D100] text-black shadow-[0_0_10px_rgba(112,209,0,0.4)] animate-pulse">
-                  {unreadCount} NEW
-                </span>
-              )}
             </div>
           )}
 
