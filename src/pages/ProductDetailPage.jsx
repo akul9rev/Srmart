@@ -34,7 +34,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [fetchError, setFetchError] = useState(null);
 
   const fetchListing = () => {
-    if (!slug || initialProduct) return;
+    if (!slug) return;
     setFetching(true);
     setFetchError(null);
     listingService
@@ -60,16 +60,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     setSelectedImageIndex(0);
     setAsyncProduct(null);
     setFetchError(null);
-  }, [slug]);
-
-  useEffect(() => {
-    if (!initialProduct && isSupabaseConfigured && slug && !asyncProduct && !fetching) {
+    if (isSupabaseConfigured && slug) {
       fetchListing();
     }
-  }, [slug, initialProduct, isSupabaseConfigured]);
+  }, [slug, isSupabaseConfigured]);
 
   const liveProduct = getProductBySlug(slug);
-  const product = liveProduct || asyncProduct || initialProduct;
+  const product = asyncProduct || liveProduct || initialProduct;
 
   // Live listener for real-time updates while on this product's page
   useEffect(() => {

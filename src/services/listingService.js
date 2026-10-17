@@ -1195,8 +1195,16 @@ export const listingService = {
         .filter((url) => listingService.isTrustedImageUrl(url) && !url.includes('placeholder'));
     }
 
-    const isPhotosPurged = Boolean(row.specifications?.photos_purged || row.photos_purged);
-    const hasRealImages = !isPhotosPurged && imageList.length > 0;
+    const nowMs = Date.now();
+    const isSold = row.status === 'sold' || row.status === 'archived';
+    const isPastGrace = isSold && Boolean(
+      row.specifications?.photos_purged ||
+      row.photos_purged ||
+      (row.auto_delete_at && new Date(row.auto_delete_at).getTime() <= nowMs) ||
+      (row.sold_at && (nowMs - new Date(row.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+    );
+
+    const hasRealImages = !isPastGrace && imageList.length > 0;
     const mainImage = hasRealImages ? imageList[0] : '/images/placeholder.svg';
     const rawCover = hasRealImages ? (row.specifications?.coverImage || row.specifications?.cover_image || null) : null;
     const coverImage = rawCover && !rawCover.includes('placeholder') ? rawCover : mainImage;
@@ -1249,7 +1257,7 @@ export const listingService = {
       status: row.status,
       sold_at: row.sold_at || null,
       auto_delete_at: row.auto_delete_at || null,
-      photos_purged: isPhotosPurged,
+      photos_purged: isPastGrace,
     };
   },
 };

@@ -97,10 +97,31 @@ const loadInitialProducts = () => {
           !deletedIds.has(String(p.id).toLowerCase()) &&
           (!p.slug || !deletedIds.has(String(p.slug).toLowerCase()))
         );
+        const nowMs = Date.now();
+        const sanitized = realItemsOnly.map((p) => {
+          if (!p) return p;
+          const isSold = p.status === 'sold' || p.status === 'archived';
+          const isPastGrace = isSold && Boolean(
+            p.photos_purged ||
+            p.specifications?.photos_purged ||
+            (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
+            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+          );
+          if (isPastGrace) {
+            return {
+              ...p,
+              photos_purged: true,
+              coverImage: '/images/placeholder.svg',
+              image: '/images/placeholder.svg',
+              images: ['/images/placeholder.svg'],
+            };
+          }
+          return p;
+        });
         if (realItemsOnly.length !== parsed.length) {
-          localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(realItemsOnly));
+          localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(sanitized));
         }
-        return realItemsOnly;
+        return sanitized;
       }
     }
   } catch (err) {
