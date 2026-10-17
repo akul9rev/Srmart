@@ -184,16 +184,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         (product.auto_delete_at && new Date(product.auto_delete_at).getTime() <= now) ||
         (product.sold_at && (now - new Date(product.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
       );
-      if (isExpired && !product.photos_purged && !product.specifications?.photos_purged) {
-        const hasRealPhotos = (Array.isArray(product.images) && product.images.length > 0 && !product.images[0]?.includes('placeholder')) ||
-          (product.coverImage && !product.coverImage.includes('placeholder'));
-        if (hasRealPhotos) {
-          listingService.purgeImagesForListing(product.id).then((res) => {
-            if (res && res.success) {
-              refreshUserData?.();
-            }
-          }).catch(() => {});
-        }
+      if (isExpired && !product.specifications?.photos_purged) {
+        listingService.purgeImagesForListing(product.id).then((res) => {
+          if (res && res.success) {
+            refreshUserData?.();
+          }
+        }).catch(() => {});
       }
     }
   }, [product?.id, isSold, isOwner]);

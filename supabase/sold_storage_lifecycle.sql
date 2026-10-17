@@ -45,6 +45,11 @@ BEGIN
       IF NEW.auto_delete_at IS NOT NULL AND OLD.auto_delete_at IS NOT NULL AND NEW.auto_delete_at <> OLD.auto_delete_at THEN
         NEW.auto_delete_at := OLD.auto_delete_at;
       END IF;
+    ELSE
+      -- Automatically keep auto_delete_at in sync when tester/admin updates sold_at
+      IF NEW.sold_at IS NOT NULL AND (OLD.sold_at IS NULL OR NEW.sold_at <> OLD.sold_at) AND (NEW.auto_delete_at = OLD.auto_delete_at OR NEW.auto_delete_at IS NULL) THEN
+        NEW.auto_delete_at := NEW.sold_at + INTERVAL '7 days';
+      END IF;
     END IF;
   -- When item is relisted back to available
   ELSIF NEW.status = 'available' AND OLD.status = 'sold' THEN
