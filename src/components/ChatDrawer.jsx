@@ -3077,9 +3077,6 @@ export default function ChatDrawer({ onNavigate }) {
               <h3 className="font-unica text-2xl sm:text-3xl text-white uppercase tracking-wider">
                 MESSAGES
               </h3>
-              <span className="text-xs sm:text-sm text-[#70D100] font-mono font-bold bg-[#70D100]/10 px-2.5 py-0.5 rounded-full border border-[#70D100]/20">
-                {conversations.length}
-              </span>
             </div>
           )}
 
@@ -4474,12 +4471,6 @@ export default function ChatDrawer({ onNavigate }) {
                                   >
                                     {String(cardOtherName || 'U').trim().charAt(0).toUpperCase() || 'U'}
                                   </div>
-
-                                  {isFreshInquiry && (
-                                    <span className="absolute -top-1 -right-1 z-10 px-1.5 py-0.5 rounded-full text-[8px] font-black font-mono bg-black text-white border border-white/40 shadow-[0_2px_6px_rgba(0,0,0,0.8)] tracking-wider">
-                                      NEW
-                                    </span>
-                                  )}
                                 </div>
 
                                 {/* Info & Last Snippet */}
@@ -4582,39 +4573,21 @@ export default function ChatDrawer({ onNavigate }) {
                             })()}
 
                               <p className={`text-xs truncate pr-3 break-all [overflow-wrap:anywhere] leading-snug flex items-center gap-1.5 ${isUnread ? 'font-medium text-white' : 'font-normal text-white/55 group-hover:text-white/75'} transition-colors`}>
-                                {isUnread && unreadCount > 0 ? (
-                                  <span className="truncate flex items-center gap-1.5">
-                                    <span className="flex-shrink-0">{unreadCount > 1 ? `${unreadCount} new messages ·` : '1 new message ·'}</span>
-                                    {isPhotoMsg ? (
-                                      <span className="inline-flex items-center gap-1 text-[#70D100] font-semibold flex-shrink-0">
-                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-[#70D100] flex-shrink-0 inline-block">
-                                          <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-                                          <circle cx="9" cy="9" r="2" />
-                                          <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
-                                        </svg>
-                                        <span>Photo</span>
-                                      </span>
-                                    ) : (
-                                      <span className="truncate">{rawSnippet}</span>
-                                    )}
-                                  </span>
-                                ) : (
-                                  <span className="truncate flex items-center gap-1.5">
-                                    {isFromMe && <span className="text-white/40 font-normal flex-shrink-0">You: </span>}
-                                    {isPhotoMsg ? (
-                                      <span className="inline-flex items-center gap-1 text-white/70 group-hover:text-white flex-shrink-0">
-                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-[#70D100] flex-shrink-0 inline-block">
-                                          <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-                                          <circle cx="9" cy="9" r="2" />
-                                          <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
-                                        </svg>
-                                        <span>Photo</span>
-                                      </span>
-                                    ) : (
-                                      <span className="truncate">{rawSnippet}</span>
-                                    )}
-                                  </span>
-                                )}
+                                <span className="truncate flex items-center gap-1.5">
+                                  {isFromMe && <span className="text-white/40 font-normal flex-shrink-0">You: </span>}
+                                  {isPhotoMsg ? (
+                                    <span className="inline-flex items-center gap-1 text-[#70D100] font-semibold flex-shrink-0">
+                                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-[#70D100] flex-shrink-0 inline-block">
+                                        <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                                        <circle cx="9" cy="9" r="2" />
+                                        <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                                      </svg>
+                                      <span>Photo</span>
+                                    </span>
+                                  ) : (
+                                    <span className="truncate">{rawSnippet}</span>
+                                  )}
+                                </span>
                               </p>
                             </div>
                           </>);
