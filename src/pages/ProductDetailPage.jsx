@@ -145,18 +145,39 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [confirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const isPastGracePeriod = (p) => {
+    if (!p) return false;
+    const now = Date.now();
+    if (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= now) return true;
+    if (p.sold_at && (now - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
+    const s = String(p.status || '').toLowerCase().trim();
+    if (s === 'sold' || s === 'archived') {
+      const hasPhotos = (Array.isArray(p.images) && p.images.length > 0 && !p.images[0]?.includes('placeholder')) ||
+        (p.coverImage && !p.coverImage.includes('placeholder')) ||
+        (p.image && !p.image.includes('placeholder'));
+      if (!hasPhotos) return true;
+    }
+    return false;
+  };
+
   const isSold = Boolean(
     product &&
     (
       String(product.status || '').toLowerCase().trim() === 'sold' ||
       String(product.status || '').toLowerCase().trim() === 'archived' ||
       (product.sold_at && (Date.now() - new Date(product.sold_at).getTime() > 0)) ||
-      (product.auto_delete_at && new Date(product.auto_delete_at).getTime() <= Date.now())
+      (product.auto_delete_at && new Date(product.auto_delete_at).getTime() <= Date.now()) ||
+      isPastGracePeriod(product)
     )
   );
 
+  const expiredSold = isPastGracePeriod(product);
   const isProductReported = Boolean(product?.id && isListingReported && isListingReported(product.id));
+
   const incomingImages = useMemo(() => {
+    if (expiredSold) {
+      return ['/images/placeholder.svg'];
+    }
     let imgs = product?.images && product.images.length > 0 ? product.images : (product?.image ? [product.image] : ['/images/placeholder.svg']);
     // Fallback for legacy listings where image 0 was previously overwritten by the cover card crop
     const legacyCover = product?.coverImage || product?.specifications?.coverImage;
@@ -165,57 +186,18 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       imgs = [originalFirst, ...imgs.slice(1)];
     }
     return imgs;
-  }, [product?.images, product?.image, product?.coverImage, product?.specifications]);
+  }, [product?.images, product?.image, product?.coverImage, product?.specifications, expiredSold]);
 
   const hasRealIncomingImages = useMemo(() => {
+    if (expiredSold) return false;
     return incomingImages.some((img) => img && !img.includes('placeholder.svg'));
-  }, [incomingImages]);
+  }, [incomingImages, expiredSold]);
 
-  // Keep track of the last known valid images
-  const lastValidImagesRef = useRef(hasRealIncomingImages ? incomingImages : []);
-  if (hasRealIncomingImages) {
-    lastValidImagesRef.current = incomingImages;
-  }
+  const productImages = expiredSold
+    ? ['/images/placeholder.svg']
+    : (hasRealIncomingImages ? incomingImages : ['/images/placeholder.svg']);
 
-  const productImages = hasRealIncomingImages 
-    ? incomingImages 
-    : (lastValidImagesRef.current.length > 0 ? lastValidImagesRef.current : incomingImages);
-
-  const rawActiveImage = productImages[selectedImageIndex] || productImages[0];
-
-  // Seamless transition: display active image never goes blank while new image downloads
-  const [displayActiveImage, setDisplayActiveImage] = useState(rawActiveImage);
-
-  useEffect(() => {
-    if (!rawActiveImage) return;
-
-    if (rawActiveImage.includes('placeholder.svg')) {
-      if (lastValidImagesRef.current.length > 0) {
-        setDisplayActiveImage(lastValidImagesRef.current[0]);
-      }
-      return;
-    }
-
-    if (displayActiveImage === rawActiveImage) return;
-
-    let cancelled = false;
-    const preload = new Image();
-    preload.src = rawActiveImage;
-    preload.onload = () => {
-      if (!cancelled) {
-        setDisplayActiveImage(rawActiveImage);
-      }
-    };
-    preload.onerror = () => {
-      // Keep displaying previous valid image if preload fails
-    };
-
-    return () => {
-      cancelled = true;
-    };
-  }, [rawActiveImage, displayActiveImage]);
-
-  const activeImage = displayActiveImage || rawActiveImage;
+  const activeImage = productImages[selectedImageIndex] || productImages[0] || '/images/placeholder.svg';
 
   const productSchema = useMemo(() => {
     if (!product || !product.title) return null;
@@ -402,26 +384,16 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   };
 
-  const isPastGracePeriod = (p) => {
-    if (!p) return false;
-    const now = Date.now();
-    if (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= now) return true;
-    if (p.sold_at && (now - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
-    const s = String(p.status || '').toLowerCase().trim();
-    if (s === 'sold' || s === 'archived') {
-      const hasPhotos = (Array.isArray(p.images) && p.images.length > 0 && !p.images[0]?.includes('placeholder')) ||
-        (p.coverImage && !p.coverImage.includes('placeholder')) ||
-        (p.image && !p.image.includes('placeholder'));
-      if (!hasPhotos) return true;
-    }
-    return false;
-  };
-
   const handleConfirmMarkSold = async () => {
     if (!product) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       showToast("You're offline. Please check your connection and try again.");
       setConfirmSoldModalOpen(false);
+      return;
+    }
+    // Never relist an expired sold listing whose photos were deleted
+    if (isSold && isPastGracePeriod(product)) {
+      setConfirmSoldModalOpen(true);
       return;
     }
     try {
@@ -493,7 +465,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     );
   }
 
-  if (!product) {
+  if (!product || (expiredSold && !isOwner)) {
     return (
       <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
         <div className="max-w-md w-full mx-auto bg-[#0f110d] text-white rounded-[24px] border border-white/15 p-8 shadow-2xl space-y-4 animate-fadeIn">
@@ -503,9 +475,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               <line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
           </div>
-          <h2 className="text-xl font-unica uppercase tracking-wider text-white">Listing Not Found</h2>
+          <h2 className="text-xl font-unica uppercase tracking-wider text-white">
+            {expiredSold ? 'Listing Unavailable' : 'Listing Not Found'}
+          </h2>
           <p className="text-white/60 text-xs sm:text-sm">
-            This listing may have been removed or is no longer available on the campus marketplace.
+            {expiredSold
+              ? 'This item was sold and has been permanently removed from the campus marketplace.'
+              : 'This listing may have been removed or is no longer available on the campus marketplace.'}
           </p>
           <div className="pt-2">
             <button
@@ -844,6 +820,43 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           </div>
         )}
 
+        {/* EXPIRED SOLD LISTING NOTICE FOR SELLER */}
+        {expiredSold && isOwner && (
+          <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-[#0f110d] border border-amber-500/40 text-amber-200 text-xs sm:text-sm shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-fadeIn">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+              </div>
+              <div>
+                <p className="font-semibold text-amber-300 text-sm">Expired Sold Listing — Photos Deleted</p>
+                <p className="text-white/70 text-xs mt-0.5 leading-relaxed">
+                  This item completed its 7-day retention period. Photos were deleted to save storage space. All specifications and details are visible below. You can delete all data of it from our database now, or upload a new item.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 flex-shrink-0 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setConfirmSoldModalOpen(true)}
+                className="flex-1 sm:flex-none px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer shadow-md"
+              >
+                Delete from DB
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/publish')}
+                className="flex-1 sm:flex-none px-4 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-bold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer shadow-md"
+              >
+                Upload New Item
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* MAIN PRODUCT DETAIL GRID */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start mb-16">
           
@@ -851,7 +864,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           <div className="lg:col-span-7 space-y-4">
             {/* Main Display Image */}
             <div 
-              onClick={() => setIsLightboxOpen(true)}
+              onClick={() => !expiredSold && setIsLightboxOpen(true)}
               style={
                 cardAspectRatio
                   ? {
@@ -865,7 +878,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     }
                   : { maxHeight: '75vh' }
               }
-              className={`relative mx-auto rounded-[22px] overflow-hidden bg-[#0c0e0a] border border-white/10 shadow-2xl group transition-all duration-300 ease-out cursor-zoom-in flex items-center justify-center ${
+              className={`relative mx-auto rounded-[22px] overflow-hidden bg-[#0c0e0a] border border-white/10 shadow-2xl group transition-all duration-300 ease-out flex items-center justify-center ${
+                !expiredSold ? 'cursor-zoom-in' : ''
+              } ${
                 !cardAspectRatio ? 'w-full' : ''
               }`}
             >
@@ -881,25 +896,21 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   }
                 }}
                 onError={(e) => {
-                  if (lastValidImagesRef.current.length > 0 && lastValidImagesRef.current[0] !== displayActiveImage) {
-                    setDisplayActiveImage(lastValidImagesRef.current[0]);
-                  } else {
-                    e.target.onerror = null;
-                    e.target.src = '/images/placeholder.svg';
-                  }
+                  e.target.onerror = null;
+                  e.target.src = '/images/placeholder.svg';
                 }}
                 className="w-full h-full object-contain block transition-transform duration-500 group-hover:scale-[1.015]"
               />
 
               {/* Multiple Images Counter Pill */}
-              {productImages.length > 1 && (
+              {!expiredSold && productImages.length > 1 && (
                 <div className="absolute top-3.5 left-3.5 z-20 bg-black/65 backdrop-blur-md text-white/90 text-[11px] font-mono font-medium px-2.5 py-1 rounded-full border border-white/20 shadow-md pointer-events-none">
                   {selectedImageIndex + 1} / {productImages.length}
                 </div>
               )}
 
               {/* Forward and Backward Navigation Arrows */}
-              {productImages.length > 1 && (
+              {!expiredSold && productImages.length > 1 && (
                 <>
                   <button
                     type="button"
@@ -932,24 +943,43 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               )}
 
               {/* Click to expand hover badge */}
-              <div className="absolute bottom-3.5 right-3.5 z-10 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity bg-black/70 backdrop-blur-md text-white text-[11px] font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-white/20 shadow-md pointer-events-none">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-                </svg>
-                <span>Expand & Zoom</span>
-              </div>
+              {!expiredSold && (
+                <div className="absolute bottom-3.5 right-3.5 z-10 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity bg-black/70 backdrop-blur-md text-white text-[11px] font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-white/20 shadow-md pointer-events-none">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                  </svg>
+                  <span>Expand & Zoom</span>
+                </div>
+              )}
 
-              {isSold && (
+              {expiredSold ? (
+                <div className="absolute inset-0 z-20 bg-black/75 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+                  <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center justify-center mb-3">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                      <circle cx="8.5" cy="8.5" r="1.5"/>
+                      <polyline points="21 15 16 10 5 21"/>
+                      <line x1="2" y1="2" x2="22" y2="22" stroke="currentColor" strokeWidth="2.5"/>
+                    </svg>
+                  </div>
+                  <span className="font-unica text-2xl sm:text-3xl text-amber-400 uppercase tracking-wider">
+                    Photos Deleted
+                  </span>
+                  <p className="text-white/70 text-xs mt-1.5 max-w-xs leading-relaxed">
+                    Photos were deleted after 7 days to conserve server space. All item specifications and details remain preserved below.
+                  </p>
+                </div>
+              ) : isSold ? (
                 <div className="absolute inset-0 z-20 bg-black/60 backdrop-blur-sm flex items-center justify-center">
                   <span className="font-unica text-4xl text-red-400 uppercase tracking-widest px-6 py-2 border-2 border-red-400 rounded-xl rotate-[-6deg]">
                     SOLD OUT
                   </span>
                 </div>
-              )}
+              ) : null}
             </div>
 
             {/* Thumbnail Row */}
-            {productImages.length > 1 && (
+            {!expiredSold && productImages.length > 1 && (
               <div className={`flex gap-3 overflow-x-auto pb-2 scrollbar-none ${isPortrait ? 'max-w-[500px] mx-auto' : ''}`}>
                 {productImages.map((img, idx) => (
                   <button
@@ -1020,11 +1050,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 )}
 
                 <span className={`px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[11px] lg:text-xs font-semibold uppercase tracking-wider border ${
-                  isSold 
+                  expiredSold
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                    : isSold 
                     ? 'bg-red-500/20 text-red-400 border-red-500/40' 
                     : 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/40'
                 }`}>
-                  {isSold ? 'Sold' : product.condition}
+                  {expiredSold ? 'Sold (Photos Deleted)' : isSold ? 'Sold' : product.condition}
                 </span>
               </div>
             </div>

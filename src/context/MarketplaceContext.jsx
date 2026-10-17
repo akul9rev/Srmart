@@ -3870,6 +3870,18 @@ export function MarketplaceProvider({ children }) {
     const targetId = target?.id || productId;
     const previousStatus = target?.status || 'available';
     const isTargetSold = previousStatus === 'sold';
+
+    if (isTargetSold && target) {
+      const now = Date.now();
+      const pastGrace = Boolean(
+        (target.auto_delete_at && new Date(target.auto_delete_at).getTime() <= now) ||
+        (target.sold_at && (now - new Date(target.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+      );
+      if (pastGrace) {
+        throw new Error('This listing has expired after 7 days and photos were deleted. Please upload a new listing.');
+      }
+    }
+
     const newStatus = isTargetSold ? 'available' : 'sold';
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const now = new Date();

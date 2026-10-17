@@ -116,7 +116,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   useEffect(() => {
     if (currentUser?.id) {
       refreshUserData?.();
-      listingService.cleanupExpiredSoldImages(currentUser.id).catch(() => {});
+      listingService.cleanupExpiredSoldImages(currentUser.id).then((res) => {
+        if (res && res.purged > 0) {
+          refreshUserData?.();
+        }
+      }).catch(() => {});
       cleanupUnusedUserAvatars(currentUser.id, currentUser.avatar).catch(() => {});
     }
   }, [currentUser?.id, currentUser?.avatar]);
@@ -875,11 +879,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   >
                   {(() => {
                     const isItemSold = checkIsSold(item);
+                    const isItemPastGrace = isPastGracePeriod(item);
 
                     return (
                       <>
                         <img
-                          src={item.coverImage || item.specifications?.coverImage || item.image || item.images?.[0] || '/images/placeholder.svg'}
+                          src={
+                            isItemPastGrace
+                              ? '/images/placeholder.svg'
+                              : (item.coverImage || item.specifications?.coverImage || item.image || item.images?.[0] || '/images/placeholder.svg')
+                          }
                           alt={item.title}
                           onError={(e) => {
                             e.target.onerror = null;
@@ -888,11 +897,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           className="w-24 h-24 rounded-2xl object-cover border border-white/10 shadow-md group-hover/img:scale-105 transition-transform duration-300"
                         />
                         <span className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shadow-md ${
-                          isItemSold
+                          isItemPastGrace
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                            : isItemSold
                             ? 'bg-amber-500 text-black'
                             : 'bg-[#70D100] text-black'
                         }`}>
-                          {isItemSold ? 'Sold' : 'Active'}
+                          {isItemPastGrace ? 'Sold (Expired)' : isItemSold ? 'Sold' : 'Active'}
                         </span>
                       </>
                     );
@@ -934,7 +945,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         : 'bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/40'
                     }`}
                   >
-                    {checkIsSold(item) ? 'Re-List Item' : 'Mark as Sold'}
+                    {checkIsSold(item) ? (isPastGracePeriod(item) ? 'Re-List' : 'Re-List Item') : 'Mark as Sold'}
                   </button>
 
                   <button
@@ -1350,6 +1361,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     <button
                       type="button"
                       onClick={() => {
+                        if (isCurrentlySold && isPastGracePeriod(soldModalItem)) {
+                          setSoldModalItem(null);
+                          setToastMessage({
+                            type: 'error',
+                            title: 'Cannot Relist Expired Item',
+                            text: 'This item completed its 7-day retention period and photos were deleted. Please upload a new listing.',
+                          });
+                          setTimeout(() => setToastMessage(null), 5000);
+                          return;
+                        }
                         const wasSold = isCurrentlySold;
                         toggleSoldStatus(soldModalItem.id);
                         setSoldModalItem(null);
