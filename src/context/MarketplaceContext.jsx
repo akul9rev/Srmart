@@ -146,24 +146,25 @@ export const isSameIncomingOrOutgoingMsg = (m, target) => {
   if (target.clientMsgId && mId === String(target.clientMsgId)) return true;
   if (m.clientMsgId && target.clientMsgId && String(m.clientMsgId) === String(target.clientMsgId)) return true;
 
-  // Content + sender + time proximity match (covers WebSocket broadcast vs Postgres CDC arrival)
-  const mSender = String(m.sender_id || m.sender || '');
-  const tSender = String(target.sender_id || target.sender || '');
-  const mText = String(m.text || '').trim();
-  const tText = String(target.text || '').trim();
-  if (mText && tText && mText === tText) {
-    const isSenderMatch =
-      (mSender && tSender && mSender.toLowerCase() === tSender.toLowerCase()) ||
-      (m.sender === 'me' && target.sender === 'me') ||
-      (m.sender !== 'me' && target.sender !== 'me');
-    if (isSenderMatch) {
-      const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-      const tTime = new Date(target.createdAt || target.created_at || target.time || 0).getTime();
-      if (mTime > 0 && tTime > 0 && Math.abs(mTime - tTime) < 30000) {
-        return true;
-      }
-    }
+  // Strict distinction 1: If both messages have distinct clientMsgIds, they are DEFINITELY
+  // different messages sent in sequence. NEVER collapse them!
+  if (m.clientMsgId && target.clientMsgId && String(m.clientMsgId) !== String(target.clientMsgId)) {
+    return false;
   }
+
+  // Strict distinction 2: If both messages have distinct database UUIDs, they are DEFINITELY
+  // distinct rows in PostgreSQL. NEVER collapse them!
+  const isUuidM = mId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mId);
+  const isUuidT = tId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tId);
+  if (isUuidM && isUuidT && mId !== tId) {
+    return false;
+  }
+
+  // Strict distinction 3: If both are distinct local temporary IDs
+  if (mId && tId && mId !== tId && (mId.startsWith('msg-') || tId.startsWith('msg-'))) {
+    return false;
+  }
+
   return false;
 };
 
@@ -3346,11 +3347,12 @@ export function MarketplaceProvider({ children }) {
       createdAt: optimisticNowIso,
     };
 
+    const currentActiveId = activeConversationIdRef.current || activeConversationId;
     const targetConvId =
-      activeConversationId && !String(activeConversationId).startsWith('draft-') && !String(activeConversationId).startsWith('local-')
-        ? activeConversationId
+      currentActiveId && !String(currentActiveId).startsWith('draft-') && !String(currentActiveId).startsWith('local-')
+        ? currentActiveId
         : activeChatProduct
-        ? (activeConversationId || `draft-${activeChatProduct.id}`)
+        ? (currentActiveId || `draft-${activeChatProduct.id}`)
         : `chat-${Date.now()}`;
 
     // Helper: upsert conversation in state & ensure it is at the top of inbox
@@ -3466,7 +3468,7 @@ export function MarketplaceProvider({ children }) {
 
     if (isSupabaseConfigured && currentUser?.id) {
       try {
-        let convId = activeConversationId;
+        let convId = activeConversationIdRef.current || activeConversationId;
         const isDraft = !convId || String(convId).startsWith('draft-') || String(convId).startsWith('local-');
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId));
 
@@ -3511,7 +3513,8 @@ export function MarketplaceProvider({ children }) {
               ].filter(Boolean));
 
               convId = newConvId;
-              setActiveConversationId(convId);
+              activeConversationIdRef.current = newConvId;
+              setActiveConversationId(newConvId);
               try {
                 sessionStorage.setItem('srmart_active_conv_id', convId);
               } catch (e) {}

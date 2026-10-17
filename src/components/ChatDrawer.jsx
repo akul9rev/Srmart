@@ -763,32 +763,6 @@ export default function ChatDrawer({ onNavigate }) {
       return false;
     }
 
-    // 5. Fallback reconciliation: ONLY for sender matching their own optimistic bubble
-    // when one side lacks a server UUID or was not assigned a clientMsgId
-    const aIsMe = checkIsMe(a);
-    const bIsMe = checkIsMe(b);
-    if (aIsMe && bIsMe) {
-      // One must be unconfirmed/optimistic and the other confirmed from server
-      const oneIsUnconfirmed = (!isUuidA || !strAClient) || (!isUuidB || !strBClient);
-      if (oneIsUnconfirmed) {
-        const textA = a.text ? String(a.text).trim() : '';
-        const textB = b.text ? String(b.text).trim() : '';
-        const imgA = a.imageUrl ? String(a.imageUrl).trim() : '';
-        const imgB = b.imageUrl ? String(b.imageUrl).trim() : '';
-
-        const contentMatches = (textA && textB && textA === textB) || (imgA && imgB && imgA === imgB);
-        if (contentMatches) {
-          const timeA = getMsgTimeMs(a);
-          const timeB = getMsgTimeMs(b);
-          if (timeA > 0 && timeB > 0) {
-            if (Math.abs(timeA - timeB) <= 15000) return true;
-          } else {
-            return true;
-          }
-        }
-      }
-    }
-
     return false;
   };
 
@@ -1363,8 +1337,8 @@ export default function ChatDrawer({ onNavigate }) {
               let replaced = false;
               const next = prev.map((m) => {
                 if (!replaced && (
-                  (m.clientMsgId && String(m.clientMsgId) === String(newMsgRow.id)) ||
-                  isSameMsg(m, formatted)
+                  (m.clientMsgId && (String(m.clientMsgId) === String(newMsgRow.id) || (newMsgRow.client_msg_id && String(m.clientMsgId) === String(newMsgRow.client_msg_id)))) ||
+                  (m.id && String(m.id) === String(newMsgRow.id))
                 )) {
                   replaced = true;
                   return {
@@ -1411,9 +1385,11 @@ export default function ChatDrawer({ onNavigate }) {
 
           setActiveMessages((prev) => {
             if (prev.some((m) => String(m.id) === String(formatted.id))) return prev;
-            const updated = [...prev, formatted].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
-            updateConvFromLastMessage(currentConvId, updated);
-            return updated;
+            return [...prev, formatted].sort((a, b) => {
+              const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
+              if (diff !== 0) return diff;
+              return String(a.id || '').localeCompare(String(b.id || ''));
+            });
           });
 
           // If user is present in ongoing chat and has seen new message, dispatch read receipt immediately
@@ -1685,9 +1661,8 @@ export default function ChatDrawer({ onNavigate }) {
               let replaced = false;
               const next = prev.map((m) => {
                 if (!replaced && (
-                  (m.clientMsgId && newMsg.clientMsgId && m.clientMsgId === newMsg.clientMsgId) ||
-                  (String(m.id) === String(newMsg.id)) ||
-                  isSameMsg(m, newMsg)
+                  (m.clientMsgId && newMsg.clientMsgId && String(m.clientMsgId) === String(newMsg.clientMsgId)) ||
+                  (String(m.id) === String(newMsg.id))
                 )) {
                   replaced = true;
                   return {
@@ -1705,13 +1680,11 @@ export default function ChatDrawer({ onNavigate }) {
               });
               if (replaced) return next;
             }
-            const updated = [...prev, newMsg].sort((a, b) => {
+            return [...prev, newMsg].sort((a, b) => {
               const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
               if (diff !== 0) return diff;
               return (a._seq || 0) - (b._seq || 0);
             });
-            updateConvFromLastMessage(incomingConvId || currentConvId, updated, false);
-            return updated;
           });
         }
       } else if (data.type === 'MESSAGES_READ') {
@@ -2572,8 +2545,7 @@ export default function ChatDrawer({ onNavigate }) {
               prev.map((m) => {
                 const isMatch = m.id === task.clientTempId ||
                   (m.clientMsgId && m.clientMsgId === task.clientTempId) ||
-                  String(m.id) === String(sentMsg.id) ||
-                  isSameMsg(m, sentMsg);
+                  String(m.id) === String(sentMsg.id);
                 if (isMatch) {
                   return {
                     ...m,

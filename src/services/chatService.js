@@ -1679,20 +1679,7 @@ export const chatService = {
       const encodedLastMsg = this.encodeConversationLastMessage(lastMsgSnippet);
       const nowIso = msgData.created_at || new Date().toISOString();
 
-      // Update conversation last message timestamp safely before broadcast
-      try {
-        await supabase
-          .from('conversations')
-          .update({
-            last_message: encodedLastMsg,
-            last_message_at: nowIso,
-          })
-          .eq('id', conversationId);
-      } catch (updateErr) {
-        console.warn('Last message update notice:', updateErr);
-      }
-
-      // Broadcast instant real-time new message over WebSocket channel with guaranteed recipientId and latest metadata
+      // Broadcast instant real-time new message over WebSocket channel IMMEDIATELY with guaranteed recipientId and latest metadata
       try {
         this.broadcastNewMessage(conversationId, msgData, {
           ...(convMeta || {}),
@@ -1703,6 +1690,19 @@ export const chatService = {
       } catch (broadcastErr) {
         console.warn('[REALTIME] broadcast notice:', broadcastErr);
       }
+
+      // Update conversation last message timestamp safely in background/concurrently
+      supabase
+        .from('conversations')
+        .update({
+          last_message: encodedLastMsg,
+          last_message_at: nowIso,
+        })
+        .eq('id', conversationId)
+        .then(() => {})
+        .catch((updateErr) => {
+          console.warn('Last message update notice:', updateErr);
+        });
 
       const parsed = this.parseMessageContent(msgData.text);
 
@@ -1788,38 +1788,84 @@ export const chatService = {
   sendBroadcast(channel, event, payload) {
     if (!channel) return;
     this.ensureRealtimeAuth().catch(() => {});
-    let hasSent = false;
-    const doSend = () => {
-      if (hasSent) return;
-      hasSent = true;
-      try {
-        channel.send({
-          type: 'broadcast',
-          event,
-          payload,
-        }).catch((err) => {
-          logger.warn(`[REALTIME] Broadcast ${event} send notice:`, err?.message || err);
-        });
-      } catch (e) {}
+
+    if (!channel._broadcastQueue) {
+      channel._broadcastQueue = [];
+    }
+
+    const item = { event, payload, attempts: 0 };
+    channel._broadcastQueue.push(item);
+
+    const flushQueue = () => {
+      if (!channel._broadcastQueue || channel._broadcastQueue.length === 0) return;
+      if (channel.state !== 'joined' && channel.state !== 'subscribed') return;
+
+      const items = [...channel._broadcastQueue];
+      channel._broadcastQueue = [];
+
+      items.forEach((qItem) => {
+        try {
+          channel.send({
+            type: 'broadcast',
+            event: qItem.event,
+            payload: qItem.payload,
+          }).then((res) => {
+            if (res === 'timed out' || res === 'error') {
+              if (qItem.attempts < 2) {
+                qItem.attempts++;
+                channel._broadcastQueue = channel._broadcastQueue || [];
+                channel._broadcastQueue.push(qItem);
+                setTimeout(flushQueue, 200);
+              }
+            }
+          }).catch((err) => {
+            if (qItem.attempts < 2) {
+              qItem.attempts++;
+              channel._broadcastQueue = channel._broadcastQueue || [];
+              channel._broadcastQueue.push(qItem);
+              setTimeout(flushQueue, 200);
+            }
+          });
+        } catch (e) {
+          if (qItem.attempts < 2) {
+            qItem.attempts++;
+            channel._broadcastQueue = channel._broadcastQueue || [];
+            channel._broadcastQueue.push(qItem);
+            setTimeout(flushQueue, 200);
+          }
+        }
+      });
     };
 
     if (channel.state === 'joined' || channel.state === 'subscribed') {
-      doSend();
+      flushQueue();
     } else if (channel.state === 'joining' || channel.state === 'subscribing') {
-      setTimeout(doSend, 200);
+      const checkInterval = setInterval(() => {
+        if (channel.state === 'joined' || channel.state === 'subscribed') {
+          clearInterval(checkInterval);
+          flushQueue();
+        }
+      }, 50);
+      setTimeout(() => {
+        clearInterval(checkInterval);
+        flushQueue();
+      }, 1000);
     } else {
       channel.subscribe((status) => {
         if (status === 'SUBSCRIBED') {
-          doSend();
-        } else if (status === 'CHANNEL_ERROR') {
-          logger.warn(`[REALTIME] Channel ${channel.topic} subscription status:`, status);
+          flushQueue();
         }
       });
-      setTimeout(() => {
-        if (!hasSent && (channel.state === 'joined' || channel.state === 'subscribed')) {
-          doSend();
+      const checkInterval = setInterval(() => {
+        if (channel.state === 'joined' || channel.state === 'subscribed') {
+          clearInterval(checkInterval);
+          flushQueue();
         }
-      }, 350);
+      }, 50);
+      setTimeout(() => {
+        clearInterval(checkInterval);
+        flushQueue();
+      }, 1200);
     }
   },
 
