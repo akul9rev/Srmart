@@ -3003,6 +3003,11 @@ export default function ChatDrawer({ onNavigate }) {
               <span className="text-xs sm:text-sm text-[#70D100] font-mono font-bold bg-[#70D100]/10 px-2.5 py-0.5 rounded-full border border-[#70D100]/20">
                 {conversations.length}
               </span>
+              {unreadCount > 0 && (
+                <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-[#70D100] text-black shadow-[0_0_10px_rgba(112,209,0,0.4)] animate-pulse">
+                  {unreadCount} NEW
+                </span>
+              )}
             </div>
           )}
 
@@ -4174,16 +4179,6 @@ export default function ChatDrawer({ onNavigate }) {
                       const lastMsgTime = lastMsg ? getMsgTimeMs(lastMsg) : 0;
                       const hasNewerConvMessage = Boolean(conv.lastMessage && convLastTime > (lastMsgTime + 1000));
 
-                      let isFromMe = false;
-                      const rawSnippetCheck = String(conv.lastMessage || '').trim();
-                      if (conv.lastSenderId && currentUser?.id && String(conv.lastSenderId) === String(currentUser.id)) {
-                        isFromMe = true;
-                      } else if (rawSnippetCheck.startsWith('You: ')) {
-                        isFromMe = true;
-                      } else if (lastMsg && !conv.unread && Number(conv.unreadCount || 0) === 0) {
-                        isFromMe = lastMsg.sender === 'me' || (currentUser?.id && String(lastMsg.sender_id) === String(currentUser.id));
-                      }
-
                       // Deduplicate unread notifications for this conversation
                       const seenNotifKeys = new Set();
                       let uniqueNotifsCount = 0;
@@ -4219,13 +4214,14 @@ export default function ChatDrawer({ onNavigate }) {
                         return true;
                       });
 
+                      const localUnreadCount = unreadMsgs.length;
+                      const serverUnreadCount = Number(conv.unreadCount || 0);
+                      const hasUnread = !isCurrentlyActive && (localUnreadCount > 0 || serverUnreadCount > 0 || uniqueNotifsCount > 0 || Boolean(conv.unread));
+
                       let isUnread = false;
                       let unreadCount = 0;
 
-                      if (!isCurrentlyActive && !isFromMe) {
-                        const localUnreadCount = unreadMsgs.length;
-                        const serverUnreadCount = Number(conv.unreadCount || 0);
-
+                      if (hasUnread) {
                         unreadCount = Math.max(localUnreadCount, serverUnreadCount);
                         if (unreadCount === 0 && uniqueNotifsCount > 0) {
                           unreadCount = uniqueNotifsCount;
@@ -4234,6 +4230,19 @@ export default function ChatDrawer({ onNavigate }) {
                           unreadCount = 1;
                         }
                         isUnread = unreadCount > 0;
+                      }
+
+                      // Check if last message was sent by me (ONLY applicable when conversation is NOT unread)
+                      let isFromMe = false;
+                      if (!isUnread) {
+                        const rawSnippetCheck = String(conv.lastMessage || '').trim();
+                        if (rawSnippetCheck.startsWith('You: ')) {
+                          isFromMe = true;
+                        } else if (lastMsg) {
+                          isFromMe = lastMsg.sender === 'me' || (currentUser?.id && String(lastMsg.sender_id) === String(currentUser.id));
+                        } else if (conv.lastSenderId && currentUser?.id && String(conv.lastSenderId) === String(currentUser.id)) {
+                          isFromMe = true;
+                        }
                       }
 
                       let isPhotoMsg = false;

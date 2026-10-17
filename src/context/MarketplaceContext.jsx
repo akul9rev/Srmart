@@ -2511,6 +2511,7 @@ export function MarketplaceProvider({ children }) {
 
                   updated[idx] = {
                     ...conv,
+                    lastSenderId: newRow.sender_id,
                     lastMessage: previewSnippet,
                     lastTime: formattedMsg.time,
                     lastMessageAt: formattedMsg.createdAt,
@@ -2727,6 +2728,7 @@ export function MarketplaceProvider({ children }) {
               updated[idx] = {
                 ...conv,
                 id: convId || conv.id,
+                lastSenderId: newMsgRow.sender_id,
                 lastMessage: previewSnippet,
                 lastTime: formattedMsg.time,
                 lastMessageAt: formattedMsg.createdAt,
@@ -4597,21 +4599,9 @@ export function MarketplaceProvider({ children }) {
         (m) => !m.read && m.sender !== 'me' && (!myId || String(m.sender_id) !== myId)
       );
 
-      if (!isServerUnread && !hasUnreadLocal) {
-        return; // Definitely not unread
+      if (isServerUnread || hasUnreadLocal) {
+        unreadConversationIdSet.add(cid);
       }
-
-      // If the latest message was sent by myself, do not count as unread
-      let isLatestMsgFromMe = false;
-      if (c.lastSenderId && myId && String(c.lastSenderId) === myId) {
-        isLatestMsgFromMe = true;
-      } else if (rawSnippet.startsWith('You: ')) {
-        isLatestMsgFromMe = true;
-      }
-
-      if (isLatestMsgFromMe) return;
-
-      unreadConversationIdSet.add(cid);
     });
 
     // 5. Check real-time incoming chat notifications for live updates
