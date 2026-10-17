@@ -4027,22 +4027,44 @@ export default function ChatDrawer({ onNavigate }) {
                         isFromMe = lastMsg.sender === 'me' || String(lastMsg.sender_id) === String(currentUser?.id);
                       }
 
-                      const unreadNotifsForConv = (notifications || []).filter(
-                        (n) => !n.read && (n.type === 'chat' || n.type === 'message' || !n.type) && String(n.conversationId || n.conversation_id) === cid
-                      );
+                      // Deduplicate unread notifications for this conversation so double-broadcasts never show count 2
+                      const seenNotifKeys = new Set();
+                      let uniqueNotifsCount = 0;
+                      (notifications || [])
+                        .filter(
+                          (n) => !n.read && (n.type === 'chat' || n.type === 'message' || !n.type) && String(n.conversationId || n.conversation_id) === cid
+                        )
+                        .forEach((n) => {
+                          const key = n.messageId ? String(n.messageId) : (n.body ? `${String(n.body).trim()}_${Math.floor(new Date(n.created_at || n.createdAt || 0).getTime() / 4000)}` : String(n.id));
+                          if (!seenNotifKeys.has(key)) {
+                            seenNotifKeys.add(key);
+                            uniqueNotifsCount++;
+                          }
+                        });
+
+                      // Deduplicate unread messages by message ID and by content+time to prevent any duplicate object from showing count 2
+                      const seenMsgKeys = new Set();
+                      const unreadMsgs = sortedMsgs.filter((m) => {
+                        if (m.read || m.sender === 'me' || (currentUser?.id && String(m.sender_id) === String(currentUser.id))) {
+                          return false;
+                        }
+                        const mId = m.id ? String(m.id) : null;
+                        const contentKey = `${m.sender_id || m.sender}_${String(m.text || '').trim()}_${Math.floor(new Date(m.createdAt || m.created_at || m.time || 0).getTime() / 4000)}`;
+                        if (mId && seenMsgKeys.has(mId)) return false;
+                        if (contentKey && seenMsgKeys.has(contentKey)) return false;
+                        if (mId) seenMsgKeys.add(mId);
+                        seenMsgKeys.add(contentKey);
+                        return true;
+                      });
 
                       let isUnread = false;
                       let unreadCount = 0;
 
                       if (!isCurrentlyActive) {
-                        const unreadMsgs = sortedMsgs.filter(
-                          (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
-                        );
-
                         if (unreadMsgs.length > 0) {
                           unreadCount = unreadMsgs.length;
-                        } else if (unreadNotifsForConv.length > 0) {
-                          unreadCount = unreadNotifsForConv.length;
+                        } else if (uniqueNotifsCount > 0) {
+                          unreadCount = uniqueNotifsCount;
                         } else if (Number(conv.unreadCount || 0) > 0) {
                           unreadCount = Number(conv.unreadCount);
                         } else if (Boolean(conv.unread) && !isFromMe) {

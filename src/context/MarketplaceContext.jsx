@@ -447,11 +447,12 @@ export function MarketplaceProvider({ children }) {
             const isLastMsgBeforeRead = lastReadTs > 0 && effectiveTs && new Date(effectiveTs).getTime() <= lastReadTs;
 
             // Check if there are unread messages from other user
-            const hasUnreadIncoming = validMsgs.some(
+            const unreadIncomingCount = validMsgs.filter(
               (m) => !m.read && m.sender !== 'me' && (!cachedUserId || String(m.sender_id) !== String(cachedUserId))
-            );
+            ).length;
+            const hasUnreadIncoming = unreadIncomingCount > 0;
             const isUnread = !isLastMsgBeforeRead && (hasUnreadIncoming || Boolean(c.unread) || Number(c.unreadCount || 0) > 0);
-            const unreadCount = isUnread ? Math.max(1, Number(c.unreadCount || (hasUnreadIncoming ? validMsgs.filter((m) => !m.read && m.sender !== 'me').length : 1))) : 0;
+            const unreadCount = isUnread ? (unreadIncomingCount > 0 ? unreadIncomingCount : Math.max(1, Number(c.unreadCount || 1))) : 0;
 
             const deletedIds = getDeletedListingIds();
             const isDeletedListing = Boolean(
@@ -2296,7 +2297,16 @@ export function MarketplaceProvider({ children }) {
 
             const viewing = newNotif.conversationId && isViewingConversation(newNotif.conversationId);
             const notifEntry = viewing ? { ...newNotif, read: true } : newNotif;
-            setNotifications((prev) => [notifEntry, ...prev.filter((n) => n.id !== newNotif.id)]);
+            setNotifications((prev) => [
+              notifEntry,
+              ...prev.filter((n) => {
+                if (n.id === newNotif.id) return false;
+                if (String(n.conversationId || n.conversation_id) === String(newNotif.conversationId) && String(n.id).startsWith('notif-msg-')) {
+                  return false;
+                }
+                return true;
+              }),
+            ]);
 
             if (newNotif.conversationId) {
               if (viewing) {
