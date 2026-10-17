@@ -184,6 +184,63 @@ export default function ChatDrawer({ onNavigate }) {
   const navigatingUntilRef = useRef(0);
   const openedFromInboxRef = useRef(null);
 
+  // In-app reload and pull-to-refresh state
+  const [isReloading, setIsReloading] = useState(false);
+  const [pullDistance, setPullDistance] = useState(0);
+  const touchStartYRef = useRef(0);
+  const isPullingRef = useRef(false);
+
+  const handleReloadChat = () => {
+    setIsReloading(true);
+    try {
+      sessionStorage.setItem('srmart_chat_open', 'true');
+      if (currentConvId) {
+        sessionStorage.setItem('srmart_active_conv_id', String(currentConvId));
+      }
+      if (activeChatProduct) {
+        sessionStorage.setItem('srmart_active_chat_product', JSON.stringify(activeChatProduct));
+      }
+      if (currentConvId && activeMessages && activeMessages.length > 0) {
+        sessionStorage.setItem(`srmart_conv_messages_${currentConvId}`, JSON.stringify(activeMessages.slice(-50)));
+      }
+    } catch {}
+    window.location.reload();
+  };
+
+  const handleTouchStart = (e) => {
+    userScrolledRef.current = true;
+    const container = e.currentTarget;
+    if (container && container.scrollTop <= 2) {
+      touchStartYRef.current = e.touches[0].clientY;
+      isPullingRef.current = true;
+    } else {
+      isPullingRef.current = false;
+    }
+  };
+
+  const handleTouchMove = (e) => {
+    userScrolledRef.current = true;
+    if (!isPullingRef.current) return;
+    const currentY = e.touches[0].clientY;
+    const deltaY = currentY - touchStartYRef.current;
+    const container = e.currentTarget;
+    if (deltaY > 0 && container && container.scrollTop <= 2) {
+      const distance = Math.min(75, deltaY * 0.45);
+      setPullDistance(distance);
+    } else {
+      setPullDistance(0);
+      isPullingRef.current = false;
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (isPullingRef.current && pullDistance >= 50) {
+      handleReloadChat();
+    }
+    setPullDistance(0);
+    isPullingRef.current = false;
+  };
+
   // Helper to check if a message was sent by the current user
   const checkIsMe = (m) => {
     if (!m) return false;
@@ -1154,11 +1211,19 @@ export default function ChatDrawer({ onNavigate }) {
       return;
     }
 
-    // Immediately load existing messages from currentConv so the screen is NEVER blank
+    // Immediately load existing messages from currentConv or sessionStorage cache so the screen is NEVER blank
     if (isConvSwitch) {
-      const initialMsgs = (currentConv?.messages || [])
+      let initialMsgs = (currentConv?.messages || [])
         .filter((m) => !isDeletedMsg(m))
         .sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+      if (initialMsgs.length === 0 && currentConvId) {
+        try {
+          const cached = JSON.parse(sessionStorage.getItem(`srmart_conv_messages_${currentConvId}`) || '[]');
+          if (Array.isArray(cached) && cached.length > 0) {
+            initialMsgs = cached.filter((m) => !isDeletedMsg(m));
+          }
+        } catch {}
+      }
       setActiveMessages(initialMsgs);
     } else if (currentConv?.messages && currentConv.messages.length > 0) {
       const filtered = currentConv.messages.filter((m) => !isDeletedMsg(m));
@@ -1949,8 +2014,47 @@ export default function ChatDrawer({ onNavigate }) {
         window.location.pathname + window.location.search + '#chat'
       );
       chatPushesRef.current = 1;
+    } else if (hash === '#chat-conv' && currentConvId) {
+      if (chatPushesRef.current === 0) {
+        chatPushesRef.current = 2;
+      }
+    } else if (hash === '#chat' && !currentConvId) {
+      if (chatPushesRef.current === 0) {
+        chatPushesRef.current = 1;
+      }
     }
   }, [isChatDrawerOpen, currentConvId]);
+
+  // Ensure chat state & active messages are preserved during browser reload or unload
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      try {
+        if (isChatDrawerOpen) {
+          sessionStorage.setItem('srmart_chat_open', 'true');
+          if (currentConvId) {
+            sessionStorage.setItem('srmart_active_conv_id', String(currentConvId));
+          }
+          if (activeChatProduct) {
+            sessionStorage.setItem('srmart_active_chat_product', JSON.stringify(activeChatProduct));
+          }
+          if (currentConvId && activeMessages && activeMessages.length > 0) {
+            sessionStorage.setItem(`srmart_conv_messages_${currentConvId}`, JSON.stringify(activeMessages.slice(-50)));
+          }
+        }
+      } catch {}
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isChatDrawerOpen, currentConvId, activeChatProduct, activeMessages]);
+
+  // Continuously persist active messages snapshot for instant zero-flicker reload
+  useEffect(() => {
+    if (currentConvId && activeMessages && activeMessages.length > 0) {
+      try {
+        sessionStorage.setItem(`srmart_conv_messages_${currentConvId}`, JSON.stringify(activeMessages.slice(-50)));
+      } catch {}
+    }
+  }, [currentConvId, activeMessages]);
 
   // Handle hardware Back button, browser Back, and phone swipe-back gestures
   useEffect(() => {
@@ -2719,6 +2823,7 @@ export default function ChatDrawer({ onNavigate }) {
 
   const handleClose = () => {
     try {
+      sessionStorage.removeItem('srmart_chat_open');
       sessionStorage.removeItem('srmart_active_conv_id');
       sessionStorage.removeItem('srmart_active_chat_product');
     } catch {}
@@ -3008,6 +3113,28 @@ export default function ChatDrawer({ onNavigate }) {
               </>
             )}
             <button
+              type="button"
+              onClick={handleReloadChat}
+              aria-label="Reload chat"
+              title="Reload chat"
+              disabled={isReloading}
+              className="p-2 rounded-full text-white/50 hover:text-[#70D100] hover:bg-white/10 active:scale-95 transition-all cursor-pointer flex-shrink-0"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={isReloading ? "animate-spin text-[#70D100]" : ""}
+              >
+                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+              </svg>
+            </button>
+            <button
               onClick={handleClose}
               aria-label="Close messages"
               className="text-white/60 hover:text-white p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors cursor-pointer text-base font-bold"
@@ -3247,12 +3374,40 @@ export default function ChatDrawer({ onNavigate }) {
                 </div>
               )}
 
+              {/* Pull-to-reload indicator banner */}
+              {pullDistance > 0 && (
+                <div 
+                  style={{ height: `${pullDistance}px` }} 
+                  className="flex items-center justify-center overflow-hidden transition-all duration-75 text-xs text-[#70D100] font-mono font-bold flex-shrink-0"
+                >
+                  <div className="flex items-center gap-1.5 bg-black/80 px-3 py-1 rounded-full border border-[#70D100]/40 shadow-lg">
+                    <svg 
+                      width="13" 
+                      height="13" 
+                      viewBox="0 0 24 24" 
+                      fill="none" 
+                      stroke="currentColor" 
+                      strokeWidth="2.5" 
+                      strokeLinecap="round" 
+                      strokeLinejoin="round" 
+                      className={`transition-transform duration-200 ${pullDistance >= 50 ? 'rotate-180 text-[#70D100]' : 'text-white/60'}`}
+                    >
+                      <path d="M12 5v14M19 12l-7 7-7-7" />
+                    </svg>
+                    <span className="text-[10px] uppercase tracking-wider">
+                      {pullDistance >= 50 ? 'Release to reload' : 'Pull to reload'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <div 
                 ref={messagesContainerRef}
                 onScroll={handleContainerScroll}
                 onWheel={() => { userScrolledRef.current = true; }}
-                onTouchStart={() => { userScrolledRef.current = true; }}
-                onTouchMove={() => { userScrolledRef.current = true; }}
+                onTouchStart={handleTouchStart}
+                onTouchMove={handleTouchMove}
+                onTouchEnd={handleTouchEnd}
                 style={{ overflowAnchor: 'auto' }}
                 className="flex-1 px-4 sm:px-5 pt-3 pb-4 sm:pb-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
               >
@@ -4124,7 +4279,38 @@ export default function ChatDrawer({ onNavigate }) {
                   </div>
                 )}
 
-                <div className="flex-1 overflow-y-auto divide-y divide-white/10 no-scrollbar">
+                {pullDistance > 0 && (
+                  <div 
+                    style={{ height: `${pullDistance}px` }} 
+                    className="flex items-center justify-center overflow-hidden transition-all duration-75 text-xs text-[#70D100] font-mono font-bold flex-shrink-0"
+                  >
+                    <div className="flex items-center gap-1.5 bg-black/80 px-3 py-1 rounded-full border border-[#70D100]/40 shadow-lg">
+                      <svg 
+                        width="13" 
+                        height="13" 
+                        viewBox="0 0 24 24" 
+                        fill="none" 
+                        stroke="currentColor" 
+                        strokeWidth="2.5" 
+                        strokeLinecap="round" 
+                        strokeLinejoin="round" 
+                        className={`transition-transform duration-200 ${pullDistance >= 50 ? 'rotate-180 text-[#70D100]' : 'text-white/60'}`}
+                      >
+                        <path d="M12 5v14M19 12l-7 7-7-7" />
+                      </svg>
+                      <span className="text-[10px] uppercase tracking-wider">
+                        {pullDistance >= 50 ? 'Release to reload' : 'Pull to reload'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div 
+                  onTouchStart={handleTouchStart}
+                  onTouchMove={handleTouchMove}
+                  onTouchEnd={handleTouchEnd}
+                  className="flex-1 overflow-y-auto divide-y divide-white/10 no-scrollbar"
+                >
                   {/* PERMANENT SPAM FOLDER BANNER */}
                   {activeRoleFilter === 'spam' && (
                     <div className="p-3 m-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs flex items-center gap-2.5 shadow-sm animate-fadeIn">

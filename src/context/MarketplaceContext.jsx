@@ -376,8 +376,12 @@ export function MarketplaceProvider({ children }) {
   });
   const [isChatDrawerOpen, setIsChatDrawerOpen] = useState(() => {
     try {
-      if (typeof window !== 'undefined' && window.location.hash.includes('chat')) {
-        return true;
+      if (typeof window !== 'undefined') {
+        const hash = window.location.hash || '';
+        const savedOpen = sessionStorage.getItem('srmart_chat_open');
+        if (hash.includes('chat') || savedOpen === 'true') {
+          return true;
+        }
       }
       return false;
     } catch {
@@ -387,8 +391,13 @@ export function MarketplaceProvider({ children }) {
 
   const [activeConversationId, setActiveConversationId] = useState(() => {
     try {
-      if (typeof window !== 'undefined' && window.location.hash.includes('chat-conv')) {
-        return sessionStorage.getItem('srmart_active_conv_id') || null;
+      if (typeof window !== 'undefined') {
+        const hash = window.location.hash || '';
+        const savedId = sessionStorage.getItem('srmart_active_conv_id');
+        const savedOpen = sessionStorage.getItem('srmart_chat_open');
+        if (hash.includes('chat-conv') || ((hash.includes('chat') || savedOpen === 'true') && savedId)) {
+          return savedId || null;
+        }
       }
       return null;
     } catch {
@@ -770,23 +779,33 @@ export function MarketplaceProvider({ children }) {
 
   useEffect(() => {
     try {
+      if (isChatDrawerOpen) {
+        sessionStorage.setItem('srmart_chat_open', 'true');
+      } else {
+        sessionStorage.removeItem('srmart_chat_open');
+      }
+    } catch {}
+  }, [isChatDrawerOpen]);
+
+  useEffect(() => {
+    try {
       if (activeConversationId) {
         sessionStorage.setItem('srmart_active_conv_id', activeConversationId);
-      } else {
+      } else if (!isChatDrawerOpen) {
         sessionStorage.removeItem('srmart_active_conv_id');
       }
     } catch {}
-  }, [activeConversationId]);
+  }, [activeConversationId, isChatDrawerOpen]);
 
   useEffect(() => {
     try {
       if (activeChatProduct) {
         sessionStorage.setItem('srmart_active_chat_product', JSON.stringify(activeChatProduct));
-      } else {
+      } else if (!isChatDrawerOpen) {
         sessionStorage.removeItem('srmart_active_chat_product');
       }
     } catch {}
-  }, [activeChatProduct]);
+  }, [activeChatProduct, isChatDrawerOpen]);
 
   const [activeRoleFilter, setActiveRoleFilter] = useState(() => {
     try {
@@ -3274,10 +3293,14 @@ export function MarketplaceProvider({ children }) {
         setActiveConversationId(null);
         setActiveChatProduct(null);
         try {
+          sessionStorage.removeItem('srmart_chat_open');
           sessionStorage.removeItem('srmart_active_conv_id');
           sessionStorage.removeItem('srmart_active_chat_product');
         } catch {}
       } else {
+        try {
+          sessionStorage.setItem('srmart_chat_open', 'true');
+        } catch {}
         setActiveRoleFilter('all');
         setSelectedItemFilter('all');
       }
