@@ -610,7 +610,7 @@ export function MarketplaceProvider({ children }) {
           }
 
           const sortedMsgs = [...mergedMsgs].sort(
-            (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
+            (a, b) => chatService.getMsgTimeMs(a) - chatService.getMsgTimeMs(b)
           );
 
           const lastMsgObj = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
@@ -3361,7 +3361,15 @@ export function MarketplaceProvider({ children }) {
                 (m.clientMsgId && msg.id && String(m.clientMsgId) === String(msg.id)) ||
                 (m.id && msg.clientMsgId && String(m.id) === String(msg.clientMsgId)) ||
                 (m.clientMsgId && msg.clientMsgId && String(m.clientMsgId) === String(msg.clientMsgId))
-                  ? { ...m, ...msg, id: String(msg.id || m.id), clientMsgId: m.clientMsgId || msg.clientMsgId, read: m.sender === 'me' ? Boolean(msg.read) : (m.read || Boolean(msg.read)) }
+                  ? {
+                      ...m,
+                      ...msg,
+                      id: String(msg.id || m.id),
+                      clientMsgId: m.clientMsgId || msg.clientMsgId,
+                      createdAt: m.createdAt || msg.createdAt,
+                      time: m.time || msg.time,
+                      read: m.sender === 'me' ? Boolean(msg.read) : (m.read || Boolean(msg.read))
+                    }
                   : m
               )
             : [...msgs, msg];
@@ -4568,10 +4576,10 @@ export function MarketplaceProvider({ children }) {
 
       // Check if the latest message is from myself
       const sortedMsgs = validMsgs.length > 0 ? [...validMsgs].sort(
-        (a, b) => new Date(a.createdAt || a.time || 0) - new Date(b.createdAt || b.time || 0)
+        (a, b) => chatService.getMsgTimeMs(a) - chatService.getMsgTimeMs(b)
       ) : [];
       const lastLocalMsg = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
-      const lastLocalTime = lastLocalMsg ? new Date(lastLocalMsg.createdAt || lastLocalMsg.time || 0).getTime() : 0;
+      const lastLocalTime = lastLocalMsg ? chatService.getMsgTimeMs(lastLocalMsg) : 0;
       const convLastTime = c.lastMessageAt ? new Date(c.lastMessageAt).getTime() : 0;
 
       // Local messages are considered containing the latest message only if their timestamp is up-to-date with conv.lastMessageAt

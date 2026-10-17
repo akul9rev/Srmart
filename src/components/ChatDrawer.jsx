@@ -281,6 +281,7 @@ export default function ChatDrawer({ onNavigate }) {
   const lastActiveConvIdRef = useRef(null);
   const isSendingMessageRef = useRef(false);
   const sendQueueRef = useRef([]);
+  const seqCounterRef = useRef(1);
 
   const draftConv = activeChatProduct
     ? {
@@ -737,28 +738,49 @@ export default function ChatDrawer({ onNavigate }) {
     const strAClient = a.clientMsgId ? String(a.clientMsgId) : null;
     const strBClient = b.clientMsgId ? String(b.clientMsgId) : null;
 
+    // 1. Direct ID / Client ID matching
     if (strAId && strBId && strAId === strBId) return true;
     if (strAClient && strBId && strAClient === strBId) return true;
     if (strBClient && strAId && strBClient === strAId) return true;
     if (strAClient && strBClient && strAClient === strBClient) return true;
 
-    // Sender reconciling their own optimistic bubble with server-confirmed message
+    // 2. Strict distinction: if both messages have explicit clientMsgIds and they differ,
+    // they are definitely distinct messages sent by client. NEVER treat as the same!
+    if (strAClient && strBClient && strAClient !== strBClient) return false;
+
+    // 3. Strict distinction: if both messages have explicit database UUIDs and they differ,
+    // they are distinct rows in PostgreSQL. NEVER treat as the same!
+    const isUuidA = strAId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strAId);
+    const isUuidB = strBId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strBId);
+    if (isUuidA && isUuidB && strAId !== strBId) return false;
+
+    // 4. Strict distinction: if both are distinct local temporary messages
+    if (strAId && strBId && strAId !== strBId && (strAId.startsWith('msg-') || strBId.startsWith('msg-'))) {
+      return false;
+    }
+
+    // 5. Fallback reconciliation: ONLY for sender matching their own optimistic bubble
+    // when one side lacks a server UUID or was not assigned a clientMsgId
     const aIsMe = checkIsMe(a);
     const bIsMe = checkIsMe(b);
     if (aIsMe && bIsMe) {
-      const textA = a.text ? String(a.text).trim() : '';
-      const textB = b.text ? String(b.text).trim() : '';
-      const imgA = a.imageUrl ? String(a.imageUrl).trim() : '';
-      const imgB = b.imageUrl ? String(b.imageUrl).trim() : '';
+      // One must be unconfirmed/optimistic and the other confirmed from server
+      const oneIsUnconfirmed = (!isUuidA || !strAClient) || (!isUuidB || !strBClient);
+      if (oneIsUnconfirmed) {
+        const textA = a.text ? String(a.text).trim() : '';
+        const textB = b.text ? String(b.text).trim() : '';
+        const imgA = a.imageUrl ? String(a.imageUrl).trim() : '';
+        const imgB = b.imageUrl ? String(b.imageUrl).trim() : '';
 
-      const contentMatches = (textA && textB && textA === textB) || (imgA && imgB && imgA === imgB);
-      if (contentMatches) {
-        const timeA = getMsgTimeMs(a);
-        const timeB = getMsgTimeMs(b);
-        if (timeA > 0 && timeB > 0) {
-          if (Math.abs(timeA - timeB) <= 90000) return true;
-        } else {
-          return true;
+        const contentMatches = (textA && textB && textA === textB) || (imgA && imgB && imgA === imgB);
+        if (contentMatches) {
+          const timeA = getMsgTimeMs(a);
+          const timeB = getMsgTimeMs(b);
+          if (timeA > 0 && timeB > 0) {
+            if (Math.abs(timeA - timeB) <= 15000) return true;
+          } else {
+            return true;
+          }
         }
       }
     }
@@ -795,6 +817,14 @@ export default function ChatDrawer({ onNavigate }) {
     );
     if (isInQueue) return true;
     if (pm.failed || pm.sending) return true;
+
+    // Protect any recently sent message by current user (within last 35 seconds) so background polls never drop it
+    if (checkIsMe(pm)) {
+      const timeMs = getMsgTimeMs(pm);
+      if (timeMs > 0 && Date.now() - timeMs < 35000) {
+        return true;
+      }
+    }
     return false;
   };
 
@@ -1312,16 +1342,45 @@ export default function ChatDrawer({ onNavigate }) {
           if (isMe) {
             // Reconcile sender's optimistic message with confirmed server message row
             setActiveMessages((prev) => {
-              if (prev.some((m) => String(m.id) === String(newMsgRow.id))) return prev;
+              if (prev.some((m) => String(m.id) === String(newMsgRow.id))) {
+                return prev.map((m) =>
+                  String(m.id) === String(newMsgRow.id)
+                    ? {
+                        ...m,
+                        ...formatted,
+                        id: String(newMsgRow.id),
+                        createdAt: m.createdAt || formatted.createdAt,
+                        time: m.time || formatted.time,
+                        read: Boolean(newMsgRow.read),
+                      }
+                    : m
+                );
+              }
               let replaced = false;
               const next = prev.map((m) => {
-                if (!replaced && isSameMsg(m, formatted)) {
+                if (!replaced && (
+                  (m.clientMsgId && String(m.clientMsgId) === String(newMsgRow.id)) ||
+                  isSameMsg(m, formatted)
+                )) {
                   replaced = true;
-                  return { ...m, ...formatted, id: String(newMsgRow.id), read: Boolean(newMsgRow.read) };
+                  return {
+                    ...m,
+                    ...formatted,
+                    id: String(newMsgRow.id),
+                    clientMsgId: m.clientMsgId || String(newMsgRow.id),
+                    createdAt: m.createdAt || formatted.createdAt,
+                    time: m.time || formatted.time,
+                    _seq: m._seq,
+                    read: Boolean(newMsgRow.read),
+                  };
                 }
                 return m;
               });
-              return replaced ? next : [...prev, formatted].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+              return replaced ? next : [...prev, formatted].sort((a, b) => {
+                const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
+                if (diff !== 0) return diff;
+                return (a._seq || 0) - (b._seq || 0);
+              });
             });
             return;
           }
@@ -1449,17 +1508,27 @@ export default function ChatDrawer({ onNavigate }) {
       let pollInterval = null;
       if (isUuid) {
         pollInterval = setInterval(() => {
+          // Pause background polling while messages are actively sending to prevent race condition wipes
+          if (sendQueueRef.current.length > 0 || isProcessingQueueRef.current) {
+            return;
+          }
           chatService.getMessages(currentConvId, currentUser.id).then((freshMsgs) => {
             if (freshMsgs && Array.isArray(freshMsgs)) {
               const freshFiltered = freshMsgs.filter((m) => !isDeletedMsg(m));
               setActiveMessages((prev) => {
-                // Preserve clientMsgId from optimistic state to keep React keys 100% stable
+                if (sendQueueRef.current.length > 0 || isProcessingQueueRef.current) {
+                  return prev;
+                }
+                // Preserve clientMsgId and monotonic createdAt from optimistic state
                 const mergedFresh = freshFiltered.map((fm) => {
                   const existing = prev.find((pm) => isSameMsg(pm, fm));
                   if (existing) {
                     return {
                       ...fm,
                       clientMsgId: existing.clientMsgId || fm.clientMsgId,
+                      createdAt: existing.createdAt || fm.createdAt,
+                      time: existing.time || fm.time,
+                      _seq: existing._seq,
                       read: checkIsMe(fm) ? Boolean(fm.read) : (Boolean(fm.read) || Boolean(existing.read)),
                     };
                   }
@@ -1475,7 +1544,11 @@ export default function ChatDrawer({ onNavigate }) {
                 ) {
                   return prev;
                 }
-                const mergedAll = [...mergedFresh, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+                const mergedAll = [...mergedFresh, ...unconfirmed].sort((a, b) => {
+                  const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
+                  if (diff !== 0) return diff;
+                  return (a._seq || 0) - (b._seq || 0);
+                });
                 updateConvFromLastMessage(currentConvId, mergedAll, false);
                 return mergedAll;
               });
@@ -1497,13 +1570,20 @@ export default function ChatDrawer({ onNavigate }) {
             return {
               ...fm,
               clientMsgId: existing.clientMsgId || fm.clientMsgId,
+              createdAt: existing.createdAt || fm.createdAt,
+              time: existing.time || fm.time,
+              _seq: existing._seq,
               read: checkIsMe(fm) ? Boolean(fm.read) : (existing.read || Boolean(fm.read)),
             };
           }
           return fm;
         });
         const unconfirmed = filterPendingOptimistic(prev, mergedFiltered);
-        return [...mergedFiltered, ...unconfirmed].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+        return [...mergedFiltered, ...unconfirmed].sort((a, b) => {
+          const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
+          if (diff !== 0) return diff;
+          return (a._seq || 0) - (b._seq || 0);
+        });
       });
     }
   }, [currentConvId, isChatDrawerOpen, isSupabaseConfigured, currentUser?.id]);
@@ -1521,7 +1601,16 @@ export default function ChatDrawer({ onNavigate }) {
           const mergedRead = checkIsMe(m) ? Boolean(fresh.read) : (m.read || Boolean(fresh.read));
           if (mergedRead !== Boolean(m.read) || (fresh.id !== m.id && fresh.clientMsgId === m.id)) {
             changed = true;
-            return { ...m, ...fresh, id: fresh.id, clientMsgId: m.clientMsgId || fresh.clientMsgId, read: mergedRead };
+            return {
+              ...m,
+              ...fresh,
+              id: fresh.id,
+              clientMsgId: m.clientMsgId || fresh.clientMsgId,
+              createdAt: m.createdAt || fresh.createdAt,
+              time: m.time || fresh.time,
+              _seq: m._seq,
+              read: mergedRead,
+            };
           }
         }
         return m;
@@ -1545,7 +1634,11 @@ export default function ChatDrawer({ onNavigate }) {
         }
       }
 
-      return changed ? [...merged].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b)) : prev;
+      return changed ? [...merged].sort((a, b) => {
+        const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
+        if (diff !== 0) return diff;
+        return (a._seq || 0) - (b._seq || 0);
+      }) : prev;
     });
   }, [matchedConv?.messages, matchedConv?.lastMessageAt, matchedConv?.lastMessage, currentConv?.lastMessageAt]);
 
@@ -1587,15 +1680,32 @@ export default function ChatDrawer({ onNavigate }) {
             if (isMe) {
               let replaced = false;
               const next = prev.map((m) => {
-                if (!replaced && (isSameMsg(m, newMsg) || (m.clientMsgId && newMsg.clientMsgId && m.clientMsgId === newMsg.clientMsgId))) {
+                if (!replaced && (
+                  (m.clientMsgId && newMsg.clientMsgId && m.clientMsgId === newMsg.clientMsgId) ||
+                  (String(m.id) === String(newMsg.id)) ||
+                  isSameMsg(m, newMsg)
+                )) {
                   replaced = true;
-                  return { ...m, ...newMsg, id: String(newMsg.id), read: checkIsMe(newMsg) ? Boolean(newMsg.read) : (m.read || Boolean(newMsg.read)) };
+                  return {
+                    ...m,
+                    ...newMsg,
+                    id: String(newMsg.id),
+                    clientMsgId: m.clientMsgId || newMsg.clientMsgId,
+                    createdAt: m.createdAt || newMsg.createdAt,
+                    time: m.time || newMsg.time,
+                    _seq: m._seq,
+                    read: checkIsMe(newMsg) ? Boolean(newMsg.read) : (m.read || Boolean(newMsg.read)),
+                  };
                 }
                 return m;
               });
-              if (replaced) return next.sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+              if (replaced) return next;
             }
-            const updated = [...prev, newMsg].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+            const updated = [...prev, newMsg].sort((a, b) => {
+              const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
+              if (diff !== 0) return diff;
+              return (a._seq || 0) - (b._seq || 0);
+            });
             updateConvFromLastMessage(incomingConvId || currentConvId, updated, false);
             return updated;
           });
@@ -2451,11 +2561,26 @@ export default function ChatDrawer({ onNavigate }) {
 
           if (sentMsg) {
             setActiveMessages((prev) =>
-              prev.map((m) =>
-                (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId) || String(m.id) === String(sentMsg.id) || isSameMsg(m, sentMsg))
-                  ? { ...m, ...sentMsg, id: String(sentMsg.id), clientMsgId: task.clientTempId, read: Boolean(sentMsg.read), failed: false }
-                  : m
-              )
+              prev.map((m) => {
+                const isMatch = m.id === task.clientTempId ||
+                  (m.clientMsgId && m.clientMsgId === task.clientTempId) ||
+                  String(m.id) === String(sentMsg.id) ||
+                  isSameMsg(m, sentMsg);
+                if (isMatch) {
+                  return {
+                    ...m,
+                    ...sentMsg,
+                    id: String(sentMsg.id),
+                    clientMsgId: task.clientTempId,
+                    createdAt: m.createdAt || sentMsg.createdAt,
+                    time: m.time || sentMsg.time,
+                    _seq: m._seq,
+                    read: Boolean(sentMsg.read),
+                    failed: false,
+                  };
+                }
+                return m;
+              })
             );
           } else {
             setActiveMessages((prev) =>
@@ -2519,11 +2644,15 @@ export default function ChatDrawer({ onNavigate }) {
       fileInputRef.current.value = '';
     }
 
-    // Instant optimistic message bubble
+    // Instant optimistic message bubble with monotonic sequence and timestamp
     const clientTempId = generateUUID();
-    const nowIso = new Date().toISOString();
+    const prevMaxTime = activeMessages.reduce((max, m) => Math.max(max, getMsgTimeMs(m)), 0);
+    const nowMs = Date.now();
+    const monotonicTimeMs = Math.max(nowMs, prevMaxTime + 1);
+    const nowIso = new Date(monotonicTimeMs).toISOString();
     const nowTime = formatTimeAmPm(nowIso);
 
+    const nextSeq = ++seqCounterRef.current;
     const optimisticBubble = {
       id: clientTempId,
       clientMsgId: clientTempId,
@@ -2534,6 +2663,7 @@ export default function ChatDrawer({ onNavigate }) {
       read: false,
       time: nowTime,
       createdAt: nowIso,
+      _seq: nextSeq,
     };
 
     firstUnreadMsgIdRef.current = null;
@@ -2542,7 +2672,14 @@ export default function ChatDrawer({ onNavigate }) {
     userScrolledRef.current = false;
     setShowScrollBottomBtn(false);
 
-    setActiveMessages((prev) => [...prev, optimisticBubble].sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b)));
+    setActiveMessages((prev) => {
+      const next = [...prev, optimisticBubble];
+      return next.sort((a, b) => {
+        const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
+        if (diff !== 0) return diff;
+        return (a._seq || 0) - (b._seq || 0);
+      });
+    });
     requestAnimationFrame(() => {
       scrollToBottom('smooth');
     });
@@ -3185,6 +3322,9 @@ export default function ChatDrawer({ onNavigate }) {
                             ...m,
                             id: String(m.id),
                             clientMsgId: existing.clientMsgId || m.clientMsgId,
+                            createdAt: existing.createdAt || m.createdAt,
+                            time: existing.time || m.time,
+                            _seq: existing._seq || m._seq,
                             read: mergedRead,
                           };
                         } else {
@@ -3197,9 +3337,17 @@ export default function ChatDrawer({ onNavigate }) {
                     }
 
                     // ⚡ STRICT CHRONOLOGICAL SORTING:
-                    // Guarantee that messages are rendered in exact chronological order according to timestamp.
-                    // Receiver and sent messages are aligned with zero misalignment.
-                    visibleMessages.sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+                    // Guarantee that messages are rendered in exact chronological order according to timestamp and send sequence.
+                    visibleMessages.sort((a, b) => {
+                      const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
+                      if (diff !== 0) return diff;
+                      const seqA = a._seq ?? 0;
+                      const seqB = b._seq ?? 0;
+                      if (seqA !== seqB) return seqA - seqB;
+                      const idA = String(a.id || a.clientMsgId || '');
+                      const idB = String(b.id || b.clientMsgId || '');
+                      return idA.localeCompare(idB);
+                    });
 
                   // Reset divider flag before rendering messages
                   firstUnreadRef.current = null;

@@ -197,6 +197,38 @@ export const chatService = {
 
   /**
    * Format timestamp for individual chat bubbles:
+  /**
+   * Universal message timestamp extractor (supports ISO, created_at, createdAt, epoch, and 12h time string)
+   */
+  getMsgTimeMs(m) {
+    if (!m) return 0;
+    const iso = m.createdAt || m.created_at;
+    if (iso) {
+      const t = new Date(iso).getTime();
+      if (!isNaN(t) && t > 0) return t;
+    }
+    if (m.time) {
+      const str = String(m.time).trim();
+      const t = new Date(str).getTime();
+      if (!isNaN(t) && t > 0) return t;
+      const match = str.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+      if (match) {
+        const now = new Date();
+        let hours = parseInt(match[1], 10);
+        const minutes = parseInt(match[2], 10);
+        const isPm = match[3].toUpperCase() === 'PM';
+        if (isPm && hours < 12) hours += 12;
+        if (!isPm && hours === 12) hours = 0;
+        now.setHours(hours, minutes, 0, 0);
+        return now.getTime();
+      }
+    }
+    return 0;
+  },
+
+  /**
+   * Format message timestamp for rendering inside chat bubble
+   * - Today / Just now: "Just now" or "10:30 AM"
    * - < 24 hours: "10:30 AM" (or "Just now")
    * - 1 to 6 days: "1d ago · 10:30 AM", "2d ago · 10:30 AM"
    * - 7 to 29 days: "1w ago · 10:30 AM", "2w ago · 10:30 AM"
