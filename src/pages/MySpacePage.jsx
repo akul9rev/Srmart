@@ -64,6 +64,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       if (currentPath && (currentPath.includes('/my-items') || currentPath.includes('/myitems'))) {
         return 'my-items';
       }
+      const savedTab = sessionStorage.getItem('srmart_myspace_active_tab');
+      if (savedTab === 'my-items' || savedTab === 'saved') {
+        return savedTab;
+      }
     } catch (e) {}
     return 'saved';
   };
@@ -71,6 +75,20 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const [activeTab, setActiveTab] = useState(getInitialTab);
   const [toastMessage, setToastMessage] = useState(null);
   const fileInputRef = useRef(null);
+
+  // Persist activeTab across browser page reloads & keep URL query param in sync
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('srmart_myspace_active_tab', activeTab);
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('tab') !== activeTab) {
+          url.searchParams.set('tab', activeTab);
+          window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+        }
+      }
+    } catch (e) {}
+  }, [activeTab]);
 
   useEffect(() => {
     try {
@@ -80,6 +98,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         setActiveTab(tabParam);
       } else if (currentPath && (currentPath.includes('/my-items') || currentPath.includes('/myitems'))) {
         setActiveTab('my-items');
+      } else {
+        const savedTab = sessionStorage.getItem('srmart_myspace_active_tab');
+        if (savedTab === 'my-items' || savedTab === 'saved') {
+          setActiveTab(savedTab);
+        }
       }
       const stored = sessionStorage.getItem('myspace_toast');
       if (stored) {
