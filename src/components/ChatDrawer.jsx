@@ -1978,6 +1978,10 @@ export default function ChatDrawer({ onNavigate }) {
       return;
     }
 
+    const isItemFilterActive = Boolean(
+      activeRoleFilter === 'selling' && selectedItemFilter && selectedItemFilter !== 'all'
+    );
+
     // Chat IS OPEN:
     const hash = window.location.hash;
     if (!hash.includes('chat')) {
@@ -1989,10 +1993,36 @@ export default function ChatDrawer({ onNavigate }) {
           '',
           window.location.pathname + window.location.search + '#chat'
         );
+        if (isItemFilterActive) {
+          window.history.pushState(
+            { srmart_chat: true, level: 2 },
+            '',
+            window.location.pathname + window.location.search + '#chat-item'
+          );
+          window.history.pushState(
+            { srmart_chat: true, level: 3 },
+            '',
+            window.location.pathname + window.location.search + '#chat-conv'
+          );
+          chatPushesRef.current = 3;
+        } else {
+          window.history.pushState(
+            { srmart_chat: true, level: 2 },
+            '',
+            window.location.pathname + window.location.search + '#chat-conv'
+          );
+          chatPushesRef.current = 2;
+        }
+      } else if (isItemFilterActive) {
+        window.history.pushState(
+          { srmart_chat: true, level: 1 },
+          '',
+          window.location.pathname + window.location.search + '#chat'
+        );
         window.history.pushState(
           { srmart_chat: true, level: 2 },
           '',
-          window.location.pathname + window.location.search + '#chat-conv'
+          window.location.pathname + window.location.search + '#chat-item'
         );
         chatPushesRef.current = 2;
       } else {
@@ -2003,31 +2033,72 @@ export default function ChatDrawer({ onNavigate }) {
         );
         chatPushesRef.current = 1;
       }
-    } else if (hash === '#chat' && currentConvId) {
-      window.history.pushState(
-        { srmart_chat: true, level: 2 },
-        '',
-        window.location.pathname + window.location.search + '#chat-conv'
-      );
-      chatPushesRef.current = 2;
-    } else if (hash === '#chat-conv' && !currentConvId) {
-      // In inbox view but hash is still #chat-conv: replace with #chat cleanly
-      window.history.replaceState(
-        { srmart_chat: true, level: 1 },
-        '',
-        window.location.pathname + window.location.search + '#chat'
-      );
-      chatPushesRef.current = 1;
-    } else if (hash === '#chat-conv' && currentConvId) {
-      if (chatPushesRef.current === 0) {
-        chatPushesRef.current = 2;
+    } else if (hash === '#chat') {
+      if (currentConvId) {
+        if (isItemFilterActive) {
+          window.history.pushState(
+            { srmart_chat: true, level: 2 },
+            '',
+            window.location.pathname + window.location.search + '#chat-item'
+          );
+          window.history.pushState(
+            { srmart_chat: true, level: 3 },
+            '',
+            window.location.pathname + window.location.search + '#chat-conv'
+          );
+          chatPushesRef.current = (chatPushesRef.current || 1) + 2;
+        } else {
+          window.history.pushState(
+            { srmart_chat: true, level: 2 },
+            '',
+            window.location.pathname + window.location.search + '#chat-conv'
+          );
+          chatPushesRef.current = (chatPushesRef.current || 1) + 1;
+        }
+      } else if (isItemFilterActive) {
+        window.history.pushState(
+          { srmart_chat: true, level: 2 },
+          '',
+          window.location.pathname + window.location.search + '#chat-item'
+        );
+        chatPushesRef.current = (chatPushesRef.current || 1) + 1;
       }
-    } else if (hash === '#chat' && !currentConvId) {
-      if (chatPushesRef.current === 0) {
+    } else if (hash === '#chat-item') {
+      if (currentConvId) {
+        window.history.pushState(
+          { srmart_chat: true, level: 3 },
+          '',
+          window.location.pathname + window.location.search + '#chat-conv'
+        );
+        chatPushesRef.current = Math.max(2, chatPushesRef.current) + 1;
+      } else if (!isItemFilterActive) {
+        window.history.replaceState(
+          { srmart_chat: true, level: 1 },
+          '',
+          window.location.pathname + window.location.search + '#chat'
+        );
         chatPushesRef.current = 1;
       }
+    } else if (hash === '#chat-conv') {
+      if (!currentConvId) {
+        if (isItemFilterActive) {
+          window.history.replaceState(
+            { srmart_chat: true, level: 2 },
+            '',
+            window.location.pathname + window.location.search + '#chat-item'
+          );
+          chatPushesRef.current = 2;
+        } else {
+          window.history.replaceState(
+            { srmart_chat: true, level: 1 },
+            '',
+            window.location.pathname + window.location.search + '#chat'
+          );
+          chatPushesRef.current = 1;
+        }
+      }
     }
-  }, [isChatDrawerOpen, currentConvId]);
+  }, [isChatDrawerOpen, currentConvId, activeRoleFilter, selectedItemFilter]);
 
   // Ensure chat state & active messages are preserved during browser reload or unload
   useEffect(() => {
@@ -2080,9 +2151,26 @@ export default function ChatDrawer({ onNavigate }) {
         setIsChatDrawerOpen(false);
         setActiveChatProduct(null);
         setActiveConversationId(null);
+        setSelectedItemFilter('all');
+        setActiveMessages([]);
+      } else if (hash === '#chat-item') {
+        // User backed out of conversation into selected item's view
+        try {
+          sessionStorage.removeItem('srmart_active_conv_id');
+          sessionStorage.removeItem('srmart_active_chat_product');
+        } catch {}
+        chatPushesRef.current = Math.max(2, (chatPushesRef.current || 2) - 1);
+        firstUnreadMsgIdRef.current = null;
+        initialUnreadRef.current = false;
+        initialUnreadCountRef.current = 0;
+        scrolledForConvIdRef.current = null;
+        scrolledToUnreadRef.current = false;
+        trackedConvIdRef.current = null;
+        setActiveConversationId(null);
+        setActiveChatProduct(null);
         setActiveMessages([]);
       } else if (hash === '#chat') {
-        // User backed out of conversation into inbox list
+        // User backed out of conversation or out of selected item view into main inbox / items list
         try {
           sessionStorage.removeItem('srmart_active_conv_id');
           sessionStorage.removeItem('srmart_active_chat_product');
@@ -2096,6 +2184,7 @@ export default function ChatDrawer({ onNavigate }) {
         trackedConvIdRef.current = null;
         setActiveConversationId(null);
         setActiveChatProduct(null);
+        setSelectedItemFilter('all');
         setActiveMessages([]);
       }
     };
@@ -2104,7 +2193,7 @@ export default function ChatDrawer({ onNavigate }) {
     return () => {
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [setIsChatDrawerOpen, setActiveChatProduct, setActiveConversationId]);
+  }, [setIsChatDrawerOpen, setActiveChatProduct, setActiveConversationId, setSelectedItemFilter]);
 
   // Lock body scroll while chat drawer is open (without touchAction none)
   useEffect(() => {
@@ -2793,19 +2882,24 @@ export default function ChatDrawer({ onNavigate }) {
       sessionStorage.removeItem('srmart_active_conv_id');
       sessionStorage.removeItem('srmart_active_chat_product');
     } catch {}
+    const isItemFilterActive = Boolean(
+      activeRoleFilter === 'selling' && selectedItemFilter && selectedItemFilter !== 'all'
+    );
+    const targetHash = isItemFilterActive ? '#chat-item' : '#chat';
+
     if (window.location.hash === '#chat-conv') {
       if (chatPushesRef.current >= 2) {
-        chatPushesRef.current = 1;
+        chatPushesRef.current = Math.max(1, chatPushesRef.current - 1);
         isNavigatingRef.current = true;
         navigatingUntilRef.current = Date.now() + 250;
         window.history.back();
       } else {
-        chatPushesRef.current = 1;
-        window.history.replaceState({ srmart_chat: true, level: 1 }, '', window.location.pathname + window.location.search + '#chat');
+        chatPushesRef.current = isItemFilterActive ? 2 : 1;
+        window.history.replaceState({ srmart_chat: true, level: isItemFilterActive ? 2 : 1 }, '', window.location.pathname + window.location.search + targetHash);
       }
-    } else if (window.location.hash !== '#chat') {
-      chatPushesRef.current = 1;
-      window.history.replaceState({ srmart_chat: true, level: 1 }, '', window.location.pathname + window.location.search + '#chat');
+    } else if (window.location.hash !== targetHash) {
+      chatPushesRef.current = isItemFilterActive ? 2 : 1;
+      window.history.replaceState({ srmart_chat: true, level: isItemFilterActive ? 2 : 1 }, '', window.location.pathname + window.location.search + targetHash);
     }
     if (isCurrentConvUnsent && currentConvId) {
       setConversations((prev) => prev.filter((c) => String(c.id) !== String(currentConvId)));
@@ -2852,6 +2946,7 @@ export default function ChatDrawer({ onNavigate }) {
     setIsChatDrawerOpen(false);
     setActiveChatProduct(null);
     setActiveConversationId(null);
+    setSelectedItemFilter('all');
     setActiveMessages([]);
   };
 
@@ -2871,6 +2966,7 @@ export default function ChatDrawer({ onNavigate }) {
     setIsChatDrawerOpen(false);
     setActiveChatProduct(null);
     setActiveConversationId(null);
+    setSelectedItemFilter('all');
     setActiveMessages([]);
 
     const returnUrl = (window.location.pathname && window.location.pathname !== '/login') ? window.location.pathname : '/';
@@ -2904,6 +3000,7 @@ export default function ChatDrawer({ onNavigate }) {
     setIsChatDrawerOpen(false);
     setActiveChatProduct(null);
     setActiveConversationId(null);
+    setSelectedItemFilter('all');
     setActiveMessages([]);
 
     if (onNavigate && productId) {
@@ -4256,7 +4353,14 @@ export default function ChatDrawer({ onNavigate }) {
                 {activeRoleFilter === 'selling' && selectedItemFilter && selectedItemFilter !== 'all' && (
                   <div className="relative px-4 py-2.5 bg-[#171914] border-b border-white/10 flex items-center justify-between text-xs flex-shrink-0 animate-fadeIn">
                     <button
-                      onClick={() => setSelectedItemFilter('all')}
+                      onClick={() => {
+                        if (window.location.hash === '#chat-item') {
+                          isNavigatingRef.current = true;
+                          navigatingUntilRef.current = Date.now() + 250;
+                          window.history.back();
+                        }
+                        setSelectedItemFilter('all');
+                      }}
                       className="text-xs text-[#70D100] hover:text-[#70D100]/80 font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer z-10 flex-shrink-0"
                     >
                       <span>←</span>
