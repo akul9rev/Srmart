@@ -1,7 +1,7 @@
 {
-  "name": "Srmart - Campus Marketplace",
-  "short_name": "Srmart",
-  "description": "Srmart - Campus Marketplace for SRM students.",
+  "name": "SRMART - Campus Marketplace",
+  "short_name": "SRMART",
+  "description": "SRMART - Campus Marketplace for SRM students.",
   "start_url": "/?mode=standalone",
   "id": "srmart-marketplace-app",
   "display": "standalone",
