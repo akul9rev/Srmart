@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useMarketplace, unmarkListingAsDeletedLocal } from '../context/MarketplaceContext';
 import { chatService } from '../services/chatService';
 import { generateUUID } from '../utils/uuid';
@@ -140,6 +140,7 @@ export default function ChatDrawer({ onNavigate }) {
   const fileInputRef = useRef(null);
   const animatedMsgIdsRef = useRef(new Set());
   const prevMsgCountRef = useRef(0);
+  const isSwitchingConvRef = useRef(false);
 
   const formatTimeAmPm = (dateInput) => {
     if (!dateInput || dateInput === 'Just now') {
@@ -703,6 +704,25 @@ export default function ChatDrawer({ onNavigate }) {
     setActiveConversationId(conv.id);
     trackedConvIdRef.current = conv.id;
 
+    isSwitchingConvRef.current = true;
+    setTimeout(() => {
+      isSwitchingConvRef.current = false;
+    }, 250);
+
+    let initialMsgs = (conv.messages || [])
+      .filter((m) => !isDeletedMsg(m))
+      .sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+    if (initialMsgs.length === 0 && conv.id) {
+      try {
+        const cached = JSON.parse(sessionStorage.getItem(`srmart_conv_messages_${conv.id}`) || '[]');
+        if (Array.isArray(cached) && cached.length > 0) {
+          initialMsgs = cached.filter((m) => !isDeletedMsg(m));
+        }
+      } catch {}
+    }
+    setActiveMessages(initialMsgs);
+    prevMsgCountRef.current = initialMsgs.length;
+
     const unreadCountNum = Number(conv.unreadCount) || 0;
     const localUnreadCount = (conv.messages || []).filter(
       (m) => !m.read && !checkIsMe(m) && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
@@ -964,9 +984,31 @@ export default function ChatDrawer({ onNavigate }) {
     return -1;
   })();
 
-  // Automatically scroll when a conversation is opened or loaded:
-  // - If conversation has unread messages, start from the first unread message
-  // - If conversation has no unread messages, scroll directly to the latest message at the bottom
+  // Synchronous pre-paint scroll positioning: eliminate abrupt visual jumping from top
+  useLayoutEffect(() => {
+    if (!currentConvId || !isChatDrawerOpen) return;
+    const el = messagesContainerRef.current;
+    if (!el) return;
+
+    const hasUnread = Boolean(
+      initialUnreadRef.current ||
+      initialUnreadCountRef.current > 0 ||
+      firstUnreadMsgIdRef.current ||
+      firstUnreadIdx >= 0 ||
+      newMessagesDividerId ||
+      (unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.initialUnread)
+    );
+
+    // If chat has no unread messages, pre-position scrollbar directly at the bottom before paint!
+    if (!hasUnread) {
+      isProgrammaticScrollRef.current = true;
+      el.scrollTop = el.scrollHeight;
+      scrolledForConvIdRef.current = currentConvId;
+      setTimeout(() => { isProgrammaticScrollRef.current = false; }, 60);
+    }
+  }, [currentConvId, isChatDrawerOpen, activeMessages.length]);
+
+  // Clean settling effect when conversation or unread state mounts
   useEffect(() => {
     if (!currentConvId || !isChatDrawerOpen || activeMessages.length === 0) return;
 
@@ -979,71 +1021,40 @@ export default function ChatDrawer({ onNavigate }) {
       (unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.initialUnread)
     );
 
-    // If already settled for this conversation, don't re-yank scroll unless unread status changed
-    if (scrolledForConvIdRef.current === currentConvId && (scrolledToUnreadRef.current || !hasUnread)) {
-      return;
+    if (userScrolledRef.current) return;
+
+    const el = messagesContainerRef.current;
+    if (!el) return;
+
+    if (hasUnread) {
+      const target = firstUnreadRef.current || document.getElementById('first-unread-marker') || document.getElementById('first-unread-message');
+      if (target) {
+        const containerRect = el.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const scrollTarget = Math.max(0, el.scrollTop + (targetRect.top - containerRect.top) - 16);
+        isProgrammaticScrollRef.current = true;
+        el.scrollTop = scrollTarget;
+        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 60);
+        scrolledToUnreadRef.current = true;
+        scrolledForConvIdRef.current = currentConvId;
+      }
+    } else {
+      // Ensure bottom positioning if layout shifts or images loaded
+      if (scrolledForConvIdRef.current !== currentConvId) {
+        isProgrammaticScrollRef.current = true;
+        el.scrollTop = el.scrollHeight;
+        scrolledForConvIdRef.current = currentConvId;
+        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 60);
+      }
     }
-
-    const performScroll = () => {
-      const el = messagesContainerRef.current;
-      if (!el) return false;
-
-      // If user has intentionally scrolled themselves, do not yank their view
-      if (userScrolledRef.current) return true;
-
-      if (hasUnread) {
-        const target = firstUnreadRef.current || document.getElementById('first-unread-marker') || document.getElementById('first-unread-message');
-        if (target) {
-          const containerRect = el.getBoundingClientRect();
-          const targetRect = target.getBoundingClientRect();
-          const scrollTarget = Math.max(0, el.scrollTop + (targetRect.top - containerRect.top) - 16);
-          isProgrammaticScrollRef.current = true;
-          el.scrollTop = scrollTarget;
-          setTimeout(() => { isProgrammaticScrollRef.current = false; }, 50);
-          scrolledToUnreadRef.current = true;
-          scrolledForConvIdRef.current = currentConvId;
-          return true;
-        }
-        // Still waiting for first unread element to mount in DOM. NEVER scroll to bottom when there are unread messages!
-        return false;
-      } else {
-        // Conversation has no unread messages: scroll directly to bottom
-        isProgrammaticScrollRef.current = true;
-        scrollToBottom('auto');
-        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 50);
-        scrolledForConvIdRef.current = currentConvId;
-        return true;
-      }
-    };
-
-    // Immediate attempt
-    const success = performScroll();
-    if (success) return;
-
-    // Multi-frame settling guarantee for drawer animation, dynamic message heights, images & font loading
-    const rAF = requestAnimationFrame(performScroll);
-    const t1 = setTimeout(performScroll, 40);
-    const t2 = setTimeout(performScroll, 120);
-    const t3 = setTimeout(() => {
-      if (!scrolledForConvIdRef.current && !hasUnread) {
-        isProgrammaticScrollRef.current = true;
-        scrollToBottom('auto');
-        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 50);
-        scrolledForConvIdRef.current = currentConvId;
-      }
-    }, 350);
-
-    return () => {
-      cancelAnimationFrame(rAF);
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
-    };
   }, [currentConvId, isChatDrawerOpen, activeMessages.length, firstUnreadIdx, newMessagesDividerId]);
 
   // Buttery-smooth, uninterrupted scroll when sending a new message or when at bottom and new message arrives
   useEffect(() => {
-    // Only handle single new messages arriving or being sent during active chat
+    if (isSwitchingConvRef.current) {
+      prevMsgCountRef.current = activeMessages.length;
+      return;
+    }
     const isSingleNewMsg = activeMessages.length === prevMsgCountRef.current + 1;
     if (isSingleNewMsg && prevMsgCountRef.current > 0) {
       const lastMsg = activeMessages[activeMessages.length - 1];
@@ -1071,7 +1082,7 @@ export default function ChatDrawer({ onNavigate }) {
       }
     }
     prevMsgCountRef.current = activeMessages.length;
-  }, [activeMessages.length]);
+  }, [activeMessages.length, currentConvId]);
 
   const handleContainerScroll = () => {
     const el = messagesContainerRef.current;
@@ -3140,7 +3151,7 @@ export default function ChatDrawer({ onNavigate }) {
         {currentConvId && currentConv ? (
           
           /* CONVERSATION CHAT VIEW */
-          <div className="flex-1 flex flex-col min-h-0 bg-[#0f110d]">
+          <div className="flex-1 flex flex-col min-h-0 bg-[#0f110d] animate-fadeIn">
 
             {/* PERMANENT SPAM ALERT BANNER */}
             {(spamConvIds || []).includes(currentConv.id) && (
@@ -3400,7 +3411,7 @@ export default function ChatDrawer({ onNavigate }) {
                 onTouchStart={handleTouchStart}
                 onTouchMove={handleTouchMove}
                 onTouchEnd={handleTouchEnd}
-                style={{ overflowAnchor: 'auto' }}
+                style={{ overflowAnchor: 'none' }}
                 className="flex-1 px-4 sm:px-5 pt-3 pb-4 sm:pb-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
               >
 
