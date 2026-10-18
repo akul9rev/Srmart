@@ -852,13 +852,6 @@ export default function ChatDrawer({ onNavigate }) {
     if (strId && (deletedMsgIdsRef.current.has(strId) || unsentSet.has(strId))) return true;
     if (strClient && (deletedMsgIdsRef.current.has(strClient) || unsentSet.has(strClient))) return true;
 
-    const unsentTexts = chatService.getUnsentMessageTexts();
-    const raw = (m.text || '').trim();
-    if (raw && unsentTexts.has(raw)) return true;
-    const parsed = chatService.parseMessageContent(m.text);
-    if (parsed.text && unsentTexts.has(parsed.text.trim())) return true;
-    if (parsed.imageUrl && unsentTexts.has(parsed.imageUrl.trim())) return true;
-
     return false;
   };
 
@@ -2157,23 +2150,21 @@ export default function ChatDrawer({ onNavigate }) {
     );
   });
 
-  // Valid delivered conversations (excluding empty chats, placeholder inquiries, and unsent messages)
+  // Valid delivered conversations (excluding explicitly unsent chats)
   const deliveredConversations = React.useMemo(() => {
     return (conversations || []).filter((c) => {
-      if (!c) return false;
-      const validMsgs = (c.messages || []).filter(
-        (m) => m && (m.text || m.imageUrl) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
-      );
-      if (Array.isArray(c.messages) && c.messages.length > 0) {
-        return validMsgs.length > 0;
-      }
+      if (!c || !c.id) return false;
       const cleanLastMsg = (c.lastMessage || c.last_message || '').trim();
-      const hasValidLast =
-        cleanLastMsg !== '' &&
-        cleanLastMsg !== 'Started a new campus inquiry.' &&
-        cleanLastMsg !== '[UNSENT]' &&
-        !cleanLastMsg.startsWith('[UNSENT]');
-      return hasValidLast;
+      if (cleanLastMsg === '[UNSENT]' || cleanLastMsg.startsWith('[UNSENT]')) {
+        return false;
+      }
+      if (Array.isArray(c.messages) && c.messages.length > 0) {
+        const hasValidMsgs = c.messages.some(
+          (m) => m && (m.text || m.imageUrl) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+        );
+        if (!hasValidMsgs) return false;
+      }
+      return true;
     });
   }, [conversations]);
 
@@ -4061,7 +4052,7 @@ export default function ChatDrawer({ onNavigate }) {
               <div className="p-2.5 bg-black/70 border-b border-white/10 flex items-center justify-around gap-1 flex-shrink-0 animate-fadeIn">
                 <button
                   onClick={() => {
-                    setActiveRoleFilter('buying');
+                    setActiveRoleFilter('all');
                     setSelectedItemFilter('all');
                   }}
                   className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${
@@ -4071,7 +4062,7 @@ export default function ChatDrawer({ onNavigate }) {
                   }`}
                 >
                   <span>CHATS</span>
-                  <span className="text-[10px] opacity-80 font-mono">({countBuying})</span>
+                  <span className="text-[10px] opacity-80 font-mono">({countAll})</span>
                 </button>
                 <button
                   onClick={() => {

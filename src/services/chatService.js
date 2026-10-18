@@ -436,41 +436,16 @@ export const chatService = {
    * reloading the page will NEVER resurrect the deleted message.
    */
   getUnsentMessageTexts() {
-    if (!this._sessionUnsentTexts) {
-      this._sessionUnsentTexts = new Set();
-    }
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
-        const raw = localStorage.getItem('srmart_unsent_message_texts');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            parsed.forEach((t) => {
-              if (t) this._sessionUnsentTexts.add(String(t).trim());
-            });
-          }
-        }
+        localStorage.removeItem('srmart_unsent_message_texts');
       }
     } catch (e) {}
-    return this._sessionUnsentTexts;
+    return new Set();
   },
 
   rememberUnsentMessageText(text) {
-    if (!text) return;
-    const cleanText = String(text).trim();
-    if (!cleanText) return;
-    const set = this.getUnsentMessageTexts();
-    set.add(cleanText);
-    const parsed = this.parseMessageContent(cleanText);
-    if (parsed.text) set.add(String(parsed.text).trim());
-    if (parsed.imageUrl) set.add(String(parsed.imageUrl).trim());
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        const arr = Array.from(set);
-        const trimmed = arr.slice(-2000); // Retain last 2000 unsent message texts
-        localStorage.setItem('srmart_unsent_message_texts', JSON.stringify(trimmed));
-      }
-    } catch (e) {}
+    // No-op: message unsend is strictly tracked by unique UUIDs, never by generic text
   },
 
   /**
@@ -485,8 +460,6 @@ export const chatService = {
     if (typeof window === 'undefined') return;
 
     const unsentIds = this.getUnsentMessageIds();
-    const unsentTexts = this.getUnsentMessageTexts();
-    const cleanTarget = targetText ? String(targetText).trim() : null;
 
     const isMatch = (m) => {
       if (!m) return false;
@@ -498,19 +471,6 @@ export const chatService = {
 
       const mRaw = m.text ? String(m.text).trim() : '';
       if (mRaw === '[UNSENT]' || mRaw.startsWith('[UNSENT]')) return true;
-      if (mRaw && unsentTexts.has(mRaw)) return true;
-
-      const parsed = this.parseMessageContent(m.text);
-      const parsedText = parsed?.text ? String(parsed.text).trim() : '';
-      const parsedImg = parsed?.imageUrl ? String(parsed.imageUrl).trim() : '';
-      if (parsedText && unsentTexts.has(parsedText)) return true;
-      if (parsedImg && unsentTexts.has(parsedImg)) return true;
-
-      if (cleanTarget) {
-        if (mRaw === cleanTarget) return true;
-        if (parsedText && parsedText === cleanTarget) return true;
-        if (parsedImg && cleanTarget.includes(parsedImg)) return true;
-      }
       return false;
     };
 
@@ -833,12 +793,10 @@ export const chatService = {
           });
 
           const unreadCount = unreadConvCounts.get(String(conv.id)) || 0;
-          // Filter out conversations that are explicitly marked unsent or completely empty with no messages
-          const unsentTexts = this.getUnsentMessageTexts();
+          // Filter out conversations that are explicitly marked unsent
           const cleanTrimmed = String(cleanLastMsg || '').trim();
-          const isExplicitlyUnsent = cleanTrimmed === '[UNSENT]' || cleanTrimmed.startsWith('[UNSENT]') || unsentTexts.has(cleanTrimmed);
-          const isEmptyUnsent = !cleanTrimmed;
-          return !isExplicitlyUnsent && !isEmptyUnsent;
+          const isExplicitlyUnsent = cleanTrimmed === '[UNSENT]' || cleanTrimmed.startsWith('[UNSENT]');
+          return !isExplicitlyUnsent;
         })
         .map((conv) => {
           const { text: cleanLastSnippet, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
@@ -1134,8 +1092,6 @@ export const chatService = {
       const unsentIds = this.getUnsentMessageIds();
       serverUnsentIds.forEach((id) => unsentIds.add(String(id)));
 
-      const unsentTexts = this.getUnsentMessageTexts();
-
       // Reverse so chronological order (oldest to newest) is restored for display
       const chronological = (data || []).slice().reverse();
 
@@ -1145,10 +1101,6 @@ export const chatService = {
           if (unsentIds.has(String(msg.id))) return false;
           const raw = (msg.text || '').trim();
           if (raw === '[UNSENT]' || raw.startsWith('[UNSENT]')) return false;
-          if (unsentTexts.has(raw)) return false;
-          const parsed = this.parseMessageContent(msg.text);
-          if (parsed.text && unsentTexts.has(parsed.text.trim())) return false;
-          if (parsed.imageUrl && unsentTexts.has(parsed.imageUrl.trim())) return false;
           return true;
         })
         .map((msg) => {
@@ -1176,17 +1128,12 @@ export const chatService = {
         const found = list.find((c) => String(c.id) === String(conversationId));
         if (found && Array.isArray(found.messages)) {
           const unsentIds = this.getUnsentMessageIds();
-          const unsentTexts = this.getUnsentMessageTexts();
           return found.messages.filter((m) => {
             if (!m) return false;
             if (unsentIds.has(String(m.id))) return false;
             if (m.clientMsgId && unsentIds.has(String(m.clientMsgId))) return false;
             const raw = (m.text || '').trim();
             if (raw === '[UNSENT]' || raw.startsWith?.('[UNSENT]')) return false;
-            if (unsentTexts.has(raw)) return false;
-            const parsed = this.parseMessageContent(m.text);
-            if (parsed.text && unsentTexts.has(parsed.text.trim())) return false;
-            if (parsed.imageUrl && unsentTexts.has(parsed.imageUrl.trim())) return false;
             return true;
           });
         }
@@ -1382,7 +1329,6 @@ export const chatService = {
             continue;
           }
 
-          const unsentTexts = this.getUnsentMessageTexts();
           const myMsgs = (conv.messages || [])
             .filter((m) => m && (m.sender === 'me' || String(m.sender_id) === uid))
             .filter((m) => {
@@ -1392,10 +1338,6 @@ export const chatService = {
               if (unsentIds.has(strId) || unsentIds.has(clientKey)) return false;
               const raw = (m.text || '').trim();
               if (raw === '[UNSENT]' || raw.startsWith('[UNSENT]')) return false;
-              if (raw && unsentTexts.has(raw)) return false;
-              const parsed = this.parseMessageContent(m.text);
-              if (parsed.text && unsentTexts.has(parsed.text.trim())) return false;
-              if (parsed.imageUrl && unsentTexts.has(parsed.imageUrl.trim())) return false;
               return true;
             })
             .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
@@ -1411,7 +1353,7 @@ export const chatService = {
           for (const m of myMsgs) {
             const key = String(m.clientMsgId || m.id);
             if (sentMsgIds.has(key)) continue;
-            if (unsentIds.has(key) || (m.text && unsentTexts.has(m.text.trim()))) continue;
+            if (unsentIds.has(key)) continue;
             if (!m.text && !m.imageUrl) continue;
 
             const alreadyOnServer = serverMsgs.some((s) => {

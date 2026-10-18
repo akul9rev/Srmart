@@ -449,7 +449,6 @@ export function MarketplaceProvider({ children }) {
   const [conversations, setConversations] = useState(() => {
     try {
       const unsentIds = chatService.getUnsentMessageIds();
-      const unsentTexts = chatService.getUnsentMessageTexts();
       const isMsgDeleted = (m) => {
         if (!m || !m.id) return true;
         const strId = String(m.id);
@@ -457,10 +456,6 @@ export function MarketplaceProvider({ children }) {
         if (unsentIds.has(strId) || (strClient && unsentIds.has(strClient))) return true;
         const raw = (m.text || '').trim();
         if (raw === '[UNSENT]' || raw.startsWith('[UNSENT]')) return true;
-        if (raw && unsentTexts.has(raw)) return true;
-        const parsed = chatService.parseMessageContent(m.text);
-        if (parsed.text && unsentTexts.has(parsed.text.trim())) return true;
-        if (parsed.imageUrl && unsentTexts.has(parsed.imageUrl.trim())) return true;
         return false;
       };
 
@@ -470,8 +465,8 @@ export function MarketplaceProvider({ children }) {
             if (!c || !c.id || String(c.id).startsWith('chat-00')) return false;
             const raw = String(c.lastMessage || '').trim();
             const decoded = chatService.decodeConversationLastMessage(c.lastMessage);
-            const isUnsent = raw === '[UNSENT]' || raw.startsWith('[UNSENT]') || decoded.text === '[UNSENT]' || decoded.text?.startsWith?.('[UNSENT]') || unsentTexts.has(raw) || (decoded.text && unsentTexts.has(decoded.text.trim()));
-            if (isUnsent) return false;
+            const isUnsent = raw === '[UNSENT]' || raw.startsWith('[UNSENT]') || decoded.text === '[UNSENT]' || decoded.text?.startsWith?.('[UNSENT]');
+            if (isUnsent && (!c.messages || c.messages.length === 0)) return false;
             if (Array.isArray(c.messages) && c.messages.length > 0) {
               const hasValid = c.messages.some((m) => !isMsgDeleted(m));
               if (!hasValid && !String(c.id).startsWith('draft-')) return false;
@@ -588,7 +583,6 @@ export function MarketplaceProvider({ children }) {
       const handled = new Set();
 
       const unsentIds = chatService.getUnsentMessageIds();
-      const unsentTexts = chatService.getUnsentMessageTexts();
       const isMsgValid = (m) => {
         if (!m || !m.id) return false;
         const strId = String(m.id);
@@ -596,10 +590,6 @@ export function MarketplaceProvider({ children }) {
         if (unsentIds.has(strId) || (strClient && unsentIds.has(strClient))) return false;
         const raw = (m.text || '').trim();
         if (raw === '[UNSENT]' || raw.startsWith('[UNSENT]')) return false;
-        if (raw && unsentTexts.has(raw)) return false;
-        const parsed = chatService.parseMessageContent(m.text);
-        if (parsed.text && unsentTexts.has(parsed.text.trim())) return false;
-        if (parsed.imageUrl && unsentTexts.has(parsed.imageUrl.trim())) return false;
         return true;
       };
 
@@ -682,9 +672,9 @@ export function MarketplaceProvider({ children }) {
             isUnread = unreadCount > 0 || Boolean(fresh.unread);
           }
 
-          // If conversation has no messages left and no snippet or is unsent, skip it
+          // If conversation has no messages left and snippet is unsent, skip it
           const isSnippetUnsent = actualSnippet === '[UNSENT]' || actualSnippet.startsWith('[UNSENT]');
-          if ((!actualSnippet || isSnippetUnsent) && sortedMsgs.length === 0 && !String(existing.id).startsWith('draft-')) {
+          if (isSnippetUnsent && sortedMsgs.length === 0 && !String(existing.id).startsWith('draft-')) {
             continue;
           }
 
@@ -715,7 +705,7 @@ export function MarketplaceProvider({ children }) {
           const isUnread = isActivelyOpen ? false : Boolean(fresh.unread || (unreadCount > 0));
 
           const isSnippetUnsent = actualSnippet === '[UNSENT]' || actualSnippet.startsWith('[UNSENT]');
-          if ((!actualSnippet || isSnippetUnsent) && filteredMsgs.length === 0) {
+          if (isSnippetUnsent && filteredMsgs.length === 0) {
             continue;
           }
 
@@ -807,19 +797,13 @@ export function MarketplaceProvider({ children }) {
     } catch {}
   }, [activeChatProduct, isChatDrawerOpen]);
 
-  const [activeRoleFilter, setActiveRoleFilter] = useState(() => {
-    try {
-      return sessionStorage.getItem('srmart_active_role_filter') || 'all';
-    } catch {
-      return 'all';
-    }
-  });
+  const [activeRoleFilter, setActiveRoleFilter] = useState('all');
 
   useEffect(() => {
     try {
-      sessionStorage.setItem('srmart_active_role_filter', activeRoleFilter);
+      sessionStorage.removeItem('srmart_active_role_filter');
     } catch {}
-  }, [activeRoleFilter]);
+  }, []);
   const [selectedItemFilter, setSelectedItemFilter] = useState('all'); // 'all' | productId
   const [pinnedConvIds, setPinnedConvIds] = useState(() => {
     try {
@@ -3710,27 +3694,15 @@ export function MarketplaceProvider({ children }) {
             (conv.messages && conv.messages.some((m) => uniqueIds.includes(String(m.id)) || (m.clientMsgId && uniqueIds.includes(String(m.clientMsgId)))));
 
           if (matchesConv) {
-            const unsentTexts = chatService.getUnsentMessageTexts();
             const currentMsgs = (conv.messages || []).filter(
               (m) => m && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
             );
-            const targetText = targetMsg?.text ? String(targetMsg.text).trim() : null;
             const updatedMsgs = currentMsgs.filter((m) => {
               if (!m) return false;
               if (uniqueIds.includes(String(m.id))) return false;
               if (m.clientMsgId && uniqueIds.includes(String(m.clientMsgId))) return false;
-              const raw = (m.text || '').trim();
-              if (raw && unsentTexts.has(raw)) return false;
-              const parsed = chatService.parseMessageContent(m.text);
-              if (parsed.text && unsentTexts.has(parsed.text.trim())) return false;
-              if (parsed.imageUrl && unsentTexts.has(parsed.imageUrl.trim())) return false;
-              if (targetText && raw === targetText) return false;
               return true;
             });
-
-            if (updatedMsgs.length === 0) {
-              return null; // Totally remove from inbox
-            }
 
             let lastMsgSnippet = conv.lastMessage || '';
             let lastMsgTime = conv.lastTime || 'Recently';
