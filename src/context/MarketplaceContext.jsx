@@ -4579,7 +4579,7 @@ export function MarketplaceProvider({ children }) {
       const isDecodedUnsent = !cleanDecoded.text || cleanDecoded.text === '[UNSENT]' || cleanDecoded.text?.startsWith?.('[UNSENT]');
 
       const validMsgs = (c.messages || []).filter(
-        (m) => m && m.text && !unsentSet.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text.startsWith?.('[UNSENT]')
+        (m) => m && (m.text || m.imageUrl) && !unsentSet.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
       );
 
       if (Array.isArray(c.messages) && c.messages.length > 0 && validMsgs.length === 0) {
