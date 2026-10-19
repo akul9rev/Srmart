@@ -256,7 +256,7 @@ export default function BrowsePage({ onNavigate }) {
           (!currentUser?.id || !sellerId || String(sellerId) !== String(currentUser.id))
         );
       });
-      if (missingRemoteItems.length > 0 && prev.length < freshSorted.length) {
+      if (missingRemoteItems.length > 0) {
         hasAnyChange = true;
         return myNewItems.length > 0
           ? [...myNewItems, ...updatedInPlace, ...missingRemoteItems]

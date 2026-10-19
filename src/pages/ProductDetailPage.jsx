@@ -26,6 +26,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     setSelectedCategory,
     openUserProfileModal,
     isListingReported,
+    refreshUserData,
   } = useMarketplace();
 
   const initialProduct = getProductBySlug(slug);
@@ -330,9 +331,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   useEffect(() => {
     if (!activeImage) return;
+    let isCancelled = false;
     const img = new Image();
     const handleOrientation = () => {
-      if (img.naturalWidth && img.naturalHeight) {
+      if (!isCancelled && img.naturalWidth && img.naturalHeight) {
         const rawRatio = img.naturalWidth / img.naturalHeight;
         setCardAspectRatio(Math.max(0.4, Math.min(2.5, rawRatio)));
         setIsPortrait(img.naturalHeight > img.naturalWidth);
@@ -343,6 +345,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     if (img.complete && img.naturalWidth) {
       handleOrientation();
     }
+    return () => {
+      isCancelled = true;
+      img.onload = null;
+    };
   }, [activeImage]);
 
   // Related products from same category (strictly active, available items - never sold or deleted)
@@ -412,10 +418,19 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   };
 
 
+  const toastTimeoutRef = useRef(null);
+
   const showToast = (msg) => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 5500);
+    toastTimeoutRef.current = setTimeout(() => setToastMessage(null), 5500);
   };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    };
+  }, []);
 
   const [submittingReport, setSubmittingReport] = useState(false);
 

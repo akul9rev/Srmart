@@ -4296,6 +4296,8 @@ export function MarketplaceProvider({ children }) {
       } catch (err) {
         console.error('Error deleting listing in Supabase:', err);
         // Rollback state if DB delete fails
+        unmarkListingAsDeletedLocal(targetId);
+        if (targetSlug) unmarkListingAsDeletedLocal(targetSlug);
         setProducts(previousProducts);
         setSavedProductIds(previousSaved);
         setConversations(previousConvs);
@@ -4831,12 +4833,18 @@ export function MarketplaceProvider({ children }) {
       const matchesSearch =
         tokens.length === 0 ||
         tokens.every((token) => {
+          const specs = product.specifications || {};
           return (
             (product.title && product.title.toLowerCase().includes(token)) ||
             (product.description && product.description.toLowerCase().includes(token)) ||
             (product.category && product.category.toLowerCase().includes(token)) ||
             (product.brand && String(product.brand).toLowerCase().includes(token)) ||
             (product.model && String(product.model).toLowerCase().includes(token)) ||
+            (specs.brand && String(specs.brand).toLowerCase().includes(token)) ||
+            (specs.model && String(specs.model).toLowerCase().includes(token)) ||
+            (specs.author && String(specs.author).toLowerCase().includes(token)) ||
+            (specs.subject && String(specs.subject).toLowerCase().includes(token)) ||
+            (specs.projectCourse && String(specs.projectCourse).toLowerCase().includes(token)) ||
             (product.seller?.name && product.seller.name.toLowerCase().includes(token)) ||
             (product.seller?.department && product.seller.department.toLowerCase().includes(token)) ||
             (product.pickupLocation && product.pickupLocation.toLowerCase().includes(token))
