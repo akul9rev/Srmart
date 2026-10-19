@@ -1319,7 +1319,7 @@ export default function ChatDrawer({ onNavigate }) {
               }
             }
           }
-        });
+        }).catch(() => {});
       } else {
         chatService.getMessages(currentConvId, currentUser?.id).then((localMsgs) => {
           const sourceMsgs = (localMsgs && localMsgs.length > 0) ? localMsgs : (currentConv?.messages || []);
@@ -1369,7 +1369,7 @@ export default function ChatDrawer({ onNavigate }) {
               safeMarkConversationAsRead(currentConvId, otherUserId, true, upToId, upToTs);
             }
           }
-        });
+        }).catch(() => {});
       }
 
       // 3. Subscribe to Realtime incoming, deleted & updated messages

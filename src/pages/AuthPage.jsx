@@ -39,6 +39,36 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   const { loginUser, registerUser, loginWithGoogle, loginWithGoogleIdToken, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, isPasswordRecoveryMode, setIsPasswordRecoveryMode, showToast } = useMarketplace();
 
+  // Form states
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regDepartment, setRegDepartment] = useState('CTech Department');
+  const [regYear, setRegYear] = useState('3rd Year');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
+
+  const [errorMessage, setErrorMessage] = useState('');
+  const [errorShakeKey, setErrorShakeKey] = useState(0);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [registeredEmailPendingConfirm, setRegisteredEmailPendingConfirm] = useState(null);
+
+  const showError = (msg) => {
+    if (!msg) return;
+    const cleanMsg = typeof msg === 'string' ? msg : msg?.userMessage || msg?.message || String(msg);
+    setErrorMessage(cleanMsg);
+    setErrorShakeKey((prev) => prev + 1);
+    if (showToast) {
+      showToast({
+        type: 'error',
+        title: 'Authentication Notice',
+        message: cleanMsg,
+      });
+    }
+  };
+
   useEffect(() => {
     if (currentUser && !isForgotPassword && recoveryStage !== 'reset') {
       if (onNavigate) {
@@ -255,36 +285,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
       window.history.pushState({}, '', '/register');
     } else if (!toRegister && currentPath !== '/login') {
       window.history.pushState({}, '', '/login');
-    }
-  };
-
-  // Form states
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-
-  const [regName, setRegName] = useState('');
-  const [regEmail, setRegEmail] = useState('');
-  const [regDepartment, setRegDepartment] = useState('CTech Department');
-  const [regYear, setRegYear] = useState('3rd Year');
-  const [regPassword, setRegPassword] = useState('');
-  const [regConfirmPassword, setRegConfirmPassword] = useState('');
-
-  const [errorMessage, setErrorMessage] = useState('');
-  const [errorShakeKey, setErrorShakeKey] = useState(0);
-  const [successMessage, setSuccessMessage] = useState('');
-  const [registeredEmailPendingConfirm, setRegisteredEmailPendingConfirm] = useState(null);
-
-  const showError = (msg) => {
-    if (!msg) return;
-    const cleanMsg = typeof msg === 'string' ? msg : msg?.userMessage || msg?.message || String(msg);
-    setErrorMessage(cleanMsg);
-    setErrorShakeKey((prev) => prev + 1);
-    if (showToast) {
-      showToast({
-        type: 'error',
-        title: 'Authentication Notice',
-        message: cleanMsg,
-      });
     }
   };
 

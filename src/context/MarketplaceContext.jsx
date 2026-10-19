@@ -1078,7 +1078,7 @@ export function MarketplaceProvider({ children }) {
           return merged;
         });
       }
-    });
+    }).catch(() => {});
   }, [currentUser?.id]);
 
   // Cross-device sync: Listen to realtime changes on user_spam_conversations and profile suspension
@@ -1883,18 +1883,22 @@ export function MarketplaceProvider({ children }) {
         }
 
         if (isValidRecovery) {
-          sessionStorage.setItem('isPasswordRecovery', 'true');
-          if (session?.user?.email) {
-            sessionStorage.setItem('recoveryEmail', session.user.email);
-          }
+          try {
+            sessionStorage.setItem('isPasswordRecovery', 'true');
+            if (session?.user?.email) {
+              sessionStorage.setItem('recoveryEmail', session.user.email);
+            }
+          } catch (e) {}
           setIsPasswordRecoveryMode(true);
           if (window.location.pathname !== '/login') {
             window.history.pushState({}, '', '/login?type=recovery');
             window.dispatchEvent(new PopStateEvent('popstate'));
           }
         } else {
-          sessionStorage.removeItem('isPasswordRecovery');
-          sessionStorage.removeItem('recoveryEmail');
+          try {
+            sessionStorage.removeItem('isPasswordRecovery');
+            sessionStorage.removeItem('recoveryEmail');
+          } catch (e) {}
           setIsPasswordRecoveryMode(false);
         }
       } else if (session?.user && sessionStorage.getItem('isPasswordRecovery') !== 'true') {
@@ -3341,7 +3345,9 @@ export function MarketplaceProvider({ children }) {
   const openAuthModal = (returnPath) => {
     const targetPath = returnPath || window.location.pathname || '/';
     if (targetPath !== '/login' && targetPath !== '/register') {
-      sessionStorage.setItem('authRedirectUrl', targetPath);
+      try {
+        sessionStorage.setItem('authRedirectUrl', targetPath);
+      } catch (e) {}
     }
     window.history.pushState({}, '', '/login');
     window.dispatchEvent(new PopStateEvent('popstate'));
@@ -3933,7 +3939,7 @@ export function MarketplaceProvider({ children }) {
               return Array.from(map.values());
             });
           }
-        });
+        }).catch(() => {});
       }
 
       return created;
