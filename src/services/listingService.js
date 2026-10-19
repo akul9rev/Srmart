@@ -1213,7 +1213,7 @@ export const listingService = {
       id: row.id,
       slug: row.slug,
       title: row.title,
-      price: Number(row.price),
+      price: Number.isFinite(Number(row.price)) ? Number(row.price) : 0,
       category: row.category,
       condition: row.condition,
       description: row.description,

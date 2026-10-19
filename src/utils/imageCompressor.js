@@ -16,7 +16,6 @@ export async function compressImage(file, maxWidth = 850, quality = 0.72) {
 
     reader.onload = (event) => {
       const img = new Image();
-      img.src = event.target.result;
 
       img.onload = () => {
         let width = img.width;
@@ -71,6 +70,7 @@ export async function compressImage(file, maxWidth = 850, quality = 0.72) {
       };
 
       img.onerror = () => resolve(file);
+      img.src = event.target.result;
     };
 
     reader.onerror = () => resolve(file);

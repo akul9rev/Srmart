@@ -993,7 +993,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     </h3>
                     
                     <div className="flex items-center gap-3">
-                      <span className="font-unica text-2xl text-[#70D100]">₹{item.price}</span>
+                      <span className="font-unica text-2xl text-[#70D100]">₹{(Number.isFinite(Number(item.price)) ? Number(item.price) : 0).toLocaleString('en-IN')}</span>
                       <span className="text-xs text-white/50 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
                         {item.pickupLocation}
                       </span>

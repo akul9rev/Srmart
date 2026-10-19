@@ -84,6 +84,7 @@ function ProductCardComponent({
 
   // Flat Deals special tags
   const isFlatDeal = product.category === 'Flat Deals';
+  const safePrice = Number.isFinite(Number(product?.price)) ? Number(product.price) : 0;
 
   const rawBrokerage = product.brokerage ?? product.specifications?.brokerage;
   const isZeroBrokerage =
@@ -179,7 +180,7 @@ function ProductCardComponent({
           </h3>
           <div className="flex items-baseline gap-1.5 min-w-0 overflow-hidden">
             <span className="font-unica text-lg md:text-3xl text-[#70D100] tracking-wide font-normal flex-shrink-0">
-              ₹{Number(product.price ?? 0).toLocaleString('en-IN')}
+              ₹{safePrice.toLocaleString('en-IN')}
             </span>
             {product.category === 'Flat Deals' && (
               <span className="text-xs md:text-sm text-white/70 font-sans tracking-normal flex-shrink-0 font-normal">

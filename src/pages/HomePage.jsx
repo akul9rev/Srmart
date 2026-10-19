@@ -227,9 +227,12 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   }, [scrollToSection]);
 
   const handleNav = (path, e) => {
-    if (e) e.preventDefault();
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
     if (typeof onNavigate === 'function') {
       onNavigate(path);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new Event('popstate'));
     }
   };
 
@@ -479,7 +482,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                     onToggleSave={toggleSaveProduct}
                     onOpenProfile={openUserProfileModal}
                     priority={true}
-                    onNavigate={onNavigate}
+                    onNavigate={handleNav}
                   />
                 ))}
               </div>
@@ -625,7 +628,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                       onToggleSave={toggleSaveProduct}
                       onOpenProfile={openUserProfileModal}
                       priority={index < 4}
-                      onNavigate={onNavigate}
+                      onNavigate={handleNav}
                     />
                   ))}
                 </div>

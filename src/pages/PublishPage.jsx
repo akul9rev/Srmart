@@ -2215,7 +2215,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   <input
                     type="text"
                     inputMode="numeric"
-                    value={price !== '' && price !== null && price !== undefined ? Number(String(price).replace(/\D/g, '')).toLocaleString('en-IN') : ''}
+                    value={(() => {
+                      const digits = String(price ?? '').replace(/\D/g, '');
+                      return digits ? Number(digits).toLocaleString('en-IN') : '';
+                    })()}
                     onChange={(e) => {
                       const digits = e.target.value.replace(/\D/g, '');
                       setPrice(digits);
@@ -2438,7 +2441,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                       <input
                         type="text"
                         inputMode="numeric"
-                        value={securityDeposit !== '' && securityDeposit !== null && securityDeposit !== undefined ? Number(String(securityDeposit).replace(/\D/g, '')).toLocaleString('en-IN') : ''}
+                        value={(() => {
+                          const digits = String(securityDeposit ?? '').replace(/\D/g, '');
+                          return digits ? Number(digits).toLocaleString('en-IN') : '';
+                        })()}
                         onChange={(e) => setSecurityDeposit(e.target.value.replace(/\D/g, ''))}
                         placeholder="e.g. 25000"
                         className="w-full bg-black border border-white/15 rounded-xl pl-7 pr-3 py-2 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#70D100]"

@@ -1176,7 +1176,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 {product?.title || 'Item'}
               </h1>
               <div className="font-unica text-3xl sm:text-4xl text-[#70D100] font-normal flex items-baseline">
-                <span>₹{Number(product.price ?? 0).toLocaleString('en-IN')}</span>
+                <span>₹{(Number.isFinite(Number(product?.price)) ? Number(product.price) : 0).toLocaleString('en-IN')}</span>
                 {product.category === 'Flat Deals' && (
                   <span className="text-sm text-white/70 font-sans tracking-normal ml-2 font-normal">
                     / month (Rent)
@@ -1679,7 +1679,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             {product.negotiable && <span className="text-[#70D100] font-sans font-normal">(Neg)</span>}
           </div>
           <div className="font-unica text-2xl text-[#70D100] font-normal truncate">
-            ₹{Number(product.price ?? 0).toLocaleString('en-IN')}
+            ₹{(Number.isFinite(Number(product?.price)) ? Number(product.price) : 0).toLocaleString('en-IN')}
             {product.category === 'Flat Deals' && (
               <span className="text-xs text-white/60 font-sans ml-1">/mo</span>
             )}
