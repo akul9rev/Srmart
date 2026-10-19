@@ -580,6 +580,117 @@ CREATE POLICY "Senders can delete their own messages"
 
 ALTER TABLE public.messages REPLICA IDENTITY FULL;
 
+-- =========================================================================
+-- UNSET / UNSEND MESSAGE RPC
+-- =========================================================================
+CREATE OR REPLACE FUNCTION public.unsend_message(
+  p_message_id UUID DEFAULT NULL,
+  p_conversation_id UUID DEFAULT NULL,
+  p_text TEXT DEFAULT NULL
+)
+RETURNS boolean AS $$
+DECLARE
+  v_conv_id UUID := p_conversation_id;
+  v_sender_id UUID;
+  v_last_text TEXT;
+  v_last_time TIMESTAMPTZ;
+  v_count INT;
+BEGIN
+  -- 1. Hard delete by message ID if provided, enforcing sender authorization
+  IF p_message_id IS NOT NULL THEN
+    SELECT conversation_id, sender_id INTO v_conv_id, v_sender_id
+    FROM public.messages
+    WHERE id = p_message_id;
+
+    -- Enforce that an authenticated user can only unsend their own messages
+    IF auth.uid() IS NOT NULL AND v_sender_id IS NOT NULL AND v_sender_id <> auth.uid() THEN
+      RAISE EXCEPTION 'Unauthorized: only the original sender can unsend this message.';
+    END IF;
+
+    DELETE FROM public.messages WHERE id = p_message_id;
+  END IF;
+
+  -- 2. Hard delete by text content if provided, scoped to the caller's messages
+  IF v_conv_id IS NOT NULL AND p_text IS NOT NULL AND length(trim(p_text)) > 0 THEN
+    DELETE FROM public.messages
+    WHERE conversation_id = v_conv_id
+      AND (auth.uid() IS NULL OR sender_id = auth.uid())
+      AND (
+        text = p_text 
+        OR TRIM(text) = TRIM(p_text)
+        OR text = ('[IMAGE: ' || p_text || ']')
+      );
+  ELSIF v_conv_id IS NULL AND p_text IS NOT NULL AND length(trim(p_text)) > 0 THEN
+    SELECT conversation_id INTO v_conv_id
+    FROM public.messages
+    WHERE (auth.uid() IS NULL OR sender_id = auth.uid())
+      AND (text = p_text OR TRIM(text) = TRIM(p_text))
+    LIMIT 1;
+
+    DELETE FROM public.messages
+    WHERE (auth.uid() IS NULL OR sender_id = auth.uid())
+      AND (text = p_text OR TRIM(text) = TRIM(p_text));
+  END IF;
+
+  -- 3. Safely update conversation last_message snippet
+  BEGIN
+    IF v_conv_id IS NOT NULL THEN
+      SELECT count(*) INTO v_count
+      FROM public.messages
+      WHERE conversation_id = v_conv_id;
+
+      IF v_count = 0 THEN
+        UPDATE public.conversations
+        SET last_message = '',
+            last_message_at = NULL
+        WHERE id = v_conv_id;
+      ELSE
+        SELECT text, created_at INTO v_last_text, v_last_time
+        FROM public.messages
+        WHERE conversation_id = v_conv_id
+        ORDER BY created_at DESC
+        LIMIT 1;
+
+        UPDATE public.conversations
+        SET last_message = COALESCE(v_last_text, ''),
+            last_message_at = v_last_time
+        WHERE id = v_conv_id;
+      END IF;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
+
+  RETURN true;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+CREATE OR REPLACE FUNCTION public.unsend_message(
+  p_message_id UUID,
+  p_conversation_id UUID
+)
+RETURNS boolean AS $$
+BEGIN
+  RETURN public.unsend_message(p_message_id, p_conversation_id, NULL);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+CREATE OR REPLACE FUNCTION public.unsend_message(
+  p_message_id UUID
+)
+RETURNS boolean AS $$
+BEGIN
+  RETURN public.unsend_message(p_message_id, NULL, NULL);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+REVOKE EXECUTE ON FUNCTION public.unsend_message(UUID, UUID, TEXT) FROM public, anon;
+REVOKE EXECUTE ON FUNCTION public.unsend_message(UUID, UUID) FROM public, anon;
+REVOKE EXECUTE ON FUNCTION public.unsend_message(UUID) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.unsend_message(UUID, UUID, TEXT) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.unsend_message(UUID, UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.unsend_message(UUID) TO authenticated, service_role;
+
 
 -- =========================================================================
 -- 7. REPORTS TABLE

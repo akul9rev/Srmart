@@ -167,12 +167,17 @@ GRANT EXECUTE ON FUNCTION public.unsend_message(UUID, UUID, TEXT) TO authenticat
 GRANT EXECUTE ON FUNCTION public.unsend_message(UUID, UUID) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.unsend_message(UUID) TO authenticated, service_role;
 
--- Step 8: Update immutability trigger so it only enforces id/created_at immutability on UPDATE
+-- Step 8: Ensure immutability trigger enforces identity, timestamps, and text immutability on UPDATE
 CREATE OR REPLACE FUNCTION public.enforce_message_immutability()
 RETURNS TRIGGER AS $$
 BEGIN
   IF NEW.id <> OLD.id OR NEW.conversation_id <> OLD.conversation_id OR NEW.sender_id <> OLD.sender_id OR NEW.created_at <> OLD.created_at THEN
-    RAISE EXCEPTION 'Message identity, participants, and timestamps cannot be altered.';
+    RAISE EXCEPTION 'Message identity, sender, and conversation provenance cannot be altered.';
+  END IF;
+
+  -- Prevent altering message content/text
+  IF NEW.text <> OLD.text THEN
+    RAISE EXCEPTION 'Message text is immutable once sent.';
   END IF;
 
   RETURN NEW;
