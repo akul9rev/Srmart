@@ -20,6 +20,9 @@ function ProductCardComponent({
   onNavigateRef.current = onNavigate;
 
   const rafRef = useRef(null);
+  const [imgError, setImgError] = useState(false);
+
+  if (!product) return null;
 
   const handleMouseMove = (e) => {
     const clientX = e.clientX;
@@ -35,6 +38,7 @@ function ProductCardComponent({
   };
 
   const handleClick = () => {
+    if (!product.slug && !product.id) return;
     if (onNavigateRef.current) {
       onNavigateRef.current(`/product/${product.slug || product.id}`);
     } else {
@@ -58,27 +62,25 @@ function ProductCardComponent({
     (product?.images && product?.images[0]) ||
     '/images/placeholder.svg';
 
-  const [imgError, setImgError] = useState(false);
-
   const displaySellerName =
-    (product.seller?.name && product.seller.name !== 'SRM Student' ? product.seller.name : null) ||
-    product.specifications?.seller_name ||
-    product.seller?.name ||
+    (product?.seller?.name && product.seller.name !== 'SRM Student' ? product.seller.name : null) ||
+    product?.specifications?.seller_name ||
+    product?.seller?.name ||
     'SRM Student';
 
   const displaySellerYear =
-    (product.seller?.year && product.seller.year !== 'Student' ? product.seller.year : null) ||
-    product.specifications?.seller_year ||
-    product.seller?.year ||
+    (product?.seller?.year && product.seller.year !== 'Student' ? product.seller.year : null) ||
+    product?.specifications?.seller_year ||
+    product?.seller?.year ||
     'Student';
 
-  const rawSellerAvatar = product.seller?.avatar || product.seller?.avatar_url || null;
+  const rawSellerAvatar = product?.seller?.avatar || product?.seller?.avatar_url || null;
   const sellerAvatar = sanitizeAvatar(rawSellerAvatar);
 
   const displaySellerDepartment =
-    (product.seller?.department && product.seller.department !== 'Engineering')
+    (product?.seller?.department && product.seller.department !== 'Engineering')
       ? product.seller.department
-      : (product.specifications?.seller_department || product.seller?.department || 'Engineering');
+      : (product?.specifications?.seller_department || product?.seller?.department || 'Engineering');
 
   // Flat Deals special tags
   const isFlatDeal = product.category === 'Flat Deals';

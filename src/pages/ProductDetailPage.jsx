@@ -292,7 +292,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     ? ['/images/placeholder.svg']
     : (hasRealIncomingImages ? incomingImages : ['/images/placeholder.svg']);
 
-  const activeImage = productImages[selectedImageIndex] || productImages[0] || '/images/placeholder.svg';
+  const safeImageIndex = Math.min(Math.max(0, selectedImageIndex), Math.max(0, productImages.length - 1));
+  const activeImage = productImages[safeImageIndex] || productImages[0] || '/images/placeholder.svg';
 
   const productSchema = useMemo(() => {
     if (!product || !product.title) return null;
@@ -889,7 +890,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         isOpen={isLightboxOpen}
         onClose={() => setIsLightboxOpen(false)}
         images={productImages}
-        initialIndex={selectedImageIndex}
+        initialIndex={safeImageIndex}
         title={product?.title || ''}
         onIndexChange={setSelectedImageIndex}
       />
@@ -1026,7 +1027,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               {/* Multiple Images Counter Pill */}
               {!expiredSold && productImages.length > 1 && (
                 <div className="absolute top-3.5 left-3.5 z-20 bg-black/65 backdrop-blur-md text-white/90 text-[11px] font-mono font-medium px-2.5 py-1 rounded-full border border-white/20 shadow-md pointer-events-none">
-                  {selectedImageIndex + 1} / {productImages.length}
+                  {safeImageIndex + 1} / {productImages.length}
                 </div>
               )}
 
@@ -1090,7 +1091,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     key={idx}
                     onClick={() => setSelectedImageIndex(idx)}
                     className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
-                      selectedImageIndex === idx
+                      safeImageIndex === idx
                         ? 'border-[#70D100] scale-105 shadow-md'
                         : 'border-black/10 opacity-60 hover:opacity-100'
                     }`}
