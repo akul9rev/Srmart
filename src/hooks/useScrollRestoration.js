@@ -64,28 +64,49 @@ export function useScrollRestoration(currentPath, isAppInitializing) {
     } catch {}
 
     if (savedY > 0) {
-      const applyScroll = () => {
-        window.scrollTo({ top: savedY, behavior: 'instant' });
+      let isRestorationActive = true;
+      const timers = [];
+
+      const stopRestoration = () => {
+        isRestorationActive = false;
+        timers.forEach((t) => clearTimeout(t));
+        timers.length = 0;
       };
 
-      // Immediate attempt
+      const applyScroll = () => {
+        if (!isRestorationActive) return;
+        window.scrollTo({ top: savedY, behavior: 'instant' });
+        // If we reached the target position, no need to keep repeating
+        const currentY = window.scrollY || document.documentElement.scrollTop || 0;
+        if (Math.abs(currentY - savedY) <= 10) {
+          stopRestoration();
+        }
+      };
+
+      // Immediate attempt on frame 0
       applyScroll();
 
-      // Staggered attempts to account for DOM layout, images, and card mounting
       const rAF = requestAnimationFrame(applyScroll);
-      const t1 = setTimeout(applyScroll, 50);
-      const t2 = setTimeout(applyScroll, 150);
-      const t3 = setTimeout(applyScroll, 300);
-      const t4 = setTimeout(applyScroll, 550);
-      const t5 = setTimeout(applyScroll, 900);
+      timers.push(setTimeout(applyScroll, 40));
+      timers.push(setTimeout(applyScroll, 120));
+      timers.push(setTimeout(applyScroll, 250));
+      timers.push(setTimeout(applyScroll, 500));
+
+      // If user starts scrolling or interacting, instantly yield control
+      const onUserInteraction = () => {
+        stopRestoration();
+      };
+
+      window.addEventListener('wheel', onUserInteraction, { passive: true });
+      window.addEventListener('touchstart', onUserInteraction, { passive: true });
+      window.addEventListener('pointerdown', onUserInteraction, { passive: true });
 
       return () => {
         cancelAnimationFrame(rAF);
-        clearTimeout(t1);
-        clearTimeout(t2);
-        clearTimeout(t3);
-        clearTimeout(t4);
-        clearTimeout(t5);
+        stopRestoration();
+        window.removeEventListener('wheel', onUserInteraction);
+        window.removeEventListener('touchstart', onUserInteraction);
+        window.removeEventListener('pointerdown', onUserInteraction);
       };
     }
   }, [cleanPath, isAppInitializing]);

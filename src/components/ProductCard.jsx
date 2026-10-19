@@ -1,17 +1,34 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef, memo } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 
-export default function ProductCard({ product, onNavigate }) {
-  const { savedProductIds, toggleSaveProduct, currentUser, openUserProfileModal } = useMarketplace();
+function ProductCardComponent({
+  product,
+  onNavigate,
+  isSaved: propIsSaved,
+  isOwner: propIsOwner,
+  onToggleSave,
+  onOpenProfile,
+  priority = false,
+}) {
+  const context = useMarketplace();
+  const toggleSaveProduct = onToggleSave || context.toggleSaveProduct;
+  const openUserProfileModal = onOpenProfile || context.openUserProfileModal;
+  const currentUser = context.currentUser;
+
+  const rafRef = useRef(null);
 
   const handleMouseMove = (e) => {
+    const clientX = e.clientX;
+    const clientY = e.clientY;
     const card = e.currentTarget;
-    const rect = card.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    card.style.setProperty('--mouse-x', `${x}px`);
-    card.style.setProperty('--mouse-y', `${y}px`);
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--mouse-x', `${clientX - rect.left}px`);
+      card.style.setProperty('--mouse-y', `${clientY - rect.top}px`);
+    });
   };
 
   const handleClick = () => {
@@ -24,11 +41,13 @@ export default function ProductCard({ product, onNavigate }) {
     }
   };
 
-  const isSaved = (savedProductIds || []).some((id) => String(id) === String(product?.id));
+  const isSaved = propIsSaved !== undefined
+    ? propIsSaved
+    : (context.savedProductIds || []).some((id) => String(id) === String(product?.id));
   const isSold = product?.status === 'sold';
 
-  // Seamless image transition state: prioritize dedicated cover crop for cards, falling back to main image
-  const incomingImage =
+  // Pure derived image URL: zero double-rendering and zero state lag
+  const displayImage =
     product?.coverImage ||
     product?.specifications?.coverImage ||
     product?.cover_image ||
@@ -36,20 +55,20 @@ export default function ProductCard({ product, onNavigate }) {
     product?.image ||
     (product?.images && product?.images[0]) ||
     '/images/placeholder.svg';
-  const [displayImage, setDisplayImage] = useState(incomingImage);
 
-  useEffect(() => {
-    setDisplayImage(incomingImage);
-  }, [incomingImage]);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [imgError, setImgError] = useState(false);
 
-  const isOwner = Boolean(
-    currentUser?.id &&
-    product &&
-    (
-      (product.seller?.id && String(currentUser.id) === String(product.seller.id)) ||
-      (product.seller_id && String(currentUser.id) === String(product.seller_id))
-    )
-  );
+  const isOwner = propIsOwner !== undefined
+    ? propIsOwner
+    : Boolean(
+        currentUser?.id &&
+        product &&
+        (
+          (product.seller?.id && String(currentUser.id) === String(product.seller.id)) ||
+          (product.seller_id && String(currentUser.id) === String(product.seller_id))
+        )
+      );
 
   const displaySellerName =
     (product.seller?.name && product.seller.name !== 'SRM Student' ? product.seller.name : null) ||
@@ -91,27 +110,15 @@ export default function ProductCard({ product, onNavigate }) {
     ? `₹${Number(rawBrokerage).toLocaleString('en-IN')} Brokerage`
     : `${rawBrokerage} Brokerage`;
 
-  const rawSecurity = product.securityDeposit ?? product.specifications?.securityDeposit ?? product.security_deposit;
-  const isZeroSecurity =
-    rawSecurity === 0 ||
-    rawSecurity === '0' ||
-    String(rawSecurity).toLowerCase().includes('nil') ||
-    String(rawSecurity).toLowerCase().includes('zero') ||
-    String(rawSecurity).toLowerCase().includes('no');
-
-  const securityText = (rawSecurity !== undefined && rawSecurity !== null && rawSecurity !== '')
-    ? (isZeroSecurity ? 'Nil Security' : `Security: ₹${Number(rawSecurity).toLocaleString('en-IN')}`)
-    : (product.peopleCount || product.specifications?.peopleCount || null);
-
   return (
     <div
       onMouseMove={handleMouseMove}
       onClick={handleClick}
-      className="group relative rounded-[16px] md:rounded-[22px] bg-[#171914] border border-white/10 p-3 md:p-6 flex flex-col justify-between transition-all duration-300 md:hover:border-[#70D100]/60 md:hover:-translate-y-1 shadow-lg md:hover:shadow-2xl cursor-pointer h-full overflow-hidden"
+      className="group relative rounded-[16px] md:rounded-[22px] bg-[#171914] border border-white/10 p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 md:hover:border-[#70D100]/60 md:hover:-translate-y-1 shadow-lg md:hover:shadow-2xl cursor-pointer h-full overflow-hidden will-change-[transform,border-color]"
     >
-      {/* EduRent Radial Ambient Glow on Hover */}
+      {/* Radial Ambient Glow on Hover */}
       <div 
-        className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
+        className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
         style={{
           background: 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
         }}
@@ -121,16 +128,17 @@ export default function ProductCard({ product, onNavigate }) {
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
         <div className="relative aspect-square w-full overflow-hidden rounded-[12px] md:rounded-[18px] bg-[#12140f] border border-white/10">
           <img
-            src={displayImage || '/images/placeholder.svg'}
+            src={imgError ? '/images/placeholder.svg' : (displayImage || '/images/placeholder.svg')}
             alt={`${product.title} - ${product.category || 'Item'} on SRMART`}
-            onError={(e) => {
-              e.target.onerror = null;
-              e.target.src = '/images/placeholder.svg';
+            onLoad={() => setImgLoaded(true)}
+            onError={() => {
+              setImgError(true);
             }}
-            className={`w-full h-full object-cover transition-transform duration-500 md:group-hover:scale-105 ${
-              isSold ? 'opacity-40 grayscale' : ''
+            className={`w-full h-full object-cover transition-[transform,opacity] duration-300 md:group-hover:scale-105 ${
+              isSold ? 'opacity-40 grayscale' : (imgLoaded || priority) ? 'opacity-100' : 'opacity-90'
             }`}
-            loading="lazy"
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
             width="400"
             height="400"
@@ -262,7 +270,7 @@ export default function ProductCard({ product, onNavigate }) {
         </div>
       </div>
 
-      {/* Seller Owner & Location Footer (Hidden on Mobile Web App, Locked on Desktop Website) */}
+      {/* Seller Owner & Location Footer */}
       <div className="hidden md:flex relative z-10 pt-2.5 mt-2.5 md:pt-3 md:mt-3.5 border-t border-white/10 items-center justify-between gap-1.5 md:gap-2 text-[11px] md:text-xs">
         <div 
           onClick={(e) => {
@@ -318,6 +326,9 @@ export default function ProductCard({ product, onNavigate }) {
     </div>
   );
 }
+
+const ProductCard = memo(ProductCardComponent);
+export default ProductCard;
 
 
 

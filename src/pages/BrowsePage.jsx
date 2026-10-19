@@ -1,9 +1,29 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { useMarketplace } from '../context/MarketplaceContext';
+import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
 import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
 import { SORT_OPTIONS, sortProducts } from '../utils/productRanking';
 import { useSEO } from '../hooks/useSEO';
+
+function areItemsIdentical(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    String(a.id) === String(b.id) &&
+    a.price === b.price &&
+    a.title === b.title &&
+    a.status === b.status &&
+    a.image === b.image &&
+    a.coverImage === b.coverImage &&
+    a.description === b.description &&
+    a.condition === b.condition &&
+    a.pickupLocation === b.pickupLocation &&
+    a.negotiable === b.negotiable &&
+    a.updated_at === b.updated_at &&
+    a.seller?.name === b.seller?.name &&
+    a.seller?.avatar === b.seller?.avatar
+  );
+}
 
 export default function BrowsePage({ onNavigate }) {
   const {
@@ -16,6 +36,8 @@ export default function BrowsePage({ onNavigate }) {
     selectedCategory,
     conversations,
     savedProductIds,
+    toggleSaveProduct,
+    openUserProfileModal,
     loading,
     listingsError,
     refreshListings,
@@ -175,17 +197,35 @@ export default function BrowsePage({ onNavigate }) {
     setDisplayedProducts((prev) => {
       if (!prev || prev.length === 0) return freshSorted;
 
+      const deletedIds = getDeletedListingIds();
       const displayedIdSet = new Set(prev.map((p) => String(p.id)));
 
-      // 1. Update existing cards IN-PLACE without shifting positions or swapping card slots
+      let hasAnyChange = false;
+
+      // 1. Update existing cards IN-PLACE preserving identical object references
       const updatedInPlace = prev
         .map((oldItem) => {
           const fresh = freshSorted.find((f) => String(f.id) === String(oldItem.id));
-          return fresh ? { ...oldItem, ...fresh } : oldItem;
+          if (!fresh) return oldItem;
+          if (areItemsIdentical(oldItem, fresh)) {
+            return oldItem; // Exact same reference - zero re-render!
+          }
+          hasAnyChange = true;
+          return { ...oldItem, ...fresh };
         })
-        .filter((item) => item.status !== 'deleted' && item.status !== 'hidden');
+        .filter((item) => {
+          const idStr = String(item.id).toLowerCase();
+          const slugStr = String(item.slug || '').toLowerCase();
+          const isDeleted =
+            deletedIds.has(idStr) ||
+            (slugStr && deletedIds.has(slugStr)) ||
+            item.status === 'deleted' ||
+            item.status === 'hidden';
+          if (isDeleted) hasAnyChange = true;
+          return !isDeleted;
+        });
 
-      // 2. User's own new listings appear immediately
+      // 2. User's own new listings appear immediately at the top
       const myNewItems = freshSorted.filter((f) => {
         const idStr = String(f.id);
         const isAlreadyShown = displayedIdSet.has(idStr);
@@ -193,9 +233,32 @@ export default function BrowsePage({ onNavigate }) {
         return !isAlreadyShown && isMine;
       });
 
+      if (myNewItems.length > 0) hasAnyChange = true;
+
+      // 3. New server listings are smoothly appended at the end so existing cards don't jump
+      const missingRemoteItems = freshSorted.filter(
+        (f) =>
+          !displayedIdSet.has(String(f.id)) &&
+          (!currentUser?.id || String(f.seller_id) !== String(currentUser.id))
+      );
+      if (missingRemoteItems.length > 0 && prev.length < freshSorted.length) {
+        hasAnyChange = true;
+        return myNewItems.length > 0
+          ? [...myNewItems, ...updatedInPlace, ...missingRemoteItems]
+          : [...updatedInPlace, ...missingRemoteItems];
+      }
+
+      if (!hasAnyChange) return prev; // Identical: skip re-rendering entirely!
+
       return myNewItems.length > 0 ? [...myNewItems, ...updatedInPlace] : updatedInPlace;
     });
   }, [freshSorted, filterKey, currentUser?.id]);
+
+  const savedSet = useMemo(
+    () => new Set((savedProductIds || []).map((id) => String(id))),
+    [savedProductIds]
+  );
+  const currentUserId = currentUser?.id;
 
   const handleClearSearch = () => {
     setSearchQuery('');
@@ -364,8 +427,17 @@ export default function BrowsePage({ onNavigate }) {
             </div>
           ) : displayedProducts.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start md:items-stretch">
-              {displayedProducts.map((product) => (
-                <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
+              {displayedProducts.map((product, index) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  isSaved={savedSet.has(String(product.id))}
+                  isOwner={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId))}
+                  onToggleSave={toggleSaveProduct}
+                  onOpenProfile={openUserProfileModal}
+                  priority={index < 6}
+                  onNavigate={onNavigate}
+                />
               ))}
             </div>
           ) : (

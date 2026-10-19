@@ -77,6 +77,18 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   useEffect(() => {
     const handleLiveSync = (e) => {
       const data = e.detail;
+      if (data?.action === 'DELETE') {
+        const deletedId = String(data.listingId || '');
+        const matchesThis =
+          deletedId === String(product?.id || '') ||
+          deletedId === String(product?.slug || '') ||
+          deletedId === String(slug || '');
+        if (matchesThis) {
+          setAsyncProduct(null);
+          setFetchError('This listing has been removed by the seller or campus moderation.');
+        }
+        return;
+      }
       if (data?.action === 'UPDATE' && data.listing) {
         const matchesThis =
           data.listing.id === product?.id ||
