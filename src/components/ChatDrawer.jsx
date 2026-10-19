@@ -2683,6 +2683,7 @@ export default function ChatDrawer({ onNavigate }) {
 
     if (!file.type.startsWith('image/')) {
       showToast('Please select a valid image (JPEG, PNG, or WebP). Videos and other files are not supported.');
+      try { e.target.value = ''; } catch {}
       return;
     }
 
@@ -2692,6 +2693,7 @@ export default function ChatDrawer({ onNavigate }) {
 
     setSelectedFile(file);
     setImagePreviewUrl(URL.createObjectURL(file));
+    try { e.target.value = ''; } catch {}
   };
 
   const handleRemoveImagePreview = () => {

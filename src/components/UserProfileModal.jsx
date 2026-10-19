@@ -85,7 +85,7 @@ export default function UserProfileModal({ onNavigate }) {
 
           {/* User Name */}
           <h2 className="font-unica text-2xl sm:text-3xl font-bold uppercase tracking-wider text-white mt-4 leading-tight">
-            {viewingProfile.name}
+            {viewingProfile.name || 'SRM Student'}
           </h2>
           <p className="text-xs text-white/50 font-mono mt-1">
             SRM Institute of Science & Technology

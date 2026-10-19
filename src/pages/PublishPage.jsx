@@ -948,6 +948,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (e.target.files && e.target.files.length > 0) {
       handleImageFiles(e.target.files);
     }
+    try {
+      e.target.value = '';
+    } catch {}
   };
 
   const removeImage = (indexToRemove) => {
