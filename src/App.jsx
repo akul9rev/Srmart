@@ -117,9 +117,11 @@ export default function App() {
     }
 
     const handlePopState = () => {
+      document.body.style.overflow = '';
       const nextPath = (window.location.pathname + window.location.search) || '/';
       if (navGuardRef.current) {
         const canLeave = navGuardRef.current(() => {
+          document.body.style.overflow = '';
           window.history.replaceState(null, '', nextPath);
           setCurrentPath(nextPath);
         }, nextPath);
@@ -138,6 +140,7 @@ export default function App() {
 
   const navigate = (path) => {
     if (!path) return;
+    document.body.style.overflow = '';
     const fullCurrent = window.location.pathname + window.location.search;
     if (fullCurrent === path) return;
 

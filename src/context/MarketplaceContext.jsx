@@ -4499,6 +4499,38 @@ export function MarketplaceProvider({ children }) {
     localStorage.removeItem('srmart_saved_product_ids');
     localStorage.removeItem('srmart_auth_session');
     localStorage.removeItem('srmart_notifications');
+    localStorage.removeItem('srmart_publish_draft_new');
+    localStorage.removeItem('srmart_publish_draft');
+    localStorage.removeItem('srmart_chat_draft_last_key');
+    localStorage.removeItem('srmart_synced_local_msgs');
+
+    // Clean all user-scoped publish drafts and chat drafts from localStorage and sessionStorage
+    try {
+      const cleanKeys = (storage) => {
+        const keysToRemove = [];
+        for (let i = 0; i < storage.length; i++) {
+          const k = storage.key(i);
+          if (
+            k &&
+            (k.startsWith('srmart_publish_draft') ||
+             k.startsWith('srmart_chat_draft') ||
+             k.startsWith('discarded_draft_'))
+          ) {
+            keysToRemove.push(k);
+          }
+        }
+        keysToRemove.forEach((k) => storage.removeItem(k));
+      };
+      cleanKeys(window.localStorage);
+      cleanKeys(window.sessionStorage);
+    } catch (e) {}
+
+    sessionStorage.removeItem('srmart_selected_category');
+    sessionStorage.removeItem('srmart_search_query');
+    sessionStorage.removeItem('srmart_myspace_active_tab');
+    sessionStorage.removeItem('srmart_active_conv_id');
+    sessionStorage.removeItem('srmart_active_chat_product');
+
     setCurrentUser(null);
     setSavedProductIds([]);
     setConversations([]);

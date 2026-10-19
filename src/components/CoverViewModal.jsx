@@ -79,6 +79,18 @@ export default function CoverViewModal({
       };
       img.src = imageUrl;
       document.body.style.overflow = 'hidden';
+
+      const handleKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          onClose();
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+
+      return () => {
+        document.body.style.overflow = '';
+        window.removeEventListener('keydown', handleKeyDown);
+      };
     } else {
       document.body.style.overflow = '';
       setCrop(null);
@@ -86,7 +98,7 @@ export default function CoverViewModal({
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isOpen, imageUrl, initialConfig, getDefaultCrop]);
+  }, [isOpen, imageUrl, initialConfig, getDefaultCrop, onClose]);
 
   // Pointer drag initiation: supports moving AND all 8 handles
   const startDrag = (handleType, clientX, clientY) => {

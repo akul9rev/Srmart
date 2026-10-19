@@ -9,6 +9,7 @@ import AppSelect from '../components/AppSelect';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
+import { listingService } from '../services/listingService';
 
 export default function PublishPage({ onNavigate, currentPath, registerNavGuard }) {
   useSEO({
@@ -174,7 +175,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const isDiscardedRef = React.useRef(false);
 
   // --- Storage Persistence: Save form data so reload never loses user input ---
-  const DRAFT_KEY_NEW = 'srmart_publish_draft_new';
+  const DRAFT_KEY_NEW = currentUser?.id
+    ? `srmart_publish_draft_new_${currentUser.id}`
+    : 'srmart_publish_draft_new';
   const LEGACY_STORAGE_KEY = 'srmart_publish_draft';
   const DRAFT_KEY_EDIT_PREFIX = 'srmart_publish_draft_edit_';
 
@@ -424,12 +427,20 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   // Restore from storage on mount (for new listings when not in edit mode)
   useEffect(() => {
     if (editId) return; // Edit mode handled separately when item loads
+    if (!currentUser) {
+      resetForm();
+      setHasRestoredDraft(false);
+      return;
+    }
     const saved = loadFromStorage(DRAFT_KEY_NEW) || loadFromStorage(LEGACY_STORAGE_KEY);
     if (saved && (saved.title || saved.category || saved.price || (saved.images && saved.images.length > 0))) {
       applyDraftToForm(saved);
       setHasRestoredDraft(true);
+    } else {
+      resetForm();
+      setHasRestoredDraft(false);
     }
-  }, [editId]);
+  }, [editId, DRAFT_KEY_NEW, currentUser?.id]);
 
   const hasUnsavedEdits = Boolean(
     editingItem && (
@@ -617,6 +628,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     try {
       localStorage.removeItem(DRAFT_KEY_NEW);
       sessionStorage.removeItem(DRAFT_KEY_NEW);
+      localStorage.removeItem('srmart_publish_draft_new');
+      sessionStorage.removeItem('srmart_publish_draft_new');
       localStorage.removeItem(LEGACY_STORAGE_KEY);
     } catch (e) { }
     resetForm();
@@ -717,16 +730,21 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   // Load existing item for Edit Mode
   useEffect(() => {
-    if (editId && products && products.length > 0) {
+    if (editId) {
       const cleanEdit = decodeURIComponent(String(editId)).trim().toLowerCase();
-      const found = products.find(
-        (p) =>
-          p &&
-          (String(p.id).toLowerCase() === cleanEdit ||
-            (p.slug && p.slug.toLowerCase() === cleanEdit))
-      );
-      if (found) {
-        const sellerId = found.seller?.id || found.seller_id;
+      let found = null;
+      if (products && products.length > 0) {
+        found = products.find(
+          (p) =>
+            p &&
+            (String(p.id).toLowerCase() === cleanEdit ||
+              (p.slug && p.slug.toLowerCase() === cleanEdit))
+        );
+      }
+
+      const applyLoadedItem = (item) => {
+        if (!item) return;
+        const sellerId = item.seller?.id || item.seller_id;
         const isOwner = Boolean(
           currentUser?.id &&
           sellerId &&
@@ -745,7 +763,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           return;
         }
 
-        if (found.status === 'deleted' || found.isDeleted) {
+        if (item.status === 'deleted' || item.isDeleted) {
           // Permanently deleted items cannot be edited
           setEditingItem(null);
           if (onNavigate) {
@@ -757,13 +775,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           return;
         }
 
-        setEditingItem(found);
+        setEditingItem(item);
 
         // Only populate if this editId has not been loaded yet in this session
-        if (loadedEditIdRef.current !== found.id) {
-          loadedEditIdRef.current = found.id;
+        if (loadedEditIdRef.current !== item.id) {
+          loadedEditIdRef.current = item.id;
 
-          const discardKey = `discarded_draft_${found.id}`;
+          const discardKey = `discarded_draft_${item.id}`;
           const isPermanentlyDiscarded = (() => {
             try {
               return localStorage.getItem(discardKey) === 'true' || sessionStorage.getItem(discardKey) === 'true';
@@ -773,26 +791,37 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           })();
 
           if (isPermanentlyDiscarded) {
-            removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.id}`);
-            if (found.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.slug}`);
+            removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${item.id}`);
+            if (item.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${item.slug}`);
             if (cleanEdit) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
-            applyDatabaseItemToForm(found);
+            applyDatabaseItemToForm(item);
             setHasRestoredDraft(false);
             return;
           }
 
-          const editDraft = loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.id}`) ||
-            (found.slug ? loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${found.slug}`) : null) ||
+          const editDraft = loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${item.id}`) ||
+            (item.slug ? loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${item.slug}`) : null) ||
             loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
 
           if (editDraft) {
             applyDraftToForm(editDraft);
             setHasRestoredDraft(true);
           } else {
-            applyDatabaseItemToForm(found);
+            applyDatabaseItemToForm(item);
             setHasRestoredDraft(false);
           }
         }
+      };
+
+      if (found) {
+        applyLoadedItem(found);
+      } else {
+        // Fallback: Fetch directly from database so page reloads on /publish?edit=... always succeed
+        listingService.getListingBySlug(cleanEdit).then((dbItem) => {
+          if (dbItem) {
+            applyLoadedItem(dbItem);
+          }
+        }).catch(() => {});
       }
     } else if (!editId) {
       setEditingItem(null);
@@ -1258,6 +1287,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         if (editId) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editId}`);
       } else {
         removeFromStorage(DRAFT_KEY_NEW);
+        removeFromStorage('srmart_publish_draft_new');
         removeFromStorage(LEGACY_STORAGE_KEY);
       }
       setHasRestoredDraft(false);

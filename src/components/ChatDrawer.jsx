@@ -105,6 +105,15 @@ export default function ChatDrawer({ onNavigate }) {
   const isProgrammaticScrollRef = useRef(false);
   const dismissTimerRef = useRef(null);
 
+  // Clear unsent inputs on user sign out or switch
+  useEffect(() => {
+    if (!currentUser) {
+      setInputText('');
+      setSelectedFile(null);
+      setImagePreviewUrl(null);
+    }
+  }, [currentUser?.id]);
+
   // Auto-dismiss "New Messages" divider smoothly after user has viewed it for 4.5 seconds
   useEffect(() => {
     if (!newMessagesDividerId) {

@@ -3,7 +3,7 @@ import { useMarketplace } from '../context/MarketplaceContext';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function MobileNav({ currentPath, onNavigate }) {
-  const { unreadUsersCount, unreadConversationsCount, toggleChatDrawer, currentUser } = useMarketplace();
+  const { unreadUsersCount, unreadConversationsCount, toggleChatDrawer, currentUser, setSelectedCategory } = useMarketplace();
   const unreadCount = (unreadUsersCount !== undefined ? unreadUsersCount : unreadConversationsCount) || 0;
 
   const navItems = [
@@ -149,6 +149,12 @@ export default function MobileNav({ currentPath, onNavigate }) {
             key={item.id}
             onClick={(e) => {
               e.preventDefault();
+              if (item.path === '/browse') {
+                setSelectedCategory?.('All');
+                try {
+                  sessionStorage.removeItem('srmart_selected_category');
+                } catch {}
+              }
               onNavigate(item.path);
             }}
             className={`flex flex-col items-center justify-center text-center cursor-pointer py-1 px-3 transition-colors ${

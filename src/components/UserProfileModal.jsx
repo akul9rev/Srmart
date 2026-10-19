@@ -17,13 +17,25 @@ export default function UserProfileModal({ onNavigate }) {
   useEffect(() => {
     if (viewingProfile) {
       document.body.style.overflow = 'hidden';
+
+      const handleKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          closeUserProfileModal();
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+
+      return () => {
+        document.body.style.overflow = '';
+        window.removeEventListener('keydown', handleKeyDown);
+      };
     } else {
       document.body.style.overflow = '';
     }
     return () => {
       document.body.style.overflow = '';
     };
-  }, [viewingProfile]);
+  }, [viewingProfile, closeUserProfileModal]);
 
   if (!viewingProfile) return null;
 

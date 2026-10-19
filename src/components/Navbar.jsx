@@ -4,10 +4,16 @@ import { isGoogleAvatar } from '../utils/avatarUtils';
 
 export default function Navbar({ currentPath, onNavigate }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { currentUser, openAuthModal } = useMarketplace();
+  const { currentUser, openAuthModal, setSelectedCategory } = useMarketplace();
 
   const handleNav = (path, e) => {
     if (e) e.preventDefault();
+    if (path === '/browse') {
+      setSelectedCategory?.('All');
+      try {
+        sessionStorage.removeItem('srmart_selected_category');
+      } catch {}
+    }
     onNavigate(path);
     setMobileMenuOpen(false);
   };
