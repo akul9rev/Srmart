@@ -195,7 +195,10 @@ export default function App() {
     const cleanPath = currentPath.split('?')[0];
 
     if (cleanPath.startsWith('/product/')) {
-      const rawSlug = cleanPath.replace('/product/', '').replace(/\/+$/, '');
+      let rawSlug = cleanPath.replace('/product/', '').replace(/\/+$/, '');
+      try {
+        rawSlug = decodeURIComponent(rawSlug);
+      } catch (e) {}
       if (!rawSlug) {
         return <BrowsePage onNavigate={navigate} />;
       }

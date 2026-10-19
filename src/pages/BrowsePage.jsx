@@ -241,18 +241,21 @@ export default function BrowsePage({ onNavigate }) {
       const myNewItems = freshSorted.filter((f) => {
         const idStr = String(f.id);
         const isAlreadyShown = displayedIdSet.has(idStr);
-        const isMine = currentUser?.id && String(f.seller_id) === String(currentUser.id);
+        const sellerId = f.seller_id || f.seller?.id;
+        const isMine = currentUser?.id && sellerId && String(sellerId) === String(currentUser.id);
         return !isAlreadyShown && isMine;
       });
 
       if (myNewItems.length > 0) hasAnyChange = true;
 
       // 3. New server listings are smoothly appended at the end so existing cards don't jump
-      const missingRemoteItems = freshSorted.filter(
-        (f) =>
+      const missingRemoteItems = freshSorted.filter((f) => {
+        const sellerId = f.seller_id || f.seller?.id;
+        return (
           !displayedIdSet.has(String(f.id)) &&
-          (!currentUser?.id || String(f.seller_id) !== String(currentUser.id))
-      );
+          (!currentUser?.id || !sellerId || String(sellerId) !== String(currentUser.id))
+        );
+      });
       if (missingRemoteItems.length > 0 && prev.length < freshSorted.length) {
         hasAnyChange = true;
         return myNewItems.length > 0

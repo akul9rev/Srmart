@@ -190,16 +190,33 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     setImgError(false);
   }, [currentUser?.avatar]);
 
+  const anyModalOpen = Boolean(isEditModalOpen || isPhotoModalOpen || soldModalItem || deleteModalItem);
+
   useEffect(() => {
-    if (isEditModalOpen) {
+    if (anyModalOpen) {
       document.body.style.overflow = 'hidden';
+
+      const handleKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          setIsEditModalOpen(false);
+          setIsPhotoModalOpen(false);
+          setSoldModalItem(null);
+          setDeleteModalItem(null);
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+
+      return () => {
+        document.body.style.overflow = '';
+        window.removeEventListener('keydown', handleKeyDown);
+      };
     } else {
       document.body.style.overflow = '';
     }
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isEditModalOpen]);
+  }, [anyModalOpen]);
 
   const handleOpenEditModal = () => {
     setEditName(currentUser?.name || '');

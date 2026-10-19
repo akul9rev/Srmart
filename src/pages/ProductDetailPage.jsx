@@ -32,6 +32,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [asyncProduct, setAsyncProduct] = useState(null);
   const [fetching, setFetching] = useState(false);
   const [fetchError, setFetchError] = useState(null);
+  const [fetchAttempted, setFetchAttempted] = useState(false);
 
   const fetchListing = () => {
     if (!slug) return;
@@ -52,7 +53,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         const normalized = normalizeError(err, 'listing');
         setFetchError(normalized.message || "Couldn't load listing. Please check your connection and try again.");
       })
-      .finally(() => setFetching(false));
+      .finally(() => {
+        setFetching(false);
+        setFetchAttempted(true);
+      });
   };
 
   const prevSlugRef = useRef(slug);
@@ -65,8 +69,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     setSelectedImageIndex(0);
     setAsyncProduct(null);
     setFetchError(null);
+    setFetchAttempted(false);
     if (isSupabaseConfigured && slug) {
       fetchListing();
+    } else {
+      setFetchAttempted(true);
     }
   }, [slug, isSupabaseConfigured]);
 
@@ -168,6 +175,33 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [confirmSoldModalOpen, setConfirmSoldModalOpen] = useState(false);
   const [confirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const anyDetailModalOpen = Boolean(confirmSoldModalOpen || confirmDeleteModalOpen || reportModalOpen);
+
+  useEffect(() => {
+    if (anyDetailModalOpen) {
+      document.body.style.overflow = 'hidden';
+
+      const handleKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          setConfirmSoldModalOpen(false);
+          setConfirmDeleteModalOpen(false);
+          setReportModalOpen(false);
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+
+      return () => {
+        document.body.style.overflow = '';
+        window.removeEventListener('keydown', handleKeyDown);
+      };
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [anyDetailModalOpen]);
 
   const isSaved = Boolean(
     product?.id && (savedProductIds || []).some((id) => String(id) === String(product.id))
@@ -482,7 +516,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     );
   }
 
-  if (fetching || (!product && !fetchError)) {
+  if (fetching || (!product && !fetchAttempted)) {
     return (
       <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
         <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
