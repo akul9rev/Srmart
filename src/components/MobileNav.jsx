@@ -102,6 +102,16 @@ export default function MobileNav({ currentPath, onNavigate }) {
     },
   ];
 
+  const handleNav = (path, e) => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (typeof onNavigate === 'function') {
+      onNavigate(path);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new Event('popstate'));
+    }
+  };
+
   return (
     <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0f110d]/95 backdrop-blur-xl border-t border-white/10 px-3 pt-1.5 mobile-safe-bottom flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.15)]">
       {/* Safe area bleed to eliminate any white gap below the bar on mobile web browsers */}
@@ -111,10 +121,7 @@ export default function MobileNav({ currentPath, onNavigate }) {
           return (
             <button
               key={item.id}
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate(item.path);
-              }}
+              onClick={(e) => handleNav(item.path, e)}
               className="flex flex-col items-center justify-center text-center cursor-pointer group"
               aria-label="Sell an item"
             >
@@ -149,14 +156,13 @@ export default function MobileNav({ currentPath, onNavigate }) {
           <button
             key={item.id}
             onClick={(e) => {
-              e.preventDefault();
               if (item.path === '/browse') {
                 setSelectedCategory?.('All');
                 try {
                   sessionStorage.removeItem('srmart_selected_category');
                 } catch {}
               }
-              onNavigate(item.path);
+              handleNav(item.path, e);
             }}
             className={`flex flex-col items-center justify-center text-center cursor-pointer py-1 px-3 transition-colors ${
               isActive ? 'text-[#70D100]' : 'text-white/60 hover:text-white'

@@ -14,8 +14,13 @@ export default function ProcessPage({ onNavigate }) {
   const [formSubmitted, setFormSubmitted] = useState(false);
 
   const handleNav = (path, e) => {
-    if (e) e.preventDefault();
-    onNavigate(path);
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (typeof onNavigate === 'function') {
+      onNavigate(path);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new Event('popstate'));
+    }
   };
 
   const handleSubmit = (e) => {

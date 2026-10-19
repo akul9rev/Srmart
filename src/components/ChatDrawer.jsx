@@ -69,6 +69,15 @@ export default function ChatDrawer({ onNavigate }) {
     openAuthModal,
   } = useMarketplace();
 
+  const handleNav = (path) => {
+    if (typeof onNavigate === 'function') {
+      onNavigate(path);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
   const [inputText, setInputText] = useState(() => {
     try {
       if (typeof window === 'undefined') return '';
@@ -3008,11 +3017,8 @@ export default function ChatDrawer({ onNavigate }) {
 
     if (openAuthModal) {
       openAuthModal(returnUrl);
-    } else if (onNavigate) {
-      onNavigate('/login');
     } else {
-      window.history.pushState({}, '', '/login');
-      window.dispatchEvent(new PopStateEvent('popstate'));
+      handleNav('/login');
     }
   };
 
@@ -3035,11 +3041,8 @@ export default function ChatDrawer({ onNavigate }) {
     setSelectedItemFilter('all');
     setActiveMessages([]);
 
-    if (onNavigate && productId) {
-      onNavigate(`/product/${productId}`);
-    } else if (productId) {
-      window.history.pushState({}, '', `/product/${productId}`);
-      window.dispatchEvent(new PopStateEvent('popstate'));
+    if (productId) {
+      handleNav(`/product/${productId}`);
     }
   };
 
@@ -4359,11 +4362,7 @@ export default function ChatDrawer({ onNavigate }) {
                     <button
                       onClick={() => {
                         handleClose();
-                        if (onNavigate) onNavigate('/publish');
-                        else {
-                          window.history.pushState({}, '', '/publish');
-                          window.dispatchEvent(new PopStateEvent('popstate'));
-                        }
+                        handleNav('/publish');
                       }}
                       className="px-5 py-2.5 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md inline-block"
                     >

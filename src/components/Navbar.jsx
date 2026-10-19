@@ -37,7 +37,7 @@ export default function Navbar({ currentPath, onNavigate }) {
       }
     } else {
       window.history.pushState({}, '', '/#how-it-works');
-      onNavigate('/');
+      handleNav('/');
       setTimeout(() => {
         const el = document.getElementById('how-it-works');
         if (el) el.scrollIntoView({ behavior: 'smooth' });

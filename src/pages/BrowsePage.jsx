@@ -58,6 +58,15 @@ export default function BrowsePage({ onNavigate }) {
     ? `srm mart ${categoryLabel.toLowerCase()}, srm ${categoryLabel.toLowerCase()}, srmart, srm marketplace, srm market, srm campus marketplace, srm chennai, buy ${categoryLabel.toLowerCase()} srm, srmist kattankulathur, srm ktr marketplace`
     : 'srm mart browse, srmart items, srm marketplace listings, srm market cycles, srm campus marketplace, srm, srm chennai, srmist kattankulathur, srm ktr marketplace, buy used srm, srm student market, srm second hand';
 
+  const handleNav = (path) => {
+    if (typeof onNavigate === 'function') {
+      onNavigate(path);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new Event('popstate'));
+    }
+  };
+
   useSEO({
     title: seoTitle,
     description: seoDesc,
@@ -444,7 +453,7 @@ export default function BrowsePage({ onNavigate }) {
                   onToggleSave={toggleSaveProduct}
                   onOpenProfile={openUserProfileModal}
                   priority={index < 6}
-                  onNavigate={onNavigate}
+                  onNavigate={handleNav}
                 />
               ))}
             </div>

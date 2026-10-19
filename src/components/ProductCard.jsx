@@ -39,7 +39,7 @@ function ProductCardComponent({
 
   const handleClick = () => {
     if (!product.slug && !product.id) return;
-    if (onNavigateRef.current) {
+    if (typeof onNavigateRef.current === 'function') {
       onNavigateRef.current(`/product/${product.slug || product.id}`);
     } else {
       window.history.pushState({}, '', `/product/${product.slug || product.id}`);

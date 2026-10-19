@@ -47,6 +47,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
 
+  const handleNav = (path) => {
+    if (typeof onNavigate === 'function') {
+      onNavigate(path);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new Event('popstate'));
+    }
+  };
+
   const fetchListing = () => {
     if (!slug) return;
     setFetching(true);
@@ -341,6 +350,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       }
     };
     img.onload = handleOrientation;
+    img.onerror = () => {};
     img.src = activeImage;
     if (img.complete && img.naturalWidth) {
       handleOrientation();
@@ -348,6 +358,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     return () => {
       isCancelled = true;
       img.onload = null;
+      img.onerror = null;
     };
   }, [activeImage]);
 
@@ -400,12 +411,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         }));
       } catch (storageErr) {}
       setIsDeleting(false);
-      if (onNavigate) {
-        onNavigate('/myspace?tab=my-items');
-      } else {
-        window.history.pushState({}, '', '/myspace?tab=my-items');
-        window.dispatchEvent(new Event('popstate'));
-      }
+      handleNav('/myspace?tab=my-items');
     } catch (err) {
       console.error('Error deleting listing:', err);
       setIsDeleting(false);
@@ -416,7 +422,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const handleEditListing = () => {
     if (!product) return;
     const editId = product.id || product.slug;
-    onNavigate(`/publish?edit=${editId}`);
+    handleNav(`/publish?edit=${editId}`);
   };
 
 
@@ -579,7 +585,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('/browse')}
+              onClick={() => handleNav('/browse')}
               className="w-full sm:w-auto px-5 py-2.5 bg-white/10 hover:bg-white/15 text-white/90 font-medium text-xs uppercase tracking-wider rounded-full border border-white/15 transition-all cursor-pointer"
             >
               Browse Marketplace
@@ -607,7 +613,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           <div className="pt-2">
             <button
               type="button"
-              onClick={() => onNavigate('/browse')}
+              onClick={() => handleNav('/browse')}
               className="px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md"
             >
               Browse Other Listings
@@ -635,7 +641,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           <div className="pt-2">
             <button
               type="button"
-              onClick={() => onNavigate('/browse')}
+              onClick={() => handleNav('/browse')}
               className="px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md"
             >
               Browse Other Listings
@@ -725,7 +731,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                       type="button"
                       onClick={() => {
                         setConfirmSoldModalOpen(false);
-                        onNavigate('/publish');
+                        handleNav('/publish');
                       }}
                       className="px-4 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-[#70D100] text-black hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
                     >
@@ -772,7 +778,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             {/* Content Body */}
             <div className="space-y-4 text-xs">
               <p className="text-white/80 leading-relaxed">
-                Are you sure you want to permanently delete <strong className="text-white">"{product.title}"</strong>? This item will be removed permanently from SRMART.
+                Are you sure you want to permanently delete <strong className="text-white">"{product?.title || 'this item'}"</strong>? This item will be removed permanently from SRMART.
               </p>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
@@ -900,7 +906,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         {/* Mobile Quick Back Navigation */}
         <div className="flex sm:hidden items-center justify-between gap-3 mb-4">
           <button
-            onClick={() => onNavigate('/browse')}
+            onClick={() => handleNav('/browse')}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/5 hover:bg-black/10 text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer active:scale-95"
             aria-label="Back to browse"
           >
@@ -916,21 +922,21 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
         {/* Desktop Breadcrumb Navigation */}
         <div className="hidden sm:flex items-center gap-2 text-xs text-dark-grey/80 mb-6 font-medium">
-          <button onClick={() => onNavigate('/browse')} className="hover:text-black transition-colors cursor-pointer">
+          <button onClick={() => handleNav('/browse')} className="hover:text-black transition-colors cursor-pointer">
             Marketplace
           </button>
           <span>/</span>
           <button
             onClick={() => {
-              setSelectedCategory(product.category);
-              onNavigate('/browse');
+              setSelectedCategory(product?.category || 'All');
+              handleNav('/browse');
             }}
             className="text-black/50 hover:text-black transition-colors cursor-pointer"
           >
-            {product.category}
+            {product?.category || 'All'}
           </button>
           <span>/</span>
-          <span className="text-black truncate max-w-[200px]">{product.title}</span>
+          <span className="text-black truncate max-w-[200px]">{product?.title || 'Item'}</span>
         </div>
 
         {/* PERMANENT REPORTED LISTING BANNER */}
@@ -971,7 +977,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('/publish')}
+              onClick={() => handleNav('/publish')}
               className="w-full sm:w-auto px-5 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-bold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer shadow-md shrink-0"
             >
               Sell Again
@@ -1008,7 +1014,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             >
               <img
                 src={activeImage}
-                alt={product.title}
+                alt={product?.title || 'Item'}
                 onLoad={(e) => {
                   const { naturalWidth, naturalHeight } = e.target;
                   if (naturalHeight && naturalWidth) {
@@ -1167,7 +1173,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             {/* Title & Price */}
             <div>
               <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold lg:font-medium leading-snug lg:leading-tight text-white mb-1.5 lg:mb-3">
-                {product.title}
+                {product?.title || 'Item'}
               </h1>
               <div className="font-unica text-3xl sm:text-4xl text-[#70D100] font-normal flex items-baseline">
                 <span>₹{Number(product.price ?? 0).toLocaleString('en-IN')}</span>
@@ -1311,7 +1317,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
                       {isSold && expiredSold ? (
                         <button
-                          onClick={() => onNavigate('/publish')}
+                          onClick={() => handleNav('/publish')}
                           className="flex-1 py-2 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
                           title="Sell this item again as a new listing"
                         >
@@ -1426,7 +1432,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
                     {isSold && expiredSold ? (
                       <button
-                        onClick={() => onNavigate('/publish')}
+                        onClick={() => handleNav('/publish')}
                         className="flex-1 py-3 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
                         title="Sell this item again as a new listing"
                       >
@@ -1654,7 +1660,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   onToggleSave={toggleSaveProduct}
                   onOpenProfile={openUserProfileModal}
                   priority={idx < 4}
-                  onNavigate={onNavigate}
+                  onNavigate={handleNav}
                 />
               ))}
             </div>

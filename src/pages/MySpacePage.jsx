@@ -78,6 +78,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const [toastMessage, setToastMessage] = useState(null);
   const fileInputRef = useRef(null);
 
+  const handleNav = (path, e) => {
+    if (e) e.preventDefault();
+    if (typeof onNavigate === 'function') {
+      onNavigate(path);
+    }
+  };
+
   // Persist activeTab across browser page reloads & keep URL query param in sync
   useEffect(() => {
     try {
@@ -591,14 +598,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             <button
               onClick={() => {
                 try { sessionStorage.setItem('authRedirectUrl', '/myspace'); } catch (e) {}
-                onNavigate('/login');
+                handleNav('/login');
               }}
               className="w-full py-3.5 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-[1.02]"
             >
               Sign In / Create Account
             </button>
             <button
-              onClick={() => onNavigate('/')}
+              onClick={() => handleNav('/')}
               className="w-full py-3 bg-white/10 text-white hover:bg-white/20 border border-white/15 font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer"
             >
               ← Back to Marketplace
@@ -758,7 +765,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 </button>
 
                 <button
-                  onClick={() => onNavigate('/publish')}
+                  onClick={() => handleNav('/publish')}
                   className="w-full sm:w-auto px-6 py-3 bg-[#70D100] text-black font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] flex items-center justify-center gap-2 hover:scale-105"
                 >
                   <span>+ Sell an Item</span>
@@ -768,7 +775,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   onClick={async () => {
                     await logoutUser();
                     window.history.pushState({}, '', '/login');
-                    onNavigate('/login');
+                    handleNav('/login');
                   }}
                   className="w-full sm:w-auto px-5 py-3 bg-white/10 text-white border border-white/20 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-400 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
                   title="Sign Out"
@@ -871,7 +878,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       onToggleSave={toggleSaveProduct}
                       onOpenProfile={openUserProfileModal}
                       priority={index < 6}
-                      onNavigate={onNavigate}
+                      onNavigate={handleNav}
                     />
                   ))}
                 </div>
@@ -889,7 +896,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 </p>
                 <div className="pt-4">
                   <button
-                    onClick={() => onNavigate('/browse')}
+                    onClick={() => handleNav('/browse')}
                     className="px-8 py-3.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-105"
                   >
                     Explore Campus Marketplace
@@ -910,7 +917,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 My Items ({myListedItems.length})
               </h2>
               <button 
-                onClick={() => onNavigate('/publish')}
+                onClick={() => handleNav('/publish')}
                 className="text-xs font-bold text-[#3F7700] hover:underline uppercase tracking-wider"
               >
                 + Add New Listing
@@ -933,7 +940,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
                 <div className="flex items-center gap-5 relative z-10 w-full sm:w-auto">
                   <div 
-                    onClick={() => onNavigate(`/product/${item.slug || item.id}`)}
+                    onClick={() => handleNav(`/product/${item.slug || item.id}`)}
                     className="relative flex-shrink-0 cursor-pointer group/img"
                     title={`View ${item.title}`}
                   >
@@ -978,7 +985,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     </div>
                     
                     <h3 
-                      onClick={() => onNavigate(`/product/${item.slug || item.id}`)}
+                      onClick={() => handleNav(`/product/${item.slug || item.id}`)}
                       className="font-medium text-lg text-white truncate max-w-xs sm:max-w-md cursor-pointer hover:text-[#70D100] transition-colors"
                       title={item.title}
                     >
@@ -997,7 +1004,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 <div className="flex items-center gap-2 sm:gap-2.5 relative z-10 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10 flex-wrap">
                   {checkIsSold(item) && isPastGracePeriod(item) ? (
                     <button
-                      onClick={() => onNavigate('/publish')}
+                      onClick={() => handleNav('/publish')}
                       className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
                       title="Sell this item again as a new listing"
                     >
@@ -1017,7 +1024,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   )}
 
                   <button
-                    onClick={() => onNavigate(`/publish?edit=${item.id || item.slug}`)}
+                    onClick={() => handleNav(`/publish?edit=${item.id || item.slug}`)}
                     className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
                   >
                     Edit
@@ -1036,7 +1043,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   </button>
 
                   <button
-                    onClick={() => onNavigate(`/product/${item.slug || item.id}`)}
+                    onClick={() => handleNav(`/product/${item.slug || item.id}`)}
                     className="hidden sm:inline-flex items-center px-4 sm:px-5 py-2 sm:py-2.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
                   >
                     View →
@@ -1059,7 +1066,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               </p>
               <div className="pt-4">
                 <button
-                  onClick={() => onNavigate('/publish')}
+                  onClick={() => handleNav('/publish')}
                   className="px-8 py-3.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-105"
                 >
                   + Sell An Item
@@ -1391,7 +1398,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       type="button"
                       onClick={() => {
                         setSoldModalItem(null);
-                        onNavigate('/publish');
+                        handleNav('/publish');
                       }}
                       className="px-4 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full bg-[#70D100] text-black hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
                     >

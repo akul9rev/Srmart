@@ -83,6 +83,16 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   // Discard edits confirmation modal state
   const [showDiscardConfirmModal, setShowDiscardConfirmModal] = useState(false);
   const [isCoverModalOpen, setIsCoverModalOpen] = useState(false);
+
+  const handleNav = (path, e) => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (typeof onNavigate === 'function') {
+      onNavigate(path);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new Event('popstate'));
+    }
+  };
   const [coverViewConfigs, setCoverViewConfigs] = useState({});
   const [coverViewImages, setCoverViewImages] = useState({});
   const [showPreview, setShowPreview] = useState(false);
@@ -645,11 +655,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     pendingNavigationRef.current = null;
     if (typeof proceed === 'function') {
       proceed();
-    } else if (onNavigate) {
+    } else {
       if (editingItem) {
-        onNavigate(`/product/${editingItem.slug || editingItem.id}`);
+        handleNav(`/product/${editingItem.slug || editingItem.id}`);
       } else {
-        onNavigate('/browse');
+        handleNav('/browse');
       }
     }
   };
@@ -748,11 +758,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         if (!isOwner) {
           // Unauthorized: Cannot edit another user's listing (IDOR Protection)
           setEditingItem(null);
-          if (onNavigate) {
+          if (typeof onNavigate === 'function') {
             onNavigate('/browse');
           } else {
-            window.history.pushState({}, '', '/browse');
-            window.dispatchEvent(new Event('popstate'));
+            handleNav('/browse');
           }
           return;
         }
@@ -760,12 +769,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         if (item.status === 'deleted' || item.isDeleted) {
           // Permanently deleted items cannot be edited
           setEditingItem(null);
-          if (onNavigate) {
-            onNavigate('/myspace');
-          } else {
-            window.history.pushState({}, '', '/myspace');
-            window.dispatchEvent(new Event('popstate'));
-          }
+          handleNav('/myspace');
           return;
         }
 
@@ -822,11 +826,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       loadedEditIdRef.current = null;
     }
   }, [editId, products, currentUser]);
-
-  const handleNav = (path, e) => {
-    if (e) e.preventDefault();
-    onNavigate(path);
-  };
 
   const handleImageFiles = async (files) => {
     if (!files || files.length === 0) return;
@@ -1373,13 +1372,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
           <div className="flex flex-col gap-3 pt-2">
             <button
-              onClick={() => onNavigate('/login')}
+              onClick={() => handleNav('/login')}
               className="w-full py-3.5 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-[1.02]"
             >
               Sign In to Sell
             </button>
             <button
-              onClick={() => onNavigate('/')}
+              onClick={() => handleNav('/')}
               className="w-full py-3 bg-white/10 text-white hover:bg-white/20 border border-white/15 font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer"
             >
               ← Back to Marketplace
@@ -1455,7 +1454,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() => onNavigate(`/product/${publishedItem.slug || publishedItem.id}`)}
+                onClick={() => handleNav(`/product/${publishedItem.slug || publishedItem.id}`)}
                 className="w-full sm:w-auto px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black text-xs font-semibold uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md active:scale-95"
               >
                 View Listing
@@ -1509,8 +1508,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   type="button"
                   onClick={() => {
                     const target = `/product/${editingItem.slug || editingItem.id}`;
-                    if (onNavigate) onNavigate(target);
-                    else window.history.back();
+                    handleNav(target);
                   }}
                   className="inline-flex items-center gap-1.5 text-xs text-black/60 hover:text-black font-semibold uppercase tracking-wider transition-all cursor-pointer group py-1.5 px-3 rounded-lg hover:bg-black/5 active:scale-95 border border-black/10 shadow-2xs"
                 >
