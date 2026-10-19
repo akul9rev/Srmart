@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { useMarketplace, unmarkListingAsDeletedLocal } from '../context/MarketplaceContext';
+import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
 import { chatService } from '../services/chatService';
 import { generateUUID } from '../utils/uuid';
 import { sanitizeAvatar } from '../utils/avatarUtils';
@@ -2216,17 +2216,42 @@ export default function ChatDrawer({ onNavigate }) {
     };
   }, [isChatDrawerOpen]);
 
-  const convProduct = currentConv && currentConv.productId
-    ? ((products || []).find((p) => p && (String(p.id) === String(currentConv.productId) || (p.slug && String(p.slug) === String(currentConv.productId))) && p.status !== 'deleted' && p.status !== 'hidden') ||
-       (activeChatProduct && (String(activeChatProduct.id) === String(currentConv.productId) || (activeChatProduct.slug && String(activeChatProduct.slug) === String(currentConv.productId))) && activeChatProduct.status !== 'deleted' && activeChatProduct.status !== 'hidden' ? activeChatProduct : null))
-    : null;
+  const convProduct = (() => {
+    if (!currentConv || !currentConv.productId) return null;
+    const deletedIds = getDeletedListingIds();
+    const pid = String(currentConv.productId);
+    const pidLower = pid.toLowerCase();
+    if (deletedIds.has(pidLower)) return null;
 
-  useEffect(() => {
-    if (convProduct && (convProduct.status === 'available' || convProduct.status === 'sold') && !convProduct.isDeleted && convProduct.status !== 'deleted' && convProduct.status !== 'hidden') {
-      unmarkListingAsDeletedLocal(convProduct.id);
-      if (convProduct.slug) unmarkListingAsDeletedLocal(convProduct.slug);
+    const foundInProducts = (products || []).find((p) => {
+      if (!p) return false;
+      const idMatch = String(p.id) === pid || (p.slug && String(p.slug) === pid);
+      if (!idMatch) return false;
+      const isDel =
+        p.isDeleted ||
+        p.status === 'deleted' ||
+        p.status === 'hidden' ||
+        deletedIds.has(String(p.id).toLowerCase()) ||
+        (p.slug && deletedIds.has(String(p.slug).toLowerCase()));
+      return !isDel;
+    });
+
+    if (foundInProducts) return foundInProducts;
+
+    if (activeChatProduct) {
+      const activeMatch = String(activeChatProduct.id) === pid || (activeChatProduct.slug && String(activeChatProduct.slug) === pid);
+      if (activeMatch) {
+        const isDel =
+          activeChatProduct.isDeleted ||
+          activeChatProduct.status === 'deleted' ||
+          activeChatProduct.status === 'hidden' ||
+          deletedIds.has(String(activeChatProduct.id).toLowerCase()) ||
+          (activeChatProduct.slug && deletedIds.has(String(activeChatProduct.slug).toLowerCase()));
+        return isDel ? null : activeChatProduct;
+      }
     }
-  }, [convProduct]);
+    return null;
+  })();
 
   // Seller's listed products (strictly UUID matched for privacy and security)
   const myProducts = (products || []).filter((p) => {

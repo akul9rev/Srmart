@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useMemo, useState } from 'react';
-import { useMarketplace } from '../context/MarketplaceContext';
+import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
 import { CATEGORIES } from '../data/products';
 import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
@@ -24,6 +24,8 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     setSelectedCategory,
     conversations,
     savedProductIds,
+    toggleSaveProduct,
+    openUserProfileModal,
     listingsError,
     refreshListings,
   } = useMarketplace();
@@ -41,9 +43,18 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
   // Stabilized campus deals: maintain rock-solid card positions during app boot to eliminate flickering
   const [dealsItems, setDealsItems] = useState(() => {
+    const deletedIds = getDeletedListingIds();
     const rawList = Array.isArray(products) && products.length > 0 ? products : [];
     const valid = rawList.filter(
-      (p) => p && p.id && p.status === 'available' && !p.isDeleted && p.status !== 'deleted' && p.status !== 'hidden'
+      (p) =>
+        p &&
+        p.id &&
+        p.status === 'available' &&
+        !p.isDeleted &&
+        p.status !== 'deleted' &&
+        p.status !== 'hidden' &&
+        !deletedIds.has(String(p.id).toLowerCase()) &&
+        (!p.slug || !deletedIds.has(String(p.slug).toLowerCase()))
     );
     return sortProducts(valid, 'recommended', {
       conversations,
@@ -55,8 +66,17 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   });
 
   useEffect(() => {
+    const deletedIds = getDeletedListingIds();
     const valid = (Array.isArray(products) ? products : []).filter(
-      (p) => p && p.id && p.status === 'available' && !p.isDeleted && p.status !== 'deleted' && p.status !== 'hidden'
+      (p) =>
+        p &&
+        p.id &&
+        p.status === 'available' &&
+        !p.isDeleted &&
+        p.status !== 'deleted' &&
+        p.status !== 'hidden' &&
+        !deletedIds.has(String(p.id).toLowerCase()) &&
+        (!p.slug || !deletedIds.has(String(p.slug).toLowerCase()))
     );
     if (valid.length === 0) {
       setDealsItems([]);
@@ -89,6 +109,9 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       return freshDeals;
     });
   }, [products, currentUser?.id, conversations, savedProductIds]);
+
+  const savedSet = useMemo(() => new Set((savedProductIds || []).map(String)), [savedProductIds]);
+  const currentUserId = currentUser?.id;
 
   const homeDisplayProducts = useMemo(() => {
     return sortProducts(filteredProducts, 'recommended', {
@@ -354,7 +377,16 @@ export default function HomePage({ onNavigate, scrollToSection }) {
             ) : dealsItems.length > 0 ? (
               <div className="grid grid-cols-2 gap-3.5">
                 {dealsItems.map((product) => (
-                  <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    isSaved={savedSet.has(String(product.id))}
+                    isOwner={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId))}
+                    onToggleSave={toggleSaveProduct}
+                    onOpenProfile={openUserProfileModal}
+                    priority={true}
+                    onNavigate={onNavigate}
+                  />
                 ))}
               </div>
             ) : (
@@ -490,8 +522,17 @@ export default function HomePage({ onNavigate, scrollToSection }) {
             ) : filteredProducts.length > 0 ? (
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start">
-                  {homeDisplayProducts.slice(0, 6).map((product) => (
-                    <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
+                  {homeDisplayProducts.slice(0, 6).map((product, index) => (
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      isSaved={savedSet.has(String(product.id))}
+                      isOwner={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId))}
+                      onToggleSave={toggleSaveProduct}
+                      onOpenProfile={openUserProfileModal}
+                      priority={index < 4}
+                      onNavigate={onNavigate}
+                    />
                   ))}
                 </div>
 

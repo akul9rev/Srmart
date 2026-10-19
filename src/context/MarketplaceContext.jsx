@@ -4771,10 +4771,18 @@ export function MarketplaceProvider({ children }) {
 
   // Filtered products calculation (only strictly available items shown on browse & search)
   const filteredProducts = useMemo(() => {
+    const deletedIds = getDeletedListingIds();
     return products.filter((product) => {
       if (!product || product.isDeleted) return false;
       const s = String(product.status || '').toLowerCase().trim();
       if (s !== 'available') return false;
+
+      const idStr = String(product.id).toLowerCase();
+      const slugStr = String(product.slug || '').toLowerCase();
+      if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) {
+        return false;
+      }
+
       const matchesCategory =
         selectedCategory === 'All' ||
         (product.category && product.category.toLowerCase() === selectedCategory.toLowerCase());

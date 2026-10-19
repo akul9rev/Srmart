@@ -89,6 +89,16 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         }
         return;
       }
+      if (data?.action === 'STATUS' && data.listingId) {
+        const matchesThis =
+          String(data.listingId) === String(product?.id) ||
+          String(data.listingId) === String(product?.slug) ||
+          String(data.listingId) === String(slug);
+        if (matchesThis) {
+          setAsyncProduct((prev) => (prev ? { ...prev, status: data.status } : prev));
+        }
+        return;
+      }
       if (data?.action === 'UPDATE' && data.listing) {
         const matchesThis =
           data.listing.id === product?.id ||
@@ -447,7 +457,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       return;
     }
     try {
+      const nextStatus = isSold ? 'available' : 'sold';
       await toggleSoldStatus(product.id);
+      setAsyncProduct((prev) => (prev ? { ...prev, status: nextStatus } : prev));
       setConfirmSoldModalOpen(false);
       showToast(isSold ? 'Listing re-marked as Available!' : 'Listing marked as sold.');
     } catch (err) {

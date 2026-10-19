@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useMarketplace } from '../context/MarketplaceContext';
+import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
 import { supabase } from '../lib/supabaseClient';
 import { listingService } from '../services/listingService';
 import { compressImage } from '../utils/imageCompressor';
@@ -48,6 +48,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     updateUserProfile,
     products,
     savedProductIds,
+    toggleSaveProduct,
+    openUserProfileModal,
     toggleSoldStatus,
     deleteListing,
     isSupabaseConfigured,
@@ -444,13 +446,27 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   };
 
   const savedProducts = useMemo(() => {
-    return products.filter((p) => p && (savedProductIds || []).some((id) => String(id) === String(p.id)) && p.status !== 'deleted' && !p.isDeleted);
+    const deletedIds = getDeletedListingIds();
+    return (products || []).filter((p) => {
+      if (!p || !p.id) return false;
+      const isSaved = (savedProductIds || []).some((id) => String(id) === String(p.id));
+      if (!isSaved) return false;
+      if (p.isDeleted || p.status === 'deleted' || p.status === 'hidden') return false;
+      const idStr = String(p.id).toLowerCase();
+      const slugStr = String(p.slug || '').toLowerCase();
+      if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) return false;
+      return true;
+    });
   }, [products, savedProductIds]);
   
   // My listed items (excluding deleted items)
   const myListedItems = products.filter((p) => {
     if (!p || !currentUser?.id) return false;
-    if (p.status === 'deleted' || p.isDeleted) return false;
+    if (p.status === 'deleted' || p.status === 'hidden' || p.isDeleted) return false;
+    const deletedIds = getDeletedListingIds();
+    const idStr = String(p.id).toLowerCase();
+    const slugStr = String(p.slug || '').toLowerCase();
+    if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) return false;
     const sellerId = p.seller?.id || p.seller_id;
     return Boolean(sellerId && String(sellerId) === String(currentUser.id));
   });
@@ -830,8 +846,17 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   </h2>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6">
-                  {savedProducts.map((product) => (
-                    <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
+                  {savedProducts.map((product, index) => (
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      isSaved={true}
+                      isOwner={Boolean(currentUser?.id && String(product.seller_id || product.seller?.id) === String(currentUser.id))}
+                      onToggleSave={toggleSaveProduct}
+                      onOpenProfile={openUserProfileModal}
+                      priority={index < 6}
+                      onNavigate={onNavigate}
+                    />
                   ))}
                 </div>
               </div>

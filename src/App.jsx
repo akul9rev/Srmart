@@ -141,16 +141,31 @@ export default function App() {
     const fullCurrent = window.location.pathname + window.location.search;
     if (fullCurrent === path) return;
 
+    const currentClean = fullCurrent.split('?')[0];
     const targetClean = path.split('?')[0];
-    try {
-      sessionStorage.setItem(`srmart_scroll_${targetClean}`, '0');
-    } catch {}
+    const isReturningToBrowse = currentClean.startsWith('/product/') && targetClean === '/browse';
+
+    if (!isReturningToBrowse) {
+      try {
+        sessionStorage.setItem(`srmart_scroll_${targetClean}`, '0');
+      } catch {}
+    }
 
     if (navGuardRef.current) {
       const canProceed = navGuardRef.current(() => {
         window.history.pushState({}, '', path);
         setCurrentPath(path);
-        window.scrollTo({ top: 0, behavior: 'instant' });
+        if (!isReturningToBrowse) {
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        } else {
+          try {
+            const savedY = parseInt(sessionStorage.getItem('srmart_scroll_/browse') || '0', 10);
+            if (savedY > 0) {
+              window.scrollTo({ top: savedY, behavior: 'instant' });
+              requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: 'instant' }));
+            }
+          } catch {}
+        }
       }, path);
 
       if (!canProceed) {
@@ -160,7 +175,17 @@ export default function App() {
 
     window.history.pushState({}, '', path);
     setCurrentPath(path);
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    if (!isReturningToBrowse) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } else {
+      try {
+        const savedY = parseInt(sessionStorage.getItem('srmart_scroll_/browse') || '0', 10);
+        if (savedY > 0) {
+          window.scrollTo({ top: savedY, behavior: 'instant' });
+          requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: 'instant' }));
+        }
+      } catch {}
+    }
   };
 
   const renderPage = () => {
