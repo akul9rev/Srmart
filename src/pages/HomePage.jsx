@@ -63,11 +63,9 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     { name: 'More →', category: 'All', isMore: true },
   ];
 
-  // Stabilized campus deals: maintain rock-solid card positions during app boot to eliminate flickering
-  const [dealsItems, setDealsItems] = useState(() => {
+  const freshDeals = useMemo(() => {
     const deletedIds = getDeletedListingIds();
-    const rawList = Array.isArray(products) && products.length > 0 ? products : [];
-    const valid = rawList.filter(
+    const valid = (Array.isArray(products) ? products : []).filter(
       (p) =>
         p &&
         p.id &&
@@ -85,7 +83,11 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       currentUserId: currentUser?.id,
       isSearchActive: false,
     }).slice(0, 2);
-  });
+  }, [products, conversations, savedProductIds, currentUser?.id]);
+
+  // Stabilized campus deals: maintain rock-solid card positions during app boot to eliminate flickering
+  const [dealsItems, setDealsItems] = useState(freshDeals);
+  const activeDeals = dealsItems.length > 0 ? dealsItems : freshDeals;
 
   useEffect(() => {
     const deletedIds = getDeletedListingIds();
@@ -105,38 +107,38 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       return;
     }
 
-    const freshDeals = sortProducts(valid, 'recommended', {
-      conversations,
-      savedProductIds,
-      allProducts: products,
-      currentUserId: currentUser?.id,
-      isSearchActive: false,
-    }).slice(0, 2);
     if (freshDeals.length === 0) return;
 
     setDealsItems((prev) => {
       if (!prev || prev.length === 0) return freshDeals;
 
-      // Check if both currently displayed deals are still active and available in the catalog
+      // Check if displayed deals are still active and available in the catalog
       const prevAvailable = prev.every((oldP) =>
         valid.some((v) => String(v.id) === String(oldP.id))
       );
 
       // If existing displayed deals are still valid, update them in-place with latest data (e.g. price updates)
       // without swapping card positions so the UI never flickers on app open
-      if (prevAvailable) {
-        return prev.map((oldP) => valid.find((v) => String(v.id) === String(oldP.id)) || oldP);
+      if (prevAvailable && prev.length >= Math.min(2, valid.length)) {
+        let hasAnyChange = false;
+        const updated = prev.map((oldP) => {
+          const fresh = valid.find((v) => String(v.id) === String(oldP.id));
+          if (!fresh) return oldP;
+          if (areItemsIdentical(oldP, fresh)) return oldP;
+          hasAnyChange = true;
+          return { ...oldP, ...fresh };
+        });
+        return hasAnyChange ? updated : prev;
       }
 
       return freshDeals;
     });
-  }, [products, currentUser?.id, conversations, savedProductIds]);
+  }, [freshDeals, products]);
 
   const savedSet = useMemo(() => new Set((savedProductIds || []).map(String)), [savedProductIds]);
   const currentUserId = currentUser?.id;
 
-  // Stabilized campus browse items: maintain rock-solid card positions during app boot to eliminate flickering
-  const [displayedHomeProducts, setDisplayedHomeProducts] = useState(() => {
+  const freshTop6 = useMemo(() => {
     return sortProducts(filteredProducts, 'recommended', {
       conversations,
       savedProductIds,
@@ -144,25 +146,21 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       currentUserId: currentUser?.id,
       isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
     }).slice(0, 6);
-  });
+  }, [filteredProducts, conversations, savedProductIds, products, currentUser?.id, searchQuery]);
+
+  // Stabilized campus browse items: maintain rock-solid card positions during app boot to eliminate flickering
+  const [displayedHomeProducts, setDisplayedHomeProducts] = useState(freshTop6);
+  const homeProducts = displayedHomeProducts.length > 0 ? displayedHomeProducts : freshTop6;
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}`;
   const prevFilterKeyRef = useRef(filterKey);
   const hasLoadedInitialSnapshotRef = useRef(
-    Array.isArray(filteredProducts) && filteredProducts.length > 0
+    Array.isArray(freshTop6) && freshTop6.length > 0
   );
 
   useEffect(() => {
     const isFilterChange = prevFilterKeyRef.current !== filterKey;
     prevFilterKeyRef.current = filterKey;
-
-    const freshTop6 = sortProducts(filteredProducts, 'recommended', {
-      conversations,
-      savedProductIds,
-      allProducts: products,
-      currentUserId: currentUser?.id,
-      isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
-    }).slice(0, 6);
 
     if (isFilterChange || !hasLoadedInitialSnapshotRef.current) {
       setDisplayedHomeProducts(freshTop6);
@@ -211,7 +209,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       const fillers = freshTop6.filter((p) => !existingIds.has(String(p.id)));
       return [...updatedInPlace, ...fillers].slice(0, 6);
     });
-  }, [filteredProducts, filterKey, conversations, savedProductIds, products, currentUser?.id, searchQuery]);
+  }, [freshTop6, filterKey, products]);
 
   useEffect(() => {
     if (scrollToSection === 'how-it-works' || window.location.hash === '#how-it-works' || window.location.pathname === '/process') {
@@ -453,7 +451,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
               Campus Deals
             </h2>
 
-            {listingsError ? (
+            {listingsError && activeDeals.length === 0 ? (
               <div className="text-center py-6 px-4 bg-white/70 rounded-2xl border border-black/5 shadow-xs">
                 <p className="text-xs text-black/70 mb-2.5">Couldn't load campus deals right now.</p>
                 <button
@@ -464,9 +462,9 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                   Try Again
                 </button>
               </div>
-            ) : dealsItems.length > 0 ? (
+            ) : activeDeals.length > 0 ? (
               <div className="grid grid-cols-2 gap-3.5">
-                {dealsItems.map((product) => (
+                {activeDeals.map((product) => (
                   <ProductCard
                     key={product.id}
                     product={product}
@@ -593,7 +591,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
           {/* Product Cards Grid (Top 6 Items Preview) */}
           <div className="mt-5 sm:mt-12">
-            {listingsError && displayedHomeProducts.length === 0 && filteredProducts.length === 0 ? (
+            {listingsError && homeProducts.length === 0 && filteredProducts.length === 0 ? (
               <div className="text-center py-16 bg-white rounded-card border border-black/10 p-8 max-w-md mx-auto">
                 <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto mb-3 text-xl font-bold">
                   ⚠️
@@ -609,10 +607,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                   Try Again
                 </button>
               </div>
-            ) : (displayedHomeProducts.length > 0 || filteredProducts.length > 0) ? (
+            ) : homeProducts.length > 0 ? (
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start">
-                  {displayedHomeProducts.map((product, index) => (
+                  {homeProducts.map((product, index) => (
                     <ProductCard
                       key={product.id}
                       product={product}

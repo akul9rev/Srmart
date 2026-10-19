@@ -10,8 +10,14 @@ function ProductCardComponent({
   onOpenProfile,
   priority = false,
 }) {
-  const toggleSaveProduct = onToggleSave;
-  const openUserProfileModal = onOpenProfile;
+  const onToggleSaveRef = useRef(onToggleSave);
+  onToggleSaveRef.current = onToggleSave;
+
+  const onOpenProfileRef = useRef(onOpenProfile);
+  onOpenProfileRef.current = onOpenProfile;
+
+  const onNavigateRef = useRef(onNavigate);
+  onNavigateRef.current = onNavigate;
 
   const rafRef = useRef(null);
 
@@ -29,8 +35,8 @@ function ProductCardComponent({
   };
 
   const handleClick = () => {
-    if (onNavigate) {
-      onNavigate(`/product/${product.slug || product.id}`);
+    if (onNavigateRef.current) {
+      onNavigateRef.current(`/product/${product.slug || product.id}`);
     } else {
       window.history.pushState({}, '', `/product/${product.slug || product.id}`);
       window.dispatchEvent(new Event('popstate'));
@@ -139,7 +145,7 @@ function ProductCardComponent({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              toggleSaveProduct(product.id);
+              onToggleSaveRef.current?.(product.id);
             }}
             className={`absolute top-2 right-2 md:top-3 md:right-3 p-1.5 md:p-2.5 rounded-full backdrop-blur-md border transition-all duration-200 z-20 cursor-pointer ${
               isSaved
@@ -256,8 +262,8 @@ function ProductCardComponent({
         <div 
           onClick={(e) => {
             e.stopPropagation();
-            if (openUserProfileModal) {
-              openUserProfileModal({
+            if (onOpenProfileRef.current) {
+              onOpenProfileRef.current({
                 ...product.seller,
                 id: product.seller?.id || product.seller_id,
                 name: displaySellerName,
@@ -312,9 +318,6 @@ function areCardsEqual(prevProps, nextProps) {
   if (prevProps.isSaved !== nextProps.isSaved) return false;
   if (prevProps.isOwner !== nextProps.isOwner) return false;
   if (prevProps.priority !== nextProps.priority) return false;
-  if (prevProps.onNavigate !== nextProps.onNavigate) return false;
-  if (prevProps.onToggleSave !== nextProps.onToggleSave) return false;
-  if (prevProps.onOpenProfile !== nextProps.onOpenProfile) return false;
 
   const pA = prevProps.product;
   const pB = nextProps.product;

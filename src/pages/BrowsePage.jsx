@@ -189,6 +189,7 @@ export default function BrowsePage({ onNavigate }) {
 
   // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
+  const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
   const prevFilterKeyRef = useRef(filterKey);
@@ -429,9 +430,9 @@ export default function BrowsePage({ onNavigate }) {
                 </button>
               </div>
             </div>
-          ) : displayedProducts.length > 0 ? (
+          ) : browseProducts.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start md:items-stretch">
-              {displayedProducts.map((product, index) => (
+              {browseProducts.map((product, index) => (
                 <ProductCard
                   key={product.id}
                   product={product}
