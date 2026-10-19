@@ -119,7 +119,7 @@ function ProductCardComponent({
         <div className="relative aspect-square w-full overflow-hidden rounded-[12px] md:rounded-[18px] bg-[#12140f] border border-white/10">
           <img
             src={imgError ? '/images/placeholder.svg' : (displayImage || '/images/placeholder.svg')}
-            alt={`${product.title} - ${product.category || 'Item'} on SRMART`}
+            alt={`${product?.title || 'Item'} - ${product?.category || 'Item'} on SRMART`}
             onError={() => {
               setImgError(true);
             }}
@@ -309,7 +309,7 @@ function ProductCardComponent({
             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
             <circle cx="12" cy="10" r="3" />
           </svg>
-          <span className="truncate max-w-[70px] sm:max-w-[120px]">{product.pickupLocation ? product.pickupLocation.split('/')[0].trim() : 'Campus'}</span>
+          <span className="truncate max-w-[70px] sm:max-w-[120px]">{product.pickupLocation ? String(product.pickupLocation).split('/')[0].trim() : 'Campus'}</span>
         </div>
       </div>
     </div>

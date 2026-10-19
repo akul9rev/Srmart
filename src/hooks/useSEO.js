@@ -63,7 +63,7 @@ export function useSEO({
     if (typeof document === 'undefined') return;
 
     // 1. Document Title
-    const formattedTitle = title
+    const formattedTitle = typeof title === 'string' && title.trim()
       ? (title.includes('SRMART') || title.includes('Srmart') ? title : `${title} — Srmart`)
       : 'SRMART | Buy & Sell Campus Marketplace for SRM';
     document.title = formattedTitle;

@@ -2316,11 +2316,7 @@ export default function ChatDrawer({ onNavigate }) {
 
   // Seller's listed products (strictly based on actual products listed by this user + currently active product if owned + past items with chats)
   const myListedItemsList = React.useMemo(() => {
-    const deletedProductIds = new Set();
-    try {
-      const stored = JSON.parse(localStorage.getItem('srmart_deleted_listing_ids') || '[]');
-      if (Array.isArray(stored)) stored.forEach((id) => deletedProductIds.add(String(id).toLowerCase()));
-    } catch {}
+    const deletedProductIds = new Set(getDeletedListingIds());
 
     for (const c of conversations) {
       if (!c) continue;
@@ -3407,11 +3403,7 @@ export default function ChatDrawer({ onNavigate }) {
                       (convProduct && (convProduct.status === 'deleted' || convProduct.status === 'hidden' || convProduct.isDeleted)) ||
                       (currentConv.productId && (() => {
                         const k = String(currentConv.productId).toLowerCase();
-                        try {
-                          const stored = JSON.parse(localStorage.getItem('srmart_deleted_listing_ids') || '[]');
-                          if (Array.isArray(stored) && stored.includes(k)) return true;
-                        } catch {}
-                        return false;
+                        return getDeletedListingIds().has(k);
                       })())
                     );
 
@@ -4243,12 +4235,10 @@ export default function ChatDrawer({ onNavigate }) {
                         (() => {
                           const k = String(item.id || item.slug || '').toLowerCase();
                           if (!k) return false;
-                          try {
-                            const stored = JSON.parse(localStorage.getItem('srmart_deleted_listing_ids') || '[]');
-                            if (Array.isArray(stored) && (stored.includes(k) || (item.slug && stored.includes(String(item.slug).toLowerCase())) || (item.id && stored.includes(String(item.id).toLowerCase())))) {
-                              return true;
-                            }
-                          } catch {}
+                          const delIds = getDeletedListingIds();
+                          if (delIds.has(k) || (item.slug && delIds.has(String(item.slug).toLowerCase())) || (item.id && delIds.has(String(item.id).toLowerCase()))) {
+                            return true;
+                          }
                           const related = conversations.filter(
                             (c) => c && c.productId && (String(c.productId).toLowerCase() === k || (item.slug && String(c.productId).toLowerCase() === String(item.slug).toLowerCase()))
                           );
@@ -4690,10 +4680,7 @@ export default function ChatDrawer({ onNavigate }) {
                               const isDeleted = !isRelistedAvailable && (conv.isItemDeleted || conv.itemDeleted || conv.status === 'deleted' || conv.status === 'hidden' || (() => {
                                 if (!conv.productId) return false;
                                 const k = String(conv.productId).toLowerCase();
-                                try {
-                                  const stored = JSON.parse(localStorage.getItem('srmart_deleted_listing_ids') || '[]');
-                                  if (Array.isArray(stored) && stored.includes(k)) return true;
-                                } catch {}
+                                if (getDeletedListingIds().has(k)) return true;
                                 if (p) return Boolean(p.status === 'deleted' || p.status === 'hidden' || p.isDeleted);
                                 return false;
                               })());

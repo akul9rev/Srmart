@@ -228,7 +228,9 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
   const handleNav = (path, e) => {
     if (e) e.preventDefault();
-    onNavigate(path);
+    if (typeof onNavigate === 'function') {
+      onNavigate(path);
+    }
   };
 
   const scrollToMarketplace = () => {

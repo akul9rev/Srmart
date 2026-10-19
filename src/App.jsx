@@ -139,7 +139,7 @@ export default function App() {
   }, []);
 
   const navigate = (path) => {
-    if (!path) return;
+    if (!path || typeof path !== 'string') return;
     document.body.style.overflow = '';
     const fullCurrent = window.location.pathname + window.location.search;
     if (fullCurrent === path) return;

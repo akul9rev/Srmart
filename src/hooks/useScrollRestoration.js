@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
  */
 export function useScrollRestoration(currentPath, isAppInitializing) {
   const isNavigatingRef = useRef(false);
-  const cleanPath = currentPath ? currentPath.split('?')[0] : '/';
+  const cleanPath = typeof currentPath === 'string' ? currentPath.split('?')[0] : '/';
 
   // 1. Instruct browser to let our SPA control scroll restoration manually
   useEffect(() => {

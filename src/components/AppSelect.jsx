@@ -89,7 +89,7 @@ export default function AppSelect({
                 key={opt.value}
                 type="button"
                 onClick={() => {
-                  onChange(opt.value);
+                  if (typeof onChange === 'function') onChange(opt.value);
                   setIsOpen(false);
                 }}
                 className={`w-full text-left px-3 py-2.5 rounded-xl text-xs sm:text-sm transition-all flex items-center justify-between cursor-pointer ${

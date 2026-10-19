@@ -391,12 +391,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     setConfirmDeleteModalOpen(false);
     try {
       await deleteListing(itemId);
-      sessionStorage.setItem('myspace_toast', JSON.stringify({
-        type: 'success',
-        title: 'Listing Deleted',
-        text: `"${itemTitle}" was successfully removed from your listings.`,
-        tab: 'my-items',
-      }));
+      try {
+        sessionStorage.setItem('myspace_toast', JSON.stringify({
+          type: 'success',
+          title: 'Listing Deleted',
+          text: `"${itemTitle}" was successfully removed from your listings.`,
+          tab: 'my-items',
+        }));
+      } catch (storageErr) {}
       setIsDeleting(false);
       if (onNavigate) {
         onNavigate('/myspace?tab=my-items');
