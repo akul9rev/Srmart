@@ -188,7 +188,7 @@ export default function SearchBar({ placeholder, showCount = true }) {
       {showCount && (
         <div className="flex items-center justify-between text-xs sm:text-sm text-dark-grey px-2 font-medium">
           <span>
-            Showing <strong className="text-black font-semibold">{filteredProducts.length}</strong> items listed on campus
+            Showing <strong className="text-black font-semibold">{Array.isArray(filteredProducts) ? filteredProducts.length : 0}</strong> items listed on campus
           </span>
           {(searchQuery || selectedCategory !== 'All') && (
             <button

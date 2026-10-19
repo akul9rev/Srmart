@@ -2537,7 +2537,7 @@ export function MarketplaceProvider({ children }) {
                 imageUrl: parsed.imageUrl,
                 read: isMe ? Boolean(newRow.read) : (isActivelyOpen ? true : Boolean(newRow.read)),
                 createdAt: newRow.created_at || new Date().toISOString(),
-                time: new Date(newRow.created_at || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
+                time: formatTimeAmPm(newRow.created_at),
               };
               const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
 
@@ -2750,7 +2750,7 @@ export function MarketplaceProvider({ children }) {
             imageUrl: parsed.imageUrl,
             read: isMe ? Boolean(newMsgRow.read) : (isActivelyOpen ? true : Boolean(newMsgRow.read)),
             createdAt: newMsgRow.created_at || new Date().toISOString(),
-            time: new Date(newMsgRow.created_at || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
+            time: formatTimeAmPm(newMsgRow.created_at),
           };
           const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
 

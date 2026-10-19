@@ -6,7 +6,7 @@
  * IMPORTANT: Falls back to JPEG on browsers that don't support WebP (older iOS Safari, etc.)
  */
 export async function compressImage(file, maxWidth = 850, quality = 0.72) {
-  if (!file || (typeof file.type === 'string' && !file.type.startsWith('image/'))) {
+  if (!file || typeof file !== 'object' || !(file instanceof Blob) || (typeof file.type === 'string' && !file.type.startsWith('image/'))) {
     return file;
   }
 

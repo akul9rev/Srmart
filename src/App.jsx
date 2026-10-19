@@ -21,7 +21,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   const { toast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode } = useMarketplace();
   useScrollRestoration(currentPath, isAppInitializing);
 
-  const cleanPath = currentPath.split('?')[0];
+  const cleanPath = (currentPath || '/').split('?')[0];
   const isAuthRoute = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
   const isRecovery = isPasswordRecoveryMode || (typeof window !== 'undefined' && (window.location.search.includes('type=recovery') || window.location.hash.includes('type=recovery')));
 
@@ -192,7 +192,7 @@ export default function App() {
   };
 
   const renderPage = () => {
-    const cleanPath = currentPath.split('?')[0];
+    const cleanPath = (currentPath || '/').split('?')[0];
 
     if (cleanPath.startsWith('/product/')) {
       let rawSlug = cleanPath.replace('/product/', '').replace(/\/+$/, '');
@@ -232,7 +232,7 @@ export default function App() {
     }
   };
 
-  const cleanPath = currentPath.split('?')[0];
+  const cleanPath = (currentPath || '/').split('?')[0];
   const isProductPage = cleanPath.startsWith('/product/');
 
   return (

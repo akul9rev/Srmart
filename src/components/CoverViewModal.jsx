@@ -77,6 +77,9 @@ export default function CoverViewModal({
 
         setImageLoaded(true);
       };
+      img.onerror = () => {
+        setImageLoaded(true);
+      };
       img.src = imageUrl;
       document.body.style.overflow = 'hidden';
 
@@ -472,12 +475,12 @@ export default function CoverViewModal({
         dataUrl = canvas.toDataURL('image/jpeg', 0.92);
       }
 
-      onSave(dataUrl, { crop });
-      onClose();
+      if (typeof onSave === 'function') onSave(dataUrl, { crop });
+      if (typeof onClose === 'function') onClose();
     };
     img.onerror = () => {
-      onSave(imageUrl, { crop });
-      onClose();
+      if (typeof onSave === 'function') onSave(imageUrl, { crop });
+      if (typeof onClose === 'function') onClose();
     };
     img.src = imageUrl;
   };

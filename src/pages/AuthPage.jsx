@@ -6,6 +6,26 @@ import { isGoogleAvatar } from '../utils/avatarUtils';
 import { supabase } from '../lib/supabaseClient';
 import { decodeJwtPayload, getTokenSignature } from '../services/authService';
 
+const safeStorage = {
+  getItem: (key) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (key, val) => {
+    try {
+      localStorage.setItem(key, val);
+    } catch {}
+  },
+  removeItem: (key) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+  },
+};
+
 export default function AuthPage({ currentPath, onNavigate }) {
   const isInitialRegister = currentPath === '/register' || currentPath === '/signup';
   const [isRegister, setIsRegister] = useState(isInitialRegister);
@@ -96,7 +116,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (errorParam || errorCode || errorDesc) {
       const now = Date.now();
       const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
-      const reqTime = Number(reqParam || localStorage.getItem('srmart_latest_recovery_request_time') || 0);
+      const reqTime = Number(reqParam || safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
 
       // If requested over 1 hour ago, it expired. Otherwise inside 1 hour, it was already clicked/used.
       const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
@@ -107,7 +127,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         showError('This password reset link has already been used. Please request a new one.');
       }
 
-      const savedEmail = localStorage.getItem('srmart_latest_recovery_email') || '';
+      const savedEmail = safeStorage.getItem('srmart_latest_recovery_email') || '';
       if (savedEmail) {
         setForgotEmail(savedEmail);
       }
@@ -126,8 +146,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (rawToken) {
       const tokenSig = getTokenSignature(rawToken);
       const usedKey = `srmart_used_recovery_${tokenSig}`;
-      const lastResetTime = Number(localStorage.getItem('srmart_last_password_reset_time') || 0);
-      const isTokenUsed = localStorage.getItem(usedKey);
+      const lastResetTime = Number(safeStorage.getItem('srmart_last_password_reset_time') || 0);
+      const isTokenUsed = safeStorage.getItem(usedKey);
       const jwt = decodeJwtPayload(rawToken);
       const wasResetAfterToken = lastResetTime > 0 && jwt?.iat && (jwt.iat * 1000 < lastResetTime - 5000);
 
@@ -173,7 +193,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
               const now = Date.now();
               const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
-              const reqTime = Number(reqParam || localStorage.getItem('srmart_latest_recovery_request_time') || 0);
+              const reqTime = Number(reqParam || safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
               const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
 
               if (isExpiredByTime) {
@@ -182,7 +202,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                 showError('This password reset link has already been used. Please request a new one.');
               }
 
-              const savedEmail = localStorage.getItem('srmart_latest_recovery_email') || '';
+              const savedEmail = safeStorage.getItem('srmart_latest_recovery_email') || '';
               if (savedEmail) {
                 setForgotEmail(savedEmail);
               }
@@ -206,7 +226,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             isExpired = true;
           }
           if (userEmail) {
-            const reqTime = localStorage.getItem(`srmart_recovery_requested_${userEmail}`);
+            const reqTime = safeStorage.getItem(`srmart_recovery_requested_${userEmail}`);
             if (reqTime && Date.now() - Number(reqTime) > 60 * 60 * 1000) {
               isExpired = true;
             }
@@ -228,9 +248,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
           const tokenSig = getTokenSignature(session.access_token);
           const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
           const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
-          const lastReset = localStorage.getItem(`srmart_last_password_reset_${userId}`);
+          const lastReset = safeStorage.getItem(`srmart_last_password_reset_${userId}`);
           const isConsumed =
-            localStorage.getItem(usedTokenKey) ||
+            safeStorage.getItem(usedTokenKey) ||
             (lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000));
 
           if (isConsumed) {

@@ -1116,7 +1116,7 @@ export const chatService = {
             imageUrl: parsed.imageUrl,
             read: Boolean(msg.read),
             createdAt: msg.created_at || new Date().toISOString(),
-            time: new Date(msg.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
+            time: this.formatTimeAmPm(msg.created_at),
           };
         });
 
@@ -1657,7 +1657,7 @@ export const chatService = {
         imageUrl: parsed.imageUrl,
         read: Boolean(msgData.read),
         createdAt: msgData.created_at || new Date().toISOString(),
-        time: new Date(msgData.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
+        time: this.formatTimeAmPm(msgData.created_at),
       };
     } catch (err) {
       console.error('[CHAT] sendMessage FAILED:', err?.code || err?.message || err);

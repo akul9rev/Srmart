@@ -12,7 +12,8 @@ export default function Footer({ currentPath, onNavigate }) {
     }
   };
 
-  const isHomePage = !currentPath || currentPath === '/' || currentPath === '' || currentPath.startsWith('/?');
+  const cleanPath = typeof currentPath === 'string' ? currentPath : '';
+  const isHomePage = !cleanPath || cleanPath === '/' || cleanPath.startsWith('/?');
   const whatsappCommunityUrl = 'https://chat.whatsapp.com/YOUR_COMMUNITY_INVITE';
 
   return (

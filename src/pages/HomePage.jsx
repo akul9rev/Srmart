@@ -216,12 +216,13 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
   useEffect(() => {
     if (scrollToSection === 'how-it-works' || window.location.hash === '#how-it-works' || window.location.pathname === '/process') {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         const el = document.getElementById('how-it-works');
         if (el) {
           el.scrollIntoView({ behavior: 'smooth' });
         }
       }, 120);
+      return () => clearTimeout(timer);
     }
   }, [scrollToSection]);
 

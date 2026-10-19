@@ -94,7 +94,8 @@ export const savedService = {
       if (error) {
         console.warn('Supabase save notice:', error.message);
         // If error is foreign key constraint (listing not in DB), keep local save active
-        if (error.code === '23503' || error.message.includes('foreign key constraint') || error.message.includes('invalid input syntax')) {
+        const msg = String(error?.message || '');
+        if (error.code === '23503' || msg.includes('foreign key constraint') || msg.includes('invalid input syntax')) {
           return true;
         }
         throw error;

@@ -14,7 +14,9 @@ export default function Navbar({ currentPath, onNavigate }) {
         sessionStorage.removeItem('srmart_selected_category');
       } catch {}
     }
-    onNavigate(path);
+    if (typeof onNavigate === 'function') {
+      onNavigate(path);
+    }
     setMobileMenuOpen(false);
   };
 

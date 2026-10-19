@@ -82,6 +82,18 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   // Discard edits confirmation modal state
   const [showDiscardConfirmModal, setShowDiscardConfirmModal] = useState(false);
+  const [isCoverModalOpen, setIsCoverModalOpen] = useState(false);
+  const [coverViewConfigs, setCoverViewConfigs] = useState({});
+  const [coverViewImages, setCoverViewImages] = useState({});
+  const [showPreview, setShowPreview] = useState(false);
+  const [previewActiveImageIndex, setPreviewActiveImageIndex] = useState(0);
+  const [previewCardAspectRatio, setPreviewCardAspectRatio] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [publishedItem, setPublishedItem] = useState(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
+  const loadedEditIdRef = React.useRef(null);
+  const isDiscardedRef = React.useRef(false);
   const pendingNavigationRef = React.useRef(null);
 
   const handleSaveCrop = (croppedDataUrl, targetIdx, cropConfig) => {
@@ -119,11 +131,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setTimeout(() => setCropSuccessToast(false), 2800);
   };
 
-  // Cover View adjustment state (marketplace square card cover crop only)
-  const [isCoverModalOpen, setIsCoverModalOpen] = useState(false);
-  const [coverViewConfigs, setCoverViewConfigs] = useState({});
-  const [coverViewImages, setCoverViewImages] = useState({});
-
   const handleSaveCoverView = (adjustedDataUrl, config) => {
     const targetIdx = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
 
@@ -143,11 +150,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setTimeout(() => setCropSuccessToast(false), 2800);
   };
 
-  // Preview Mode state
-  const [showPreview, setShowPreview] = useState(false);
-  const [previewActiveImageIndex, setPreviewActiveImageIndex] = useState(0);
-  const [previewCardAspectRatio, setPreviewCardAspectRatio] = useState(null);
-
   useEffect(() => {
     const reordered = getReorderedImages();
     const active = reordered[previewActiveImageIndex] || reordered[0];
@@ -165,14 +167,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       handleOrientation();
     }
   }, [images, coverIndex, previewActiveImageIndex]);
-
-  // Validation & Success state
-  const [errors, setErrors] = useState({});
-  const [publishedItem, setPublishedItem] = useState(null);
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
-  const loadedEditIdRef = React.useRef(null);
-  const isDiscardedRef = React.useRef(false);
 
   // --- Storage Persistence: Save form data so reload never loses user input ---
   const DRAFT_KEY_NEW = currentUser?.id

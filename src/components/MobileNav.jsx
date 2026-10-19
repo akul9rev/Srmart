@@ -142,7 +142,8 @@ export default function MobileNav({ currentPath, onNavigate }) {
           );
         }
 
-        const isActive = currentPath === item.path || (item.path !== '/' && currentPath.startsWith(item.path));
+        const cleanCurrent = currentPath || '/';
+        const isActive = cleanCurrent === item.path || (item.path !== '/' && cleanCurrent.startsWith(item.path));
 
         return (
           <button

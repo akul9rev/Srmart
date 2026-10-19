@@ -1236,20 +1236,29 @@ export const listingService = {
           : (row.specifications?.seller_department || row.seller?.department || 'Engineering'),
         avatar: sanitizeAvatar(row.seller?.avatar_url),
       },
-      listedDate: row.created_at
-        ? new Date(row.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-        : new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+      listedDate: (() => {
+        if (!row.created_at) return new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        const d = new Date(row.created_at);
+        return isNaN(d.getTime())
+          ? new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+          : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+      })(),
       isEdited: Boolean(
         row.updated_at &&
           row.created_at &&
+          !isNaN(new Date(row.updated_at).getTime()) &&
+          !isNaN(new Date(row.created_at).getTime()) &&
           new Date(row.updated_at).getTime() - new Date(row.created_at).getTime() > 60000
       ),
-      lastUpdated:
-        row.updated_at &&
-        row.created_at &&
-        new Date(row.updated_at).getTime() - new Date(row.created_at).getTime() > 60000
-          ? new Date(row.updated_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-          : null,
+      lastUpdated: (() => {
+        if (!row.updated_at || !row.created_at) return null;
+        const dUpdated = new Date(row.updated_at);
+        const dCreated = new Date(row.created_at);
+        if (isNaN(dUpdated.getTime()) || isNaN(dCreated.getTime())) return null;
+        return dUpdated.getTime() - dCreated.getTime() > 60000
+          ? dUpdated.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+          : null;
+      })(),
       created_at: row.created_at,
       updated_at: row.updated_at,
       specifications: row.specifications || {},

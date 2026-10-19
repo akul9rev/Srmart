@@ -125,6 +125,9 @@ export default function ImageCropModal({
           setNormCrop(computeCropForMode('default', img, null));
         }
       };
+      img.onerror = () => {
+        setIsProcessing(false);
+      };
       img.src = imageUrl;
     }
   }, [isOpen, imageUrl, savedCropConfig]);
@@ -655,11 +658,15 @@ function getCursorForTarget(target) {
         }
       }
 
-      onSaveCrop(croppedDataUrl, imageIndex, {
-        mode: cropMode,
-        normCrop: { ...normCrop },
-      });
-      onClose();
+      if (typeof onSaveCrop === 'function') {
+        onSaveCrop(croppedDataUrl, imageIndex, {
+          mode: cropMode,
+          normCrop: { ...normCrop },
+        });
+      }
+      if (typeof onClose === 'function') {
+        onClose();
+      }
     } catch (err) {
       console.error('Error applying crop:', err);
     } finally {

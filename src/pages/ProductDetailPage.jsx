@@ -42,6 +42,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [confirmSoldModalOpen, setConfirmSoldModalOpen] = useState(false);
   const [confirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [cardAspectRatio, setCardAspectRatio] = useState(null);
+  const [isPortrait, setIsPortrait] = useState(false);
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [submittingReport, setSubmittingReport] = useState(false);
 
   const fetchListing = () => {
     if (!slug) return;
@@ -325,10 +329,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     structuredData: productSchema,
   });
 
-  const [cardAspectRatio, setCardAspectRatio] = useState(null);
-  const [isPortrait, setIsPortrait] = useState(false);
-  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-
   useEffect(() => {
     if (!activeImage) return;
     let isCancelled = false;
@@ -431,8 +431,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     };
   }, []);
-
-  const [submittingReport, setSubmittingReport] = useState(false);
 
   const handleShare = async () => {
     if (!product) return;

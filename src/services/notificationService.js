@@ -175,7 +175,9 @@ export const notificationService = {
         },
         (payload) => {
           if (payload.eventType === 'DELETE' && payload.old) {
-            onNotificationReceived({ id: payload.old.id }, 'DELETE');
+            if (typeof onNotificationReceived === 'function') {
+              onNotificationReceived({ id: payload.old.id }, 'DELETE');
+            }
             return;
           }
           if (payload.new) {
@@ -190,7 +192,9 @@ export const notificationService = {
               read: Boolean(payload.new.read),
               createdAt: payload.new.created_at,
             };
-            onNotificationReceived(notifData, payload.eventType);
+            if (typeof onNotificationReceived === 'function') {
+              onNotificationReceived(notifData, payload.eventType);
+            }
           }
         }
       )
