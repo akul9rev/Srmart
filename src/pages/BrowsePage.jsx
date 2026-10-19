@@ -212,15 +212,16 @@ export default function BrowsePage({ onNavigate }) {
     setDisplayedProducts((prev) => {
       if (!prev || prev.length === 0) return freshSorted;
 
+      const cleanPrev = prev.filter((p) => p && p.id);
       const deletedIds = getDeletedListingIds();
-      const displayedIdSet = new Set(prev.map((p) => String(p.id)));
+      const displayedIdSet = new Set(cleanPrev.map((p) => String(p.id)));
 
       let hasAnyChange = false;
 
       // 1. Update existing cards IN-PLACE preserving identical object references
-      const updatedInPlace = prev
+      const updatedInPlace = cleanPrev
         .map((oldItem) => {
-          const fresh = freshSorted.find((f) => String(f.id) === String(oldItem.id));
+          const fresh = freshSorted.find((f) => f && String(f.id) === String(oldItem.id));
           if (!fresh) return oldItem;
           if (areItemsIdentical(oldItem, fresh)) {
             return oldItem; // Exact same reference - zero re-render!
@@ -229,6 +230,7 @@ export default function BrowsePage({ onNavigate }) {
           return { ...oldItem, ...fresh };
         })
         .filter((item) => {
+          if (!item || !item.id) return false;
           const idStr = String(item.id).toLowerCase();
           const slugStr = String(item.slug || '').toLowerCase();
           const isDeleted =
@@ -242,6 +244,7 @@ export default function BrowsePage({ onNavigate }) {
 
       // 2. User's own new listings appear immediately at the top
       const myNewItems = freshSorted.filter((f) => {
+        if (!f || !f.id) return false;
         const idStr = String(f.id);
         const isAlreadyShown = displayedIdSet.has(idStr);
         const sellerId = f.seller_id || f.seller?.id;

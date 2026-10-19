@@ -80,7 +80,7 @@ export const listingService = {
 
     // Filter by Search Query
     if (searchQuery && searchQuery.trim()) {
-      const q = searchQuery.trim().replace(/[,()]/g, ' ').replace(/\s+/g, ' ').trim();
+      const q = searchQuery.trim().replace(/[,()"'\\;%]/g, ' ').replace(/\s+/g, ' ').trim();
       if (q) {
         query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%,category.ilike.%${q}%,pickup_location.ilike.%${q}%`);
       }

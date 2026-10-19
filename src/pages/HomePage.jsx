@@ -112,17 +112,18 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     setDealsItems((prev) => {
       if (!prev || prev.length === 0) return freshDeals;
 
+      const cleanPrev = prev.filter((p) => p && p.id);
       // Check if displayed deals are still active and available in the catalog
-      const prevAvailable = prev.every((oldP) =>
-        valid.some((v) => String(v.id) === String(oldP.id))
+      const prevAvailable = cleanPrev.length > 0 && cleanPrev.every((oldP) =>
+        valid.some((v) => v && String(v.id) === String(oldP.id))
       );
 
       // If existing displayed deals are still valid, update them in-place with latest data (e.g. price updates)
       // without swapping card positions so the UI never flickers on app open
-      if (prevAvailable && prev.length >= Math.min(2, valid.length)) {
+      if (prevAvailable && cleanPrev.length >= Math.min(2, valid.length)) {
         let hasAnyChange = false;
-        const updated = prev.map((oldP) => {
-          const fresh = valid.find((v) => String(v.id) === String(oldP.id));
+        const updated = cleanPrev.map((oldP) => {
+          const fresh = valid.find((v) => v && String(v.id) === String(oldP.id));
           if (!fresh) return oldP;
           if (areItemsIdentical(oldP, fresh)) return oldP;
           hasAnyChange = true;
@@ -173,14 +174,15 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     setDisplayedHomeProducts((prev) => {
       if (!prev || prev.length === 0) return freshTop6;
 
+      const cleanPrev = prev.filter((p) => p && p.id);
       const deletedIds = getDeletedListingIds();
       let hasAnyChange = false;
 
       // Update existing 6 cards IN-PLACE so card positions never jump or flicker
-      const updatedInPlace = prev
+      const updatedInPlace = cleanPrev
         .map((oldItem) => {
           const fresh = (Array.isArray(products) ? products : []).find(
-            (f) => String(f.id) === String(oldItem.id)
+            (f) => f && String(f.id) === String(oldItem.id)
           );
           if (!fresh) return oldItem;
           if (areItemsIdentical(oldItem, fresh)) {
@@ -190,6 +192,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           return { ...oldItem, ...fresh };
         })
         .filter((item) => {
+          if (!item || !item.id) return false;
           const idStr = String(item.id).toLowerCase();
           const slugStr = String(item.slug || '').toLowerCase();
           const isDeleted =
@@ -201,12 +204,12 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           return !isDeleted;
         });
 
-      if (updatedInPlace.length >= Math.min(prev.length, freshTop6.length)) {
+      if (updatedInPlace.length >= Math.min(cleanPrev.length, freshTop6.length)) {
         return hasAnyChange ? updatedInPlace : prev;
       }
 
       const existingIds = new Set(updatedInPlace.map((p) => String(p.id)));
-      const fillers = freshTop6.filter((p) => !existingIds.has(String(p.id)));
+      const fillers = freshTop6.filter((p) => p && p.id && !existingIds.has(String(p.id)));
       return [...updatedInPlace, ...fillers].slice(0, 6);
     });
   }, [freshTop6, filterKey, products]);

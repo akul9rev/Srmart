@@ -34,6 +34,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [fetching, setFetching] = useState(false);
   const [fetchError, setFetchError] = useState(null);
   const [fetchAttempted, setFetchAttempted] = useState(false);
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('Spam or misleading information');
+  const [reportDescription, setReportDescription] = useState('');
+  const [toastMessage, setToastMessage] = useState(null);
+  const [confirmSoldModalOpen, setConfirmSoldModalOpen] = useState(false);
+  const [confirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const fetchListing = () => {
     if (!slug) return;
@@ -181,15 +189,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const rawSellerAvatar = (isOwner && currentUser?.avatar) || product?.seller?.avatar || product?.seller?.avatar_url || null;
   const sellerAvatar = sanitizeAvatar(rawSellerAvatar);
-
-  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-  const [reportModalOpen, setReportModalOpen] = useState(false);
-  const [reportReason, setReportReason] = useState('Spam or misleading information');
-  const [reportDescription, setReportDescription] = useState('');
-  const [toastMessage, setToastMessage] = useState(null);
-  const [confirmSoldModalOpen, setConfirmSoldModalOpen] = useState(false);
-  const [confirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   const anyDetailModalOpen = Boolean(confirmSoldModalOpen || confirmDeleteModalOpen || reportModalOpen);
 

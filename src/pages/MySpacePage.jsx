@@ -122,6 +122,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }, [currentPath]);
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
+  const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
   const [soldModalItem, setSoldModalItem] = useState(null);
   const [deleteModalItem, setDeleteModalItem] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -394,9 +396,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       }
     }
   };
-
-  const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
-  const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
 
   const handleAvatarClick = () => {
     if (currentUser?.avatar && !isGoogleAvatar(currentUser.avatar)) {

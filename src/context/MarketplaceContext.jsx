@@ -4824,11 +4824,12 @@ export function MarketplaceProvider({ children }) {
         return false;
       }
 
+      const cat = String(selectedCategory || 'All').trim().toLowerCase();
       const matchesCategory =
-        selectedCategory === 'All' ||
-        (product.category && product.category.toLowerCase() === selectedCategory.toLowerCase());
+        cat === 'all' ||
+        (product.category && String(product.category).trim().toLowerCase() === cat);
 
-      const rawQ = searchQuery.toLowerCase().trim();
+      const rawQ = String(searchQuery || '').toLowerCase().trim();
       const tokens = rawQ ? rawQ.split(/\s+/).filter(Boolean) : [];
       const matchesSearch =
         tokens.length === 0 ||
