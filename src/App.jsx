@@ -15,9 +15,11 @@ import InstallPwaBanner from './components/InstallPwaBanner';
 import Toast from './components/Toast';
 import AppLoader from './components/AppLoader';
 import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
+import { useScrollRestoration } from './hooks/useScrollRestoration';
 
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage }) {
   const { toast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode } = useMarketplace();
+  useScrollRestoration(currentPath, isAppInitializing);
 
   const cleanPath = currentPath.split('?')[0];
   const isAuthRoute = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
@@ -120,7 +122,6 @@ export default function App() {
         const canLeave = navGuardRef.current(() => {
           window.history.replaceState(null, '', nextPath);
           setCurrentPath(nextPath);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
         }, nextPath);
 
         if (!canLeave) {
@@ -140,11 +141,16 @@ export default function App() {
     const fullCurrent = window.location.pathname + window.location.search;
     if (fullCurrent === path) return;
 
+    const targetClean = path.split('?')[0];
+    try {
+      sessionStorage.setItem(`srmart_scroll_${targetClean}`, '0');
+    } catch {}
+
     if (navGuardRef.current) {
       const canProceed = navGuardRef.current(() => {
         window.history.pushState({}, '', path);
         setCurrentPath(path);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: 'instant' });
       }, path);
 
       if (!canProceed) {
@@ -154,7 +160,7 @@ export default function App() {
 
     window.history.pushState({}, '', path);
     setCurrentPath(path);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
   const renderPage = () => {

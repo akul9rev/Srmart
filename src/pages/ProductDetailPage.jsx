@@ -55,8 +55,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       .finally(() => setFetching(false));
   };
 
+  const prevSlugRef = useRef(slug);
+
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (prevSlugRef.current !== slug) {
+      prevSlugRef.current = slug;
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
     setSelectedImageIndex(0);
     setAsyncProduct(null);
     setFetchError(null);
@@ -320,10 +325,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     onNavigate(`/publish?edit=${editId}`);
   };
 
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    setSelectedImageIndex(0);
-  }, [slug]);
 
   const showToast = (msg) => {
     setToastMessage(msg);

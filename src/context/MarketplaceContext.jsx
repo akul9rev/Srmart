@@ -348,8 +348,87 @@ export function MarketplaceProvider({ children }) {
     } catch (e) {}
   };
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [searchQuery, setSearchQuery] = useState(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const qParam = params.get('q') || params.get('search');
+        if (qParam && qParam.trim()) {
+          return qParam.trim();
+        }
+        const stored = sessionStorage.getItem('srmart_search_query');
+        if (stored && stored.trim()) {
+          return stored.trim();
+        }
+      }
+    } catch {}
+    return '';
+  });
+
+  const [selectedCategory, setSelectedCategory] = useState(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const catParam = params.get('category');
+        if (catParam && catParam.trim()) {
+          return catParam.trim();
+        }
+        const stored = sessionStorage.getItem('srmart_selected_category');
+        if (stored && stored.trim()) {
+          return stored.trim();
+        }
+      }
+    } catch {}
+    return 'All';
+  });
+
+  useEffect(() => {
+    try {
+      if (searchQuery && searchQuery.trim()) {
+        sessionStorage.setItem('srmart_search_query', searchQuery.trim());
+      } else {
+        sessionStorage.removeItem('srmart_search_query');
+      }
+
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        const currentQ = url.searchParams.get('q') || '';
+        const trimmedQ = (searchQuery || '').trim();
+        if (trimmedQ !== currentQ) {
+          if (trimmedQ) {
+            url.searchParams.set('q', trimmedQ);
+          } else {
+            url.searchParams.delete('q');
+            url.searchParams.delete('search');
+          }
+          window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+        }
+      }
+    } catch (e) {}
+  }, [searchQuery]);
+
+  useEffect(() => {
+    try {
+      if (selectedCategory && selectedCategory !== 'All') {
+        sessionStorage.setItem('srmart_selected_category', selectedCategory);
+      } else {
+        sessionStorage.removeItem('srmart_selected_category');
+      }
+
+      if (typeof window !== 'undefined' && window.location.pathname === '/browse') {
+        const url = new URL(window.location.href);
+        const currentCat = url.searchParams.get('category') || 'All';
+        if (selectedCategory !== currentCat) {
+          if (selectedCategory && selectedCategory !== 'All') {
+            url.searchParams.set('category', selectedCategory);
+          } else {
+            url.searchParams.delete('category');
+          }
+          window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+        }
+      }
+    } catch (e) {}
+  }, [selectedCategory]);
   const [savedProductIds, setSavedProductIds] = useState(() => {
     try {
       const saved = localStorage.getItem('srmart_saved_product_ids');

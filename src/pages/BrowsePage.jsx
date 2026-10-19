@@ -43,10 +43,45 @@ export default function BrowsePage({ onNavigate }) {
     noindex: false,
     keywords: seoKeywords,
   });
-  const [sortBy, setSortBy] = useState('recommended'); // 'recommended' | 'recent' | 'price-asc' | 'price-desc'
+  const [sortBy, setSortBy] = useState(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const sParam = params.get('sort');
+        if (sParam && ['recommended', 'recent', 'price-asc', 'price-desc'].includes(sParam)) {
+          return sParam;
+        }
+        const stored = sessionStorage.getItem('srmart_sort_by');
+        if (stored && ['recommended', 'recent', 'price-asc', 'price-desc'].includes(stored)) {
+          return stored;
+        }
+      }
+    } catch {}
+    return 'recommended';
+  });
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortRef = useRef(null);
   const searchBarRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      if (sortBy) {
+        sessionStorage.setItem('srmart_sort_by', sortBy);
+      }
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        const currentSort = url.searchParams.get('sort') || 'recommended';
+        if (sortBy !== currentSort) {
+          if (sortBy && sortBy !== 'recommended') {
+            url.searchParams.set('sort', sortBy);
+          } else {
+            url.searchParams.delete('sort');
+          }
+          window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+        }
+      }
+    } catch (e) {}
+  }, [sortBy]);
 
   useEffect(() => {
     try {
@@ -74,7 +109,7 @@ export default function BrowsePage({ onNavigate }) {
 
     try {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('from') === 'home' || params.get('category')) {
+      if (params.get('from') === 'home') {
         shouldScroll = true;
       }
     } catch {}
@@ -121,6 +156,17 @@ export default function BrowsePage({ onNavigate }) {
   const handleClearSearch = () => {
     setSearchQuery('');
     setSelectedCategory('All');
+    try {
+      sessionStorage.removeItem('srmart_search_query');
+      sessionStorage.removeItem('srmart_selected_category');
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('q');
+        url.searchParams.delete('search');
+        url.searchParams.delete('category');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      }
+    } catch (e) {}
   };
 
   return (
