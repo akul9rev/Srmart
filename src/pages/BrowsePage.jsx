@@ -360,13 +360,13 @@ export default function BrowsePage({ onNavigate }) {
           </div>
         </div>
 
-        {/* Floating "New Items Available" Banner (Twitter/Reddit pattern) */}
+        {/* New Items Available Banner - positioned directly above cards layout */}
         {pendingNewProducts.length > 0 && (
-          <div className="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-40 animate-bounce">
+          <div className="mt-6 mb-2 flex justify-center animate-fadeIn">
             <button
               type="button"
               onClick={handleShowNewProducts}
-              className="inline-flex items-center gap-2.5 px-5 py-2.5 bg-black/90 hover:bg-[#0f110d] text-white text-xs sm:text-sm font-semibold rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.35)] border border-white/15 backdrop-blur-md hover:scale-105 active:scale-95 transition-all cursor-pointer group"
+              className="inline-flex items-center gap-2.5 px-6 py-2.5 bg-black hover:bg-[#161813] text-white text-xs sm:text-sm font-semibold rounded-full shadow-lg border border-[#70D100]/40 hover:border-[#70D100] hover:scale-105 active:scale-95 transition-all cursor-pointer group"
             >
               <span className="flex h-2 w-2 relative">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#70D100] opacity-75"></span>
