@@ -86,13 +86,13 @@ export default function BrowsePage({ onNavigate }) {
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      const catParam = params.get('category');
-      const qParam = params.get('q');
-      if (catParam) {
+      const catParam = params.get('category') || sessionStorage.getItem('srmart_selected_category');
+      const qParam = params.get('q') || params.get('search') || sessionStorage.getItem('srmart_search_query');
+      if (catParam && catParam !== 'All') {
         setSelectedCategory(catParam);
       }
-      if (qParam) {
-        setSearchQuery(qParam);
+      if (qParam && qParam.trim()) {
+        setSearchQuery(qParam.trim());
       }
     } catch (e) {}
   }, [setSelectedCategory, setSearchQuery]);

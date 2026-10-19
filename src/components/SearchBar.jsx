@@ -64,6 +64,41 @@ export default function SearchBar({ placeholder, showCount = true }) {
     };
   }, [selectedCategory]);
 
+  const handleInputChange = (e) => {
+    const val = e.target.value;
+    setSearchQuery(val);
+    try {
+      if (val && val.trim()) {
+        sessionStorage.setItem('srmart_search_query', val);
+      } else {
+        sessionStorage.removeItem('srmart_search_query');
+      }
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        if (val && val.trim()) {
+          url.searchParams.set('q', val.trim());
+        } else {
+          url.searchParams.delete('q');
+          url.searchParams.delete('search');
+        }
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      }
+    } catch {}
+  };
+
+  const handleClear = () => {
+    setSearchQuery('');
+    try {
+      sessionStorage.removeItem('srmart_search_query');
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('q');
+        url.searchParams.delete('search');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      }
+    } catch {}
+  };
+
   return (
     <div className="w-full max-w-4xl mx-auto space-y-4 sm:space-y-5">
       {/* Search Input Box */}
@@ -78,14 +113,14 @@ export default function SearchBar({ placeholder, showCount = true }) {
         <input
           type="text"
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          onChange={handleInputChange}
           placeholder={placeholder || "Search items, projects, calculators, uniforms..."}
           className="w-full pl-12 sm:pl-16 pr-12 py-3 sm:py-4 bg-white border border-black/15 rounded-full text-sm sm:text-lg text-black placeholder:text-black/40 outline-none focus:border-[#70D100] focus:ring-4 focus:ring-[#70D100]/20 shadow-md transition-all font-medium"
         />
 
         {searchQuery && (
           <button
-            onClick={() => setSearchQuery('')}
+            onClick={handleClear}
             className="absolute inset-y-0 right-0 pr-4 sm:pr-6 flex items-center text-black/40 hover:text-black cursor-pointer"
             aria-label="Clear search"
           >
@@ -160,6 +195,17 @@ export default function SearchBar({ placeholder, showCount = true }) {
               onClick={() => {
                 setSearchQuery('');
                 setSelectedCategory('All');
+                try {
+                  sessionStorage.removeItem('srmart_search_query');
+                  sessionStorage.removeItem('srmart_selected_category');
+                  if (typeof window !== 'undefined') {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('q');
+                    url.searchParams.delete('search');
+                    url.searchParams.delete('category');
+                    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+                  }
+                } catch {}
               }}
               className="text-[#3F7700] hover:underline font-semibold cursor-pointer"
             >

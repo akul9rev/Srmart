@@ -1912,8 +1912,6 @@ export function MarketplaceProvider({ children }) {
           lastSyncedUserRef.current = session.user.id;
           await syncUserData(session.user);
           await refreshListings(true);
-          setSelectedCategory('All');
-          setSearchQuery('');
         }
       } else if (event === 'SIGNED_OUT') {
         const prevUserId = lastSyncedUserRef.current;
