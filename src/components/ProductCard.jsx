@@ -53,14 +53,14 @@ function ProductCardComponent({
   const isSold = product?.status === 'sold';
 
   // Pure derived image URL: zero double-rendering and zero state lag
-  const displayImage =
+  const rawImage =
     product?.coverImage ||
     product?.specifications?.coverImage ||
     product?.cover_image ||
     product?.specifications?.cover_image ||
     product?.image ||
-    (product?.images && product?.images[0]) ||
-    '/images/placeholder.svg';
+    (product?.images && product?.images[0]);
+  const displayImage = typeof rawImage === 'string' ? rawImage : (rawImage?.image_url || '/images/placeholder.svg');
 
   const displaySellerName =
     (product?.seller?.name && product.seller.name !== 'SRM Student' ? product.seller.name : null) ||

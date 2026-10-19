@@ -45,8 +45,42 @@ CREATE POLICY "Participants can mark messages read"
     )
   );
 
--- Step 4: Drop triggers that block conversation updates when a listing is modified/deleted
+-- Step 4: Ensure conversation validation trigger enforces participant immutability on UPDATE without blocking message updates
+CREATE OR REPLACE FUNCTION public.validate_conversation_participants()
+RETURNS TRIGGER AS $$
+DECLARE
+  actual_seller_id UUID;
+BEGIN
+  -- Strict Immutability on UPDATE: Participants and associated listing cannot be altered
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.id <> OLD.id OR NEW.listing_id <> OLD.listing_id OR NEW.buyer_id <> OLD.buyer_id OR NEW.seller_id <> OLD.seller_id THEN
+      RAISE EXCEPTION 'Conversation identity, listing, buyer, and seller cannot be altered.';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- Validation on INSERT
+  IF NEW.buyer_id = NEW.seller_id THEN
+    RAISE EXCEPTION 'Buyer and seller cannot be the same user.';
+  END IF;
+
+  SELECT seller_id INTO actual_seller_id FROM public.listings WHERE id = NEW.listing_id;
+  IF actual_seller_id IS NULL THEN
+    RAISE EXCEPTION 'Listing does not exist.';
+  END IF;
+
+  IF NEW.seller_id <> actual_seller_id THEN
+    RAISE EXCEPTION 'Seller ID must match the actual owner of the listing.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
 DROP TRIGGER IF EXISTS trg_validate_conversation ON public.conversations;
+CREATE TRIGGER trg_validate_conversation
+  BEFORE INSERT OR UPDATE ON public.conversations
+  FOR EACH ROW EXECUTE FUNCTION public.validate_conversation_participants();
 
 -- Step 5: Drop all older unsend_message signatures to prevent parameter mismatch
 DROP FUNCTION IF EXISTS public.unsend_message(UUID);

@@ -171,9 +171,17 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     const now = Date.now();
     if (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= now) return true;
     if (item.sold_at && (now - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
-    const hasPhotos = (Array.isArray(item.images) && item.images.length > 0 && !item.images[0]?.includes('placeholder')) ||
-      (item.coverImage && !item.coverImage.includes('placeholder')) ||
-      (item.image && !item.image.includes('placeholder'));
+
+    const firstImg = Array.isArray(item.images) && item.images.length > 0
+      ? (typeof item.images[0] === 'string' ? item.images[0] : (item.images[0]?.image_url || ''))
+      : '';
+    const cover = typeof item.coverImage === 'string' ? item.coverImage : '';
+    const singleImg = typeof item.image === 'string' ? item.image : '';
+
+    const hasPhotos = (firstImg && !firstImg.includes('placeholder')) ||
+      (cover && !cover.includes('placeholder')) ||
+      (singleImg && !singleImg.includes('placeholder'));
+
     if (!hasPhotos) return true;
     return false;
   };
@@ -954,7 +962,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           src={
                             isItemPastGrace
                               ? '/images/placeholder.svg'
-                              : (item.coverImage || item.specifications?.coverImage || item.image || item.images?.[0] || '/images/placeholder.svg')
+                              : (() => {
+                                  const raw = item.coverImage || item.specifications?.coverImage || item.image || item.images?.[0];
+                                  return typeof raw === 'string' ? raw : (raw?.image_url || '/images/placeholder.svg');
+                                })()
                           }
                           alt={item.title}
                           onError={(e) => {

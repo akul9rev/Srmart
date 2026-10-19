@@ -244,9 +244,17 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     const now = Date.now();
     if (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= now) return true;
     if (p.sold_at && (now - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
-    const hasPhotos = (Array.isArray(p.images) && p.images.length > 0 && !p.images[0]?.includes('placeholder')) ||
-      (p.coverImage && !p.coverImage.includes('placeholder')) ||
-      (p.image && !p.image.includes('placeholder'));
+
+    const firstImg = Array.isArray(p.images) && p.images.length > 0
+      ? (typeof p.images[0] === 'string' ? p.images[0] : (p.images[0]?.image_url || ''))
+      : '';
+    const cover = typeof p.coverImage === 'string' ? p.coverImage : '';
+    const singleImg = typeof p.image === 'string' ? p.image : '';
+
+    const hasPhotos = (firstImg && !firstImg.includes('placeholder')) ||
+      (cover && !cover.includes('placeholder')) ||
+      (singleImg && !singleImg.includes('placeholder'));
+
     if (!hasPhotos) return true;
     return false;
   };
@@ -286,7 +294,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     if (expiredSold) {
       return ['/images/placeholder.svg'];
     }
-    let imgs = product?.images && product.images.length > 0 ? product.images : (product?.image ? [product.image] : ['/images/placeholder.svg']);
+    let imgs = product?.images && product.images.length > 0
+      ? product.images.map((img) => (typeof img === 'string' ? img : (img?.image_url || '/images/placeholder.svg')))
+      : (product?.image ? [typeof product.image === 'string' ? product.image : (product.image?.image_url || '/images/placeholder.svg')] : ['/images/placeholder.svg']);
     // Fallback for legacy listings where image 0 was previously overwritten by the cover card crop
     const legacyCover = product?.coverImage || product?.specifications?.coverImage;
     const originalFirst = product?.specifications?.originalImages?.[0];
@@ -298,7 +308,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const hasRealIncomingImages = useMemo(() => {
     if (expiredSold) return false;
-    return incomingImages.some((img) => img && !img.includes('placeholder.svg'));
+    return incomingImages.some((img) => img && typeof img === 'string' && !img.includes('placeholder.svg'));
   }, [incomingImages, expiredSold]);
 
   const productImages = expiredSold
@@ -521,7 +531,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
     // Never relist an expired sold listing whose photos were deleted
     if (isSold && isPastGracePeriod(product)) {
-      setConfirmSoldModalOpen(true);
+      setConfirmSoldModalOpen(false);
       showToast('This item is sold. If you want to sell it again, please upload a new listing.');
       return;
     }
