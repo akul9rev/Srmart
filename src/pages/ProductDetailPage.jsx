@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useMarketplace } from '../context/MarketplaceContext';
+import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
 import { listingService } from '../services/listingService';
 import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
@@ -287,21 +287,37 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   }, [activeImage]);
 
-  // Related products from same category (excluding current product)
-  const relatedProducts = product
-    ? products
-        .filter(
-          (p) =>
-            p &&
-            p.id !== product.id &&
-            p.slug !== product.slug &&
-            p.category === product.category &&
-            p.status !== 'deleted' &&
-            p.status !== 'hidden'
-        )
-        .sort((a, b) => (a.status === 'sold' ? 1 : 0) - (b.status === 'sold' ? 1 : 0))
-        .slice(0, 4)
-    : [];
+  // Related products from same category (strictly active, available items - never sold or deleted)
+  const relatedProducts = useMemo(() => {
+    if (!product || !Array.isArray(products)) return [];
+    const deletedIds = getDeletedListingIds();
+    return products
+      .filter((p) => {
+        if (!p || !p.id) return false;
+        if (
+          String(p.id) === String(product.id) ||
+          (product.slug && String(p.slug) === String(product.slug)) ||
+          (product.slug && String(p.id) === String(product.slug)) ||
+          (p.slug && String(p.slug) === String(product.id))
+        ) {
+          return false;
+        }
+        if (p.category !== product.category) return false;
+        if (p.isDeleted) return false;
+
+        const s = String(p.status || '').toLowerCase().trim();
+        if (s !== 'available') return false; // Strictly available - excludes 'sold', 'deleted', 'hidden'
+
+        const idStr = String(p.id).toLowerCase();
+        const slugStr = String(p.slug || '').toLowerCase();
+        if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) {
+          return false;
+        }
+
+        return true;
+      })
+      .slice(0, 4);
+  }, [product, products]);
 
   const handleConfirmDelete = async () => {
     if (!product || isDeleting) return;
@@ -1554,8 +1570,17 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
-              {relatedProducts.map((relProd) => (
-                <ProductCard key={relProd.id} product={relProd} onNavigate={onNavigate} />
+              {relatedProducts.map((relProd, idx) => (
+                <ProductCard
+                  key={relProd.id}
+                  product={relProd}
+                  isSaved={(savedProductIds || []).some((id) => String(id) === String(relProd.id))}
+                  isOwner={Boolean(currentUser?.id && String(relProd.seller_id || relProd.seller?.id) === String(currentUser.id))}
+                  onToggleSave={toggleSaveProduct}
+                  onOpenProfile={openUserProfileModal}
+                  priority={idx < 4}
+                  onNavigate={onNavigate}
+                />
               ))}
             </div>
           </div>
