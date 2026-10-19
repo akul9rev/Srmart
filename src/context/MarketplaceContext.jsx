@@ -4312,16 +4312,23 @@ export function MarketplaceProvider({ children }) {
   const getProductBySlug = (slug) => {
     if (!slug) return null;
     try {
+      const deletedIds = getDeletedListingIds();
       const clean = decodeURIComponent(String(slug)).replace(/\/+$/, '').trim().toLowerCase();
-      return products.find(
+      if (deletedIds.has(clean)) return null;
+      const found = products.find(
         (p) =>
           p &&
+          !p.isDeleted &&
           ((p.slug && p.slug.toLowerCase() === clean) ||
            (p.id && String(p.id).toLowerCase() === clean) ||
            (p.title && p.title.toLowerCase().trim() === clean))
       );
+      if (found && (deletedIds.has(String(found.id).toLowerCase()) || (found.slug && deletedIds.has(String(found.slug).toLowerCase())))) {
+        return null;
+      }
+      return found || null;
     } catch (e) {
-      return products.find((p) => p && (p.slug === slug || String(p.id) === String(slug)));
+      return products.find((p) => p && !p.isDeleted && (p.slug === slug || String(p.id) === String(slug))) || null;
     }
   };
 

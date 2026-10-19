@@ -1206,23 +1206,60 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         ? customLocation.trim()
         : locationSelect;
 
-      // Category specific properties
-      const categorySpecs = {
-        ...(brand && { brand }),
-        ...(model && { model }),
-        ...(usageDuration && { usageDuration }),
-        ...(accessories && { accessories }),
-        ...(category === 'Projects' && { projectCourse, components, projectStatus }),
-        ...(category === 'Bike & Scooty' && { brand, gearCount, age, engine }),
-        ...(category === 'Furniture' && { material, dimensions, age }),
-        ...(category === 'Lab & Uniforms' && { size, department: departmentSpec, departmentSpec, usageDuration }),
-        ...(category === 'Textbooks & Notes' && { author, edition, subject, notesIncluded }),
-        ...(category === 'Flat Deals' && {
+      // Category specific properties scoped strictly to the active category
+      let categorySpecs = {};
+      if (category === 'Calculators') {
+        categorySpecs = {
+          ...(brand && { brand }),
+          ...(usageDuration && { usageDuration }),
+          ...(accessories && { accessories }),
+        };
+      } else if (category === 'Projects') {
+        categorySpecs = {
+          ...(projectCourse && { projectCourse }),
+          ...(components && { components }),
+          ...(projectStatus && { projectStatus }),
+        };
+      } else if (category === 'Bike & Scooty') {
+        categorySpecs = {
+          ...(brand && { brand }),
+          ...(gearCount && { gearCount }),
+          ...(age && { age }),
+          ...(engine && { engine }),
+        };
+      } else if (category === 'Furniture') {
+        categorySpecs = {
+          ...(material && { material }),
+          ...(dimensions && { dimensions }),
+          ...(age && { age }),
+        };
+      } else if (category === 'Lab & Uniforms') {
+        categorySpecs = {
+          ...(size && { size }),
+          ...(departmentSpec && { department: departmentSpec, departmentSpec }),
+          ...(usageDuration && { usageDuration }),
+        };
+      } else if (category === 'Textbooks & Notes') {
+        categorySpecs = {
+          ...(author && { author }),
+          ...(edition && { edition }),
+          ...(subject && { subject }),
+          ...(notesIncluded && { notesIncluded }),
+        };
+      } else if (category === 'Flat Deals') {
+        categorySpecs = {
           brokerage: brokerage !== '' && !isNaN(brokerage) ? Number(brokerage) : 0,
           securityDeposit: securityDeposit !== '' && !isNaN(securityDeposit) ? Number(securityDeposit) : null,
           peopleCount,
-        }),
-      };
+        };
+      } else {
+        categorySpecs = {
+          ...(brand && { brand }),
+          ...(model && { model }),
+          ...(usageDuration && { usageDuration }),
+          ...(accessories && { accessories }),
+        };
+      }
 
       const payload = {
         title: title.trim(),

@@ -13,24 +13,37 @@
 DELETE FROM public.messages
 WHERE text = '[UNSENT]' OR text LIKE '[UNSENT]%';
 
--- Step 2: Ensure DELETE RLS policy permits deleting messages on public.messages
+-- Step 2: Ensure DELETE RLS policy permits deleting messages only to the original sender
 DROP POLICY IF EXISTS "Senders can delete their own messages" ON public.messages;
 DROP POLICY IF EXISTS "Participants can delete messages" ON public.messages;
 DROP POLICY IF EXISTS "Anyone can delete messages" ON public.messages;
 DROP POLICY IF EXISTS "Allow delete on messages" ON public.messages;
 
-CREATE POLICY "Allow delete on messages"
-  ON public.messages FOR DELETE TO public
-  USING (true);
+CREATE POLICY "Senders can delete their own messages"
+  ON public.messages FOR DELETE TO authenticated
+  USING (auth.uid() = sender_id);
 
--- Step 3: Ensure UPDATE RLS policy permits updating read state
+-- Step 3: Ensure UPDATE RLS policy permits updating read state only to conversation participants
 DROP POLICY IF EXISTS "Senders can unsend their own messages" ON public.messages;
+DROP POLICY IF EXISTS "Participants can mark messages read" ON public.messages;
 DROP POLICY IF EXISTS "Participants can update messages" ON public.messages;
 
-CREATE POLICY "Participants can update messages"
-  ON public.messages FOR UPDATE TO public
-  USING (true)
-  WITH CHECK (true);
+CREATE POLICY "Participants can mark messages read"
+  ON public.messages FOR UPDATE TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.conversations c
+      WHERE c.id = messages.conversation_id
+        AND (c.buyer_id = auth.uid() OR c.seller_id = auth.uid())
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.conversations c
+      WHERE c.id = messages.conversation_id
+        AND (c.buyer_id = auth.uid() OR c.seller_id = auth.uid())
+    )
+  );
 
 -- Step 4: Drop triggers that block conversation updates when a listing is modified/deleted
 DROP TRIGGER IF EXISTS trg_validate_conversation ON public.conversations;
@@ -50,25 +63,30 @@ CREATE OR REPLACE FUNCTION public.unsend_message(
 RETURNS boolean AS $$
 DECLARE
   v_conv_id UUID := p_conversation_id;
+  v_sender_id UUID;
   v_last_text TEXT;
   v_last_time TIMESTAMPTZ;
   v_count INT;
 BEGIN
-  -- 1. Unconditionally hard delete by message ID if provided
+  -- 1. Hard delete by message ID if provided, enforcing sender authorization
   IF p_message_id IS NOT NULL THEN
-    IF v_conv_id IS NULL THEN
-      SELECT conversation_id INTO v_conv_id
-      FROM public.messages
-      WHERE id = p_message_id;
+    SELECT conversation_id, sender_id INTO v_conv_id, v_sender_id
+    FROM public.messages
+    WHERE id = p_message_id;
+
+    -- Enforce that an authenticated user can only unsend their own messages
+    IF auth.uid() IS NOT NULL AND v_sender_id IS NOT NULL AND v_sender_id <> auth.uid() THEN
+      RAISE EXCEPTION 'Unauthorized: only the original sender can unsend this message.';
     END IF;
 
     DELETE FROM public.messages WHERE id = p_message_id;
   END IF;
 
-  -- 2. Unconditionally hard delete by text content if provided
+  -- 2. Hard delete by text content if provided, scoped to the caller's messages
   IF v_conv_id IS NOT NULL AND p_text IS NOT NULL AND length(trim(p_text)) > 0 THEN
     DELETE FROM public.messages
     WHERE conversation_id = v_conv_id
+      AND (auth.uid() IS NULL OR sender_id = auth.uid())
       AND (
         text = p_text 
         OR TRIM(text) = TRIM(p_text)
@@ -77,11 +95,13 @@ BEGIN
   ELSIF v_conv_id IS NULL AND p_text IS NOT NULL AND length(trim(p_text)) > 0 THEN
     SELECT conversation_id INTO v_conv_id
     FROM public.messages
-    WHERE text = p_text OR TRIM(text) = TRIM(p_text)
+    WHERE (auth.uid() IS NULL OR sender_id = auth.uid())
+      AND (text = p_text OR TRIM(text) = TRIM(p_text))
     LIMIT 1;
 
     DELETE FROM public.messages
-    WHERE text = p_text OR TRIM(text) = TRIM(p_text);
+    WHERE (auth.uid() IS NULL OR sender_id = auth.uid())
+      AND (text = p_text OR TRIM(text) = TRIM(p_text));
   END IF;
 
   -- 3. Safely update conversation last_message snippet
@@ -139,10 +159,13 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
--- Step 7: Grant execute permissions to all roles
-GRANT EXECUTE ON FUNCTION public.unsend_message(UUID, UUID, TEXT) TO authenticated, anon, service_role, public;
-GRANT EXECUTE ON FUNCTION public.unsend_message(UUID, UUID) TO authenticated, anon, service_role, public;
-GRANT EXECUTE ON FUNCTION public.unsend_message(UUID) TO authenticated, anon, service_role, public;
+-- Step 7: Grant execute permissions securely
+REVOKE EXECUTE ON FUNCTION public.unsend_message(UUID, UUID, TEXT) FROM public, anon;
+REVOKE EXECUTE ON FUNCTION public.unsend_message(UUID, UUID) FROM public, anon;
+REVOKE EXECUTE ON FUNCTION public.unsend_message(UUID) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.unsend_message(UUID, UUID, TEXT) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.unsend_message(UUID, UUID) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.unsend_message(UUID) TO authenticated, service_role;
 
 -- Step 8: Update immutability trigger so it only enforces id/created_at immutability on UPDATE
 CREATE OR REPLACE FUNCTION public.enforce_message_immutability()

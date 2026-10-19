@@ -69,6 +69,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     setSelectedImageIndex(0);
     setAsyncProduct(null);
     setFetchError(null);
+    const delIds = getDeletedListingIds();
+    const cleanSlug = String(slug || '').toLowerCase();
+    if (delIds.has(cleanSlug) || (slug && delIds.has(decodeURIComponent(String(slug)).toLowerCase()))) {
+      setFetchAttempted(true);
+      return;
+    }
     setFetchAttempted(false);
     if (isSupabaseConfigured && slug) {
       fetchListing();
@@ -78,7 +84,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   }, [slug, isSupabaseConfigured]);
 
   const liveProduct = getProductBySlug(slug);
-  const product = asyncProduct || liveProduct || initialProduct;
+  const rawProduct = asyncProduct || liveProduct || initialProduct;
+  const deletedIds = getDeletedListingIds();
+  const isDeletedLocally = Boolean(
+    rawProduct?.isDeleted ||
+    (slug && (deletedIds.has(String(slug).toLowerCase()) || deletedIds.has(decodeURIComponent(String(slug)).toLowerCase()))) ||
+    (rawProduct?.id && deletedIds.has(String(rawProduct.id).toLowerCase())) ||
+    (rawProduct?.slug && deletedIds.has(String(rawProduct.slug).toLowerCase()))
+  );
+  const product = isDeletedLocally ? null : rawProduct;
 
   // Live listener for real-time updates while on this product's page
   useEffect(() => {
