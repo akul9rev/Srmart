@@ -155,7 +155,6 @@ export default function BrowsePage({ onNavigate }) {
 
   // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
-  const [pendingNewProducts, setPendingNewProducts] = useState([]);
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
   const prevFilterKeyRef = useRef(filterKey);
@@ -167,7 +166,6 @@ export default function BrowsePage({ onNavigate }) {
 
     if (isFilterChange || !hasLoadedInitialSnapshotRef.current) {
       setDisplayedProducts(freshSorted);
-      setPendingNewProducts([]);
       if (freshSorted.length > 0) {
         hasLoadedInitialSnapshotRef.current = true;
       }
@@ -187,15 +185,7 @@ export default function BrowsePage({ onNavigate }) {
         })
         .filter((item) => item.status !== 'deleted' && item.status !== 'hidden');
 
-      // 2. Identify brand-new items that arrived from other students in realtime
-      const newFromOthers = freshSorted.filter((f) => {
-        const idStr = String(f.id);
-        const isAlreadyShown = displayedIdSet.has(idStr);
-        const isMine = currentUser?.id && String(f.seller_id) === String(currentUser.id);
-        return !isAlreadyShown && !isMine;
-      });
-
-      // 3. User's own new listings appear immediately
+      // 2. User's own new listings appear immediately
       const myNewItems = freshSorted.filter((f) => {
         const idStr = String(f.id);
         const isAlreadyShown = displayedIdSet.has(idStr);
@@ -203,32 +193,13 @@ export default function BrowsePage({ onNavigate }) {
         return !isAlreadyShown && isMine;
       });
 
-      if (newFromOthers.length > 0) {
-        setPendingNewProducts((prevPending) => {
-          const existingPendingIds = new Set(prevPending.map((p) => String(p.id)));
-          const unhandled = newFromOthers.filter((p) => !existingPendingIds.has(String(p.id)));
-          return unhandled.length > 0 ? [...unhandled, ...prevPending] : prevPending;
-        });
-      }
-
       return myNewItems.length > 0 ? [...myNewItems, ...updatedInPlace] : updatedInPlace;
     });
   }, [freshSorted, filterKey, currentUser?.id]);
 
-  const handleShowNewProducts = () => {
-    setDisplayedProducts(freshSorted);
-    setPendingNewProducts([]);
-    if (searchBarRef.current) {
-      searchBarRef.current.scrollIntoView({ behavior: 'smooth' });
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
   const handleClearSearch = () => {
     setSearchQuery('');
     setSelectedCategory('All');
-    setPendingNewProducts([]);
     try {
       sessionStorage.removeItem('srmart_search_query');
       sessionStorage.removeItem('srmart_selected_category');
@@ -360,27 +331,6 @@ export default function BrowsePage({ onNavigate }) {
           </div>
         </div>
 
-        {/* New Items Available Banner - positioned directly above cards layout */}
-        {pendingNewProducts.length > 0 && (
-          <div className="mt-6 mb-2 flex justify-center animate-fadeIn">
-            <button
-              type="button"
-              onClick={handleShowNewProducts}
-              className="inline-flex items-center gap-2.5 px-6 py-2.5 bg-black hover:bg-[#161813] text-white text-xs sm:text-sm font-semibold rounded-full shadow-lg border border-[#70D100]/40 hover:border-[#70D100] hover:scale-105 active:scale-95 transition-all cursor-pointer group"
-            >
-              <span className="flex h-2 w-2 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#70D100] opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#70D100]"></span>
-              </span>
-              <span>
-                {pendingNewProducts.length} new {pendingNewProducts.length === 1 ? 'item' : 'items'} available
-              </span>
-              <span className="text-[#70D100] font-bold group-hover:-translate-y-0.5 transition-transform">
-                ↑
-              </span>
-            </button>
-          </div>
-        )}
 
         {/* Product Cards Grid */}
         <div className="mt-8">
