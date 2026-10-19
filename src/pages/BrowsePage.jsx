@@ -192,7 +192,9 @@ export default function BrowsePage({ onNavigate }) {
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
   const prevFilterKeyRef = useRef(filterKey);
-  const hasLoadedInitialSnapshotRef = useRef(false);
+  const hasLoadedInitialSnapshotRef = useRef(
+    Array.isArray(freshSorted) && freshSorted.length > 0
+  );
 
   useEffect(() => {
     const isFilterChange = prevFilterKeyRef.current !== filterKey;

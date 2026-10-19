@@ -7,6 +7,26 @@ import { sortProducts } from '../utils/productRanking';
 import { useSEO } from '../hooks/useSEO';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 
+function areItemsIdentical(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    String(a.id) === String(b.id) &&
+    a.price === b.price &&
+    a.title === b.title &&
+    a.status === b.status &&
+    a.image === b.image &&
+    a.coverImage === b.coverImage &&
+    a.description === b.description &&
+    a.condition === b.condition &&
+    a.pickupLocation === b.pickupLocation &&
+    a.negotiable === b.negotiable &&
+    a.updated_at === b.updated_at &&
+    a.seller?.name === b.seller?.name &&
+    a.seller?.avatar === b.seller?.avatar
+  );
+}
+
 export default function HomePage({ onNavigate, scrollToSection }) {
   useSEO({
     title: 'SRMART | Buy & Sell Campus Marketplace for SRM',
@@ -22,6 +42,8 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     currentUser,
     openAuthModal,
     setSelectedCategory,
+    selectedCategory = 'All',
+    searchQuery = '',
     conversations,
     savedProductIds,
     toggleSaveProduct,
@@ -113,15 +135,83 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   const savedSet = useMemo(() => new Set((savedProductIds || []).map(String)), [savedProductIds]);
   const currentUserId = currentUser?.id;
 
-  const homeDisplayProducts = useMemo(() => {
+  // Stabilized campus browse items: maintain rock-solid card positions during app boot to eliminate flickering
+  const [displayedHomeProducts, setDisplayedHomeProducts] = useState(() => {
     return sortProducts(filteredProducts, 'recommended', {
       conversations,
       savedProductIds,
       allProducts: products,
       currentUserId: currentUser?.id,
-      isSearchActive: false,
+      isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
+    }).slice(0, 6);
+  });
+
+  const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}`;
+  const prevFilterKeyRef = useRef(filterKey);
+  const hasLoadedInitialSnapshotRef = useRef(
+    Array.isArray(filteredProducts) && filteredProducts.length > 0
+  );
+
+  useEffect(() => {
+    const isFilterChange = prevFilterKeyRef.current !== filterKey;
+    prevFilterKeyRef.current = filterKey;
+
+    const freshTop6 = sortProducts(filteredProducts, 'recommended', {
+      conversations,
+      savedProductIds,
+      allProducts: products,
+      currentUserId: currentUser?.id,
+      isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
+    }).slice(0, 6);
+
+    if (isFilterChange || !hasLoadedInitialSnapshotRef.current) {
+      setDisplayedHomeProducts(freshTop6);
+      if (freshTop6.length > 0) {
+        hasLoadedInitialSnapshotRef.current = true;
+      }
+      return;
+    }
+
+    setDisplayedHomeProducts((prev) => {
+      if (!prev || prev.length === 0) return freshTop6;
+
+      const deletedIds = getDeletedListingIds();
+      let hasAnyChange = false;
+
+      // Update existing 6 cards IN-PLACE so card positions never jump or flicker
+      const updatedInPlace = prev
+        .map((oldItem) => {
+          const fresh = (Array.isArray(products) ? products : []).find(
+            (f) => String(f.id) === String(oldItem.id)
+          );
+          if (!fresh) return oldItem;
+          if (areItemsIdentical(oldItem, fresh)) {
+            return oldItem; // Exact same reference - zero re-render!
+          }
+          hasAnyChange = true;
+          return { ...oldItem, ...fresh };
+        })
+        .filter((item) => {
+          const idStr = String(item.id).toLowerCase();
+          const slugStr = String(item.slug || '').toLowerCase();
+          const isDeleted =
+            deletedIds.has(idStr) ||
+            (slugStr && deletedIds.has(slugStr)) ||
+            item.status === 'deleted' ||
+            item.status === 'hidden';
+          if (isDeleted) hasAnyChange = true;
+          return !isDeleted;
+        });
+
+      if (updatedInPlace.length >= Math.min(prev.length, freshTop6.length)) {
+        return hasAnyChange ? updatedInPlace : prev;
+      }
+
+      const existingIds = new Set(updatedInPlace.map((p) => String(p.id)));
+      const fillers = freshTop6.filter((p) => !existingIds.has(String(p.id)));
+      return [...updatedInPlace, ...fillers].slice(0, 6);
     });
-  }, [filteredProducts, conversations, savedProductIds, products, currentUser?.id]);
+  }, [filteredProducts, filterKey, conversations, savedProductIds, products, currentUser?.id, searchQuery]);
 
   useEffect(() => {
     if (scrollToSection === 'how-it-works' || window.location.hash === '#how-it-works' || window.location.pathname === '/process') {
@@ -503,7 +593,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
           {/* Product Cards Grid (Top 6 Items Preview) */}
           <div className="mt-5 sm:mt-12">
-            {listingsError ? (
+            {listingsError && displayedHomeProducts.length === 0 && filteredProducts.length === 0 ? (
               <div className="text-center py-16 bg-white rounded-card border border-black/10 p-8 max-w-md mx-auto">
                 <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto mb-3 text-xl font-bold">
                   ⚠️
@@ -519,10 +609,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                   Try Again
                 </button>
               </div>
-            ) : filteredProducts.length > 0 ? (
+            ) : (displayedHomeProducts.length > 0 || filteredProducts.length > 0) ? (
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start">
-                  {homeDisplayProducts.slice(0, 6).map((product, index) => (
+                  {displayedHomeProducts.map((product, index) => (
                     <ProductCard
                       key={product.id}
                       product={product}

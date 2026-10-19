@@ -1,20 +1,17 @@
 import React, { useState, useRef, memo } from 'react';
-import { useMarketplace } from '../context/MarketplaceContext';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 
 function ProductCardComponent({
   product,
   onNavigate,
-  isSaved: propIsSaved,
-  isOwner: propIsOwner,
+  isSaved: propIsSaved = false,
+  isOwner: propIsOwner = false,
   onToggleSave,
   onOpenProfile,
   priority = false,
 }) {
-  const context = useMarketplace();
-  const toggleSaveProduct = onToggleSave || context.toggleSaveProduct;
-  const openUserProfileModal = onOpenProfile || context.openUserProfileModal;
-  const currentUser = context.currentUser;
+  const toggleSaveProduct = onToggleSave;
+  const openUserProfileModal = onOpenProfile;
 
   const rafRef = useRef(null);
 
@@ -41,9 +38,8 @@ function ProductCardComponent({
     }
   };
 
-  const isSaved = propIsSaved !== undefined
-    ? propIsSaved
-    : (context.savedProductIds || []).some((id) => String(id) === String(product?.id));
+  const isSaved = Boolean(propIsSaved);
+  const isOwner = Boolean(propIsOwner);
   const isSold = product?.status === 'sold';
 
   // Pure derived image URL: zero double-rendering and zero state lag
@@ -56,35 +52,21 @@ function ProductCardComponent({
     (product?.images && product?.images[0]) ||
     '/images/placeholder.svg';
 
-  const [imgLoaded, setImgLoaded] = useState(false);
   const [imgError, setImgError] = useState(false);
-
-  const isOwner = propIsOwner !== undefined
-    ? propIsOwner
-    : Boolean(
-        currentUser?.id &&
-        product &&
-        (
-          (product.seller?.id && String(currentUser.id) === String(product.seller.id)) ||
-          (product.seller_id && String(currentUser.id) === String(product.seller_id))
-        )
-      );
 
   const displaySellerName =
     (product.seller?.name && product.seller.name !== 'SRM Student' ? product.seller.name : null) ||
     product.specifications?.seller_name ||
-    (isOwner && (currentUser?.name || currentUser?.full_name)) ||
     product.seller?.name ||
     'SRM Student';
 
   const displaySellerYear =
     (product.seller?.year && product.seller.year !== 'Student' ? product.seller.year : null) ||
     product.specifications?.seller_year ||
-    (isOwner && (currentUser?.year || currentUser?.year_of_study)) ||
     product.seller?.year ||
     'Student';
 
-  const rawSellerAvatar = (isOwner && currentUser?.avatar) || product.seller?.avatar || product.seller?.avatar_url || null;
+  const rawSellerAvatar = product.seller?.avatar || product.seller?.avatar_url || null;
   const sellerAvatar = sanitizeAvatar(rawSellerAvatar);
 
   const displaySellerDepartment =
@@ -130,12 +112,11 @@ function ProductCardComponent({
           <img
             src={imgError ? '/images/placeholder.svg' : (displayImage || '/images/placeholder.svg')}
             alt={`${product.title} - ${product.category || 'Item'} on SRMART`}
-            onLoad={() => setImgLoaded(true)}
             onError={() => {
               setImgError(true);
             }}
-            className={`w-full h-full object-cover transition-[transform,opacity] duration-300 md:group-hover:scale-105 ${
-              isSold ? 'opacity-40 grayscale' : (imgLoaded || priority) ? 'opacity-100' : 'opacity-90'
+            className={`w-full h-full object-cover transition-transform duration-300 md:group-hover:scale-105 ${
+              isSold ? 'opacity-40 grayscale' : 'opacity-100'
             }`}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
@@ -327,7 +308,40 @@ function ProductCardComponent({
   );
 }
 
-const ProductCard = memo(ProductCardComponent);
+function areCardsEqual(prevProps, nextProps) {
+  if (prevProps.isSaved !== nextProps.isSaved) return false;
+  if (prevProps.isOwner !== nextProps.isOwner) return false;
+  if (prevProps.priority !== nextProps.priority) return false;
+  if (prevProps.onNavigate !== nextProps.onNavigate) return false;
+  if (prevProps.onToggleSave !== nextProps.onToggleSave) return false;
+  if (prevProps.onOpenProfile !== nextProps.onOpenProfile) return false;
+
+  const pA = prevProps.product;
+  const pB = nextProps.product;
+  if (pA === pB) return true;
+  if (!pA || !pB) return false;
+
+  return (
+    String(pA.id) === String(pB.id) &&
+    pA.title === pB.title &&
+    pA.price === pB.price &&
+    pA.status === pB.status &&
+    pA.image === pB.image &&
+    pA.coverImage === pB.coverImage &&
+    pA.cover_image === pB.cover_image &&
+    pA.pickupLocation === pB.pickupLocation &&
+    pA.negotiable === pB.negotiable &&
+    pA.category === pB.category &&
+    pA.brokerage === pB.brokerage &&
+    pA.seller?.name === pB.seller?.name &&
+    pA.seller?.avatar === pB.seller?.avatar &&
+    pA.seller?.avatar_url === pB.seller?.avatar_url &&
+    pA.seller?.year === pB.seller?.year &&
+    pA.seller?.department === pB.seller?.department
+  );
+}
+
+const ProductCard = memo(ProductCardComponent, areCardsEqual);
 export default ProductCard;
 
 
