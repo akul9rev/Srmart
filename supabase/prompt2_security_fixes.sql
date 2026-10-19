@@ -26,7 +26,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 DROP TRIGGER IF EXISTS trg_enforce_message_immutability ON public.messages;
 CREATE TRIGGER trg_enforce_message_immutability
@@ -79,7 +79,7 @@ BEGIN
   FROM public.profiles p
   WHERE p.id = auth.uid();
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 GRANT EXECUTE ON FUNCTION public.get_my_private_profile() TO authenticated;
 
