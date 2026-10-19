@@ -143,7 +143,7 @@ export default function BrowsePage({ onNavigate }) {
     };
   }, []);
 
-  const sortedProducts = useMemo(() => {
+  const freshSorted = useMemo(() => {
     return sortProducts(filteredProducts, sortBy, {
       conversations,
       savedProductIds,
@@ -153,9 +153,82 @@ export default function BrowsePage({ onNavigate }) {
     });
   }, [filteredProducts, sortBy, conversations, savedProductIds, products, currentUser?.id, searchQuery]);
 
+  // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
+  const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
+  const [pendingNewProducts, setPendingNewProducts] = useState([]);
+
+  const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
+  const prevFilterKeyRef = useRef(filterKey);
+  const hasLoadedInitialSnapshotRef = useRef(false);
+
+  useEffect(() => {
+    const isFilterChange = prevFilterKeyRef.current !== filterKey;
+    prevFilterKeyRef.current = filterKey;
+
+    if (isFilterChange || !hasLoadedInitialSnapshotRef.current) {
+      setDisplayedProducts(freshSorted);
+      setPendingNewProducts([]);
+      if (freshSorted.length > 0) {
+        hasLoadedInitialSnapshotRef.current = true;
+      }
+      return;
+    }
+
+    setDisplayedProducts((prev) => {
+      if (!prev || prev.length === 0) return freshSorted;
+
+      const displayedIdSet = new Set(prev.map((p) => String(p.id)));
+
+      // 1. Update existing cards IN-PLACE without shifting positions or swapping card slots
+      const updatedInPlace = prev
+        .map((oldItem) => {
+          const fresh = freshSorted.find((f) => String(f.id) === String(oldItem.id));
+          return fresh ? { ...oldItem, ...fresh } : oldItem;
+        })
+        .filter((item) => item.status !== 'deleted' && item.status !== 'hidden');
+
+      // 2. Identify brand-new items that arrived from other students in realtime
+      const newFromOthers = freshSorted.filter((f) => {
+        const idStr = String(f.id);
+        const isAlreadyShown = displayedIdSet.has(idStr);
+        const isMine = currentUser?.id && String(f.seller_id) === String(currentUser.id);
+        return !isAlreadyShown && !isMine;
+      });
+
+      // 3. User's own new listings appear immediately
+      const myNewItems = freshSorted.filter((f) => {
+        const idStr = String(f.id);
+        const isAlreadyShown = displayedIdSet.has(idStr);
+        const isMine = currentUser?.id && String(f.seller_id) === String(currentUser.id);
+        return !isAlreadyShown && isMine;
+      });
+
+      if (newFromOthers.length > 0) {
+        setPendingNewProducts((prevPending) => {
+          const existingPendingIds = new Set(prevPending.map((p) => String(p.id)));
+          const unhandled = newFromOthers.filter((p) => !existingPendingIds.has(String(p.id)));
+          return unhandled.length > 0 ? [...unhandled, ...prevPending] : prevPending;
+        });
+      }
+
+      return myNewItems.length > 0 ? [...myNewItems, ...updatedInPlace] : updatedInPlace;
+    });
+  }, [freshSorted, filterKey, currentUser?.id]);
+
+  const handleShowNewProducts = () => {
+    setDisplayedProducts(freshSorted);
+    setPendingNewProducts([]);
+    if (searchBarRef.current) {
+      searchBarRef.current.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const handleClearSearch = () => {
     setSearchQuery('');
     setSelectedCategory('All');
+    setPendingNewProducts([]);
     try {
       sessionStorage.removeItem('srmart_search_query');
       sessionStorage.removeItem('srmart_selected_category');
@@ -209,7 +282,7 @@ export default function BrowsePage({ onNavigate }) {
         <div className="mt-5 flex items-center justify-between gap-2 border-b border-black/10 pb-3 font-medium">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-black/75 truncate text-[11px] min-[360px]:text-xs sm:text-sm">
-              Showing <strong className="text-black font-semibold">{sortedProducts.length}</strong> items {selectedCategory !== 'All' ? <>in <strong className="text-[#3F7700]">{selectedCategory}</strong></> : 'listed on campus'}
+              Showing <strong className="text-black font-semibold">{displayedProducts.length}</strong> items {selectedCategory !== 'All' ? <>in <strong className="text-[#3F7700]">{selectedCategory}</strong></> : 'listed on campus'}
             </span>
             {(searchQuery || selectedCategory !== 'All') && (
               <button
@@ -287,14 +360,36 @@ export default function BrowsePage({ onNavigate }) {
           </div>
         </div>
 
+        {/* Floating "New Items Available" Banner (Twitter/Reddit pattern) */}
+        {pendingNewProducts.length > 0 && (
+          <div className="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-40 animate-bounce">
+            <button
+              type="button"
+              onClick={handleShowNewProducts}
+              className="inline-flex items-center gap-2.5 px-5 py-2.5 bg-black/90 hover:bg-[#0f110d] text-white text-xs sm:text-sm font-semibold rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.35)] border border-white/15 backdrop-blur-md hover:scale-105 active:scale-95 transition-all cursor-pointer group"
+            >
+              <span className="flex h-2 w-2 relative">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#70D100] opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#70D100]"></span>
+              </span>
+              <span>
+                {pendingNewProducts.length} new {pendingNewProducts.length === 1 ? 'item' : 'items'} available
+              </span>
+              <span className="text-[#70D100] font-bold group-hover:-translate-y-0.5 transition-transform">
+                ↑
+              </span>
+            </button>
+          </div>
+        )}
+
         {/* Product Cards Grid */}
         <div className="mt-8">
-          {loading && sortedProducts.length === 0 ? (
+          {loading && displayedProducts.length === 0 ? (
             <div className="text-center py-20 bg-[#0f110d] rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6 animate-fadeIn">
               <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
               <p className="text-white/60 text-sm font-medium">Loading campus listings...</p>
             </div>
-          ) : listingsError && sortedProducts.length === 0 ? (
+          ) : listingsError && displayedProducts.length === 0 ? (
             <div className="text-center py-16 bg-[#0f110d] rounded-3xl border border-red-500/30 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6 animate-fadeIn">
               <div className="w-14 h-14 rounded-2xl bg-red-500/10 text-red-400 flex items-center justify-center mx-auto text-xl font-bold border border-red-500/30">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -317,9 +412,9 @@ export default function BrowsePage({ onNavigate }) {
                 </button>
               </div>
             </div>
-          ) : sortedProducts.length > 0 ? (
+          ) : displayedProducts.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start md:items-stretch">
-              {sortedProducts.map((product) => (
+              {displayedProducts.map((product) => (
                 <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
               ))}
             </div>

@@ -527,6 +527,12 @@ export function MarketplaceProvider({ children }) {
   const refreshConvsDebouncedRef = useRef(null);
   const [conversations, setConversations] = useState(() => {
     try {
+      let cachedUserId = null;
+      try {
+        const cachedSession = localStorage.getItem('srmart_auth_session');
+        if (cachedSession) cachedUserId = JSON.parse(cachedSession)?.id;
+      } catch (e) {}
+
       const unsentIds = chatService.getUnsentMessageIds();
       const isMsgDeleted = (m) => {
         if (!m || !m.id) return true;
@@ -591,12 +597,6 @@ export function MarketplaceProvider({ children }) {
               productPrice: isDeletedListing ? null : c.productPrice,
             };
           });
-
-      let cachedUserId = null;
-      try {
-        const cachedSession = localStorage.getItem('srmart_auth_session');
-        if (cachedSession) cachedUserId = JSON.parse(cachedSession)?.id;
-      } catch (e) {}
 
       let savedLocal = null;
       if (cachedUserId) {
