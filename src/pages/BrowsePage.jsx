@@ -9,10 +9,11 @@ export default function BrowsePage({ onNavigate }) {
   const {
     products,
     filteredProducts,
+    currentUser,
     searchQuery,
     setSearchQuery,
-    selectedCategory,
     setSelectedCategory,
+    selectedCategory,
     conversations,
     savedProductIds,
     loading,
@@ -108,8 +109,14 @@ export default function BrowsePage({ onNavigate }) {
   }, []);
 
   const sortedProducts = useMemo(() => {
-    return sortProducts(filteredProducts, sortBy, { conversations, savedProductIds, allProducts: products });
-  }, [filteredProducts, sortBy, conversations, savedProductIds, products]);
+    return sortProducts(filteredProducts, sortBy, {
+      conversations,
+      savedProductIds,
+      allProducts: products,
+      currentUserId: currentUser?.id,
+      isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
+    });
+  }, [filteredProducts, sortBy, conversations, savedProductIds, products, currentUser?.id, searchQuery]);
 
   const handleClearSearch = () => {
     setSearchQuery('');

@@ -45,7 +45,13 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     const valid = rawList.filter(
       (p) => p && p.id && p.status === 'available' && !p.isDeleted && p.status !== 'deleted' && p.status !== 'hidden'
     );
-    return sortProducts(valid, 'recommended').slice(0, 2);
+    return sortProducts(valid, 'recommended', {
+      conversations,
+      savedProductIds,
+      allProducts: products,
+      currentUserId: currentUser?.id,
+      isSearchActive: false,
+    }).slice(0, 2);
   });
 
   useEffect(() => {
@@ -57,7 +63,13 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       return;
     }
 
-    const freshDeals = sortProducts(valid, 'recommended').slice(0, 2);
+    const freshDeals = sortProducts(valid, 'recommended', {
+      conversations,
+      savedProductIds,
+      allProducts: products,
+      currentUserId: currentUser?.id,
+      isSearchActive: false,
+    }).slice(0, 2);
     if (freshDeals.length === 0) return;
 
     setDealsItems((prev) => {
@@ -76,7 +88,17 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
       return freshDeals;
     });
-  }, [products]);
+  }, [products, currentUser?.id, conversations, savedProductIds]);
+
+  const homeDisplayProducts = useMemo(() => {
+    return sortProducts(filteredProducts, 'recommended', {
+      conversations,
+      savedProductIds,
+      allProducts: products,
+      currentUserId: currentUser?.id,
+      isSearchActive: false,
+    });
+  }, [filteredProducts, conversations, savedProductIds, products, currentUser?.id]);
 
   useEffect(() => {
     if (scrollToSection === 'how-it-works' || window.location.hash === '#how-it-works' || window.location.pathname === '/process') {
@@ -468,7 +490,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
             ) : filteredProducts.length > 0 ? (
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start">
-                  {filteredProducts.slice(0, 6).map((product) => (
+                  {homeDisplayProducts.slice(0, 6).map((product) => (
                     <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
                   ))}
                 </div>

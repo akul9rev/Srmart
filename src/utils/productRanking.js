@@ -121,7 +121,7 @@ export function calculateRecommendedScore(
 export function sortProducts(
   products,
   sortBy = 'recommended',
-  { conversations = [], savedProductIds = [], allProducts = [] } = {}
+  { conversations = [], savedProductIds = [], allProducts = [], currentUserId = null, isSearchActive = false } = {}
 ) {
   if (!Array.isArray(products) || products.length === 0) return [];
 
@@ -184,6 +184,9 @@ export function sortProducts(
   const sortTimestamp = Date.now();
   const catalog = Array.isArray(allProducts) && allProducts.length > 0 ? allProducts : cleanProducts;
 
+  const rawUserId = typeof currentUserId === 'object' && currentUserId !== null ? currentUserId.id : currentUserId;
+  const myIdStr = rawUserId ? String(rawUserId).trim().toLowerCase() : null;
+
   // Build category affinity weights once in O(K)
   const userCategoryWeights = new Map();
 
@@ -224,9 +227,24 @@ export function sortProducts(
     const dateVal = product.created_at || product.createdAt || product.listedDate;
     const parsedTime = dateVal ? new Date(dateVal).getTime() : 0;
 
+    const sellerUid =
+      product.seller?.id ||
+      product.seller_id ||
+      product.sellerId ||
+      product.userId ||
+      product.user_id;
+
+    const isOwnListing = Boolean(
+      !isSearchActive &&
+      myIdStr &&
+      sellerUid &&
+      String(sellerUid).trim().toLowerCase() === myIdStr
+    );
+
     return {
       product,
       isAvailable: product.status !== 'sold',
+      isOwnListing,
       // Round score to 2 decimal places to avoid microsecond floating-point flutter
       score: Math.round((Number.isFinite(rawScore) ? rawScore : 0) * 100) / 100,
       timestamp: !isNaN(parsedTime) ? parsedTime : 0,
@@ -240,17 +258,21 @@ export function sortProducts(
     if (a.isAvailable && !b.isAvailable) return -1;
     if (!a.isAvailable && b.isAvailable) return 1;
 
-    // 2. Score comparison
+    // 2. Recommended Ownership Tier: Push logged-in user's own listings to the end
+    if (!a.isOwnListing && b.isOwnListing) return -1;
+    if (a.isOwnListing && !b.isOwnListing) return 1;
+
+    // 3. Score comparison
     if (b.score !== a.score) {
       return b.score - a.score;
     }
 
-    // 3. Tie-breaker: Newer items first
+    // 4. Tie-breaker: Newer items first
     if (b.timestamp !== a.timestamp) {
       return b.timestamp - a.timestamp;
     }
 
-    // 4. Deterministic Tie-breaker: Consistent string order by ID
+    // 5. Deterministic Tie-breaker: Consistent string order by ID
     return a.idStr.localeCompare(b.idStr);
   });
 
