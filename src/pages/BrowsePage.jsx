@@ -248,21 +248,8 @@ export default function BrowsePage({ onNavigate }) {
 
       if (myNewItems.length > 0) hasAnyChange = true;
 
-      // 3. New server listings are smoothly appended at the end so existing cards don't jump
-      const missingRemoteItems = freshSorted.filter((f) => {
-        const sellerId = f.seller_id || f.seller?.id;
-        return (
-          !displayedIdSet.has(String(f.id)) &&
-          (!currentUser?.id || !sellerId || String(sellerId) !== String(currentUser.id))
-        );
-      });
-      if (missingRemoteItems.length > 0) {
-        hasAnyChange = true;
-        return myNewItems.length > 0
-          ? [...myNewItems, ...updatedInPlace, ...missingRemoteItems]
-          : [...updatedInPlace, ...missingRemoteItems];
-      }
-
+      // 3. New server listings from other students are NOT injected into the feed while browsing.
+      // They only appear when the user reloads or switches categories/filters, keeping browsing 100% frozen and stable.
       if (!hasAnyChange) return prev; // Identical: skip re-rendering entirely!
 
       return myNewItems.length > 0 ? [...myNewItems, ...updatedInPlace] : updatedInPlace;
