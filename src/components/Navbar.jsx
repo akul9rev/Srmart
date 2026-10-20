@@ -16,6 +16,9 @@ export default function Navbar({ currentPath, onNavigate }) {
     }
     if (typeof onNavigate === 'function') {
       onNavigate(path);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new Event('popstate'));
     }
     setMobileMenuOpen(false);
   };
