@@ -203,7 +203,9 @@ export default function HomePage({ onNavigate, scrollToSection }) {
             deletedIds.has(idStr) ||
             (slugStr && deletedIds.has(slugStr)) ||
             item.status === 'deleted' ||
-            item.status === 'hidden';
+            item.status === 'hidden' ||
+            item.status === 'sold' ||
+            (item.status && item.status !== 'available');
           if (isDeleted) hasAnyChange = true;
           return !isDeleted;
         });
@@ -232,6 +234,11 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
   const handleNav = (path, e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (path === '/browse' || (typeof path === 'string' && path.startsWith('/browse?'))) {
+      try {
+        sessionStorage.removeItem('srmart_browse_scroll_pos');
+      } catch (err) {}
+    }
     if (typeof onNavigate === 'function') {
       onNavigate(path);
     } else if (typeof window !== 'undefined') {

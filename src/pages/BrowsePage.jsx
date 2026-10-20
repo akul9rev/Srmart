@@ -197,11 +197,22 @@ export default function BrowsePage({ onNavigate }) {
       if (savedScroll !== null && savedScroll !== undefined) {
         const targetY = parseInt(savedScroll, 10);
         if (!isNaN(targetY) && targetY > 0) {
-          const timer = setTimeout(() => {
-            window.scrollTo({ top: targetY, behavior: 'instant' });
-            sessionStorage.removeItem('srmart_browse_scroll_pos');
-          }, 60);
-          return () => clearTimeout(timer);
+          let attempts = 0;
+          let rafId;
+          const restoreScroll = () => {
+            attempts++;
+            const maxScroll = (document.documentElement.scrollHeight || document.body.scrollHeight) - window.innerHeight;
+            if (maxScroll >= targetY || attempts >= 15) {
+              window.scrollTo({ top: targetY, behavior: 'instant' });
+              sessionStorage.removeItem('srmart_browse_scroll_pos');
+            } else {
+              rafId = requestAnimationFrame(restoreScroll);
+            }
+          };
+          rafId = requestAnimationFrame(restoreScroll);
+          return () => {
+            if (rafId) cancelAnimationFrame(rafId);
+          };
         }
       }
     } catch (e) {}

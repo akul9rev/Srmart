@@ -33,7 +33,7 @@ export const listingService = {
   /**
    * Fetch paginated listings with search, category filtering & sorting
    */
-  async getListings({ page = 1, limit = 200, category = 'All', searchQuery = '', sortBy = 'recent' } = {}) {
+  async getListings({ page = 1, limit = 200, category = 'All', searchQuery = '', sortBy = 'recent', status = null } = {}) {
     if (!isSupabaseConfigured) return { data: [], count: 0 };
 
     const from = (page - 1) * limit;
@@ -69,8 +69,18 @@ export const listingService = {
           department,
           avatar_url
         )
-      `)
-      .in('status', ['available', 'sold']);
+      `);
+
+    // Status Filter (defaults to available and sold for backwards compatibility)
+    if (status) {
+      if (Array.isArray(status)) {
+        query = query.in('status', status);
+      } else {
+        query = query.eq('status', status);
+      }
+    } else {
+      query = query.in('status', ['available', 'sold']);
+    }
 
     // Filter by Category
     if (category && category !== 'All') {
@@ -85,13 +95,13 @@ export const listingService = {
       }
     }
 
-    // Apply Sorting
+    // Apply Sorting (explicitly placing NULL prices last so null rows don't hijack top spots)
     if (sortBy === 'price-asc') {
-      query = query.order('price', { ascending: true });
+      query = query.order('price', { ascending: true, nullsFirst: false });
     } else if (sortBy === 'price-desc') {
-      query = query.order('price', { ascending: false });
+      query = query.order('price', { ascending: false, nullsFirst: false });
     } else {
-      query = query.order('created_at', { ascending: false });
+      query = query.order('created_at', { ascending: false, nullsFirst: false });
     }
 
     query = query.range(from, to);

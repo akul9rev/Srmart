@@ -4888,6 +4888,8 @@ export function MarketplaceProvider({ children }) {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMoreListings, setHasMoreListings] = useState(true);
   const currentPageRef = useRef(1);
+  const activeCategoryReqRef = useRef(0);
+  const activeSearchReqRef = useRef(0);
 
   // Reset pagination & perform deep category fetch across full database when category changes
   useEffect(() => {
@@ -4896,15 +4898,17 @@ export function MarketplaceProvider({ children }) {
 
     if (!isSupabaseConfigured || !selectedCategory || selectedCategory === 'All') return;
 
-    let isMounted = true;
+    const reqId = ++activeCategoryReqRef.current;
     const activeSort = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
+
     listingService.getListings({
       category: selectedCategory,
       limit: 50,
       page: 1,
       sortBy: activeSort,
+      status: 'available',
     }).then(({ data: catListings }) => {
-      if (!isMounted || !Array.isArray(catListings)) return;
+      if (reqId !== activeCategoryReqRef.current || !Array.isArray(catListings)) return;
       if (catListings.length < 50) {
         setHasMoreListings(false);
       }
@@ -4920,10 +4924,6 @@ export function MarketplaceProvider({ children }) {
     }).catch((err) => {
       console.debug('Category fetch notice:', err);
     });
-
-    return () => {
-      isMounted = false;
-    };
   }, [selectedCategory, isSupabaseConfigured]);
 
   // Deep Server Search Fallback: Searches full database beyond local memory without lagging typing
@@ -4937,6 +4937,7 @@ export function MarketplaceProvider({ children }) {
     currentPageRef.current = 1;
     setHasMoreListings(true);
     setIsDeepSearching(true);
+    const reqId = ++activeSearchReqRef.current;
 
     const timer = setTimeout(async () => {
       try {
@@ -4945,8 +4946,11 @@ export function MarketplaceProvider({ children }) {
           searchQuery: trimmed,
           category: selectedCategory,
           sortBy: activeSort,
+          status: 'available',
           limit: 40,
         });
+
+        if (reqId !== activeSearchReqRef.current) return; // Stale search result discarded
 
         if (Array.isArray(serverMatches)) {
           if (serverMatches.length < 40) {
@@ -4966,7 +4970,9 @@ export function MarketplaceProvider({ children }) {
       } catch (err) {
         console.debug('Deep search notice:', err);
       } finally {
-        setIsDeepSearching(false);
+        if (reqId === activeSearchReqRef.current) {
+          setIsDeepSearching(false);
+        }
       }
     }, 350);
 
@@ -4985,6 +4991,7 @@ export function MarketplaceProvider({ children }) {
         sortBy: sortByValue,
         category: categoryValue || selectedCategory,
         searchQuery: activeSearch,
+        status: 'available',
         limit: 50,
       });
 
@@ -5021,6 +5028,7 @@ export function MarketplaceProvider({ children }) {
         category: selectedCategory,
         sortBy: activeSort,
         searchQuery: activeSearch,
+        status: 'available',
       });
 
       if (Array.isArray(moreListings) && moreListings.length > 0) {
