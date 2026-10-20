@@ -24,6 +24,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     toggleChatDrawer,
     openOwnerRequestsForProduct,
     setSelectedCategory,
+    setSearchQuery,
     openUserProfileModal,
     isListingReported,
     refreshUserData,
@@ -57,7 +58,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   };
 
-  const handleBack = () => {
+  const handleBack = (e) => {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
     try {
       const prev = sessionStorage.getItem('srmart_prev_path');
       if (prev && !prev.startsWith('/product/')) {
@@ -72,6 +75,47 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
 
     handleNav('/browse');
+  };
+
+  const handleMarketplaceClick = (e) => {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    if (typeof setSelectedCategory === 'function') {
+      setSelectedCategory('All');
+    }
+    if (typeof setSearchQuery === 'function') {
+      setSearchQuery('');
+    }
+    try {
+      sessionStorage.removeItem('srmart_selected_category');
+      sessionStorage.removeItem('srmart_search_query');
+    } catch {}
+    handleNav('/browse');
+  };
+
+  const handleCategoryClick = (e) => {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    const rawCat = product?.category && product.category !== 'Item' ? product.category : 'All';
+    if (typeof setSelectedCategory === 'function') {
+      setSelectedCategory(rawCat);
+    }
+    if (typeof setSearchQuery === 'function') {
+      setSearchQuery('');
+    }
+    try {
+      if (rawCat !== 'All') {
+        sessionStorage.setItem('srmart_selected_category', rawCat);
+      } else {
+        sessionStorage.removeItem('srmart_selected_category');
+      }
+      sessionStorage.removeItem('srmart_search_query');
+    } catch {}
+    if (rawCat && rawCat !== 'All') {
+      handleNav(`/browse?category=${encodeURIComponent(rawCat)}`);
+    } else {
+      handleNav('/browse');
+    }
   };
 
   const fetchListing = () => {
@@ -102,20 +146,21 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const prevSlugRef = useRef(slug);
 
   useEffect(() => {
-    if (prevSlugRef.current !== slug) {
+    const isNewSlug = prevSlugRef.current !== slug;
+    if (isNewSlug) {
       prevSlugRef.current = slug;
       window.scrollTo({ top: 0, behavior: 'instant' });
+      setSelectedImageIndex(0);
+      setAsyncProduct(null);
+      setFetchError(null);
+      setFetchAttempted(false);
     }
-    setSelectedImageIndex(0);
-    setAsyncProduct(null);
-    setFetchError(null);
     const delIds = getDeletedListingIds();
     const cleanSlug = String(slug || '').toLowerCase();
     if (delIds.has(cleanSlug) || (slug && delIds.has(decodeURIComponent(String(slug)).toLowerCase()))) {
       setFetchAttempted(true);
       return;
     }
-    setFetchAttempted(false);
     if (isSupabaseConfigured && slug) {
       fetchListing();
     } else {
@@ -124,7 +169,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   }, [slug, isSupabaseConfigured]);
 
   const liveProduct = getProductBySlug(slug);
-  const rawProduct = asyncProduct || liveProduct || initialProduct;
+  const rawProduct = (asyncProduct && (String(asyncProduct.slug || '') === String(slug || '') || String(asyncProduct.id || '') === String(slug || '')))
+    ? asyncProduct
+    : (liveProduct || initialProduct);
   const deletedIds = getDeletedListingIds();
   const isDeletedLocally = Boolean(
     rawProduct?.isDeleted ||
@@ -618,7 +665,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     );
   }
 
-  if (fetching || (!product && !fetchAttempted)) {
+  if (!product && (fetching || !fetchAttempted)) {
     return (
       <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
         <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
@@ -973,6 +1020,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         {/* Mobile Quick Back Navigation */}
         <div className="flex sm:hidden items-center justify-between gap-3 mb-4">
           <button
+            type="button"
             onClick={handleBack}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/5 hover:bg-black/10 text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer active:scale-95"
             aria-label="Back"
@@ -982,14 +1030,20 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             </svg>
             <span>Back</span>
           </button>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#70D100] px-2.5 py-0.5 rounded-full bg-[#70D100]/15 border border-[#70D100]/30 truncate max-w-[160px]">
+          <button
+            type="button"
+            onClick={handleCategoryClick}
+            className="text-[11px] font-semibold uppercase tracking-wider text-[#70D100] px-2.5 py-0.5 rounded-full bg-[#70D100]/15 border border-[#70D100]/30 hover:bg-[#70D100]/25 transition-all truncate max-w-[160px] cursor-pointer active:scale-95"
+            title={`Browse ${product?.category || 'all items'}`}
+          >
             {product?.category || 'Item'}
-          </span>
+          </button>
         </div>
 
         {/* Desktop Breadcrumb Navigation */}
-        <div className="hidden sm:flex items-center gap-2.5 text-xs text-dark-grey/80 mb-6 font-medium">
+        <div className="hidden sm:flex items-center gap-2.5 text-xs text-dark-grey/80 mb-6 font-medium select-none">
           <button
+            type="button"
             onClick={handleBack}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/5 hover:bg-black/10 text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer active:scale-95"
             aria-label="Back"
@@ -1000,21 +1054,23 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             <span>Back</span>
           </button>
           <span className="text-black/30">|</span>
-          <button onClick={() => handleNav('/browse')} className="hover:text-black transition-colors cursor-pointer">
+          <button
+            type="button"
+            onClick={handleMarketplaceClick}
+            className="hover:text-black hover:underline underline-offset-2 transition-colors cursor-pointer text-dark-grey/90"
+          >
             Marketplace
           </button>
-          <span>/</span>
+          <span className="text-black/30">/</span>
           <button
-            onClick={() => {
-              setSelectedCategory(product?.category || 'All');
-              handleNav('/browse');
-            }}
-            className="text-black/50 hover:text-black transition-colors cursor-pointer"
+            type="button"
+            onClick={handleCategoryClick}
+            className="text-black/60 hover:text-black hover:underline underline-offset-2 transition-colors cursor-pointer"
           >
             {product?.category || 'All'}
           </button>
-          <span>/</span>
-          <span className="text-black truncate max-w-[200px]">{product?.title || 'Item'}</span>
+          <span className="text-black/30">/</span>
+          <span className="text-black truncate max-w-[200px] font-semibold">{product?.title || 'Item'}</span>
         </div>
 
         {/* PERMANENT REPORTED LISTING BANNER */}
