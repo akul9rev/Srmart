@@ -781,6 +781,19 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           return;
         }
 
+        const isItemPastGrace = Boolean(
+          (item.status === 'sold' || item.status === 'archived') &&
+          (item.specifications?.photos_purged ||
+           item.photos_purged ||
+           (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= Date.now()) ||
+           (item.sold_at && (Date.now() - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000))
+        );
+        if (isItemPastGrace) {
+          setEditingItem(null);
+          handleNav('/myspace?tab=my-items');
+          return;
+        }
+
         setEditingItem(item);
 
         // Only populate if this editId has not been loaded yet in this session
