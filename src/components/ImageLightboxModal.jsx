@@ -119,7 +119,7 @@ export default function ImageLightboxModal({
 
   // Desktop Mouse Wheel Zoom
   const handleWheel = (e) => {
-    e.preventDefault();
+    if (e && e.cancelable) e.preventDefault();
     const delta = e.deltaY < 0 ? 0.25 : -0.25;
     setScale((prev) => {
       const next = Math.min(Math.max(prev + delta, 1), 4);
@@ -183,7 +183,7 @@ export default function ImageLightboxModal({
   const handleTouchMove = (e) => {
     if (e.touches.length === 2 && touchStartDistRef.current) {
       // Pinching
-      e.preventDefault();
+      if (e && e.cancelable) e.preventDefault();
       const touch1 = e.touches[0];
       const touch2 = e.touches[1];
       const dist = Math.hypot(touch1.clientX - touch2.clientX, touch1.clientY - touch2.clientY);

@@ -11,7 +11,7 @@ function areItemsIdentical(a, b) {
   const imgA = typeof a.images?.[0] === 'string' ? a.images[0] : a.images?.[0]?.image_url;
   const imgB = typeof b.images?.[0] === 'string' ? b.images[0] : b.images?.[0]?.image_url;
   return (
-    String(a.id) === String(b.id) &&
+    String(a.id || a.slug) === String(b.id || b.slug) &&
     a.price === b.price &&
     a.title === b.title &&
     a.status === b.status &&

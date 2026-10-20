@@ -156,7 +156,7 @@ function ProductCardComponent({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onToggleSaveRef.current?.(product.id);
+              onToggleSaveRef.current?.(product?.id || product?.slug);
             }}
             className={`absolute top-2 right-2 md:top-3 md:right-3 p-1.5 md:p-2.5 rounded-full backdrop-blur-md border transition-all duration-200 z-20 cursor-pointer ${
               isSaved
@@ -339,7 +339,7 @@ function areCardsEqual(prevProps, nextProps) {
   const imgB = typeof pB.images?.[0] === 'string' ? pB.images[0] : pB.images?.[0]?.image_url;
 
   return (
-    String(pA.id) === String(pB.id) &&
+    String(pA.id || pA.slug) === String(pB.id || pB.slug) &&
     pA.title === pB.title &&
     pA.price === pB.price &&
     pA.status === pB.status &&
