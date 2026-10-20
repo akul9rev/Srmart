@@ -26,6 +26,26 @@ const safeStorage = {
   },
 };
 
+const safeSession = {
+  getItem: (key) => {
+    try {
+      return sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (key, val) => {
+    try {
+      sessionStorage.setItem(key, val);
+    } catch {}
+  },
+  removeItem: (key) => {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {}
+  },
+};
+
 export default function AuthPage({ currentPath, onNavigate }) {
   const isInitialRegister = currentPath === '/register' || currentPath === '/signup';
   const [isRegister, setIsRegister] = useState(isInitialRegister);
@@ -143,8 +163,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       window.history.replaceState(null, '', '/login');
       setIsForgotPassword(true);
       setRecoveryStage('request');
-      sessionStorage.removeItem('isPasswordRecovery');
-      sessionStorage.removeItem('recoveryEmail');
+      safeSession.removeItem('isPasswordRecovery');
+      safeSession.removeItem('recoveryEmail');
       if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
       return;
     }
@@ -162,8 +182,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (isTokenUsed || wasResetAfterToken) {
         const nowSec = Math.floor(Date.now() / 1000);
         window.history.replaceState(null, '', '/login');
-        sessionStorage.removeItem('isPasswordRecovery');
-        sessionStorage.removeItem('recoveryEmail');
+        safeSession.removeItem('isPasswordRecovery');
+        safeSession.removeItem('recoveryEmail');
         if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
         setIsForgotPassword(true);
         setRecoveryStage('request');
@@ -178,7 +198,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
     const hasRecoveryIntent =
       isPasswordRecoveryMode ||
-      sessionStorage.getItem('isPasswordRecovery') === 'true' ||
+      safeSession.getItem('isPasswordRecovery') === 'true' ||
       hash.includes('type=recovery') ||
       search.includes('type=recovery') ||
       hash.includes('access_token');
@@ -195,8 +215,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
           if (sessionErr || !session || !session.user) {
             if (hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token')) {
               window.history.replaceState(null, '', '/login');
-              sessionStorage.removeItem('isPasswordRecovery');
-              sessionStorage.removeItem('recoveryEmail');
+              safeSession.removeItem('isPasswordRecovery');
+              safeSession.removeItem('recoveryEmail');
               if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
 
               const now = Date.now();
@@ -242,8 +262,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
           if (isExpired) {
             window.history.replaceState(null, '', '/login');
-            sessionStorage.removeItem('isPasswordRecovery');
-            sessionStorage.removeItem('recoveryEmail');
+            safeSession.removeItem('isPasswordRecovery');
+            safeSession.removeItem('recoveryEmail');
             if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
             showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
             setIsForgotPassword(true);
@@ -263,8 +283,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
           if (isConsumed) {
             window.history.replaceState(null, '', '/login');
-            sessionStorage.removeItem('isPasswordRecovery');
-            sessionStorage.removeItem('recoveryEmail');
+            safeSession.removeItem('isPasswordRecovery');
+            safeSession.removeItem('recoveryEmail');
             if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
             showError('This password reset link has already been used. Please request a new one.');
             setIsForgotPassword(true);
@@ -274,7 +294,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
           }
 
           // 3. Valid unconsumed recovery session
-          const recEmail = session.user.email || sessionStorage.getItem('recoveryEmail') || '';
+          const recEmail = session.user.email || safeSession.getItem('recoveryEmail') || '';
           if (recEmail) setForgotEmail(recEmail);
           setIsForgotPassword(true);
           setRecoveryStage('reset');
@@ -282,8 +302,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
         } catch (e) {
           if (!isCancelled && !isUpdatingPasswordRef.current) {
             window.history.replaceState(null, '', '/login');
-            sessionStorage.removeItem('isPasswordRecovery');
-            sessionStorage.removeItem('recoveryEmail');
+            safeSession.removeItem('isPasswordRecovery');
+            safeSession.removeItem('recoveryEmail');
             if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
             showError('Could not verify password reset session. Please request a new link.');
             setIsForgotPassword(true);
@@ -318,13 +338,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   const finishAuthAndRedirect = () => {
     let redirectUrl = '/';
-    try {
-      const stored = sessionStorage.getItem('authRedirectUrl');
-      if (stored) {
-        sessionStorage.removeItem('authRedirectUrl');
-        redirectUrl = stored;
-      }
-    } catch (e) {}
+    const stored = safeSession.getItem('authRedirectUrl');
+    if (stored) {
+      safeSession.removeItem('authRedirectUrl');
+      redirectUrl = stored;
+    }
     handleNav(redirectUrl);
   };
 
@@ -430,14 +448,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setSuccessMessage('');
     try {
       setIsSubmitting(true);
-      try {
-        sessionStorage.setItem('srmart_pending_google_auth', 'true');
-      } catch (e) {}
+      safeSession.setItem('srmart_pending_google_auth', 'true');
       const res = await loginWithGoogle();
       if (res && res.error) {
-        try {
-          sessionStorage.removeItem('srmart_pending_google_auth');
-        } catch (e) {}
+        safeSession.removeItem('srmart_pending_google_auth');
         const norm = normalizeError(res.error, 'auth');
         showError(norm.userMessage || norm.message || String(res.error));
         return;
@@ -700,8 +714,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       await updateUserPassword(newPassword);
 
       // Clean recovery state
-      sessionStorage.removeItem('isPasswordRecovery');
-      sessionStorage.removeItem('recoveryEmail');
+      safeSession.removeItem('isPasswordRecovery');
+      safeSession.removeItem('recoveryEmail');
       if (setIsPasswordRecoveryMode) {
         setIsPasswordRecoveryMode(false);
       }
@@ -741,8 +755,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setConfirmNewPassword('');
     setErrorMessage('');
     setIsRegister(false);
-    sessionStorage.removeItem('isPasswordRecovery');
-    sessionStorage.removeItem('recoveryEmail');
+    safeSession.removeItem('isPasswordRecovery');
+    safeSession.removeItem('recoveryEmail');
     if (setIsPasswordRecoveryMode) {
       setIsPasswordRecoveryMode(false);
     }

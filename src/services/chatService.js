@@ -2033,10 +2033,8 @@ export const chatService = {
                     return tParsed.imageUrl === mParsed.imageUrl;
                   }
                   return (
-                    mTrimmed === tTrimmed ||
-                    (mTextTrimmed && mTextTrimmed === tTextTrimmed) ||
-                    mTrimmed.includes(tTrimmed) ||
-                    tTrimmed.includes(mTrimmed)
+                    (mTrimmed && tTrimmed && mTrimmed === tTrimmed) ||
+                    (mTextTrimmed && tTextTrimmed && mTextTrimmed === tTextTrimmed)
                   );
                 });
               }

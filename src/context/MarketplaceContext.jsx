@@ -134,7 +134,9 @@ const loadInitialProducts = () => {
 export const hasValidListingImages = (item) => {
   if (!item) return false;
   const imgs = item.images || (item.image ? [item.image] : []);
-  return Array.isArray(imgs) && imgs.length > 0 && !imgs[0].includes('placeholder.svg') && !imgs[0].includes('placeholder');
+  if (!Array.isArray(imgs) || imgs.length === 0) return false;
+  const first = typeof imgs[0] === 'string' ? imgs[0] : (imgs[0]?.image_url || '');
+  return typeof first === 'string' && first.length > 0 && !first.includes('placeholder.svg') && !first.includes('placeholder');
 };
 
 export const isSameIncomingOrOutgoingMsg = (m, target) => {
@@ -4842,9 +4844,9 @@ export function MarketplaceProvider({ children }) {
         tokens.every((token) => {
           const specs = product.specifications || {};
           return (
-            (product.title && product.title.toLowerCase().includes(token)) ||
-            (product.description && product.description.toLowerCase().includes(token)) ||
-            (product.category && product.category.toLowerCase().includes(token)) ||
+            (product.title && String(product.title).toLowerCase().includes(token)) ||
+            (product.description && String(product.description).toLowerCase().includes(token)) ||
+            (product.category && String(product.category).toLowerCase().includes(token)) ||
             (product.brand && String(product.brand).toLowerCase().includes(token)) ||
             (product.model && String(product.model).toLowerCase().includes(token)) ||
             (specs.brand && String(specs.brand).toLowerCase().includes(token)) ||
@@ -4852,9 +4854,9 @@ export function MarketplaceProvider({ children }) {
             (specs.author && String(specs.author).toLowerCase().includes(token)) ||
             (specs.subject && String(specs.subject).toLowerCase().includes(token)) ||
             (specs.projectCourse && String(specs.projectCourse).toLowerCase().includes(token)) ||
-            (product.seller?.name && product.seller.name.toLowerCase().includes(token)) ||
-            (product.seller?.department && product.seller.department.toLowerCase().includes(token)) ||
-            (product.pickupLocation && product.pickupLocation.toLowerCase().includes(token))
+            (product.seller?.name && String(product.seller.name).toLowerCase().includes(token)) ||
+            (product.seller?.department && String(product.seller.department).toLowerCase().includes(token)) ||
+            (product.pickupLocation && String(product.pickupLocation).toLowerCase().includes(token))
           );
         });
 
