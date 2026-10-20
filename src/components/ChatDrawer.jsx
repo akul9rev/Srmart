@@ -2820,6 +2820,24 @@ export default function ChatDrawer({ onNavigate }) {
     }
   };
 
+  const handleRetryMessage = (msg) => {
+    if (!msg) return;
+    setActiveMessages((prev) =>
+      prev.map((m) =>
+        (m.id === msg.id || (m.clientMsgId && m.clientMsgId === msg.clientMsgId))
+          ? { ...m, failed: false }
+          : m
+      )
+    );
+    sendQueueRef.current.push({
+      textToSend: msg.text || '',
+      fileToSend: null,
+      localPreviewUrl: msg.imageUrl || null,
+      clientTempId: msg.clientMsgId || msg.id,
+    });
+    processSendQueue();
+  };
+
   const handleSend = async (e) => {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
@@ -3931,18 +3949,34 @@ export default function ChatDrawer({ onNavigate }) {
 
 
                           {/* Clustered Timestamp & Seen Indicator (Only shown once per 1-minute cluster or on final message) */}
-                          {shouldShowTimestamp && (
+                          {(shouldShowTimestamp || msg.failed) && (
                             <div
-                              className={`flex items-center gap-1.5 px-1 mt-1 text-[11px] font-mono text-white/40 tracking-tight select-none ${
+                              className={`flex items-center gap-1.5 px-1 mt-1 text-[11px] font-mono tracking-tight select-none ${
                                 isMe ? 'justify-end' : 'justify-start'
                               }`}
                             >
-                              <span>{formattedTime}</span>
-                              {shouldShowSeen && (
-                                <span className="text-[#70D100] font-semibold flex items-center gap-1 tracking-tight">
-                                  <span>·</span>
-                                  <span>Seen</span>
-                                </span>
+                              {msg.failed ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRetryMessage(msg);
+                                  }}
+                                  className="text-red-400 hover:text-red-300 font-medium flex items-center gap-1 tracking-tight cursor-pointer transition-colors"
+                                  title="Message not delivered. Click to retry."
+                                >
+                                  <span>⚠️ Not delivered · Tap to retry</span>
+                                </button>
+                              ) : (
+                                <>
+                                  <span className="text-white/40">{formattedTime}</span>
+                                  {shouldShowSeen && (
+                                    <span className="text-[#70D100] font-semibold flex items-center gap-1 tracking-tight">
+                                      <span>·</span>
+                                      <span>Seen</span>
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                           )}
