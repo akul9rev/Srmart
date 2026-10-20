@@ -237,7 +237,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   }, [anyDetailModalOpen]);
 
   const isSaved = Boolean(
-    product?.id && (savedProductIds || []).some((id) => String(id) === String(product.id))
+    product &&
+    (
+      (product.id && (savedProductIds || []).some((id) => String(id) === String(product.id))) ||
+      (product.slug && (savedProductIds || []).some((id) => String(id) === String(product.slug)))
+    )
   );
 
   const isPastGracePeriod = (p) => {
@@ -1671,7 +1675,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 <ProductCard
                   key={relProd.id}
                   product={relProd}
-                  isSaved={(savedProductIds || []).some((id) => String(id) === String(relProd.id))}
+                  isSaved={(savedProductIds || []).some((id) => String(id) === String(relProd.id) || (relProd.slug && String(id) === String(relProd.slug)))}
                   isOwner={Boolean(currentUser?.id && String(relProd.seller_id || relProd.seller?.id) === String(currentUser.id))}
                   onToggleSave={toggleSaveProduct}
                   onOpenProfile={openUserProfileModal}
@@ -1704,7 +1708,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
         <div className="flex items-center gap-2 flex-shrink-0">
           <button
-            onClick={() => toggleSaveProduct(product.id)}
+            onClick={() => toggleSaveProduct(product?.id || product?.slug)}
             className={`p-3 rounded-full border transition-all cursor-pointer ${
               isSaved
                 ? 'bg-[#70D100] text-black border-[#70D100] shadow-[0_0_12px_rgba(112,209,0,0.4)]'
