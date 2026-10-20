@@ -33,7 +33,7 @@ export const listingService = {
   /**
    * Fetch paginated listings with search, category filtering & sorting
    */
-  async getListings({ page = 1, limit = 500, category = 'All', searchQuery = '', sortBy = 'recent' } = {}) {
+  async getListings({ page = 1, limit = 200, category = 'All', searchQuery = '', sortBy = 'recent' } = {}) {
     if (!isSupabaseConfigured) return { data: [], count: 0 };
 
     const from = (page - 1) * limit;
@@ -58,7 +58,6 @@ export const listingService = {
         auto_delete_at,
         specifications,
         created_at,
-        updated_at,
         images:listing_images (
           image_url,
           sort_order
@@ -196,7 +195,17 @@ export const listingService = {
         .from('listings')
         .select(
           `
-          *,
+          id,
+          seller_id,
+          slug,
+          title,
+          price,
+          category,
+          condition,
+          description,
+          pickup_location,
+          status,
+          specifications,
           images:listing_images (
             image_url,
             sort_order
@@ -204,9 +213,8 @@ export const listingService = {
           seller:profiles!seller_id!left (
             id,
             full_name,
-            year_of_study,
-            department,
-            avatar_url
+            avatar_url,
+            department
           )
         `
         )
