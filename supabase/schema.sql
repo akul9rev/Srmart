@@ -591,6 +591,7 @@ CREATE OR REPLACE FUNCTION public.unsend_message(
 RETURNS boolean AS $$
 DECLARE
   v_conv_id UUID := p_conversation_id;
+  v_found_conv_id UUID;
   v_sender_id UUID;
   v_last_text TEXT;
   v_last_time TIMESTAMPTZ;
@@ -598,9 +599,13 @@ DECLARE
 BEGIN
   -- 1. Hard delete by message ID if provided, enforcing sender authorization
   IF p_message_id IS NOT NULL THEN
-    SELECT conversation_id, sender_id INTO v_conv_id, v_sender_id
+    SELECT conversation_id, sender_id INTO v_found_conv_id, v_sender_id
     FROM public.messages
     WHERE id = p_message_id;
+
+    IF v_found_conv_id IS NOT NULL THEN
+      v_conv_id := v_found_conv_id;
+    END IF;
 
     -- Enforce that an authenticated user can only unsend their own messages
     IF auth.uid() IS NOT NULL AND v_sender_id IS NOT NULL AND v_sender_id <> auth.uid() THEN
@@ -648,7 +653,7 @@ BEGIN
         SELECT text, created_at INTO v_last_text, v_last_time
         FROM public.messages
         WHERE conversation_id = v_conv_id
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, id DESC
         LIMIT 1;
 
         UPDATE public.conversations
