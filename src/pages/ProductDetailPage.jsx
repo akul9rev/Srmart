@@ -31,6 +31,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const initialProduct = getProductBySlug(slug);
   const [asyncProduct, setAsyncProduct] = useState(null);
+  const [asyncRelatedProducts, setAsyncRelatedProducts] = useState([]);
   const [fetching, setFetching] = useState(false);
   const [fetchError, setFetchError] = useState(null);
   const [fetchAttempted, setFetchAttempted] = useState(false);
@@ -382,11 +383,37 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     };
   }, [activeImage]);
 
-  // Related products from same category (strictly active, available items - never sold or deleted)
+  // Fetch live active available listings in the same category from Supabase
+  useEffect(() => {
+    if (!product?.category || !isSupabaseConfigured) {
+      setAsyncRelatedProducts([]);
+      return;
+    }
+
+    let isSubscribed = true;
+    listingService
+      .getRelatedListings(product.category, product.id || product.slug, 4)
+      .then((res) => {
+        if (isSubscribed && Array.isArray(res)) {
+          setAsyncRelatedProducts(res);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isSubscribed = false;
+    };
+  }, [product?.category, product?.id, product?.slug, isSupabaseConfigured]);
+
+  // Related products from same category (strictly active, available items - never sold, archived, or deleted)
   const relatedProducts = useMemo(() => {
-    if (!product || !Array.isArray(products)) return [];
+    if (!product) return [];
     const deletedIds = getDeletedListingIds();
-    return products
+    const sourceList = asyncRelatedProducts.length > 0
+      ? asyncRelatedProducts
+      : (Array.isArray(products) ? products : []);
+
+    return sourceList
       .filter((p) => {
         if (!p || !p.id) return false;
         if (
@@ -401,7 +428,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         if (p.isDeleted) return false;
 
         const s = String(p.status || '').toLowerCase().trim();
-        if (s !== 'available') return false; // Strictly available - excludes 'sold', 'deleted', 'hidden'
+        // Strictly available: reject any item that is not 'available', or has sold_at, or is marked sold/archived
+        if (s !== 'available' || s === 'sold' || s === 'archived' || p.isSold || p.sold_at) {
+          return false;
+        }
 
         const idStr = String(p.id).toLowerCase();
         const slugStr = String(p.slug || '').toLowerCase();
@@ -412,7 +442,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         return true;
       })
       .slice(0, 4);
-  }, [product, products]);
+  }, [product, products, asyncRelatedProducts]);
 
   const handleConfirmDelete = async () => {
     if (!product || isDeleting) return;

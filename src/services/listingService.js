@@ -186,6 +186,61 @@ export const listingService = {
   },
 
   /**
+   * Fetch active, available related listings from same category (strictly excludes sold, deleted, hidden)
+   */
+  async getRelatedListings(category, excludeId = null, limit = 4) {
+    if (!isSupabaseConfigured || !category) return [];
+
+    try {
+      let query = supabase
+        .from('listings')
+        .select(
+          `
+          *,
+          images:listing_images (
+            image_url,
+            sort_order
+          ),
+          seller:profiles!seller_id!left (
+            id,
+            full_name,
+            year_of_study,
+            department,
+            avatar_url
+          )
+        `
+        )
+        .eq('category', category)
+        .eq('status', 'available')
+        .order('created_at', { ascending: false })
+        .limit(limit + 2);
+
+      if (excludeId) {
+        const cleanExclude = String(excludeId).trim();
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanExclude)) {
+          query = query.neq('id', cleanExclude);
+        } else {
+          query = query.neq('slug', cleanExclude);
+        }
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        console.warn('Error fetching related listings:', error);
+        return [];
+      }
+
+      return (data || [])
+        .map((row) => listingService.transformListing(row))
+        .filter((item) => item && item.status === 'available' && !item.isDeleted && item.id !== excludeId && item.slug !== excludeId)
+        .slice(0, limit);
+    } catch (err) {
+      console.warn('Error fetching related listings:', err);
+      return [];
+    }
+  },
+
+  /**
    * Upload listing photos to Supabase Storage bucket 'listing-images' with deduplication caching
    */
   async uploadImages(userId, filesOrDataUrls, uploadCache = null) {
