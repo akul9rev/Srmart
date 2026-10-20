@@ -79,9 +79,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const fileInputRef = useRef(null);
 
   const handleNav = (path, e) => {
-    if (e) e.preventDefault();
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
     if (typeof onNavigate === 'function') {
       onNavigate(path);
+    } else if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new Event('popstate'));
     }
   };
 

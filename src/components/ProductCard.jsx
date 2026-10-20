@@ -333,6 +333,9 @@ function areCardsEqual(prevProps, nextProps) {
   if (pA === pB) return true;
   if (!pA || !pB) return false;
 
+  const imgA = typeof pA.images?.[0] === 'string' ? pA.images[0] : pA.images?.[0]?.image_url;
+  const imgB = typeof pB.images?.[0] === 'string' ? pB.images[0] : pB.images?.[0]?.image_url;
+
   return (
     String(pA.id) === String(pB.id) &&
     pA.title === pB.title &&
@@ -341,6 +344,8 @@ function areCardsEqual(prevProps, nextProps) {
     pA.image === pB.image &&
     pA.coverImage === pB.coverImage &&
     pA.cover_image === pB.cover_image &&
+    imgA === imgB &&
+    pA.specifications?.coverImage === pB.specifications?.coverImage &&
     pA.pickupLocation === pB.pickupLocation &&
     pA.negotiable === pB.negotiable &&
     pA.category === pB.category &&
