@@ -8,6 +8,8 @@ import { useSEO } from '../hooks/useSEO';
 function areItemsIdentical(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
+  const imgA = typeof a.images?.[0] === 'string' ? a.images[0] : a.images?.[0]?.image_url;
+  const imgB = typeof b.images?.[0] === 'string' ? b.images[0] : b.images?.[0]?.image_url;
   return (
     String(a.id) === String(b.id) &&
     a.price === b.price &&
@@ -15,6 +17,8 @@ function areItemsIdentical(a, b) {
     a.status === b.status &&
     a.image === b.image &&
     a.coverImage === b.coverImage &&
+    imgA === imgB &&
+    a.specifications?.coverImage === b.specifications?.coverImage &&
     a.description === b.description &&
     a.condition === b.condition &&
     a.pickupLocation === b.pickupLocation &&
