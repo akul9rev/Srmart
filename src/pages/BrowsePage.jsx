@@ -45,6 +45,7 @@ export default function BrowsePage({ onNavigate }) {
     loading,
     listingsError,
     refreshListings,
+    fetchSortedListings,
     isDeepSearching,
     isLoadingMore,
     hasMoreListings,
@@ -119,8 +120,11 @@ export default function BrowsePage({ onNavigate }) {
           window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
         }
       }
+      if (typeof fetchSortedListings === 'function' && (sortBy === 'price-asc' || sortBy === 'price-desc')) {
+        fetchSortedListings(sortBy, selectedCategory);
+      }
     } catch (e) {}
-  }, [sortBy]);
+  }, [sortBy, selectedCategory, fetchSortedListings]);
 
   useEffect(() => {
     try {
@@ -230,6 +234,17 @@ export default function BrowsePage({ onNavigate }) {
       if (!prev || prev.length === 0) return freshSorted;
 
       const cleanPrev = prev.filter((p) => p && p.id);
+
+      // If user sorted by price, directly reflect freshSorted so server-ordered items are shown immediately
+      if (sortBy === 'price-asc' || sortBy === 'price-desc') {
+        return freshSorted;
+      }
+
+      // If more items were loaded via pagination or deep search, display them
+      if (freshSorted.length > cleanPrev.length) {
+        return freshSorted;
+      }
+
       const deletedIds = getDeletedListingIds();
       const displayedIdSet = new Set(cleanPrev.map((p) => String(p.id)));
 

@@ -4929,15 +4929,43 @@ export function MarketplaceProvider({ children }) {
     };
   }, [searchQuery, isSupabaseConfigured]);
 
-  const loadMoreListings = async () => {
+  const fetchSortedListings = async (sortByValue, categoryValue) => {
+    if (!isSupabaseConfigured || (sortByValue !== 'price-asc' && sortByValue !== 'price-desc')) return;
+    try {
+      const { data: sortedData } = await listingService.getListings({
+        sortBy: sortByValue,
+        category: categoryValue || selectedCategory,
+        limit: 50,
+      });
+
+      if (Array.isArray(sortedData) && sortedData.length > 0) {
+        setProducts((prev) => {
+          const existingIds = new Set(prev.map((p) => String(p.id)));
+          const newItems = sortedData.filter((item) => item && item.id && !existingIds.has(String(item.id)));
+          if (newItems.length === 0) return prev;
+          const updated = [...prev, ...newItems];
+          try {
+            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
+          } catch (e) {}
+          return updated;
+        });
+      }
+    } catch (err) {
+      console.warn('Error fetching server sorted listings:', err);
+    }
+  };
+
+  const loadMoreListings = async (options = {}) => {
     if (isLoadingMore || !hasMoreListings || !isSupabaseConfigured) return;
     try {
       setIsLoadingMore(true);
       const nextPage = currentPageRef.current + 1;
+      const activeSort = options?.sortBy || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
       const { data: moreListings } = await listingService.getListings({
         page: nextPage,
         limit: 40,
         category: selectedCategory,
+        sortBy: activeSort,
       });
 
       if (Array.isArray(moreListings) && moreListings.length > 0) {
@@ -5020,6 +5048,7 @@ export function MarketplaceProvider({ children }) {
         isLoadingMore,
         hasMoreListings,
         loadMoreListings,
+        fetchSortedListings,
         searchQuery,
         setSearchQuery,
         selectedCategory,
