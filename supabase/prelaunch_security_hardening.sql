@@ -235,6 +235,27 @@ BEGIN
     NULL;
   END;
 
+  -- 4. Clean up any orphaned or matching message notifications
+  BEGIN
+    IF p_message_id IS NOT NULL THEN
+      DELETE FROM public.notifications WHERE message_id = p_message_id;
+    END IF;
+
+    IF v_conv_id IS NOT NULL THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.messages
+        WHERE conversation_id = v_conv_id
+          AND read = false
+      ) THEN
+        DELETE FROM public.notifications
+        WHERE conversation_id = v_conv_id
+          AND type = 'message';
+      END IF;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
+
   RETURN true;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;

@@ -173,6 +173,27 @@ BEGIN
     NULL;
   END;
 
+  -- 4. Clean up any orphaned or matching message notifications
+  BEGIN
+    IF p_message_id IS NOT NULL THEN
+      DELETE FROM public.notifications WHERE message_id = p_message_id;
+    END IF;
+
+    IF v_conv_id IS NOT NULL THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.messages
+        WHERE conversation_id = v_conv_id
+          AND read = false
+      ) THEN
+        DELETE FROM public.notifications
+        WHERE conversation_id = v_conv_id
+          AND type = 'message';
+      END IF;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
+
   RETURN true;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
@@ -241,4 +262,139 @@ WHERE last_message = '[UNSENT]' OR last_message LIKE '[UNSENT]%';
 UPDATE public.conversations
 SET last_message = '', last_message_at = NULL
 WHERE trim(last_message) = '' AND last_message_at IS NOT NULL;
+
+-- Step 10: Notification synchronization and cascading unsend cleanup
+-- 10.1 Ensure notifications table has message_id column with CASCADE delete
+ALTER TABLE public.notifications 
+  ADD COLUMN IF NOT EXISTS message_id UUID REFERENCES public.messages(id) ON DELETE CASCADE;
+
+CREATE INDEX IF NOT EXISTS idx_notifications_message_id ON public.notifications(message_id);
+ALTER TABLE public.notifications REPLICA IDENTITY FULL;
+
+-- 10.2 Ensure new message notifications track message_id
+CREATE OR REPLACE FUNCTION public.handle_new_message_notification()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_buyer_id UUID;
+  v_seller_id UUID;
+  v_listing_id UUID;
+  v_recipient_id UUID;
+  v_sender_name TEXT;
+  v_listing_title TEXT;
+  v_body TEXT;
+BEGIN
+  SELECT buyer_id, seller_id, listing_id
+  INTO v_buyer_id, v_seller_id, v_listing_id
+  FROM public.conversations
+  WHERE id = NEW.conversation_id;
+
+  IF NOT FOUND THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.sender_id = v_buyer_id THEN
+    v_recipient_id := v_seller_id;
+  ELSIF NEW.sender_id = v_seller_id THEN
+    v_recipient_id := v_buyer_id;
+  ELSE
+    RETURN NEW;
+  END IF;
+
+  IF v_recipient_id IS NULL OR v_recipient_id = NEW.sender_id THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT full_name INTO v_sender_name
+  FROM public.profiles
+  WHERE id = NEW.sender_id;
+
+  IF v_sender_name IS NULL OR v_sender_name = '' THEN
+    v_sender_name := 'A student';
+  ELSE
+    v_sender_name := split_part(v_sender_name, ' ', 1);
+  END IF;
+
+  IF v_listing_id IS NOT NULL THEN
+    SELECT title INTO v_listing_title
+    FROM public.listings
+    WHERE id = v_listing_id;
+  END IF;
+
+  IF v_listing_title IS NOT NULL AND v_listing_title <> '' THEN
+    v_body := v_sender_name || ' sent you a message about ' || v_listing_title;
+  ELSE
+    v_body := v_sender_name || ' sent you a message';
+  END IF;
+
+  INSERT INTO public.notifications (
+    user_id,
+    type,
+    title,
+    body,
+    conversation_id,
+    listing_id,
+    message_id,
+    read,
+    created_at
+  ) VALUES (
+    v_recipient_id,
+    'message',
+    'New message',
+    v_body,
+    NEW.conversation_id,
+    v_listing_id,
+    NEW.id,
+    false,
+    now()
+  );
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS tr_on_new_message_notification ON public.messages;
+CREATE TRIGGER tr_on_new_message_notification
+  AFTER INSERT ON public.messages
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_new_message_notification();
+
+-- 10.3 Automatic trigger to remove notifications when messages are unsent/deleted
+CREATE OR REPLACE FUNCTION public.handle_deleted_message_notification()
+RETURNS TRIGGER AS $$
+BEGIN
+  -- Cascade delete any notifications referencing this message ID
+  DELETE FROM public.notifications
+  WHERE message_id = OLD.id;
+
+  -- If no unread messages remain in this conversation, clean up unread notifications
+  IF OLD.conversation_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.messages
+      WHERE conversation_id = OLD.conversation_id
+        AND read = false
+    ) THEN
+      DELETE FROM public.notifications
+      WHERE conversation_id = OLD.conversation_id
+        AND type = 'message';
+    END IF;
+  END IF;
+
+  RETURN OLD;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS tr_on_deleted_message_notification ON public.messages;
+CREATE TRIGGER tr_on_deleted_message_notification
+  AFTER DELETE ON public.messages
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_deleted_message_notification();
+
+-- 10.4 Purge historical orphaned notifications for already-deleted messages or clean conversations
+DELETE FROM public.notifications n
+WHERE n.type = 'message'
+  AND (
+    (n.message_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.messages m WHERE m.id = n.message_id))
+    OR
+    (n.conversation_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.messages m WHERE m.conversation_id = n.conversation_id AND m.read = false))
+  );
 

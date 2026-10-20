@@ -1605,10 +1605,22 @@ export function MarketplaceProvider({ children }) {
                   if (!hasRemaining || payloadUnreadCount === 0) {
                     return false;
                   }
+                  if (targetText && n.body && n.body.includes(targetText)) {
+                    return false;
+                  }
                 }
                 return true;
               })
             );
+
+            if (targetConvId && currentUser?.id) {
+              if (unsendMsgId) {
+                notificationService.deleteNotificationByMessageId(unsendMsgId, currentUser.id).catch(() => {});
+              }
+              if (!hasRemaining || payloadUnreadCount === 0) {
+                notificationService.deleteConversationNotifications(targetConvId, currentUser.id).catch(() => {});
+              }
+            }
           }
         } else if (event.data?.type === 'PROFILE_UPDATED') {
           applyLiveProfileUpdate(event.data);
@@ -2383,8 +2395,14 @@ export function MarketplaceProvider({ children }) {
         notifUnsubscribe = notificationService.subscribeToNotifications(
           currentUser.id,
           (newNotif, eventType) => {
-            if (eventType === 'DELETE' && newNotif?.id) {
-              setNotifications((prev) => prev.filter((n) => n.id !== newNotif.id));
+            if (eventType === 'DELETE' && (newNotif?.id || newNotif?.messageId)) {
+              setNotifications((prev) =>
+                prev.filter((n) => {
+                  if (newNotif.id && n.id === newNotif.id) return false;
+                  if (newNotif.messageId && (String(n.messageId) === String(newNotif.messageId) || String(n.id) === String(newNotif.messageId) || String(n.id) === `notif-msg-${newNotif.messageId}`)) return false;
+                  return true;
+                })
+              );
               return;
             }
 
@@ -2963,13 +2981,22 @@ export function MarketplaceProvider({ children }) {
                 if (!hasRemaining || payloadUnreadCount === 0) {
                   return false;
                 }
+                if (targetText && n.body && n.body.includes(targetText)) {
+                  return false;
+                }
               }
               return true;
             })
           );
 
-          if (targetConvId && (!hasRemaining || payloadUnreadCount === 0) && currentUser?.id) {
-            notificationService.markConversationNotificationsRead(targetConvId, currentUser.id).catch(() => {});
+          if (targetConvId && currentUser?.id) {
+            if (unsendMsgId) {
+              notificationService.deleteNotificationByMessageId(unsendMsgId, currentUser.id).catch(() => {});
+            }
+            if (!hasRemaining || payloadUnreadCount === 0) {
+              notificationService.deleteConversationNotifications(targetConvId, currentUser.id).catch(() => {});
+              notificationService.markConversationNotificationsRead(targetConvId, currentUser.id).catch(() => {});
+            }
           }
 
           // And background refresh from server to confirm
@@ -4749,6 +4776,20 @@ export function MarketplaceProvider({ children }) {
         if (lastReadTs > 0 && (n.created_at || n.createdAt)) {
           const notifTime = new Date(n.created_at || n.createdAt).getTime();
           if (notifTime > 0 && notifTime <= lastReadTs) return;
+        }
+
+        // If conversation has messages and all valid messages are read or all unsent, skip orphaned notification
+        const matchingConv = conversations.find((c) => String(c.id) === cid);
+        if (matchingConv) {
+          const validConvMsgs = (matchingConv.messages || []).filter(
+            (m) => m && (m.text || m.imageUrl) && !unsentSet.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+          );
+          if (Array.isArray(matchingConv.messages) && matchingConv.messages.length > 0 && validConvMsgs.length === 0) {
+            return;
+          }
+          if (validConvMsgs.length > 0 && !validConvMsgs.some((m) => !m.read && m.sender !== 'me' && (!myId || String(m.sender_id) !== myId))) {
+            return;
+          }
         }
 
         unreadConversationIdSet.add(cid);

@@ -4510,6 +4510,10 @@ export default function ChatDrawer({ onNavigate }) {
                           if (n.type && n.type !== 'chat' && n.type !== 'message') return false;
                           if (String(n.conversationId || n.conversation_id) !== cid) return false;
                           if (currentUser?.id && String(n.sender_id || n.senderId || '') === String(currentUser.id)) return false;
+                          if (n.messageId && chatService.isMessageUnsent(n.messageId)) return false;
+                          if (n.id && chatService.isMessageUnsent(n.id)) return false;
+                          if (Array.isArray(conv.messages) && conv.messages.length > 0 && validMsgs.length === 0) return false;
+                          if (sortedMsgs.length > 0 && !sortedMsgs.some((m) => !m.read && !checkIsMe(m))) return false;
                           return true;
                         })
                         .forEach((n) => {

@@ -28,6 +28,7 @@ export const notificationService = {
         body: n.body,
         conversationId: n.conversation_id,
         listingId: n.listing_id,
+        messageId: n.message_id || null,
         read: n.read,
         createdAt: n.created_at,
       }));
@@ -127,6 +128,48 @@ export const notificationService = {
   },
 
   /**
+   * Delete notification related to an unsent message
+   */
+  async deleteNotificationByMessageId(messageId, userId) {
+    if (!isSupabaseConfigured || !messageId || !userId) return false;
+
+    try {
+      const { error } = await supabase
+        .from('notifications')
+        .delete()
+        .eq('message_id', messageId)
+        .eq('user_id', userId);
+
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('Error deleting notification by message ID:', err);
+      return false;
+    }
+  },
+
+  /**
+   * Delete notifications for a specific conversation
+   */
+  async deleteConversationNotifications(conversationId, userId) {
+    if (!isSupabaseConfigured || !conversationId || !userId) return false;
+
+    try {
+      const { error } = await supabase
+        .from('notifications')
+        .delete()
+        .eq('conversation_id', conversationId)
+        .eq('user_id', userId);
+
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('Error deleting conversation notifications:', err);
+      return false;
+    }
+  },
+
+  /**
    * Ensure Realtime auth token is synchronized before channel subscription
    */
   async ensureRealtimeAuth() {
@@ -176,7 +219,11 @@ export const notificationService = {
         (payload) => {
           if (payload.eventType === 'DELETE' && payload.old) {
             if (typeof onNotificationReceived === 'function') {
-              onNotificationReceived({ id: payload.old.id }, 'DELETE');
+              onNotificationReceived({
+                id: payload.old.id,
+                messageId: payload.old.message_id || null,
+                conversationId: payload.old.conversation_id || null,
+              }, 'DELETE');
             }
             return;
           }
@@ -189,6 +236,7 @@ export const notificationService = {
               body: payload.new.body,
               conversationId: payload.new.conversation_id,
               listingId: payload.new.listing_id,
+              messageId: payload.new.message_id || null,
               read: Boolean(payload.new.read),
               createdAt: payload.new.created_at,
             };

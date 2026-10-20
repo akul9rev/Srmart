@@ -666,6 +666,27 @@ BEGIN
     NULL;
   END;
 
+  -- 4. Clean up any orphaned or matching message notifications
+  BEGIN
+    IF p_message_id IS NOT NULL THEN
+      DELETE FROM public.notifications WHERE message_id = p_message_id;
+    END IF;
+
+    IF v_conv_id IS NOT NULL THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.messages
+        WHERE conversation_id = v_conv_id
+          AND read = false
+      ) THEN
+        DELETE FROM public.notifications
+        WHERE conversation_id = v_conv_id
+          AND type = 'message';
+      END IF;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
+
   RETURN true;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
@@ -777,12 +798,16 @@ CREATE TABLE IF NOT EXISTS public.notifications (
   body TEXT NOT NULL,
   conversation_id UUID REFERENCES public.conversations(id) ON DELETE CASCADE,
   listing_id UUID REFERENCES public.listings(id) ON DELETE SET NULL,
+  message_id UUID REFERENCES public.messages(id) ON DELETE CASCADE,
   read BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
+ALTER TABLE public.notifications ADD COLUMN IF NOT EXISTS message_id UUID REFERENCES public.messages(id) ON DELETE CASCADE;
+
 CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON public.notifications(user_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON public.notifications(user_id, read);
+CREATE INDEX IF NOT EXISTS idx_notifications_message_id ON public.notifications(message_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON public.notifications(created_at DESC);
 
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
@@ -882,6 +907,7 @@ BEGIN
     body,
     conversation_id,
     listing_id,
+    message_id,
     read,
     created_at
   ) VALUES (
@@ -891,6 +917,7 @@ BEGIN
     v_body,
     NEW.conversation_id,
     v_listing_id,
+    NEW.id,
     false,
     now()
   );
@@ -905,12 +932,44 @@ CREATE TRIGGER tr_on_new_message_notification
   FOR EACH ROW
   EXECUTE FUNCTION public.handle_new_message_notification();
 
+-- Trigger function for synchronizing notifications when a message is unsent/deleted
+CREATE OR REPLACE FUNCTION public.handle_deleted_message_notification()
+RETURNS TRIGGER AS $$
+BEGIN
+  -- Cascade delete any notifications referencing this message ID
+  DELETE FROM public.notifications
+  WHERE message_id = OLD.id;
+
+  -- If no unread messages remain in this conversation, clean up unread notifications
+  IF OLD.conversation_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.messages
+      WHERE conversation_id = OLD.conversation_id
+        AND read = false
+    ) THEN
+      DELETE FROM public.notifications
+      WHERE conversation_id = OLD.conversation_id
+        AND type = 'message';
+    END IF;
+  END IF;
+
+  RETURN OLD;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS tr_on_deleted_message_notification ON public.messages;
+CREATE TRIGGER tr_on_deleted_message_notification
+  AFTER DELETE ON public.messages
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_deleted_message_notification();
+
 -- Enable Realtime on listings, listing_images, saved_items, messages, conversations, notifications, and profiles tables
 ALTER TABLE public.listings REPLICA IDENTITY FULL;
 ALTER TABLE public.listing_images REPLICA IDENTITY FULL;
 ALTER TABLE public.saved_items REPLICA IDENTITY FULL;
 ALTER TABLE public.messages REPLICA IDENTITY FULL;
 ALTER TABLE public.conversations REPLICA IDENTITY FULL;
+ALTER TABLE public.notifications REPLICA IDENTITY FULL;
 
 DO $$
 BEGIN
