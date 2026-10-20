@@ -144,6 +144,12 @@ export default function App() {
     const fullCurrent = window.location.pathname + window.location.search;
     if (fullCurrent === path) return;
 
+    try {
+      if (!fullCurrent.startsWith('/product/')) {
+        sessionStorage.setItem('srmart_prev_path', fullCurrent);
+      }
+    } catch {}
+
     const currentClean = fullCurrent.split('?')[0];
     const targetClean = path.split('?')[0];
     const isReturningToBrowse = currentClean.startsWith('/product/') && targetClean === '/browse';

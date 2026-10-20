@@ -57,6 +57,23 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   };
 
+  const handleBack = () => {
+    try {
+      const prev = sessionStorage.getItem('srmart_prev_path');
+      if (prev && !prev.startsWith('/product/')) {
+        handleNav(prev);
+        return;
+      }
+    } catch {}
+
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      window.history.back();
+      return;
+    }
+
+    handleNav('/browse');
+  };
+
   const fetchListing = () => {
     if (!slug) return;
     setFetching(true);
@@ -956,9 +973,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         {/* Mobile Quick Back Navigation */}
         <div className="flex sm:hidden items-center justify-between gap-3 mb-4">
           <button
-            onClick={() => handleNav('/browse')}
+            onClick={handleBack}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/5 hover:bg-black/10 text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer active:scale-95"
-            aria-label="Back to browse"
+            aria-label="Back"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="15 18 9 12 15 6" />
@@ -966,12 +983,23 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             <span>Back</span>
           </button>
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#70D100] px-2.5 py-0.5 rounded-full bg-[#70D100]/15 border border-[#70D100]/30 truncate max-w-[160px]">
-            {product.category}
+            {product?.category || 'Item'}
           </span>
         </div>
 
         {/* Desktop Breadcrumb Navigation */}
-        <div className="hidden sm:flex items-center gap-2 text-xs text-dark-grey/80 mb-6 font-medium">
+        <div className="hidden sm:flex items-center gap-2.5 text-xs text-dark-grey/80 mb-6 font-medium">
+          <button
+            onClick={handleBack}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/5 hover:bg-black/10 text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer active:scale-95"
+            aria-label="Back"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            <span>Back</span>
+          </button>
+          <span className="text-black/30">|</span>
           <button onClick={() => handleNav('/browse')} className="hover:text-black transition-colors cursor-pointer">
             Marketplace
           </button>

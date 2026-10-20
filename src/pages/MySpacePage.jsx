@@ -80,6 +80,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const handleNav = (path, e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    try {
+      const currentFull = `/myspace?tab=${activeTab}`;
+      sessionStorage.setItem('srmart_prev_path', currentFull);
+      sessionStorage.setItem('srmart_myspace_active_tab', activeTab);
+    } catch {}
     if (typeof onNavigate === 'function') {
       onNavigate(path);
     } else if (typeof window !== 'undefined') {
