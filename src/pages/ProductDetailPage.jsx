@@ -151,15 +151,18 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         if (matchesThis) {
           setAsyncProduct((prev) => {
             if (!prev) return data.listing;
+            const rawFirst = Array.isArray(data.listing.images) && data.listing.images[0];
+            const firstImg = typeof rawFirst === 'string' ? rawFirst : (rawFirst?.image_url || '');
             const hasNewImgs =
               Array.isArray(data.listing.images) &&
               data.listing.images.length > 0 &&
-              !data.listing.images[0].includes('placeholder');
+              firstImg &&
+              !firstImg.includes('placeholder');
             return {
               ...prev,
               ...data.listing,
               images: hasNewImgs ? data.listing.images : (prev.images || data.listing.images),
-              image: hasNewImgs ? (data.listing.image || data.listing.images[0]) : (prev.image || data.listing.image),
+              image: hasNewImgs ? (data.listing.image || firstImg || data.listing.images[0]) : (prev.image || data.listing.image),
             };
           });
         }

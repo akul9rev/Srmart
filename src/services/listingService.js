@@ -1206,7 +1206,8 @@ export const listingService = {
 
     const hasRealImages = !isPastGrace && imageList.length > 0;
     const mainImage = hasRealImages ? imageList[0] : '/images/placeholder.svg';
-    const rawCover = hasRealImages ? (row.specifications?.coverImage || row.specifications?.cover_image || null) : null;
+    const rawCoverVal = hasRealImages ? (row.specifications?.coverImage || row.specifications?.cover_image || null) : null;
+    const rawCover = typeof rawCoverVal === 'string' ? rawCoverVal : (rawCoverVal?.image_url || null);
     const coverImage = rawCover && !rawCover.includes('placeholder') ? rawCover : mainImage;
 
     return {

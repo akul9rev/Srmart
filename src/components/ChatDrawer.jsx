@@ -3437,10 +3437,15 @@ export default function ChatDrawer({ onNavigate }) {
                           className="flex items-center gap-3 truncate cursor-pointer group"
                         >
                           {(() => {
+                            const rawFirst = convProduct?.images?.[0];
+                            const firstStr = typeof rawFirst === 'string' ? rawFirst : (rawFirst?.image_url || '');
+                            const curImgStr = typeof currentConv?.productImage === 'string' ? currentConv.productImage : (currentConv?.productImage?.image_url || '');
+                            const singleImgStr = typeof convProduct?.image === 'string' ? convProduct.image : (convProduct?.image?.image_url || '');
+
                             const isSoldExpired = Boolean(
                               (convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived') &&
-                              (!convProduct?.images?.length || convProduct?.images?.[0]?.includes('placeholder')) &&
-                              (!currentConv?.productImage || currentConv?.productImage?.includes('placeholder'))
+                              (!convProduct?.images?.length || (firstStr && firstStr.includes('placeholder')) || !firstStr) &&
+                              (!curImgStr || curImgStr.includes('placeholder'))
                             );
 
                             if (isSoldExpired) {
@@ -3454,14 +3459,13 @@ export default function ChatDrawer({ onNavigate }) {
                               );
                             }
 
+                            const validFirst = (firstStr && !firstStr.includes('placeholder')) ? firstStr : null;
+                            const validSingle = (singleImgStr && !singleImgStr.includes('placeholder')) ? singleImgStr : null;
+                            const validCur = (curImgStr && !curImgStr.includes('placeholder')) ? curImgStr : null;
+
                             return (
                               <img 
-                                src={
-                                  (convProduct?.images?.[0] && !convProduct.images[0].includes('placeholder')) ? convProduct.images[0] :
-                                  (convProduct?.image && !convProduct.image.includes('placeholder')) ? convProduct.image :
-                                  (currentConv.productImage && !currentConv.productImage.includes('placeholder')) ? currentConv.productImage :
-                                  (convProduct?.images?.[0] || convProduct?.image || currentConv.productImage || '/images/placeholder.svg')
-                                } 
+                                src={validFirst || validSingle || validCur || firstStr || singleImgStr || curImgStr || '/images/placeholder.svg'} 
                                 alt={convProduct?.title || currentConv.productTitle || 'Item'}
                                 onError={(e) => {
                                   e.target.onerror = null;
@@ -4248,11 +4252,14 @@ export default function ChatDrawer({ onNavigate }) {
                           return related.length > 0 && related.some((c) => c.isItemDeleted || c.itemDeleted || c.status === 'deleted' || c.status === 'hidden');
                         })()
                       );
-                      const itemImg = isItemDeleted ? null : (item.images?.[0] || item.image || '/images/placeholder.svg');
+                      const rawFirst = item.images?.[0];
+                      const firstStr = typeof rawFirst === 'string' ? rawFirst : (rawFirst?.image_url || '');
+                      const singleStr = typeof item.image === 'string' ? item.image : (item.image?.image_url || '');
+                      const itemImg = isItemDeleted ? null : (firstStr || singleStr || '/images/placeholder.svg');
                       const isItemSoldExpired = !isItemDeleted && (item.status === 'sold' || item.status === 'archived') && (
                         !item.images?.length ||
-                        item.images?.[0]?.includes('placeholder') ||
-                        !item.images?.[0] ||
+                        (firstStr && firstStr.includes('placeholder')) ||
+                        !firstStr ||
                         item.status === 'archived' ||
                         (item.sold_at && (Date.now() - new Date(item.sold_at).getTime() > 7 * 24 * 60 * 60 * 1000))
                       );
