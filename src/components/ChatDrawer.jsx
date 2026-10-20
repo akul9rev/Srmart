@@ -1572,9 +1572,14 @@ export default function ChatDrawer({ onNavigate }) {
       );
 
       // 4. Fallback polling while viewing this conversation to guarantee live message sync (for DB UUIDs)
+      // Pauses completely when tab is hidden/minimized or phone is in background
       let pollInterval = null;
       if (isUuid) {
         pollInterval = setInterval(() => {
+          // Immediately skip if user minimized tab or phone is in background
+          if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+            return;
+          }
           // Pause background polling while messages are actively sending to prevent race condition wipes
           if (sendQueueRef.current.length > 0 || isProcessingQueueRef.current) {
             return;
@@ -1621,7 +1626,7 @@ export default function ChatDrawer({ onNavigate }) {
               });
             }
           }).catch(() => {});
-        }, 6000);
+        }, 25000);
       }
 
       return () => {

@@ -1345,7 +1345,8 @@ export function MarketplaceProvider({ children }) {
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
-    const interval = setInterval(refresh, 20000);
+    // Relaxed safety poll (60s) since notifications arrive live via private WebSocket channel
+    const interval = setInterval(refresh, 60000);
     return () => {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
@@ -2307,18 +2308,19 @@ export function MarketplaceProvider({ children }) {
 
     setupMarketplaceChannel();
 
-    // Silent background heartbeat: polls for new listings or updates every 8s (zero UI disruption)
+    // Silent background safety heartbeat: only polls while tab is actively visible every 75s
+    // Realtime WebSockets already push new/updated listings immediately with zero latency
     const pollInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         refreshListings(true);
       }
-    }, 8000);
+    }, 75000);
 
-    // Immediate silent background re-sync on tab focus or waking from sleep
+    // Immediate silent background re-sync on tab focus or waking from sleep (throttled to at most once per 15s)
     const handleFocusSync = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         const now = Date.now();
-        if (now - lastSyncTimeRef.current > 4000) {
+        if (now - lastSyncTimeRef.current > 15000) {
           lastSyncTimeRef.current = now;
           refreshListings(true);
         }
@@ -3111,6 +3113,7 @@ export function MarketplaceProvider({ children }) {
     })();
 
     // Guaranteed background conversation poll: ensures newly received chats and messages appear even if WebSockets are interrupted
+    // Only runs when tab is active and visible (60s interval)
     let convPollInterval = null;
     if (currentUser?.id && isSupabaseConfigured) {
       convPollInterval = setInterval(() => {
@@ -3121,7 +3124,7 @@ export function MarketplaceProvider({ children }) {
             }
           }).catch(() => {});
         }
-      }, 30000);
+      }, 60000);
     }
 
     return () => {
