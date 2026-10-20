@@ -949,7 +949,8 @@ BEGIN
     ) THEN
       DELETE FROM public.notifications
       WHERE conversation_id = OLD.conversation_id
-        AND type = 'message';
+        AND type = 'message'
+        AND read = false;
     END IF;
   END IF;
 

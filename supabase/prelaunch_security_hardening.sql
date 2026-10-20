@@ -249,7 +249,8 @@ BEGIN
       ) THEN
         DELETE FROM public.notifications
         WHERE conversation_id = v_conv_id
-          AND type = 'message';
+          AND type = 'message'
+          AND read = false;
       END IF;
     END IF;
   EXCEPTION WHEN OTHERS THEN

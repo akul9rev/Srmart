@@ -375,7 +375,8 @@ BEGIN
     ) THEN
       DELETE FROM public.notifications
       WHERE conversation_id = OLD.conversation_id
-        AND type = 'message';
+        AND type = 'message'
+        AND read = false;
     END IF;
   END IF;
 
@@ -395,6 +396,6 @@ WHERE n.type = 'message'
   AND (
     (n.message_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.messages m WHERE m.id = n.message_id))
     OR
-    (n.conversation_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.messages m WHERE m.conversation_id = n.conversation_id AND m.read = false))
+    (n.read = false AND n.conversation_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.messages m WHERE m.conversation_id = n.conversation_id AND m.read = false))
   );
 

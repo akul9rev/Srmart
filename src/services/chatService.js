@@ -416,6 +416,11 @@ export const chatService = {
     return this._sessionUnsentIds;
   },
 
+  isMessageUnsent(messageId) {
+    if (!messageId) return false;
+    return this.getUnsentMessageIds().has(String(messageId));
+  },
+
   rememberUnsentMessageId(messageId) {
     if (!messageId) return;
     const strId = String(messageId);
