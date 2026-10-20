@@ -18,6 +18,18 @@ const MarketplaceContext = createContext();
 const PRODUCTS_STORAGE_KEY = 'srmart_local_published_products';
 const PROFILES_CACHE_KEY = 'srmart_profiles_cache';
 
+export const saveProductsToLocalStorage = (productsList) => {
+  if (!Array.isArray(productsList)) return;
+  try {
+    // Only cache the first 80 items in localStorage to stay strictly < 200 KB (well within 5MB limit)
+    // and prevent any QuotaExceededError in large catalogs
+    const safeSubset = productsList.slice(0, 80);
+    localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(safeSubset));
+  } catch (err) {
+    console.warn('LocalStorage save skipped (quota protected):', err);
+  }
+};
+
 const loadProfilesCache = () => {
   try {
     const raw = localStorage.getItem(PROFILES_CACHE_KEY);
@@ -1823,9 +1835,7 @@ export function MarketplaceProvider({ children }) {
                 const activeUserId = session?.user?.id || lastSyncedUserRef.current;
                 const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
                 if (areProductListsEqual(prev, merged)) return prev;
-                try {
-                  localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
-                } catch (e) {}
+                saveProductsToLocalStorage(merged);
                 return merged;
               });
               try {
@@ -3160,9 +3170,7 @@ export function MarketplaceProvider({ children }) {
             const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
             const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
             if (areProductListsEqual(prev, merged)) return prev;
-            try {
-              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
-            } catch (e) {}
+            saveProductsToLocalStorage(merged);
             return merged;
           });
         }
@@ -4007,9 +4015,7 @@ export function MarketplaceProvider({ children }) {
           if (areProductListsEqual(prev, merged)) {
             return prev;
           }
-          try {
-            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
-          } catch (e) {}
+          saveProductsToLocalStorage(merged);
           return merged;
         });
         setListingsError(null);
@@ -4883,11 +4889,36 @@ export function MarketplaceProvider({ children }) {
   const [hasMoreListings, setHasMoreListings] = useState(true);
   const currentPageRef = useRef(1);
 
-  // Reset pagination state when category changes
+  // Reset pagination & perform deep category fetch across full database when category changes
   useEffect(() => {
     currentPageRef.current = 1;
     setHasMoreListings(true);
-  }, [selectedCategory]);
+
+    if (!isSupabaseConfigured || !selectedCategory || selectedCategory === 'All') return;
+
+    let isMounted = true;
+    listingService.getListings({
+      category: selectedCategory,
+      limit: 50,
+      page: 1,
+    }).then(({ data: catListings }) => {
+      if (!isMounted || !Array.isArray(catListings) || catListings.length === 0) return;
+      setProducts((prev) => {
+        const existingIds = new Set(prev.map((p) => String(p.id)));
+        const newItems = catListings.filter((c) => c && c.id && !existingIds.has(String(c.id)));
+        if (newItems.length === 0) return prev;
+        const merged = [...prev, ...newItems];
+        saveProductsToLocalStorage(merged);
+        return merged;
+      });
+    }).catch((err) => {
+      console.debug('Category fetch notice:', err);
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedCategory, isSupabaseConfigured]);
 
   // Deep Server Search Fallback: Searches full database beyond local memory without lagging typing
   useEffect(() => {
@@ -4911,9 +4942,7 @@ export function MarketplaceProvider({ children }) {
             const newItems = serverMatches.filter((m) => m && m.id && !existingIds.has(String(m.id)));
             if (newItems.length === 0) return prev;
             const updated = [...prev, ...newItems];
-            try {
-              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
-            } catch (e) {}
+            saveProductsToLocalStorage(updated);
             return updated;
           });
         }
@@ -4944,9 +4973,7 @@ export function MarketplaceProvider({ children }) {
           const newItems = sortedData.filter((item) => item && item.id && !existingIds.has(String(item.id)));
           if (newItems.length === 0) return prev;
           const updated = [...prev, ...newItems];
-          try {
-            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
-          } catch (e) {}
+          saveProductsToLocalStorage(updated);
           return updated;
         });
       }
@@ -4961,11 +4988,13 @@ export function MarketplaceProvider({ children }) {
       setIsLoadingMore(true);
       const nextPage = currentPageRef.current + 1;
       const activeSort = options?.sortBy || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
+      const activeSearch = (searchQuery || '').trim();
       const { data: moreListings } = await listingService.getListings({
         page: nextPage,
         limit: 40,
         category: selectedCategory,
         sortBy: activeSort,
+        searchQuery: activeSearch,
       });
 
       if (Array.isArray(moreListings) && moreListings.length > 0) {
@@ -4975,9 +5004,7 @@ export function MarketplaceProvider({ children }) {
           const newItems = moreListings.filter((m) => m && m.id && !existingIds.has(String(m.id)));
           if (newItems.length === 0) return prev;
           const merged = [...prev, ...newItems];
-          try {
-            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
-          } catch (e) {}
+          saveProductsToLocalStorage(merged);
           return merged;
         });
         if (moreListings.length < 40) {
@@ -5043,6 +5070,7 @@ export function MarketplaceProvider({ children }) {
     <MarketplaceContext.Provider
       value={{
         products,
+        setProducts,
         filteredProducts,
         isDeepSearching,
         isLoadingMore,

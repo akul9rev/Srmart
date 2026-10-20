@@ -11,6 +11,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const {
     getProductBySlug,
     products,
+    setProducts,
     savedProductIds,
     toggleSaveProduct,
     toggleSoldStatus,
@@ -128,6 +129,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         if (fetched) {
           setAsyncProduct(fetched);
           setFetchError(null);
+          if (fetched.id && typeof setProducts === 'function') {
+            setProducts((prev) =>
+              prev.map((p) =>
+                p.id === fetched.id || p.slug === fetched.slug
+                  ? { ...p, ...fetched, status: fetched.status }
+                  : p
+              )
+            );
+          }
         } else {
           setAsyncProduct(null);
         }

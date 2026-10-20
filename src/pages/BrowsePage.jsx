@@ -68,6 +68,12 @@ export default function BrowsePage({ onNavigate }) {
     : 'srm mart browse, srmart items, srm marketplace listings, srm market cycles, srm campus marketplace, srm, srm chennai, srmist kattankulathur, srm ktr marketplace, buy used srm, srm student market, srm second hand';
 
   const handleNav = (path) => {
+    if (path && path.startsWith('/product/')) {
+      try {
+        sessionStorage.setItem('srmart_browse_scroll_pos', String(window.scrollY || window.pageYOffset || 0));
+        sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
+      } catch (e) {}
+    }
     if (typeof onNavigate === 'function') {
       onNavigate(path);
     } else if (typeof window !== 'undefined') {
@@ -184,6 +190,23 @@ export default function BrowsePage({ onNavigate }) {
     }
   }, [selectedCategory]);
 
+  // Restore scroll position when returning from product detail page
+  useEffect(() => {
+    try {
+      const savedScroll = sessionStorage.getItem('srmart_browse_scroll_pos');
+      if (savedScroll !== null && savedScroll !== undefined) {
+        const targetY = parseInt(savedScroll, 10);
+        if (!isNaN(targetY) && targetY > 0) {
+          const timer = setTimeout(() => {
+            window.scrollTo({ top: targetY, behavior: 'instant' });
+            sessionStorage.removeItem('srmart_browse_scroll_pos');
+          }, 60);
+          return () => clearTimeout(timer);
+        }
+      }
+    } catch (e) {}
+  }, []);
+
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (sortRef.current && !sortRef.current.contains(e.target)) {
@@ -265,13 +288,15 @@ export default function BrowsePage({ onNavigate }) {
           if (!item || !item.id) return false;
           const idStr = String(item.id).toLowerCase();
           const slugStr = String(item.slug || '').toLowerCase();
-          const isDeleted =
+          const isDeletedOrSold =
             deletedIds.has(idStr) ||
             (slugStr && deletedIds.has(slugStr)) ||
             item.status === 'deleted' ||
-            item.status === 'hidden';
-          if (isDeleted) hasAnyChange = true;
-          return !isDeleted;
+            item.status === 'hidden' ||
+            item.status === 'sold' ||
+            (item.status && item.status !== 'available');
+          if (isDeletedOrSold) hasAnyChange = true;
+          return !isDeletedOrSold;
         });
 
       // 2. User's own new listings appear immediately at the top
@@ -483,7 +508,7 @@ export default function BrowsePage({ onNavigate }) {
               </div>
 
               {/* Load More Pagination Button (for feeds with > 24 items) */}
-              {hasMoreListings && !searchQuery && browseProducts.length >= 24 && (
+              {hasMoreListings && browseProducts.length >= 24 && (
                 <div className="text-center mt-10 mb-4">
                   <button
                     type="button"
