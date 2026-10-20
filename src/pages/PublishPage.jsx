@@ -287,12 +287,17 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (d.peopleCount !== undefined) setPeopleCount(d.peopleCount);
     if (d.previewFitMode !== undefined) setPreviewFitMode(d.previewFitMode);
     if (d.images && Array.isArray(d.images) && d.images.length > 0) {
-      const cleanImgs = d.images.filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+      const cleanImgs = d.images
+        .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+        .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
       if (cleanImgs.length > 0) {
         const cleanOriginals = d.originalImages && Array.isArray(d.originalImages) && d.originalImages.length > 0
-          ? d.originalImages.filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'))
+          ? d.originalImages
+              .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+              .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'))
           : cleanImgs;
-        const coverCrop = d.coverImage || d.coverViewImages?.[0] || d.specifications?.coverImage;
+        const rawCoverCrop = d.coverImage || d.coverViewImages?.[0] || d.specifications?.coverImage;
+        const coverCrop = typeof rawCoverCrop === 'string' ? rawCoverCrop : (rawCoverCrop?.image_url || null);
         const restoredImgs = [...cleanImgs];
         if (cleanOriginals[0] && coverCrop && typeof coverCrop === 'string' && !coverCrop.includes('placeholder') && restoredImgs[0] === coverCrop) {
           restoredImgs[0] = cleanOriginals[0];
@@ -374,18 +379,21 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (found.components || specs.components) setComponents(found.components || specs.components);
     if (found.projectStatus || specs.projectStatus) setProjectStatus(found.projectStatus || specs.projectStatus);
     const rawFoundImgs = (Array.isArray(found.images) ? found.images : (found.image ? [found.image] : []))
+      .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
       .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
 
     if (rawFoundImgs.length > 0) {
       const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
       const savedOriginals = (found.specifications?.originalImages || found.originalImages || found.original_images || [])
+        .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
         .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
       const cleanOriginals = Array.isArray(savedOriginals) && savedOriginals.length > 0
         ? savedOriginals.slice(0, MAX_IMAGES)
         : loadedImgs;
 
       const restoredImgs = [...loadedImgs];
-      const coverVal = found.coverImage || found.specifications?.coverImage;
+      const rawCoverVal = found.coverImage || found.specifications?.coverImage;
+      const coverVal = typeof rawCoverVal === 'string' ? rawCoverVal : (rawCoverVal?.image_url || null);
       if (cleanOriginals[0] && coverVal && !coverVal.includes('placeholder') && (restoredImgs[0] === coverVal || cleanOriginals[0] !== restoredImgs[0])) {
         restoredImgs[0] = cleanOriginals[0];
       }
