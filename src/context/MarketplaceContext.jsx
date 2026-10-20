@@ -1806,43 +1806,54 @@ export function MarketplaceProvider({ children }) {
           }
         }
 
-        // Fetch initial listings from Supabase (authoritative single source of truth for everyone)
+        // Fetch initial listings from Supabase (Stale-While-Revalidate: skips redundant download if fresh in session)
         try {
-          const { data: dbListings, error: fetchErr } = await listingService.getListings();
-          if (fetchErr) throw fetchErr;
+          const lastFetchTime = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || '0', 10);
+          const hasCachedProducts = Array.isArray(products) && products.length > 0;
+          const isFresh = Date.now() - lastFetchTime < 180000; // 3 minutes TTL
 
-          if (dbListings !== null && dbListings !== undefined && Array.isArray(dbListings)) {
-            setProducts((prev) => {
-              const activeUserId = session?.user?.id || lastSyncedUserRef.current;
-              const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
-              if (areProductListsEqual(prev, merged)) return prev;
-              try {
-                localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
-              } catch (e) {}
-              return merged;
-            });
+          if (isFresh && hasCachedProducts) {
             setListingsError(null);
-            try {
-              dbListings.forEach((item) => {
-                const sId = item.seller?.id || item.seller_id;
-                if (sId && item.seller) {
-                  setCachedProfile(sId, {
-                    name: item.seller.name || item.seller.full_name,
-                    avatar: item.seller.avatar || item.seller.avatar_url,
-                    department: item.seller.department,
-                    year: item.seller.year || item.seller.year_of_study,
-                  });
-                }
-              });
-            } catch (e) {}
+          } else {
+            const { data: dbListings, error: fetchErr } = await listingService.getListings();
+            if (fetchErr) throw fetchErr;
 
-            // Opportunistically trigger expired sold images cleanup in background for current user
-            try {
-              const activeUserId = session?.user?.id || lastSyncedUserRef.current;
-              if (activeUserId) {
-                listingService.cleanupExpiredSoldImages(activeUserId);
-              }
-            } catch (e) {}
+            if (dbListings !== null && dbListings !== undefined && Array.isArray(dbListings)) {
+              setProducts((prev) => {
+                const activeUserId = session?.user?.id || lastSyncedUserRef.current;
+                const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
+                if (areProductListsEqual(prev, merged)) return prev;
+                try {
+                  localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
+                } catch (e) {}
+                return merged;
+              });
+              try {
+                sessionStorage.setItem('srmart_listings_last_fetch', String(Date.now()));
+              } catch (e) {}
+              setListingsError(null);
+              try {
+                dbListings.forEach((item) => {
+                  const sId = item.seller?.id || item.seller_id;
+                  if (sId && item.seller) {
+                    setCachedProfile(sId, {
+                      name: item.seller.name || item.seller.full_name,
+                      avatar: item.seller.avatar || item.seller.avatar_url,
+                      department: item.seller.department,
+                      year: item.seller.year || item.seller.year_of_study,
+                    });
+                  }
+                });
+              } catch (e) {}
+
+              // Opportunistically trigger expired sold images cleanup in background for current user
+              try {
+                const activeUserId = session?.user?.id || lastSyncedUserRef.current;
+                if (activeUserId) {
+                  listingService.cleanupExpiredSoldImages(activeUserId);
+                }
+              } catch (e) {}
+            }
           }
         } catch (fetchErr) {
           console.warn('Error fetching Supabase initial listings:', fetchErr);
@@ -3976,12 +3987,20 @@ export function MarketplaceProvider({ children }) {
 
   const refreshListings = async (silent = false) => {
     if (!isSupabaseConfigured) return;
+    const now = Date.now();
+    const lastFetch = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || '0', 10);
+    // If silent heartbeat and fetched less than 30s ago, skip redundant call
+    if (silent && now - lastFetch < 30000) return;
+
     try {
       if (!silent) setLoading(true);
       setListingsError(null);
       const { data: dbListings, error: fetchErr } = await listingService.getListings();
       if (fetchErr) throw fetchErr;
       if (Array.isArray(dbListings)) {
+        try {
+          sessionStorage.setItem('srmart_listings_last_fetch', String(Date.now()));
+        } catch (e) {}
         setProducts((prev) => {
           const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
           const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
