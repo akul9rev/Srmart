@@ -21,6 +21,7 @@ function ProductCardComponent({
 
   const rafRef = useRef(null);
   const [imgError, setImgError] = useState(false);
+  const prevImageRef = useRef(null);
 
   if (!product) return null;
 
@@ -62,11 +63,12 @@ function ProductCardComponent({
     (product?.images && product?.images[0]);
   const displayImage = typeof rawImage === 'string' ? rawImage : (rawImage?.image_url || '/images/placeholder.svg');
 
-  const [prevImage, setPrevImage] = useState(displayImage);
-  if (displayImage !== prevImage) {
-    setPrevImage(displayImage);
-    setImgError(false);
+  if (prevImageRef.current !== null && prevImageRef.current !== displayImage) {
+    if (imgError) {
+      setImgError(false);
+    }
   }
+  prevImageRef.current = displayImage;
 
   const displaySellerName =
     (product?.seller?.name && product.seller.name !== 'SRM Student' ? product.seller.name : null) ||
