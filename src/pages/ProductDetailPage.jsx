@@ -158,11 +158,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               data.listing.images.length > 0 &&
               firstImg &&
               !firstImg.includes('placeholder');
+            const rawListingImg = data.listing.image;
+            const safeListingImg = typeof rawListingImg === 'string' ? rawListingImg : (rawListingImg?.image_url || firstImg || '');
+            const safePrevImg = typeof prev.image === 'string' ? prev.image : (prev.image?.image_url || '');
             return {
               ...prev,
               ...data.listing,
               images: hasNewImgs ? data.listing.images : (prev.images || data.listing.images),
-              image: hasNewImgs ? (data.listing.image || firstImg || data.listing.images[0]) : (prev.image || data.listing.image),
+              image: hasNewImgs ? (safeListingImg || firstImg) : (safePrevImg || safeListingImg),
             };
           });
         }

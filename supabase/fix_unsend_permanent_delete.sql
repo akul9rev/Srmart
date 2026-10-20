@@ -2,7 +2,7 @@
 -- MIGRATION: Permanent Unsend Message Hard-Deletion (NEW APPROACH)
 -- =========================================================================
 -- 1. Purges all historical [UNSENT] leftover rows from public.messages
--- 2. Allows direct hard DELETE on public.messages for everyone
+-- 2. Allows direct hard DELETE on public.messages for sender auth.uid() = sender_id
 -- 3. Drops restrictive triggers that blocked conversation updates
 -- 4. Creates public.unsend_message RPC (SECURITY DEFINER)
 --    Performs permanent hard DELETE with zero rollbacks
