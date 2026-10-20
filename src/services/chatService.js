@@ -2043,6 +2043,8 @@ export const chatService = {
                 const pTime = new Date(passedMsg.createdAt || passedMsg.time).getTime();
                 if (!isNaN(pTime)) {
                   matched = convMsgs.find((m) => {
+                    const isSender = (activeAuthId && m.sender_id === activeAuthId) || (currentUserId && m.sender_id === currentUserId);
+                    if (!isSender) return false;
                     const mTime = new Date(m.created_at).getTime();
                     return !isNaN(mTime) && Math.abs(pTime - mTime) <= 120000;
                   });
@@ -2063,10 +2065,14 @@ export const chatService = {
           try {
             const tTrimmed = (targetMessageText || '').trim();
             if (tTrimmed) {
-              const { data: textMatches } = await supabase
+              let query = supabase
                 .from('messages')
                 .select('id, conversation_id, sender_id, text')
-                .eq('text', tTrimmed)
+                .eq('text', tTrimmed);
+              if (activeAuthId || currentUserId) {
+                query = query.eq('sender_id', activeAuthId || currentUserId);
+              }
+              const { data: textMatches } = await query
                 .order('created_at', { ascending: false })
                 .limit(5);
               if (Array.isArray(textMatches) && textMatches.length > 0) {
