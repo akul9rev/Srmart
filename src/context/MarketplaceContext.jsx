@@ -4897,12 +4897,18 @@ export function MarketplaceProvider({ children }) {
     if (!isSupabaseConfigured || !selectedCategory || selectedCategory === 'All') return;
 
     let isMounted = true;
+    const activeSort = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
     listingService.getListings({
       category: selectedCategory,
       limit: 50,
       page: 1,
+      sortBy: activeSort,
     }).then(({ data: catListings }) => {
-      if (!isMounted || !Array.isArray(catListings) || catListings.length === 0) return;
+      if (!isMounted || !Array.isArray(catListings)) return;
+      if (catListings.length < 50) {
+        setHasMoreListings(false);
+      }
+      if (catListings.length === 0) return;
       setProducts((prev) => {
         const existingIds = new Set(prev.map((p) => String(p.id)));
         const newItems = catListings.filter((c) => c && c.id && !existingIds.has(String(c.id)));
@@ -4928,23 +4934,34 @@ export function MarketplaceProvider({ children }) {
       return;
     }
 
+    currentPageRef.current = 1;
+    setHasMoreListings(true);
     setIsDeepSearching(true);
+
     const timer = setTimeout(async () => {
       try {
+        const activeSort = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
         const { data: serverMatches } = await listingService.getListings({
           searchQuery: trimmed,
+          category: selectedCategory,
+          sortBy: activeSort,
           limit: 40,
         });
 
-        if (Array.isArray(serverMatches) && serverMatches.length > 0) {
-          setProducts((prev) => {
-            const existingIds = new Set(prev.map((p) => String(p.id)));
-            const newItems = serverMatches.filter((m) => m && m.id && !existingIds.has(String(m.id)));
-            if (newItems.length === 0) return prev;
-            const updated = [...prev, ...newItems];
-            saveProductsToLocalStorage(updated);
-            return updated;
-          });
+        if (Array.isArray(serverMatches)) {
+          if (serverMatches.length < 40) {
+            setHasMoreListings(false);
+          }
+          if (serverMatches.length > 0) {
+            setProducts((prev) => {
+              const existingIds = new Set(prev.map((p) => String(p.id)));
+              const newItems = serverMatches.filter((m) => m && m.id && !existingIds.has(String(m.id)));
+              if (newItems.length === 0) return prev;
+              const updated = [...prev, ...newItems];
+              saveProductsToLocalStorage(updated);
+              return updated;
+            });
+          }
         }
       } catch (err) {
         console.debug('Deep search notice:', err);
@@ -4956,26 +4973,35 @@ export function MarketplaceProvider({ children }) {
     return () => {
       clearTimeout(timer);
     };
-  }, [searchQuery, isSupabaseConfigured]);
+  }, [searchQuery, selectedCategory, isSupabaseConfigured]);
 
   const fetchSortedListings = async (sortByValue, categoryValue) => {
     if (!isSupabaseConfigured || (sortByValue !== 'price-asc' && sortByValue !== 'price-desc')) return;
     try {
+      currentPageRef.current = 1;
+      setHasMoreListings(true);
+      const activeSearch = (searchQuery || '').trim();
       const { data: sortedData } = await listingService.getListings({
         sortBy: sortByValue,
         category: categoryValue || selectedCategory,
+        searchQuery: activeSearch,
         limit: 50,
       });
 
-      if (Array.isArray(sortedData) && sortedData.length > 0) {
-        setProducts((prev) => {
-          const existingIds = new Set(prev.map((p) => String(p.id)));
-          const newItems = sortedData.filter((item) => item && item.id && !existingIds.has(String(item.id)));
-          if (newItems.length === 0) return prev;
-          const updated = [...prev, ...newItems];
-          saveProductsToLocalStorage(updated);
-          return updated;
-        });
+      if (Array.isArray(sortedData)) {
+        if (sortedData.length < 50) {
+          setHasMoreListings(false);
+        }
+        if (sortedData.length > 0) {
+          setProducts((prev) => {
+            const existingIds = new Set(prev.map((p) => String(p.id)));
+            const newItems = sortedData.filter((item) => item && item.id && !existingIds.has(String(item.id)));
+            if (newItems.length === 0) return prev;
+            const updated = [...prev, ...newItems];
+            saveProductsToLocalStorage(updated);
+            return updated;
+          });
+        }
       }
     } catch (err) {
       console.warn('Error fetching server sorted listings:', err);

@@ -40,6 +40,10 @@ function ProductCardComponent({
 
   const handleClick = () => {
     if (!product.slug && !product.id) return;
+    try {
+      sessionStorage.setItem('srmart_browse_scroll_pos', String(window.scrollY || window.pageYOffset || 0));
+      sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
+    } catch (e) {}
     if (typeof onNavigateRef.current === 'function') {
       onNavigateRef.current(`/product/${product.slug || product.id}`);
     } else {

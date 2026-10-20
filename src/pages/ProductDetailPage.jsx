@@ -90,6 +90,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     try {
       sessionStorage.removeItem('srmart_selected_category');
       sessionStorage.removeItem('srmart_search_query');
+      sessionStorage.removeItem('srmart_browse_scroll_pos');
     } catch {}
     handleNav('/browse');
   };
@@ -111,6 +112,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         sessionStorage.removeItem('srmart_selected_category');
       }
       sessionStorage.removeItem('srmart_search_query');
+      sessionStorage.removeItem('srmart_browse_scroll_pos');
     } catch {}
     if (rawCat && rawCat !== 'All') {
       handleNav(`/browse?category=${encodeURIComponent(rawCat)}`);
