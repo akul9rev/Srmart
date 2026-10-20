@@ -45,6 +45,10 @@ export default function BrowsePage({ onNavigate }) {
     loading,
     listingsError,
     refreshListings,
+    isDeepSearching,
+    isLoadingMore,
+    hasMoreListings,
+    loadMoreListings,
   } = useMarketplace();
 
   const categoryLabel = selectedCategory && selectedCategory !== 'All' ? selectedCategory : null;
@@ -447,19 +451,48 @@ export default function BrowsePage({ onNavigate }) {
               </div>
             </div>
           ) : browseProducts.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start md:items-stretch">
-              {browseProducts.map((product, index) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  isSaved={savedSet.has(String(product.id))}
-                  isOwner={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId))}
-                  onToggleSave={toggleSaveProduct}
-                  onOpenProfile={openUserProfileModal}
-                  priority={index < 6}
-                  onNavigate={handleNav}
-                />
-              ))}
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start md:items-stretch">
+                {browseProducts.map((product, index) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    isSaved={savedSet.has(String(product.id))}
+                    isOwner={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId))}
+                    onToggleSave={toggleSaveProduct}
+                    onOpenProfile={openUserProfileModal}
+                    priority={index < 6}
+                    onNavigate={handleNav}
+                  />
+                ))}
+              </div>
+
+              {/* Load More Pagination Button (for feeds with > 24 items) */}
+              {hasMoreListings && !searchQuery && browseProducts.length >= 24 && (
+                <div className="text-center mt-10 mb-4">
+                  <button
+                    type="button"
+                    onClick={loadMoreListings}
+                    disabled={isLoadingMore}
+                    className="inline-flex items-center justify-center px-8 py-3.5 rounded-full bg-white hover:bg-black/5 text-black border border-black/15 font-semibold text-xs uppercase tracking-wider transition-all shadow-sm active:scale-95 cursor-pointer disabled:opacity-50"
+                  >
+                    {isLoadingMore ? (
+                      <span className="inline-flex items-center gap-2">
+                        <span className="w-3.5 h-3.5 border-2 border-black border-t-transparent rounded-full animate-spin" />
+                        Loading More...
+                      </span>
+                    ) : (
+                      'Load More Items'
+                    )}
+                  </button>
+                </div>
+              )}
+            </>
+          ) : isDeepSearching ? (
+            <div className="text-center py-16 bg-[#0f110d] rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6 animate-fadeIn">
+              <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
+              <h3 className="font-unica text-2xl text-white uppercase tracking-wider">Searching All Campus Listings...</h3>
+              <p className="text-white/60 text-xs">Scanning catalog for "{searchQuery}"</p>
             </div>
           ) : (
             <div className="text-center py-16 bg-[#0f110d] rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6">

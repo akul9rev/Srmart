@@ -4878,6 +4878,93 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
+  const [isDeepSearching, setIsDeepSearching] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMoreListings, setHasMoreListings] = useState(true);
+  const currentPageRef = useRef(1);
+
+  // Reset pagination state when category changes
+  useEffect(() => {
+    currentPageRef.current = 1;
+    setHasMoreListings(true);
+  }, [selectedCategory]);
+
+  // Deep Server Search Fallback: Searches full database beyond local memory without lagging typing
+  useEffect(() => {
+    const trimmed = (searchQuery || '').trim();
+    if (!trimmed || trimmed.length < 2 || !isSupabaseConfigured) {
+      setIsDeepSearching(false);
+      return;
+    }
+
+    setIsDeepSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const { data: serverMatches } = await listingService.getListings({
+          searchQuery: trimmed,
+          limit: 40,
+        });
+
+        if (Array.isArray(serverMatches) && serverMatches.length > 0) {
+          setProducts((prev) => {
+            const existingIds = new Set(prev.map((p) => String(p.id)));
+            const newItems = serverMatches.filter((m) => m && m.id && !existingIds.has(String(m.id)));
+            if (newItems.length === 0) return prev;
+            const updated = [...prev, ...newItems];
+            try {
+              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
+            } catch (e) {}
+            return updated;
+          });
+        }
+      } catch (err) {
+        console.debug('Deep search notice:', err);
+      } finally {
+        setIsDeepSearching(false);
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [searchQuery, isSupabaseConfigured]);
+
+  const loadMoreListings = async () => {
+    if (isLoadingMore || !hasMoreListings || !isSupabaseConfigured) return;
+    try {
+      setIsLoadingMore(true);
+      const nextPage = currentPageRef.current + 1;
+      const { data: moreListings } = await listingService.getListings({
+        page: nextPage,
+        limit: 40,
+        category: selectedCategory,
+      });
+
+      if (Array.isArray(moreListings) && moreListings.length > 0) {
+        currentPageRef.current = nextPage;
+        setProducts((prev) => {
+          const existingIds = new Set(prev.map((p) => String(p.id)));
+          const newItems = moreListings.filter((m) => m && m.id && !existingIds.has(String(m.id)));
+          if (newItems.length === 0) return prev;
+          const merged = [...prev, ...newItems];
+          try {
+            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
+          } catch (e) {}
+          return merged;
+        });
+        if (moreListings.length < 40) {
+          setHasMoreListings(false);
+        }
+      } else {
+        setHasMoreListings(false);
+      }
+    } catch (err) {
+      console.warn('Error loading more listings:', err);
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
   // Filtered products calculation (only strictly available items shown on browse & search)
   const filteredProducts = useMemo(() => {
     const deletedIds = getDeletedListingIds();
@@ -4929,6 +5016,10 @@ export function MarketplaceProvider({ children }) {
       value={{
         products,
         filteredProducts,
+        isDeepSearching,
+        isLoadingMore,
+        hasMoreListings,
+        loadMoreListings,
         searchQuery,
         setSearchQuery,
         selectedCategory,
