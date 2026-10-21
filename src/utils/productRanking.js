@@ -132,8 +132,8 @@ export function sortProducts(
   // 1. Explicit sorts (Price, Recent)
   if (sortBy === 'price-asc') {
     return cleanProducts.slice().sort((a, b) => {
-      const aAvail = a.status !== 'sold';
-      const bAvail = b.status !== 'sold';
+      const aAvail = a.status === 'available';
+      const bAvail = b.status === 'available';
       if (aAvail && !bAvail) return -1;
       if (!aAvail && bAvail) return 1;
 
@@ -148,8 +148,8 @@ export function sortProducts(
 
   if (sortBy === 'price-desc') {
     return cleanProducts.slice().sort((a, b) => {
-      const aAvail = a.status !== 'sold';
-      const bAvail = b.status !== 'sold';
+      const aAvail = a.status === 'available';
+      const bAvail = b.status === 'available';
       if (aAvail && !bAvail) return -1;
       if (!aAvail && bAvail) return 1;
 
@@ -164,8 +164,8 @@ export function sortProducts(
 
   if (sortBy === 'recent') {
     return cleanProducts.slice().sort((a, b) => {
-      const aAvail = a.status !== 'sold';
-      const bAvail = b.status !== 'sold';
+      const aAvail = a.status === 'available';
+      const bAvail = b.status === 'available';
       if (aAvail && !bAvail) return -1;
       if (!aAvail && bAvail) return 1;
 
@@ -242,7 +242,7 @@ export function sortProducts(
 
     return {
       product,
-      isAvailable: product.status !== 'sold',
+      isAvailable: product.status === 'available',
       isOwnListing,
       // Round score to 2 decimal places to avoid microsecond floating-point flutter
       score: Math.round((Number.isFinite(rawScore) ? rawScore : 0) * 100) / 100,
