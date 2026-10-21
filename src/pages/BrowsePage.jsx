@@ -240,17 +240,42 @@ export default function BrowsePage({ onNavigate }) {
       currentUserId: currentUser?.id,
       isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
     });
-  }, [filteredProducts, sortBy, conversations, savedProductIds, products, currentUser?.id, searchQuery]);
+  }, [filteredProducts, sortBy, savedProductIds, products, currentUser?.id, searchQuery]);
 
   // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
   const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
+
+  const PAGE_SIZE = 24;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
   const prevFilterKeyRef = useRef(filterKey);
   const hasLoadedInitialSnapshotRef = useRef(
     Array.isArray(freshSorted) && freshSorted.length > 0
   );
+
+  // Reset pagination count to 24 when category, search, or sort filter changes
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [filterKey]);
+
+  const visibleProducts = useMemo(() => {
+    return browseProducts.slice(0, visibleCount);
+  }, [browseProducts, visibleCount]);
+
+  const handleLoadMore = async () => {
+    if (visibleCount < browseProducts.length) {
+      const nextCount = Math.min(visibleCount + PAGE_SIZE, browseProducts.length);
+      setVisibleCount(nextCount);
+      if (browseProducts.length - nextCount < PAGE_SIZE && hasMoreListings && !isLoadingMore) {
+        loadMoreListings();
+      }
+    } else if (hasMoreListings && !isLoadingMore) {
+      await loadMoreListings();
+      setVisibleCount((prev) => prev + PAGE_SIZE);
+    }
+  };
 
   useEffect(() => {
     const isFilterChange = prevFilterKeyRef.current !== filterKey;
@@ -392,7 +417,7 @@ export default function BrowsePage({ onNavigate }) {
         <div className="mt-5 flex items-center justify-between gap-2 border-b border-black/10 pb-3 font-medium">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-black/75 truncate text-[11px] min-[360px]:text-xs sm:text-sm">
-              Showing <strong className="text-black font-semibold">{browseProducts.length}</strong> items {selectedCategory !== 'All' ? <>in <strong className="text-[#3F7700]">{selectedCategory}</strong></> : 'listed on campus'}
+              Showing <strong className="text-black font-semibold">{visibleProducts.length}</strong> {browseProducts.length > visibleProducts.length ? <>of <strong className="text-black font-semibold">{browseProducts.length}</strong> </> : ''}items {selectedCategory !== 'All' ? <>in <strong className="text-[#3F7700]">{selectedCategory}</strong></> : 'listed on campus'}
             </span>
             {(searchQuery || selectedCategory !== 'All') && (
               <button
@@ -504,7 +529,7 @@ export default function BrowsePage({ onNavigate }) {
           ) : browseProducts.length > 0 ? (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start md:items-stretch">
-                {browseProducts.map((product, index) => (
+                {visibleProducts.map((product, index) => (
                   <ProductCard
                     key={product.id}
                     product={product}
@@ -518,12 +543,12 @@ export default function BrowsePage({ onNavigate }) {
                 ))}
               </div>
 
-              {/* Load More Pagination Button (for feeds with > 24 items) */}
-              {hasMoreListings && browseProducts.length >= 24 && (
-                <div className="text-center mt-10 mb-4">
+              {/* Load More Pagination Button */}
+              {(visibleCount < browseProducts.length || (hasMoreListings && browseProducts.length >= PAGE_SIZE)) && (
+                <div className="text-center mt-10 mb-4 min-h-[52px] flex items-center justify-center">
                   <button
                     type="button"
-                    onClick={loadMoreListings}
+                    onClick={handleLoadMore}
                     disabled={isLoadingMore}
                     className="inline-flex items-center justify-center px-8 py-3.5 rounded-full bg-white hover:bg-black/5 text-black border border-black/15 font-semibold text-xs uppercase tracking-wider transition-all shadow-sm active:scale-95 cursor-pointer disabled:opacity-50"
                   >

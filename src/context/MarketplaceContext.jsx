@@ -1742,6 +1742,7 @@ export function MarketplaceProvider({ children }) {
             }
           });
           const merged = Array.from(map.values());
+          if (areProductListsEqual(prev, merged)) return prev;
           saveProductsToLocalStorage(merged);
           return merged;
         });

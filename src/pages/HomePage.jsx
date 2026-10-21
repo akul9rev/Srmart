@@ -87,7 +87,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       currentUserId: currentUser?.id,
       isSearchActive: false,
     }).slice(0, 2);
-  }, [products, conversations, savedProductIds, currentUser?.id]);
+  }, [products, savedProductIds, currentUser?.id]);
 
   // Stabilized campus deals: maintain rock-solid card positions during app boot to eliminate flickering
   const [dealsItems, setDealsItems] = useState(freshDeals);
@@ -151,7 +151,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       currentUserId: currentUser?.id,
       isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
     }).slice(0, 6);
-  }, [filteredProducts, conversations, savedProductIds, products, currentUser?.id, searchQuery]);
+  }, [filteredProducts, savedProductIds, products, currentUser?.id, searchQuery]);
 
   // Stabilized campus browse items: maintain rock-solid card positions during app boot to eliminate flickering
   const [displayedHomeProducts, setDisplayedHomeProducts] = useState(freshTop6);
