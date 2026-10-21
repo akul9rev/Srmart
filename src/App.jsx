@@ -153,11 +153,16 @@ export default function App() {
       if (!fullCurrent.startsWith('/product/')) {
         sessionStorage.setItem('srmart_prev_path', fullCurrent);
       }
+      if (currentClean === '/browse' || currentClean === '/') {
+        const currentY = String(window.scrollY || window.pageYOffset || 0);
+        sessionStorage.setItem('srmart_scroll_/browse', currentY);
+        sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
+      }
     } catch {}
 
     const currentClean = fullCurrent.split('?')[0];
     const targetClean = path.split('?')[0];
-    const isReturningToBrowse = currentClean.startsWith('/product/') && targetClean === '/browse';
+    const isReturningToBrowse = currentClean.startsWith('/product/') && (targetClean === '/browse' || targetClean === '/');
 
     if (!isReturningToBrowse) {
       try {
@@ -171,14 +176,6 @@ export default function App() {
         setCurrentPath(path);
         if (!isReturningToBrowse) {
           window.scrollTo({ top: 0, behavior: 'instant' });
-        } else {
-          try {
-            const savedY = parseInt(sessionStorage.getItem('srmart_scroll_/browse') || '0', 10);
-            if (savedY > 0) {
-              window.scrollTo({ top: savedY, behavior: 'instant' });
-              requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: 'instant' }));
-            }
-          } catch {}
         }
       }, path);
 
@@ -191,14 +188,6 @@ export default function App() {
     setCurrentPath(path);
     if (!isReturningToBrowse) {
       window.scrollTo({ top: 0, behavior: 'instant' });
-    } else {
-      try {
-        const savedY = parseInt(sessionStorage.getItem('srmart_scroll_/browse') || '0', 10);
-        if (savedY > 0) {
-          window.scrollTo({ top: savedY, behavior: 'instant' });
-          requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: 'instant' }));
-        }
-      } catch {}
     }
   };
 

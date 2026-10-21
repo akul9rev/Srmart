@@ -71,7 +71,10 @@ export default function BrowsePage({ onNavigate }) {
   const handleNav = (path) => {
     if (path && path.startsWith('/product/')) {
       try {
-        sessionStorage.setItem('srmart_browse_scroll_pos', String(window.scrollY || window.pageYOffset || 0));
+        const currentY = String(window.scrollY || window.pageYOffset || 0);
+        sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
+        sessionStorage.setItem('srmart_scroll_/browse', currentY);
+        sessionStorage.setItem('srmart_browse_visible_count', String(visibleCount));
         sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
       } catch (e) {}
     }
@@ -194,7 +197,7 @@ export default function BrowsePage({ onNavigate }) {
   // Restore scroll position when returning from product detail page
   useEffect(() => {
     try {
-      const savedScroll = sessionStorage.getItem('srmart_browse_scroll_pos');
+      const savedScroll = sessionStorage.getItem('srmart_browse_scroll_pos') || sessionStorage.getItem('srmart_scroll_/browse');
       if (savedScroll !== null && savedScroll !== undefined) {
         const targetY = parseInt(savedScroll, 10);
         if (!isNaN(targetY) && targetY > 0) {
@@ -203,9 +206,10 @@ export default function BrowsePage({ onNavigate }) {
           const restoreScroll = () => {
             attempts++;
             const maxScroll = (document.documentElement.scrollHeight || document.body.scrollHeight) - window.innerHeight;
-            if (maxScroll >= targetY || attempts >= 15) {
+            if (maxScroll >= targetY || attempts >= 35) {
               window.scrollTo({ top: targetY, behavior: 'instant' });
               sessionStorage.removeItem('srmart_browse_scroll_pos');
+              sessionStorage.removeItem('srmart_scroll_/browse');
             } else {
               rafId = requestAnimationFrame(restoreScroll);
             }
@@ -248,7 +252,32 @@ export default function BrowsePage({ onNavigate }) {
   const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
 
   const PAGE_SIZE = 24;
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [visibleCount, setVisibleCount] = useState(() => {
+    try {
+      const savedCount = sessionStorage.getItem('srmart_browse_visible_count');
+      if (savedCount) {
+        const parsed = parseInt(savedCount, 10);
+        if (Number.isFinite(parsed) && parsed >= PAGE_SIZE) {
+          return parsed;
+        }
+      }
+    } catch (e) {}
+    return PAGE_SIZE;
+  });
+
+  // Preserve scroll & visible count on unmount
+  useEffect(() => {
+    return () => {
+      try {
+        const currentY = String(window.scrollY || window.pageYOffset || 0);
+        if (Number(currentY) > 0) {
+          sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
+          sessionStorage.setItem('srmart_scroll_/browse', currentY);
+        }
+        sessionStorage.setItem('srmart_browse_visible_count', String(visibleCount));
+      } catch (e) {}
+    };
+  }, [visibleCount]);
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
   const prevFilterKeyRef = useRef(filterKey);
@@ -256,9 +285,15 @@ export default function BrowsePage({ onNavigate }) {
     Array.isArray(freshSorted) && freshSorted.length > 0
   );
 
-  // Reset pagination count to PAGE_SIZE when category, search, or sort filter changes
+  // Reset pagination count to PAGE_SIZE only when category, search, or sort filter changes
   useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
+    const isFilterChange = prevFilterKeyRef.current !== filterKey;
+    if (isFilterChange) {
+      sessionStorage.removeItem('srmart_browse_visible_count');
+      sessionStorage.removeItem('srmart_browse_scroll_pos');
+      sessionStorage.removeItem('srmart_scroll_/browse');
+      setVisibleCount(PAGE_SIZE);
+    }
   }, [filterKey]);
 
   const visibleProducts = useMemo(() => {

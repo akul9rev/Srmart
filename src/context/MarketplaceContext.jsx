@@ -1838,14 +1838,15 @@ export function MarketplaceProvider({ children }) {
 
           if (isFresh && hasCachedProducts) {
             setListingsError(null);
-            const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 24 });
+          } else {
+            const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 120, status: 'available' });
             if (fetchErr) throw fetchErr;
 
             if (typeof count === 'number' && count >= 0) {
               updateTotalListingsCount(count);
-              setHasMoreListings(count > 24);
+              setHasMoreListings(count > (dbListings?.length || 0));
             } else if (Array.isArray(dbListings)) {
-              setHasMoreListings(dbListings.length >= 24);
+              setHasMoreListings(false);
             }
 
             if (dbListings !== null && dbListings !== undefined && Array.isArray(dbListings)) {
@@ -3979,13 +3980,13 @@ export function MarketplaceProvider({ children }) {
     try {
       if (!silent) setLoading(true);
       currentPageRef.current = 1;
-      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 24 });
+      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 120, status: 'available' });
       if (fetchErr) throw fetchErr;
       if (typeof count === 'number' && count >= 0) {
         updateTotalListingsCount(count);
-        setHasMoreListings(count > 24);
+        setHasMoreListings(count > (dbListings?.length || 0));
       } else if (Array.isArray(dbListings)) {
-        setHasMoreListings(dbListings.length >= 24);
+        setHasMoreListings(false);
       }
       if (Array.isArray(dbListings)) {
         try {
