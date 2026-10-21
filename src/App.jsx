@@ -149,6 +149,10 @@ export default function App() {
       return;
     }
 
+    const currentClean = fullCurrent.split('?')[0];
+    const targetClean = path.split('?')[0];
+    const isReturningToBrowse = currentClean.startsWith('/product/') && (targetClean === '/browse' || targetClean === '/');
+
     try {
       if (!fullCurrent.startsWith('/product/')) {
         sessionStorage.setItem('srmart_prev_path', fullCurrent);
@@ -159,10 +163,6 @@ export default function App() {
         sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
       }
     } catch {}
-
-    const currentClean = fullCurrent.split('?')[0];
-    const targetClean = path.split('?')[0];
-    const isReturningToBrowse = currentClean.startsWith('/product/') && (targetClean === '/browse' || targetClean === '/');
 
     if (!isReturningToBrowse) {
       try {
