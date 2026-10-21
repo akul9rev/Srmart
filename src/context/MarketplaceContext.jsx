@@ -3922,27 +3922,6 @@ export function MarketplaceProvider({ children }) {
 
       broadcastListingsChange({ action: 'INSERT', listing: created });
 
-      if (isSupabaseConfigured) {
-        listingService.getListings().then(({ data }) => {
-          if (data && data.length > 0) {
-            setProducts((prev) => {
-              const map = new Map();
-              data.forEach((p) => {
-                if (p && (p.id || p.slug)) {
-                  map.set(p.id || p.slug, p);
-                }
-              });
-              prev.forEach((p) => {
-                if (p && (p.id || p.slug) && !map.has(p.id || p.slug)) {
-                  map.set(p.id || p.slug, p);
-                }
-              });
-              return Array.from(map.values());
-            });
-          }
-        }).catch(() => {});
-      }
-
       return created;
     } finally {
       inFlightListingOpsRef.current.delete(opKey);
@@ -4373,13 +4352,15 @@ export function MarketplaceProvider({ children }) {
         await syncUserData(user);
         setSelectedCategory('All');
         setSearchQuery('');
-        try {
-          const { data: dbListings } = await listingService.getListings();
-          if (dbListings && Array.isArray(dbListings)) {
-            setProducts(dbListings);
-            saveProductsToLocalStorage(dbListings);
-          }
-        } catch (e) {}
+        if (!products || products.length === 0) {
+          try {
+            const { data: dbListings } = await listingService.getListings();
+            if (dbListings && Array.isArray(dbListings)) {
+              setProducts(dbListings);
+              saveProductsToLocalStorage(dbListings);
+            }
+          } catch (e) {}
+        }
         logger.info('Context: Login successful');
         return { user, error: null };
       } else {
@@ -4443,13 +4424,15 @@ export function MarketplaceProvider({ children }) {
         await syncUserData(user);
         setSelectedCategory('All');
         setSearchQuery('');
-        try {
-          const { data: dbListings } = await listingService.getListings();
-          if (dbListings && Array.isArray(dbListings)) {
-            setProducts(dbListings);
-            saveProductsToLocalStorage(dbListings);
-          }
-        } catch (e) {}
+        if (!products || products.length === 0) {
+          try {
+            const { data: dbListings } = await listingService.getListings();
+            if (dbListings && Array.isArray(dbListings)) {
+              setProducts(dbListings);
+              saveProductsToLocalStorage(dbListings);
+            }
+          } catch (e) {}
+        }
         return { user, requiresConfirmation: false, error: null };
       } else {
         return { user: null, error: 'Could not complete registration. Please check your details.' };
@@ -4557,15 +4540,6 @@ export function MarketplaceProvider({ children }) {
     setNotifications([]);
     setSelectedCategory('All');
     setSearchQuery('');
-    if (isSupabaseConfigured) {
-      try {
-        const { data: dbListings } = await listingService.getListings();
-        if (dbListings && Array.isArray(dbListings)) {
-          setProducts(dbListings);
-          saveProductsToLocalStorage(dbListings);
-        }
-      } catch (e) {}
-    }
     // Direct directly to login page on logout
     if (window.location.pathname !== '/login') {
       window.history.pushState({}, '', '/login');
