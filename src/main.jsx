@@ -64,9 +64,10 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
         });
 
         // 4. Periodic check every 15 minutes while active
-        setInterval(() => {
+        const updateInterval = setInterval(() => {
           registration.update().catch(() => {});
         }, 15 * 60 * 1000);
+        window.addEventListener('beforeunload', () => clearInterval(updateInterval));
 
         // 5. Instantly activate any waiting worker
         if (registration.waiting) {

@@ -6,6 +6,7 @@ import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import ImageLightboxModal from '../components/ImageLightboxModal';
+import { supabase } from '../lib/supabaseClient';
 
 export default function ProductDetailPage({ slug, onNavigate }) {
   const {

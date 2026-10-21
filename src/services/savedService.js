@@ -37,12 +37,31 @@ export const savedService = {
         .select(`
           listing_id,
           listing:listings!listing_id (
-            *,
-            seller:profiles!seller_id (
+            id,
+            seller_id,
+            slug,
+            title,
+            price,
+            category,
+            condition,
+            description,
+            pickup_location,
+            negotiable,
+            status,
+            sold_at,
+            auto_delete_at,
+            specifications,
+            created_at,
+            images:listing_images (
+              image_url,
+              sort_order
+            ),
+            seller:profiles!seller_id!left (
               id,
               full_name,
               year_of_study,
-              department
+              department,
+              avatar_url
             )
           )
         `)
