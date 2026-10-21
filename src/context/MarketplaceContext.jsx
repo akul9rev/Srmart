@@ -4829,13 +4829,13 @@ export function MarketplaceProvider({ children }) {
 
     listingService.getListings({
       category: selectedCategory,
-      limit: 24,
+      limit: 36,
       page: 1,
       sortBy: activeSort,
       status: 'available',
     }).then(({ data: catListings }) => {
       if (reqId !== activeCategoryReqRef.current || !Array.isArray(catListings)) return;
-      if (catListings.length < 24) {
+      if (catListings.length < 36) {
         setHasMoreListings(false);
       }
       if (catListings.length === 0) return;
@@ -4873,13 +4873,13 @@ export function MarketplaceProvider({ children }) {
           category: selectedCategory,
           sortBy: activeSort,
           status: 'available',
-          limit: 24,
+          limit: 36,
         });
 
         if (reqId !== activeSearchReqRef.current) return; // Stale search result discarded
 
         if (Array.isArray(serverMatches)) {
-          if (serverMatches.length < 24) {
+          if (serverMatches.length < 36) {
             setHasMoreListings(false);
           }
           if (serverMatches.length > 0) {
@@ -4918,11 +4918,11 @@ export function MarketplaceProvider({ children }) {
         category: categoryValue || selectedCategory,
         searchQuery: activeSearch,
         status: 'available',
-        limit: 24,
+        limit: 36,
       });
 
       if (Array.isArray(sortedData)) {
-        if (sortedData.length < 24) {
+        if (sortedData.length < 36) {
           setHasMoreListings(false);
         }
         if (sortedData.length > 0) {
@@ -4950,7 +4950,7 @@ export function MarketplaceProvider({ children }) {
       const activeSearch = (searchQuery || '').trim();
       const { data: moreListings } = await listingService.getListings({
         page: nextPage,
-        limit: 24,
+        limit: 36,
         category: selectedCategory,
         sortBy: activeSort,
         searchQuery: activeSearch,
@@ -4967,7 +4967,7 @@ export function MarketplaceProvider({ children }) {
           saveProductsToLocalStorage(merged);
           return merged;
         });
-        if (moreListings.length < 40) {
+        if (moreListings.length < 36) {
           setHasMoreListings(false);
         }
       } else {

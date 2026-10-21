@@ -246,7 +246,7 @@ export default function BrowsePage({ onNavigate }) {
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
   const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
 
-  const PAGE_SIZE = 24;
+  const PAGE_SIZE = 36;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
@@ -255,7 +255,7 @@ export default function BrowsePage({ onNavigate }) {
     Array.isArray(freshSorted) && freshSorted.length > 0
   );
 
-  // Reset pagination count to 24 when category, search, or sort filter changes
+  // Reset pagination count to PAGE_SIZE when category, search, or sort filter changes
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
   }, [filterKey]);
