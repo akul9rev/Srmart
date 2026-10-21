@@ -228,14 +228,13 @@ export function sortProducts(
     const parsedTime = dateVal ? new Date(dateVal).getTime() : 0;
 
     const sellerUid =
-      product.seller?.id ||
+      (typeof product.seller === 'string' ? product.seller : product.seller?.id) ||
       product.seller_id ||
       product.sellerId ||
       product.userId ||
       product.user_id;
 
     const isOwnListing = Boolean(
-      !isSearchActive &&
       myIdStr &&
       sellerUid &&
       String(sellerUid).trim().toLowerCase() === myIdStr
@@ -258,7 +257,11 @@ export function sortProducts(
     if (a.isAvailable && !b.isAvailable) return -1;
     if (!a.isAvailable && b.isAvailable) return 1;
 
-    // 2. Score comparison
+    // 2. Ownership Tier: Push logged-in user's own items to the last
+    if (!a.isOwnListing && b.isOwnListing) return -1;
+    if (a.isOwnListing && !b.isOwnListing) return 1;
+
+    // 3. Score comparison (55-point recommendation model)
     if (b.score !== a.score) {
       return b.score - a.score;
     }

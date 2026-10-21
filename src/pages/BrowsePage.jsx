@@ -360,35 +360,19 @@ export default function BrowsePage({ onNavigate }) {
           return !isDeletedOrSold;
         });
 
-      // 2. User's own new listings appear immediately at the top
-      const myNewItems = freshSorted.filter((f) => {
-        if (!f || !f.id) return false;
-        const idStr = String(f.id);
-        const isAlreadyShown = displayedIdSet.has(idStr);
-        const sellerId = f.seller_id || f.seller?.id;
-        const isMine = currentUser?.id && sellerId && String(sellerId) === String(currentUser.id);
-        return !isAlreadyShown && isMine;
-      });
-
-      if (myNewItems.length > 0) hasAnyChange = true;
-
-      // 3. New pagination items (next 24) append strictly at the BOTTOM without recalculating or reshuffling top items
+      // 2. New pagination items or incoming items append strictly at the BOTTOM in freshSorted order
       const newAppendedItems = freshSorted.filter((f) => {
         if (!f || !f.id) return false;
-        const idStr = String(f.id);
-        const isAlreadyShown = displayedIdSet.has(idStr);
-        const isMine = myNewItems.some((m) => String(m.id) === idStr);
-        return !isAlreadyShown && !isMine;
+        return !displayedIdSet.has(String(f.id));
       });
 
       if (newAppendedItems.length > 0) hasAnyChange = true;
 
       if (!hasAnyChange) return prev; // Identical: skip re-rendering entirely!
 
-      const baseList = myNewItems.length > 0 ? [...myNewItems, ...updatedInPlace] : updatedInPlace;
-      return newAppendedItems.length > 0 ? [...baseList, ...newAppendedItems] : baseList;
+      return newAppendedItems.length > 0 ? [...updatedInPlace, ...newAppendedItems] : updatedInPlace;
     });
-  }, [freshSorted, filterKey, currentUser?.id]);
+  }, [freshSorted, filterKey]);
 
   const savedSet = useMemo(
     () => new Set((savedProductIds || []).map((id) => String(id))),
