@@ -294,23 +294,12 @@ export default function BrowsePage({ onNavigate }) {
       if (!prev || prev.length === 0) return freshSorted;
 
       const cleanPrev = prev.filter((p) => p && p.id);
-
-      // If user sorted by price, directly reflect freshSorted so server-ordered items are shown immediately
-      if (sortBy === 'price-asc' || sortBy === 'price-desc') {
-        return freshSorted;
-      }
-
-      // If more items were loaded via pagination or deep search, display them
-      if (freshSorted.length > cleanPrev.length) {
-        return freshSorted;
-      }
-
       const deletedIds = getDeletedListingIds();
       const displayedIdSet = new Set(cleanPrev.map((p) => String(p.id)));
 
       let hasAnyChange = false;
 
-      // 1. Update existing cards IN-PLACE preserving identical object references
+      // 1. Preserve existing cards IN-PLACE preserving identical object references and positions (zero flicker)
       const updatedInPlace = cleanPrev
         .map((oldItem) => {
           const fresh = freshSorted.find((f) => f && String(f.id) === String(oldItem.id));
@@ -348,11 +337,21 @@ export default function BrowsePage({ onNavigate }) {
 
       if (myNewItems.length > 0) hasAnyChange = true;
 
-      // 3. New server listings from other students are NOT injected into the feed while browsing.
-      // They only appear when the user reloads or switches categories/filters, keeping browsing 100% frozen and stable.
+      // 3. New pagination items (next 24) append strictly at the BOTTOM without recalculating or reshuffling top items
+      const newAppendedItems = freshSorted.filter((f) => {
+        if (!f || !f.id) return false;
+        const idStr = String(f.id);
+        const isAlreadyShown = displayedIdSet.has(idStr);
+        const isMine = myNewItems.some((m) => String(m.id) === idStr);
+        return !isAlreadyShown && !isMine;
+      });
+
+      if (newAppendedItems.length > 0) hasAnyChange = true;
+
       if (!hasAnyChange) return prev; // Identical: skip re-rendering entirely!
 
-      return myNewItems.length > 0 ? [...myNewItems, ...updatedInPlace] : updatedInPlace;
+      const baseList = myNewItems.length > 0 ? [...myNewItems, ...updatedInPlace] : updatedInPlace;
+      return newAppendedItems.length > 0 ? [...baseList, ...newAppendedItems] : baseList;
     });
   }, [freshSorted, filterKey, currentUser?.id]);
 
