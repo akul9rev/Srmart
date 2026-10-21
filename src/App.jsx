@@ -142,7 +142,12 @@ export default function App() {
     if (!path || typeof path !== 'string') return;
     document.body.style.overflow = '';
     const fullCurrent = window.location.pathname + window.location.search;
-    if (fullCurrent === path) return;
+    if (fullCurrent === path) {
+      if (path === '/publish') {
+        window.dispatchEvent(new CustomEvent('srmart_reset_publish'));
+      }
+      return;
+    }
 
     try {
       if (!fullCurrent.startsWith('/product/')) {

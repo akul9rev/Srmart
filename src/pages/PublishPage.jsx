@@ -620,6 +620,26 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setHasRestoredDraft(false);
   };
 
+  const handleSellAnotherItem = () => {
+    setPublishedItem(null);
+    setEditingItem(null);
+    loadedEditIdRef.current = null;
+    if (typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState({}, '', '/publish');
+    }
+    resetForm();
+    setShowPreview(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    const handleReset = () => {
+      handleSellAnotherItem();
+    };
+    window.addEventListener('srmart_reset_publish', handleReset);
+    return () => window.removeEventListener('srmart_reset_publish', handleReset);
+  }, []);
+
   const handleDiscardEditDraft = () => {
     if (!editingItem) return;
     isDiscardedRef.current = true;
@@ -1129,6 +1149,24 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   const titleFieldInfo = getTitleFieldInfo(category);
 
+  const scrollToFirstError = (errs) => {
+    if (!errs || Object.keys(errs).length === 0) return;
+    const errorFieldOrder = ['images', 'title', 'category', 'price', 'location', 'description'];
+    const firstKey = errorFieldOrder.find((k) => errs[k]);
+    if (firstKey) {
+      setTimeout(() => {
+        const el = document.getElementById(`field-${firstKey}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const inputEl = el.querySelector('input, textarea, select, button');
+          if (inputEl && typeof inputEl.focus === 'function') {
+            inputEl.focus({ preventScroll: true });
+          }
+        }
+      }, 60);
+    }
+  };
+
   const validateForm = () => {
     const errs = {};
     const validImages = (images || []).filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
@@ -1148,8 +1186,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
     if (price === '' || isNaN(price) || Number(price) < 0) {
       errs.price = 'Please enter a valid price in ₹.';
-    } else if (Number(price) > 1000000) {
-      errs.price = 'Price cannot exceed ₹10,00,000.';
+    } else if (Number(price) > 200000) {
+      errs.price = 'Price cannot exceed ₹2,00,000 (₹2 Lakhs). Please enter a realistic campus price.';
     }
 
     if (!description.trim()) {
@@ -1163,7 +1201,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     }
 
     setErrors(errs);
-    return Object.keys(errs).length === 0;
+    const isValid = Object.keys(errs).length === 0;
+    if (!isValid) {
+      scrollToFirstError(errs);
+    }
+    return isValid;
   };
 
   const executePublish = async () => {
@@ -1366,7 +1408,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   const handleOpenPreview = () => {
     if (!validateForm()) {
-      window.scrollTo({ top: 300, behavior: 'smooth' });
       return;
     }
     setPreviewActiveImageIndex(0);
@@ -1495,10 +1536,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
               <button
                 type="button"
-                onClick={resetForm}
-                className="w-full sm:w-auto px-4 py-2.5 text-white/60 hover:text-white text-xs font-medium transition-colors cursor-pointer"
+                onClick={handleSellAnotherItem}
+                className="w-full sm:w-auto px-5 py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] hover:text-white border border-[#70D100]/40 hover:border-[#70D100] rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 shadow-sm"
               >
-                + List Another
+                <span>+ Sell Another Item</span>
               </button>
             </div>
           </div>
@@ -1980,7 +2021,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             )}
 
             {/* 1. Drag & Drop Image Uploader */}
-            <div>
+            <div id="field-images">
 
               <div className="flex items-center justify-between mb-2">
                 <label className="block text-xs uppercase tracking-wider text-white/70 font-medium">
@@ -2183,14 +2224,17 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
             {/* 2. Title & Category */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-              <div>
+              <div id="field-title">
                 <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
                   {titleFieldInfo.label}
                 </label>
                 <input
                   type="text"
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (errors.title) setErrors((prev) => ({ ...prev, title: null }));
+                  }}
                   placeholder={titleFieldInfo.placeholder}
                   className={`w-full bg-[#171914] border rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${errors.title ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
                     }`}
@@ -2198,7 +2242,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 {errors.title && <p className="text-red-400 text-xs mt-1">⚠️ {errors.title}</p>}
               </div>
 
-              <div>
+              <div id="field-category">
                 <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
                   Category *
                 </label>
@@ -2227,7 +2271,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
             {/* 3. Price & Condition */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
-              <div>
+              <div id="field-price">
                 <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
                   {category === 'Flat Deals' ? 'Monthly Rent (₹ / mo) *' : 'Price (₹) *'}
                 </label>
@@ -2236,13 +2280,15 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   <input
                     type="text"
                     inputMode="numeric"
+                    maxLength={7}
                     value={(() => {
                       const digits = String(price ?? '').replace(/\D/g, '');
                       return digits ? Number(digits).toLocaleString('en-IN') : '';
                     })()}
                     onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, '');
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 7);
                       setPrice(digits);
+                      if (errors.price) setErrors((prev) => ({ ...prev, price: null }));
                     }}
                     placeholder={category === 'Flat Deals' ? '12000' : '650'}
                     className={`w-full bg-[#171914] border rounded-xl pl-8 pr-4 py-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${errors.price ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
@@ -2271,7 +2317,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 )}
               </div>
 
-              <div>
+              <div id="field-location">
                 <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
                   {category === 'Flat Deals' ? 'Flat Location *' : 'Pickup Location *'}
                 </label>
@@ -2492,14 +2538,17 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             )}
 
             {/* 4. Description */}
-            <div>
+            <div id="field-description">
               <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
                 Description *
               </label>
               <textarea
                 rows="4"
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  if (errors.description) setErrors((prev) => ({ ...prev, description: null }));
+                }}
                 placeholder={
                   category === 'Flat Deals'
                     ? "Describe your flat deal (e.g. room amenities, AC/WiFi, kitchen setup, balcony, flatmates, nearby landmarks like Abode/Estancia, rules)."
