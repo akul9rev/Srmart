@@ -1348,16 +1348,11 @@ export function MarketplaceProvider({ children }) {
         }
       }).catch(() => {});
     };
-    window.addEventListener('focus', refresh);
+    // Notifications arrive live via private WebSocket channel.
+    // Refresh only runs if returning online after a network disconnection.
     window.addEventListener('online', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    // Relaxed safety poll (60s) since notifications arrive live via private WebSocket channel
-    const interval = setInterval(refresh, 60000);
     return () => {
-      window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-      clearInterval(interval);
     };
   }, [currentUser?.id]);
 
@@ -2322,33 +2317,10 @@ export function MarketplaceProvider({ children }) {
 
     setupMarketplaceChannel();
 
-    // Silent background safety heartbeat: only polls while tab is actively visible every 75s
-    // Realtime WebSockets already push new/updated listings immediately with zero latency
-    const pollInterval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        refreshListings(true);
-      }
-    }, 75000);
-
-    // Immediate silent background re-sync on tab focus or waking from sleep (throttled to at most once per 15s)
-    const handleFocusSync = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        const now = Date.now();
-        if (now - lastSyncTimeRef.current > 15000) {
-          lastSyncTimeRef.current = now;
-          refreshListings(true);
-        }
-      }
-    };
-
-    window.addEventListener('focus', handleFocusSync);
-    document.addEventListener('visibilitychange', handleFocusSync);
-
+    // Realtime WebSockets push all new/updated/sold listings instantly (<100ms) with zero query egress.
+    // Background polling intervals and aggressive focus listeners are eliminated to prevent continuous egress drain.
     return () => {
-      clearInterval(pollInterval);
       clearTimeout(reconnectTimer);
-      window.removeEventListener('focus', handleFocusSync);
-      document.removeEventListener('visibilitychange', handleFocusSync);
       try {
         if (channel) supabase.removeChannel(channel);
       } catch (e) {}
@@ -3126,25 +3098,9 @@ export function MarketplaceProvider({ children }) {
       }
     })();
 
-    // Guaranteed background conversation poll: ensures newly received chats and messages appear even if WebSockets are interrupted
-    // Only runs when tab is active and visible (60s interval)
-    let convPollInterval = null;
-    if (currentUser?.id && isSupabaseConfigured) {
-      convPollInterval = setInterval(() => {
-        if (!isCancelled && typeof document !== 'undefined' && document.visibilityState === 'visible') {
-          chatService.getConversations(currentUser.id).then((fresh) => {
-            if (fresh && Array.isArray(fresh) && fresh.length > 0) {
-              mergeConversations(fresh);
-            }
-          }).catch(() => {});
-        }
-      }, 60000);
-    }
-
     return () => {
       isCancelled = true;
       if (refreshTimer) clearTimeout(refreshTimer);
-      if (convPollInterval) clearInterval(convPollInterval);
       notifUnsubscribe();
       if (userChatChannel) {
         supabase.removeChannel(userChatChannel);

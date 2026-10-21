@@ -1626,7 +1626,7 @@ export default function ChatDrawer({ onNavigate }) {
               });
             }
           }).catch(() => {});
-        }, 25000);
+        }, 60000);
       }
 
       return () => {
