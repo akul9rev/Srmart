@@ -235,13 +235,17 @@ export function MarketplaceProvider({ children }) {
     return 0;
   });
 
-  const updateTotalListingsCount = (newCount) => {
-    if (typeof newCount === 'number' && newCount >= 0) {
-      setTotalListingsCount(newCount);
-      try {
-        sessionStorage.setItem('srmart_total_listings_count', String(newCount));
-      } catch {}
-    }
+  const updateTotalListingsCount = (updater) => {
+    setTotalListingsCount((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      if (typeof next === 'number' && next >= 0) {
+        try {
+          sessionStorage.setItem('srmart_total_listings_count', String(next));
+        } catch {}
+        return next;
+      }
+      return prev;
+    });
   };
 
   // User auth state (persisted across reloads until token expiry or explicit logout)
@@ -1438,6 +1442,11 @@ export function MarketplaceProvider({ children }) {
             return next;
           });
         } else if (data.action === 'STATUS' && data.listingId) {
+          if (data.status === 'sold') {
+            updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+          } else if (data.status === 'available') {
+            updateTotalListingsCount((prev) => prev + 1);
+          }
           setProducts((prev) => {
             const next = prev.map((p) =>
               p.id === data.listingId || p.slug === data.listingId
@@ -1451,6 +1460,7 @@ export function MarketplaceProvider({ children }) {
             window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
           } catch (e) {}
         } else if (data.action === 'DELETE' && data.listingId) {
+          updateTotalListingsCount((prev) => Math.max(0, prev - 1));
           markListingAsDeletedLocal(data.listingId);
           setProducts((prev) => {
             const next = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
@@ -2234,6 +2244,7 @@ export function MarketplaceProvider({ children }) {
             if (!data || !data.action) return;
 
             if (data.action === 'DELETE' && data.listingId) {
+              updateTotalListingsCount((prev) => Math.max(0, prev - 1));
               setProducts((prev) => {
                 const filtered = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
                 saveProductsToLocalStorage(filtered);
@@ -2258,6 +2269,11 @@ export function MarketplaceProvider({ children }) {
                 return updated;
               });
             } else if (data.action === 'STATUS' && data.listingId) {
+              if (data.status === 'sold') {
+                updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+              } else if (data.status === 'available') {
+                updateTotalListingsCount((prev) => prev + 1);
+              }
               setProducts((prev) => {
                 const updated = prev.map((p) =>
                   p.id === data.listingId || p.slug === data.listingId
@@ -4053,6 +4069,13 @@ export function MarketplaceProvider({ children }) {
     const now = new Date();
     const autoDelete = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
+    // Instantly update listed item count (decrement if sold, increment if restored)
+    if (newStatus === 'sold') {
+      updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+    } else if (newStatus === 'available') {
+      updateTotalListingsCount((prev) => prev + 1);
+    }
+
     setProducts((prev) =>
       prev.map((p) =>
         p.id === targetId || p.slug === targetId
@@ -4107,8 +4130,12 @@ export function MarketplaceProvider({ children }) {
       try {
         await listingService.toggleSoldStatus(targetId, target?.status);
       } catch (err) {
-        console.error('Error updating sold status in Supabase:', err);
-        // Rollback optimistic state if DB write fails
+        // Rollback optimistic state and count if DB write fails
+        if (newStatus === 'sold') {
+          updateTotalListingsCount((prev) => prev + 1);
+        } else if (newStatus === 'available') {
+          updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+        }
         setProducts((prev) =>
           prev.map((p) =>
             p.id === targetId || p.slug === targetId
