@@ -194,6 +194,44 @@ export default function BrowsePage({ onNavigate }) {
     }
   }, [selectedCategory]);
 
+  const freshSorted = useMemo(() => {
+    return sortProducts(filteredProducts, sortBy, {
+      conversations,
+      savedProductIds,
+      allProducts: products,
+      currentUserId: currentUser?.id,
+      isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
+    });
+  }, [filteredProducts, sortBy, savedProductIds, products, currentUser?.id, searchQuery]);
+
+  // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
+  const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
+  const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
+
+  const PAGE_SIZE = 24;
+  const [visibleCount, setVisibleCount] = useState(() => {
+    try {
+      const savedCount = sessionStorage.getItem('srmart_browse_visible_count');
+      if (savedCount) {
+        const parsed = parseInt(savedCount, 10);
+        if (Number.isFinite(parsed) && parsed >= PAGE_SIZE) {
+          return parsed;
+        }
+      }
+    } catch (e) {}
+    return PAGE_SIZE;
+  });
+
+  const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
+  const prevFilterKeyRef = useRef(filterKey);
+  const hasLoadedInitialSnapshotRef = useRef(
+    Array.isArray(freshSorted) && freshSorted.length > 0
+  );
+
+  const visibleProducts = useMemo(() => {
+    return browseProducts.slice(0, visibleCount);
+  }, [browseProducts, visibleCount]);
+
   const hasRestoredScrollRef = useRef(false);
 
   // Restore scroll position when returning from product detail page
@@ -234,48 +272,6 @@ export default function BrowsePage({ onNavigate }) {
     } catch (e) {}
   }, [visibleProducts.length]);
 
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (sortRef.current && !sortRef.current.contains(e.target)) {
-        setIsSortOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('touchstart', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('touchstart', handleClickOutside);
-    };
-  }, []);
-
-  const freshSorted = useMemo(() => {
-    return sortProducts(filteredProducts, sortBy, {
-      conversations,
-      savedProductIds,
-      allProducts: products,
-      currentUserId: currentUser?.id,
-      isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
-    });
-  }, [filteredProducts, sortBy, savedProductIds, products, currentUser?.id, searchQuery]);
-
-  // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
-  const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
-  const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
-
-  const PAGE_SIZE = 24;
-  const [visibleCount, setVisibleCount] = useState(() => {
-    try {
-      const savedCount = sessionStorage.getItem('srmart_browse_visible_count');
-      if (savedCount) {
-        const parsed = parseInt(savedCount, 10);
-        if (Number.isFinite(parsed) && parsed >= PAGE_SIZE) {
-          return parsed;
-        }
-      }
-    } catch (e) {}
-    return PAGE_SIZE;
-  });
-
   // Preserve scroll & visible count on unmount
   useEffect(() => {
     return () => {
@@ -290,12 +286,6 @@ export default function BrowsePage({ onNavigate }) {
     };
   }, [visibleCount]);
 
-  const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
-  const prevFilterKeyRef = useRef(filterKey);
-  const hasLoadedInitialSnapshotRef = useRef(
-    Array.isArray(freshSorted) && freshSorted.length > 0
-  );
-
   // Reset pagination count to PAGE_SIZE only when category, search, or sort filter changes
   useEffect(() => {
     const isFilterChange = prevFilterKeyRef.current !== filterKey;
@@ -307,9 +297,19 @@ export default function BrowsePage({ onNavigate }) {
     }
   }, [filterKey]);
 
-  const visibleProducts = useMemo(() => {
-    return browseProducts.slice(0, visibleCount);
-  }, [browseProducts, visibleCount]);
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (sortRef.current && !sortRef.current.contains(e.target)) {
+        setIsSortOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, []);
 
   const totalCount = (selectedCategory === 'All' && !searchQuery)
     ? (hasMoreListings && totalListingsCount > browseProducts.length ? totalListingsCount : browseProducts.length)
