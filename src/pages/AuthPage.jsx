@@ -58,8 +58,15 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [showPassword, setShowPassword] = useState(false);
 
   // Password Recovery States (Clean Supabase Auth Recovery Flow)
-  const [isForgotPassword, setIsForgotPassword] = useState(currentPath === '/forgot-password');
-  const [recoveryStage, setRecoveryStage] = useState('request'); // 'request' | 'confirm' | 'reset' | 'success'
+  const isRecoveryIncoming = typeof window !== 'undefined' && (
+    window.location.search.includes('type=recovery') ||
+    window.location.hash.includes('type=recovery') ||
+    (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true')
+  );
+  const [isForgotPassword, setIsForgotPassword] = useState(
+    currentPath === '/forgot-password' || Boolean(isRecoveryIncoming)
+  );
+  const [recoveryStage, setRecoveryStage] = useState(() => (isRecoveryIncoming ? 'reset' : 'request'));
   const [forgotEmail, setForgotEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
@@ -120,10 +127,22 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   useEffect(() => {
-    if (currentUser && !isForgotPassword && recoveryStage !== 'reset') {
+    const hash = typeof window !== 'undefined' ? window.location.hash || '' : '';
+    const search = typeof window !== 'undefined' ? window.location.search || '' : '';
+    const isRecoveryFlow =
+      isPasswordRecoveryMode ||
+      isForgotPassword ||
+      recoveryStage === 'reset' ||
+      currentPath === '/forgot-password' ||
+      search.includes('type=recovery') ||
+      hash.includes('type=recovery') ||
+      hash.includes('access_token') ||
+      safeSession.getItem('isPasswordRecovery') === 'true';
+
+    if (currentUser && !isRecoveryFlow) {
       handleNav('/');
     }
-  }, [currentUser, isForgotPassword, recoveryStage, onNavigate]);
+  }, [currentUser, isForgotPassword, recoveryStage, isPasswordRecoveryMode, currentPath, onNavigate]);
 
   useEffect(() => {
     setIsRegister(currentPath === '/register' || currentPath === '/signup');
@@ -208,9 +227,18 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
       const verifySession = async () => {
         try {
-          const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+          let { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
           if (isCancelled || isUpdatingPasswordRef.current) return;
-          const session = sessionData?.session;
+          let session = sessionData?.session;
+
+          if (!session && (hash.includes('access_token') || search.includes('type=recovery') || hash.includes('type=recovery'))) {
+            // Give Supabase hash-processing a brief moment before concluding no session
+            await new Promise((r) => setTimeout(r, 350));
+            if (isCancelled || isUpdatingPasswordRef.current) return;
+            const { data: retryData, error: retryErr } = await supabase.auth.getSession();
+            session = retryData?.session;
+            sessionErr = retryErr || sessionErr;
+          }
 
           if (sessionErr || !session || !session.user) {
             if (hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token')) {

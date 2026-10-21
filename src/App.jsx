@@ -23,15 +23,24 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
 
   const cleanPath = (currentPath || '/').split('?')[0];
   const isAuthRoute = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
-  const isRecovery = isPasswordRecoveryMode || (typeof window !== 'undefined' && (window.location.search.includes('type=recovery') || window.location.hash.includes('type=recovery')));
+  const isForgotPasswordPage = cleanPath === '/forgot-password';
+  const isRecovery =
+    isPasswordRecoveryMode ||
+    isForgotPasswordPage ||
+    (typeof window !== 'undefined' && (
+      window.location.search.includes('type=recovery') ||
+      window.location.hash.includes('type=recovery') ||
+      window.location.hash.includes('access_token') ||
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true')
+    ));
 
   useEffect(() => {
-    if (currentUser && isAuthRoute && !isRecovery) {
+    if (currentUser && isAuthRoute && !isRecovery && !isForgotPasswordPage) {
       navigate('/');
     }
-  }, [currentUser, isAuthRoute, isRecovery]);
+  }, [currentUser, isAuthRoute, isRecovery, isForgotPasswordPage]);
 
-  const isAuthPage = isAuthRoute && (!currentUser || isRecovery);
+  const isAuthPage = isAuthRoute && (!currentUser || isRecovery || isForgotPasswordPage);
 
   // Smoothly fade out and remove the initial pitch-black HTML splash loader once app initialization finishes
   useEffect(() => {
@@ -56,7 +65,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     return null;
   }
 
-  const contentToRender = (currentUser && isAuthRoute && !isRecovery)
+  const contentToRender = (currentUser && isAuthRoute && !isRecovery && !isForgotPasswordPage)
     ? <HomePage onNavigate={navigate} />
     : renderPage();
 
@@ -86,9 +95,17 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
 }
 
 export default function App() {
-  const [currentPath, setCurrentPath] = useState(
-    (typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/') || '/'
-  );
+  const [currentPath, setCurrentPath] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const hash = window.location.hash || '';
+      const search = window.location.search || '';
+      if (search.includes('type=recovery') || hash.includes('type=recovery')) {
+        return '/login?type=recovery';
+      }
+      return (window.location.pathname + window.location.search) || '/';
+    }
+    return '/';
+  });
 
   const navGuardRef = React.useRef(null);
   const currentPathRef = React.useRef(currentPath);

@@ -1943,7 +1943,8 @@ export function MarketplaceProvider({ children }) {
           } catch (e) {}
           setIsPasswordRecoveryMode(true);
           if (window.location.pathname !== '/login') {
-            window.history.pushState({}, '', '/login?type=recovery');
+            const preservedHash = window.location.hash || '';
+            window.history.pushState({}, '', `/login?type=recovery${preservedHash}`);
             window.dispatchEvent(new Event('popstate'));
           }
         } else {
