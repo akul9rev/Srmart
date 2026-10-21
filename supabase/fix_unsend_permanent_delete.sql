@@ -268,6 +268,9 @@ WHERE trim(last_message) = '' AND last_message_at IS NOT NULL;
 ALTER TABLE public.notifications 
   ADD COLUMN IF NOT EXISTS message_id UUID REFERENCES public.messages(id) ON DELETE CASCADE;
 
+ALTER TABLE public.notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
+ALTER TABLE public.notifications ADD CONSTRAINT notifications_type_check CHECK (type IN ('message', 'listing_removed', 'system', 'chat'));
+
 CREATE INDEX IF NOT EXISTS idx_notifications_message_id ON public.notifications(message_id);
 ALTER TABLE public.notifications REPLICA IDENTITY FULL;
 

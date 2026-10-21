@@ -793,7 +793,7 @@ CREATE POLICY "Users Delete Own listing-images"
 CREATE TABLE IF NOT EXISTS public.notifications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-  type TEXT NOT NULL CHECK (type IN ('message')),
+  type TEXT NOT NULL CHECK (type IN ('message', 'listing_removed', 'system', 'chat')),
   title TEXT NOT NULL,
   body TEXT NOT NULL,
   conversation_id UUID REFERENCES public.conversations(id) ON DELETE CASCADE,
