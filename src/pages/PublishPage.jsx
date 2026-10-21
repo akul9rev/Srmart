@@ -1186,8 +1186,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
     if (price === '' || isNaN(price) || Number(price) < 0) {
       errs.price = 'Please enter a valid price in ₹.';
-    } else if (Number(price) > 200000) {
-      errs.price = 'Price cannot exceed ₹2,00,000 (₹2 Lakhs). Please enter a realistic campus price.';
+    } else if (Number(price) > 10000000) {
+      errs.price = 'Price cannot exceed ₹1,00,00,000 (₹1 Crore).';
     }
 
     if (!description.trim()) {
@@ -2280,13 +2280,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   <input
                     type="text"
                     inputMode="numeric"
-                    maxLength={7}
+                    maxLength={10}
                     value={(() => {
                       const digits = String(price ?? '').replace(/\D/g, '');
                       return digits ? Number(digits).toLocaleString('en-IN') : '';
                     })()}
                     onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, '').slice(0, 7);
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 8);
                       setPrice(digits);
                       if (errors.price) setErrors((prev) => ({ ...prev, price: null }));
                     }}

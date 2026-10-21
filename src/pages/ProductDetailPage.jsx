@@ -6,6 +6,7 @@ import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import ImageLightboxModal from '../components/ImageLightboxModal';
+import { supabase } from '../lib/supabaseClient';
 
 export default function ProductDetailPage({ slug, onNavigate }) {
   const {
@@ -193,7 +194,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const rawProduct = isNotFoundInDb
     ? null
     : (asyncProduct && (String(asyncProduct.slug || '') === String(slug || '') || String(asyncProduct.id || '') === String(slug || '')))
-      ? asyncProduct
+      ? {
+          ...asyncProduct,
+          status: liveProduct?.status || asyncProduct.status,
+          isDeleted: Boolean(asyncProduct.isDeleted || liveProduct?.isDeleted),
+        }
       : (liveProduct || initialProduct);
   const deletedIds = getDeletedListingIds();
   const isDeletedLocally = Boolean(
@@ -203,6 +208,65 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     (rawProduct?.slug && deletedIds.has(String(rawProduct.slug).toLowerCase()))
   );
   const product = isDeletedLocally ? null : rawProduct;
+
+  // Realtime listener directly on this listing's row for instantaneous multi-device updates
+  useEffect(() => {
+    const targetId = product?.id || initialProduct?.id;
+    if (!isSupabaseConfigured || !targetId || !supabase) return;
+
+    const channel = supabase
+      .channel(`product_live_row_${targetId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'listings',
+          filter: `id=eq.${targetId}`,
+        },
+        (payload) => {
+          const updated = payload.new;
+          if (updated && updated.status) {
+            setAsyncProduct((prev) => (prev ? { ...prev, status: updated.status } : prev));
+            if (typeof setProducts === 'function') {
+              setProducts((prev) =>
+                prev.map((p) => (p.id === targetId || p.slug === targetId ? { ...p, status: updated.status } : p))
+              );
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch (e) {}
+    };
+  }, [product?.id, initialProduct?.id, isSupabaseConfigured, setProducts]);
+
+  // Tab visibility revalidation: re-sync latest status whenever tab becomes active
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && slug && isSupabaseConfigured) {
+        listingService
+          .getListingBySlug(slug)
+          .then((fresh) => {
+            if (fresh && fresh.status) {
+              setAsyncProduct((prev) => (prev ? { ...prev, status: fresh.status } : fresh));
+              if (typeof setProducts === 'function') {
+                setProducts((prev) =>
+                  prev.map((p) => (p.id === fresh.id || p.slug === fresh.slug ? { ...p, status: fresh.status } : p))
+                );
+              }
+            }
+          })
+          .catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [slug, isSupabaseConfigured, setProducts]);
 
   // Live listener for real-time updates while on this product's page
   useEffect(() => {
@@ -227,6 +291,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           String(data.listingId) === String(slug);
         if (matchesThis) {
           setAsyncProduct((prev) => (prev ? { ...prev, status: data.status } : prev));
+          if (typeof setProducts === 'function') {
+            setProducts((prev) =>
+              prev.map((p) => (p.id === data.listingId || p.slug === data.listingId ? { ...p, status: data.status } : p))
+            );
+          }
         }
         return;
       }
@@ -262,7 +331,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
     window.addEventListener('srmart_listing_sync', handleLiveSync);
     return () => window.removeEventListener('srmart_listing_sync', handleLiveSync);
-  }, [slug, product?.id, product?.slug]);
+  }, [slug, product?.id, product?.slug, setProducts]);
 
   const isOwner = Boolean(
     currentUser?.id &&

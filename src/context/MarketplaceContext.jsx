@@ -1436,6 +1436,9 @@ export function MarketplaceProvider({ children }) {
             saveProductsToLocalStorage(next);
             return next;
           });
+          try {
+            window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
+          } catch (e) {}
         } else if (data.action === 'DELETE' && data.listingId) {
           markListingAsDeletedLocal(data.listingId);
           setProducts((prev) => {
@@ -1988,7 +1991,9 @@ export function MarketplaceProvider({ children }) {
           config: {
             private: true,
           },
-        })
+        });
+      listingsChannelRef.current = channel;
+      channel
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'listings' },
@@ -2080,6 +2085,24 @@ export function MarketplaceProvider({ children }) {
             } else if (payload.eventType === 'UPDATE') {
               const updatedId = payload.new?.id;
               if (!updatedId) return;
+
+              const updatedStatus = payload.new?.status;
+              if (updatedStatus) {
+                setProducts((prev) =>
+                  prev.map((p) =>
+                    p.id === updatedId || p.slug === updatedId
+                      ? { ...p, status: updatedStatus }
+                      : p
+                  )
+                );
+                try {
+                  window.dispatchEvent(
+                    new CustomEvent('srmart_listing_sync', {
+                      detail: { action: 'STATUS', listingId: updatedId, status: updatedStatus },
+                    })
+                  );
+                } catch (e) {}
+              }
 
               try {
                 const freshListing = await listingService.getListingBySlug(updatedId);
@@ -2222,6 +2245,9 @@ export function MarketplaceProvider({ children }) {
                 saveProductsToLocalStorage(updated);
                 return updated;
               });
+              try {
+                window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
+              } catch (e) {}
             } else if (data.action === 'UPDATE' && data.listing) {
               setProducts((prev) => {
                 const exists = prev.some((p) => p.id === data.listing.id || p.slug === data.listing.slug);
@@ -4098,6 +4124,9 @@ export function MarketplaceProvider({ children }) {
     } catch (e) {}
 
     broadcastListingsChange({ action: 'STATUS', listingId: targetId, status: newStatus });
+    try {
+      window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'STATUS', listingId: targetId, status: newStatus } }));
+    } catch (e) {}
 
     if (isSupabaseConfigured) {
       try {
