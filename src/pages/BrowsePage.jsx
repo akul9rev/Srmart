@@ -392,7 +392,7 @@ export default function BrowsePage({ onNavigate }) {
         <div className="mt-5 flex items-center justify-between gap-2 border-b border-black/10 pb-3 font-medium">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-black/75 truncate text-[11px] min-[360px]:text-xs sm:text-sm">
-              Showing <strong className="text-black font-semibold">{displayedProducts.length}</strong> items {selectedCategory !== 'All' ? <>in <strong className="text-[#3F7700]">{selectedCategory}</strong></> : 'listed on campus'}
+              Showing <strong className="text-black font-semibold">{browseProducts.length}</strong> items {selectedCategory !== 'All' ? <>in <strong className="text-[#3F7700]">{selectedCategory}</strong></> : 'listed on campus'}
             </span>
             {(searchQuery || selectedCategory !== 'All') && (
               <button
@@ -473,12 +473,12 @@ export default function BrowsePage({ onNavigate }) {
 
         {/* Product Cards Grid */}
         <div className="mt-8">
-          {loading && displayedProducts.length === 0 ? (
+          {loading && browseProducts.length === 0 ? (
             <div className="text-center py-20 bg-[#0f110d] rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6 animate-fadeIn">
               <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
               <p className="text-white/60 text-sm font-medium">Loading campus listings...</p>
             </div>
-          ) : listingsError && displayedProducts.length === 0 ? (
+          ) : listingsError && browseProducts.length === 0 ? (
             <div className="text-center py-16 bg-[#0f110d] rounded-3xl border border-red-500/30 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6 animate-fadeIn">
               <div className="w-14 h-14 rounded-2xl bg-red-500/10 text-red-400 flex items-center justify-center mx-auto text-xl font-bold border border-red-500/30">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">

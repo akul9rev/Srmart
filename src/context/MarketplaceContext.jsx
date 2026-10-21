@@ -278,11 +278,7 @@ export function MarketplaceProvider({ children }) {
   const inFlightListingOpsRef = useRef(new Set());
 
   useEffect(() => {
-    try {
-      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(products));
-    } catch (err) {
-      console.warn('Error persisting products state:', err);
-    }
+    saveProductsToLocalStorage(products);
   }, [products]);
 
   // Fast shallow comparison to prevent redundant re-renders during background sync
@@ -1222,9 +1218,7 @@ export function MarketplaceProvider({ children }) {
       });
 
       if (anyChanged) {
-        try {
-          localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-        } catch (e) {}
+        saveProductsToLocalStorage(next);
       }
       return anyChanged ? next : prev;
     });
@@ -1419,9 +1413,7 @@ export function MarketplaceProvider({ children }) {
               return prev;
             }
             const next = [data.listing, ...prev];
-            try {
-              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-            } catch (e) {}
+            saveProductsToLocalStorage(next);
             return next;
           });
         } else if (data.action === 'UPDATE' && data.listing) {
@@ -1431,9 +1423,7 @@ export function MarketplaceProvider({ children }) {
                 ? { ...p, ...data.listing }
                 : p
             );
-            try {
-              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-            } catch (e) {}
+            saveProductsToLocalStorage(next);
             return next;
           });
         } else if (data.action === 'STATUS' && data.listingId) {
@@ -1443,18 +1433,14 @@ export function MarketplaceProvider({ children }) {
                 ? { ...p, status: data.status }
                 : p
             );
-            try {
-              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-            } catch (e) {}
+            saveProductsToLocalStorage(next);
             return next;
           });
         } else if (data.action === 'DELETE' && data.listingId) {
           markListingAsDeletedLocal(data.listingId);
           setProducts((prev) => {
             const next = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
-            try {
-              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-            } catch (e) {}
+            saveProductsToLocalStorage(next);
             return next;
           });
           setSavedProductIds((prev) => prev.filter((id) => id !== data.listingId));
@@ -1756,9 +1742,7 @@ export function MarketplaceProvider({ children }) {
             }
           });
           const merged = Array.from(map.values());
-          try {
-            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(merged));
-          } catch (e) {}
+          saveProductsToLocalStorage(merged);
           return merged;
         });
       }
@@ -2014,9 +1998,7 @@ export function MarketplaceProvider({ children }) {
                 markListingAsDeletedLocal(deletedId);
                 setProducts((prev) => {
                   const filtered = prev.filter((p) => p.id !== deletedId && p.slug !== deletedId);
-                  try {
-                    localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(filtered));
-                  } catch (e) {}
+                  saveProductsToLocalStorage(filtered);
                   return filtered;
                 });
                 setSavedProductIds((prev) => prev.filter((id) => id !== deletedId));
@@ -2069,9 +2051,7 @@ export function MarketplaceProvider({ children }) {
                     const next = existsIdx !== -1 
                       ? prev.map((p, i) => (i === existsIdx ? freshListing : p))
                       : [freshListing, ...prev];
-                    try {
-                      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-                    } catch (e) {}
+                    saveProductsToLocalStorage(next);
                     return next;
                   });
                   broadcastListingsChange({ action: 'INSERT', listing: freshListing });
@@ -2089,9 +2069,7 @@ export function MarketplaceProvider({ children }) {
                   if (refreshed) {
                     setProducts((prev) => {
                       const updated = prev.map((p) => (p.id === refreshed.id || p.slug === refreshed.slug ? refreshed : p));
-                      try {
-                        localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
-                      } catch (e) {}
+                      saveProductsToLocalStorage(updated);
                       return updated;
                     });
                     broadcastListingsChange({ action: 'UPDATE', listing: refreshed });
@@ -2124,9 +2102,7 @@ export function MarketplaceProvider({ children }) {
                           })
                         : [freshListing, ...prev];
                     }
-                    try {
-                      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-                    } catch (e) {}
+                    saveProductsToLocalStorage(next);
                     return next;
                   });
                   broadcastListingsChange({ action: 'UPDATE', listing: freshListing });
@@ -2173,9 +2149,7 @@ export function MarketplaceProvider({ children }) {
                         }
                         return p;
                       });
-                      try {
-                        localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-                      } catch (e) {}
+                      saveProductsToLocalStorage(next);
                       return next;
                     });
                     broadcastListingsChange({ action: 'UPDATE', listing: mergedForBroadcast });
@@ -2216,9 +2190,7 @@ export function MarketplaceProvider({ children }) {
             if (data.action === 'DELETE' && data.listingId) {
               setProducts((prev) => {
                 const filtered = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
-                try {
-                  localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(filtered));
-                } catch (e) {}
+                saveProductsToLocalStorage(filtered);
                 return filtered;
               });
               setSavedProductIds((prev) => prev.filter((id) => id !== data.listingId));
@@ -2246,9 +2218,7 @@ export function MarketplaceProvider({ children }) {
                     ? { ...p, status: data.status }
                     : p
                 );
-                try {
-                  localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
-                } catch (e) {}
+                saveProductsToLocalStorage(updated);
                 return updated;
               });
             } else if (data.action === 'UPDATE' && data.listing) {
@@ -2267,9 +2237,7 @@ export function MarketplaceProvider({ children }) {
                       return p;
                     })
                   : [data.listing, ...prev];
-                try {
-                  localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
-                } catch (e) {}
+                saveProductsToLocalStorage(updated);
                 return updated;
               });
               try {
@@ -2285,9 +2253,7 @@ export function MarketplaceProvider({ children }) {
                   );
                 }
                 const next = [data.listing, ...prev];
-                try {
-                  localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-                } catch (e) {}
+                saveProductsToLocalStorage(next);
                 return next;
               });
               try {
