@@ -4675,13 +4675,12 @@ export function MarketplaceProvider({ children }) {
       } catch (e) {}
       return { success: true, message: res?.message, error: null };
     } catch (err) {
-      const isRate = err?.message?.toLowerCase().includes('rate') ||
-        err?.message?.toLowerCase().includes('request') ||
-        err?.message?.toLowerCase().includes('wait') ||
-        err?.message?.toLowerCase().includes('security');
+      const msg = err?.message || '';
+      const isGenericSupabaseRate = msg.toLowerCase().includes('over_email_send_rate_limit') ||
+        msg.toLowerCase().includes('for security purposes');
       return {
         success: false,
-        error: isRate ? 'Too many requests, try again after some time.' : (err.message || 'Mail not received, try again later.'),
+        error: isGenericSupabaseRate ? 'Too many requests, try again after some time.' : (msg || 'Mail not received, try again later.'),
       };
     }
   };

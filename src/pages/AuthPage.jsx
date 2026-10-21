@@ -684,10 +684,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const result = await sendPasswordResetEmail(email);
       if (!result.success) {
         setCooldownSeconds(60);
-        const norm = normalizeError(result.error, 'auth');
-        showError(norm.category === 'auth' && norm.userMessage.includes('attempts') 
-          ? 'Too many requests, try again after some time.' 
-          : norm.userMessage || 'Mail not received, try again later.');
+        showError(result.error || 'Failed to send reset email. Please try again later.');
         return;
       }
 
@@ -696,10 +693,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
     } catch (err) {
       setCooldownSeconds(60);
-      const norm = normalizeError(err, 'auth');
-      showError(norm.category === 'auth' && norm.userMessage.includes('attempts')
-        ? 'Too many requests, try again after some time.'
-        : norm.userMessage || 'Mail not received, try again later.');
+      showError(err.message || 'Failed to send reset email. Please try again later.');
     } finally {
       setIsSubmitting(false);
     }
@@ -722,10 +716,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const result = await sendPasswordResetEmail(forgotEmail.trim().toLowerCase());
       if (!result.success) {
         setCooldownSeconds(60);
-        const norm = normalizeError(result.error, 'auth');
-        showError(norm.category === 'auth' && norm.userMessage.includes('attempts')
-          ? 'Too many requests, try again after some time.'
-          : norm.userMessage || 'Mail not received, try again later.');
+        showError(result.error || 'Failed to send reset email. Please try again later.');
         return;
       }
 
@@ -733,10 +724,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setSuccessMessage(result.message || 'A fresh password reset link has been sent.');
     } catch (err) {
       setCooldownSeconds(60);
-      const norm = normalizeError(err, 'auth');
-      showError(norm.category === 'auth' && norm.userMessage.includes('attempts')
-        ? 'Too many requests, try again after some time.'
-        : norm.userMessage || 'Mail not received, try again later.');
+      showError(err.message || 'Failed to send reset email. Please try again later.');
     } finally {
       setIsSubmitting(false);
     }
