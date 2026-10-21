@@ -186,7 +186,7 @@ CREATE TABLE IF NOT EXISTS public.listings (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   seller_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE DEFAULT auth.uid(),
   slug TEXT NOT NULL UNIQUE CHECK (char_length(slug) BETWEEN 3 AND 200),
-  title TEXT NOT NULL CHECK (char_length(title) BETWEEN 3 AND 150),
+  title TEXT NOT NULL CHECK (char_length(title) BETWEEN 2 AND 150),
   category TEXT NOT NULL CHECK (category IN (
     'Flat Deals',
     'Lab & Uniforms',

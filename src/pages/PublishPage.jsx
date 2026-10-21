@@ -1176,8 +1176,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
     if (!title.trim()) {
       errs.title = titleFieldInfo.errorMsg;
-    } else if (title.trim().length < 4) {
-      errs.title = 'Title must be at least 4 characters long.';
+    } else if (title.trim().length < 2) {
+      errs.title = 'Title must be at least 2 characters long.';
     }
 
     if (!category || category === 'All') {
