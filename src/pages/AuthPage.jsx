@@ -936,30 +936,33 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     )}
 
                     {(() => {
-                      const reqStatus = forgotEmail ? getRecoveryRateLimitStatus(forgotEmail) : { isLimited: false };
+                      const cleanForgotEmail = (forgotEmail || '').trim().toLowerCase();
+                      const reqStatus = (cleanForgotEmail && isValidEmail(cleanForgotEmail))
+                        ? getRecoveryRateLimitStatus(cleanForgotEmail)
+                        : { isLimited: false };
                       return (
                         <>
                           {reqStatus.isLimited && (
                             <div className="p-3 bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl text-left space-y-1 animate-fadeIn">
                               <p className="font-semibold flex items-center gap-1.5 text-red-900">
-                                <span>🛑</span> Hourly limit reached (3 of 3 sent)
+                                <span>🛑</span> Hourly limit reached for this email (3 of 3 sent)
                               </p>
                               <p className="text-[11px] text-red-700 leading-relaxed">
-                                You have already requested 3 password reset links in the last hour. Please check your inbox (including Spam/Junk) or try again in {reqStatus.minutesLeft} minute{reqStatus.minutesLeft > 1 ? 's' : ''}.
+                                You have already requested 3 password reset links for <strong className="text-red-900">{cleanForgotEmail}</strong> in the last hour. Please check your inbox (including Spam/Junk) or try again in {reqStatus.minutesLeft} minute{reqStatus.minutesLeft > 1 ? 's' : ''}.
                               </p>
                             </div>
                           )}
 
                           <button
                             type="submit"
-                            disabled={isSubmitting || (Boolean(forgotEmail) && reqStatus.isLimited)}
+                            disabled={isSubmitting || reqStatus.isLimited}
                             className={`w-full py-3 bg-black text-white font-bold rounded-xl text-sm transition-all shadow-md mt-1 ${
-                              isSubmitting || (Boolean(forgotEmail) && reqStatus.isLimited) ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
+                              isSubmitting || reqStatus.isLimited ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
                             }`}
                           >
                             {isSubmitting
                               ? 'Sending Recovery Email...'
-                              : Boolean(forgotEmail) && reqStatus.isLimited
+                              : reqStatus.isLimited
                               ? `Hourly limit reached (${reqStatus.minutesLeft}m left)`
                               : 'Send Recovery Email'}
                           </button>
@@ -1020,10 +1023,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         {status.isLimited && (
                           <div className="p-3 bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl text-left space-y-1 animate-fadeIn mb-1">
                             <p className="font-semibold flex items-center gap-1.5 text-red-900">
-                              <span>🛑</span> Hourly limit reached (3 of 3 sent)
+                              <span>🛑</span> Hourly limit reached for this email (3 of 3 sent)
                             </p>
                             <p className="text-[11px] text-red-700 leading-relaxed">
-                              To prevent email spam and abuse, you can only request 3 password reset links per hour. Please check your <strong>Spam / Junk</strong> folder, or try again in {status.minutesLeft} minute{status.minutesLeft > 1 ? 's' : ''}.
+                              To prevent email spam and abuse, you can only request 3 password reset links per hour for <strong>{forgotEmail}</strong>. Please check your <strong>Spam / Junk</strong> folder, or try again in {status.minutesLeft} minute{status.minutesLeft > 1 ? 's' : ''}.
                             </p>
                           </div>
                         )}
