@@ -1085,7 +1085,7 @@ export const chatService = {
 
       const { data, error } = await supabase
         .from('messages')
-        .select('*')
+        .select('id, conversation_id, sender_id, text, created_at, read')
         .eq('conversation_id', conversationId)
         .neq('text', '[UNSENT]')
         .not('text', 'like', '[UNSENT]%')
@@ -1494,7 +1494,7 @@ export const chatService = {
       const { data: inserted, error: msgError } = await supabase
         .from('messages')
         .insert(insertPayload)
-        .select('*')
+        .select('id, conversation_id, sender_id, text, created_at, read')
         .single();
 
       if (msgError) {
@@ -1507,7 +1507,7 @@ export const chatService = {
               const { data: fkRetryData, error: fkRetryErr } = await supabase
                 .from('messages')
                 .insert(insertPayload)
-                .select('*')
+                .select('id, conversation_id, sender_id, text, created_at, read')
                 .single();
               if (!fkRetryErr && fkRetryData) {
                 msgData = fkRetryData;
@@ -1522,7 +1522,7 @@ export const chatService = {
             try {
               const { data: existingById } = await supabase
                 .from('messages')
-                .select('*')
+                .select('id, conversation_id, sender_id, text, created_at, read')
                 .eq('id', insertPayload.id)
                 .maybeSingle();
               if (existingById?.id) {
@@ -1536,7 +1536,7 @@ export const chatService = {
             const { data: retryInserted, error: retryError } = await supabase
               .from('messages')
               .insert(insertPayload)
-              .select('*')
+              .select('id, conversation_id, sender_id, text, created_at, read')
               .single();
             if (retryError) {
               logger.warn('[CHAT] Message INSERT retry FAILED, falling back to local persistence:', retryError);

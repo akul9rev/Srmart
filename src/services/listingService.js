@@ -516,7 +516,7 @@ export const listingService = {
           seller_department: listingData.sellerDepartment || 'Engineering',
         },
       })
-      .select()
+      .select('id, specifications')
       .single();
 
     if (insertError) {

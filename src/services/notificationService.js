@@ -10,7 +10,7 @@ export const notificationService = {
     try {
       const { data, error } = await supabase
         .from('notifications')
-        .select('*')
+        .select('id, user_id, type, title, body, conversation_id, listing_id, message_id, read, created_at')
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
         .limit(limit);

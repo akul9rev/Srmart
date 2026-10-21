@@ -3159,7 +3159,10 @@ export function MarketplaceProvider({ children }) {
       const lastFetch = parseInt(localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
       if (Date.now() - lastFetch < 60000) return;
       try {
-        const { data: dbListings, count } = await listingService.getListings({ limit: 24 });
+        const nowTs = String(Date.now());
+        localStorage.setItem('srmart_listings_last_fetch', nowTs);
+        sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
+        const { data: dbListings, count } = await listingService.getListings({ limit: 24, status: 'available' });
         if (typeof count === 'number' && count >= 0) {
           updateTotalListingsCount(count);
         }
@@ -4413,7 +4416,7 @@ export function MarketplaceProvider({ children }) {
         setSearchQuery('');
         if (!products || products.length === 0) {
           try {
-            const { data: dbListings } = await listingService.getListings();
+            const { data: dbListings } = await listingService.getListings({ limit: 24, status: 'available' });
             if (dbListings && Array.isArray(dbListings)) {
               setProducts(dbListings);
               saveProductsToLocalStorage(dbListings);
@@ -4485,7 +4488,7 @@ export function MarketplaceProvider({ children }) {
         setSearchQuery('');
         if (!products || products.length === 0) {
           try {
-            const { data: dbListings } = await listingService.getListings();
+            const { data: dbListings } = await listingService.getListings({ limit: 24, status: 'available' });
             if (dbListings && Array.isArray(dbListings)) {
               setProducts(dbListings);
               saveProductsToLocalStorage(dbListings);
