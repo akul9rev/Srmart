@@ -4,7 +4,7 @@ import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { supabase } from '../lib/supabaseClient';
-import { decodeJwtPayload, getTokenSignature } from '../services/authService';
+import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus } from '../services/authService';
 
 const safeStorage = {
   getItem: (key) => {
@@ -679,6 +679,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
 
+    const rateStatus = getRecoveryRateLimitStatus(email);
+    if (rateStatus.isLimited) {
+      showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       const result = await sendPasswordResetEmail(email);
@@ -700,6 +706,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   const handleResendRecoveryEmail = async () => {
+    const rateStatus = getRecoveryRateLimitStatus(forgotEmail);
+    if (rateStatus.isLimited) {
+      showError(`Hourly limit reached: 3 password reset links have already been sent to ${forgotEmail} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
+      return;
+    }
     if (cooldownSeconds > 0) {
       showError(`Please wait ${cooldownSeconds}s before requesting another email.`);
       return;
@@ -924,15 +935,40 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       </div>
                     )}
 
-                    <button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className={`w-full py-3 bg-black text-white font-bold rounded-xl text-sm transition-all shadow-md mt-1 ${
-                        isSubmitting ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
-                      }`}
-                    >
-                      {isSubmitting ? 'Sending Recovery Email...' : 'Send Recovery Email'}
-                    </button>
+                    {(() => {
+                      const cleanEmail = (forgotEmail || '').trim().toLowerCase();
+                      const status = (cleanEmail && isValidEmail(cleanEmail))
+                        ? getRecoveryRateLimitStatus(cleanEmail)
+                        : { isLimited: false };
+                      return (
+                        <>
+                          {status.isLimited && (
+                            <div className="p-3 bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl text-left space-y-1 animate-fadeIn">
+                              <p className="font-semibold flex items-center gap-1.5 text-red-900">
+                                <span>🛑</span> Hourly limit reached for this email (3 of 3 sent)
+                              </p>
+                              <p className="text-[11px] text-red-700 leading-relaxed">
+                                You have already requested 3 password reset links for <strong className="text-red-900">{cleanEmail}</strong> in the last hour. Please check your inbox (including Spam/Junk) or try again in {status.minutesLeft} minute{status.minutesLeft > 1 ? 's' : ''}.
+                              </p>
+                            </div>
+                          )}
+
+                          <button
+                            type="submit"
+                            disabled={isSubmitting || status.isLimited}
+                            className={`w-full py-3 bg-black text-white font-bold rounded-xl text-sm transition-all shadow-md mt-1 ${
+                              isSubmitting || status.isLimited ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
+                            }`}
+                          >
+                            {isSubmitting
+                              ? 'Sending Recovery Email...'
+                              : status.isLimited
+                              ? `Hourly limit reached (${status.minutesLeft}m left)`
+                              : 'Send Recovery Email'}
+                          </button>
+                        </>
+                      );
+                    })()}
 
                     <div className="text-center pt-2">
                       <button
@@ -980,30 +1016,48 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     </ul>
                   </div>
 
-                  <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
-                    <button
-                      type="button"
-                      disabled={cooldownSeconds > 0 || isSubmitting}
-                      onClick={handleResendRecoveryEmail}
-                      className={`text-xs font-semibold py-2.5 px-4 rounded-xl transition-all ${
-                        cooldownSeconds > 0 || isSubmitting
-                          ? 'text-gray-400 bg-gray-100 cursor-not-allowed opacity-80'
-                          : 'text-black bg-gray-100 hover:bg-gray-200 cursor-pointer active:scale-98'
-                      }`}
-                    >
-                      {cooldownSeconds > 0
-                        ? `Resend link in ${cooldownSeconds}s`
-                        : "Didn't receive email? Resend link"}
-                    </button>
+                  {(() => {
+                    const status = getRecoveryRateLimitStatus(forgotEmail);
+                    return (
+                      <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
+                        {status.isLimited && (
+                          <div className="p-3 bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl text-left space-y-1 animate-fadeIn mb-1">
+                            <p className="font-semibold flex items-center gap-1.5 text-red-900">
+                              <span>🛑</span> Hourly limit reached for this email (3 of 3 sent)
+                            </p>
+                            <p className="text-[11px] text-red-700 leading-relaxed">
+                              To prevent email spam and abuse, you can only request 3 password reset links per hour for <strong>{forgotEmail}</strong>. Please check your <strong>Spam / Junk</strong> folder, or try again in {status.minutesLeft} minute{status.minutesLeft > 1 ? 's' : ''}.
+                            </p>
+                          </div>
+                        )}
 
-                    <button
-                      type="button"
-                      onClick={handleReturnToLogin}
-                      className="text-xs text-gray-500 hover:text-black cursor-pointer pt-1"
-                    >
-                      ← Back to Sign In
-                    </button>
-                  </div>
+                        <button
+                          type="button"
+                          disabled={status.isLimited || cooldownSeconds > 0 || isSubmitting}
+                          onClick={handleResendRecoveryEmail}
+                          className={`text-xs font-semibold py-2.5 px-4 rounded-xl transition-all ${
+                            status.isLimited || cooldownSeconds > 0
+                              ? 'text-gray-400 bg-gray-100 cursor-not-allowed opacity-80'
+                              : 'text-black bg-gray-100 hover:bg-gray-200 cursor-pointer active:scale-98'
+                          }`}
+                        >
+                          {status.isLimited
+                            ? `Hourly limit reached (3/3 sent) • Try again in ${status.minutesLeft}m`
+                            : cooldownSeconds > 0
+                            ? `Resend link in ${cooldownSeconds}s (${status.remainingAttempts} left)`
+                            : `Didn't receive email? Resend link (${status.remainingAttempts} left)`}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleReturnToLogin}
+                          className="text-xs text-gray-500 hover:text-black cursor-pointer pt-1"
+                        >
+                          ← Back to Sign In
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
