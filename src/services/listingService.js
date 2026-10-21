@@ -56,7 +56,7 @@ export const listingService = {
   /**
    * Fetch paginated listings with search, category filtering & sorting
    */
-  async getListings({ page = 1, limit = 48, category = 'All', searchQuery = '', sortBy = 'recent', status = null } = {}) {
+  async getListings({ page = 1, limit = 24, category = 'All', searchQuery = '', sortBy = 'recent', status = null } = {}) {
     if (!isSupabaseConfigured) return { data: [], count: 0 };
 
     const from = (page - 1) * limit;
@@ -136,7 +136,7 @@ export const listingService = {
 
     // Transform DB snake_case to frontend camelCase
     const transformed = (data || []).map((row) => listingService.transformListing(row));
-    return { data: transformed, count: count || transformed.length };
+    return { data: transformed, count: typeof count === 'number' ? count : transformed.length };
   },
 
   /**

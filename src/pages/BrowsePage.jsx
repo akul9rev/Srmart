@@ -33,6 +33,7 @@ export default function BrowsePage({ onNavigate }) {
   const {
     products,
     filteredProducts,
+    totalListingsCount,
     currentUser,
     searchQuery,
     setSearchQuery,
@@ -246,7 +247,7 @@ export default function BrowsePage({ onNavigate }) {
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
   const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
 
-  const PAGE_SIZE = 36;
+  const PAGE_SIZE = 24;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
@@ -264,16 +265,16 @@ export default function BrowsePage({ onNavigate }) {
     return browseProducts.slice(0, visibleCount);
   }, [browseProducts, visibleCount]);
 
+  const totalCount = (selectedCategory === 'All' && !searchQuery)
+    ? Math.max(browseProducts.length, totalListingsCount || 0)
+    : browseProducts.length;
+
   const handleLoadMore = async () => {
-    if (visibleCount < browseProducts.length) {
-      const nextCount = Math.min(visibleCount + PAGE_SIZE, browseProducts.length);
-      setVisibleCount(nextCount);
-      if (browseProducts.length - nextCount < PAGE_SIZE && hasMoreListings && !isLoadingMore) {
-        loadMoreListings();
-      }
-    } else if (hasMoreListings && !isLoadingMore) {
+    if (isLoadingMore) return;
+    const nextVisible = visibleCount + PAGE_SIZE;
+    setVisibleCount(nextVisible);
+    if (hasMoreListings && (browseProducts.length < nextVisible || browseProducts.length - nextVisible < PAGE_SIZE)) {
       await loadMoreListings();
-      setVisibleCount((prev) => prev + PAGE_SIZE);
     }
   };
 
@@ -417,7 +418,7 @@ export default function BrowsePage({ onNavigate }) {
         <div className="mt-5 flex items-center justify-between gap-2 border-b border-black/10 pb-3 font-medium">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-black/75 truncate text-[11px] min-[360px]:text-xs sm:text-sm">
-              Showing <strong className="text-black font-semibold">{visibleProducts.length}</strong> {browseProducts.length > visibleProducts.length ? <>of <strong className="text-black font-semibold">{browseProducts.length}</strong> </> : ''}items {selectedCategory !== 'All' ? <>in <strong className="text-[#3F7700]">{selectedCategory}</strong></> : 'listed on campus'}
+              Showing <strong className="text-black font-semibold">{visibleProducts.length}</strong> {totalCount > visibleProducts.length ? <>of <strong className="text-black font-semibold">{totalCount}</strong> </> : ''}items {selectedCategory !== 'All' ? <>in <strong className="text-[#3F7700]">{selectedCategory}</strong></> : 'listed on campus'}
             </span>
             {(searchQuery || selectedCategory !== 'All') && (
               <button
@@ -544,7 +545,7 @@ export default function BrowsePage({ onNavigate }) {
               </div>
 
               {/* Load More Pagination Button */}
-              {(visibleCount < browseProducts.length || (hasMoreListings && browseProducts.length >= PAGE_SIZE)) && (
+              {((totalCount > 0 && visibleProducts.length >= totalCount) ? false : (visibleProducts.length < totalCount || visibleCount < browseProducts.length || (hasMoreListings && browseProducts.length >= PAGE_SIZE))) && (
                 <div className="text-center mt-10 mb-4 min-h-[52px] flex items-center justify-center">
                   <button
                     type="button"

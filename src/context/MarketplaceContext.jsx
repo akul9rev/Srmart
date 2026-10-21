@@ -227,6 +227,24 @@ export function MarketplaceProvider({ children }) {
 
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [listingsError, setListingsError] = useState(null);
+  const [totalListingsCount, setTotalListingsCount] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('srmart_total_listings_count') || localStorage.getItem('srmart_total_listings_count');
+      return saved ? parseInt(saved, 10) : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  const updateTotalListingsCount = (newCount) => {
+    if (typeof newCount === 'number' && newCount >= 0) {
+      setTotalListingsCount(newCount);
+      try {
+        sessionStorage.setItem('srmart_total_listings_count', String(newCount));
+        localStorage.setItem('srmart_total_listings_count', String(newCount));
+      } catch {}
+    }
+  };
 
   // User auth state (persisted across reloads until token expiry or explicit logout)
   const [currentUser, setCurrentUser] = useState(() => {
@@ -1812,9 +1830,15 @@ export function MarketplaceProvider({ children }) {
 
           if (isFresh && hasCachedProducts) {
             setListingsError(null);
-          } else {
-            const { data: dbListings, error: fetchErr } = await listingService.getListings();
+            const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 24 });
             if (fetchErr) throw fetchErr;
+
+            if (typeof count === 'number' && count >= 0) {
+              updateTotalListingsCount(count);
+              setHasMoreListings(count > 24);
+            } else if (Array.isArray(dbListings)) {
+              setHasMoreListings(dbListings.length >= 24);
+            }
 
             if (dbListings !== null && dbListings !== undefined && Array.isArray(dbListings)) {
               setProducts((prev) => {
@@ -3120,7 +3144,10 @@ export function MarketplaceProvider({ children }) {
       const lastFetch = parseInt(localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
       if (Date.now() - lastFetch < 60000) return;
       try {
-        const { data: dbListings } = await listingService.getListings();
+        const { data: dbListings, count } = await listingService.getListings({ limit: 24 });
+        if (typeof count === 'number' && count >= 0) {
+          updateTotalListingsCount(count);
+        }
         if (dbListings && Array.isArray(dbListings) && dbListings.length > 0) {
           setProducts((prev) => {
             const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
@@ -3937,9 +3964,15 @@ export function MarketplaceProvider({ children }) {
 
     try {
       if (!silent) setLoading(true);
-      setListingsError(null);
-      const { data: dbListings, error: fetchErr } = await listingService.getListings();
+      currentPageRef.current = 1;
+      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 24 });
       if (fetchErr) throw fetchErr;
+      if (typeof count === 'number' && count >= 0) {
+        updateTotalListingsCount(count);
+        setHasMoreListings(count > 24);
+      } else if (Array.isArray(dbListings)) {
+        setHasMoreListings(dbListings.length >= 24);
+      }
       if (Array.isArray(dbListings)) {
         try {
           const nowTs = String(Date.now());
@@ -4829,13 +4862,13 @@ export function MarketplaceProvider({ children }) {
 
     listingService.getListings({
       category: selectedCategory,
-      limit: 36,
+      limit: 24,
       page: 1,
       sortBy: activeSort,
       status: 'available',
     }).then(({ data: catListings }) => {
       if (reqId !== activeCategoryReqRef.current || !Array.isArray(catListings)) return;
-      if (catListings.length < 36) {
+      if (catListings.length < 24) {
         setHasMoreListings(false);
       }
       if (catListings.length === 0) return;
@@ -4873,13 +4906,13 @@ export function MarketplaceProvider({ children }) {
           category: selectedCategory,
           sortBy: activeSort,
           status: 'available',
-          limit: 36,
+          limit: 24,
         });
 
         if (reqId !== activeSearchReqRef.current) return; // Stale search result discarded
 
         if (Array.isArray(serverMatches)) {
-          if (serverMatches.length < 36) {
+          if (serverMatches.length < 24) {
             setHasMoreListings(false);
           }
           if (serverMatches.length > 0) {
@@ -4918,11 +4951,11 @@ export function MarketplaceProvider({ children }) {
         category: categoryValue || selectedCategory,
         searchQuery: activeSearch,
         status: 'available',
-        limit: 36,
+        limit: 24,
       });
 
       if (Array.isArray(sortedData)) {
-        if (sortedData.length < 36) {
+        if (sortedData.length < 24) {
           setHasMoreListings(false);
         }
         if (sortedData.length > 0) {
@@ -4948,14 +4981,19 @@ export function MarketplaceProvider({ children }) {
       const nextPage = currentPageRef.current + 1;
       const activeSort = options?.sortBy || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
       const activeSearch = (searchQuery || '').trim();
-      const { data: moreListings } = await listingService.getListings({
+      const isMainFeed = (!selectedCategory || selectedCategory === 'All') && !activeSearch;
+      const { data: moreListings, count } = await listingService.getListings({
         page: nextPage,
-        limit: 36,
+        limit: 24,
         category: selectedCategory,
         sortBy: activeSort,
         searchQuery: activeSearch,
         status: 'available',
       });
+
+      if (isMainFeed && typeof count === 'number' && count >= 0) {
+        updateTotalListingsCount(count);
+      }
 
       if (Array.isArray(moreListings) && moreListings.length > 0) {
         currentPageRef.current = nextPage;
@@ -4967,7 +5005,7 @@ export function MarketplaceProvider({ children }) {
           saveProductsToLocalStorage(merged);
           return merged;
         });
-        if (moreListings.length < 36) {
+        if (moreListings.length < 24 || (typeof count === 'number' && nextPage * 24 >= count)) {
           setHasMoreListings(false);
         }
       } else {
@@ -5031,6 +5069,7 @@ export function MarketplaceProvider({ children }) {
       value={{
         products,
         setProducts,
+        totalListingsCount,
         filteredProducts,
         isDeepSearching,
         isLoadingMore,
