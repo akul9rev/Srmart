@@ -1572,12 +1572,25 @@ export default function ChatDrawer({ onNavigate }) {
       );
 
       // 4. Fallback polling while viewing this conversation to guarantee live message sync (for DB UUIDs)
-      // Pauses completely when tab is hidden/minimized or phone is in background
+      // Pauses completely when tab is hidden/minimized or student is idle (no mouse/key/touch activity)
       let pollInterval = null;
+      let lastActivityTime = Date.now();
+      const markActive = () => { lastActivityTime = Date.now(); };
+      if (typeof window !== 'undefined') {
+        window.addEventListener('mousemove', markActive, { passive: true });
+        window.addEventListener('keydown', markActive, { passive: true });
+        window.addEventListener('touchstart', markActive, { passive: true });
+        window.addEventListener('scroll', markActive, { passive: true });
+      }
+
       if (isUuid) {
         pollInterval = setInterval(() => {
           // Immediately skip if user minimized tab or phone is in background
           if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+            return;
+          }
+          // Immediately skip if student is idle (no mouse/touch/key activity for > 45 seconds)
+          if (Date.now() - lastActivityTime > 45000) {
             return;
           }
           // Pause background polling while messages are actively sending to prevent race condition wipes
@@ -1631,6 +1644,12 @@ export default function ChatDrawer({ onNavigate }) {
 
       return () => {
         if (pollInterval) clearInterval(pollInterval);
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('mousemove', markActive);
+          window.removeEventListener('keydown', markActive);
+          window.removeEventListener('touchstart', markActive);
+          window.removeEventListener('scroll', markActive);
+        }
         unsubscribe();
       };
     } else if (currentConv) {
