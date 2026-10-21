@@ -266,7 +266,7 @@ export default function BrowsePage({ onNavigate }) {
   }, [browseProducts, visibleCount]);
 
   const totalCount = (selectedCategory === 'All' && !searchQuery)
-    ? Math.max(browseProducts.length, totalListingsCount || 0)
+    ? (totalListingsCount > 0 ? totalListingsCount : browseProducts.length)
     : browseProducts.length;
 
   const handleLoadMore = async () => {

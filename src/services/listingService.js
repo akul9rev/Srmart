@@ -56,7 +56,7 @@ export const listingService = {
   /**
    * Fetch paginated listings with search, category filtering & sorting
    */
-  async getListings({ page = 1, limit = 24, category = 'All', searchQuery = '', sortBy = 'recent', status = null } = {}) {
+  async getListings({ page = 1, limit = 24, category = 'All', searchQuery = '', sortBy = 'recent', status = 'available' } = {}) {
     if (!isSupabaseConfigured) return { data: [], count: 0 };
 
     const from = (page - 1) * limit;
@@ -96,15 +96,15 @@ export const listingService = {
         { count: 'exact' }
       );
 
-    // Status Filter (defaults to available and sold for backwards compatibility)
+    // Status Filter (defaults to 'available' only so sold items do not inflate catalog count)
     if (status) {
       if (Array.isArray(status)) {
         query = query.in('status', status);
-      } else {
+      } else if (status !== 'all') {
         query = query.eq('status', status);
       }
     } else {
-      query = query.in('status', ['available', 'sold']);
+      query = query.eq('status', 'available');
     }
 
     // Filter by Category

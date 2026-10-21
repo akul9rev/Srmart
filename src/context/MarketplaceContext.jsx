@@ -229,11 +229,10 @@ export function MarketplaceProvider({ children }) {
   const [listingsError, setListingsError] = useState(null);
   const [totalListingsCount, setTotalListingsCount] = useState(() => {
     try {
-      const saved = sessionStorage.getItem('srmart_total_listings_count') || localStorage.getItem('srmart_total_listings_count');
-      return saved ? parseInt(saved, 10) : 0;
-    } catch {
-      return 0;
-    }
+      localStorage.removeItem('srmart_total_listings_count');
+      sessionStorage.removeItem('srmart_total_listings_count');
+    } catch {}
+    return 0;
   });
 
   const updateTotalListingsCount = (newCount) => {
@@ -241,7 +240,6 @@ export function MarketplaceProvider({ children }) {
       setTotalListingsCount(newCount);
       try {
         sessionStorage.setItem('srmart_total_listings_count', String(newCount));
-        localStorage.setItem('srmart_total_listings_count', String(newCount));
       } catch {}
     }
   };
