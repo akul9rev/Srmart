@@ -49,6 +49,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [isPortrait, setIsPortrait] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
+  const touchStartXRef = useRef(null);
+  const touchStartYRef = useRef(null);
 
   const handleNav = (path) => {
     if (typeof onNavigate === 'function') {
@@ -128,7 +130,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     listingService
       .getListingBySlug(slug)
       .then((fetched) => {
-        if (fetched) {
+        if (fetched && fetched.status !== 'deleted') {
           setAsyncProduct(fetched);
           setFetchError(null);
           if (fetched.id && typeof setProducts === 'function') {
@@ -142,6 +144,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           }
         } else {
           setAsyncProduct(null);
+          // If listing was deleted or purged from Supabase, evict from local feed so it doesn't linger
+          if (typeof setProducts === 'function') {
+            setProducts((prev) =>
+              prev.filter((p) => p.slug !== slug && p.id !== slug && (!fetched || p.id !== fetched.id))
+            );
+          }
         }
       })
       .catch((err) => {
@@ -181,9 +189,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   }, [slug, isSupabaseConfigured]);
 
   const liveProduct = getProductBySlug(slug);
-  const rawProduct = (asyncProduct && (String(asyncProduct.slug || '') === String(slug || '') || String(asyncProduct.id || '') === String(slug || '')))
-    ? asyncProduct
-    : (liveProduct || initialProduct);
+  const isNotFoundInDb = Boolean(isSupabaseConfigured && fetchAttempted && !asyncProduct && !fetchError);
+  const rawProduct = isNotFoundInDb
+    ? null
+    : (asyncProduct && (String(asyncProduct.slug || '') === String(slug || '') || String(asyncProduct.id || '') === String(slug || '')))
+      ? asyncProduct
+      : (liveProduct || initialProduct);
   const deletedIds = getDeletedListingIds();
   const isDeletedLocally = Boolean(
     rawProduct?.isDeleted ||
@@ -1132,6 +1143,30 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             {/* Main Display Image */}
             <div 
               onClick={() => !expiredSold && setIsLightboxOpen(true)}
+              onTouchStart={(e) => {
+                if (e.touches && e.touches.length === 1) {
+                  touchStartXRef.current = e.touches[0].clientX;
+                  touchStartYRef.current = e.touches[0].clientY;
+                }
+              }}
+              onTouchEnd={(e) => {
+                if (touchStartXRef.current === null || !productImages || productImages.length <= 1) return;
+                const endX = e.changedTouches?.[0]?.clientX;
+                const endY = e.changedTouches?.[0]?.clientY;
+                if (typeof endX === 'number' && typeof endY === 'number') {
+                  const diffX = touchStartXRef.current - endX;
+                  const diffY = touchStartYRef.current - endY;
+                  if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 40) {
+                    if (diffX > 0) {
+                      setSelectedImageIndex((prev) => (prev < productImages.length - 1 ? prev + 1 : 0));
+                    } else {
+                      setSelectedImageIndex((prev) => (prev > 0 ? prev - 1 : productImages.length - 1));
+                    }
+                  }
+                }
+                touchStartXRef.current = null;
+                touchStartYRef.current = null;
+              }}
               style={
                 cardAspectRatio
                   ? {
