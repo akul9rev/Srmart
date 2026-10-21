@@ -614,12 +614,14 @@ export const authService = {
 
     // 1. Cross-tab instant local sync (0ms)
     try {
-      const bc = new BroadcastChannel('srmart_chat_sync_channel');
-      bc.postMessage({
-        type: 'PROFILE_UPDATED',
-        ...payload,
-      });
-      bc.close();
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        const bc = new BroadcastChannel('srmart_chat_sync_channel');
+        bc.postMessage({
+          type: 'PROFILE_UPDATED',
+          ...payload,
+        });
+        bc.close();
+      }
     } catch (e) {}
 
     if (!isSupabaseConfigured) return;

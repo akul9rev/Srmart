@@ -74,7 +74,7 @@ export default function ChatDrawer({ onNavigate }) {
       onNavigate(path);
     } else if (typeof window !== 'undefined') {
       window.history.pushState({}, '', path);
-      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.dispatchEvent(new Event('popstate'));
     }
   };
 
@@ -1904,8 +1904,10 @@ export default function ChatDrawer({ onNavigate }) {
     };
 
     try {
-      bc = new BroadcastChannel('srmart_chat_sync_channel');
-      bc.onmessage = (event) => handleSyncMsg(event.data);
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        bc = new BroadcastChannel('srmart_chat_sync_channel');
+        bc.onmessage = (event) => handleSyncMsg(event.data);
+      }
     } catch {}
 
     if (typeof window !== 'undefined') {

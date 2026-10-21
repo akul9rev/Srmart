@@ -1944,7 +1944,7 @@ export function MarketplaceProvider({ children }) {
           setIsPasswordRecoveryMode(true);
           if (window.location.pathname !== '/login') {
             window.history.pushState({}, '', '/login?type=recovery');
-            window.dispatchEvent(new PopStateEvent('popstate'));
+            window.dispatchEvent(new Event('popstate'));
           }
         } else {
           try {
@@ -3397,7 +3397,7 @@ export function MarketplaceProvider({ children }) {
       } catch (e) {}
     }
     window.history.pushState({}, '', '/login');
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.dispatchEvent(new Event('popstate'));
   };
   const closeAuthModal = () => setIsAuthModalOpen(false);
   const toggleChatDrawer = () => {
@@ -4606,7 +4606,7 @@ export function MarketplaceProvider({ children }) {
     // Direct directly to login page on logout
     if (window.location.pathname !== '/login') {
       window.history.pushState({}, '', '/login');
-      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.dispatchEvent(new Event('popstate'));
     }
   };
 

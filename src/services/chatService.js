@@ -1680,9 +1680,11 @@ export const chatService = {
   broadcastSync(payload) {
     if (!payload) return;
     try {
-      const bc = new BroadcastChannel('srmart_chat_sync_channel');
-      bc.postMessage(payload);
-      bc.close();
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        const bc = new BroadcastChannel('srmart_chat_sync_channel');
+        bc.postMessage(payload);
+        bc.close();
+      }
     } catch (e) {}
     try {
       if (typeof window !== 'undefined') {
