@@ -730,40 +730,12 @@ export const authService = {
     }
 
     // Rate Limiting Protection (Protects Brevo transactional email quota)
-    const RECOVERY_LIMITS = {
-      MAX_PER_EMAIL_PER_HOUR: 3,
-      MAX_PER_DEVICE_PER_HOUR: 5,
-      WINDOW_MS: 60 * 60 * 1000, // 1 hour
-    };
-
-    if (typeof window !== 'undefined' && window.localStorage) {
-      const now = Date.now();
-
-      // 1. Device-wide rate limit
-      let globalHistory = [];
-      try {
-        const raw = localStorage.getItem('srmart_recovery_global_history');
-        if (raw) globalHistory = JSON.parse(raw);
-      } catch (e) {}
-      globalHistory = (Array.isArray(globalHistory) ? globalHistory : []).filter((t) => now - t < RECOVERY_LIMITS.WINDOW_MS);
-      if (globalHistory.length >= RECOVERY_LIMITS.MAX_PER_DEVICE_PER_HOUR) {
-        const oldest = Math.min(...globalHistory);
-        const minutesLeft = Math.max(1, Math.ceil((oldest + RECOVERY_LIMITS.WINDOW_MS - now) / 60000));
-        throw new Error(`Too many reset requests from this browser. Please try again in ${minutesLeft} minute${minutesLeft > 1 ? 's' : ''}.`);
+    const status = getRecoveryRateLimitStatus(cleanEmail);
+    if (status.isLimited) {
+      if (status.reason === 'device') {
+        throw new Error(`Too many reset requests from this browser. Please try again in ${status.minutesLeft} minute${status.minutesLeft > 1 ? 's' : ''}.`);
       }
-
-      // 2. Per-email rate limit (Max 3 per hour)
-      let emailHistory = [];
-      try {
-        const raw = localStorage.getItem(`srmart_recovery_history_${cleanEmail}`);
-        if (raw) emailHistory = JSON.parse(raw);
-      } catch (e) {}
-      emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter((t) => now - t < RECOVERY_LIMITS.WINDOW_MS);
-      if (emailHistory.length >= RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR) {
-        const oldest = Math.min(...emailHistory);
-        const minutesLeft = Math.max(1, Math.ceil((oldest + RECOVERY_LIMITS.WINDOW_MS - now) / 60000));
-        throw new Error(`You have reached the limit of 3 reset emails for this hour. Please check your inbox or try again in ${minutesLeft} minute${minutesLeft > 1 ? 's' : ''}.`);
-      }
+      throw new Error(`You have reached the limit of ${status.max} reset emails for this hour. Please check your inbox or try again in ${status.minutesLeft} minute${status.minutesLeft > 1 ? 's' : ''}.`);
     }
 
     // Determine redirect origin: prioritize current domain, defaulting to live production domain
@@ -998,6 +970,78 @@ function split_name(email) {
   if (!email) return 'Student';
   const prefix = email.split('@')[0];
   return prefix.charAt(0).toUpperCase() + prefix.slice(1);
+}
+
+export const RECOVERY_LIMITS = {
+  MAX_PER_EMAIL_PER_HOUR: 3,
+  MAX_PER_DEVICE_PER_HOUR: 5,
+  WINDOW_MS: 60 * 60 * 1000, // 1 hour
+};
+
+export function getRecoveryRateLimitStatus(email) {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return {
+      isLimited: false,
+      reason: null,
+      count: 0,
+      max: RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR,
+      remainingAttempts: RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR,
+      minutesLeft: 0,
+    };
+  }
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const now = Date.now();
+
+  // 1. Check device-wide history
+  let globalHistory = [];
+  try {
+    const raw = localStorage.getItem('srmart_recovery_global_history');
+    if (raw) globalHistory = JSON.parse(raw);
+  } catch (e) {}
+  globalHistory = (Array.isArray(globalHistory) ? globalHistory : []).filter((t) => now - t < RECOVERY_LIMITS.WINDOW_MS);
+  if (globalHistory.length >= RECOVERY_LIMITS.MAX_PER_DEVICE_PER_HOUR) {
+    const oldest = Math.min(...globalHistory);
+    const minutesLeft = Math.max(1, Math.ceil((oldest + RECOVERY_LIMITS.WINDOW_MS - now) / 60000));
+    return {
+      isLimited: true,
+      reason: 'device',
+      count: globalHistory.length,
+      max: RECOVERY_LIMITS.MAX_PER_DEVICE_PER_HOUR,
+      remainingAttempts: 0,
+      minutesLeft,
+    };
+  }
+
+  // 2. Check per-email history
+  let emailHistory = [];
+  if (cleanEmail) {
+    try {
+      const raw = localStorage.getItem(`srmart_recovery_history_${cleanEmail}`);
+      if (raw) emailHistory = JSON.parse(raw);
+    } catch (e) {}
+    emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter((t) => now - t < RECOVERY_LIMITS.WINDOW_MS);
+    if (emailHistory.length >= RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR) {
+      const oldest = Math.min(...emailHistory);
+      const minutesLeft = Math.max(1, Math.ceil((oldest + RECOVERY_LIMITS.WINDOW_MS - now) / 60000));
+      return {
+        isLimited: true,
+        reason: 'email',
+        count: emailHistory.length,
+        max: RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR,
+        remainingAttempts: 0,
+        minutesLeft,
+      };
+    }
+  }
+
+  return {
+    isLimited: false,
+    reason: null,
+    count: emailHistory.length,
+    max: RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR,
+    remainingAttempts: Math.max(0, RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR - emailHistory.length),
+    minutesLeft: 0,
+  };
 }
 
 
