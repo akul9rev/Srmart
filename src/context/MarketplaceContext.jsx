@@ -131,7 +131,7 @@ const loadInitialProducts = () => {
           return p;
         });
         if (realItemsOnly.length !== parsed.length) {
-          localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(sanitized));
+          saveProductsToLocalStorage(sanitized);
         }
         return sanitized;
       }
@@ -4286,9 +4286,7 @@ export function MarketplaceProvider({ children }) {
           p.id !== targetSlug &&
           p.slug !== targetSlug
       );
-      try {
-        localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(updated));
-      } catch (e) {}
+      saveProductsToLocalStorage(updated);
       return updated;
     });
 
@@ -4358,8 +4356,8 @@ export function MarketplaceProvider({ children }) {
         setProducts(previousProducts);
         setSavedProductIds(previousSaved);
         setConversations(previousConvs);
+        saveProductsToLocalStorage(previousProducts);
         try {
-          localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(previousProducts));
           localStorage.setItem('srmart_saved_product_ids', JSON.stringify(previousSaved));
           localStorage.setItem('srmart_conversations', JSON.stringify(previousConvs));
         } catch (e) {}
@@ -4418,9 +4416,7 @@ export function MarketplaceProvider({ children }) {
           const { data: dbListings } = await listingService.getListings();
           if (dbListings && Array.isArray(dbListings)) {
             setProducts(dbListings);
-            try {
-              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
-            } catch (e) {}
+            saveProductsToLocalStorage(dbListings);
           }
         } catch (e) {}
         logger.info('Context: Login successful');
@@ -4490,9 +4486,7 @@ export function MarketplaceProvider({ children }) {
           const { data: dbListings } = await listingService.getListings();
           if (dbListings && Array.isArray(dbListings)) {
             setProducts(dbListings);
-            try {
-              localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
-            } catch (e) {}
+            saveProductsToLocalStorage(dbListings);
           }
         } catch (e) {}
         return { user, requiresConfirmation: false, error: null };
@@ -4608,9 +4602,7 @@ export function MarketplaceProvider({ children }) {
         const { data: dbListings } = await listingService.getListings();
         if (dbListings && Array.isArray(dbListings)) {
           setProducts(dbListings);
-          try {
-            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(dbListings));
-          } catch (e) {}
+          saveProductsToLocalStorage(dbListings);
         }
       } catch (e) {}
     }

@@ -139,8 +139,8 @@ export function sortProducts(
 
       const priceA = Number(a.price);
       const priceB = Number(b.price);
-      const safePriceA = Number.isFinite(priceA) ? priceA : 0;
-      const safePriceB = Number.isFinite(priceB) ? priceB : 0;
+      const safePriceA = Number.isFinite(priceA) && priceA >= 0 ? priceA : Infinity;
+      const safePriceB = Number.isFinite(priceB) && priceB >= 0 ? priceB : Infinity;
       if (safePriceA !== safePriceB) return safePriceA - safePriceB;
       return String(a.id || '').localeCompare(String(b.id || ''));
     });
@@ -155,8 +155,8 @@ export function sortProducts(
 
       const priceA = Number(a.price);
       const priceB = Number(b.price);
-      const safePriceA = Number.isFinite(priceA) ? priceA : 0;
-      const safePriceB = Number.isFinite(priceB) ? priceB : 0;
+      const safePriceA = Number.isFinite(priceA) && priceA >= 0 ? priceA : -Infinity;
+      const safePriceB = Number.isFinite(priceB) && priceB >= 0 ? priceB : -Infinity;
       if (safePriceA !== safePriceB) return safePriceB - safePriceA;
       return String(a.id || '').localeCompare(String(b.id || ''));
     });
