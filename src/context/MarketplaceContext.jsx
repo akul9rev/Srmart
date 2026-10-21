@@ -979,7 +979,8 @@ export function MarketplaceProvider({ children }) {
         const { data, error } = await supabase
           .from('reports')
           .select('listing_id')
-          .eq('reporter_id', currentUser.id);
+          .eq('reporter_id', currentUser.id)
+          .limit(200);
 
         if (!error && Array.isArray(data)) {
           const lIds = data.map((r) => r.listing_id).filter(Boolean).map(String);

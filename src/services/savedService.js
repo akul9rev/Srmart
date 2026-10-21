@@ -12,7 +12,8 @@ export const savedService = {
       const { data, error } = await supabase
         .from('saved_items')
         .select('listing_id')
-        .eq('user_id', userId);
+        .eq('user_id', userId)
+        .limit(200);
 
       if (error) {
         console.warn('Supabase getSavedListingIds notice:', error.message);
@@ -65,7 +66,8 @@ export const savedService = {
             )
           )
         `)
-        .eq('user_id', userId);
+        .eq('user_id', userId)
+        .limit(100);
 
       if (error) throw error;
       return (data || [])

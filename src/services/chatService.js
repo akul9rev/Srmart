@@ -747,7 +747,8 @@ export const chatService = {
           )
         `)
         .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`)
-        .order('last_message_at', { ascending: false });
+        .order('last_message_at', { ascending: false })
+        .limit(100);
 
       if (error) {
         console.warn('Supabase getConversations notice:', error);
@@ -768,7 +769,8 @@ export const chatService = {
             .eq('read', false)
             .neq('sender_id', userId)
             .neq('text', '[UNSENT]')
-            .not('text', 'like', '[UNSENT]%');
+            .not('text', 'like', '[UNSENT]%')
+            .limit(200);
           if (Array.isArray(unreadRows)) {
             const now = Date.now();
             for (const row of unreadRows) {

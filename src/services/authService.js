@@ -627,12 +627,10 @@ export const authService = {
     // 2. Broadcast on listings channel (reaches all active browsing users across devices)
     try {
       const allChannels = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-      let listingsChannel = allChannels.find(
+      const existingListings = allChannels.find(
         (c) => c.topic === 'realtime:public:listings' || c.topic === 'public:listings'
       );
-      if (!listingsChannel) {
-        listingsChannel = supabase.channel('public:listings');
-      }
+      const listingsChannel = existingListings || supabase.channel('public:listings');
       if (listingsChannel) {
         listingsChannel.send({
           type: 'broadcast',
@@ -640,6 +638,12 @@ export const authService = {
           payload,
         }).catch((err) => {
           logger.warn('[REALTIME] listingsChannel broadcastProfileUpdate notice:', err?.message || err);
+        }).finally(() => {
+          if (!existingListings && typeof supabase.removeChannel === 'function') {
+            setTimeout(() => {
+              try { supabase.removeChannel(listingsChannel); } catch (e) {}
+            }, 3000);
+          }
         });
       }
     } catch (err) {
@@ -662,24 +666,33 @@ export const authService = {
         try {
           const userChannelName = `user_inbox_${cpId}`;
           const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-          let userChannel = all.find(
+          const existing = all.find(
             (c) => c.topic === `realtime:${userChannelName}` || c.topic === userChannelName
           );
-          if (!userChannel) {
-            userChannel = supabase.channel(userChannelName, {
-              config: {
-                private: true,
-                broadcast: { self: false },
-              },
-            });
-          }
+          const userChannel = existing || supabase.channel(userChannelName, {
+            config: {
+              private: true,
+              broadcast: { self: false },
+            },
+          });
+
+          const cleanupIfTemp = () => {
+            if (!existing && userChannel && typeof supabase.removeChannel === 'function') {
+              setTimeout(() => {
+                try {
+                  supabase.removeChannel(userChannel);
+                } catch (e) {}
+              }, 3000);
+            }
+          };
+
           if (userChannel) {
             if (userChannel.state === 'joined' || userChannel.state === 'subscribed') {
               userChannel.send({
                 type: 'broadcast',
                 event: 'profile_updated',
                 payload,
-              }).catch(() => {});
+              }).then(cleanupIfTemp).catch(cleanupIfTemp);
             } else {
               userChannel.subscribe((status) => {
                 if (status === 'SUBSCRIBED') {
@@ -687,7 +700,9 @@ export const authService = {
                     type: 'broadcast',
                     event: 'profile_updated',
                     payload,
-                  }).catch(() => {});
+                  }).then(cleanupIfTemp).catch(cleanupIfTemp);
+                } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+                  cleanupIfTemp();
                 }
               });
             }

@@ -149,7 +149,22 @@ export const listingService = {
       .from('listings')
       .select(
         `
-        *,
+        id,
+        seller_id,
+        slug,
+        title,
+        price,
+        category,
+        condition,
+        description,
+        pickup_location,
+        negotiable,
+        status,
+        sold_at,
+        auto_delete_at,
+        specifications,
+        created_at,
+        updated_at,
         images:listing_images (
           image_url,
           sort_order
@@ -165,7 +180,8 @@ export const listingService = {
       )
       .eq('seller_id', sellerId)
       .neq('status', 'deleted')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(60);
 
     if (error) throw error;
     return (data || []).map((row) => listingService.transformListing(row));
@@ -193,7 +209,22 @@ export const listingService = {
         .from('listings')
         .select(
           `
-          *,
+          id,
+          seller_id,
+          slug,
+          title,
+          price,
+          category,
+          condition,
+          description,
+          pickup_location,
+          negotiable,
+          status,
+          sold_at,
+          auto_delete_at,
+          specifications,
+          created_at,
+          updated_at,
           images:listing_images (
             image_url,
             sort_order
@@ -708,7 +739,8 @@ export const listingService = {
             .from('listing_images')
             .select('id, image_url, sort_order')
             .eq('listing_id', listingId)
-            .order('sort_order', { ascending: true });
+            .order('sort_order', { ascending: true })
+            .limit(10);
 
           // Deduplicate incoming images array
           const rawIncoming = updatedFields.images;
@@ -1033,7 +1065,8 @@ export const listingService = {
       const { data: imgRows } = await supabase
         .from('listing_images')
         .select('image_url')
-        .eq('listing_id', targetUuid);
+        .eq('listing_id', targetUuid)
+        .limit(10);
 
       const candidateUrls = [];
       (imgRows || []).forEach((row) => {
