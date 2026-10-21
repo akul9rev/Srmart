@@ -245,10 +245,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     };
   }, [product?.id, initialProduct?.id, isSupabaseConfigured, setProducts]);
 
-  // Tab visibility revalidation: re-sync latest status whenever tab becomes active
+  // Tab visibility revalidation: re-sync latest status whenever tab becomes active (throttled with 2-min cooldown)
+  const lastVisibilityFetchRef = useRef(Date.now());
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' && slug && isSupabaseConfigured) {
+        const now = Date.now();
+        if (now - lastVisibilityFetchRef.current < 120000) return;
+        lastVisibilityFetchRef.current = now;
         listingService
           .getListingBySlug(slug)
           .then((fresh) => {
@@ -539,9 +543,17 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     };
   }, [activeImage]);
 
-  // Fetch live active available listings in the same category from Supabase
+  // Fetch live active available listings in the same category from Supabase (only if memory has fewer than 3 items)
   useEffect(() => {
     if (!product?.category || !isSupabaseConfigured) {
+      setAsyncRelatedProducts([]);
+      return;
+    }
+
+    const localCategoryMatches = (Array.isArray(products) ? products : []).filter(
+      (p) => p && p.category === product.category && p.id !== product.id && p.status === 'available' && !p.isDeleted
+    );
+    if (localCategoryMatches.length >= 3) {
       setAsyncRelatedProducts([]);
       return;
     }
@@ -559,7 +571,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     return () => {
       isSubscribed = false;
     };
-  }, [product?.category, product?.id, product?.slug, isSupabaseConfigured]);
+  }, [product?.category, product?.id, product?.slug, products, isSupabaseConfigured]);
 
   // Related products from same category (strictly active, available items - never sold, archived, or deleted)
   const relatedProducts = useMemo(() => {

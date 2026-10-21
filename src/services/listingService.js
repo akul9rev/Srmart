@@ -3,7 +3,30 @@ import { compressImage } from '../utils/imageCompressor';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { deleteStorageFiles, extractStoragePathFromUrl } from '../utils/storageUtils';
 
+const listingSlugCache = new Map();
+const LISTING_CACHE_TTL_MS = 60000;
+
 export const listingService = {
+  /**
+   * Invalidate local in-memory listing cache for a specific slug or ID (or clear all if omitted)
+   */
+  invalidateListingCache(slugOrId = null) {
+    if (!slugOrId) {
+      listingSlugCache.clear();
+      return;
+    }
+    const clean = String(slugOrId).toLowerCase().trim();
+    for (const [key, item] of listingSlugCache.entries()) {
+      if (
+        key === clean ||
+        (item?.data?.id && String(item.data.id).toLowerCase() === clean) ||
+        (item?.data?.slug && String(item.data.slug).toLowerCase() === clean)
+      ) {
+        listingSlugCache.delete(key);
+      }
+    }
+  },
+
   /**
    * Helper: Validate that an image URL originates from trusted storage domains
    */
@@ -33,7 +56,7 @@ export const listingService = {
   /**
    * Fetch paginated listings with search, category filtering & sorting
    */
-  async getListings({ page = 1, limit = 200, category = 'All', searchQuery = '', sortBy = 'recent', status = null } = {}) {
+  async getListings({ page = 1, limit = 48, category = 'All', searchQuery = '', sortBy = 'recent', status = null } = {}) {
     if (!isSupabaseConfigured) return { data: [], count: 0 };
 
     const from = (page - 1) * limit;
@@ -154,6 +177,14 @@ export const listingService = {
 
     try {
       const cleanSlug = decodeURIComponent(String(slug)).replace(/\/+$/, '').trim();
+      const cacheKey = cleanSlug.toLowerCase();
+
+      // Check fast in-memory cache to eliminate duplicate roundtrips
+      const cached = listingSlugCache.get(cacheKey);
+      if (cached && (Date.now() - cached.timestamp < LISTING_CACHE_TTL_MS)) {
+        return cached.data;
+      }
+
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
 
       let query = supabase
@@ -187,7 +218,14 @@ export const listingService = {
         console.warn('Supabase listing fetch notice:', error);
         return null;
       }
-      return data ? listingService.transformListing(data) : null;
+      const transformed = data ? listingService.transformListing(data) : null;
+      if (transformed) {
+        const cacheEntry = { data: transformed, timestamp: Date.now() };
+        listingSlugCache.set(cacheKey, cacheEntry);
+        if (transformed.id) listingSlugCache.set(String(transformed.id).toLowerCase(), cacheEntry);
+        if (transformed.slug) listingSlugCache.set(String(transformed.slug).toLowerCase(), cacheEntry);
+      }
+      return transformed;
     } catch (err) {
       console.warn('Error fetching listing by slug:', err);
       return null;
@@ -868,6 +906,7 @@ export const listingService = {
       throw error;
     }
 
+    this.invalidateListingCache(listingId);
     return this.getListingBySlug(listingId);
   },
 
@@ -875,6 +914,7 @@ export const listingService = {
     if (!isSupabaseConfigured || !listingId) return false;
 
     const cleanId = String(listingId).trim();
+    this.invalidateListingCache(cleanId);
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
     // 1. Permanently remove photos from Supabase Storage bucket 'listing-images' and clean up listing_images table

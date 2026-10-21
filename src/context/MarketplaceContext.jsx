@@ -1716,14 +1716,14 @@ export function MarketplaceProvider({ children }) {
     }
 
     try {
-      const [savedIds, userConvs, userNotifs, myListings, fullSavedListings] = await Promise.all([
-        savedService.getSavedListingIds(sessionUser.id),
+      const [userConvs, userNotifs, myListings, fullSavedListings] = await Promise.all([
         chatService.getConversations(sessionUser.id),
         notificationService.getNotifications(sessionUser.id, 20),
         listingService.getMyListings(sessionUser.id).catch(() => []),
         savedService.getSavedListings(sessionUser.id).catch(() => []),
       ]);
-      if (savedIds && savedIds.length > 0) {
+      const savedIds = (fullSavedListings || []).map((item) => item?.id).filter(Boolean);
+      if (savedIds.length > 0) {
         setSavedProductIds((prev) => Array.from(new Set([...prev, ...savedIds])));
       }
       // Merge user's own listings and saved listings directly into products state so MySpace is immediately populated
@@ -1801,9 +1801,12 @@ export function MarketplaceProvider({ children }) {
           }
         }
 
-        // Fetch initial listings from Supabase (Stale-While-Revalidate: skips redundant download if fresh in session)
+        // Fetch initial listings from Supabase (Stale-While-Revalidate: skips redundant download if fresh in storage)
         try {
-          const lastFetchTime = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || '0', 10);
+          const lastFetchTime = parseInt(
+            localStorage.getItem('srmart_listings_last_fetch') || sessionStorage.getItem('srmart_listings_last_fetch') || '0',
+            10
+          );
           const hasCachedProducts = Array.isArray(products) && products.length > 0;
           const isFresh = Date.now() - lastFetchTime < 180000; // 3 minutes TTL
 
@@ -1822,7 +1825,9 @@ export function MarketplaceProvider({ children }) {
                 return merged;
               });
               try {
-                sessionStorage.setItem('srmart_listings_last_fetch', String(Date.now()));
+                const nowTs = String(Date.now());
+                localStorage.setItem('srmart_listings_last_fetch', nowTs);
+                sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
               } catch (e) {}
               setListingsError(null);
               try {
@@ -3112,6 +3117,8 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => {
     const handleNetworkRecovery = async () => {
       if (!isSupabaseConfigured) return;
+      const lastFetch = parseInt(localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
+      if (Date.now() - lastFetch < 60000) return;
       try {
         const { data: dbListings } = await listingService.getListings();
         if (dbListings && Array.isArray(dbListings) && dbListings.length > 0) {
@@ -3956,7 +3963,9 @@ export function MarketplaceProvider({ children }) {
       if (fetchErr) throw fetchErr;
       if (Array.isArray(dbListings)) {
         try {
-          sessionStorage.setItem('srmart_listings_last_fetch', String(Date.now()));
+          const nowTs = String(Date.now());
+          localStorage.setItem('srmart_listings_last_fetch', nowTs);
+          sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
         } catch (e) {}
         setProducts((prev) => {
           const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
@@ -4492,7 +4501,6 @@ export function MarketplaceProvider({ children }) {
       const activeUser = session?.user || (currentUser?.id ? currentUser : null);
       if (activeUser?.id) {
         await syncUserData(activeUser);
-        await refreshListings(true);
       }
     } catch (e) {
       console.warn('refreshUserData notice:', e);

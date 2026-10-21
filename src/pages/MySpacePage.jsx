@@ -154,18 +154,19 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const deptRef = useRef(null);
   const yearRef = useRef(null);
 
-  // Automatically refresh user's listings, saved items, and clean unused storage files on visit
+  // Automatically clean unused storage files and refresh user data at most once per session on visit
   useEffect(() => {
     if (currentUser?.id) {
-      refreshUserData?.();
-      listingService.cleanupExpiredSoldImages(currentUser.id).then((res) => {
-        if (res && res.purged > 0) {
-          refreshUserData?.();
-        }
-      }).catch(() => {});
-      cleanupUnusedUserAvatars(currentUser.id, currentUser.avatar).catch(() => {});
+      const sessionKey = `srmart_myspace_cleaned_${currentUser.id}`;
+      const alreadyCleaned = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(sessionKey);
+      if (!alreadyCleaned) {
+        try { sessionStorage.setItem(sessionKey, 'true'); } catch (e) {}
+        refreshUserData?.();
+        listingService.cleanupExpiredSoldImages(currentUser.id).catch(() => {});
+        cleanupUnusedUserAvatars(currentUser.id, currentUser.avatar).catch(() => {});
+      }
     }
-  }, [currentUser?.id, currentUser?.avatar]);
+  }, [currentUser?.id]);
 
   const checkIsSold = (item) => {
     if (!item) return false;
