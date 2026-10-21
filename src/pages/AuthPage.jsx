@@ -63,10 +63,35 @@ export default function AuthPage({ currentPath, onNavigate }) {
     window.location.hash.includes('type=recovery') ||
     (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true')
   );
+
+  const isTokenAlreadyUsedSync = (() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const hash = window.location.hash || '';
+      const search = window.location.search || '';
+      const urlParams = new URLSearchParams(search);
+      const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
+      const rawToken = hashParams.get('access_token') || urlParams.get('access_token');
+      if (rawToken) {
+        const tokenSig = getTokenSignature(rawToken);
+        const usedKey = `srmart_used_recovery_${tokenSig}`;
+        const lastResetTime = Number(localStorage.getItem('srmart_last_password_reset_time') || 0);
+        const jwt = decodeJwtPayload(rawToken);
+        if (localStorage.getItem(usedKey) || (lastResetTime > 0 && jwt?.iat && (jwt.iat * 1000 < lastResetTime - 5000))) {
+          return true;
+        }
+      }
+      if (urlParams.get('error') || hashParams.get('error') || urlParams.get('error_code') || hashParams.get('error_code')) {
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  })();
+
   const [isForgotPassword, setIsForgotPassword] = useState(
     currentPath === '/forgot-password' || Boolean(isRecoveryIncoming)
   );
-  const [recoveryStage, setRecoveryStage] = useState(() => (isRecoveryIncoming ? 'reset' : 'request'));
+  const [recoveryStage, setRecoveryStage] = useState(() => (isRecoveryIncoming && !isTokenAlreadyUsedSync ? 'reset' : 'request'));
   const [forgotEmail, setForgotEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
@@ -130,19 +155,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const hash = typeof window !== 'undefined' ? window.location.hash || '' : '';
     const search = typeof window !== 'undefined' ? window.location.search || '' : '';
     const isRecoveryFlow =
-      isPasswordRecoveryMode ||
+      (isPasswordRecoveryMode && !isTokenAlreadyUsedSync) ||
       isForgotPassword ||
       recoveryStage === 'reset' ||
       currentPath === '/forgot-password' ||
-      search.includes('type=recovery') ||
-      hash.includes('type=recovery') ||
-      hash.includes('access_token') ||
+      ((search.includes('type=recovery') || hash.includes('type=recovery') || hash.includes('access_token')) && !isTokenAlreadyUsedSync) ||
       safeSession.getItem('isPasswordRecovery') === 'true';
 
     if (currentUser && !isRecoveryFlow) {
       handleNav('/');
     }
-  }, [currentUser, isForgotPassword, recoveryStage, isPasswordRecoveryMode, currentPath, onNavigate]);
+  }, [currentUser, isForgotPassword, recoveryStage, isPasswordRecoveryMode, currentPath, isTokenAlreadyUsedSync, onNavigate]);
 
   useEffect(() => {
     setIsRegister(currentPath === '/register' || currentPath === '/signup');
@@ -185,6 +208,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.removeItem('isPasswordRecovery');
       safeSession.removeItem('recoveryEmail');
       if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+      try { supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+      if (logoutUser) logoutUser();
       return;
     }
 
@@ -206,6 +231,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
         if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
         setIsForgotPassword(true);
         setRecoveryStage('request');
+        try { supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+        if (logoutUser) logoutUser();
         if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
           showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
         } else {
@@ -297,6 +324,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             setIsForgotPassword(true);
             setRecoveryStage('request');
             try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+            if (logoutUser) logoutUser();
             return;
           }
 
@@ -318,6 +346,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             setIsForgotPassword(true);
             setRecoveryStage('request');
             try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+            if (logoutUser) logoutUser();
             return;
           }
 

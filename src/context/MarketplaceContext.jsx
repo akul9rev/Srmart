@@ -1806,9 +1806,50 @@ export function MarketplaceProvider({ children }) {
       try {
         setLoading(true);
 
+        const hash = (typeof window !== 'undefined' ? window.location.hash : '') || '';
+        const search = (typeof window !== 'undefined' ? window.location.search : '') || '';
+        const urlParams = new URLSearchParams(search);
+        const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
+        const hasRecoveryParams =
+          hash.includes('type=recovery') ||
+          search.includes('type=recovery') ||
+          hash.includes('access_token') ||
+          Boolean(urlParams.get('error') || hashParams.get('error'));
+
         // Fetch auth session
         const session = await authService.getSession();
         if (session?.user) {
+          if (hasRecoveryParams) {
+            const nowSec = Math.floor(Date.now() / 1000);
+            const tokenSig = getTokenSignature(session.access_token);
+            const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
+            const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
+            const userId = session.user?.id;
+            const lastReset = userId ? localStorage.getItem(`srmart_last_password_reset_${userId}`) : null;
+            const jwt = decodeJwtPayload(session.access_token);
+            const isExpired = session.expires_at && nowSec > session.expires_at;
+            const isAlreadyConsumed =
+              Boolean(localStorage.getItem(usedTokenKey)) ||
+              Boolean(lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000));
+
+            if (isAlreadyConsumed || isExpired) {
+              try {
+                await supabase.auth.signOut({ scope: 'global' });
+              } catch (e) {
+                try { await supabase.auth.signOut(); } catch (err) {}
+              }
+              setCurrentUser(null);
+              lastSyncedUserRef.current = null;
+              localStorage.removeItem('srmart_auth_session');
+              sessionStorage.removeItem('isPasswordRecovery');
+              sessionStorage.removeItem('recoveryEmail');
+              setIsPasswordRecoveryMode(false);
+              setLoading(false);
+              setIsAppInitializing(false);
+              return;
+            }
+          }
+
           lastSyncedUserRef.current = session.user.id;
           await syncUserData(session.user);
         } else {
@@ -1951,8 +1992,16 @@ export function MarketplaceProvider({ children }) {
           try {
             sessionStorage.removeItem('isPasswordRecovery');
             sessionStorage.removeItem('recoveryEmail');
+            localStorage.removeItem('srmart_auth_session');
           } catch (e) {}
           setIsPasswordRecoveryMode(false);
+          setCurrentUser(null);
+          lastSyncedUserRef.current = null;
+          try {
+            await supabase.auth.signOut({ scope: 'global' });
+          } catch (e) {
+            try { await supabase.auth.signOut(); } catch (err) {}
+          }
         }
       } else if (session?.user && sessionStorage.getItem('isPasswordRecovery') !== 'true') {
         chatService.ensureRealtimeAuth();
