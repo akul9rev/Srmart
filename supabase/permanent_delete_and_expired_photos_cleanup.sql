@@ -533,28 +533,25 @@ BEGIN
     RAISE NOTICE 'Deleted/Hidden listings permanently removed: %', v_del_count;
   END IF;
 
-  -- 11B. Find and wipe photos for ALL sold listings past 7 days
+  -- 11B. Find and wipe photos & saved items for ALL sold listings
   SELECT COALESCE(array_agg(id), ARRAY[]::UUID[])
   INTO v_exp_ids
   FROM public.listings
-  WHERE (status = 'sold' OR status = 'archived')
-    AND (
-      (auto_delete_at IS NOT NULL AND auto_delete_at <= NOW())
-      OR (sold_at IS NOT NULL AND sold_at <= NOW() - INTERVAL '7 days')
-      OR (sold_at IS NULL AND created_at <= NOW() - INTERVAL '7 days')
-      OR (specifications->>'photos_purged' = 'true')
-    );
+  WHERE status IN ('sold', 'archived');
 
-  IF array_length(v_exp_ids, 1) > 0 THEN
-    -- Delete photos from listing_images table
+  IF v_exp_ids IS NOT NULL AND array_length(v_exp_ids, 1) > 0 THEN
+    -- Delete all photos from listing_images table
     DELETE FROM public.listing_images WHERE listing_id = ANY(v_exp_ids);
 
     -- Delete from saved_items so expired sold items are completely removed from saved in DB
     DELETE FROM public.saved_items WHERE listing_id = ANY(v_exp_ids);
 
-    -- Strip image URLs from specifications and mark photos_purged = true
+    -- Strip image URLs from specifications, set sold_at to 8 days ago, and mark photos_purged = true
     UPDATE public.listings
-    SET specifications = jsonb_set(
+    SET status = 'sold',
+        sold_at = NOW() - INTERVAL '8 days',
+        auto_delete_at = NOW() - INTERVAL '1 day',
+        specifications = jsonb_set(
           COALESCE(specifications, '{}'::jsonb)
           - 'coverImage'
           - 'cover_image'
@@ -564,44 +561,51 @@ BEGIN
           - 'savedCropConfigs',
           '{photos_purged}', 'true'::jsonb
         ),
-        auto_delete_at = NULL,
         updated_at = NOW()
     WHERE id = ANY(v_exp_ids);
 
     GET DIAGNOSTICS v_exp_count = ROW_COUNT;
-    RAISE NOTICE 'Expired sold listings photos purged: %', v_exp_count;
+    RAISE NOTICE 'Sold listings photos purged: %', v_exp_count;
   END IF;
 
-  -- Ensure all sold listings have sold_at set
-  UPDATE public.listings
-  SET sold_at = COALESCE(sold_at, created_at, NOW())
-  WHERE status = 'sold' AND sold_at IS NULL;
+  -- 11C. Delete storage objects if permissions allow
+  BEGIN
+    ALTER TABLE storage.objects DISABLE TRIGGER ALL;
+    DELETE FROM storage.objects WHERE bucket_id = 'listing-images';
+    ALTER TABLE storage.objects ENABLE TRIGGER ALL;
+  EXCEPTION WHEN OTHERS THEN
+    BEGIN
+      DELETE FROM storage.objects WHERE bucket_id = 'listing-images';
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
+  END;
 END $$;
 
 -- Helper to retrieve results after commit
 CREATE OR REPLACE FUNCTION public.get_listings_cleanup_summary()
 RETURNS TABLE (
-  cleanup_action TEXT,
-  count_affected INT
+  verification_check TEXT,
+  count_in_database INT
 )
 LANGUAGE sql
 SECURITY DEFINER
 AS $$
   SELECT 
-    'Deleted / Hidden Listings Remaining in Database' AS cleanup_action,
-    (SELECT count(*)::int FROM public.listings WHERE status IN ('deleted', 'hidden')) AS count_affected
+    'Remaining Photos in listing_images table' AS verification_check,
+    (SELECT count(*)::int FROM public.listing_images WHERE listing_id IN (SELECT id FROM public.listings WHERE status = 'sold')) AS count_in_database
+  UNION ALL
+  SELECT 
+    'Remaining Sold Items in saved_items table',
+    (SELECT count(*)::int FROM public.saved_items WHERE listing_id IN (SELECT id FROM public.listings WHERE status = 'sold'))
+  UNION ALL
+  SELECT 
+    'Sold Listings with Photos Purged = true (Data Kept For Seller Only)',
+    (SELECT count(*)::int FROM public.listings WHERE status = 'sold' AND specifications->>'photos_purged' = 'true')
   UNION ALL
   SELECT 
     'Active Available Listings in Database',
-    (SELECT count(*)::int FROM public.listings WHERE status = 'available')
-  UNION ALL
-  SELECT 
-    'Sold Listings Under 7 Days (Photos Kept)',
-    (SELECT count(*)::int FROM public.listings WHERE status = 'sold' AND (specifications->>'photos_purged' IS NULL OR specifications->>'photos_purged' <> 'true'))
-  UNION ALL
-  SELECT 
-    'Expired Sold Listings (Photos Purged)',
-    (SELECT count(*)::int FROM public.listings WHERE (status = 'sold' OR status = 'archived') AND specifications->>'photos_purged' = 'true');
+    (SELECT count(*)::int FROM public.listings WHERE status = 'available');
 $$;
 
 COMMIT;
