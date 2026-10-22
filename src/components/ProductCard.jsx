@@ -46,6 +46,10 @@ function ProductCardComponent({
         sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
         sessionStorage.setItem('srmart_scroll_/browse', currentY);
       }
+      if (window.location.pathname === '/myspace') {
+        sessionStorage.setItem('srmart_myspace_scroll_pos', currentY);
+        sessionStorage.setItem('srmart_scroll_/myspace', currentY);
+      }
       sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
     } catch (e) {}
     if (typeof onNavigateRef.current === 'function') {

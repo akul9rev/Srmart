@@ -82,8 +82,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     try {
       const currentFull = `/myspace?tab=${activeTab}`;
+      const currentY = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
       sessionStorage.setItem('srmart_prev_path', currentFull);
       sessionStorage.setItem('srmart_myspace_active_tab', activeTab);
+      if (Number(currentY) > 0) {
+        sessionStorage.setItem('srmart_myspace_scroll_pos', currentY);
+        sessionStorage.setItem('srmart_scroll_/myspace', currentY);
+      }
     } catch {}
     if (typeof onNavigate === 'function') {
       onNavigate(path);
@@ -92,6 +97,30 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       window.dispatchEvent(new Event('popstate'));
     }
   };
+
+  const hasRestoredScrollRef = useRef(false);
+
+  // Continuously record scroll position on unmount / navigation away
+  useEffect(() => {
+    const recordScroll = () => {
+      try {
+        const y = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
+        if (Number(y) > 0) {
+          sessionStorage.setItem('srmart_myspace_scroll_pos', y);
+          sessionStorage.setItem('srmart_scroll_/myspace', y);
+        }
+      } catch (e) {}
+    };
+
+    window.addEventListener('beforeunload', recordScroll);
+    window.addEventListener('pagehide', recordScroll);
+
+    return () => {
+      recordScroll();
+      window.removeEventListener('beforeunload', recordScroll);
+      window.removeEventListener('pagehide', recordScroll);
+    };
+  }, []);
 
   // Persist activeTab across browser page reloads & keep URL query param in sync
   useEffect(() => {
@@ -520,6 +549,59 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const soldItemsCount = myListedItems.filter(
     (item) => item && checkIsSold(item) && item.status !== 'deleted' && !item.isDeleted
   ).length;
+
+  // Restore scroll position when returning from viewing a product or editing an item
+  useEffect(() => {
+    if (hasRestoredScrollRef.current) return;
+    try {
+      const prevPath = sessionStorage.getItem('srmart_prev_path') || '';
+      const isReturningFromItem = prevPath.startsWith('/product/') || prevPath.startsWith('/publish');
+      if (!isReturningFromItem) return;
+
+      const savedScroll = sessionStorage.getItem('srmart_myspace_scroll_pos') || sessionStorage.getItem('srmart_scroll_/myspace');
+      if (savedScroll !== null && savedScroll !== undefined) {
+        const targetY = parseInt(savedScroll, 10);
+        if (!isNaN(targetY) && targetY > 0) {
+          let attempts = 0;
+          let rafId;
+          const restoreScroll = () => {
+            attempts++;
+            const maxScroll = Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight) - window.innerHeight);
+            if (maxScroll >= targetY) {
+              window.scrollTo({ top: targetY, behavior: 'instant' });
+              hasRestoredScrollRef.current = true;
+              sessionStorage.removeItem('srmart_myspace_scroll_pos');
+            } else if (attempts >= 120) {
+              if (maxScroll > 0) {
+                window.scrollTo({ top: Math.min(targetY, maxScroll), behavior: 'instant' });
+              }
+              hasRestoredScrollRef.current = true;
+              sessionStorage.removeItem('srmart_myspace_scroll_pos');
+            } else {
+              rafId = requestAnimationFrame(restoreScroll);
+            }
+          };
+          rafId = requestAnimationFrame(restoreScroll);
+          return () => {
+            if (rafId) cancelAnimationFrame(rafId);
+          };
+        }
+      }
+    } catch (e) {}
+  }, [myListedItems.length, savedProducts.length, activeTab]);
+
+  // Cancel restoration early if user interacts manually
+  useEffect(() => {
+    const cancelRestoration = () => {
+      hasRestoredScrollRef.current = true;
+    };
+    window.addEventListener('wheel', cancelRestoration, { passive: true });
+    window.addEventListener('touchstart', cancelRestoration, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', cancelRestoration);
+      window.removeEventListener('touchstart', cancelRestoration);
+    };
+  }, []);
 
   const handleMouseMove = (e) => {
     const card = e.currentTarget;

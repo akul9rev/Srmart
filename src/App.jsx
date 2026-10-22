@@ -44,8 +44,10 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   useEffect(() => {
     try {
       const prev = sessionStorage.getItem('srmart_prev_path') || '';
-      const isReturningToBrowse = prev.startsWith('/product/') && (cleanPath === '/browse' || cleanPath === '/');
-      if (isAuthRoute || !isReturningToBrowse) {
+      const isReturningToPreserved = (prev.startsWith('/product/') || prev.startsWith('/publish')) && (
+        cleanPath === '/browse' || cleanPath === '/' || cleanPath === '/myspace'
+      );
+      if (isAuthRoute || !isReturningToPreserved) {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         if (document.documentElement) document.documentElement.scrollTop = 0;
         if (document.body) document.body.scrollTop = 0;
@@ -215,7 +217,9 @@ export default function App() {
 
     const currentClean = fullCurrent.split('?')[0];
     const targetClean = path.split('?')[0];
-    const isReturningToBrowse = currentClean.startsWith('/product/') && (targetClean === '/browse' || targetClean === '/');
+    const isReturningToPreserved = (currentClean.startsWith('/product/') || currentClean.startsWith('/publish')) && (
+      targetClean === '/browse' || targetClean === '/' || targetClean === '/myspace'
+    );
 
     try {
       if (!fullCurrent.startsWith('/product/')) {
@@ -227,12 +231,21 @@ export default function App() {
         sessionStorage.setItem('srmart_scroll_/browse', currentY);
         sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
       }
+      // Save myspace scroll if currently on /myspace AND actively navigating into a product detail or publish page
+      if (currentClean === '/myspace' && (targetClean.startsWith('/product/') || targetClean.startsWith('/publish'))) {
+        const currentY = String(window.scrollY || window.pageYOffset || 0);
+        sessionStorage.setItem('srmart_scroll_/myspace', currentY);
+        sessionStorage.setItem('srmart_myspace_scroll_pos', currentY);
+      }
     } catch {}
 
-    if (!isReturningToBrowse) {
+    if (!isReturningToPreserved) {
       try {
         sessionStorage.setItem(`srmart_scroll_${targetClean}`, '0');
         sessionStorage.removeItem('srmart_browse_scroll_pos');
+        if (targetClean !== '/myspace') {
+          sessionStorage.removeItem('srmart_myspace_scroll_pos');
+        }
         if (targetClean !== '/browse') {
           sessionStorage.removeItem('srmart_scroll_/browse');
         }
@@ -244,7 +257,7 @@ export default function App() {
         window.history.pushState({}, '', path);
         setCurrentPath(path);
         const isAuthTarget = targetClean === '/login' || targetClean === '/register' || targetClean === '/signup' || targetClean === '/auth' || targetClean === '/forgot-password';
-        if (isAuthTarget || !isReturningToBrowse) {
+        if (isAuthTarget || !isReturningToPreserved) {
           window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
           if (document.documentElement) document.documentElement.scrollTop = 0;
           if (document.body) document.body.scrollTop = 0;
@@ -267,7 +280,7 @@ export default function App() {
 
     window.history.pushState({}, '', path);
     setCurrentPath(path);
-    if (isAuthTarget || !isReturningToBrowse) {
+    if (isAuthTarget || !isReturningToPreserved) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       if (document.documentElement) document.documentElement.scrollTop = 0;
       if (document.body) document.body.scrollTop = 0;
