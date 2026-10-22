@@ -3525,8 +3525,29 @@ export function MarketplaceProvider({ children }) {
         sessionStorage.setItem('authRedirectUrl', targetPath);
       } catch (e) {}
     }
+    try {
+      sessionStorage.removeItem('srmart_scroll_/login');
+      sessionStorage.removeItem('srmart_scroll_/register');
+      sessionStorage.removeItem('srmart_scroll_/forgot-password');
+      sessionStorage.setItem('srmart_prev_path', targetPath);
+    } catch (e) {}
+
+    const forceScrollTop = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+      const root = document.getElementById('root');
+      if (root) root.scrollTop = 0;
+    };
+
+    forceScrollTop();
     window.history.pushState({}, '', '/login');
     window.dispatchEvent(new Event('popstate'));
+
+    // Re-enforce top scroll on immediate frames
+    requestAnimationFrame(forceScrollTop);
+    setTimeout(forceScrollTop, 40);
+    setTimeout(forceScrollTop, 120);
   };
   const closeAuthModal = () => setIsAuthModalOpen(false);
   const toggleChatDrawer = () => {

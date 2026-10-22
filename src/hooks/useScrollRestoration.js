@@ -20,6 +20,15 @@ export function useScrollRestoration(currentPath, isAppInitializing) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    // Never record or restore scroll for auth pages - they must always begin at top 0
+    const isAuth = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
+    if (isAuth) {
+      try {
+        sessionStorage.removeItem(`srmart_scroll_${cleanPath}`);
+      } catch {}
+      return;
+    }
+
     let rAFId = null;
     const saveCurrentScroll = () => {
       if (isNavigatingRef.current) return;
@@ -54,6 +63,14 @@ export function useScrollRestoration(currentPath, isAppInitializing) {
   // 3. Restore scroll ONLY on initial app load / page reload once app initialization completes
   useEffect(() => {
     if (isAppInitializing || typeof window === 'undefined') return;
+
+    const isAuth = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
+    if (isAuth) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+      return;
+    }
 
     if (isInitialLoadRef.current) {
       isInitialLoadRef.current = false;

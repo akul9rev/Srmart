@@ -1434,7 +1434,19 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
           <div className="flex flex-col gap-3 pt-2">
             <button
-              onClick={() => handleNav('/login')}
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('authRedirectUrl', '/publish');
+                  sessionStorage.removeItem('srmart_scroll_/login');
+                  sessionStorage.removeItem('srmart_scroll_/register');
+                } catch (e) {}
+                window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+                if (document.documentElement) document.documentElement.scrollTop = 0;
+                if (document.body) document.body.scrollTop = 0;
+                const root = document.getElementById('root');
+                if (root) root.scrollTop = 0;
+                handleNav('/login');
+              }}
               className="w-full py-3.5 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-[1.02]"
             >
               Sign In to Sell

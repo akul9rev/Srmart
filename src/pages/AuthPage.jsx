@@ -101,6 +101,36 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isUpdatingPasswordRef = useRef(false);
 
+  // Guarantee auth page always renders at the very top scroll position (0,0)
+  useEffect(() => {
+    const scrollToTop = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+      const root = document.getElementById('root');
+      if (root) root.scrollTop = 0;
+    };
+
+    try {
+      sessionStorage.removeItem('srmart_scroll_/login');
+      sessionStorage.removeItem('srmart_scroll_/register');
+      sessionStorage.removeItem('srmart_scroll_/forgot-password');
+    } catch (e) {}
+
+    scrollToTop();
+    const rAF = requestAnimationFrame(scrollToTop);
+    const t1 = setTimeout(scrollToTop, 40);
+    const t2 = setTimeout(scrollToTop, 120);
+    const t3 = setTimeout(scrollToTop, 300);
+
+    return () => {
+      cancelAnimationFrame(rAF);
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+  }, [currentPath, isRegister, isForgotPassword]);
+
   const handleNav = (path, e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     if (typeof onNavigate === 'function') {

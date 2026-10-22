@@ -45,15 +45,35 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     try {
       const prev = sessionStorage.getItem('srmart_prev_path') || '';
       const isReturningToBrowse = prev.startsWith('/product/') && (cleanPath === '/browse' || cleanPath === '/');
-      if (!isReturningToBrowse) {
-        window.scrollTo({ top: 0, behavior: 'instant' });
+      if (isAuthRoute || !isReturningToBrowse) {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        if (document.documentElement) document.documentElement.scrollTop = 0;
+        if (document.body) document.body.scrollTop = 0;
+        const root = document.getElementById('root');
+        if (root) root.scrollTop = 0;
+
         const rAF = requestAnimationFrame(() => {
-          window.scrollTo({ top: 0, behavior: 'instant' });
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+          if (document.documentElement) document.documentElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
         });
-        return () => cancelAnimationFrame(rAF);
+
+        let timer = null;
+        if (isAuthRoute) {
+          timer = setTimeout(() => {
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+            if (document.documentElement) document.documentElement.scrollTop = 0;
+            if (document.body) document.body.scrollTop = 0;
+          }, 60);
+        }
+
+        return () => {
+          cancelAnimationFrame(rAF);
+          if (timer) clearTimeout(timer);
+        };
       }
     } catch {}
-  }, [cleanPath]);
+  }, [cleanPath, isAuthRoute]);
 
   const isAuthPage = isAuthRoute && (!currentUser || isRecovery || isForgotPasswordPage);
 
@@ -151,11 +171,23 @@ export default function App() {
     const handlePopState = () => {
       document.body.style.overflow = '';
       const nextPath = (window.location.pathname + window.location.search) || '/';
+      const cleanNext = nextPath.split('?')[0];
+      const isAuthTarget = cleanNext === '/login' || cleanNext === '/register' || cleanNext === '/signup' || cleanNext === '/auth' || cleanNext === '/forgot-password';
+      if (isAuthTarget) {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        if (document.documentElement) document.documentElement.scrollTop = 0;
+        if (document.body) document.body.scrollTop = 0;
+      }
       if (navGuardRef.current) {
         const canLeave = navGuardRef.current(() => {
           document.body.style.overflow = '';
           window.history.replaceState(null, '', nextPath);
           setCurrentPath(nextPath);
+          if (isAuthTarget) {
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+            if (document.documentElement) document.documentElement.scrollTop = 0;
+            if (document.body) document.body.scrollTop = 0;
+          }
         }, nextPath);
 
         if (!canLeave) {
@@ -211,8 +243,11 @@ export default function App() {
       const canProceed = navGuardRef.current(() => {
         window.history.pushState({}, '', path);
         setCurrentPath(path);
-        if (!isReturningToBrowse) {
-          window.scrollTo({ top: 0, behavior: 'instant' });
+        const isAuthTarget = targetClean === '/login' || targetClean === '/register' || targetClean === '/signup' || targetClean === '/auth' || targetClean === '/forgot-password';
+        if (isAuthTarget || !isReturningToBrowse) {
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+          if (document.documentElement) document.documentElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
         }
       }, path);
 
@@ -221,10 +256,21 @@ export default function App() {
       }
     }
 
+    const isAuthTarget = targetClean === '/login' || targetClean === '/register' || targetClean === '/signup' || targetClean === '/auth' || targetClean === '/forgot-password';
+    if (isAuthTarget) {
+      try {
+        sessionStorage.removeItem(`srmart_scroll_${targetClean}`);
+        sessionStorage.removeItem('srmart_scroll_/login');
+        sessionStorage.removeItem('srmart_scroll_/register');
+      } catch {}
+    }
+
     window.history.pushState({}, '', path);
     setCurrentPath(path);
-    if (!isReturningToBrowse) {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+    if (isAuthTarget || !isReturningToBrowse) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
     }
   };
 
