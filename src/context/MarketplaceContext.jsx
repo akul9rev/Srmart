@@ -340,15 +340,26 @@ export function MarketplaceProvider({ children }) {
         map.set(String(p.id), p);
       }
     });
-    // 2. Retain any user-owned listings from prev so user items never get wiped during background sync
+    // 2. Retain user-owned listings AND user-saved listings from prev so they never get wiped during background sync
     const effectiveUserId = userId || currentUserRef.current?.id;
-    if (effectiveUserId && Array.isArray(prevListings)) {
-      const uIdStr = String(effectiveUserId).toLowerCase();
+    const savedIdsSet = new Set(
+      Array.isArray(savedProductIdsRef.current)
+        ? savedProductIdsRef.current.map((id) => String(id).toLowerCase())
+        : []
+    );
+
+    if (Array.isArray(prevListings)) {
+      const uIdStr = effectiveUserId ? String(effectiveUserId).toLowerCase() : null;
       prevListings.forEach((p) => {
         if (!p || !p.id) return;
         if (p.status === 'deleted' || p.isDeleted) return;
         const sId = p.seller?.id || p.seller_id;
-        if (sId && String(sId).toLowerCase() === uIdStr) {
+        const isUserOwned = Boolean(uIdStr && sId && String(sId).toLowerCase() === uIdStr);
+        const pIdStr = String(p.id).toLowerCase();
+        const pSlugStr = String(p.slug || '').toLowerCase();
+        const isUserSaved = savedIdsSet.has(pIdStr) || (pSlugStr && savedIdsSet.has(pSlugStr));
+
+        if (isUserOwned || isUserSaved) {
           const key = String(p.id);
           if (!map.has(key)) {
             map.set(key, p);
@@ -467,6 +478,11 @@ export function MarketplaceProvider({ children }) {
       return [];
     }
   });
+
+  const savedProductIdsRef = useRef(savedProductIds);
+  useEffect(() => {
+    savedProductIdsRef.current = savedProductIds;
+  }, [savedProductIds]);
 
   useEffect(() => {
     try {
