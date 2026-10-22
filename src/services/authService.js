@@ -474,10 +474,12 @@ export const authService = {
 
   /**
    * Sign out current user
+   * Defaults to scope: 'local' so only the current device/browser is signed out,
+   * keeping sessions on other devices (e.g. mobile) active.
    */
-  async signOut() {
+  async signOut(options = { scope: 'local' }) {
     if (!isSupabaseConfigured) return;
-    const { error } = await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut(options);
     if (error) throw new Error(formatAuthError(error));
   },
 

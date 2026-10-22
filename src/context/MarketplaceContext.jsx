@@ -1905,9 +1905,9 @@ export function MarketplaceProvider({ children }) {
 
             if (isAlreadyConsumed || isExpired) {
               try {
-                await supabase.auth.signOut({ scope: 'global' });
+                await supabase.auth.signOut({ scope: 'local' });
               } catch (e) {
-                try { await supabase.auth.signOut(); } catch (err) {}
+                try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) {}
               }
               setCurrentUser(null);
               lastSyncedUserRef.current = null;
@@ -2121,8 +2121,8 @@ export function MarketplaceProvider({ children }) {
       try {
         const { data: verified, error: verifyErr } = await supabase.auth.getUser();
         if (verifyErr || !verified?.user) {
-          try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {
-            try { await supabase.auth.signOut(); } catch (err) {}
+          try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {
+            try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) {}
           }
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
@@ -4729,10 +4729,10 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
-  const logoutUser = async () => {
+  const logoutUser = async (options = { scope: 'local' }) => {
     if (isSupabaseConfigured) {
       try {
-        await authService.signOut();
+        await authService.signOut(options);
       } catch (err) {
         console.error('Logout error:', err);
       }

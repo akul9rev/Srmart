@@ -325,7 +325,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.removeItem('isPasswordRecovery');
       safeSession.removeItem('recoveryEmail');
       if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
-      try { supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+      try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
       if (logoutUser) logoutUser();
       return;
     }
@@ -348,7 +348,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
         setIsForgotPassword(true);
         setRecoveryStage('request');
-        try { supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+        try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
         if (logoutUser) logoutUser();
         if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
           showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
@@ -440,7 +440,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
             setIsForgotPassword(true);
             setRecoveryStage('request');
-            try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+            try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
             if (logoutUser) logoutUser();
             return;
           }
@@ -462,7 +462,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             showError('This password reset link has already been used. Please request a new one.');
             setIsForgotPassword(true);
             setRecoveryStage('request');
-            try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+            try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
             if (logoutUser) logoutUser();
             return;
           }
