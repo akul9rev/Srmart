@@ -30,6 +30,18 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- -------------------------------------------------------------------------
+-- Step 1B: RLS: Only seller can see listings sold past 7 days when opened
+-- -------------------------------------------------------------------------
+DROP POLICY IF EXISTS "Active and sold listings viewable by public, hidden only by owner" ON public.listings;
+CREATE POLICY "Active and sold listings viewable by public, hidden only by owner"
+  ON public.listings FOR SELECT TO anon, authenticated
+  USING (
+    status = 'available' OR 
+    (status = 'sold' AND (sold_at IS NULL OR sold_at > NOW() - INTERVAL '7 days') AND (specifications->>'photos_purged' IS NULL OR specifications->>'photos_purged' <> 'true')) OR 
+    (auth.uid() = seller_id)
+  );
+
+-- -------------------------------------------------------------------------
 -- Step 2: Ensure conversations.listing_id is nullable and has ON DELETE SET NULL
 -- -------------------------------------------------------------------------
 ALTER TABLE public.conversations 
