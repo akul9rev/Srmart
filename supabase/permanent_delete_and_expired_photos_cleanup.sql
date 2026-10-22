@@ -576,6 +576,38 @@ BEGIN
 
   -- 12C. Purge any orphan photos from listing_images where listing no longer exists
   DELETE FROM public.listing_images WHERE listing_id NOT IN (SELECT id FROM public.listings);
+
+  -- 12D. PERMANENTLY PURGE PHYSICAL FILES FROM SUPABASE STORAGE (storage.objects)
+  -- Deletes all unreferenced files to immediately free storage quota and conserve egress
+  DELETE FROM storage.objects
+  WHERE bucket_id = 'listing-images'
+    AND name NOT LIKE '%/chat_%'
+    AND name NOT IN (
+      SELECT DISTINCT 
+        COALESCE(
+          li.storage_path,
+          split_part(substring(li.image_url from position('/listing-images/' in li.image_url) + 16), '?', 1)
+        )
+      FROM public.listing_images li
+      JOIN public.listings l ON l.id = li.listing_id
+      WHERE l.status = 'available'
+
+      UNION
+
+      SELECT DISTINCT
+        split_part(substring(p.avatar_url from position('/listing-images/' in p.avatar_url) + 16), '?', 1)
+      FROM public.profiles p
+      WHERE p.avatar_url IS NOT NULL 
+        AND p.avatar_url LIKE '%/listing-images/%'
+
+      UNION
+
+      SELECT DISTINCT
+        split_part(substring((l.specifications->>'coverImage') from position('/listing-images/' in (l.specifications->>'coverImage')) + 16), '?', 1)
+      FROM public.listings l
+      WHERE l.status = 'available' 
+        AND l.specifications->>'coverImage' LIKE '%/listing-images/%'
+    );
 END $$;
 
 -- -------------------------------------------------------------------------
@@ -608,7 +640,11 @@ AS $$
   UNION ALL
   SELECT 
     'Active Available Listings in Database',
-    (SELECT count(*)::int FROM public.listings WHERE status = 'available');
+    (SELECT count(*)::int FROM public.listings WHERE status = 'available')
+  UNION ALL
+  SELECT 
+    'Remaining Files in Storage Bucket listing-images',
+    (SELECT count(*)::int FROM storage.objects WHERE bucket_id = 'listing-images');
 $$;
 
 -- Run verification
