@@ -135,10 +135,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [errorMessage, setErrorMessage] = useState('');
   const [errorShakeKey, setErrorShakeKey] = useState(0);
   const [successMessage, setSuccessMessage] = useState('');
-  const [registeredEmailPendingConfirm, setRegisteredEmailPendingConfirm] = useState(null);
   const [unconfirmedEmailPending, setUnconfirmedEmailPending] = useState(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [isResendingVerification, setIsResendingVerification] = useState(false);
+  const [resendNotice, setResendNotice] = useState('');
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -149,7 +149,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   }, [resendCooldown]);
 
   const handleResendVerification = async () => {
-    const targetEmail = (unconfirmedEmailPending || registeredEmailPendingConfirm || loginEmail || regEmail || '').trim().toLowerCase();
+    const targetEmail = (unconfirmedEmailPending || loginEmail || regEmail || '').trim().toLowerCase();
     if (!targetEmail) {
       showError('Please enter your email address to resend the activation link.');
       return;
@@ -167,9 +167,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
     try {
       setIsResendingVerification(true);
       setErrorMessage('');
+      setResendNotice('');
       const res = await resendVerificationEmail(targetEmail);
       setResendCooldown(60);
-      setSuccessMessage(res.message || `A fresh activation link has been sent to ${targetEmail}. Please check your inbox.`);
+      setResendNotice('Fresh activation link sent! Check your inbox & spam.');
+      if (showToast) {
+        showToast({
+          type: 'success',
+          title: 'Activation Link Sent',
+          message: `Activation link sent to ${targetEmail}`,
+        });
+      }
     } catch (err) {
       setResendCooldown(60);
       const norm = normalizeError(err, 'auth');
@@ -632,6 +640,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (res?.error) {
         if (res?.requiresEmailConfirmation) {
           setUnconfirmedEmailPending(res.unconfirmedEmail || loginEmail.trim().toLowerCase());
+          setErrorMessage('');
+          setSuccessMessage('');
+          setResendNotice('');
+          return;
         }
         const norm = normalizeError(res.error, 'auth');
         showError(norm.userMessage || norm.message || String(res.error));
@@ -643,6 +655,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
         setTimeout(() => finishAuthAndRedirect(), 900);
       }
     } catch (err) {
+      if (err?.requiresEmailConfirmation || err?.message?.toLowerCase()?.includes('email not confirmed')) {
+        setUnconfirmedEmailPending(err?.unconfirmedEmail || loginEmail.trim().toLowerCase());
+        setErrorMessage('');
+        setSuccessMessage('');
+        setResendNotice('');
+        return;
+      }
       const norm = normalizeError(err, 'auth');
       showError(norm.userMessage || norm.message || String(err?.message || err));
     } finally {
@@ -715,11 +734,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
       if (res?.requiresConfirmation) {
         const confirmedEmail = cleanRegEmail;
-        setRegisteredEmailPendingConfirm(confirmedEmail);
         setUnconfirmedEmailPending(confirmedEmail);
         setLoginEmail(confirmedEmail);
         setErrorMessage('');
-        setSuccessMessage(`Activation link sent to ${confirmedEmail}! Please check your inbox and spam folder.`);
+        setSuccessMessage('');
+        setResendNotice('');
         setIsRegister(false);
       } else {
         setSuccessMessage(`Account created for ${regName} (${regYear} · ${regDepartment})! Welcome to SRMART.`);
@@ -1343,21 +1362,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       <span className="bg-white px-3 text-[11px] font-semibold text-gray-400 absolute">or</span>
                     </div>
 
-                    {registeredEmailPendingConfirm && (
-                      <div className="p-3.5 bg-[#70D100]/12 border border-[#70D100]/40 rounded-xl text-left shadow-xs space-y-1.5 animate-fadeIn">
-                        <div className="flex items-center gap-2 text-emerald-950 font-bold text-xs sm:text-sm">
-                          <span className="w-5 h-5 rounded-full bg-[#70D100]/30 text-emerald-900 flex items-center justify-center text-xs flex-shrink-0">✉</span>
-                          <span>Verification link sent</span>
-                        </div>
-                        <p className="text-xs text-gray-700 leading-relaxed">
-                          We sent an activation link to <span className="font-semibold text-black">{registeredEmailPendingConfirm}</span>. Please click the link in your email to confirm your account, then log in below.
-                        </p>
-                        <p className="text-[11px] text-gray-500">
-                          Didn't receive it? Please check your spam or promotions folder.
-                        </p>
-                      </div>
-                    )}
-
                     <form onSubmit={handleLoginSubmit} className="space-y-3">
                       <div>
                         <label className="block text-xs font-semibold text-gray-800 mb-1">
@@ -1422,7 +1426,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       </div>
 
                       {/* Noticeable Error Alert directly above Log In button */}
-                      {errorMessage && !isRegister && (
+                      {errorMessage && !unconfirmedEmailPending && !isRegister && (
                         <div 
                           key={errorShakeKey}
                           role="alert" 
@@ -1433,7 +1437,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         </div>
                       )}
 
-                      {successMessage && !isRegister && !isForgotPassword && recoveryStage !== 'reset' && !successMessage.includes('recovery') && !successMessage.includes('password below') && (
+                      {successMessage && !unconfirmedEmailPending && !isRegister && !isForgotPassword && recoveryStage !== 'reset' && !successMessage.includes('recovery') && !successMessage.includes('password below') && (
                         <div 
                           role="status" 
                           className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs"
@@ -1443,39 +1447,64 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         </div>
                       )}
 
-                      {/* Unconfirmed Email Action Card on Login */}
+                      {/* Consolidated Clean Email Confirmation Card on Login */}
                       {unconfirmedEmailPending && !isRegister && (
-                        <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs space-y-2 text-amber-900 animate-fadeIn text-left">
-                          <div className="flex items-start gap-2">
-                            <span className="text-base flex-shrink-0">📬</span>
-                            <div>
-                              <p className="font-semibold text-amber-950">Email confirmation required</p>
-                              <p className="text-amber-800 text-[11px] mt-0.5">
-                                Activation link sent to <strong>{unconfirmedEmailPending}</strong>. Please check your inbox and spam folder before logging in.
-                              </p>
+                        <div className="p-3 bg-amber-50/90 border border-amber-300/80 rounded-xl text-xs space-y-2 text-amber-950 animate-fadeIn text-left shadow-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2">
+                              <span className="text-base flex-shrink-0 mt-0.5">📬</span>
+                              <div>
+                                <p className="font-semibold text-xs sm:text-[13px] text-amber-950">
+                                  Confirm your email to log in
+                                </p>
+                                <p className="text-amber-800 text-[11px] sm:text-xs mt-0.5 leading-snug">
+                                  Activation link sent to <strong className="text-amber-950 font-semibold">{unconfirmedEmailPending}</strong>. Please check your inbox & spam folder.
+                                </p>
+                                {resendNotice && (
+                                  <p className="text-emerald-700 font-semibold text-[11px] mt-1 flex items-center gap-1 animate-fadeIn">
+                                    <span>✓</span>
+                                    <span>{resendNotice}</span>
+                                  </p>
+                                )}
+                              </div>
                             </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUnconfirmedEmailPending(null);
+                                setResendNotice('');
+                              }}
+                              className="text-amber-400 hover:text-amber-700 p-0.5 rounded cursor-pointer transition-colors"
+                              title="Dismiss notice"
+                            >
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                              </svg>
+                            </button>
                           </div>
-                          <div className="pt-1 flex items-center justify-between gap-2">
+
+                          <div className="pt-1.5 flex items-center justify-between gap-2 border-t border-amber-200/70">
                             <button
                               type="button"
                               disabled={isResendingVerification || resendCooldown > 0}
                               onClick={handleResendVerification}
-                              className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition-all ${
+                              className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-all ${
                                 resendCooldown > 0 || isResendingVerification
                                   ? 'bg-amber-100 text-amber-500 border-amber-200 cursor-not-allowed'
-                                  : 'bg-white text-black border-amber-400 hover:bg-amber-100 cursor-pointer shadow-xs'
+                                  : 'bg-white text-black border-amber-300 hover:bg-amber-100 cursor-pointer shadow-2xs'
                               }`}
                             >
                               {isResendingVerification
                                 ? 'Sending...'
                                 : resendCooldown > 0
                                 ? `Resend in ${resendCooldown}s`
-                                : 'Resend Activation Link'}
+                                : 'Resend Link'}
                             </button>
                             {(() => {
                               const status = getVerificationRateLimitStatus(unconfirmedEmailPending);
                               return (
-                                <span className="text-[10px] text-amber-700 font-medium">
+                                <span className="text-[10px] sm:text-[11px] text-amber-700 font-medium">
                                   {status.remainingAttempts} of {status.max} left this hr
                                 </span>
                               );
@@ -1645,7 +1674,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                     {/* Action Button Spanning Both Columns */}
                     <div className="col-span-1 sm:col-span-2 pt-1 space-y-2">
-                      {errorMessage && isRegister && (
+                      {errorMessage && !unconfirmedEmailPending && isRegister && (
                         <div 
                           key={errorShakeKey}
                           role="alert" 
@@ -1655,7 +1684,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                           <span>{errorMessage}</span>
                         </div>
                       )}
-                      {successMessage && isRegister && !isForgotPassword && recoveryStage !== 'reset' && !successMessage.includes('recovery') && !successMessage.includes('password below') && (
+                      {successMessage && !unconfirmedEmailPending && isRegister && !isForgotPassword && recoveryStage !== 'reset' && !successMessage.includes('recovery') && !successMessage.includes('password below') && (
                         <div 
                           role="status" 
                           className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs"
@@ -1665,39 +1694,64 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         </div>
                       )}
 
-                      {/* Unconfirmed Email Action Card on Register */}
+                      {/* Consolidated Clean Email Confirmation Card on Register */}
                       {unconfirmedEmailPending && isRegister && (
-                        <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs space-y-2 text-amber-900 animate-fadeIn text-left">
-                          <div className="flex items-start gap-2">
-                            <span className="text-base flex-shrink-0">📬</span>
-                            <div>
-                              <p className="font-semibold text-amber-950">Email confirmation required</p>
-                              <p className="text-amber-800 text-[11px] mt-0.5">
-                                Activation link sent to <strong>{unconfirmedEmailPending}</strong>. Please check your inbox and spam folder.
-                              </p>
+                        <div className="p-3 bg-amber-50/90 border border-amber-300/80 rounded-xl text-xs space-y-2 text-amber-950 animate-fadeIn text-left shadow-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2">
+                              <span className="text-base flex-shrink-0 mt-0.5">📬</span>
+                              <div>
+                                <p className="font-semibold text-xs sm:text-[13px] text-amber-950">
+                                  Confirm your email to continue
+                                </p>
+                                <p className="text-amber-800 text-[11px] sm:text-xs mt-0.5 leading-snug">
+                                  Activation link sent to <strong className="text-amber-950 font-semibold">{unconfirmedEmailPending}</strong>. Please check your inbox & spam folder.
+                                </p>
+                                {resendNotice && (
+                                  <p className="text-emerald-700 font-semibold text-[11px] mt-1 flex items-center gap-1 animate-fadeIn">
+                                    <span>✓</span>
+                                    <span>{resendNotice}</span>
+                                  </p>
+                                )}
+                              </div>
                             </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUnconfirmedEmailPending(null);
+                                setResendNotice('');
+                              }}
+                              className="text-amber-400 hover:text-amber-700 p-0.5 rounded cursor-pointer transition-colors"
+                              title="Dismiss notice"
+                            >
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                              </svg>
+                            </button>
                           </div>
-                          <div className="pt-1 flex items-center justify-between gap-2">
+
+                          <div className="pt-1.5 flex items-center justify-between gap-2 border-t border-amber-200/70">
                             <button
                               type="button"
                               disabled={isResendingVerification || resendCooldown > 0}
                               onClick={handleResendVerification}
-                              className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition-all ${
+                              className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-all ${
                                 resendCooldown > 0 || isResendingVerification
                                   ? 'bg-amber-100 text-amber-500 border-amber-200 cursor-not-allowed'
-                                  : 'bg-white text-black border-amber-400 hover:bg-amber-100 cursor-pointer shadow-xs'
+                                  : 'bg-white text-black border-amber-300 hover:bg-amber-100 cursor-pointer shadow-2xs'
                               }`}
                             >
                               {isResendingVerification
                                 ? 'Sending...'
                                 : resendCooldown > 0
                                 ? `Resend in ${resendCooldown}s`
-                                : 'Resend Activation Link'}
+                                : 'Resend Link'}
                             </button>
                             {(() => {
                               const status = getVerificationRateLimitStatus(unconfirmedEmailPending);
                               return (
-                                <span className="text-[10px] text-amber-700 font-medium">
+                                <span className="text-[10px] sm:text-[11px] text-amber-700 font-medium">
                                   {status.remainingAttempts} of {status.max} left this hr
                                 </span>
                               );
