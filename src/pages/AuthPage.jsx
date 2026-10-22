@@ -169,6 +169,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   useEffect(() => {
     setIsRegister(currentPath === '/register' || currentPath === '/signup');
+    if (currentPath === '/forgot-password') {
+      setIsForgotPassword(true);
+    }
     if (isUpdatingPasswordRef.current || recoveryStage === 'success') {
       return;
     }
@@ -1296,7 +1299,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
                           </label>
                           <button
                             type="button"
-                            onClick={() => { setIsForgotPassword(true); setErrorMessage(''); setSuccessMessage(''); }}
+                            onClick={() => {
+                              setIsForgotPassword(true);
+                              setRecoveryStage('request');
+                              setErrorMessage('');
+                              setSuccessMessage('');
+                              handleNav('/forgot-password');
+                            }}
                             className="text-xs font-semibold text-black hover:underline cursor-pointer"
                           >
                             Forgot password?
