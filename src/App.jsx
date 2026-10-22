@@ -40,6 +40,21 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     }
   }, [currentUser, isAuthRoute, isRecovery, isForgotPasswordPage]);
 
+  // Ensure fresh page transitions start cleanly at top
+  useEffect(() => {
+    try {
+      const prev = sessionStorage.getItem('srmart_prev_path') || '';
+      const isReturningToBrowse = prev.startsWith('/product/') && (cleanPath === '/browse' || cleanPath === '/');
+      if (!isReturningToBrowse) {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        const rAF = requestAnimationFrame(() => {
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+        return () => cancelAnimationFrame(rAF);
+      }
+    } catch {}
+  }, [cleanPath]);
+
   const isAuthPage = isAuthRoute && (!currentUser || isRecovery || isForgotPasswordPage);
 
   // Smoothly fade out and remove the initial pitch-black HTML splash loader once app initialization finishes
@@ -174,7 +189,8 @@ export default function App() {
       if (!fullCurrent.startsWith('/product/')) {
         sessionStorage.setItem('srmart_prev_path', fullCurrent);
       }
-      if (currentClean === '/browse' || currentClean === '/') {
+      // ONLY save browse scroll if currently on /browse AND actively navigating into a product detail page
+      if (currentClean === '/browse' && targetClean.startsWith('/product/')) {
         const currentY = String(window.scrollY || window.pageYOffset || 0);
         sessionStorage.setItem('srmart_scroll_/browse', currentY);
         sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
@@ -184,6 +200,10 @@ export default function App() {
     if (!isReturningToBrowse) {
       try {
         sessionStorage.setItem(`srmart_scroll_${targetClean}`, '0');
+        sessionStorage.removeItem('srmart_browse_scroll_pos');
+        if (targetClean !== '/browse') {
+          sessionStorage.removeItem('srmart_scroll_/browse');
+        }
       } catch {}
     }
 

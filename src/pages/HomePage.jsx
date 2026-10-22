@@ -237,6 +237,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     if (path === '/browse' || (typeof path === 'string' && path.startsWith('/browse?'))) {
       try {
         sessionStorage.removeItem('srmart_browse_scroll_pos');
+        sessionStorage.removeItem('srmart_scroll_/browse');
       } catch (err) {}
     }
     if (typeof onNavigate === 'function') {

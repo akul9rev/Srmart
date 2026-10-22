@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 export function useScrollRestoration(currentPath, isAppInitializing) {
   const isNavigatingRef = useRef(false);
   const cleanPath = typeof currentPath === 'string' ? currentPath.split('?')[0] : '/';
+  const isInitialLoadRef = useRef(true);
 
   // 1. Instruct browser to let our SPA control scroll restoration manually
   useEffect(() => {
@@ -50,18 +51,20 @@ export function useScrollRestoration(currentPath, isAppInitializing) {
     };
   }, [cleanPath]);
 
-  // 3. Restore scroll on page mount / reload once app initialization completes
+  // 3. Restore scroll ONLY on initial app load / page reload once app initialization completes
   useEffect(() => {
     if (isAppInitializing || typeof window === 'undefined') return;
 
-    const pathKey = `srmart_scroll_${cleanPath}`;
-    let savedY = 0;
-    try {
-      const stored = sessionStorage.getItem(pathKey);
-      if (stored) {
-        savedY = parseInt(stored, 10);
-      }
-    } catch {}
+    if (isInitialLoadRef.current) {
+      isInitialLoadRef.current = false;
+      const pathKey = `srmart_scroll_${cleanPath}`;
+      let savedY = 0;
+      try {
+        const stored = sessionStorage.getItem(pathKey);
+        if (stored) {
+          savedY = parseInt(stored, 10);
+        }
+      } catch {}
 
     if (savedY > 0) {
       let isRestorationActive = true;
@@ -101,13 +104,14 @@ export function useScrollRestoration(currentPath, isAppInitializing) {
       window.addEventListener('touchstart', onUserInteraction, { passive: true });
       window.addEventListener('pointerdown', onUserInteraction, { passive: true });
 
-      return () => {
-        cancelAnimationFrame(rAF);
-        stopRestoration();
-        window.removeEventListener('wheel', onUserInteraction);
-        window.removeEventListener('touchstart', onUserInteraction);
-        window.removeEventListener('pointerdown', onUserInteraction);
-      };
+        return () => {
+          cancelAnimationFrame(rAF);
+          stopRestoration();
+          window.removeEventListener('wheel', onUserInteraction);
+          window.removeEventListener('touchstart', onUserInteraction);
+          window.removeEventListener('pointerdown', onUserInteraction);
+        };
+      }
     }
   }, [cleanPath, isAppInitializing]);
 }
