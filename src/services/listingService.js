@@ -1158,7 +1158,7 @@ export const listingService = {
             (currentListing.sold_at && (now - new Date(currentListing.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
           );
           if (isExpired) {
-            throw new Error('This listing has expired after the 7-day retention period. Photos were deleted to save campus storage space. Please upload a new listing.');
+            throw new Error('This listing was marked sold more than 7 days ago and cannot be re-listed. Photos have been automatically removed.');
           }
         }
       } catch (err) {

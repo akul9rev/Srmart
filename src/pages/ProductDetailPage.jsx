@@ -1207,7 +1207,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               <div>
                 <p className="font-semibold text-white text-sm">Item Sold (Past 7 Days)</p>
                 <p className="text-white/60 text-xs mt-0.5 leading-relaxed">
-                  This item was marked sold more than 7 days ago. Photos have been automatically removed to save campus storage space.
+                  This item was marked sold more than 7 days ago. Photos have been automatically removed.
                 </p>
               </div>
             </div>
