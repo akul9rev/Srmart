@@ -1417,9 +1417,9 @@ export const listingService = {
       (row.sold_at && (nowMs - new Date(row.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
     );
 
-    // If an item is expired sold but photos have not yet been wiped from the database/storage,
-    // trigger background purge immediately so the database records are permanently deleted
-    if (isPastGrace && !row.specifications?.photos_purged && row.id) {
+    // If an item is expired sold, trigger background purge to guarantee physical deletion from Storage
+    const hasRemainingImgData = imageList.length > 0 || Boolean(row.specifications?.coverImage || row.specifications?.originalImages);
+    if (isPastGrace && row.id && (hasRemainingImgData || !row.specifications?.photos_purged)) {
       if (!listingService._activePurges) listingService._activePurges = new Set();
       if (!listingService._activePurges.has(row.id)) {
         listingService._activePurges.add(row.id);
