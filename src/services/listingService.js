@@ -951,59 +951,101 @@ export const listingService = {
     this.invalidateListingCache(cleanId);
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
-    // 1. Permanently remove photos from Supabase Storage bucket 'listing-images' and clean up listing_images table
-    await this.purgeImagesForListing(cleanId);
-
-    // 2. Set status to 'deleted' (or 'hidden') to preserve conversations/messages history
+    // 1. Resolve UUID and listing data
+    let targetUuid = isUuid ? cleanId : null;
+    let listingData = null;
     try {
-      let updateQuery = supabase
-        .from('listings')
-        .update({
-          status: 'deleted',
-          updated_at: new Date().toISOString(),
-        });
-
-      if (isUuid) {
-        updateQuery = updateQuery.eq('id', cleanId);
-      } else {
-        updateQuery = updateQuery.eq('slug', cleanId);
+      let q = supabase.from('listings').select('id, seller_id, specifications');
+      if (isUuid) q = q.eq('id', cleanId);
+      else q = q.eq('slug', cleanId);
+      const { data } = await q.maybeSingle();
+      if (data) {
+        targetUuid = data.id;
+        listingData = data;
       }
+    } catch (e) {}
 
-      const { data, error: updateError } = await updateQuery.select('id');
-      if (!updateError && Array.isArray(data) && data.length > 0) {
-        return true;
+    if (!targetUuid) targetUuid = cleanId;
+
+    // 2. Collect image URLs from listing_images and specifications to purge from Supabase Storage
+    const candidateUrls = [];
+    try {
+      const { data: imgRows } = await supabase
+        .from('listing_images')
+        .select('image_url')
+        .eq('listing_id', targetUuid)
+        .limit(10);
+      (imgRows || []).forEach((row) => {
+        if (row?.image_url) candidateUrls.push(row.image_url);
+      });
+    } catch (e) {}
+
+    const specs = listingData?.specifications;
+    if (specs && typeof specs === 'object') {
+      if (specs.coverImage && typeof specs.coverImage === 'string') candidateUrls.push(specs.coverImage);
+      if (specs.cover_image && typeof specs.cover_image === 'string') candidateUrls.push(specs.cover_image);
+      if (Array.isArray(specs.originalImages)) {
+        specs.originalImages.forEach((u) => { if (typeof u === 'string') candidateUrls.push(u); });
       }
-      if (updateError) {
-        // Fallback to 'hidden' if 'deleted' constraint is not active
-        let fallbackQuery = supabase
-          .from('listings')
-          .update({
-            status: 'hidden',
-            updated_at: new Date().toISOString(),
-          });
-        if (isUuid) fallbackQuery = fallbackQuery.eq('id', cleanId);
-        else fallbackQuery = fallbackQuery.eq('slug', cleanId);
-        const { data: fbData, error: fbError } = await fallbackQuery.select('id');
-        if (!fbError && Array.isArray(fbData) && fbData.length > 0) {
-          return true;
+      if (specs.coverViewImages && typeof specs.coverViewImages === 'object') {
+        Object.values(specs.coverViewImages).forEach((u) => { if (typeof u === 'string') candidateUrls.push(u); });
+      }
+    }
+
+    // 3. Permanently remove all storage files from bucket 'listing-images'
+    if (candidateUrls.length > 0) {
+      try {
+        await deleteStorageFiles(candidateUrls, 'listing-images');
+      } catch (e) {}
+    }
+
+    // 4. Try RPC delete_listing_permanently (runs atomic security-definer deletion in Postgres)
+    let rpcDone = false;
+    try {
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc('delete_listing_permanently', {
+        p_listing_id: targetUuid,
+      });
+      if (!rpcErr && rpcRes?.success) {
+        rpcDone = true;
+        if (Array.isArray(rpcRes.image_urls) && rpcRes.image_urls.length > 0) {
+          deleteStorageFiles(rpcRes.image_urls, 'listing-images').catch(() => {});
         }
       }
-    } catch (softErr) {
-      console.warn('Soft-delete exception notice:', softErr);
-    }
+    } catch (e) {}
 
-    // 2. Fallback: If soft-delete did not update a row, perform standard DB deletion
-    let delQuery = supabase.from('listings').delete();
-    if (isUuid) {
-      delQuery = delQuery.eq('id', cleanId);
-    } else {
-      delQuery = delQuery.eq('slug', cleanId);
-    }
+    // 5. Direct Supabase deletion fallback:
+    //    - Dissociate conversations (set listing_id = null) so chats and messages are 100% PRESERVED!
+    //    - Delete listing_images, saved_items, and reports child records
+    //    - Permanently DELETE the listing row itself from public.listings table (A to Z)
+    if (!rpcDone) {
+      try {
+        await supabase.from('conversations').update({ listing_id: null }).eq('listing_id', targetUuid);
+      } catch (e) {}
 
-    const { error: delError } = await delQuery;
-    if (delError) {
-      console.error('Supabase delete listing error:', delError);
-      throw delError;
+      try {
+        await supabase.from('listing_images').delete().eq('listing_id', targetUuid);
+      } catch (e) {}
+
+      try {
+        await supabase.from('saved_items').delete().eq('listing_id', targetUuid);
+      } catch (e) {}
+
+      try {
+        await supabase.from('reports').delete().eq('listing_id', targetUuid);
+      } catch (e) {}
+
+      let delQuery = supabase.from('listings').delete();
+      if (isUuid) {
+        delQuery = delQuery.eq('id', targetUuid);
+      } else {
+        delQuery = delQuery.eq('slug', targetUuid);
+      }
+
+      const { error: delError } = await delQuery;
+      if (delError) {
+        console.error('Supabase direct permanent delete listing error:', delError);
+        throw delError;
+      }
     }
 
     return true;
@@ -1186,6 +1228,11 @@ export const listingService = {
     if (!isSupabaseConfigured) return { purged: 0 };
 
     try {
+      // 1. First trigger database-level batch cleanup if RPC is present
+      try {
+        await supabase.rpc('cleanup_all_expired_sold_images');
+      } catch (e) {}
+
       const nowIso = new Date().toISOString();
       const sevenDaysAgoIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -1200,7 +1247,7 @@ export const listingService = {
       let query = supabase
         .from('listings')
         .select('id, seller_id, status, sold_at, auto_delete_at, specifications')
-        .eq('status', 'sold');
+        .or('status.eq.sold,status.eq.archived');
 
       if (effectiveUserId) {
         query = query.eq('seller_id', effectiveUserId);
@@ -1214,15 +1261,35 @@ export const listingService = {
       let count = 0;
       for (const item of soldListings) {
         const isExpired = Boolean(
-          item.specifications?.photos_purged ||
           (item.auto_delete_at && item.auto_delete_at <= nowIso) ||
-          (item.sold_at && item.sold_at <= sevenDaysAgoIso)
+          (item.sold_at && item.sold_at <= sevenDaysAgoIso) ||
+          item.specifications?.photos_purged === true
         );
 
-        if (isExpired && !item.specifications?.photos_purged) {
-          const res = await this.purgeImagesForListing(item.id);
-          if (res.success && res.removedCount > 0) {
-            count++;
+        if (isExpired) {
+          // Check if this listing still has images in listing_images or specs that need removal
+          let hasRemainingImages = false;
+          try {
+            const { data: imgRows } = await supabase
+              .from('listing_images')
+              .select('id')
+              .eq('listing_id', item.id)
+              .limit(1);
+            if (imgRows && imgRows.length > 0) hasRemainingImages = true;
+          } catch (e) {}
+
+          const specs = item.specifications;
+          if (specs && typeof specs === 'object') {
+            if (specs.coverImage || specs.cover_image || (Array.isArray(specs.originalImages) && specs.originalImages.length > 0)) {
+              hasRemainingImages = true;
+            }
+          }
+
+          if (hasRemainingImages || !item.specifications?.photos_purged) {
+            const res = await this.purgeImagesForListing(item.id);
+            if (res.success) {
+              count++;
+            }
           }
         }
       }
