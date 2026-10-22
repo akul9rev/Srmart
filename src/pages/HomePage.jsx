@@ -232,8 +232,137 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     }
   }, [scrollToSection]);
 
+  const hasRestoredScrollRef = useRef(false);
+
+  // Continuously track scroll position on HomePage and save on navigation/unmount
+  useEffect(() => {
+    let ticking = false;
+    const updateScrollPos = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        try {
+          const y = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
+          if (Number(y) > 0) {
+            sessionStorage.setItem('srmart_home_scroll_pos', y);
+            sessionStorage.setItem('srmart_scroll_/', y);
+          }
+        } catch (e) {}
+      });
+    };
+
+    window.addEventListener('scroll', updateScrollPos, { passive: true });
+    window.addEventListener('beforeunload', updateScrollPos);
+    window.addEventListener('pagehide', updateScrollPos);
+
+    return () => {
+      updateScrollPos();
+      window.removeEventListener('scroll', updateScrollPos);
+      window.removeEventListener('beforeunload', updateScrollPos);
+      window.removeEventListener('pagehide', updateScrollPos);
+    };
+  }, []);
+
+  // Restore scroll position ONLY when returning from product detail page or publish page
+  useEffect(() => {
+    if (hasRestoredScrollRef.current) return;
+    try {
+      const prevPath = sessionStorage.getItem('srmart_prev_path') || '';
+      const lastExited = sessionStorage.getItem('srmart_last_exited_path') || '';
+      const isReturningFromItem = (
+        prevPath.startsWith('/product/') ||
+        prevPath.startsWith('/publish') ||
+        lastExited.startsWith('/product/') ||
+        lastExited.startsWith('/publish')
+      );
+
+      if (!isReturningFromItem) {
+        hasRestoredScrollRef.current = true;
+        sessionStorage.removeItem('srmart_home_scroll_pos');
+        sessionStorage.removeItem('srmart_scroll_/');
+        return;
+      }
+
+      const savedScroll = sessionStorage.getItem('srmart_home_scroll_pos') || sessionStorage.getItem('srmart_scroll_/');
+      if (savedScroll !== null && savedScroll !== undefined) {
+        const targetY = parseInt(savedScroll, 10);
+        if (!isNaN(targetY) && targetY > 0) {
+          let attempts = 0;
+          let rafId;
+
+          const applyScroll = (y) => {
+            window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+            if (document.documentElement) document.documentElement.scrollTop = y;
+            if (document.body) document.body.scrollTop = y;
+          };
+
+          const restoreScroll = () => {
+            attempts++;
+            const docHeight = Math.max(
+              document.documentElement ? document.documentElement.scrollHeight : 0,
+              document.body ? document.body.scrollHeight : 0
+            );
+            const maxScroll = Math.max(0, docHeight - window.innerHeight);
+
+            if (maxScroll >= targetY) {
+              applyScroll(targetY);
+              hasRestoredScrollRef.current = true;
+              sessionStorage.removeItem('srmart_home_scroll_pos');
+            } else if (attempts >= 180) {
+              if (maxScroll > 0) {
+                applyScroll(Math.min(targetY, maxScroll));
+              }
+              hasRestoredScrollRef.current = true;
+              sessionStorage.removeItem('srmart_home_scroll_pos');
+            } else {
+              rafId = requestAnimationFrame(restoreScroll);
+            }
+          };
+
+          rafId = requestAnimationFrame(restoreScroll);
+          return () => {
+            if (rafId) cancelAnimationFrame(rafId);
+          };
+        }
+      }
+    } catch (e) {}
+  }, [homeProducts.length, activeDeals.length]);
+
+  // Cancel restoration only after grace period if user manually wheels/touches
+  useEffect(() => {
+    let timer = null;
+    let isListening = false;
+
+    timer = setTimeout(() => {
+      isListening = true;
+    }, 400);
+
+    const cancelRestoration = () => {
+      if (isListening) {
+        hasRestoredScrollRef.current = true;
+      }
+    };
+
+    window.addEventListener('wheel', cancelRestoration, { passive: true });
+    window.addEventListener('touchmove', cancelRestoration, { passive: true });
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('wheel', cancelRestoration);
+      window.removeEventListener('touchmove', cancelRestoration);
+    };
+  }, []);
+
   const handleNav = (path, e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (path && (path.startsWith('/product/') || path.startsWith('/publish'))) {
+      try {
+        const currentY = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
+        sessionStorage.setItem('srmart_home_scroll_pos', currentY);
+        sessionStorage.setItem('srmart_scroll_/', currentY);
+        sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
+      } catch (err) {}
+    }
     if (path === '/browse' || (typeof path === 'string' && path.startsWith('/browse?'))) {
       try {
         sessionStorage.removeItem('srmart_browse_scroll_pos');

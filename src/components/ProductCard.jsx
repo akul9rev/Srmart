@@ -41,12 +41,15 @@ function ProductCardComponent({
   const handleClick = () => {
     if (!product.slug && !product.id) return;
     try {
-      const currentY = String(window.scrollY || window.pageYOffset || 0);
-      if (window.location.pathname === '/browse') {
+      const currentY = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
+      const pathname = window.location.pathname || '/';
+      if (pathname === '/browse') {
         sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
         sessionStorage.setItem('srmart_scroll_/browse', currentY);
-      }
-      if (window.location.pathname === '/myspace') {
+      } else if (pathname === '/' || pathname === '') {
+        sessionStorage.setItem('srmart_home_scroll_pos', currentY);
+        sessionStorage.setItem('srmart_scroll_/', currentY);
+      } else if (pathname === '/myspace') {
         sessionStorage.setItem('srmart_myspace_scroll_pos', currentY);
         sessionStorage.setItem('srmart_scroll_/myspace', currentY);
       }
@@ -57,7 +60,6 @@ function ProductCardComponent({
     } else {
       window.history.pushState({}, '', `/product/${product.slug || product.id}`);
       window.dispatchEvent(new Event('popstate'));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 

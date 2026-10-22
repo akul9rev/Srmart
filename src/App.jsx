@@ -54,13 +54,16 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       const hasSavedBrowseScroll = Boolean(
         Number(sessionStorage.getItem('srmart_browse_scroll_pos') || sessionStorage.getItem('srmart_scroll_/browse')) > 0
       );
+      const hasSavedHomeScroll = Boolean(
+        Number(sessionStorage.getItem('srmart_home_scroll_pos') || sessionStorage.getItem('srmart_scroll_/')) > 0
+      );
       const hasSavedMySpaceScroll = Boolean(
         Number(sessionStorage.getItem('srmart_myspace_scroll_pos') || sessionStorage.getItem('srmart_scroll_/myspace')) > 0
       );
 
       const isReturningToPreserved = isFromItem && (
         (cleanPath === '/browse' && hasSavedBrowseScroll) ||
-        (cleanPath === '/' && hasSavedBrowseScroll) ||
+        ((cleanPath === '/' || cleanPath === '') && hasSavedHomeScroll) ||
         (cleanPath === '/myspace' && hasSavedMySpaceScroll)
       );
 
@@ -248,11 +251,17 @@ export default function App() {
       if (!fullCurrent.startsWith('/product/')) {
         sessionStorage.setItem('srmart_prev_path', fullCurrent);
       }
-      // ONLY save browse scroll if currently on /browse AND actively navigating into a product detail page
-      if (currentClean === '/browse' && targetClean.startsWith('/product/')) {
+      // ONLY save browse scroll if currently on /browse AND actively navigating into a product detail or publish page
+      if (currentClean === '/browse' && isNavigatingToItem) {
         const currentY = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
         sessionStorage.setItem('srmart_scroll_/browse', currentY);
         sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
+      }
+      // Save home scroll if currently on / AND actively navigating into a product detail or publish page
+      if ((currentClean === '/' || currentClean === '') && isNavigatingToItem) {
+        const currentY = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
+        sessionStorage.setItem('srmart_scroll_/', currentY);
+        sessionStorage.setItem('srmart_home_scroll_pos', currentY);
       }
       // Save myspace scroll if currently on /myspace AND actively navigating into a product detail or publish page
       if (currentClean === '/myspace' && isNavigatingToItem) {
@@ -265,12 +274,17 @@ export default function App() {
     if (!isReturningToPreserved && !isNavigatingToItem) {
       try {
         sessionStorage.setItem(`srmart_scroll_${targetClean}`, '0');
-        sessionStorage.removeItem('srmart_browse_scroll_pos');
+        if (targetClean !== '/browse') {
+          sessionStorage.removeItem('srmart_browse_scroll_pos');
+          sessionStorage.removeItem('srmart_scroll_/browse');
+        }
+        if (targetClean !== '/' && targetClean !== '') {
+          sessionStorage.removeItem('srmart_home_scroll_pos');
+          sessionStorage.removeItem('srmart_scroll_/');
+        }
         if (targetClean !== '/myspace') {
           sessionStorage.removeItem('srmart_myspace_scroll_pos');
-        }
-        if (targetClean !== '/browse') {
-          sessionStorage.removeItem('srmart_scroll_/browse');
+          sessionStorage.removeItem('srmart_scroll_/myspace');
         }
       } catch {}
     }
