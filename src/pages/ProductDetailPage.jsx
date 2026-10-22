@@ -440,7 +440,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const expiredSold = isPastGracePeriod(product);
   const isProductReported = Boolean(product?.id && isListingReported && isListingReported(product.id));
 
-  // If listing is sold past 7 days, trigger background purge of photos if not yet purged
+  // If listing is sold past 7 days, trigger background purge of photos
   useEffect(() => {
     if (product?.id && isSold && isOwner) {
       const now = Date.now();
@@ -450,9 +450,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         (product.auto_delete_at && new Date(product.auto_delete_at).getTime() <= now) ||
         (product.sold_at && (now - new Date(product.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
       );
-      if (isExpired && !product.specifications?.photos_purged) {
+      if (isExpired) {
         listingService.purgeImagesForListing(product.id).then((res) => {
-          if (res && res.success) {
+          if (res && res.success && res.removedCount > 0) {
             refreshUserData?.();
           }
         }).catch(() => {});

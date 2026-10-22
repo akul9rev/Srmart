@@ -26,6 +26,8 @@ export function extractStoragePathFromUrl(url, bucket = 'listing-images') {
   const idx = rawUrl.indexOf(marker);
   const rIdx = rawUrl.indexOf(renderMarker);
   const sIdx = rawUrl.indexOf(signMarker);
+  const bucketMarker = `/${bucket}/`;
+  const bIdx = rawUrl.indexOf(bucketMarker);
 
   if (idx !== -1) {
     cleanPath = decodeURIComponent(rawUrl.substring(idx + marker.length).split('?')[0]);
@@ -33,9 +35,13 @@ export function extractStoragePathFromUrl(url, bucket = 'listing-images') {
     cleanPath = decodeURIComponent(rawUrl.substring(rIdx + renderMarker.length).split('?')[0]);
   } else if (sIdx !== -1) {
     cleanPath = decodeURIComponent(rawUrl.substring(sIdx + signMarker.length).split('?')[0]);
+  } else if (bIdx !== -1) {
+    cleanPath = decodeURIComponent(rawUrl.substring(bIdx + bucketMarker.length).split('?')[0]);
   } else if (rawUrl.startsWith(shortMarker)) {
     cleanPath = decodeURIComponent(rawUrl.substring(shortMarker.length).split('?')[0]);
   } else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\//i.test(rawUrl)) {
+    cleanPath = decodeURIComponent(rawUrl.split('?')[0]);
+  } else if (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://') && rawUrl.includes('/')) {
     cleanPath = decodeURIComponent(rawUrl.split('?')[0]);
   }
 

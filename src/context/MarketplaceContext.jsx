@@ -1968,6 +1968,12 @@ export function MarketplaceProvider({ children }) {
 
           if (isFresh && hasCachedProducts) {
             setListingsError(null);
+            try {
+              const activeUserId = session?.user?.id || lastSyncedUserRef.current;
+              if (activeUserId) {
+                listingService.cleanupExpiredSoldImages(activeUserId).catch(() => {});
+              }
+            } catch (e) {}
           } else {
             const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 120, status: 'available' });
             if (fetchErr) throw fetchErr;

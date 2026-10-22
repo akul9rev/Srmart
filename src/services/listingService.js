@@ -1075,7 +1075,7 @@ export const listingService = {
         if (isUuid) {
           listingQuery = listingQuery.eq('id', cleanId);
         } else {
-          listingQuery = listingQuery.eq('slug', cleanId);
+          listingQuery = listingQuery.or(`slug.eq.${cleanId},title.ilike.%${cleanId}%`).limit(1);
         }
         const { data } = await listingQuery.maybeSingle();
         if (data) {
@@ -1089,16 +1089,17 @@ export const listingService = {
         targetUuid = cleanId;
       }
 
-      // 2. Fetch all image URLs from listing_images table
+      // 2. Fetch all image URLs and storage paths from listing_images table
       const { data: imgRows } = await supabase
         .from('listing_images')
-        .select('image_url')
+        .select('image_url, storage_path')
         .eq('listing_id', targetUuid)
-        .limit(10);
+        .limit(20);
 
       const candidateUrls = [];
       (imgRows || []).forEach((row) => {
         if (row?.image_url) candidateUrls.push(row.image_url);
+        if (row?.storage_path) candidateUrls.push(row.storage_path);
       });
 
       // 3. Also include coverImage, originalImages, coverViewImages from specifications
@@ -1122,12 +1123,18 @@ export const listingService = {
         }
       }
 
-      // 4. Permanently remove all storage files from bucket 'listing-images'
+      // 4. Permanently remove all storage files from bucket 'listing-images' via Storage API
       const { removedCount } = await deleteStorageFiles(candidateUrls, 'listing-images');
 
       // 5. Invoke security definer RPC function to clean database records across tables
       try {
-        await supabase.rpc('purge_expired_sold_listing_images', { p_listing_id: targetUuid });
+        const { data: rpcRes } = await supabase.rpc('purge_expired_sold_listing_images', { p_listing_id: targetUuid });
+        if (rpcRes?.image_urls && Array.isArray(rpcRes.image_urls) && rpcRes.image_urls.length > 0) {
+          deleteStorageFiles(rpcRes.image_urls, 'listing-images').catch(() => {});
+        }
+        if (rpcRes?.storage_paths && Array.isArray(rpcRes.storage_paths) && rpcRes.storage_paths.length > 0) {
+          deleteStorageFiles(rpcRes.storage_paths, 'listing-images').catch(() => {});
+        }
       } catch (rpcErr) {}
 
       // 6. Explicitly delete records from listing_images and saved_items tables
@@ -1170,6 +1177,33 @@ export const listingService = {
         console.debug('Notice purging listing images from storage:', storageErr);
       }
       return { success: false, error: storageErr };
+    }
+  },
+
+  /**
+   * Sweeps orphan storage objects from 'listing-images' bucket that are no longer
+   * referenced by any active available listing, profile avatar, or chat message.
+   */
+  async cleanupOrphanStorageFiles() {
+    if (!isSupabaseConfigured) return { purged: 0 };
+    try {
+      const { data: orphanRows, error } = await supabase.rpc('get_orphan_storage_paths');
+      if (error || !Array.isArray(orphanRows) || orphanRows.length === 0) {
+        return { purged: 0 };
+      }
+      const paths = orphanRows
+        .map((r) => r.storage_path || r.name || r)
+        .filter((p) => typeof p === 'string' && p.trim().length > 0 && !p.includes('/chat_'));
+      if (paths.length > 0) {
+        const { data, error: delErr } = await supabase.storage.from('listing-images').remove(paths);
+        if (!delErr && import.meta.env.DEV) {
+          console.debug(`[STORAGE] Swept ${paths.length} orphan files from listing-images bucket`);
+        }
+        return { purged: paths.length };
+      }
+      return { purged: 0 };
+    } catch (e) {
+      return { purged: 0 };
     }
   },
 
@@ -1225,11 +1259,6 @@ export const listingService = {
     if (!isSupabaseConfigured) return { purged: 0 };
 
     try {
-      // 1. First trigger database-level batch cleanup if RPC is present
-      try {
-        await supabase.rpc('cleanup_all_expired_sold_images');
-      } catch (e) {}
-
       const nowIso = new Date().toISOString();
       const sevenDaysAgoIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -1251,39 +1280,18 @@ export const listingService = {
       }
 
       const { data: soldListings, error: fetchErr } = await query;
-      if (fetchErr || !soldListings || soldListings.length === 0) {
-        return { purged: 0 };
-      }
-
       let count = 0;
-      for (const item of soldListings) {
-        const isExpired = Boolean(
-          (item.auto_delete_at && item.auto_delete_at <= nowIso) ||
-          (item.sold_at && item.sold_at <= sevenDaysAgoIso) ||
-          (!item.sold_at && item.created_at && item.created_at <= sevenDaysAgoIso) ||
-          item.specifications?.photos_purged === true
-        );
 
-        if (isExpired) {
-          // Check if this listing still has images in listing_images or specs that need removal
-          let hasRemainingImages = false;
-          try {
-            const { data: imgRows } = await supabase
-              .from('listing_images')
-              .select('id')
-              .eq('listing_id', item.id)
-              .limit(1);
-            if (imgRows && imgRows.length > 0) hasRemainingImages = true;
-          } catch (e) {}
+      if (!fetchErr && Array.isArray(soldListings) && soldListings.length > 0) {
+        for (const item of soldListings) {
+          const isExpired = Boolean(
+            (item.auto_delete_at && item.auto_delete_at <= nowIso) ||
+            (item.sold_at && item.sold_at <= sevenDaysAgoIso) ||
+            (!item.sold_at && item.created_at && item.created_at <= sevenDaysAgoIso) ||
+            item.specifications?.photos_purged === true
+          );
 
-          const specs = item.specifications;
-          if (specs && typeof specs === 'object') {
-            if (specs.coverImage || specs.cover_image || (Array.isArray(specs.originalImages) && specs.originalImages.length > 0)) {
-              hasRemainingImages = true;
-            }
-          }
-
-          if (hasRemainingImages || !item.specifications?.photos_purged) {
+          if (isExpired) {
             const res = await this.purgeImagesForListing(item.id);
             if (res.success) {
               count++;
@@ -1291,6 +1299,11 @@ export const listingService = {
           }
         }
       }
+
+      // Proactively sweep orphan storage files from listing-images bucket
+      try {
+        await this.cleanupOrphanStorageFiles();
+      } catch (e) {}
 
       return { purged: count };
     } catch (err) {
@@ -1419,11 +1432,15 @@ export const listingService = {
 
     // If an item is expired sold, trigger background purge to guarantee physical deletion from Storage
     const hasRemainingImgData = imageList.length > 0 || Boolean(row.specifications?.coverImage || row.specifications?.originalImages);
-    if (isPastGrace && row.id && (hasRemainingImgData || !row.specifications?.photos_purged)) {
+    if (isPastGrace && row.id) {
       if (!listingService._activePurges) listingService._activePurges = new Set();
-      if (!listingService._activePurges.has(row.id)) {
+      if (!listingService._purgedListings) listingService._purgedListings = new Set();
+      if (!listingService._activePurges.has(row.id) && !listingService._purgedListings.has(row.id)) {
         listingService._activePurges.add(row.id);
         listingService.purgeImagesForListing(row.id)
+          .then(() => {
+            listingService._purgedListings.add(row.id);
+          })
           .catch(() => {})
           .finally(() => {
             listingService._activePurges.delete(row.id);

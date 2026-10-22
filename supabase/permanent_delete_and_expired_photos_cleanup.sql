@@ -390,81 +390,66 @@ $$;
 GRANT EXECUTE ON FUNCTION public.cleanup_all_expired_sold_images() TO authenticated, service_role, postgres;
 
 -- -------------------------------------------------------------------------
--- Step 10: Automatic Database Trigger for Expired Sold Listings
--- Automatically deletes photos from storage.objects, listing_images & saved_items
--- whenever an expired sold item is updated (either in the app or via mock query)
+-- Step 10: Drop any legacy triggers attempting direct SQL deletion on storage.objects
+-- NOTE: In Supabase, direct SQL 'DELETE FROM storage.objects' is blocked by
+-- storage.protect_delete() to prevent metadata desync with the S3 file store.
+-- Physical deletion from Supabase Storage must be performed via the Storage API:
+--   await supabase.storage.from('listing-images').remove(paths);
 -- -------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.auto_purge_expired_sold_trigger_fn()
-RETURNS TRIGGER AS $$
-DECLARE
-  v_storage_names TEXT[];
-BEGIN
-  IF NEW.status = 'sold' AND (
-    (NEW.auto_delete_at IS NOT NULL AND NEW.auto_delete_at <= NOW())
-    OR (NEW.sold_at IS NOT NULL AND NEW.sold_at <= NOW() - INTERVAL '7 days')
-    OR (NEW.specifications->>'photos_purged' = 'true')
-  ) THEN
-    -- 1. Collect storage object paths from listing_images BEFORE deleting rows
-    SELECT array_agg(DISTINCT 
-      COALESCE(
-        storage_path,
-        split_part(substring(image_url from position('/listing-images/' in image_url) + 16), '?', 1)
-      )
-    )
-    INTO v_storage_names
-    FROM public.listing_images
-    WHERE listing_id = NEW.id;
-
-    -- Also check coverImage in OLD specifications
-    IF OLD.specifications->>'coverImage' LIKE '%/listing-images/%' THEN
-      v_storage_names := array_append(
-        v_storage_names, 
-        split_part(substring((OLD.specifications->>'coverImage') from position('/listing-images/' in (OLD.specifications->>'coverImage')) + 16), '?', 1)
-      );
-    END IF;
-
-    -- 2. Permanently delete physical files from Supabase Storage (storage.objects table)
-    IF v_storage_names IS NOT NULL AND array_length(v_storage_names, 1) > 0 THEN
-      DELETE FROM storage.objects
-      WHERE bucket_id = 'listing-images'
-        AND name = ANY(v_storage_names)
-        AND name NOT LIKE '%/chat_%';
-    END IF;
-
-    -- 3. Delete photos from listing_images table
-    DELETE FROM public.listing_images WHERE listing_id = NEW.id;
-
-    -- 4. Delete from saved_items table
-    DELETE FROM public.saved_items WHERE listing_id = NEW.id;
-
-    -- 5. Clean specifications photo keys
-    NEW.specifications := (
-      COALESCE(NEW.specifications, '{}'::jsonb)
-      - 'coverImage'
-      - 'cover_image'
-      - 'originalImages'
-      - 'coverViewImages'
-      - 'coverViewConfigs'
-      - 'savedCropConfigs'
-      - 'image'
-      - 'images'
-      - 'photos'
-      || jsonb_build_object('photos_purged', true)
-    );
-    NEW.auto_delete_at := NULL;
-  END IF;
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, storage, pg_temp;
-
 DROP TRIGGER IF EXISTS trg_auto_purge_expired_sold ON public.listings;
-CREATE TRIGGER trg_auto_purge_expired_sold
-  BEFORE UPDATE ON public.listings
-  FOR EACH ROW
-  EXECUTE FUNCTION public.auto_purge_expired_sold_trigger_fn();
+DROP FUNCTION IF EXISTS public.auto_purge_expired_sold_trigger_fn();
+
+-- -------------------------------------------------------------------------
+-- Step 10B: RPC helper to retrieve orphan & expired storage paths for Storage API
+-- -------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.get_orphan_storage_paths()
+RETURNS TABLE (storage_path TEXT)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, storage
+AS $$
+  SELECT so.name AS storage_path
+  FROM storage.objects so
+  WHERE so.bucket_id = 'listing-images'
+    AND so.name NOT LIKE '%/chat_%'
+    AND so.name NOT IN (
+      -- Active listing images
+      SELECT DISTINCT 
+        COALESCE(
+          li.storage_path,
+          split_part(substring(li.image_url from position('/listing-images/' in image_url) + 16), '?', 1)
+        )
+      FROM public.listing_images li
+      JOIN public.listings l ON l.id = li.listing_id
+      WHERE l.status = 'available'
+
+      UNION
+
+      -- Active profile avatars
+      SELECT DISTINCT
+        split_part(substring(p.avatar_url from position('/listing-images/' in p.avatar_url) + 16), '?', 1)
+      FROM public.profiles p
+      WHERE p.avatar_url IS NOT NULL 
+        AND p.avatar_url LIKE '%/listing-images/%'
+
+      UNION
+
+      -- Active cover images in specifications
+      SELECT DISTINCT
+        split_part(substring((l.specifications->>'coverImage') from position('/listing-images/' in (l.specifications->>'coverImage')) + 16), '?', 1)
+      FROM public.listings l
+      WHERE l.status = 'available' 
+        AND l.specifications->>'coverImage' LIKE '%/listing-images/%'
+    )
+  LIMIT 50;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_orphan_storage_paths() TO anon, authenticated, service_role, postgres;
 
 -- -------------------------------------------------------------------------
 -- Step 11: Helper function to test/simulate expiring any listing by Title or UUID
+-- Sets listing status to sold 8 days ago so the application immediately triggers
+-- physical Storage API deletion and database photo purge on next load.
 -- -------------------------------------------------------------------------
 DROP FUNCTION IF EXISTS public.test_expire_sold_listing(UUID);
 DROP FUNCTION IF EXISTS public.test_expire_sold_listing(TEXT);
@@ -473,17 +458,15 @@ RETURNS TABLE (
   action TEXT,
   listing_id UUID,
   title TEXT,
-  status TEXT,
-  photos_purged BOOLEAN
+  status TEXT
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, storage, extensions
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_id UUID;
   v_title TEXT;
-  v_storage_names TEXT[];
 BEGIN
   -- Try finding by UUID or Title
   IF p_title_or_id ~ '^[0-9a-fA-F-]{36}$' THEN
@@ -496,74 +479,59 @@ BEGIN
     RAISE EXCEPTION 'No listing found matching "%"', p_title_or_id;
   END IF;
 
-  -- 1. Collect storage paths before deleting listing_images
-  SELECT array_agg(DISTINCT 
-    COALESCE(
-      storage_path,
-      split_part(substring(image_url from position('/listing-images/' in image_url) + 16), '?', 1)
-    )
-  )
-  INTO v_storage_names
-  FROM public.listing_images
-  WHERE listing_id = v_id;
-
-  -- 2. Delete physical files from Supabase Storage (storage.objects)
-  IF v_storage_names IS NOT NULL AND array_length(v_storage_names, 1) > 0 THEN
-    DELETE FROM storage.objects
-    WHERE bucket_id = 'listing-images'
-      AND name = ANY(v_storage_names)
-      AND name NOT LIKE '%/chat_%';
-  END IF;
-
-  -- 3. Purge photos from listing_images
-  DELETE FROM public.listing_images WHERE listing_id = v_id;
-
-  -- 4. Delete from saved_items
-  DELETE FROM public.saved_items WHERE listing_id = v_id;
-
-  -- 5. Mark sold 8 days ago and purge specifications
+  -- Mock listing sold 8 days ago and expired 1 day ago.
+  -- Photo records in listing_images are PRESERVED so the application Storage API
+  -- reads the exact paths and removes them from Supabase Storage without leaving orphans!
   UPDATE public.listings
   SET status = 'sold',
       sold_at = NOW() - INTERVAL '8 days',
-      auto_delete_at = NULL,
-      specifications = (
-        COALESCE(specifications, '{}'::jsonb)
-        - 'coverImage'
-        - 'cover_image'
-        - 'originalImages'
-        - 'coverViewImages'
-        - 'coverViewConfigs'
-        - 'image'
-        - 'images'
-        - 'photos'
-        || jsonb_build_object('photos_purged', true)
-      ),
+      auto_delete_at = NOW() - INTERVAL '1 day',
       updated_at = NOW()
   WHERE id = v_id;
 
   RETURN QUERY
   SELECT 
-    'Listing marked sold past 7 days & photos purged'::TEXT,
+    'Listing marked sold 8 days ago (expired). When app is opened, Storage API automatically purges photos!'::TEXT,
     v_id,
     v_title,
-    'sold'::TEXT,
-    true;
+    'sold'::TEXT;
 END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.test_expire_sold_listing(TEXT) TO postgres, authenticated, service_role;
 
 -- -------------------------------------------------------------------------
--- Step 12: IMMEDIATE DATABASE PURGE OF EXISTING SOLD & DELETED ITEMS
+-- Step 12: STORAGE RLS & DATABASE PURGE OF LEGACY DELETED LISTINGS
 -- -------------------------------------------------------------------------
+
+-- 12A. Allow authenticated users to delete orphan & expired files via Storage API
+DROP POLICY IF EXISTS "Users Delete Own listing-images" ON storage.objects;
+CREATE POLICY "Users Delete Own listing-images"
+  ON storage.objects FOR DELETE TO authenticated
+  USING (
+    bucket_id = 'listing-images' AND (
+      (storage.foldername(name))[1] = auth.uid()::text
+      OR
+      name NOT IN (
+        SELECT DISTINCT 
+          COALESCE(
+            li.storage_path,
+            split_part(substring(li.image_url from position('/listing-images/' in image_url) + 16), '?', 1)
+          )
+        FROM public.listing_images li
+        JOIN public.listings l ON l.id = li.listing_id
+        WHERE l.status = 'available'
+      )
+    )
+  );
+
+-- 12B. Clean legacy deleted listings and unreferenced records from database tables
 DO $$
 DECLARE
   v_del_ids UUID[];
-  v_sold_ids UUID[];
   v_del_count INT := 0;
-  v_sold_count INT := 0;
 BEGIN
-  -- 12A. Delete legacy deleted/hidden listings (Total data A-to-Z removed)
+  -- Total data (A to Z) deleted from public.listings for deleted/hidden items
   SELECT COALESCE(array_agg(id), ARRAY[]::UUID[])
   INTO v_del_ids
   FROM public.listings
@@ -587,78 +555,20 @@ BEGIN
     RAISE NOTICE 'Deleted/Hidden listings permanently removed: %', v_del_count;
   END IF;
 
-  -- 12B. Purge photos & saved items for ALL sold listings in the database
-  SELECT COALESCE(array_agg(id), ARRAY[]::UUID[])
-  INTO v_sold_ids
-  FROM public.listings
-  WHERE status IN ('sold', 'archived');
+  -- Delete from saved_items for sold listings past 7 days
+  DELETE FROM public.saved_items 
+  WHERE listing_id IN (
+    SELECT id FROM public.listings
+    WHERE status IN ('sold', 'archived')
+      AND (
+        (auto_delete_at IS NOT NULL AND auto_delete_at <= NOW())
+        OR (sold_at IS NOT NULL AND sold_at <= NOW() - INTERVAL '7 days')
+        OR (specifications->>'photos_purged' = 'true')
+      )
+  );
 
-  IF array_length(v_sold_ids, 1) > 0 THEN
-    -- Delete all photos from listing_images table
-    DELETE FROM public.listing_images WHERE listing_id = ANY(v_sold_ids);
-
-    -- Delete from saved_items
-    DELETE FROM public.saved_items WHERE listing_id = ANY(v_sold_ids);
-
-    -- Strip image specifications, mark photos_purged = true, keep listing row with status = 'sold'
-    UPDATE public.listings
-    SET status = 'sold',
-        sold_at = COALESCE(sold_at, NOW() - INTERVAL '8 days'),
-        auto_delete_at = NULL,
-        specifications = (
-          COALESCE(specifications, '{}'::jsonb)
-          - 'coverImage'
-          - 'cover_image'
-          - 'originalImages'
-          - 'coverViewImages'
-          - 'coverViewConfigs'
-          - 'savedCropConfigs'
-          - 'image'
-          - 'images'
-          - 'photos'
-          || jsonb_build_object('photos_purged', true)
-        ),
-        updated_at = NOW()
-    WHERE id = ANY(v_sold_ids);
-
-    GET DIAGNOSTICS v_sold_count = ROW_COUNT;
-    RAISE NOTICE 'Sold listings photos purged: %', v_sold_count;
-  END IF;
-
-  -- 12C. Purge any orphan photos from listing_images where listing no longer exists
+  -- Purge orphan photos from listing_images where listing no longer exists
   DELETE FROM public.listing_images WHERE listing_id NOT IN (SELECT id FROM public.listings);
-
-  -- 12D. PERMANENTLY PURGE PHYSICAL FILES FROM SUPABASE STORAGE (storage.objects)
-  -- Deletes all unreferenced files to immediately free storage quota and conserve egress
-  DELETE FROM storage.objects
-  WHERE bucket_id = 'listing-images'
-    AND name NOT LIKE '%/chat_%'
-    AND name NOT IN (
-      SELECT DISTINCT 
-        COALESCE(
-          li.storage_path,
-          split_part(substring(li.image_url from position('/listing-images/' in li.image_url) + 16), '?', 1)
-        )
-      FROM public.listing_images li
-      JOIN public.listings l ON l.id = li.listing_id
-      WHERE l.status = 'available'
-
-      UNION
-
-      SELECT DISTINCT
-        split_part(substring(p.avatar_url from position('/listing-images/' in p.avatar_url) + 16), '?', 1)
-      FROM public.profiles p
-      WHERE p.avatar_url IS NOT NULL 
-        AND p.avatar_url LIKE '%/listing-images/%'
-
-      UNION
-
-      SELECT DISTINCT
-        split_part(substring((l.specifications->>'coverImage') from position('/listing-images/' in (l.specifications->>'coverImage')) + 16), '?', 1)
-      FROM public.listings l
-      WHERE l.status = 'available' 
-        AND l.specifications->>'coverImage' LIKE '%/listing-images/%'
-    );
 END $$;
 
 -- -------------------------------------------------------------------------
