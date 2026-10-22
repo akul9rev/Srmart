@@ -1682,10 +1682,26 @@ export function MarketplaceProvider({ children }) {
 
     if (!profile) {
       try {
+        const { data: authData, error: authErr } = await supabase.auth.getUser();
+        if (authErr || !authData?.user) {
+          try { await authService.signOut(); } catch (e) {}
+          setCurrentUser(null);
+          lastSyncedUserRef.current = null;
+          try { localStorage.removeItem('srmart_auth_session'); } catch (e) {}
+          return null;
+        }
         profile = await authService.ensureProfile(sessionUser);
       } catch (err) {
         console.warn('Profile creation warning:', err);
       }
+    }
+
+    if (!profile) {
+      try { await authService.signOut(); } catch (e) {}
+      setCurrentUser(null);
+      lastSyncedUserRef.current = null;
+      try { localStorage.removeItem('srmart_auth_session'); } catch (e) {}
+      return null;
     }
 
     if (profile?.is_suspended) {
@@ -1873,23 +1889,27 @@ export function MarketplaceProvider({ children }) {
             }
           }
 
-          lastSyncedUserRef.current = session.user.id;
-          await syncUserData(session.user);
-        } else {
-          // If no active cloud session, preserve local/cached user & conversations from storage
-          const cachedSession = localStorage.getItem('srmart_auth_session');
-          if (cachedSession) {
-            try {
-              const parsed = JSON.parse(cachedSession);
-              if (parsed?.id) {
-                if (parsed.avatar && isGoogleAvatar(parsed.avatar)) {
-                  parsed.avatar = null;
-                }
-                lastSyncedUserRef.current = parsed.id;
-                setCurrentUser((prev) => prev || parsed);
-              }
-            } catch (e) {}
+          // Server-side validation: verify user still exists in auth.users
+          const serverUser = await authService.getCurrentUser();
+          if (!serverUser) {
+            // User was deleted from Supabase auth.users!
+            try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {
+              try { await supabase.auth.signOut(); } catch (err) {}
+            }
+            setCurrentUser(null);
+            lastSyncedUserRef.current = null;
+            localStorage.removeItem('srmart_auth_session');
+            sessionStorage.removeItem('isPasswordRecovery');
+            sessionStorage.removeItem('recoveryEmail');
+          } else {
+            lastSyncedUserRef.current = session.user.id;
+            await syncUserData(session.user);
           }
+        } else {
+          // If no active cloud session, clear stale cached session so deleted users cannot access the site
+          localStorage.removeItem('srmart_auth_session');
+          setCurrentUser(null);
+          lastSyncedUserRef.current = null;
         }
 
         // Fetch initial listings from Supabase (Stale-While-Revalidate: skips redundant download if fresh in storage)
@@ -2063,8 +2083,28 @@ export function MarketplaceProvider({ children }) {
       }
     });
 
+    // Verify session integrity on window focus (detects if user was deleted in Supabase Dashboard while tab was open)
+    const handleFocusCheck = async () => {
+      if (!isSupabaseConfigured || !lastSyncedUserRef.current) return;
+      try {
+        const { data: verified, error: verifyErr } = await supabase.auth.getUser();
+        if (verifyErr || !verified?.user) {
+          try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {
+            try { await supabase.auth.signOut(); } catch (err) {}
+          }
+          setCurrentUser(null);
+          lastSyncedUserRef.current = null;
+          localStorage.removeItem('srmart_auth_session');
+          sessionStorage.clear();
+        }
+      } catch (e) {}
+    };
+
+    window.addEventListener('focus', handleFocusCheck);
+
     return () => {
       authListener?.subscription?.unsubscribe();
+      window.removeEventListener('focus', handleFocusCheck);
     };
   }, []);
 

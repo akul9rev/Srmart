@@ -196,6 +196,43 @@ export const authService = {
   },
 
   /**
+   * Check if an email is suspended from registration or platform usage
+   */
+  async isEmailSuspended(email) {
+    if (!email || !isSupabaseConfigured) return false;
+    const cleanEmail = email.trim().toLowerCase();
+    try {
+      const { data, error } = await supabase.rpc('is_email_suspended', {
+        p_email: cleanEmail,
+      });
+      if (!error && typeof data === 'boolean') {
+        return data;
+      }
+    } catch (e) {}
+
+    try {
+      const { data: row } = await supabase
+        .from('suspended_emails')
+        .select('email')
+        .eq('email', cleanEmail)
+        .maybeSingle();
+      if (row?.email) return true;
+    } catch (e) {}
+
+    try {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('id, is_suspended')
+        .eq('email', cleanEmail)
+        .eq('is_suspended', true)
+        .maybeSingle();
+      if (prof?.id) return true;
+    } catch (e) {}
+
+    return false;
+  },
+
+  /**
    * Register new account with email and password
    */
   async signUp({ name, email, department, yearOfStudy, phone, password }) {
@@ -204,6 +241,12 @@ export const authService = {
     }
 
     const cleanEmail = (email || '').trim().toLowerCase();
+
+    // Check if email has been suspended from creating new accounts
+    const isSuspended = await this.isEmailSuspended(cleanEmail);
+    if (isSuspended) {
+      throw new Error('This email address has been suspended for violating community guidelines and cannot be used to create a new account.');
+    }
 
     // Enforce 3 verification emails per hour limit on registration
     const rateStatus = getVerificationRateLimitStatus(cleanEmail);
@@ -328,6 +371,13 @@ export const authService = {
 
     // Security: Check if user is locked out due to repeated failed attempts
     await this.checkLoginRateLimit(cleanEmail);
+
+    // Check if email has been suspended
+    const isSuspended = await this.isEmailSuspended(cleanEmail);
+    if (isSuspended) {
+      try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+      throw new Error('Your account has been suspended for violating community guidelines. Please contact campus support.');
+    }
 
     logger.debug('AuthService: Attempting sign in');
 
