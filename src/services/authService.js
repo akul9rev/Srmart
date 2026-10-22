@@ -390,7 +390,14 @@ export const authService = {
       await this.recordLoginAttempt(cleanEmail, false);
       logger.warn('AuthService: Sign in error:', error?.message || 'Invalid credentials');
       const msg = error.message || error.error_description || String(error);
-      if (msg.includes('Email not confirmed') || msg.includes('email_not_confirmed')) {
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes('email not confirmed') ||
+        lower.includes('email_not_confirmed') ||
+        lower.includes('not confirmed') ||
+        lower.includes('unconfirmed') ||
+        lower.includes('email address not confirmed')
+      ) {
         const confErr = new Error('Your email address has not been confirmed yet. Please click the activation link sent to your email before signing in.');
         confErr.requiresEmailConfirmation = true;
         confErr.unconfirmedEmail = cleanEmail;

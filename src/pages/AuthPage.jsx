@@ -639,10 +639,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
       if (res?.error) {
         if (res?.requiresEmailConfirmation) {
-          setUnconfirmedEmailPending(res.unconfirmedEmail || loginEmail.trim().toLowerCase());
-          setErrorMessage('');
+          const email = res.unconfirmedEmail || loginEmail.trim().toLowerCase();
+          setUnconfirmedEmailPending(email);
           setSuccessMessage('');
           setResendNotice('');
+          showError('Your email address has not been confirmed yet. Please verify your email before signing in.');
           return;
         }
         const norm = normalizeError(res.error, 'auth');
@@ -656,10 +657,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
     } catch (err) {
       if (err?.requiresEmailConfirmation || err?.message?.toLowerCase()?.includes('email not confirmed')) {
-        setUnconfirmedEmailPending(err?.unconfirmedEmail || loginEmail.trim().toLowerCase());
-        setErrorMessage('');
+        const email = err?.unconfirmedEmail || loginEmail.trim().toLowerCase();
+        setUnconfirmedEmailPending(email);
         setSuccessMessage('');
         setResendNotice('');
+        showError('Your email address has not been confirmed yet. Please verify your email before signing in.');
         return;
       }
       const norm = normalizeError(err, 'auth');
@@ -1426,7 +1428,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       </div>
 
                       {/* Noticeable Error Alert directly above Log In button */}
-                      {errorMessage && !unconfirmedEmailPending && !isRegister && (
+                      {errorMessage && !isRegister && (
                         <div 
                           key={errorShakeKey}
                           role="alert" 
@@ -1674,7 +1676,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                     {/* Action Button Spanning Both Columns */}
                     <div className="col-span-1 sm:col-span-2 pt-1 space-y-2">
-                      {errorMessage && !unconfirmedEmailPending && isRegister && (
+                      {errorMessage && isRegister && (
                         <div 
                           key={errorShakeKey}
                           role="alert" 
