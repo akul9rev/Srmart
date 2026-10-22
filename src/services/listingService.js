@@ -1417,6 +1417,20 @@ export const listingService = {
       (row.sold_at && (nowMs - new Date(row.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
     );
 
+    // If an item is expired sold but photos have not yet been wiped from the database/storage,
+    // trigger background purge immediately so the database records are permanently deleted
+    if (isPastGrace && !row.specifications?.photos_purged && row.id) {
+      if (!listingService._activePurges) listingService._activePurges = new Set();
+      if (!listingService._activePurges.has(row.id)) {
+        listingService._activePurges.add(row.id);
+        listingService.purgeImagesForListing(row.id)
+          .catch(() => {})
+          .finally(() => {
+            listingService._activePurges.delete(row.id);
+          });
+      }
+    }
+
     const hasRealImages = !isPastGrace && imageList.length > 0;
     const mainImage = hasRealImages ? imageList[0] : '/images/placeholder.svg';
     const rawCoverVal = hasRealImages ? (row.specifications?.coverImage || row.specifications?.cover_image || null) : null;
