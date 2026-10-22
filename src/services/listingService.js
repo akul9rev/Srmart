@@ -179,7 +179,7 @@ export const listingService = {
       `
       )
       .eq('seller_id', sellerId)
-      .neq('status', 'deleted')
+      .not('status', 'in', '("deleted","hidden")')
       .order('created_at', { ascending: false })
       .limit(60);
 
@@ -1023,6 +1023,10 @@ export const listingService = {
       } catch (e) {}
 
       try {
+        await supabase.from('notifications').update({ listing_id: null }).eq('listing_id', targetUuid);
+      } catch (e) {}
+
+      try {
         await supabase.from('listing_images').delete().eq('listing_id', targetUuid);
       } catch (e) {}
 
@@ -1246,7 +1250,7 @@ export const listingService = {
 
       let query = supabase
         .from('listings')
-        .select('id, seller_id, status, sold_at, auto_delete_at, specifications')
+        .select('id, seller_id, status, sold_at, auto_delete_at, created_at, specifications')
         .or('status.eq.sold,status.eq.archived');
 
       if (effectiveUserId) {
@@ -1263,6 +1267,7 @@ export const listingService = {
         const isExpired = Boolean(
           (item.auto_delete_at && item.auto_delete_at <= nowIso) ||
           (item.sold_at && item.sold_at <= sevenDaysAgoIso) ||
+          (!item.sold_at && item.created_at && item.created_at <= sevenDaysAgoIso) ||
           item.specifications?.photos_purged === true
         );
 
