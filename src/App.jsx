@@ -44,9 +44,26 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   useEffect(() => {
     try {
       const prev = sessionStorage.getItem('srmart_prev_path') || '';
-      const isReturningToPreserved = (prev.startsWith('/product/') || prev.startsWith('/publish')) && (
-        cleanPath === '/browse' || cleanPath === '/' || cleanPath === '/myspace'
+      const lastExited = sessionStorage.getItem('srmart_last_exited_path') || '';
+      const isFromItem = (
+        prev.startsWith('/product/') ||
+        prev.startsWith('/publish') ||
+        lastExited.startsWith('/product/') ||
+        lastExited.startsWith('/publish')
       );
+      const hasSavedBrowseScroll = Boolean(
+        Number(sessionStorage.getItem('srmart_browse_scroll_pos') || sessionStorage.getItem('srmart_scroll_/browse')) > 0
+      );
+      const hasSavedMySpaceScroll = Boolean(
+        Number(sessionStorage.getItem('srmart_myspace_scroll_pos') || sessionStorage.getItem('srmart_scroll_/myspace')) > 0
+      );
+
+      const isReturningToPreserved = isFromItem && (
+        (cleanPath === '/browse' && hasSavedBrowseScroll) ||
+        (cleanPath === '/' && hasSavedBrowseScroll) ||
+        (cleanPath === '/myspace' && hasSavedMySpaceScroll)
+      );
+
       if (isAuthRoute || !isReturningToPreserved) {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         if (document.documentElement) document.documentElement.scrollTop = 0;
@@ -172,6 +189,10 @@ export default function App() {
 
     const handlePopState = () => {
       document.body.style.overflow = '';
+      const exited = currentPathRef.current || window.location.pathname || '';
+      try {
+        sessionStorage.setItem('srmart_last_exited_path', exited);
+      } catch {}
       const nextPath = (window.location.pathname + window.location.search) || '/';
       const cleanNext = nextPath.split('?')[0];
       const isAuthTarget = cleanNext === '/login' || cleanNext === '/register' || cleanNext === '/signup' || cleanNext === '/auth' || cleanNext === '/forgot-password';
@@ -217,29 +238,31 @@ export default function App() {
 
     const currentClean = fullCurrent.split('?')[0];
     const targetClean = path.split('?')[0];
+    const isNavigatingToItem = targetClean.startsWith('/product/') || targetClean.startsWith('/publish');
     const isReturningToPreserved = (currentClean.startsWith('/product/') || currentClean.startsWith('/publish')) && (
       targetClean === '/browse' || targetClean === '/' || targetClean === '/myspace'
     );
 
     try {
+      sessionStorage.setItem('srmart_last_exited_path', fullCurrent);
       if (!fullCurrent.startsWith('/product/')) {
         sessionStorage.setItem('srmart_prev_path', fullCurrent);
       }
       // ONLY save browse scroll if currently on /browse AND actively navigating into a product detail page
       if (currentClean === '/browse' && targetClean.startsWith('/product/')) {
-        const currentY = String(window.scrollY || window.pageYOffset || 0);
+        const currentY = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
         sessionStorage.setItem('srmart_scroll_/browse', currentY);
         sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
       }
       // Save myspace scroll if currently on /myspace AND actively navigating into a product detail or publish page
-      if (currentClean === '/myspace' && (targetClean.startsWith('/product/') || targetClean.startsWith('/publish'))) {
-        const currentY = String(window.scrollY || window.pageYOffset || 0);
+      if (currentClean === '/myspace' && isNavigatingToItem) {
+        const currentY = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
         sessionStorage.setItem('srmart_scroll_/myspace', currentY);
         sessionStorage.setItem('srmart_myspace_scroll_pos', currentY);
       }
     } catch {}
 
-    if (!isReturningToPreserved) {
+    if (!isReturningToPreserved && !isNavigatingToItem) {
       try {
         sessionStorage.setItem(`srmart_scroll_${targetClean}`, '0');
         sessionStorage.removeItem('srmart_browse_scroll_pos');

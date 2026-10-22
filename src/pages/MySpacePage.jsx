@@ -100,25 +100,33 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const hasRestoredScrollRef = useRef(false);
 
-  // Continuously record scroll position on unmount / navigation away
+  // Continuously track scroll position on MySpace and save on navigation/unmount
   useEffect(() => {
-    const recordScroll = () => {
-      try {
-        const y = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
-        if (Number(y) > 0) {
-          sessionStorage.setItem('srmart_myspace_scroll_pos', y);
-          sessionStorage.setItem('srmart_scroll_/myspace', y);
-        }
-      } catch (e) {}
+    let ticking = false;
+    const updateScrollPos = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        try {
+          const y = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
+          if (Number(y) > 0) {
+            sessionStorage.setItem('srmart_myspace_scroll_pos', y);
+            sessionStorage.setItem('srmart_scroll_/myspace', y);
+          }
+        } catch (e) {}
+      });
     };
 
-    window.addEventListener('beforeunload', recordScroll);
-    window.addEventListener('pagehide', recordScroll);
+    window.addEventListener('scroll', updateScrollPos, { passive: true });
+    window.addEventListener('beforeunload', updateScrollPos);
+    window.addEventListener('pagehide', updateScrollPos);
 
     return () => {
-      recordScroll();
-      window.removeEventListener('beforeunload', recordScroll);
-      window.removeEventListener('pagehide', recordScroll);
+      updateScrollPos();
+      window.removeEventListener('scroll', updateScrollPos);
+      window.removeEventListener('beforeunload', updateScrollPos);
+      window.removeEventListener('pagehide', updateScrollPos);
     };
   }, []);
 
@@ -555,7 +563,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     if (hasRestoredScrollRef.current) return;
     try {
       const prevPath = sessionStorage.getItem('srmart_prev_path') || '';
-      const isReturningFromItem = prevPath.startsWith('/product/') || prevPath.startsWith('/publish');
+      const lastExited = sessionStorage.getItem('srmart_last_exited_path') || '';
+      const isReturningFromItem = (
+        prevPath.startsWith('/product/') ||
+        prevPath.startsWith('/publish') ||
+        lastExited.startsWith('/product/') ||
+        lastExited.startsWith('/publish')
+      );
       if (!isReturningFromItem) return;
 
       const savedScroll = sessionStorage.getItem('srmart_myspace_scroll_pos') || sessionStorage.getItem('srmart_scroll_/myspace');
@@ -564,16 +578,28 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         if (!isNaN(targetY) && targetY > 0) {
           let attempts = 0;
           let rafId;
+
+          const applyScroll = (y) => {
+            window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+            if (document.documentElement) document.documentElement.scrollTop = y;
+            if (document.body) document.body.scrollTop = y;
+          };
+
           const restoreScroll = () => {
             attempts++;
-            const maxScroll = Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight) - window.innerHeight);
+            const docHeight = Math.max(
+              document.documentElement ? document.documentElement.scrollHeight : 0,
+              document.body ? document.body.scrollHeight : 0
+            );
+            const maxScroll = Math.max(0, docHeight - window.innerHeight);
+
             if (maxScroll >= targetY) {
-              window.scrollTo({ top: targetY, behavior: 'instant' });
+              applyScroll(targetY);
               hasRestoredScrollRef.current = true;
               sessionStorage.removeItem('srmart_myspace_scroll_pos');
-            } else if (attempts >= 120) {
+            } else if (attempts >= 180) {
               if (maxScroll > 0) {
-                window.scrollTo({ top: Math.min(targetY, maxScroll), behavior: 'instant' });
+                applyScroll(Math.min(targetY, maxScroll));
               }
               hasRestoredScrollRef.current = true;
               sessionStorage.removeItem('srmart_myspace_scroll_pos');
@@ -581,6 +607,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               rafId = requestAnimationFrame(restoreScroll);
             }
           };
+
           rafId = requestAnimationFrame(restoreScroll);
           return () => {
             if (rafId) cancelAnimationFrame(rafId);
@@ -590,16 +617,27 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     } catch (e) {}
   }, [myListedItems.length, savedProducts.length, activeTab]);
 
-  // Cancel restoration early if user interacts manually
+  // Cancel restoration only after grace period if user manually wheels/touches
   useEffect(() => {
+    let timer = null;
+    let isListening = false;
+
+    timer = setTimeout(() => {
+      isListening = true;
+    }, 400);
+
     const cancelRestoration = () => {
-      hasRestoredScrollRef.current = true;
+      if (isListening) {
+        hasRestoredScrollRef.current = true;
+      }
     };
+
     window.addEventListener('wheel', cancelRestoration, { passive: true });
-    window.addEventListener('touchstart', cancelRestoration, { passive: true });
+    window.addEventListener('touchmove', cancelRestoration, { passive: true });
     return () => {
+      if (timer) clearTimeout(timer);
       window.removeEventListener('wheel', cancelRestoration);
-      window.removeEventListener('touchstart', cancelRestoration);
+      window.removeEventListener('touchmove', cancelRestoration);
     };
   }, []);
 
