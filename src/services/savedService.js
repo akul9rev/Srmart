@@ -11,7 +11,15 @@ export const savedService = {
     try {
       const { data, error } = await supabase
         .from('saved_items')
-        .select('listing_id')
+        .select(`
+          listing_id,
+          listing:listings!listing_id (
+            status,
+            sold_at,
+            auto_delete_at,
+            specifications
+          )
+        `)
         .eq('user_id', userId)
         .limit(200);
 
@@ -19,7 +27,36 @@ export const savedService = {
         console.warn('Supabase getSavedListingIds notice:', error.message);
         return [];
       }
-      return (data || []).map((item) => item.listing_id);
+
+      const nowMs = Date.now();
+      const validIds = [];
+      const expiredIds = [];
+
+      (data || []).forEach((item) => {
+        if (!item.listing) {
+          expiredIds.push(item.listing_id);
+          return;
+        }
+        const l = item.listing;
+        const isSold = l.status === 'sold' || l.status === 'archived';
+        const isPastGrace = isSold && Boolean(
+          l.specifications?.photos_purged ||
+          (l.auto_delete_at && new Date(l.auto_delete_at).getTime() <= nowMs) ||
+          (l.sold_at && (nowMs - new Date(l.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+        );
+
+        if (isPastGrace || l.status === 'deleted' || l.status === 'hidden') {
+          expiredIds.push(item.listing_id);
+        } else {
+          validIds.push(item.listing_id);
+        }
+      });
+
+      if (expiredIds.length > 0 && userId) {
+        supabase.from('saved_items').delete().eq('user_id', userId).in('listing_id', expiredIds).catch(() => {});
+      }
+
+      return validIds;
     } catch (err) {
       console.warn('getSavedListingIds warning:', err);
       return [];

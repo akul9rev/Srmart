@@ -1002,8 +1002,9 @@ export const listingService = {
     // 4. Try RPC delete_listing_permanently (runs atomic security-definer deletion in Postgres)
     let rpcDone = false;
     try {
+      const candidateId = targetUuid || cleanId;
       const { data: rpcRes, error: rpcErr } = await supabase.rpc('delete_listing_permanently', {
-        p_listing_id: targetUuid,
+        p_listing_id: candidateId,
       });
       if (!rpcErr && rpcRes?.success) {
         rpcDone = true;

@@ -206,61 +206,64 @@ ALTER TABLE public.reports
   REFERENCES public.listings(id)
   ON DELETE CASCADE;
 
--- -------------------------------------------------------------------------
--- Step 6: Stored procedure: delete_listing_permanently
--- -------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.delete_listing_permanently(p_listing_id UUID)
+CREATE OR REPLACE FUNCTION public.delete_listing_permanently(p_listing_id TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
+  v_target_id UUID;
   v_seller_id UUID;
   v_image_urls TEXT[];
 BEGIN
-  SELECT seller_id INTO v_seller_id FROM public.listings WHERE id = p_listing_id;
-  IF v_seller_id IS NULL THEN
+  IF p_listing_id ~ '^[0-9a-fA-F-]{36}$' THEN
+    SELECT id, seller_id INTO v_target_id, v_seller_id FROM public.listings WHERE id = p_listing_id::UUID;
+  ELSE
+    SELECT id, seller_id INTO v_target_id, v_seller_id FROM public.listings WHERE slug = p_listing_id LIMIT 1;
+  END IF;
+
+  IF v_target_id IS NULL THEN
     RETURN jsonb_build_object('success', false, 'error', 'Listing not found');
   END IF;
 
   -- Security check: caller must be listing owner or service_role/postgres
-  IF current_user IN ('authenticated') AND auth.uid() IS NOT NULL AND auth.uid() <> v_seller_id THEN
+  IF auth.uid() IS NOT NULL AND auth.uid() <> v_seller_id AND current_user NOT IN ('postgres', 'service_role') THEN
     RETURN jsonb_build_object('success', false, 'error', 'Unauthorized');
   END IF;
 
   -- 1. Collect image URLs before deletion so client can purge from Storage
   SELECT array_agg(image_url) INTO v_image_urls
   FROM public.listing_images
-  WHERE listing_id = p_listing_id;
+  WHERE listing_id = v_target_id;
 
   -- 2. Preserve conversations: dissociate from listing so chats & messages remain intact
   UPDATE public.conversations
   SET listing_id = NULL
-  WHERE listing_id = p_listing_id;
+  WHERE listing_id = v_target_id;
 
   -- 3. Dissociate notifications
   UPDATE public.notifications
   SET listing_id = NULL
-  WHERE listing_id = p_listing_id;
+  WHERE listing_id = v_target_id;
 
   -- 4. Delete child records
-  DELETE FROM public.listing_images WHERE listing_id = p_listing_id;
-  DELETE FROM public.saved_items WHERE listing_id = p_listing_id;
-  DELETE FROM public.reports WHERE listing_id = p_listing_id;
+  DELETE FROM public.listing_images WHERE listing_id = v_target_id;
+  DELETE FROM public.saved_items WHERE listing_id = v_target_id;
+  DELETE FROM public.reports WHERE listing_id = v_target_id;
 
   -- 5. Total A-to-Z deletion from public.listings table
-  DELETE FROM public.listings WHERE id = p_listing_id;
+  DELETE FROM public.listings WHERE id = v_target_id;
 
   RETURN jsonb_build_object(
     'success', true,
-    'listing_id', p_listing_id,
+    'listing_id', v_target_id,
     'image_urls', COALESCE(v_image_urls, ARRAY[]::TEXT[])
   );
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.delete_listing_permanently(UUID) TO authenticated, service_role, postgres;
+GRANT EXECUTE ON FUNCTION public.delete_listing_permanently(TEXT) TO authenticated, service_role, postgres;
 
 -- -------------------------------------------------------------------------
 -- Step 7: Stored procedure: purge_expired_sold_listing_images
@@ -533,6 +536,9 @@ BEGIN
   IF array_length(v_exp_ids, 1) > 0 THEN
     -- Delete photos from listing_images table
     DELETE FROM public.listing_images WHERE listing_id = ANY(v_exp_ids);
+
+    -- Delete from saved_items so expired sold items are completely removed from saved in DB
+    DELETE FROM public.saved_items WHERE listing_id = ANY(v_exp_ids);
 
     -- Strip image URLs from specifications and mark photos_purged = true
     UPDATE public.listings
