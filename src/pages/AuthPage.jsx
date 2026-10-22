@@ -399,9 +399,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const finishAuthAndRedirect = () => {
     let redirectUrl = '/';
     const stored = safeSession.getItem('authRedirectUrl');
-    if (stored) {
+    if (stored && typeof stored === 'string') {
       safeSession.removeItem('authRedirectUrl');
-      redirectUrl = stored;
+      // Anti-Open-Redirect: only allow safe internal paths starting with '/'
+      if (stored.startsWith('/') && !stored.startsWith('//') && !stored.includes('://')) {
+        redirectUrl = stored;
+      }
     }
     handleNav(redirectUrl);
   };
@@ -1083,6 +1086,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                           onChange={(e) => setNewPassword(e.target.value)}
                           placeholder="••••••••"
                           required
+                          maxLength={72}
                           className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3.5 pr-12 text-sm font-medium text-black placeholder:text-gray-400 outline-none transition-all"
                         />
                         <button
@@ -1117,6 +1121,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                           onChange={(e) => setConfirmNewPassword(e.target.value)}
                           placeholder="••••••••"
                           required
+                          maxLength={72}
                           className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3.5 pr-12 text-sm font-medium text-black placeholder:text-gray-400 outline-none transition-all"
                         />
                         <button
@@ -1318,6 +1323,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                             onChange={(e) => setLoginPassword(e.target.value)}
                             placeholder="••••••••"
                             required
+                            maxLength={72}
                             className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-xl pl-3.5 pr-10 py-2.5 text-sm font-medium text-black placeholder:text-gray-400 outline-none transition-all"
                           />
                           <button
@@ -1499,6 +1505,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         onChange={(e) => setRegPassword(e.target.value)}
                         placeholder="••••••••"
                         required
+                        maxLength={72}
                         className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black placeholder:text-gray-400 outline-none transition-all"
                       />
                     </div>
@@ -1514,6 +1521,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         onChange={(e) => setRegConfirmPassword(e.target.value)}
                         placeholder="re-enter password"
                         required
+                        maxLength={72}
                         className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black placeholder:text-gray-400 outline-none transition-all"
                       />
                     </div>

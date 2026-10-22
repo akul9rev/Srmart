@@ -1688,6 +1688,16 @@ export function MarketplaceProvider({ children }) {
       }
     }
 
+    if (profile?.is_suspended) {
+      try { await authService.signOut(); } catch (e) {}
+      setCurrentUser(null);
+      lastSyncedUserRef.current = null;
+      try {
+        localStorage.removeItem('srmart_auth_session');
+      } catch (e) {}
+      throw new Error('Your account has been suspended for violating community guidelines. Please contact campus support.');
+    }
+
     const emailName = sessionUser.email ? sessionUser.email.split('@')[0] : 'Student';
     const fallbackName = emailName.charAt(0).toUpperCase() + emailName.slice(1);
 
