@@ -478,92 +478,87 @@ $$;
 GRANT EXECUTE ON FUNCTION public.admin_delete_listing(TEXT) TO postgres, authenticated, service_role;
 
 -- -------------------------------------------------------------------------
--- Step 11: IMMEDIATE DATABASE CLEANUP OF STALE DATA
+-- Step 11: IMMEDIATE DATABASE CLEANUP OF STALE DATA (No tables created)
 -- -------------------------------------------------------------------------
+DO $$
+DECLARE
+  v_del_ids UUID[];
+  v_exp_ids UUID[];
+  v_del_count INT := 0;
+  v_exp_count INT := 0;
+BEGIN
+  -- 11A. Find and wipe ALL legacy deleted or hidden listings (Total data A-to-Z)
+  SELECT COALESCE(array_agg(id), ARRAY[]::UUID[])
+  INTO v_del_ids
+  FROM public.listings
+  WHERE status IN ('deleted', 'hidden')
+     OR specifications->>'deleted' = 'true'
+     OR specifications->>'is_deleted' = 'true';
 
--- 11A. Find and wipe ALL legacy deleted or hidden listings (Total data A-to-Z)
-CREATE TEMP TABLE tmp_listings_to_delete ON COMMIT DROP AS
-SELECT id, title
-FROM public.listings
-WHERE status IN ('deleted', 'hidden')
-   OR specifications->>'deleted' = 'true'
-   OR specifications->>'is_deleted' = 'true';
+  IF array_length(v_del_ids, 1) > 0 THEN
+    -- Unlink conversations (Preserve 100% of chats and messages!)
+    UPDATE public.conversations
+    SET listing_id = NULL
+    WHERE listing_id = ANY(v_del_ids);
 
--- Unlink conversations (Preserve 100% of chats and messages!)
-UPDATE public.conversations
-SET listing_id = NULL
-WHERE listing_id IN (SELECT id FROM tmp_listings_to_delete);
+    -- Unlink notifications
+    UPDATE public.notifications
+    SET listing_id = NULL
+    WHERE listing_id = ANY(v_del_ids);
 
--- Unlink notifications
-UPDATE public.notifications
-SET listing_id = NULL
-WHERE listing_id IN (SELECT id FROM tmp_listings_to_delete);
+    -- Delete child records
+    DELETE FROM public.listing_images WHERE listing_id = ANY(v_del_ids);
+    DELETE FROM public.saved_items WHERE listing_id = ANY(v_del_ids);
+    DELETE FROM public.reports WHERE listing_id = ANY(v_del_ids);
 
--- Delete child records
-DELETE FROM public.listing_images
-WHERE listing_id IN (SELECT id FROM tmp_listings_to_delete);
+    -- Total A to Z deletion from public.listings table
+    DELETE FROM public.listings WHERE id = ANY(v_del_ids);
+    GET DIAGNOSTICS v_del_count = ROW_COUNT;
+    
+    RAISE NOTICE 'Deleted/Hidden listings permanently removed: %', v_del_count;
+  END IF;
 
-DELETE FROM public.saved_items
-WHERE listing_id IN (SELECT id FROM tmp_listings_to_delete);
+  -- 11B. Find and wipe photos for ALL sold listings past 7 days
+  SELECT COALESCE(array_agg(id), ARRAY[]::UUID[])
+  INTO v_exp_ids
+  FROM public.listings
+  WHERE (status = 'sold' OR status = 'archived')
+    AND (
+      (auto_delete_at IS NOT NULL AND auto_delete_at <= NOW())
+      OR (sold_at IS NOT NULL AND sold_at <= NOW() - INTERVAL '7 days')
+      OR (sold_at IS NULL AND created_at <= NOW() - INTERVAL '7 days')
+      OR (specifications->>'photos_purged' = 'true')
+    );
 
-DELETE FROM public.reports
-WHERE listing_id IN (SELECT id FROM tmp_listings_to_delete);
+  IF array_length(v_exp_ids, 1) > 0 THEN
+    -- Delete photos from listing_images table
+    DELETE FROM public.listing_images WHERE listing_id = ANY(v_exp_ids);
 
--- Total A to Z deletion from public.listings table
-DELETE FROM public.listings
-WHERE id IN (SELECT id FROM tmp_listings_to_delete);
+    -- Strip image URLs from specifications and mark photos_purged = true
+    UPDATE public.listings
+    SET specifications = jsonb_set(
+          COALESCE(specifications, '{}'::jsonb)
+          - 'coverImage'
+          - 'cover_image'
+          - 'originalImages'
+          - 'coverViewImages'
+          - 'coverViewConfigs'
+          - 'savedCropConfigs',
+          '{photos_purged}', 'true'::jsonb
+        ),
+        auto_delete_at = NULL,
+        updated_at = NOW()
+    WHERE id = ANY(v_exp_ids);
 
+    GET DIAGNOSTICS v_exp_count = ROW_COUNT;
+    RAISE NOTICE 'Expired sold listings photos purged: %', v_exp_count;
+  END IF;
 
--- 11B. Find and wipe photos for ALL sold listings past 7 days
-CREATE TEMP TABLE tmp_expired_sold_listings ON COMMIT DROP AS
-SELECT id, title
-FROM public.listings
-WHERE (status = 'sold' OR status = 'archived')
-  AND (
-    (auto_delete_at IS NOT NULL AND auto_delete_at <= NOW())
-    OR (sold_at IS NOT NULL AND sold_at <= NOW() - INTERVAL '7 days')
-    OR (sold_at IS NULL AND created_at <= NOW() - INTERVAL '7 days')
-    OR (specifications->>'photos_purged' = 'true')
-  );
-
--- Delete photos from listing_images table
-DELETE FROM public.listing_images
-WHERE listing_id IN (SELECT id FROM tmp_expired_sold_listings);
-
--- Strip image URLs from specifications and mark photos_purged = true
-UPDATE public.listings
-SET specifications = jsonb_set(
-      COALESCE(specifications, '{}'::jsonb)
-      - 'coverImage'
-      - 'cover_image'
-      - 'originalImages'
-      - 'coverViewImages'
-      - 'coverViewConfigs'
-      - 'savedCropConfigs',
-      '{photos_purged}', 'true'::jsonb
-    ),
-    auto_delete_at = NULL,
-    updated_at = NOW()
-WHERE id IN (SELECT id FROM tmp_expired_sold_listings);
-
--- Ensure all sold listings have sold_at set
-UPDATE public.listings
-SET sold_at = COALESCE(sold_at, created_at, NOW())
-WHERE status = 'sold' AND sold_at IS NULL;
-
--- 11C. Store verification counts before transaction ends
-CREATE TEMP TABLE tmp_cleanup_results ON COMMIT DROP (
-  cleanup_action TEXT,
-  count_affected INT
-);
-
-INSERT INTO tmp_cleanup_results (cleanup_action, count_affected)
-VALUES 
-  ('Deleted / Hidden Listings Permanently Removed', (SELECT count(*)::int FROM tmp_listings_to_delete)),
-  ('Expired Sold Listings (Photos & Data Purged)', (SELECT count(*)::int FROM tmp_expired_sold_listings)),
-  ('Remaining Active Available Listings', (SELECT count(*)::int FROM public.listings WHERE status = 'available')),
-  ('Remaining Sold Listings (< 7 Days, Photos Kept)', (SELECT count(*)::int FROM public.listings WHERE status = 'sold' AND (specifications->>'photos_purged' IS NULL OR specifications->>'photos_purged' <> 'true'))),
-  ('Remaining Expired Sold Listings (Photos Purged)', (SELECT count(*)::int FROM public.listings WHERE (status = 'sold' OR status = 'archived') AND specifications->>'photos_purged' = 'true'));
+  -- Ensure all sold listings have sold_at set
+  UPDATE public.listings
+  SET sold_at = COALESCE(sold_at, created_at, NOW())
+  WHERE status = 'sold' AND sold_at IS NULL;
+END $$;
 
 -- Helper to retrieve results after commit
 CREATE OR REPLACE FUNCTION public.get_listings_cleanup_summary()
@@ -575,7 +570,7 @@ LANGUAGE sql
 SECURITY DEFINER
 AS $$
   SELECT 
-    'Deleted / Hidden Listings Remaining' AS cleanup_action,
+    'Deleted / Hidden Listings Remaining in Database' AS cleanup_action,
     (SELECT count(*)::int FROM public.listings WHERE status IN ('deleted', 'hidden')) AS count_affected
   UNION ALL
   SELECT 
@@ -597,3 +592,4 @@ COMMIT;
 -- Step 12: Visual Results Display (Displayed directly in Supabase Results)
 -- =========================================================================
 SELECT * FROM public.get_listings_cleanup_summary();
+
