@@ -4,21 +4,19 @@
 -- 1. For Deleted Items:
 --    - Total data (A to Z) deleted from public.listings, listing_images,
 --      saved_items, and reports.
---    - Catches BOTH status = 'deleted' AND status = 'hidden'.
 --    - Chat conversations & messages are 100% PRESERVED via ON DELETE SET NULL.
 -- 2. For Sold Items Past 7 Days:
---    - All photos deleted from listing_images, specifications, and storage.
+--    - All photos permanently deleted from listing_images and specifications.
 --    - Listing row remains with status = 'sold' and photos_purged = true.
+--    - Listing data is ONLY accessible/visible by the seller when opened.
+--    - Expired sold listing is completely removed from public.saved_items.
 --    - Chat conversations & messages are 100% PRESERVED.
 -- 3. Output:
---    - Displays an exact summary table in Supabase SQL Editor so you can
---      verify the precise number of rows cleaned up.
+--    - Detailed diagnostic summary showing remaining photos count across tables.
 -- =========================================================================
 
-BEGIN;
-
 -- -------------------------------------------------------------------------
--- Step 1: Allow 'deleted' in listings status constraint
+-- Step 1: Ensure listings status constraint allows 'deleted'
 -- -------------------------------------------------------------------------
 DO $$
 BEGIN
@@ -30,7 +28,7 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- -------------------------------------------------------------------------
--- Step 1B: RLS: Only seller can see listings sold past 7 days when opened
+-- Step 2: RLS: Only seller can see listings sold past 7 days when opened
 -- -------------------------------------------------------------------------
 DROP POLICY IF EXISTS "Active and sold listings viewable by public, hidden only by owner" ON public.listings;
 CREATE POLICY "Active and sold listings viewable by public, hidden only by owner"
@@ -42,7 +40,7 @@ CREATE POLICY "Active and sold listings viewable by public, hidden only by owner
   );
 
 -- -------------------------------------------------------------------------
--- Step 2: Ensure conversations.listing_id is nullable and has ON DELETE SET NULL
+-- Step 3: Ensure conversations.listing_id is nullable and has ON DELETE SET NULL
 -- -------------------------------------------------------------------------
 ALTER TABLE public.conversations 
   ALTER COLUMN listing_id DROP NOT NULL;
@@ -70,7 +68,7 @@ ALTER TABLE public.conversations
   ON DELETE SET NULL;
 
 -- -------------------------------------------------------------------------
--- Step 3: Ensure notifications.listing_id is nullable and has ON DELETE SET NULL
+-- Step 4: Ensure notifications.listing_id is nullable and has ON DELETE SET NULL
 -- -------------------------------------------------------------------------
 DO $$
 BEGIN
@@ -102,7 +100,7 @@ ALTER TABLE public.notifications
   ON DELETE SET NULL;
 
 -- -------------------------------------------------------------------------
--- Step 4: Update conversation validation trigger to allow ON DELETE SET NULL
+-- Step 5: Update conversation validation trigger to allow ON DELETE SET NULL
 -- -------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.validate_conversation_participants()
 RETURNS TRIGGER AS $$
@@ -147,7 +145,7 @@ CREATE TRIGGER trg_validate_conversation
   FOR EACH ROW EXECUTE FUNCTION public.validate_conversation_participants();
 
 -- -------------------------------------------------------------------------
--- Step 5: Ensure child tables CASCADE delete when listing is deleted
+-- Step 6: Ensure child tables CASCADE delete when listing is deleted
 -- -------------------------------------------------------------------------
 -- A. listing_images
 DO $$
@@ -218,6 +216,9 @@ ALTER TABLE public.reports
   REFERENCES public.listings(id)
   ON DELETE CASCADE;
 
+-- -------------------------------------------------------------------------
+-- Step 7: Stored procedure: delete_listing_permanently
+-- -------------------------------------------------------------------------
 DROP FUNCTION IF EXISTS public.delete_listing_permanently(UUID);
 DROP FUNCTION IF EXISTS public.delete_listing_permanently(TEXT);
 CREATE OR REPLACE FUNCTION public.delete_listing_permanently(p_listing_id TEXT)
@@ -246,7 +247,7 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'Unauthorized');
   END IF;
 
-  -- 1. Collect image URLs before deletion so client can purge from Storage
+  -- 1. Collect image URLs before deletion
   SELECT array_agg(image_url) INTO v_image_urls
   FROM public.listing_images
   WHERE listing_id = v_target_id;
@@ -280,7 +281,7 @@ $$;
 GRANT EXECUTE ON FUNCTION public.delete_listing_permanently(TEXT) TO authenticated, service_role, postgres;
 
 -- -------------------------------------------------------------------------
--- Step 7: Stored procedure: purge_expired_sold_listing_images
+-- Step 8: Stored procedure: purge_expired_sold_listing_images
 -- -------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.purge_expired_sold_listing_images(p_listing_id UUID)
 RETURNS JSONB
@@ -302,10 +303,6 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'Listing not found');
   END IF;
 
-  IF v_listing.status <> 'sold' AND v_listing.status <> 'archived' THEN
-    RETURN jsonb_build_object('success', false, 'error', 'Listing is not sold');
-  END IF;
-
   -- 1. Collect image URLs
   SELECT array_agg(image_url) INTO v_image_urls
   FROM public.listing_images
@@ -315,17 +312,24 @@ BEGIN
   DELETE FROM public.listing_images WHERE listing_id = p_listing_id;
   GET DIAGNOSTICS v_deleted_count = ROW_COUNT;
 
-  -- 3. Strip photos from specifications, mark photos_purged = true, keep listing row
+  -- 3. Delete from saved_items
+  DELETE FROM public.saved_items WHERE listing_id = p_listing_id;
+
+  -- 4. Strip photos from specifications, mark photos_purged = true, keep listing row with status = 'sold'
   UPDATE public.listings
-  SET specifications = jsonb_set(
+  SET status = 'sold',
+      specifications = (
         COALESCE(specifications, '{}'::jsonb)
         - 'coverImage'
         - 'cover_image'
         - 'originalImages'
         - 'coverViewImages'
         - 'coverViewConfigs'
-        - 'savedCropConfigs',
-        '{photos_purged}', 'true'::jsonb
+        - 'savedCropConfigs'
+        - 'image'
+        - 'images'
+        - 'photos'
+        || jsonb_build_object('photos_purged', true)
       ),
       auto_delete_at = NULL,
       updated_at = NOW()
@@ -343,7 +347,7 @@ $$;
 GRANT EXECUTE ON FUNCTION public.purge_expired_sold_listing_images(UUID) TO authenticated, service_role, postgres;
 
 -- -------------------------------------------------------------------------
--- Step 8: Stored procedure: cleanup_all_expired_sold_images
+-- Step 9: Stored procedure: cleanup_all_expired_sold_images
 -- -------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.cleanup_all_expired_sold_images()
 RETURNS JSONB
@@ -373,6 +377,9 @@ BEGIN
     END IF;
   END LOOP;
 
+  -- Also purge orphaned records from listing_images where listing no longer exists
+  DELETE FROM public.listing_images WHERE listing_id NOT IN (SELECT id FROM public.listings);
+
   RETURN jsonb_build_object(
     'success', true,
     'purged_listings', v_purged_count
@@ -383,7 +390,49 @@ $$;
 GRANT EXECUTE ON FUNCTION public.cleanup_all_expired_sold_images() TO authenticated, service_role, postgres;
 
 -- -------------------------------------------------------------------------
--- Step 9: Helper function to test expiring any listing by title or UUID
+-- Step 10: Automatic Database Trigger for Expired Sold Listings
+-- Automatically deletes photos & saved_items whenever an expired sold item is touched
+-- -------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.auto_purge_expired_sold_trigger_fn()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.status = 'sold' AND (
+    (NEW.auto_delete_at IS NOT NULL AND NEW.auto_delete_at <= NOW())
+    OR (NEW.sold_at IS NOT NULL AND NEW.sold_at <= NOW() - INTERVAL '7 days')
+    OR (NEW.specifications->>'photos_purged' = 'true')
+  ) THEN
+    -- Delete photos from listing_images table
+    DELETE FROM public.listing_images WHERE listing_id = NEW.id;
+    -- Delete from saved_items table
+    DELETE FROM public.saved_items WHERE listing_id = NEW.id;
+    -- Clean specifications photo keys
+    NEW.specifications := (
+      COALESCE(NEW.specifications, '{}'::jsonb)
+      - 'coverImage'
+      - 'cover_image'
+      - 'originalImages'
+      - 'coverViewImages'
+      - 'coverViewConfigs'
+      - 'savedCropConfigs'
+      - 'image'
+      - 'images'
+      - 'photos'
+      || jsonb_build_object('photos_purged', true)
+    );
+    NEW.auto_delete_at := NULL;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_auto_purge_expired_sold ON public.listings;
+CREATE TRIGGER trg_auto_purge_expired_sold
+  BEFORE UPDATE ON public.listings
+  FOR EACH ROW
+  EXECUTE FUNCTION public.auto_purge_expired_sold_trigger_fn();
+
+-- -------------------------------------------------------------------------
+-- Step 11: Helper function to test/simulate expiring any listing by Title or UUID
 -- -------------------------------------------------------------------------
 DROP FUNCTION IF EXISTS public.test_expire_sold_listing(UUID);
 DROP FUNCTION IF EXISTS public.test_expire_sold_listing(TEXT);
@@ -401,71 +450,9 @@ SET search_path = public, extensions
 AS $$
 DECLARE
   v_id UUID;
-  v_rec RECORD;
-BEGIN
-  -- Try finding by UUID or Title
-  IF p_title_or_id ~ '^[0-9a-fA-F-]{36}$' THEN
-    SELECT id, l.title INTO v_id, v_rec.title FROM public.listings l WHERE id = p_title_or_id::UUID;
-  ELSE
-    SELECT id, l.title INTO v_id, v_rec.title FROM public.listings l WHERE l.title ILIKE '%' || p_title_or_id || '%' LIMIT 1;
-  END IF;
-
-  IF v_id IS NULL THEN
-    RAISE EXCEPTION 'No listing found matching "%"', p_title_or_id;
-  END IF;
-
-  -- Purge photos from listing_images
-  DELETE FROM public.listing_images WHERE listing_id = v_id;
-
-  -- Mark sold 8 days ago and purge specifications
-  UPDATE public.listings
-  SET status = 'sold',
-      sold_at = NOW() - INTERVAL '8 days',
-      auto_delete_at = NOW() - INTERVAL '1 day',
-      specifications = jsonb_set(
-        COALESCE(specifications, '{}'::jsonb)
-        - 'coverImage'
-        - 'cover_image'
-        - 'originalImages'
-        - 'coverViewImages'
-        - 'coverViewConfigs'
-        - 'savedCropConfigs',
-        '{photos_purged}', 'true'::jsonb
-      ),
-      updated_at = NOW()
-  WHERE id = v_id;
-
-  RETURN QUERY
-  SELECT 
-    'Listing marked sold past 7 days & photos purged'::TEXT,
-    v_id,
-    v_rec.title,
-    'sold'::TEXT,
-    true;
-END;
-$$;
-
-GRANT EXECUTE ON FUNCTION public.test_expire_sold_listing(TEXT) TO postgres, authenticated, service_role;
-
--- -------------------------------------------------------------------------
--- Step 10: Helper function to delete any listing permanently by title or UUID
--- -------------------------------------------------------------------------
-DROP FUNCTION IF EXISTS public.admin_delete_listing(UUID);
-DROP FUNCTION IF EXISTS public.admin_delete_listing(TEXT);
-CREATE OR REPLACE FUNCTION public.admin_delete_listing(p_title_or_id TEXT)
-RETURNS TABLE (
-  action TEXT,
-  deleted_id UUID,
-  deleted_title TEXT
-)
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public, extensions
-AS $$
-DECLARE
-  v_id UUID;
   v_title TEXT;
 BEGIN
+  -- Try finding by UUID or Title
   IF p_title_or_id ~ '^[0-9a-fA-F-]{36}$' THEN
     SELECT id, l.title INTO v_id, v_title FROM public.listings l WHERE id = p_title_or_id::UUID;
   ELSE
@@ -476,39 +463,56 @@ BEGIN
     RAISE EXCEPTION 'No listing found matching "%"', p_title_or_id;
   END IF;
 
-  -- 1. Preserve chat conversations: unlink listing
-  UPDATE public.conversations SET listing_id = NULL WHERE listing_id = v_id;
-  UPDATE public.notifications SET listing_id = NULL WHERE listing_id = v_id;
-
-  -- 2. Delete child records
+  -- 1. Purge photos from listing_images
   DELETE FROM public.listing_images WHERE listing_id = v_id;
-  DELETE FROM public.saved_items WHERE listing_id = v_id;
-  DELETE FROM public.reports WHERE listing_id = v_id;
 
-  -- 3. Delete from listings
-  DELETE FROM public.listings WHERE id = v_id;
+  -- 2. Delete from saved_items
+  DELETE FROM public.saved_items WHERE listing_id = v_id;
+
+  -- 3. Mark sold 8 days ago and purge specifications
+  UPDATE public.listings
+  SET status = 'sold',
+      sold_at = NOW() - INTERVAL '8 days',
+      auto_delete_at = NULL,
+      specifications = (
+        COALESCE(specifications, '{}'::jsonb)
+        - 'coverImage'
+        - 'cover_image'
+        - 'originalImages'
+        - 'coverViewImages'
+        - 'coverViewConfigs'
+        - 'savedCropConfigs'
+        - 'image'
+        - 'images'
+        - 'photos'
+        || jsonb_build_object('photos_purged', true)
+      ),
+      updated_at = NOW()
+  WHERE id = v_id;
 
   RETURN QUERY
   SELECT 
-    'Listing and all related data permanently deleted (Chats preserved)'::TEXT,
+    'Listing marked sold past 7 days & photos purged'::TEXT,
     v_id,
-    v_title;
+    v_title,
+    'sold'::TEXT,
+    true;
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.admin_delete_listing(TEXT) TO postgres, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.test_expire_sold_listing(TEXT) TO postgres, authenticated, service_role;
 
 -- -------------------------------------------------------------------------
--- Step 11: IMMEDIATE DATABASE CLEANUP OF STALE DATA (No tables created)
+-- Step 12: IMMEDIATE DATABASE PURGE OF EXISTING SOLD & DELETED ITEMS
 -- -------------------------------------------------------------------------
 DO $$
 DECLARE
   v_del_ids UUID[];
-  v_exp_ids UUID[];
+  v_sold_ids UUID[];
   v_del_count INT := 0;
-  v_exp_count INT := 0;
+  v_sold_count INT := 0;
 BEGIN
-  -- 11A. Find and wipe ALL legacy deleted or hidden listings (Total data A-to-Z)
+  -- 12A. Delete legacy deleted/hidden listings (Total data A-to-Z removed)
   SELECT COALESCE(array_agg(id), ARRAY[]::UUID[])
   INTO v_del_ids
   FROM public.listings
@@ -518,77 +522,65 @@ BEGIN
 
   IF array_length(v_del_ids, 1) > 0 THEN
     -- Unlink conversations (Preserve 100% of chats and messages!)
-    UPDATE public.conversations
-    SET listing_id = NULL
-    WHERE listing_id = ANY(v_del_ids);
-
-    -- Unlink notifications
-    UPDATE public.notifications
-    SET listing_id = NULL
-    WHERE listing_id = ANY(v_del_ids);
+    UPDATE public.conversations SET listing_id = NULL WHERE listing_id = ANY(v_del_ids);
+    UPDATE public.notifications SET listing_id = NULL WHERE listing_id = ANY(v_del_ids);
 
     -- Delete child records
     DELETE FROM public.listing_images WHERE listing_id = ANY(v_del_ids);
     DELETE FROM public.saved_items WHERE listing_id = ANY(v_del_ids);
     DELETE FROM public.reports WHERE listing_id = ANY(v_del_ids);
 
-    -- Total A to Z deletion from public.listings table
+    -- Delete listing rows
     DELETE FROM public.listings WHERE id = ANY(v_del_ids);
     GET DIAGNOSTICS v_del_count = ROW_COUNT;
-    
     RAISE NOTICE 'Deleted/Hidden listings permanently removed: %', v_del_count;
   END IF;
 
-  -- 11B. Find and wipe photos & saved items for ALL sold listings
+  -- 12B. Purge photos & saved items for ALL sold listings in the database
   SELECT COALESCE(array_agg(id), ARRAY[]::UUID[])
-  INTO v_exp_ids
+  INTO v_sold_ids
   FROM public.listings
   WHERE status IN ('sold', 'archived');
 
-  IF v_exp_ids IS NOT NULL AND array_length(v_exp_ids, 1) > 0 THEN
+  IF array_length(v_sold_ids, 1) > 0 THEN
     -- Delete all photos from listing_images table
-    DELETE FROM public.listing_images WHERE listing_id = ANY(v_exp_ids);
+    DELETE FROM public.listing_images WHERE listing_id = ANY(v_sold_ids);
 
-    -- Delete from saved_items so expired sold items are completely removed from saved in DB
-    DELETE FROM public.saved_items WHERE listing_id = ANY(v_exp_ids);
+    -- Delete from saved_items
+    DELETE FROM public.saved_items WHERE listing_id = ANY(v_sold_ids);
 
-    -- Strip image URLs from specifications, set sold_at to 8 days ago, and mark photos_purged = true
+    -- Strip image specifications, mark photos_purged = true, keep listing row with status = 'sold'
     UPDATE public.listings
     SET status = 'sold',
-        sold_at = NOW() - INTERVAL '8 days',
-        auto_delete_at = NOW() - INTERVAL '1 day',
-        specifications = jsonb_set(
+        sold_at = COALESCE(sold_at, NOW() - INTERVAL '8 days'),
+        auto_delete_at = NULL,
+        specifications = (
           COALESCE(specifications, '{}'::jsonb)
           - 'coverImage'
           - 'cover_image'
           - 'originalImages'
           - 'coverViewImages'
           - 'coverViewConfigs'
-          - 'savedCropConfigs',
-          '{photos_purged}', 'true'::jsonb
+          - 'savedCropConfigs'
+          - 'image'
+          - 'images'
+          - 'photos'
+          || jsonb_build_object('photos_purged', true)
         ),
         updated_at = NOW()
-    WHERE id = ANY(v_exp_ids);
+    WHERE id = ANY(v_sold_ids);
 
-    GET DIAGNOSTICS v_exp_count = ROW_COUNT;
-    RAISE NOTICE 'Sold listings photos purged: %', v_exp_count;
+    GET DIAGNOSTICS v_sold_count = ROW_COUNT;
+    RAISE NOTICE 'Sold listings photos purged: %', v_sold_count;
   END IF;
 
-  -- 11C. Delete storage objects if permissions allow
-  BEGIN
-    ALTER TABLE storage.objects DISABLE TRIGGER ALL;
-    DELETE FROM storage.objects WHERE bucket_id = 'listing-images';
-    ALTER TABLE storage.objects ENABLE TRIGGER ALL;
-  EXCEPTION WHEN OTHERS THEN
-    BEGIN
-      DELETE FROM storage.objects WHERE bucket_id = 'listing-images';
-    EXCEPTION WHEN OTHERS THEN
-      NULL;
-    END;
-  END;
+  -- 12C. Purge any orphan photos from listing_images where listing no longer exists
+  DELETE FROM public.listing_images WHERE listing_id NOT IN (SELECT id FROM public.listings);
 END $$;
 
--- Helper to retrieve results after commit
+-- -------------------------------------------------------------------------
+-- Step 13: Summary & Verification Function
+-- -------------------------------------------------------------------------
 DROP FUNCTION IF EXISTS public.get_listings_cleanup_summary();
 CREATE OR REPLACE FUNCTION public.get_listings_cleanup_summary()
 RETURNS TABLE (
@@ -599,8 +591,12 @@ LANGUAGE sql
 SECURITY DEFINER
 AS $$
   SELECT 
-    'Remaining Photos in listing_images table' AS verification_check,
+    'Remaining Photos in listing_images for Sold Listings' AS verification_check,
     (SELECT count(*)::int FROM public.listing_images WHERE listing_id IN (SELECT id FROM public.listings WHERE status = 'sold')) AS count_in_database
+  UNION ALL
+  SELECT 
+    'Orphan Photos in listing_images (No listing exists)',
+    (SELECT count(*)::int FROM public.listing_images WHERE listing_id NOT IN (SELECT id FROM public.listings))
   UNION ALL
   SELECT 
     'Remaining Sold Items in saved_items table',
@@ -615,10 +611,5 @@ AS $$
     (SELECT count(*)::int FROM public.listings WHERE status = 'available');
 $$;
 
-COMMIT;
-
--- =========================================================================
--- Step 12: Visual Results Display (Displayed directly in Supabase Results)
--- =========================================================================
+-- Run verification
 SELECT * FROM public.get_listings_cleanup_summary();
-

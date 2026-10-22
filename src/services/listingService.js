@@ -1057,25 +1057,6 @@ export const listingService = {
   },
 
   /**
-   * Toggle or set sold status (7-day storage lifecycle management)
-   */
-  async toggleSoldStatus(listingId, currentStatus) {
-    const isSoldOrArchived = currentStatus === 'sold' || currentStatus === 'archived';
-    const newStatus = isSoldOrArchived ? 'available' : 'sold';
-    const payload = { status: newStatus };
-    if (newStatus === 'sold') {
-      const now = new Date();
-      const autoDelete = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-      payload.sold_at = now.toISOString();
-      payload.auto_delete_at = autoDelete.toISOString();
-    } else {
-      payload.sold_at = null;
-      payload.auto_delete_at = null;
-    }
-    return this.updateListing(listingId, payload);
-  },
-
-  /**
    * Permanently purge all photos from Supabase Storage bucket 'listing-images'
    * and clean up the listing_images table records for a given listing.
    */
@@ -1144,10 +1125,18 @@ export const listingService = {
       // 4. Permanently remove all storage files from bucket 'listing-images'
       const { removedCount } = await deleteStorageFiles(candidateUrls, 'listing-images');
 
-      // 5. Delete records from listing_images table
-      await supabase.from('listing_images').delete().eq('listing_id', targetUuid);
+      // 5. Invoke security definer RPC function to clean database records across tables
+      try {
+        await supabase.rpc('purge_expired_sold_listing_images', { p_listing_id: targetUuid });
+      } catch (rpcErr) {}
 
-      // 6. Clean image references from specifications and transition to 'archived'
+      // 6. Explicitly delete records from listing_images and saved_items tables
+      try {
+        await supabase.from('listing_images').delete().eq('listing_id', targetUuid);
+        await supabase.from('saved_items').delete().eq('listing_id', targetUuid);
+      } catch (delErr) {}
+
+      // 7. Clean image references from specifications and preserve sold status for seller
       try {
         const rawSpecs = specs && typeof specs === 'object' ? specs : {};
         const cleanedSpecs = { ...rawSpecs };
@@ -1157,6 +1146,9 @@ export const listingService = {
         delete cleanedSpecs.coverViewImages;
         delete cleanedSpecs.coverViewConfigs;
         delete cleanedSpecs.savedCropConfigs;
+        delete cleanedSpecs.image;
+        delete cleanedSpecs.images;
+        delete cleanedSpecs.photos;
 
         await supabase
           .from('listings')
