@@ -1031,33 +1031,27 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 </div>
 
                 <div className="flex items-center gap-2 sm:gap-2.5 relative z-10 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10 flex-wrap">
-                  {checkIsSold(item) && isPastGracePeriod(item) ? (
-                    <button
-                      onClick={() => handleNav('/publish')}
-                      className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
-                      title="Sell this item again as a new listing"
-                    >
-                      Sell Again
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => setSoldModalItem(item)}
-                      className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                        checkIsSold(item)
-                          ? 'bg-white/10 text-white hover:bg-white/20 border border-white/20'
-                          : 'bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/40'
-                      }`}
-                    >
-                      {checkIsSold(item) ? 'Re-List' : 'Mark as Sold'}
-                    </button>
-                  )}
+                  {!(checkIsSold(item) && isPastGracePeriod(item)) && (
+                    <>
+                      <button
+                        onClick={() => setSoldModalItem(item)}
+                        className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                          checkIsSold(item)
+                            ? 'bg-white/10 text-white hover:bg-white/20 border border-white/20'
+                            : 'bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/40'
+                        }`}
+                      >
+                        {checkIsSold(item) ? 'Re-List' : 'Mark as Sold'}
+                      </button>
 
-                  <button
-                    onClick={() => handleNav(`/publish?edit=${item.id || item.slug}`)}
-                    className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
-                  >
-                    Edit
-                  </button>
+                      <button
+                        onClick={() => handleNav(`/publish?edit=${item.id || item.slug}`)}
+                        className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                    </>
+                  )}
 
                   <button
                     onClick={() => setDeleteModalItem(item)}
