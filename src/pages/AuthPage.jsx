@@ -4,7 +4,7 @@ import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { supabase } from '../lib/supabaseClient';
-import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus } from '../services/authService';
+import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus } from '../services/authService';
 
 const safeStorage = {
   getItem: (key) => {
@@ -119,7 +119,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return () => clearInterval(timer);
   }, [cooldownSeconds]);
 
-  const { loginUser, registerUser, loginWithGoogle, loginWithGoogleIdToken, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, isPasswordRecoveryMode, setIsPasswordRecoveryMode, showToast } = useMarketplace();
+  const { loginUser, registerUser, resendVerificationEmail, loginWithGoogle, loginWithGoogleIdToken, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, isPasswordRecoveryMode, setIsPasswordRecoveryMode, showToast } = useMarketplace();
 
   // Form states
   const [loginEmail, setLoginEmail] = useState('');
@@ -136,6 +136,48 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [errorShakeKey, setErrorShakeKey] = useState(0);
   const [successMessage, setSuccessMessage] = useState('');
   const [registeredEmailPendingConfirm, setRegisteredEmailPendingConfirm] = useState(null);
+  const [unconfirmedEmailPending, setUnconfirmedEmailPending] = useState(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [isResendingVerification, setIsResendingVerification] = useState(false);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => prev - 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
+  const handleResendVerification = async () => {
+    const targetEmail = (unconfirmedEmailPending || registeredEmailPendingConfirm || loginEmail || regEmail || '').trim().toLowerCase();
+    if (!targetEmail) {
+      showError('Please enter your email address to resend the activation link.');
+      return;
+    }
+    if (resendCooldown > 0) {
+      showError(`Please wait ${resendCooldown} seconds before requesting another activation link.`);
+      return;
+    }
+    const status = getVerificationRateLimitStatus(targetEmail);
+    if (status.isLimited) {
+      showError(`Hourly limit reached: 3 verification emails have already been sent to ${targetEmail} in the last hour. Please check your Spam / Junk folder or try again in ${status.minutesLeft} minute${status.minutesLeft > 1 ? 's' : ''}.`);
+      return;
+    }
+
+    try {
+      setIsResendingVerification(true);
+      setErrorMessage('');
+      const res = await resendVerificationEmail(targetEmail);
+      setResendCooldown(60);
+      setSuccessMessage(res.message || `A fresh activation link has been sent to ${targetEmail}. Please check your inbox.`);
+    } catch (err) {
+      setResendCooldown(60);
+      const norm = normalizeError(err, 'auth');
+      showError(norm.userMessage || norm.message || String(err?.message || err));
+    } finally {
+      setIsResendingVerification(false);
+    }
+  };
 
   const showError = (msg) => {
     if (!msg) return;
@@ -588,6 +630,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const res = await loginUser(loginEmail.trim(), loginPassword);
 
       if (res?.error) {
+        if (res?.requiresEmailConfirmation) {
+          setUnconfirmedEmailPending(res.unconfirmedEmail || loginEmail.trim().toLowerCase());
+        }
         const norm = normalizeError(res.error, 'auth');
         showError(norm.userMessage || norm.message || String(res.error));
         return;
@@ -652,6 +697,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
 
+    const cleanRegEmail = regEmail.trim().toLowerCase();
+    const rateStatus = getVerificationRateLimitStatus(cleanRegEmail);
+    if (rateStatus.isLimited) {
+      showError(`Hourly limit reached: 3 verification emails have already been sent to ${cleanRegEmail} in the last hour. Please check your inbox (and spam folder) or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       const res = await registerUser(regName, regEmail, regDepartment, regYear, regPassword);
@@ -662,8 +714,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
 
       if (res?.requiresConfirmation) {
-        const confirmedEmail = regEmail.trim().toLowerCase();
+        const confirmedEmail = cleanRegEmail;
         setRegisteredEmailPendingConfirm(confirmedEmail);
+        setUnconfirmedEmailPending(confirmedEmail);
         setLoginEmail(confirmedEmail);
         setErrorMessage('');
         setSuccessMessage(`Activation link sent to ${confirmedEmail}! Please check your inbox and spam folder.`);
@@ -1390,6 +1443,47 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         </div>
                       )}
 
+                      {/* Unconfirmed Email Action Card on Login */}
+                      {unconfirmedEmailPending && !isRegister && (
+                        <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs space-y-2 text-amber-900 animate-fadeIn text-left">
+                          <div className="flex items-start gap-2">
+                            <span className="text-base flex-shrink-0">📬</span>
+                            <div>
+                              <p className="font-semibold text-amber-950">Email confirmation required</p>
+                              <p className="text-amber-800 text-[11px] mt-0.5">
+                                Activation link sent to <strong>{unconfirmedEmailPending}</strong>. Please check your inbox and spam folder before logging in.
+                              </p>
+                            </div>
+                          </div>
+                          <div className="pt-1 flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              disabled={isResendingVerification || resendCooldown > 0}
+                              onClick={handleResendVerification}
+                              className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition-all ${
+                                resendCooldown > 0 || isResendingVerification
+                                  ? 'bg-amber-100 text-amber-500 border-amber-200 cursor-not-allowed'
+                                  : 'bg-white text-black border-amber-400 hover:bg-amber-100 cursor-pointer shadow-xs'
+                              }`}
+                            >
+                              {isResendingVerification
+                                ? 'Sending...'
+                                : resendCooldown > 0
+                                ? `Resend in ${resendCooldown}s`
+                                : 'Resend Activation Link'}
+                            </button>
+                            {(() => {
+                              const status = getVerificationRateLimitStatus(unconfirmedEmailPending);
+                              return (
+                                <span className="text-[10px] text-amber-700 font-medium">
+                                  {status.remainingAttempts} of {status.max} left this hr
+                                </span>
+                              );
+                            })()}
+                          </div>
+                        </div>
+                      )}
+
                       <button
                         type="submit"
                         disabled={isSubmitting}
@@ -1568,6 +1662,47 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         >
                           <span className="text-base flex-shrink-0">✓</span>
                           <span>{successMessage}</span>
+                        </div>
+                      )}
+
+                      {/* Unconfirmed Email Action Card on Register */}
+                      {unconfirmedEmailPending && isRegister && (
+                        <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs space-y-2 text-amber-900 animate-fadeIn text-left">
+                          <div className="flex items-start gap-2">
+                            <span className="text-base flex-shrink-0">📬</span>
+                            <div>
+                              <p className="font-semibold text-amber-950">Email confirmation required</p>
+                              <p className="text-amber-800 text-[11px] mt-0.5">
+                                Activation link sent to <strong>{unconfirmedEmailPending}</strong>. Please check your inbox and spam folder.
+                              </p>
+                            </div>
+                          </div>
+                          <div className="pt-1 flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              disabled={isResendingVerification || resendCooldown > 0}
+                              onClick={handleResendVerification}
+                              className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition-all ${
+                                resendCooldown > 0 || isResendingVerification
+                                  ? 'bg-amber-100 text-amber-500 border-amber-200 cursor-not-allowed'
+                                  : 'bg-white text-black border-amber-400 hover:bg-amber-100 cursor-pointer shadow-xs'
+                              }`}
+                            >
+                              {isResendingVerification
+                                ? 'Sending...'
+                                : resendCooldown > 0
+                                ? `Resend in ${resendCooldown}s`
+                                : 'Resend Activation Link'}
+                            </button>
+                            {(() => {
+                              const status = getVerificationRateLimitStatus(unconfirmedEmailPending);
+                              return (
+                                <span className="text-[10px] text-amber-700 font-medium">
+                                  {status.remainingAttempts} of {status.max} left this hr
+                                </span>
+                              );
+                            })()}
+                          </div>
                         </div>
                       )}
                       <button

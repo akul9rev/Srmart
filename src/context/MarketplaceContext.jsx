@@ -1698,6 +1698,19 @@ export function MarketplaceProvider({ children }) {
       throw new Error('Your account has been suspended for violating community guidelines. Please contact campus support.');
     }
 
+    // Security: Reject unconfirmed email users from being synced as active currentUser
+    const isProviderGoogle = sessionUser.app_metadata?.provider === 'google' || sessionUser.identities?.some((id) => id.provider === 'google');
+    const isConfirmed = Boolean(sessionUser.email_confirmed_at || sessionUser.confirmed_at || isProviderGoogle);
+    if (!isConfirmed) {
+      try { await authService.signOut(); } catch (e) {}
+      setCurrentUser(null);
+      lastSyncedUserRef.current = null;
+      try {
+        localStorage.removeItem('srmart_auth_session');
+      } catch (e) {}
+      throw new Error('Your email address has not been confirmed yet. Please click the activation link sent to your email before signing in.');
+    }
+
     const emailName = sessionUser.email ? sessionUser.email.split('@')[0] : 'Student';
     const fallbackName = emailName.charAt(0).toUpperCase() + emailName.slice(1);
 
@@ -4491,7 +4504,12 @@ export function MarketplaceProvider({ children }) {
       }
     } catch (err) {
       logger.warn('Context: Login failed:', err?.message || err);
-      return { user: null, error: err.message || 'Incorrect email or password. Please try again.' };
+      return {
+        user: null,
+        error: err.message || 'Incorrect email or password. Please try again.',
+        requiresEmailConfirmation: Boolean(err?.requiresEmailConfirmation),
+        unconfirmedEmail: err?.unconfirmedEmail || cleanEmail,
+      };
     }
   };
 
@@ -4564,6 +4582,10 @@ export function MarketplaceProvider({ children }) {
       console.error('Supabase registration error:', err);
       return { user: null, error: err.message || 'Registration failed.' };
     }
+  };
+
+  const resendVerificationEmail = async (email) => {
+    return await authService.resendVerificationEmail(email);
   };
 
   const loginWithGoogle = async () => {
@@ -5212,6 +5234,7 @@ export function MarketplaceProvider({ children }) {
         addProduct,
         loginUser,
         registerUser,
+        resendVerificationEmail,
         loginWithGoogle,
         loginWithGoogleIdToken,
         logoutUser,

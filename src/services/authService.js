@@ -205,6 +205,12 @@ export const authService = {
 
     const cleanEmail = (email || '').trim().toLowerCase();
 
+    // Enforce 3 verification emails per hour limit on registration
+    const rateStatus = getVerificationRateLimitStatus(cleanEmail);
+    if (rateStatus.isLimited) {
+      throw new Error(`Hourly limit reached: 3 verification emails have already been sent to ${cleanEmail} in the last hour. Please check your inbox (and spam folder) or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
+    }
+
     const { data, error } = await supabase.auth.signUp({
       email: cleanEmail,
       password,
@@ -226,7 +232,21 @@ export const authService = {
       throw new Error('An account with this email address already exists. Please log in.');
     }
 
-    const requiresConfirmation = !data.session;
+    const isEmailConfirmed = Boolean(data.user?.email_confirmed_at || data.user?.confirmed_at);
+    const requiresConfirmation = !data.session || !isEmailConfirmed;
+
+    // If confirmation is required, ensure no session remains active
+    if (requiresConfirmation && data.session) {
+      try {
+        await supabase.auth.signOut({ scope: 'global' });
+      } catch (e) {
+        try { await supabase.auth.signOut(); } catch (err) {}
+      }
+    }
+
+    if (requiresConfirmation) {
+      recordVerificationEmailSent(cleanEmail);
+    }
 
     // Ensure profile entry exists
     if (data.user) {
@@ -244,8 +264,49 @@ export const authService = {
 
     return {
       user: data.user,
-      session: data.session,
+      session: requiresConfirmation ? null : data.session,
       requiresConfirmation,
+    };
+  },
+
+  /**
+   * Resend signup verification / confirmation email
+   */
+  async resendVerificationEmail(email) {
+    if (!isSupabaseConfigured) {
+      throw new Error('Authentication service is unavailable. Please check your connection.');
+    }
+
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      throw new Error('Please enter your email address.');
+    }
+
+    const rateStatus = getVerificationRateLimitStatus(cleanEmail);
+    if (rateStatus.isLimited) {
+      throw new Error(`Hourly limit reached: 3 verification emails have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
+    }
+
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: cleanEmail,
+      options: {
+        emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+      },
+    });
+
+    if (error) {
+      const msg = error.message || error.error_description || String(error);
+      if (msg.includes('rate limit') || msg.includes('Too many requests') || msg.includes('over_email_send_rate_limit')) {
+        throw new Error('Too many requests, try again after some time.');
+      }
+      throw new Error(formatAuthError(error));
+    }
+
+    recordVerificationEmailSent(cleanEmail);
+    return {
+      success: true,
+      message: `A new activation link has been sent to ${cleanEmail}. Please check your inbox and spam folder.`,
     };
   },
 
@@ -279,10 +340,30 @@ export const authService = {
       await this.recordLoginAttempt(cleanEmail, false);
       logger.warn('AuthService: Sign in error:', error?.message || 'Invalid credentials');
       const msg = error.message || error.error_description || String(error);
+      if (msg.includes('Email not confirmed') || msg.includes('email_not_confirmed')) {
+        const confErr = new Error('Your email address has not been confirmed yet. Please click the activation link sent to your email before signing in.');
+        confErr.requiresEmailConfirmation = true;
+        confErr.unconfirmedEmail = cleanEmail;
+        throw confErr;
+      }
       if (msg.includes('Password should be at least') || msg.includes('Invalid login credentials') || msg.includes('invalid_credentials')) {
         throw new Error('Incorrect email or password. Please try again.');
       }
       throw new Error(formatAuthError(error));
+    }
+
+    // Enforce email confirmation even if Supabase returned a session
+    const isConfirmed = Boolean(data.user?.email_confirmed_at || data.user?.confirmed_at);
+    if (!isConfirmed) {
+      try {
+        await supabase.auth.signOut({ scope: 'global' });
+      } catch (e) {
+        try { await supabase.auth.signOut(); } catch (err) {}
+      }
+      const confErr = new Error('Your email address has not been confirmed yet. Please click the activation link sent to your email before signing in.');
+      confErr.requiresEmailConfirmation = true;
+      confErr.unconfirmedEmail = cleanEmail;
+      throw confErr;
     }
 
     // Success: clear failed attempts
@@ -1015,6 +1096,77 @@ export function getRecoveryRateLimitStatus(email) {
     remainingAttempts: Math.max(0, RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR - emailHistory.length),
     minutesLeft: 0,
   };
+}
+
+export const VERIFICATION_LIMITS = {
+  MAX_PER_EMAIL_PER_HOUR: 3,
+  WINDOW_MS: 60 * 60 * 1000, // 1 hour
+};
+
+export function getVerificationRateLimitStatus(email) {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || typeof window === 'undefined' || !window.localStorage) {
+    return {
+      isLimited: false,
+      email: cleanEmail,
+      count: 0,
+      max: VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR,
+      remainingAttempts: VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR,
+      minutesLeft: 0,
+    };
+  }
+
+  const now = Date.now();
+  let emailHistory = [];
+  try {
+    const raw = localStorage.getItem(`srmart_verification_history_${cleanEmail}`);
+    if (raw) emailHistory = JSON.parse(raw);
+  } catch (e) {}
+
+  emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter(
+    (t) => now - t < VERIFICATION_LIMITS.WINDOW_MS
+  );
+
+  if (emailHistory.length >= VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR) {
+    const oldest = Math.min(...emailHistory);
+    const minutesLeft = Math.max(1, Math.ceil((oldest + VERIFICATION_LIMITS.WINDOW_MS - now) / 60000));
+    return {
+      isLimited: true,
+      email: cleanEmail,
+      count: emailHistory.length,
+      max: VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR,
+      remainingAttempts: 0,
+      minutesLeft,
+    };
+  }
+
+  return {
+    isLimited: false,
+    email: cleanEmail,
+    count: emailHistory.length,
+    max: VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR,
+    remainingAttempts: Math.max(0, VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR - emailHistory.length),
+    minutesLeft: 0,
+  };
+}
+
+export function recordVerificationEmailSent(email) {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || typeof window === 'undefined' || !window.localStorage) return;
+  const now = Date.now();
+  let emailHistory = [];
+  try {
+    const raw = localStorage.getItem(`srmart_verification_history_${cleanEmail}`);
+    if (raw) emailHistory = JSON.parse(raw);
+  } catch (e) {}
+
+  emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter(
+    (t) => now - t < VERIFICATION_LIMITS.WINDOW_MS
+  );
+  emailHistory.push(now);
+  try {
+    localStorage.setItem(`srmart_verification_history_${cleanEmail}`, JSON.stringify(emailHistory));
+  } catch (e) {}
 }
 
 
