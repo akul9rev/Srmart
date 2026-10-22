@@ -391,21 +391,53 @@ GRANT EXECUTE ON FUNCTION public.cleanup_all_expired_sold_images() TO authentica
 
 -- -------------------------------------------------------------------------
 -- Step 10: Automatic Database Trigger for Expired Sold Listings
--- Automatically deletes photos & saved_items whenever an expired sold item is touched
+-- Automatically deletes photos from storage.objects, listing_images & saved_items
+-- whenever an expired sold item is updated (either in the app or via mock query)
 -- -------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.auto_purge_expired_sold_trigger_fn()
 RETURNS TRIGGER AS $$
+DECLARE
+  v_storage_names TEXT[];
 BEGIN
   IF NEW.status = 'sold' AND (
     (NEW.auto_delete_at IS NOT NULL AND NEW.auto_delete_at <= NOW())
     OR (NEW.sold_at IS NOT NULL AND NEW.sold_at <= NOW() - INTERVAL '7 days')
     OR (NEW.specifications->>'photos_purged' = 'true')
   ) THEN
-    -- Delete photos from listing_images table
+    -- 1. Collect storage object paths from listing_images BEFORE deleting rows
+    SELECT array_agg(DISTINCT 
+      COALESCE(
+        storage_path,
+        split_part(substring(image_url from position('/listing-images/' in image_url) + 16), '?', 1)
+      )
+    )
+    INTO v_storage_names
+    FROM public.listing_images
+    WHERE listing_id = NEW.id;
+
+    -- Also check coverImage in OLD specifications
+    IF OLD.specifications->>'coverImage' LIKE '%/listing-images/%' THEN
+      v_storage_names := array_append(
+        v_storage_names, 
+        split_part(substring((OLD.specifications->>'coverImage') from position('/listing-images/' in (OLD.specifications->>'coverImage')) + 16), '?', 1)
+      );
+    END IF;
+
+    -- 2. Permanently delete physical files from Supabase Storage (storage.objects table)
+    IF v_storage_names IS NOT NULL AND array_length(v_storage_names, 1) > 0 THEN
+      DELETE FROM storage.objects
+      WHERE bucket_id = 'listing-images'
+        AND name = ANY(v_storage_names)
+        AND name NOT LIKE '%/chat_%';
+    END IF;
+
+    -- 3. Delete photos from listing_images table
     DELETE FROM public.listing_images WHERE listing_id = NEW.id;
-    -- Delete from saved_items table
+
+    -- 4. Delete from saved_items table
     DELETE FROM public.saved_items WHERE listing_id = NEW.id;
-    -- Clean specifications photo keys
+
+    -- 5. Clean specifications photo keys
     NEW.specifications := (
       COALESCE(NEW.specifications, '{}'::jsonb)
       - 'coverImage'
@@ -423,7 +455,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, storage, pg_temp;
 
 DROP TRIGGER IF EXISTS trg_auto_purge_expired_sold ON public.listings;
 CREATE TRIGGER trg_auto_purge_expired_sold
@@ -446,11 +478,12 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, extensions
+SET search_path = public, storage, extensions
 AS $$
 DECLARE
   v_id UUID;
   v_title TEXT;
+  v_storage_names TEXT[];
 BEGIN
   -- Try finding by UUID or Title
   IF p_title_or_id ~ '^[0-9a-fA-F-]{36}$' THEN
@@ -463,13 +496,32 @@ BEGIN
     RAISE EXCEPTION 'No listing found matching "%"', p_title_or_id;
   END IF;
 
-  -- 1. Purge photos from listing_images
+  -- 1. Collect storage paths before deleting listing_images
+  SELECT array_agg(DISTINCT 
+    COALESCE(
+      storage_path,
+      split_part(substring(image_url from position('/listing-images/' in image_url) + 16), '?', 1)
+    )
+  )
+  INTO v_storage_names
+  FROM public.listing_images
+  WHERE listing_id = v_id;
+
+  -- 2. Delete physical files from Supabase Storage (storage.objects)
+  IF v_storage_names IS NOT NULL AND array_length(v_storage_names, 1) > 0 THEN
+    DELETE FROM storage.objects
+    WHERE bucket_id = 'listing-images'
+      AND name = ANY(v_storage_names)
+      AND name NOT LIKE '%/chat_%';
+  END IF;
+
+  -- 3. Purge photos from listing_images
   DELETE FROM public.listing_images WHERE listing_id = v_id;
 
-  -- 2. Delete from saved_items
+  -- 4. Delete from saved_items
   DELETE FROM public.saved_items WHERE listing_id = v_id;
 
-  -- 3. Mark sold 8 days ago and purge specifications
+  -- 5. Mark sold 8 days ago and purge specifications
   UPDATE public.listings
   SET status = 'sold',
       sold_at = NOW() - INTERVAL '8 days',
@@ -481,7 +533,6 @@ BEGIN
         - 'originalImages'
         - 'coverViewImages'
         - 'coverViewConfigs'
-        - 'savedCropConfigs'
         - 'image'
         - 'images'
         - 'photos'
