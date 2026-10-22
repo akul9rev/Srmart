@@ -359,6 +359,19 @@ export function MarketplaceProvider({ children }) {
         const pSlugStr = String(p.slug || '').toLowerCase();
         const isUserSaved = savedIdsSet.has(pIdStr) || (pSlugStr && savedIdsSet.has(pSlugStr));
 
+        // If an item is NOT user-owned, but was previously saved, do NOT retain it if it's sold past 7 days
+        if (isUserSaved && !isUserOwned) {
+          const nowMs = Date.now();
+          const isSold = p.status === 'sold' || p.status === 'archived';
+          const isPastGrace = isSold && Boolean(
+            p.photos_purged ||
+            p.specifications?.photos_purged ||
+            (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
+            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+          );
+          if (isPastGrace) return;
+        }
+
         if (isUserOwned || isUserSaved) {
           const key = String(p.id);
           if (!map.has(key)) {
@@ -4193,6 +4206,25 @@ export function MarketplaceProvider({ children }) {
     }
 
     const strTargetId = String(productId);
+    const targetProd = products.find((p) => p && (String(p.id) === strTargetId || String(p.slug) === strTargetId));
+    if (targetProd) {
+      const nowMs = Date.now();
+      const isSold = targetProd.status === 'sold' || targetProd.status === 'archived';
+      const isPastGrace = isSold && Boolean(
+        targetProd.photos_purged ||
+        targetProd.specifications?.photos_purged ||
+        (targetProd.auto_delete_at && new Date(targetProd.auto_delete_at).getTime() <= nowMs) ||
+        (targetProd.sold_at && (nowMs - new Date(targetProd.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+      );
+      if (isPastGrace) {
+        showToast({
+          type: 'info',
+          title: 'Item Expired',
+          message: 'This item was sold more than 7 days ago and can no longer be saved.',
+        });
+        return;
+      }
+    }
     const isSaved = (savedProductIds || []).some((id) => String(id) === strTargetId);
     setSavedProductIds((prev) =>
       isSaved ? prev.filter((id) => String(id) !== strTargetId) : [...prev, productId]
@@ -5286,6 +5318,7 @@ export function MarketplaceProvider({ children }) {
         selectedCategory,
         setSelectedCategory,
         savedProductIds,
+        setSavedProductIds,
         toggleSaveProduct,
         toggleSoldStatus,
         updateProduct,

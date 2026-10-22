@@ -70,9 +70,39 @@ export const savedService = {
         .limit(100);
 
       if (error) throw error;
-      return (data || [])
-        .filter((item) => item.listing)
-        .map((item) => listingService.transformListing(item.listing));
+      const nowMs = Date.now();
+      const validSaved = [];
+      const expiredListingIds = [];
+
+      (data || []).forEach((item) => {
+        if (!item.listing) return;
+        const p = listingService.transformListing(item.listing);
+        const isSold = p.status === 'sold' || p.status === 'archived';
+        const isPastGrace = isSold && Boolean(
+          p.photos_purged ||
+          p.specifications?.photos_purged ||
+          (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
+          (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+        );
+        if (isPastGrace) {
+          expiredListingIds.push(item.listing_id);
+        } else {
+          validSaved.push(p);
+        }
+      });
+
+      // Automatically un-save expired listings from database in the background
+      if (expiredListingIds.length > 0 && userId) {
+        supabase
+          .from('saved_items')
+          .delete()
+          .eq('user_id', userId)
+          .in('listing_id', expiredListingIds)
+          .then(() => {})
+          .catch(() => {});
+      }
+
+      return validSaved;
     } catch (err) {
       console.warn('getSavedListings warning:', err);
       return [];

@@ -48,6 +48,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     updateUserProfile,
     products,
     savedProductIds,
+    setSavedProductIds,
     toggleSaveProduct,
     openUserProfileModal,
     toggleSoldStatus,
@@ -532,9 +533,40 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       const idStr = String(p.id).toLowerCase();
       const slugStr = String(p.slug || '').toLowerCase();
       if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) return false;
+      // Exclude expired sold items (> 7 days since sold) from Saved Items
+      if (isPastGracePeriod(p)) return false;
       return true;
     });
   }, [products, savedProductIds]);
+
+  // Proactively auto-clean expired sold items (> 7 days) from user's saved IDs
+  useEffect(() => {
+    if (!Array.isArray(products) || !Array.isArray(savedProductIds) || savedProductIds.length === 0) return;
+    const expiredIds = [];
+    products.forEach((p) => {
+      if (p && p.id && isPastGracePeriod(p)) {
+        const idStr = String(p.id);
+        if (savedProductIds.some((id) => String(id) === idStr)) {
+          expiredIds.push(idStr);
+        }
+      }
+    });
+
+    if (expiredIds.length > 0) {
+      const expiredSet = new Set(expiredIds);
+      if (typeof setSavedProductIds === 'function') {
+        setSavedProductIds((prev) => prev.filter((id) => !expiredSet.has(String(id))));
+      }
+      try {
+        const stored = localStorage.getItem('srmart_saved_product_ids');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          const updated = parsed.filter((id) => !expiredSet.has(String(id)));
+          localStorage.setItem('srmart_saved_product_ids', JSON.stringify(updated));
+        }
+      } catch (e) {}
+    }
+  }, [products, savedProductIds, setSavedProductIds]);
   
   // My listed items (excluding deleted items)
   const myListedItems = products.filter((p) => {

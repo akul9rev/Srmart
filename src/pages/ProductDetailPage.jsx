@@ -395,14 +395,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     };
   }, [anyDetailModalOpen]);
 
-  const isSaved = Boolean(
-    product &&
-    (
-      (product.id && (savedProductIds || []).some((id) => String(id) === String(product.id))) ||
-      (product.slug && (savedProductIds || []).some((id) => String(id) === String(product.slug)))
-    )
-  );
-
   const isPastGracePeriod = (p) => {
     if (!p) return false;
     const s = String(p.status || '').toLowerCase().trim();
@@ -427,6 +419,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     if (!hasPhotos) return true;
     return false;
   };
+
+  const isSaved = Boolean(
+    product &&
+    !isPastGracePeriod(product) &&
+    (
+      (product.id && (savedProductIds || []).some((id) => String(id) === String(product.id))) ||
+      (product.slug && (savedProductIds || []).some((id) => String(id) === String(product.slug)))
+    )
+  );
 
   const isSold = Boolean(
     product &&
