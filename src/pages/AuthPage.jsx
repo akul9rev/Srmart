@@ -168,16 +168,33 @@ export default function AuthPage({ currentPath, onNavigate }) {
   }, [currentUser, isForgotPassword, recoveryStage, isPasswordRecoveryMode, currentPath, isTokenAlreadyUsedSync, onNavigate]);
 
   useEffect(() => {
-    setIsRegister(currentPath === '/register' || currentPath === '/signup');
-    if (currentPath === '/forgot-password') {
-      setIsForgotPassword(true);
-    }
-    if (isUpdatingPasswordRef.current || recoveryStage === 'success') {
-      return;
-    }
+    const isReg = currentPath === '/register' || currentPath === '/signup';
+    setIsRegister(isReg);
 
     const hash = window.location.hash || '';
     const search = window.location.search || '';
+    const hasIncomingRecoveryToken =
+      (hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token')) &&
+      !isTokenAlreadyUsedSync;
+
+    if (currentPath === '/forgot-password') {
+      setIsForgotPassword(true);
+    } else if ((currentPath === '/login' || isReg) && !hasIncomingRecoveryToken) {
+      setIsForgotPassword(false);
+      setRecoveryStage('request');
+      safeSession.removeItem('isPasswordRecovery');
+      safeSession.removeItem('recoveryEmail');
+      if (setIsPasswordRecoveryMode) {
+        setIsPasswordRecoveryMode(false);
+      }
+      setSuccessMessage((prev) =>
+        prev && (prev.includes('recovery') || prev.includes('password below')) ? '' : prev
+      );
+    }
+
+    if (isUpdatingPasswordRef.current || recoveryStage === 'success') {
+      return;
+    }
 
     // Check for Supabase error returned in URL hash or search (e.g. otp_expired, access_denied)
     const urlParams = new URLSearchParams(search);
@@ -389,6 +406,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setRecoveryStage('request');
     setErrorMessage('');
     setSuccessMessage('');
+    safeSession.removeItem('isPasswordRecovery');
+    safeSession.removeItem('recoveryEmail');
+    if (setIsPasswordRecoveryMode) {
+      setIsPasswordRecoveryMode(false);
+    }
     if (toRegister && currentPath !== '/register' && currentPath !== '/signup') {
       window.history.pushState({}, '', '/register');
     } else if (!toRegister && currentPath !== '/login') {
@@ -816,6 +838,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setNewPassword('');
     setConfirmNewPassword('');
     setErrorMessage('');
+    setSuccessMessage('');
     setIsRegister(false);
     safeSession.removeItem('isPasswordRecovery');
     safeSession.removeItem('recoveryEmail');
@@ -934,7 +957,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         <span>{errorMessage}</span>
                       </div>
                     )}
-                    {successMessage && isForgotPassword && (
+                    {successMessage && isForgotPassword && recoveryStage === 'request' && !successMessage.includes('recovery session established') && !successMessage.includes('password below') && (
                       <div role="status" className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs">
                         <span className="text-base flex-shrink-0">✓</span>
                         <span>{successMessage}</span>
@@ -1357,7 +1380,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         </div>
                       )}
 
-                      {successMessage && !isRegister && (
+                      {successMessage && !isRegister && !isForgotPassword && recoveryStage !== 'reset' && !successMessage.includes('recovery') && !successMessage.includes('password below') && (
                         <div 
                           role="status" 
                           className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs"
@@ -1538,7 +1561,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                           <span>{errorMessage}</span>
                         </div>
                       )}
-                      {successMessage && isRegister && (
+                      {successMessage && isRegister && !isForgotPassword && recoveryStage !== 'reset' && !successMessage.includes('recovery') && !successMessage.includes('password below') && (
                         <div 
                           role="status" 
                           className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs"
