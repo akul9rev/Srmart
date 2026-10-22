@@ -218,6 +218,8 @@ ALTER TABLE public.reports
   REFERENCES public.listings(id)
   ON DELETE CASCADE;
 
+DROP FUNCTION IF EXISTS public.delete_listing_permanently(UUID);
+DROP FUNCTION IF EXISTS public.delete_listing_permanently(TEXT);
 CREATE OR REPLACE FUNCTION public.delete_listing_permanently(p_listing_id TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -383,6 +385,8 @@ GRANT EXECUTE ON FUNCTION public.cleanup_all_expired_sold_images() TO authentica
 -- -------------------------------------------------------------------------
 -- Step 9: Helper function to test expiring any listing by title or UUID
 -- -------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.test_expire_sold_listing(UUID);
+DROP FUNCTION IF EXISTS public.test_expire_sold_listing(TEXT);
 CREATE OR REPLACE FUNCTION public.test_expire_sold_listing(p_title_or_id TEXT)
 RETURNS TABLE (
   action TEXT,
@@ -446,6 +450,8 @@ GRANT EXECUTE ON FUNCTION public.test_expire_sold_listing(TEXT) TO postgres, aut
 -- -------------------------------------------------------------------------
 -- Step 10: Helper function to delete any listing permanently by title or UUID
 -- -------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.admin_delete_listing(UUID);
+DROP FUNCTION IF EXISTS public.admin_delete_listing(TEXT);
 CREATE OR REPLACE FUNCTION public.admin_delete_listing(p_title_or_id TEXT)
 RETURNS TABLE (
   action TEXT,
@@ -583,6 +589,7 @@ BEGIN
 END $$;
 
 -- Helper to retrieve results after commit
+DROP FUNCTION IF EXISTS public.get_listings_cleanup_summary();
 CREATE OR REPLACE FUNCTION public.get_listings_cleanup_summary()
 RETURNS TABLE (
   verification_check TEXT,
