@@ -3461,11 +3461,11 @@ export function MarketplaceProvider({ children }) {
 
     const resolvedYear = (profile.year && profile.year !== 'Student')
       ? profile.year
-      : (cached?.year && cached.year !== 'Student' ? cached.year : (profile.year_of_study || 'Student'));
+      : (cached?.year && cached.year !== 'Student' && cached.year !== '—' ? cached.year : (profile.year_of_study && profile.year_of_study !== 'Student' ? profile.year_of_study : '—'));
 
     const resolvedDept = (profile.department && profile.department !== 'Engineering')
       ? profile.department
-      : (cached?.department && cached.department !== 'Engineering' ? cached.department : 'Engineering');
+      : (cached?.department && cached.department !== 'Engineering' && cached.department !== '—' ? cached.department : (profile.department && profile.department !== 'Engineering' ? profile.department : '—'));
 
     // Pre-warm avatar image in browser cache
     if (profAvatar && !isGoogleAvatar(profAvatar)) {
@@ -3699,8 +3699,8 @@ export function MarketplaceProvider({ children }) {
             ? sanitizeAvatar(currentUser?.avatar || null)
             : sanitizeAvatar(activeChatProduct?.seller?.avatar || activeChatProduct?.seller?.avatar_url || null),
           sellerId: isCurrentSeller ? currentUser?.id : (activeChatProduct?.seller?.id || activeChatProduct?.seller_id || null),
-          sellerDepartment: isCurrentSeller ? (currentUser?.department || 'Student') : (activeChatProduct?.seller?.department || 'Student'),
-          sellerYear: isCurrentSeller ? (currentUser?.year || 'Student') : (activeChatProduct?.seller?.year || 'Student'),
+          sellerDepartment: isCurrentSeller ? (currentUser?.department && currentUser.department !== 'Engineering' ? currentUser.department : '—') : (activeChatProduct?.seller?.department && activeChatProduct.seller.department !== 'Engineering' ? activeChatProduct.seller.department : '—'),
+          sellerYear: isCurrentSeller ? (currentUser?.year && currentUser.year !== 'Student' ? currentUser.year : '—') : (activeChatProduct?.seller?.year && activeChatProduct.seller.year !== 'Student' ? activeChatProduct.seller.year : '—'),
           buyerId: isCurrentSeller ? (activeChatProduct?.buyerId || null) : (currentUser?.id || null),
           buyerName: isCurrentSeller ? (activeChatProduct?.buyerName || 'Buyer') : (currentUser?.name || currentUser?.full_name || 'Buyer'),
           buyerAvatar: isCurrentSeller ? sanitizeAvatar(activeChatProduct?.buyerAvatar || null) : sanitizeAvatar(currentUser?.avatar || null),
@@ -4077,8 +4077,8 @@ export function MarketplaceProvider({ children }) {
           seller: {
             id: currentUser?.id || 'demo-user',
             name: currentUser?.name || 'Student Seller',
-            year: currentUser?.year || 'Student',
-            department: currentUser?.department || 'Engineering',
+            year: (currentUser?.year && currentUser.year !== 'Student') ? currentUser.year : '—',
+            department: (currentUser?.department && currentUser.department !== 'Engineering') ? currentUser.department : '—',
             avatar: currentUser?.avatar || null,
           },
           ...newProduct,

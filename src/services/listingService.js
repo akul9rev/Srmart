@@ -487,14 +487,14 @@ export const listingService = {
           id: effectiveSellerId,
           full_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'SRM Student',
           email: activeUser?.email || `${effectiveSellerId.slice(0, 8)}@srmist.edu.in`,
-          department: listingData.sellerDepartment || 'Engineering',
-          year_of_study: listingData.sellerYear || 'Student',
+          department: (listingData.sellerDepartment && listingData.sellerDepartment !== 'Engineering' && listingData.sellerDepartment !== '—') ? listingData.sellerDepartment : '—',
+          year_of_study: (listingData.sellerYear && listingData.sellerYear !== 'Student' && listingData.sellerYear !== '—') ? listingData.sellerYear : '—',
         });
       } else {
         await supabase.from('profiles').update({
           full_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'SRM Student',
-          department: listingData.sellerDepartment || 'Engineering',
-          year_of_study: listingData.sellerYear || 'Student',
+          department: (listingData.sellerDepartment && listingData.sellerDepartment !== 'Engineering' && listingData.sellerDepartment !== '—') ? listingData.sellerDepartment : '—',
+          year_of_study: (listingData.sellerYear && listingData.sellerYear !== 'Student' && listingData.sellerYear !== '—') ? listingData.sellerYear : '—',
           updated_at: new Date().toISOString(),
         }).eq('id', effectiveSellerId);
       }
@@ -543,8 +543,8 @@ export const listingService = {
           ...(listingData.projectStatus ? { projectStatus: listingData.projectStatus } : {}),
           coverViewImages: {},
           seller_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'SRM Student',
-          seller_year: listingData.sellerYear || 'Student',
-          seller_department: listingData.sellerDepartment || 'Engineering',
+          seller_year: (listingData.sellerYear && listingData.sellerYear !== 'Student' && listingData.sellerYear !== '—') ? listingData.sellerYear : '—',
+          seller_department: (listingData.sellerDepartment && listingData.sellerDepartment !== 'Engineering' && listingData.sellerDepartment !== '—') ? listingData.sellerDepartment : '—',
         },
       })
       .select('id, specifications')
@@ -1379,10 +1379,10 @@ export const listingService = {
           : (row.specifications?.seller_name || row.seller?.full_name || 'SRM Student'),
         year: (row.seller?.year_of_study && row.seller.year_of_study !== 'Student')
           ? row.seller.year_of_study
-          : (row.specifications?.seller_year || row.seller?.year_of_study || 'Student'),
+          : (row.specifications?.seller_year && row.specifications.seller_year !== 'Student' ? row.specifications.seller_year : (row.seller?.year_of_study && row.seller.year_of_study !== 'Student' ? row.seller.year_of_study : '—')),
         department: (row.seller?.department && row.seller.department !== 'Engineering')
           ? row.seller.department
-          : (row.specifications?.seller_department || row.seller?.department || 'Engineering'),
+          : (row.specifications?.seller_department && row.specifications.seller_department !== 'Engineering' ? row.specifications.seller_department : (row.seller?.department && row.seller.department !== 'Engineering' ? row.seller.department : '—')),
         avatar: sanitizeAvatar(row.seller?.avatar_url),
       },
       listedDate: (() => {

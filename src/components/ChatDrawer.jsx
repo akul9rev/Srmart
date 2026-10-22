@@ -370,8 +370,8 @@ export default function ChatDrawer({ onNavigate }) {
         sellerName: activeChatProduct.seller?.full_name || activeChatProduct.seller?.name || activeChatProduct.specifications?.seller_name || 'Seller',
         sellerAvatar: sanitizeAvatar(activeChatProduct.seller?.avatar || activeChatProduct.seller?.avatar_url || null),
         sellerId: activeChatProduct.seller?.id || activeChatProduct.seller_id || null,
-        sellerDepartment: activeChatProduct.seller?.department || 'Student',
-        sellerYear: activeChatProduct.seller?.year || 'Student',
+        sellerDepartment: (activeChatProduct.seller?.department && activeChatProduct.seller.department !== 'Engineering') ? activeChatProduct.seller.department : '—',
+        sellerYear: (activeChatProduct.seller?.year && activeChatProduct.seller.year !== 'Student') ? activeChatProduct.seller.year : '—',
         buyerId: currentUser?.id || null,
         buyerName: currentUser?.name || currentUser?.full_name || 'Buyer',
         buyerAvatar: sanitizeAvatar(currentUser?.avatar || null),
@@ -3204,8 +3204,8 @@ export default function ChatDrawer({ onNavigate }) {
                           id: currentOtherId,
                           name: displayName,
                           avatar: displayAvatar,
-                          year: isSellerView ? (currentConv.buyerYear || currentConv.buyer?.year_of_study || 'Student') : (currentConv.sellerYear || currentConv.seller?.year_of_study || 'Student'),
-                          department: isSellerView ? (currentConv.buyerDepartment || currentConv.buyer?.department || 'Engineering') : (currentConv.sellerDepartment || currentConv.seller?.department || 'Engineering'),
+                          year: isSellerView ? (currentConv.buyerYear && currentConv.buyerYear !== 'Student' ? currentConv.buyerYear : (currentConv.buyer?.year_of_study && currentConv.buyer.year_of_study !== 'Student' ? currentConv.buyer.year_of_study : '—')) : (currentConv.sellerYear && currentConv.sellerYear !== 'Student' ? currentConv.sellerYear : (currentConv.seller?.year_of_study && currentConv.seller.year_of_study !== 'Student' ? currentConv.seller.year_of_study : '—')),
+                          department: isSellerView ? (currentConv.buyerDepartment && currentConv.buyerDepartment !== 'Engineering' ? currentConv.buyerDepartment : (currentConv.buyer?.department && currentConv.buyer.department !== 'Engineering' ? currentConv.buyer.department : '—')) : (currentConv.sellerDepartment && currentConv.sellerDepartment !== 'Engineering' ? currentConv.sellerDepartment : (currentConv.seller?.department && currentConv.seller.department !== 'Engineering' ? currentConv.seller.department : '—')),
                         });
                       }
                     }}
