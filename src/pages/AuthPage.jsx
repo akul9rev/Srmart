@@ -213,7 +213,24 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.getItem('isPasswordRecovery') === 'true';
 
     if (currentUser && !isRecoveryFlow) {
-      handleNav('/');
+      const isGoogleAuth =
+        safeSession.getItem('srmart_pending_google_auth') === 'true' ||
+        currentUser.app_metadata?.provider === 'google' ||
+        currentUser.identities?.some((id) => id.provider === 'google');
+      const isProfileIncomplete =
+        !currentUser.department ||
+        currentUser.department === 'Engineering' ||
+        currentUser.department === '—' ||
+        !currentUser.year ||
+        currentUser.year === 'Student' ||
+        currentUser.year === '—';
+
+      if (isGoogleAuth && isProfileIncomplete) {
+        safeSession.removeItem('srmart_pending_google_auth');
+        handleNav('/myspace?edit=true');
+      } else {
+        handleNav('/');
+      }
     }
   }, [currentUser, isForgotPassword, recoveryStage, isPasswordRecoveryMode, currentPath, isTokenAlreadyUsedSync, onNavigate]);
 
@@ -512,8 +529,20 @@ export default function AuthPage({ currentPath, onNavigate }) {
                   showError(norm.userMessage || norm.message || String(res.error));
                 } else {
                   setSuccessMessage('Successfully signed in with Google!');
+                  const userObj = res?.user || currentUser;
+                  const isProfileIncomplete =
+                    !userObj?.department ||
+                    userObj?.department === 'Engineering' ||
+                    userObj?.department === '—' ||
+                    !userObj?.year ||
+                    userObj?.year === 'Student' ||
+                    userObj?.year === '—';
                   setTimeout(() => {
-                    finishAuthAndRedirect();
+                    if (isProfileIncomplete) {
+                      handleNav('/myspace?edit=true');
+                    } else {
+                      finishAuthAndRedirect();
+                    }
                   }, 600);
                 }
               } catch (err) {

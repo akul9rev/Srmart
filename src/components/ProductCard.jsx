@@ -94,9 +94,9 @@ function ProductCardComponent({
   const sellerAvatar = sanitizeAvatar(rawSellerAvatar);
 
   const displaySellerDepartment =
-    (product?.seller?.department && product.seller.department !== 'Engineering')
+    (product?.seller?.department && product.seller.department !== 'Engineering' && product.seller.department !== '—')
       ? product.seller.department
-      : (product?.specifications?.seller_department || product?.seller?.department || 'Engineering');
+      : (product?.specifications?.seller_department || (product?.seller?.department && product.seller.department !== 'Engineering' ? product.seller.department : '—'));
 
   // Flat Deals special tags
   const isFlatDeal = product.category === 'Flat Deals';

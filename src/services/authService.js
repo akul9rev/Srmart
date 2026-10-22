@@ -538,8 +538,8 @@ export const authService = {
     if (!name || name.trim().length < 2) {
       name = (name || 'Student') + ' User';
     }
-    const department = extraMetaData.department || authUser.user_metadata?.department || 'Engineering';
-    const yearOfStudy = extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || 'Student';
+    const department = extraMetaData.department || authUser.user_metadata?.department || null;
+    const yearOfStudy = extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || null;
     // Do NOT auto-fetch profile picture from Google OAuth; start with default profile badge
     let avatarUrl = sanitizeAvatar(extraMetaData.avatar_url);
 
@@ -573,11 +573,11 @@ export const authService = {
         // Preserve existing customized department and year of study so returning users do not lose their settings
         const preservedDepartment = (existing.department && existing.department !== 'Engineering')
           ? existing.department
-          : (extraMetaData.department || authUser.user_metadata?.department || existing.department || 'Engineering');
+          : (extraMetaData.department || authUser.user_metadata?.department || (existing.department === 'Engineering' ? null : existing.department));
 
         const preservedYear = (existing.year_of_study && existing.year_of_study !== 'Student')
           ? existing.year_of_study
-          : (extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || existing.year_of_study || 'Student');
+          : (extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || (existing.year_of_study === 'Student' ? null : existing.year_of_study));
 
         const preservedName = existing.full_name || name;
 

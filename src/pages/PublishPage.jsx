@@ -1807,7 +1807,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     <div className="min-w-0">
                       <h4 className="font-medium text-xs sm:text-sm lg:text-sm text-white truncate">{currentUser?.name || 'SRM Student'}</h4>
                       <p className="text-[10px] sm:text-xs text-white/50 truncate">
-                        {currentUser?.year || 'Student'} • {currentUser?.department || 'Engineering'}
+                        {(currentUser?.year && currentUser.year !== 'Student' ? currentUser.year : '—')} • {(currentUser?.department && currentUser.department !== 'Engineering' ? currentUser.department : '—')}
                       </p>
                     </div>
                   </div>

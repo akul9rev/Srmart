@@ -742,7 +742,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5"
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-                        + Set Department
+                        Department: —
                       </button>
                     )}
 
@@ -761,7 +761,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5"
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-                        + Set Year
+                        Year: —
                       </button>
                     )}
                   </div>

@@ -1732,12 +1732,16 @@ export function MarketplaceProvider({ children }) {
 
     let rawAvatar = sanitizeAvatar(profile?.avatar_url);
 
-    let userDept = profile?.department || sessionUser.user_metadata?.department || 'Engineering';
+    let rawDept = profile?.department || sessionUser.user_metadata?.department || '';
+    if (rawDept === 'Engineering' || rawDept === '—') rawDept = '';
+    let userDept = rawDept;
     if (userDept === 'Management / MBA' || userDept === 'Management') userDept = 'MBA';
     if (userDept === 'Aerospace / Automotive') userDept = 'Aerospace';
     if (userDept === 'Computer Science & Eng (CSE)' || userDept === 'Computer Science' || userDept === 'CSE') userDept = 'CTech Department';
 
-    let userYear = profile?.year_of_study || sessionUser.user_metadata?.year_of_study || 'Student';
+    let rawYear = profile?.year_of_study || sessionUser.user_metadata?.year_of_study || '';
+    if (rawYear === 'Student' || rawYear === '—') rawYear = '';
+    let userYear = rawYear;
     if (userYear === 'Postgraduate / M.Tech / MBA' || userYear === 'Post Graduate') userYear = 'Postgraduate';
     if (userYear === 'PhD / Scholar') userYear = 'PhD';
 
@@ -1772,13 +1776,24 @@ export function MarketplaceProvider({ children }) {
     const isProfileIncomplete =
       !userObj.department ||
       userObj.department === 'Engineering' ||
+      userObj.department === '—' ||
       !userObj.year ||
-      userObj.year === 'Student';
+      userObj.year === 'Student' ||
+      userObj.year === '—';
 
     if (isGoogleAuth) {
       try {
         sessionStorage.removeItem('srmart_pending_google_auth');
       } catch (e) {}
+
+      if (isProfileIncomplete) {
+        setTimeout(() => {
+          if (typeof window !== 'undefined' && (window.location.pathname !== '/myspace' || !window.location.search.includes('edit=true'))) {
+            window.history.pushState({}, '', '/myspace?edit=true');
+            window.dispatchEvent(new PopStateEvent('popstate'));
+          }
+        }, 150);
+      }
     }
 
     try {
@@ -1827,6 +1842,7 @@ export function MarketplaceProvider({ children }) {
     } catch (err) {
       console.warn('User sub-data sync warning:', err);
     }
+    return userObj;
   };
 
   // Supabase Auth & Initial Data Fetching
@@ -4650,12 +4666,13 @@ export function MarketplaceProvider({ children }) {
     try {
       const data = await authService.signInWithGoogleIdToken(idToken);
       const sessionUser = data?.session?.user || data?.user;
+      let syncedUser = null;
       if (sessionUser) {
         lastSyncedUserRef.current = sessionUser.id;
-        await syncUserData(sessionUser);
+        syncedUser = await syncUserData(sessionUser);
         await refreshListings(true);
       }
-      return { data, error: null };
+      return { data, user: syncedUser, error: null };
     } catch (err) {
       console.error('Google ID Token Sign-In Error:', err);
       return { user: null, error: err.message || 'Google sign-in could not be completed.' };

@@ -357,15 +357,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     (product?.seller?.year && product.seller.year !== 'Student' ? product.seller.year : null) ||
     product?.specifications?.seller_year ||
     (isOwner && (currentUser?.year || currentUser?.year_of_study)) ||
-    product?.seller?.year ||
-    'Student';
+    (product?.seller?.year && product.seller.year !== 'Student' ? product.seller.year : '—');
 
   const displaySellerDepartment =
     (product?.seller?.department && product.seller.department !== 'Engineering' ? product.seller.department : null) ||
     product?.specifications?.seller_department ||
     (isOwner && currentUser?.department) ||
-    product?.seller?.department ||
-    'Engineering';
+    (product?.seller?.department && product.seller.department !== 'Engineering' ? product.seller.department : '—');
 
   const rawSellerAvatar = (isOwner && currentUser?.avatar) || product?.seller?.avatar || product?.seller?.avatar_url || null;
   const sellerAvatar = sanitizeAvatar(rawSellerAvatar);

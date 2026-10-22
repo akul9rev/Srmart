@@ -107,7 +107,7 @@ export default function UserProfileModal({ onNavigate }) {
                 Branch / Department
               </span>
               <span className="text-sm font-semibold text-white truncate block mt-1">
-                {viewingProfile.department || 'Engineering'}
+                {viewingProfile.department && viewingProfile.department !== 'Engineering' && viewingProfile.department !== '—' ? viewingProfile.department : '—'}
               </span>
             </div>
           </div>
@@ -127,7 +127,7 @@ export default function UserProfileModal({ onNavigate }) {
                 Grade / Year
               </span>
               <span className="text-sm font-semibold text-white truncate block mt-1">
-                {viewingProfile.year || 'Student'}
+                {viewingProfile.year && viewingProfile.year !== 'Student' && viewingProfile.year !== '—' ? viewingProfile.year : '—'}
               </span>
             </div>
           </div>
