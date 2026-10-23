@@ -766,13 +766,15 @@ export const authService = {
 
     if (!isSupabaseConfigured) return;
 
-    // 2. Broadcast on listings channel (reaches all active browsing users across devices)
+    // 2. Broadcast on marketplace channel (reaches all active browsing users across devices)
     try {
       const allChannels = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
       const existingListings = allChannels.find(
-        (c) => c.topic === 'realtime:public:listings' || c.topic === 'public:listings'
+        (c) => c.topic === 'realtime:marketplace_live_feed' || c.topic === 'marketplace_live_feed'
       );
-      const listingsChannel = existingListings || supabase.channel('public:listings');
+      const listingsChannel = existingListings || supabase.channel('marketplace_live_feed', {
+        config: { private: true },
+      });
       if (listingsChannel) {
         listingsChannel.send({
           type: 'broadcast',

@@ -2189,6 +2189,20 @@ export function MarketplaceProvider({ children }) {
     let channel = null;
     let reconnectTimer = null;
     let isSubscribed = false;
+    let lastHiddenTime = 0;
+    let lastRecoveryTime = 0;
+
+    // Bounded, throttled recovery helper (Safeguard 4)
+    const triggerSafeRecovery = (reason) => {
+      const now = Date.now();
+      if (now - lastRecoveryTime < 60000) {
+        if (import.meta.env.DEV) console.debug('[Recovery Throttled]:', reason);
+        return;
+      }
+      lastRecoveryTime = now;
+      if (import.meta.env.DEV) console.warn('[Safe Error Recovery]:', reason);
+      refreshListings(true).catch(() => {});
+    };
 
     const setupMarketplaceChannel = () => {
       const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
@@ -2253,54 +2267,43 @@ export function MarketplaceProvider({ children }) {
                 });
                 broadcastListingsChange({ action: 'DELETE', listingId: deletedId });
               } else {
-                refreshListings(true);
+                triggerSafeRecovery('DELETE event missing listingId');
               }
             } else if (payload.eventType === 'INSERT') {
-              const newId = payload.new?.id;
+              const newRow = payload.new;
+              const newId = newRow?.id;
               if (!newId) return;
 
-              // Immediate fetch to show listing right away
               try {
-                let freshListing = await listingService.getListingBySlug(newId);
-                if (freshListing && !hasValidListingImages(freshListing)) {
-                  // Give image upload a brief moment to attach so we don't flash placeholder.svg
-                  await new Promise((r) => setTimeout(r, 400));
-                  const withImages = await listingService.getListingBySlug(newId);
-                  if (withImages && hasValidListingImages(withImages)) {
-                    freshListing = withImages;
-                  }
+                // Safeguard 1: Transform locally from payload.new (0 PostgREST queries)
+                let freshListing = null;
+                if (newRow.title && newRow.price !== undefined) {
+                  freshListing = listingService.transformListing(newRow);
+                } else {
+                  freshListing = await listingService.getListingBySlug(newId);
                 }
+
                 if (freshListing && (freshListing.status === 'available' || freshListing.status === 'sold')) {
                   setProducts((prev) => {
                     const existsIdx = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
                     const next = existsIdx !== -1 
-                      ? prev.map((p, i) => (i === existsIdx ? freshListing : p))
+                      ? prev.map((p, i) => (i === existsIdx ? { ...p, ...freshListing } : p))
                       : [freshListing, ...prev];
                     saveProductsToLocalStorage(next);
                     return next;
                   });
+
+                  listingCache.set(freshListing.id, freshListing);
+                  if (freshListing.slug) listingCache.set(freshListing.slug, freshListing);
+
                   broadcastListingsChange({ action: 'INSERT', listing: freshListing });
-                } else {
-                  refreshListings(true);
+                  try {
+                    window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'INSERT', listing: freshListing } }));
+                  } catch (e) {}
                 }
               } catch (err) {
-                refreshListings(true);
+                triggerSafeRecovery('INSERT processing exception: ' + (err?.message || err));
               }
-
-              // Secondary fetch after 1200ms once all photo attachments have been stored in listing_images
-              setTimeout(async () => {
-                try {
-                  const refreshed = await listingService.getListingBySlug(newId);
-                  if (refreshed) {
-                    setProducts((prev) => {
-                      const updated = prev.map((p) => (p.id === refreshed.id || p.slug === refreshed.slug ? refreshed : p));
-                      saveProductsToLocalStorage(updated);
-                      return updated;
-                    });
-                    broadcastListingsChange({ action: 'UPDATE', listing: refreshed });
-                  }
-                } catch (e) {}
-              }, 1200);
             } else if (payload.eventType === 'UPDATE') {
               const updatedId = payload.new?.id;
               if (!updatedId) return;
@@ -2362,84 +2365,76 @@ export function MarketplaceProvider({ children }) {
                 return;
               }
 
-              if (updatedStatus) {
-                setProducts((prev) =>
-                  prev.map((p) =>
-                    p.id === updatedId || p.slug === updatedId
-                      ? {
-                          ...p,
-                          status: updatedStatus,
-                          sold_at: newRow.sold_at !== undefined ? newRow.sold_at : p.sold_at,
-                          auto_delete_at: newRow.auto_delete_at !== undefined ? newRow.auto_delete_at : p.auto_delete_at,
-                          specifications: newRow.specifications ? { ...p.specifications, ...newRow.specifications } : p.specifications,
-                        }
-                      : p
-                  )
-                );
-                try {
-                  window.dispatchEvent(
-                    new CustomEvent('srmart_listing_sync', {
-                      detail: { action: 'STATUS', listingId: updatedId, status: updatedStatus },
-                    })
-                  );
-                } catch (e) {}
-              }
-
+              // Safeguard 2: Update in-memory state cleanly using UPDATE payload (0 PostgREST queries)
               try {
-                const freshListing = await listingService.getListingBySlug(updatedId);
-                if (!freshListing) {
-                  // If RLS blocked the query from returning this listing to the buyer,
-                  // it is expired or inaccessible: evict it!
-                  if (!isOwner) {
-                    const idStr = String(updatedId).toLowerCase();
-                    setSavedProductIds((prev) => {
-                      const next = (prev || []).filter((id) => String(id).toLowerCase() !== idStr);
-                      try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
-                      return next;
-                    });
-                    setProducts((prev) => {
-                      const next = (prev || []).filter((p) => {
-                        const pId = String(p?.id || '').toLowerCase();
-                        const pSlug = String(p?.slug || '').toLowerCase();
-                        return pId !== idStr && pSlug !== idStr;
-                      });
+                let mergedProductForBroadcast = null;
+                setProducts((prev) => {
+                  const existsIdx = prev.findIndex((p) => p.id === updatedId || p.slug === updatedId);
+                  if (existsIdx === -1) {
+                    if ((updatedStatus === 'available' || updatedStatus === 'sold') && newRow.title && newRow.price !== undefined) {
+                      const transformed = listingService.transformListing(newRow);
+                      mergedProductForBroadcast = transformed;
+                      listingCache.set(transformed.id, transformed);
+                      const next = [transformed, ...prev];
                       saveProductsToLocalStorage(next);
                       return next;
-                    });
-                  }
-                  return;
-                }
-
-                if (freshListing) {
-                  setProducts((prev) => {
-                    let next;
-                    if (freshListing.status !== 'available' && freshListing.status !== 'sold') {
-                      next = prev.filter((p) => p.id !== freshListing.id && p.slug !== freshListing.slug);
-                    } else {
-                      const existsIdx = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
-                      next = existsIdx !== -1 
-                        ? prev.map((p, i) => {
-                            if (i === existsIdx) {
-                              return {
-                                ...freshListing,
-                                images: hasValidListingImages(freshListing) ? freshListing.images : (p.images || freshListing.images),
-                                image: hasValidListingImages(freshListing) ? freshListing.image : (p.image || freshListing.image),
-                              };
-                            }
-                            return p;
-                          })
-                        : [freshListing, ...prev];
                     }
-                    saveProductsToLocalStorage(next);
-                    return next;
+                    return prev;
+                  }
+
+                  const next = prev.map((p, idx) => {
+                    if (idx !== existsIdx) return p;
+
+                    const nextCoverUrl = newRow.cover_image_url || p.cover_image_url || p.coverImage;
+                    let nextImages = p.images || [];
+                    if (newRow.cover_image_url) {
+                      if (!nextImages.includes(newRow.cover_image_url)) {
+                        nextImages = [newRow.cover_image_url, ...nextImages];
+                      } else {
+                        nextImages = [newRow.cover_image_url, ...nextImages.filter((img) => img !== newRow.cover_image_url)];
+                      }
+                    }
+
+                    const merged = {
+                      ...p,
+                      title: newRow.title !== undefined ? newRow.title : p.title,
+                      price: newRow.price !== undefined ? parseFloat(newRow.price) : p.price,
+                      category: newRow.category !== undefined ? newRow.category : p.category,
+                      condition: newRow.condition !== undefined ? newRow.condition : p.condition,
+                      description: newRow.description !== undefined ? newRow.description : p.description,
+                      short_description: newRow.short_description !== undefined ? newRow.short_description : p.short_description,
+                      pickup_location: newRow.pickup_location !== undefined ? newRow.pickup_location : p.pickup_location,
+                      pickupLocation: newRow.pickup_location !== undefined ? newRow.pickup_location : (p.pickupLocation || p.pickup_location),
+                      negotiable: newRow.negotiable !== undefined ? newRow.negotiable : p.negotiable,
+                      status: updatedStatus !== undefined ? updatedStatus : p.status,
+                      sold_at: newRow.sold_at !== undefined ? newRow.sold_at : p.sold_at,
+                      auto_delete_at: newRow.auto_delete_at !== undefined ? newRow.auto_delete_at : p.auto_delete_at,
+                      specifications: newRow.specifications ? { ...p.specifications, ...newRow.specifications } : p.specifications,
+                      coverImage: nextCoverUrl || p.coverImage,
+                      cover_image_url: nextCoverUrl || p.cover_image_url,
+                      images: nextImages.length > 0 ? nextImages : p.images,
+                      image: nextCoverUrl || p.image,
+                      updated_at: newRow.updated_at || new Date().toISOString(),
+                    };
+
+                    mergedProductForBroadcast = merged;
+                    return merged;
                   });
-                  broadcastListingsChange({ action: 'UPDATE', listing: freshListing });
+
+                  saveProductsToLocalStorage(next);
+                  return next;
+                });
+
+                if (mergedProductForBroadcast) {
+                  listingCache.set(mergedProductForBroadcast.id, mergedProductForBroadcast);
+                  if (mergedProductForBroadcast.slug) listingCache.set(mergedProductForBroadcast.slug, mergedProductForBroadcast);
+                  broadcastListingsChange({ action: 'UPDATE', listing: mergedProductForBroadcast });
                   try {
-                    window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: freshListing } }));
+                    window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: mergedProductForBroadcast } }));
                   } catch (e) {}
                 }
               } catch (err) {
-                refreshListings(true);
+                triggerSafeRecovery('UPDATE processing exception: ' + (err?.message || err));
               }
             }
           }
@@ -2451,43 +2446,69 @@ export function MarketplaceProvider({ children }) {
             const listingId = payload.new?.listing_id || payload.old?.listing_id;
             if (!listingId) return;
 
-            // Debounce rapid image changes (e.g. multi-image update/insert) so all records settle
-            if (imageUpdateDebounceRef.current.has(listingId)) {
-              clearTimeout(imageUpdateDebounceRef.current.get(listingId));
-            }
+            // Safeguard 3: Update images locally whenever event provides sufficient info
+            try {
+              const eventType = payload.eventType;
+              const newImg = payload.new;
+              const oldImg = payload.old;
 
-            imageUpdateDebounceRef.current.set(
-              listingId,
-              setTimeout(async () => {
-                imageUpdateDebounceRef.current.delete(listingId);
-                try {
-                  const fresh = await listingService.getListingBySlug(listingId);
-                  if (fresh) {
-                    let mergedForBroadcast = fresh;
-                    setProducts((prev) => {
-                      const next = prev.map((p) => {
-                        if (p.id === fresh.id || p.slug === fresh.slug) {
-                          const merged = {
-                            ...fresh,
-                            images: hasValidListingImages(fresh) ? fresh.images : (p.images || fresh.images),
-                            image: hasValidListingImages(fresh) ? fresh.image : (p.image || fresh.image),
-                          };
-                          mergedForBroadcast = merged;
-                          return merged;
-                        }
-                        return p;
-                      });
-                      saveProductsToLocalStorage(next);
-                      return next;
-                    });
-                    broadcastListingsChange({ action: 'UPDATE', listing: mergedForBroadcast });
-                    try {
-                      window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: mergedForBroadcast } }));
-                    } catch (e) {}
+              let updatedListingForBroadcast = null;
+
+              setProducts((prev) => {
+                const targetIdx = prev.findIndex((p) => p.id === listingId || p.slug === listingId);
+                if (targetIdx === -1) return prev;
+
+                const next = prev.map((p, idx) => {
+                  if (idx !== targetIdx) return p;
+
+                  let currentImages = Array.isArray(p.images) ? [...p.images] : [];
+                  let currentCover = p.coverImage || p.cover_image_url || null;
+
+                  if (eventType === 'INSERT' && newImg?.image_url) {
+                    const isCover = newImg.is_cover || newImg.sort_order === 0;
+                    if (isCover) {
+                      currentCover = newImg.image_url;
+                      currentImages = [newImg.image_url, ...currentImages.filter((u) => u !== newImg.image_url)];
+                    } else if (!currentImages.includes(newImg.image_url)) {
+                      currentImages.push(newImg.image_url);
+                    }
+                  } else if (eventType === 'DELETE' && oldImg?.image_url) {
+                    currentImages = currentImages.filter((u) => u !== oldImg.image_url);
+                    if (currentCover === oldImg.image_url) {
+                      currentCover = currentImages[0] || null;
+                    }
+                  } else if (eventType === 'UPDATE' && newImg?.image_url) {
+                    if (newImg.is_cover) {
+                      currentCover = newImg.image_url;
+                      currentImages = [newImg.image_url, ...currentImages.filter((u) => u !== newImg.image_url)];
+                    }
                   }
+
+                  const updated = {
+                    ...p,
+                    coverImage: currentCover || p.coverImage,
+                    cover_image_url: currentCover || p.cover_image_url,
+                    image: currentCover || p.image,
+                    images: currentImages,
+                  };
+                  updatedListingForBroadcast = updated;
+                  return updated;
+                });
+
+                saveProductsToLocalStorage(next);
+                return next;
+              });
+
+              if (updatedListingForBroadcast) {
+                listingCache.set(updatedListingForBroadcast.id, updatedListingForBroadcast);
+                broadcastListingsChange({ action: 'UPDATE', listing: updatedListingForBroadcast });
+                try {
+                  window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: updatedListingForBroadcast } }));
                 } catch (e) {}
-              }, 400)
-            );
+              }
+            } catch (err) {
+              triggerSafeRecovery('listing_images processing exception: ' + (err?.message || err));
+            }
           }
         )
         .on(
@@ -2637,6 +2658,7 @@ export function MarketplaceProvider({ children }) {
     const handleVisibility = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
+        lastHiddenTime = Date.now();
         clearTimeout(reconnectTimer);
         if (channel) {
           try { supabase.removeChannel(channel); } catch (e) {}
@@ -2645,7 +2667,11 @@ export function MarketplaceProvider({ children }) {
         }
       } else if (document.visibilityState === 'visible') {
         setupMarketplaceChannel();
-        refreshListings(true);
+        const hiddenDuration = lastHiddenTime > 0 ? Date.now() - lastHiddenTime : 0;
+        // Safeguard 5: Only trigger delta sync if hidden for > 60 seconds or subscription was lost
+        if (hiddenDuration > 60000 || !isSubscribed) {
+          refreshListings(true).catch(() => {});
+        }
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
