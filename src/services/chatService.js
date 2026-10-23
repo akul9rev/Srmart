@@ -664,8 +664,8 @@ export const chatService = {
         return null;
       }
 
-      // 2. Compress image client-side via imageCompressor.js
-      const compressed = await compressImage(file, 1200, 0.82);
+      // 2. Ultra-aggressive compress image client-side (~30-45 KB WebP)
+      const compressed = await compressImage(file, 800, 0.65);
 
       // 3. Generate file path under top-level userId folder for Supabase Storage RLS compliance
       const rawExt = (compressed.name || 'photo.webp').split('.').pop() || 'webp';
@@ -676,7 +676,7 @@ export const chatService = {
       const { error: uploadError } = await supabase.storage
         .from('listing-images')
         .upload(fileName, compressed, {
-          cacheControl: '3600',
+          cacheControl: '31536000, immutable',
           upsert: false,
         });
 

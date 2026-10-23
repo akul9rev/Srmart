@@ -431,7 +431,7 @@ export const listingService = {
       let fileToUpload;
 
       if (item instanceof File) {
-        fileToUpload = await compressImage(item);
+        fileToUpload = await compressImage(item, 800, 0.65);
       } else if (typeof item === 'string' && item.startsWith('data:image')) {
         // Convert Base64 dataUrl to File blob
         try {
@@ -439,7 +439,7 @@ export const listingService = {
           const blob = await res.blob();
           if (!blob || blob.size === 0) throw new Error('Empty blob from fetch');
           const rawFile = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: blob.type || 'image/webp' });
-          fileToUpload = await compressImage(rawFile);
+          fileToUpload = await compressImage(rawFile, 800, 0.65);
         } catch (fetchErr) {
           // Manual base64 decode fallback (handles mobile browsers where fetch(dataUrl) fails)
           try {
@@ -450,7 +450,7 @@ export const listingService = {
             for (let j = 0; j < binary.length; j++) arr[j] = binary.charCodeAt(j);
             const blob = new Blob([arr], { type: mime });
             const rawFile = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: mime });
-            fileToUpload = await compressImage(rawFile);
+            fileToUpload = await compressImage(rawFile, 800, 0.65);
           } catch (decodeErr) {
             console.warn('Failed to decode data URL image:', decodeErr);
           }
@@ -464,7 +464,7 @@ export const listingService = {
       const { error: uploadError } = await supabase.storage
         .from('listing-images')
         .upload(fileName, fileToUpload, {
-          cacheControl: '2592000',
+          cacheControl: '31536000, immutable',
           upsert: false,
         });
 

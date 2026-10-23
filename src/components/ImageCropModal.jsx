@@ -611,8 +611,8 @@ function getCursorForTarget(target) {
       let croppedDataUrl;
 
       if (cropMode === 'default') {
-        // Master 1200x1200 square output canvas for default 1:1 square crop
-        const maxDim = 1200;
+        // Master square output canvas for default 1:1 square crop (ultra-compressed WebP)
+        const maxDim = 800;
         const exportCanvas = document.createElement('canvas');
         exportCanvas.width = maxDim;
         exportCanvas.height = maxDim;
@@ -621,14 +621,14 @@ function getCursorForTarget(target) {
         exportCtx.imageSmoothingQuality = 'high';
         exportCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, maxDim, maxDim);
 
-        croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.88);
+        croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.65);
         if (!croppedDataUrl.startsWith('data:image/webp')) {
-          croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.88);
+          croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.65);
         }
       } else {
         // 'full' (Fit to Full) or 'custom' (Custom Sizing):
         // Export the authentic natural crop slice with zero letterboxing / zero baked-in dark bars!
-        const maxDim = 1600;
+        const maxDim = 850;
         let outW = srcW;
         let outH = srcH;
         if (outW > maxDim || outH > maxDim) {
@@ -652,9 +652,9 @@ function getCursorForTarget(target) {
 
         exportCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, outW, outH);
 
-        croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.88);
+        croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.65);
         if (!croppedDataUrl.startsWith('data:image/webp')) {
-          croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.88);
+          croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.65);
         }
       }
 

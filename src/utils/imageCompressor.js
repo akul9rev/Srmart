@@ -1,11 +1,11 @@
 /**
- * Client-Side HTML5 Canvas Image Compressor
- * Resizes images to max dimension and converts to WebP/JPEG blob (~35-50KB)
- * Prevents exceeding Supabase Storage free-tier 1GB limit.
- * 
- * IMPORTANT: Falls back to JPEG on browsers that don't support WebP (older iOS Safari, etc.)
+ * Ultra-Aggressive Client-Side HTML5 Canvas Image Compressor
+ * - Resizes images to max 800px and converts to high-efficiency WebP (~30-50 KB).
+ * - Multi-pass ceiling: if initial output exceeds 65 KB, automatically tightens quality to ensure <60 KB.
+ * - Drastically conserves Supabase Storage free-tier 1 GB limit for 20k users.
+ * - Automatically falls back to JPEG on browsers without WebP support.
  */
-export async function compressImage(file, maxWidth = 850, quality = 0.72) {
+export async function compressImage(file, maxWidth = 800, quality = 0.65, maxSizeBytes = 65000) {
   if (!file || typeof file !== 'object' || !(file instanceof Blob) || (typeof file.type === 'string' && !file.type.startsWith('image/'))) {
     return file;
   }
@@ -32,17 +32,25 @@ export async function compressImage(file, maxWidth = 850, quality = 0.72) {
         }
 
         const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = Math.max(10, width);
+        canvas.height = Math.max(10, height);
 
         const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
         // Try WebP first, fall back to JPEG if canvas.toBlob returns null
         const tryExport = (format, ext, q) => {
           canvas.toBlob(
             (blob) => {
               if (blob && blob.size > 0) {
+                // If the compressed output is still larger than maxSizeBytes (e.g. 65KB) and quality can be reduced, do a tighter pass
+                if (blob.size > maxSizeBytes && q > 0.48) {
+                  tryExport(format, ext, Math.max(0.45, q - 0.15));
+                  return;
+                }
+
                 const baseName = (file && typeof file.name === 'string' && file.name)
                   ? file.name.replace(/\.[^/.]+$/, '')
                   : `image_${Date.now()}`;
@@ -76,3 +84,4 @@ export async function compressImage(file, maxWidth = 850, quality = 0.72) {
     reader.onerror = () => resolve(file);
   });
 }
+

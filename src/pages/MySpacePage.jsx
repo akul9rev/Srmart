@@ -440,8 +440,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       setIsUploadingAvatar(true);
       setImgError(false);
 
-      // Client-side compress image (max 400px, quality 0.85)
-      const compressedFile = await compressImage(file, 400, 0.85);
+      // Client-side compress avatar (max 256px, quality 0.70, ~8-12 KB WebP)
+      const compressedFile = await compressImage(file, 256, 0.70);
 
       let avatarUrl = null;
 
@@ -452,7 +452,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           const { error: uploadErr } = await supabase.storage
             .from('listing-images')
             .upload(fileName, compressedFile, {
-              cacheControl: '3600',
+              cacheControl: '2592000',
               upsert: true,
             });
 
