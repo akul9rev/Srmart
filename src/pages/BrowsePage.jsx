@@ -17,6 +17,7 @@ function areItemsIdentical(a, b) {
     a.status === b.status &&
     a.image === b.image &&
     a.coverImage === b.coverImage &&
+    a.cover_image_url === b.cover_image_url &&
     imgA === imgB &&
     a.specifications?.coverImage === b.specifications?.coverImage &&
     a.description === b.description &&

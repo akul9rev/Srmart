@@ -9,6 +9,7 @@ import AppSelect from '../components/AppSelect';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { listingService } from '../services/listingService';
 
 export default function PublishPage({ onNavigate, currentPath, registerNavGuard }) {
@@ -1497,7 +1498,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             <div className="my-5 p-3.5 bg-black/40 rounded-xl border border-white/10 flex items-center gap-3.5 text-left">
               <div className="w-14 h-14 rounded-lg bg-black/60 border border-white/10 overflow-hidden shrink-0">
                 <img
-                  src={(publishedItem.images && publishedItem.images[0]) || publishedItem.image || '/images/placeholder.svg'}
+                  src={getOptimizedImageUrl(publishedItem.cover_image_url || (publishedItem.images && publishedItem.images[0]) || publishedItem.image || '/images/placeholder.svg')}
                   alt={publishedItem.title}
                   className="w-full h-full object-cover"
                 />

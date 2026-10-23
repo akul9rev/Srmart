@@ -195,6 +195,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const deptRef = useRef(null);
   const yearRef = useRef(null);
 
+  useEffect(() => {
+    setImgError(false);
+  }, [currentUser?.avatar]);
+
   // Automatically clean unused storage files and refresh user data when visiting My Space
   useEffect(() => {
     if (currentUser?.id) {

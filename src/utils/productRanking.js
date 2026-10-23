@@ -192,12 +192,18 @@ export function sortProducts(
   const rawUserId = typeof currentUserId === 'object' && currentUserId !== null ? currentUserId.id : currentUserId;
   const myIdStr = rawUserId ? String(rawUserId).trim().toLowerCase() : null;
 
-  // Build category affinity weights once in O(K)
+  // Build category affinity weights once with O(1) indexed Map lookup
   const userCategoryWeights = new Map();
+  const catalogMap = new Map();
+  for (const p of catalog) {
+    if (!p) continue;
+    if (p.id) catalogMap.set(String(p.id), p);
+    if (p.slug) catalogMap.set(String(p.slug), p);
+  }
 
   if (Array.isArray(savedProductIds) && savedProductIds.length > 0) {
     for (const sid of savedProductIds) {
-      const match = catalog.find((p) => p && (String(p.id) === String(sid) || String(p.slug) === String(sid)));
+      const match = catalogMap.get(String(sid));
       if (match && match.category && match.category !== 'All') {
         const k = String(match.category).toLowerCase().trim();
         userCategoryWeights.set(k, (userCategoryWeights.get(k) || 0) + 1);
@@ -211,7 +217,7 @@ export function sortProducts(
       let cat = c.category;
       if (!cat && (c.productId || c.product_id)) {
         const pid = c.productId || c.product_id;
-        const match = catalog.find((p) => p && (String(p.id) === String(pid) || String(p.slug) === String(pid)));
+        const match = catalogMap.get(String(pid));
         if (match) cat = match.category;
       }
       if (cat && cat !== 'All') {
