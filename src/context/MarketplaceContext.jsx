@@ -3558,6 +3558,8 @@ export function MarketplaceProvider({ children }) {
       setupUserChannel();
     }
 
+    let lastUserSyncTime = Date.now();
+
     const handleVisibility = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
@@ -3569,7 +3571,10 @@ export function MarketplaceProvider({ children }) {
         }
       } else if (document.visibilityState === 'visible') {
         setupUserChannel();
-        if (currentUser?.id && isSupabaseConfigured) {
+        const now = Date.now();
+        // Cooldown: Only re-query conversations & notifications if tab was inactive for > 45 seconds
+        if (now - lastUserSyncTime > 45000 && currentUser?.id && isSupabaseConfigured) {
+          lastUserSyncTime = now;
           chatService.getConversations(currentUser.id).then((freshConvs) => {
             if (Array.isArray(freshConvs) && freshConvs.length > 0) mergeConversations(freshConvs);
           }).catch(() => {});

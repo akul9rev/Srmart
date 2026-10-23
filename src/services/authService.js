@@ -2,6 +2,10 @@ import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { logger } from '../utils/logger';
 import { isGoogleAvatar, sanitizeAvatar } from '../utils/avatarUtils';
 
+const profileCache = new Map();
+const inFlightProfileReq = new Map();
+const PROFILE_CACHE_TTL_MS = 60000;
+
 export { isGoogleAvatar, sanitizeAvatar };
 
 /**
@@ -493,41 +497,75 @@ export const authService = {
   },
 
   /**
+   * Invalidate local profile cache
+   */
+  invalidateProfileCache(userId = null) {
+    if (!userId) {
+      profileCache.clear();
+      return;
+    }
+    profileCache.delete(String(userId));
+  },
+
+  /**
    * Fetch profile for a user ID
    */
   async getProfile(userId) {
     if (!isSupabaseConfigured || !userId) return null;
 
-    let data = null;
-    const { data: profileWithSuspended, error: suspErr } = await supabase
-      .from('profiles')
-      .select('id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at')
-      .eq('id', userId)
-      .single();
-
-    if (!suspErr && profileWithSuspended) {
-      data = profileWithSuspended;
-    } else {
-      const { data: fallbackProfile, error: fbErr } = await supabase
-        .from('profiles')
-        .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
-        .eq('id', userId)
-        .single();
-      if (fbErr && fbErr.code !== 'PGRST116') throw fbErr;
-      data = fallbackProfile;
+    const userKey = String(userId);
+    const cached = profileCache.get(userKey);
+    if (cached && (Date.now() - cached.timestamp < PROFILE_CACHE_TTL_MS)) {
+      return cached.data;
     }
 
-    if (data && data.avatar_url && isGoogleAvatar(data.avatar_url)) {
-      data.avatar_url = null;
-      // Proactively purge from database table so it never persists
-      supabase
-        .from('profiles')
-        .update({ avatar_url: null, updated_at: new Date().toISOString() })
-        .eq('id', userId)
-        .then(() => {})
-        .catch(() => {});
+    if (inFlightProfileReq.has(userKey)) {
+      return inFlightProfileReq.get(userKey);
     }
-    return data;
+
+    const fetchPromise = (async () => {
+      try {
+        let data = null;
+        const { data: profileWithSuspended, error: suspErr } = await supabase
+          .from('profiles')
+          .select('id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at')
+          .eq('id', userId)
+          .single();
+
+        if (!suspErr && profileWithSuspended) {
+          data = profileWithSuspended;
+        } else {
+          const { data: fallbackProfile, error: fbErr } = await supabase
+            .from('profiles')
+            .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
+            .eq('id', userId)
+            .single();
+          if (fbErr && fbErr.code !== 'PGRST116') throw fbErr;
+          data = fallbackProfile;
+        }
+
+        if (data && data.avatar_url && isGoogleAvatar(data.avatar_url)) {
+          data.avatar_url = null;
+          // Proactively purge from database table so it never persists
+          supabase
+            .from('profiles')
+            .update({ avatar_url: null, updated_at: new Date().toISOString() })
+            .eq('id', userId)
+            .then(() => {})
+            .catch(() => {});
+        }
+
+        if (data) {
+          profileCache.set(userKey, { timestamp: Date.now(), data });
+        }
+        return data;
+      } finally {
+        inFlightProfileReq.delete(userKey);
+      }
+    })();
+
+    inFlightProfileReq.set(userKey, fetchPromise);
+    return fetchPromise;
   },
 
   /**
@@ -730,6 +768,7 @@ export const authService = {
       console.warn('Auth metadata update notice:', metaErr);
     }
 
+    this.invalidateProfileCache(userId);
     return data;
   },
 

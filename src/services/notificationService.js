@@ -1,41 +1,81 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 
+const notificationsCache = new Map();
+const inFlightNotificationsReq = new Map();
+const NOTIFICATIONS_CACHE_TTL_MS = 30000;
+
 export const notificationService = {
+  /**
+   * Invalidate local notifications cache for a user
+   */
+  invalidateNotificationCache(userId = null) {
+    if (!userId) {
+      notificationsCache.clear();
+      return;
+    }
+    const clean = String(userId);
+    for (const key of notificationsCache.keys()) {
+      if (key.startsWith(clean)) {
+        notificationsCache.delete(key);
+      }
+    }
+  },
+
   /**
    * Fetch recent notifications for authenticated user
    */
   async getNotifications(userId, limit = 20) {
     if (!isSupabaseConfigured || !userId) return [];
 
-    try {
-      const { data, error } = await supabase
-        .from('notifications')
-        .select('id, user_id, type, title, body, conversation_id, listing_id, message_id, read, created_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(limit);
-
-      if (error) {
-        console.error('Error fetching notifications:', error);
-        return [];
-      }
-
-      return (data || []).map((n) => ({
-        id: n.id,
-        userId: n.user_id,
-        type: n.type,
-        title: n.title,
-        body: n.body,
-        conversationId: n.conversation_id,
-        listingId: n.listing_id,
-        messageId: n.message_id || null,
-        read: n.read,
-        createdAt: n.created_at,
-      }));
-    } catch (err) {
-      console.error('Failed to fetch notifications:', err);
-      return [];
+    const cacheKey = `${userId}_${limit}`;
+    const cached = notificationsCache.get(cacheKey);
+    if (cached && (Date.now() - cached.timestamp < NOTIFICATIONS_CACHE_TTL_MS)) {
+      return cached.data;
     }
+
+    if (inFlightNotificationsReq.has(cacheKey)) {
+      return inFlightNotificationsReq.get(cacheKey);
+    }
+
+    const fetchPromise = (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('notifications')
+          .select('id, user_id, type, title, body, conversation_id, listing_id, message_id, read, created_at')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+          .limit(limit);
+
+        if (error) {
+          console.error('Error fetching notifications:', error);
+          return [];
+        }
+
+        const mapped = (data || []).map((n) => ({
+          id: n.id,
+          userId: n.user_id,
+          type: n.type,
+          title: n.title,
+          body: n.body,
+          conversationId: n.conversation_id,
+          listingId: n.listing_id,
+          messageId: n.message_id || null,
+          read: n.read,
+          createdAt: n.created_at,
+        }));
+
+        notificationsCache.set(cacheKey, { timestamp: Date.now(), data: mapped });
+        return mapped;
+      } catch (err) {
+        console.error('Failed to fetch notifications:', err);
+        return [];
+      } finally {
+        inFlightNotificationsReq.delete(cacheKey);
+      }
+    })();
+
+    inFlightNotificationsReq.set(cacheKey, fetchPromise);
+    return fetchPromise;
   },
 
   /**
@@ -68,6 +108,7 @@ export const notificationService = {
    */
   async markNotificationRead(notificationId, userId) {
     if (!isSupabaseConfigured || !notificationId || !userId) return false;
+    this.invalidateNotificationCache(userId);
 
     try {
       const { error } = await supabase
@@ -89,6 +130,7 @@ export const notificationService = {
    */
   async markAllNotificationsRead(userId) {
     if (!isSupabaseConfigured || !userId) return false;
+    this.invalidateNotificationCache(userId);
 
     try {
       const { error } = await supabase
@@ -110,6 +152,7 @@ export const notificationService = {
    */
   async markConversationNotificationsRead(conversationId, userId) {
     if (!isSupabaseConfigured || !conversationId || !userId) return false;
+    this.invalidateNotificationCache(userId);
 
     try {
       const { error } = await supabase
@@ -132,6 +175,7 @@ export const notificationService = {
    */
   async deleteNotificationByMessageId(messageId, userId) {
     if (!isSupabaseConfigured || !messageId || !userId) return false;
+    this.invalidateNotificationCache(userId);
 
     try {
       const { error } = await supabase
@@ -153,6 +197,7 @@ export const notificationService = {
    */
   async deleteConversationNotifications(conversationId, userId) {
     if (!isSupabaseConfigured || !conversationId || !userId) return false;
+    this.invalidateNotificationCache(userId);
 
     try {
       const { error } = await supabase
