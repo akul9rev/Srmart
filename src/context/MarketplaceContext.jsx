@@ -1861,7 +1861,7 @@ export function MarketplaceProvider({ children }) {
           });
         }
 
-        const extraListings = [...(myListings || []), ...(fullSavedListings || [])];
+        const extraListings = Array.isArray(myListings) ? myListings : [];
         const map = new Map();
         baseList.forEach((p) => { if (p?.id) map.set(String(p.id), p); });
         extraListings.forEach((p) => {
