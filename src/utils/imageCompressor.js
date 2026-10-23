@@ -48,6 +48,13 @@ export async function compressImage(file, maxWidth = 800, quality = 0.65, maxSiz
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
+        const freeCanvas = () => {
+          try {
+            canvas.width = 0;
+            canvas.height = 0;
+          } catch (e) {}
+        };
+
         // Try WebP first, fall back to JPEG if canvas.toBlob returns null
         const tryExport = (format, ext, q) => {
           canvas.toBlob(
@@ -67,6 +74,7 @@ export async function compressImage(file, maxWidth = 800, quality = 0.65, maxSiz
                   `${baseName}.${ext}`,
                   { type: format, lastModified: Date.now() }
                 );
+                freeCanvas();
                 resolve(compressedFile);
               } else if (format === 'image/webp') {
                 // WebP not supported — fallback to JPEG
@@ -74,6 +82,7 @@ export async function compressImage(file, maxWidth = 800, quality = 0.65, maxSiz
               } else {
                 // Both WebP and JPEG failed — return original file
                 console.warn('[compressImage] Canvas export failed, returning original file');
+                freeCanvas();
                 resolve(file);
               }
             },

@@ -925,14 +925,18 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               }
             };
             reader.onerror = () => {
-              // Fallback: try reading the original uncompressed file
-              const fallbackReader = new FileReader();
-              fallbackReader.onload = (e2) => {
-                const res = e2.target.result;
-                resolve((res && typeof res === 'string' && res.length >= 50) ? res : null);
-              };
-              fallbackReader.onerror = () => resolve(null);
-              fallbackReader.readAsDataURL(file);
+              // Safe fallback: only read original if under 2MB to prevent mobile browser memory exhaustion
+              if (file && file.size <= 2 * 1024 * 1024) {
+                const fallbackReader = new FileReader();
+                fallbackReader.onload = (e2) => {
+                  const res = e2.target.result;
+                  resolve((res && typeof res === 'string' && res.length >= 50) ? res : null);
+                };
+                fallbackReader.onerror = () => resolve(null);
+                fallbackReader.readAsDataURL(file);
+              } else {
+                resolve(null);
+              }
             };
             reader.readAsDataURL(compressed);
           });

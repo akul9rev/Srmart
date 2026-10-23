@@ -1,5 +1,13 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 
+function setBoundedCache(map, key, value, maxSize = 50) {
+  if (map.size >= maxSize && !map.has(key)) {
+    const oldestKey = map.keys().next().value;
+    map.delete(oldestKey);
+  }
+  map.set(key, value);
+}
+
 const notificationsCache = new Map();
 const inFlightNotificationsReq = new Map();
 const NOTIFICATIONS_CACHE_TTL_MS = 30000;
@@ -64,7 +72,7 @@ export const notificationService = {
           createdAt: n.created_at,
         }));
 
-        notificationsCache.set(cacheKey, { timestamp: Date.now(), data: mapped });
+        setBoundedCache(notificationsCache, cacheKey, { timestamp: Date.now(), data: mapped }, 50);
         return mapped;
       } catch (err) {
         console.error('Failed to fetch notifications:', err);

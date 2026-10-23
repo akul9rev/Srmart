@@ -4,6 +4,14 @@ import { sanitizeAvatar } from '../utils/avatarUtils';
 import { deleteStorageFiles, extractStoragePathFromUrl } from '../utils/storageUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
+function setBoundedCache(map, key, value, maxSize = 100) {
+  if (map.size >= maxSize && !map.has(key)) {
+    const oldestKey = map.keys().next().value;
+    map.delete(oldestKey);
+  }
+  map.set(key, value);
+}
+
 const listingSlugCache = new Map();
 const inFlightSlugRequests = new Map();
 const LISTING_CACHE_TTL_MS = 60000;
@@ -166,7 +174,7 @@ export const listingService = {
         const transformed = (data || []).map((row) => listingService.transformListing(row));
         const result = { data: transformed, count: typeof count === 'number' ? count : transformed.length };
 
-        listingsQueryCache.set(cacheKey, { timestamp: Date.now(), data: result });
+        setBoundedCache(listingsQueryCache, cacheKey, { timestamp: Date.now(), data: result }, 50);
         return result;
       } finally {
         inFlightListingsRequests.delete(cacheKey);
@@ -278,7 +286,7 @@ export const listingService = {
 
         if (error) throw error;
         const transformed = (data || []).map((row) => listingService.transformListing(row));
-        myListingsCache.set(sellerKey, { timestamp: Date.now(), data: transformed });
+        setBoundedCache(myListingsCache, sellerKey, { timestamp: Date.now(), data: transformed }, 50);
         return transformed;
       } finally {
         inFlightMyListingsReq.delete(sellerKey);
@@ -364,9 +372,9 @@ export const listingService = {
           const transformed = data ? listingService.transformListing(data) : null;
           if (transformed) {
             const cacheEntry = { data: transformed, timestamp: Date.now() };
-            listingSlugCache.set(cacheKey, cacheEntry);
-            if (transformed.id) listingSlugCache.set(String(transformed.id).toLowerCase(), cacheEntry);
-            if (transformed.slug) listingSlugCache.set(String(transformed.slug).toLowerCase(), cacheEntry);
+            setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 200);
+            if (transformed.id) setBoundedCache(listingSlugCache, String(transformed.id).toLowerCase(), cacheEntry, 200);
+            if (transformed.slug) setBoundedCache(listingSlugCache, String(transformed.slug).toLowerCase(), cacheEntry, 200);
           }
           return transformed;
         } finally {
@@ -449,7 +457,7 @@ export const listingService = {
           .filter((item) => item && item.status === 'available' && !item.isDeleted && item.id !== excludeId && item.slug !== excludeId)
           .slice(0, limit);
 
-        relatedListingsCache.set(cacheKey, { timestamp: Date.now(), data: transformed });
+        setBoundedCache(relatedListingsCache, cacheKey, { timestamp: Date.now(), data: transformed }, 50);
         return transformed;
       } catch (err) {
         console.warn('Error fetching related listings:', err);

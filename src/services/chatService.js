@@ -926,6 +926,10 @@ export const chatService = {
       this.setStoredConversations(userId, mapped);
       mapped.__fromServer = true;
       mapped.__userId = String(userId);
+      if (convsCache.size >= 50 && !convsCache.has(userKey)) {
+        const oldestKey = convsCache.keys().next().value;
+        convsCache.delete(oldestKey);
+      }
       convsCache.set(userKey, { timestamp: Date.now(), data: mapped });
       return mapped;
     } catch (err) {

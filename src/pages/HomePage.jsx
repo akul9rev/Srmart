@@ -28,8 +28,12 @@ function areItemsIdentical(a, b) {
     a.pickupLocation === b.pickupLocation &&
     a.negotiable === b.negotiable &&
     a.updated_at === b.updated_at &&
+    a.photos_purged === b.photos_purged &&
+    a.specifications?.photos_purged === b.specifications?.photos_purged &&
     a.seller?.name === b.seller?.name &&
-    a.seller?.avatar === b.seller?.avatar
+    a.seller?.avatar === b.seller?.avatar &&
+    a.seller?.year === b.seller?.year &&
+    a.seller?.department === b.seller?.department
   );
 }
 

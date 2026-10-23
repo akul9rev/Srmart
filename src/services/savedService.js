@@ -1,6 +1,14 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { listingService } from './listingService';
 
+function setBoundedCache(map, key, value, maxSize = 50) {
+  if (map.size >= maxSize && !map.has(key)) {
+    const oldestKey = map.keys().next().value;
+    map.delete(oldestKey);
+  }
+  map.set(key, value);
+}
+
 const savedIdsCache = new Map();
 const inFlightSavedIdsReq = new Map();
 const SAVED_IDS_CACHE_TTL_MS = 30000;
@@ -75,7 +83,7 @@ export const savedService = {
         supabase.from('saved_items').delete().eq('user_id', userId).in('listing_id', expiredIds).catch(() => {});
       }
 
-        savedIdsCache.set(userKey, { timestamp: Date.now(), data: validIds });
+        setBoundedCache(savedIdsCache, userKey, { timestamp: Date.now(), data: validIds }, 50);
         return validIds;
       } catch (err) {
         console.warn('getSavedListingIds warning:', err);
@@ -176,7 +184,7 @@ export const savedService = {
             .catch(() => {});
         }
 
-        savedListingsCache.set(userKey, { timestamp: Date.now(), data: validSaved });
+        setBoundedCache(savedListingsCache, userKey, { timestamp: Date.now(), data: validSaved }, 50);
         return validSaved;
       } catch (err) {
         console.warn('getSavedListings warning:', err);

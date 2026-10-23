@@ -54,6 +54,7 @@ export async function runSoldListingCleanup(supabaseClient = null) {
       status,
       sold_at,
       auto_delete_at,
+      cover_image_url,
       specifications,
       images:listing_images (
         id,
@@ -107,6 +108,10 @@ export async function runSoldListingCleanup(supabaseClient = null) {
         for (const img of listing.images) {
           if (img?.image_url) candidateUrls.push(img.image_url);
         }
+      }
+
+      if (listing.cover_image_url && typeof listing.cover_image_url === 'string') {
+        candidateUrls.push(listing.cover_image_url);
       }
 
       const specs = listing.specifications;
@@ -191,8 +196,12 @@ export async function runSoldListingCleanup(supabaseClient = null) {
         .from('listings')
         .update({
           status: 'sold',
+          cover_image_url: null,
           auto_delete_at: null,
-          specifications: cleanedSpecs,
+          specifications: {
+            ...cleanedSpecs,
+            photos_purged: true,
+          },
           updated_at: new Date().toISOString()
         })
         .eq('id', listing.id);

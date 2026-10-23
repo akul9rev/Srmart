@@ -556,6 +556,10 @@ export const authService = {
         }
 
         if (data) {
+          if (profileCache.size >= 100 && !profileCache.has(userKey)) {
+            const oldestKey = profileCache.keys().next().value;
+            profileCache.delete(oldestKey);
+          }
           profileCache.set(userKey, { timestamp: Date.now(), data });
         }
         return data;

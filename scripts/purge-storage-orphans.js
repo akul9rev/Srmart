@@ -69,19 +69,33 @@ async function purgeOrphanedFiles() {
     if (pth) activePaths.add(pth);
   });
 
-  // 3. Listings specifications
-  const { data: listings } = await supabase.from('listings').select('specifications').not('specifications', 'is', null);
+  // 3. Listings cover_image_url and specifications
+  const { data: listings } = await supabase.from('listings').select('cover_image_url, specifications');
   (listings || []).forEach((l) => {
+    if (l.cover_image_url) {
+      const pth = extractStoragePath(l.cover_image_url);
+      if (pth) activePaths.add(pth);
+    }
     const s = l.specifications;
     if (s && typeof s === 'object') {
       if (s.coverImage) {
         const cp = extractStoragePath(s.coverImage);
         if (cp) activePaths.add(cp);
       }
+      if (s.cover_image) {
+        const cp = extractStoragePath(s.cover_image);
+        if (cp) activePaths.add(cp);
+      }
       if (Array.isArray(s.originalImages)) {
         s.originalImages.forEach((u) => {
           const op = extractStoragePath(u);
           if (op) activePaths.add(op);
+        });
+      }
+      if (s.coverViewImages && typeof s.coverViewImages === 'object') {
+        Object.values(s.coverViewImages).forEach((u) => {
+          const cp = extractStoragePath(u);
+          if (cp) activePaths.add(cp);
         });
       }
     }
