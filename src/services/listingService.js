@@ -5,10 +5,14 @@ import { deleteStorageFiles, extractStoragePathFromUrl } from '../utils/storageU
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 const listingSlugCache = new Map();
+const inFlightSlugRequests = new Map();
 const LISTING_CACHE_TTL_MS = 60000;
 const listingsQueryCache = new Map();
 const inFlightListingsRequests = new Map();
 const LISTINGS_QUERY_CACHE_TTL_MS = 45000;
+const myListingsCache = new Map();
+const inFlightMyListingsReq = new Map();
+const MY_LISTINGS_CACHE_TTL_MS = 45000;
 
 export const listingService = {
   /**
@@ -16,6 +20,7 @@ export const listingService = {
    */
   invalidateListingCache(slugOrId = null) {
     listingsQueryCache.clear();
+    myListingsCache.clear();
     if (!slugOrId) {
       listingSlugCache.clear();
       return;
@@ -227,35 +232,56 @@ export const listingService = {
   async getMyListings(sellerId) {
     if (!isSupabaseConfigured || !sellerId) return [];
 
-    const { data, error } = await supabase
-      .from('listings')
-      .select(
-        `
-        id,
-        seller_id,
-        slug,
-        title,
-        price,
-        category,
-        condition,
-        short_description,
-        cover_image_url,
-        pickup_location,
-        negotiable,
-        status,
-        sold_at,
-        auto_delete_at,
-        created_at,
-        updated_at
-      `
-      )
-      .eq('seller_id', sellerId)
-      .not('status', 'in', '("deleted","hidden")')
-      .order('created_at', { ascending: false })
-      .limit(60);
+    const sellerKey = String(sellerId);
+    const cached = myListingsCache.get(sellerKey);
+    if (cached && (Date.now() - cached.timestamp < MY_LISTINGS_CACHE_TTL_MS)) {
+      return cached.data;
+    }
 
-    if (error) throw error;
-    return (data || []).map((row) => listingService.transformListing(row));
+    if (inFlightMyListingsReq.has(sellerKey)) {
+      return inFlightMyListingsReq.get(sellerKey);
+    }
+
+    const fetchPromise = (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('listings')
+          .select(
+            `
+            id,
+            seller_id,
+            slug,
+            title,
+            price,
+            category,
+            condition,
+            short_description,
+            cover_image_url,
+            pickup_location,
+            negotiable,
+            status,
+            sold_at,
+            auto_delete_at,
+            created_at,
+            updated_at
+          `
+          )
+          .eq('seller_id', sellerId)
+          .not('status', 'in', '("deleted","hidden")')
+          .order('created_at', { ascending: false })
+          .limit(60);
+
+        if (error) throw error;
+        const transformed = (data || []).map((row) => listingService.transformListing(row));
+        myListingsCache.set(sellerKey, { timestamp: Date.now(), data: transformed });
+        return transformed;
+      } finally {
+        inFlightMyListingsReq.delete(sellerKey);
+      }
+    })();
+
+    inFlightMyListingsReq.set(sellerKey, fetchPromise);
+    return fetchPromise;
   },
 
   /**
@@ -274,62 +300,76 @@ export const listingService = {
         return cached.data;
       }
 
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
-
-      let query = supabase
-        .from('listings')
-        .select(
-          `
-          id,
-          seller_id,
-          slug,
-          title,
-          price,
-          category,
-          condition,
-          description,
-          pickup_location,
-          negotiable,
-          status,
-          sold_at,
-          auto_delete_at,
-          specifications,
-          created_at,
-          updated_at,
-          images:listing_images (
-            image_url,
-            sort_order
-          ),
-          seller:profiles!seller_id!left (
-            id,
-            full_name,
-            year_of_study,
-            department,
-            avatar_url
-          )
-        `
-        );
-
-      if (isUuid) {
-        query = query.or(`slug.eq.${cleanSlug},id.eq.${cleanSlug}`);
-      } else {
-        query = query.eq('slug', cleanSlug);
+      // Check in-flight requests to eliminate duplicate simultaneous queries
+      if (inFlightSlugRequests.has(cacheKey)) {
+        return inFlightSlugRequests.get(cacheKey);
       }
 
-      const { data, error } = await query.maybeSingle();
+      const fetchPromise = (async () => {
+        try {
+          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
 
-      if (error && error.code !== 'PGRST116') {
-        console.warn('Supabase listing fetch notice:', error);
-        return null;
-      }
-      const transformed = data ? listingService.transformListing(data) : null;
-      if (transformed) {
-        const cacheEntry = { data: transformed, timestamp: Date.now() };
-        listingSlugCache.set(cacheKey, cacheEntry);
-        if (transformed.id) listingSlugCache.set(String(transformed.id).toLowerCase(), cacheEntry);
-        if (transformed.slug) listingSlugCache.set(String(transformed.slug).toLowerCase(), cacheEntry);
-      }
-      return transformed;
+          let query = supabase
+            .from('listings')
+            .select(
+              `
+              id,
+              seller_id,
+              slug,
+              title,
+              price,
+              category,
+              condition,
+              description,
+              pickup_location,
+              negotiable,
+              status,
+              sold_at,
+              auto_delete_at,
+              specifications,
+              created_at,
+              updated_at,
+              images:listing_images (
+                image_url,
+                sort_order
+              ),
+              seller:profiles!seller_id!left (
+                id,
+                full_name,
+                year_of_study,
+                department,
+                avatar_url
+              )
+            `
+            );
+
+          if (isUuid) {
+            query = query.or(`slug.eq.${cleanSlug},id.eq.${cleanSlug}`);
+          } else {
+            query = query.eq('slug', cleanSlug);
+          }
+
+          const { data, error } = await query.maybeSingle();
+
+          if (error && error.code !== 'PGRST116') {
+            console.warn('Supabase listing fetch notice:', error);
+            return null;
+          }
+          const transformed = data ? listingService.transformListing(data) : null;
+          if (transformed) {
+            const cacheEntry = { data: transformed, timestamp: Date.now() };
+            listingSlugCache.set(cacheKey, cacheEntry);
+            if (transformed.id) listingSlugCache.set(String(transformed.id).toLowerCase(), cacheEntry);
+            if (transformed.slug) listingSlugCache.set(String(transformed.slug).toLowerCase(), cacheEntry);
+          }
+          return transformed;
+        } finally {
+          inFlightSlugRequests.delete(cacheKey);
+        }
+      })();
+
+      inFlightSlugRequests.set(cacheKey, fetchPromise);
+      return fetchPromise;
     } catch (err) {
       console.warn('Error fetching listing by slug:', err);
       return null;
@@ -780,7 +820,10 @@ export const listingService = {
       throw step2Err;
     }
 
-    // 3. Hydrate complete listing from DB
+    // 3. Invalidate query & seller listing caches so feeds reflect new listing immediately
+    this.invalidateListingCache(newListing.id);
+
+    // 4. Hydrate complete listing from DB
     return this.getListingBySlug(newListing.id);
   },
 

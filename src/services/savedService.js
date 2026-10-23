@@ -5,6 +5,10 @@ const savedIdsCache = new Map();
 const inFlightSavedIdsReq = new Map();
 const SAVED_IDS_CACHE_TTL_MS = 30000;
 
+const savedListingsCache = new Map();
+const inFlightSavedListingsReq = new Map();
+const SAVED_LISTINGS_CACHE_TTL_MS = 45000;
+
 export const savedService = {
   /**
    * Fetch list of saved listing IDs for current authenticated user
@@ -91,80 +95,98 @@ export const savedService = {
   async getSavedListings(userId) {
     if (!isSupabaseConfigured || !userId) return [];
 
-    try {
-      const { data, error } = await supabase
-        .from('saved_items')
-        .select(`
-          listing_id,
-          listing:listings!listing_id (
-            id,
-            seller_id,
-            slug,
-            title,
-            price,
-            category,
-            condition,
-            short_description,
-            cover_image_url,
-            pickup_location,
-            negotiable,
-            status,
-            sold_at,
-            auto_delete_at,
-            created_at,
-            seller:profiles!seller_id!left (
-              id,
-              full_name,
-              year_of_study,
-              department,
-              avatar_url
-            )
-          )
-        `)
-        .eq('user_id', userId)
-        .limit(100);
-
-      if (error) throw error;
-      const nowMs = Date.now();
-      const validSaved = [];
-      const expiredListingIds = [];
-
-      (data || []).forEach((item) => {
-        if (!item.listing) {
-          expiredListingIds.push(item.listing_id);
-          return;
-        }
-        const p = listingService.transformListing(item.listing);
-        const isSold = p.status === 'sold' || p.status === 'archived';
-        const isPastGrace = isSold && Boolean(
-          p.photos_purged ||
-          p.specifications?.photos_purged ||
-          (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
-          (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
-        );
-        if (isPastGrace || p.status === 'deleted' || p.status === 'hidden') {
-          expiredListingIds.push(item.listing_id);
-        } else {
-          validSaved.push(p);
-        }
-      });
-
-      // Automatically un-save expired/deleted listings from database in the background
-      if (expiredListingIds.length > 0 && userId) {
-        supabase
-          .from('saved_items')
-          .delete()
-          .eq('user_id', userId)
-          .in('listing_id', expiredListingIds)
-          .then(() => {})
-          .catch(() => {});
-      }
-
-      return validSaved;
-    } catch (err) {
-      console.warn('getSavedListings warning:', err);
-      return [];
+    const userKey = String(userId);
+    const cached = savedListingsCache.get(userKey);
+    if (cached && (Date.now() - cached.timestamp < SAVED_LISTINGS_CACHE_TTL_MS)) {
+      return cached.data;
     }
+
+    if (inFlightSavedListingsReq.has(userKey)) {
+      return inFlightSavedListingsReq.get(userKey);
+    }
+
+    const fetchPromise = (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('saved_items')
+          .select(`
+            listing_id,
+            listing:listings!listing_id (
+              id,
+              seller_id,
+              slug,
+              title,
+              price,
+              category,
+              condition,
+              short_description,
+              cover_image_url,
+              pickup_location,
+              negotiable,
+              status,
+              sold_at,
+              auto_delete_at,
+              created_at,
+              seller:profiles!seller_id!left (
+                id,
+                full_name,
+                year_of_study,
+                department,
+                avatar_url
+              )
+            )
+          `)
+          .eq('user_id', userId)
+          .limit(100);
+
+        if (error) throw error;
+        const nowMs = Date.now();
+        const validSaved = [];
+        const expiredListingIds = [];
+
+        (data || []).forEach((item) => {
+          if (!item.listing) {
+            expiredListingIds.push(item.listing_id);
+            return;
+          }
+          const p = listingService.transformListing(item.listing);
+          const isSold = p.status === 'sold' || p.status === 'archived';
+          const isPastGrace = isSold && Boolean(
+            p.photos_purged ||
+            p.specifications?.photos_purged ||
+            (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
+            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+          );
+          if (isPastGrace || p.status === 'deleted' || p.status === 'hidden') {
+            expiredListingIds.push(item.listing_id);
+          } else {
+            validSaved.push(p);
+          }
+        });
+
+        // Automatically un-save expired/deleted listings from database in the background
+        if (expiredListingIds.length > 0 && userId) {
+          supabase
+            .from('saved_items')
+            .delete()
+            .eq('user_id', userId)
+            .in('listing_id', expiredListingIds)
+            .then(() => {})
+            .catch(() => {});
+        }
+
+        savedListingsCache.set(userKey, { timestamp: Date.now(), data: validSaved });
+        return validSaved;
+      } catch (err) {
+        console.warn('getSavedListings warning:', err);
+        return [];
+      } finally {
+        inFlightSavedListingsReq.delete(userKey);
+      }
+    })();
+
+    inFlightSavedListingsReq.set(userKey, fetchPromise);
+    return fetchPromise;
   },
 
   /**
@@ -173,6 +195,7 @@ export const savedService = {
   async toggleSaveListing(userId, listingId, isCurrentlySaved) {
     if (!isSupabaseConfigured || !userId) return !isCurrentlySaved;
     savedIdsCache.delete(String(userId));
+    savedListingsCache.delete(String(userId));
 
     // Validate if listingId is a valid UUID format for PostgreSQL foreign key
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId);

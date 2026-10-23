@@ -243,7 +243,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   };
 
   useEffect(() => {
-    syncSavedItems();
+    if (activeTab === 'saved') {
+      syncSavedItems();
+    }
   }, [currentUser?.id, activeTab]);
 
   const checkIsSold = (item) => {
