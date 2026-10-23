@@ -447,6 +447,52 @@ $$;
 GRANT EXECUTE ON FUNCTION public.get_orphan_storage_paths() TO anon, authenticated, service_role, postgres;
 
 -- -------------------------------------------------------------------------
+-- Step 10C: Trigger to automatically unlink expired sold or deleted listings
+-- from buyers' saved_items so they vanish immediately without clicking
+-- -------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.fn_auto_unlink_expired_saved_items()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+BEGIN
+  -- When listing is marked sold past 7 days, or auto_delete_at passes, or photos_purged, or status becomes deleted/hidden
+  IF (NEW.status IN ('sold', 'archived') AND (
+        (NEW.sold_at IS NOT NULL AND NEW.sold_at <= NOW() - INTERVAL '7 days')
+        OR (NEW.auto_delete_at IS NOT NULL AND NEW.auto_delete_at <= NOW())
+        OR (NEW.specifications->>'photos_purged' = 'true')
+     ))
+     OR NEW.status IN ('deleted', 'hidden')
+  THEN
+    DELETE FROM public.saved_items WHERE listing_id = NEW.id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_auto_unlink_expired_saved_items ON public.listings;
+CREATE TRIGGER trg_auto_unlink_expired_saved_items
+  AFTER UPDATE OF status, sold_at, auto_delete_at, specifications
+  ON public.listings
+  FOR EACH ROW
+  EXECUTE FUNCTION public.fn_auto_unlink_expired_saved_items();
+
+-- 10D. RLS policy to allow buyers or listing sellers to delete saved items
+DROP POLICY IF EXISTS "Users can remove their own saved items" ON public.saved_items;
+CREATE POLICY "Users can remove their own saved items"
+  ON public.saved_items FOR DELETE TO authenticated
+  USING (
+    auth.uid() = user_id
+    OR
+    EXISTS (
+      SELECT 1 FROM public.listings l 
+      WHERE l.id = saved_items.listing_id 
+        AND l.seller_id = auth.uid()
+    )
+  );
+
+-- -------------------------------------------------------------------------
 -- Step 11: Helper function to test/simulate expiring any listing by Title or UUID
 -- Sets listing status to sold 8 days ago so the application immediately triggers
 -- physical Storage API deletion and database photo purge on next load.
@@ -488,6 +534,9 @@ BEGIN
       auto_delete_at = NOW() - INTERVAL '1 day',
       updated_at = NOW()
   WHERE id = v_id;
+
+  -- Delete from saved_items for this listing so buyers don't have it lingering!
+  DELETE FROM public.saved_items WHERE listing_id = v_id;
 
   RETURN QUERY
   SELECT 

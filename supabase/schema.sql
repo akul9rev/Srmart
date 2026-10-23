@@ -404,7 +404,15 @@ CREATE POLICY "Users can insert their own saved items"
 DROP POLICY IF EXISTS "Users can remove their own saved items" ON public.saved_items;
 CREATE POLICY "Users can remove their own saved items"
   ON public.saved_items FOR DELETE TO authenticated
-  USING (auth.uid() = user_id);
+  USING (
+    auth.uid() = user_id
+    OR
+    EXISTS (
+      SELECT 1 FROM public.listings l 
+      WHERE l.id = saved_items.listing_id 
+        AND l.seller_id = auth.uid()
+    )
+  );
 
 
 -- =========================================================================

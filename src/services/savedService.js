@@ -112,7 +112,10 @@ export const savedService = {
       const expiredListingIds = [];
 
       (data || []).forEach((item) => {
-        if (!item.listing) return;
+        if (!item.listing) {
+          expiredListingIds.push(item.listing_id);
+          return;
+        }
         const p = listingService.transformListing(item.listing);
         const isSold = p.status === 'sold' || p.status === 'archived';
         const isPastGrace = isSold && Boolean(
@@ -121,14 +124,14 @@ export const savedService = {
           (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
           (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
         );
-        if (isPastGrace) {
+        if (isPastGrace || p.status === 'deleted' || p.status === 'hidden') {
           expiredListingIds.push(item.listing_id);
         } else {
           validSaved.push(p);
         }
       });
 
-      // Automatically un-save expired listings from database in the background
+      // Automatically un-save expired/deleted listings from database in the background
       if (expiredListingIds.length > 0 && userId) {
         supabase
           .from('saved_items')

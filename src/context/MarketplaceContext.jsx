@@ -1832,29 +1832,50 @@ export function MarketplaceProvider({ children }) {
         listingService.getMyListings(sessionUser.id).catch(() => []),
         savedService.getSavedListings(sessionUser.id).catch(() => []),
       ]);
-      const savedIds = (fullSavedListings || []).map((item) => item?.id).filter(Boolean);
-      if (savedIds.length > 0) {
-        setSavedProductIds((prev) => Array.from(new Set([...prev, ...savedIds])));
-      }
-      // Merge user's own listings and saved listings directly into products state so MySpace is immediately populated
-      const extraListings = [...(myListings || []), ...(fullSavedListings || [])];
-      if (extraListings.length > 0) {
-        setProducts((prev) => {
-          const map = new Map();
-          (prev || []).forEach((p) => { if (p?.id) map.set(String(p.id), p); });
-          extraListings.forEach((p) => {
-            if (p?.id) {
-              const key = String(p.id);
-              const prevItem = map.get(key) || {};
-              map.set(key, { ...prevItem, ...p });
-            }
+      const savedIds = (fullSavedListings || []).map((item) => String(item?.id)).filter(Boolean);
+      const savedSet = new Set(savedIds);
+      // Strictly synchronize savedProductIds with valid saved items from server
+      setSavedProductIds(savedIds);
+      try {
+        localStorage.setItem('srmart_saved_product_ids', JSON.stringify(savedIds));
+      } catch (e) {}
+
+      // Evict any expired/unviewable saved listings from products state and merge valid user sub-data
+      setProducts((prev) => {
+        const prevSavedSet = new Set(
+          Array.isArray(savedProductIdsRef.current)
+            ? savedProductIdsRef.current.map(String)
+            : []
+        );
+        const toEvict = new Set(
+          Array.from(prevSavedSet).filter((id) => !savedSet.has(id))
+        );
+        let baseList = prev || [];
+        if (toEvict.size > 0) {
+          baseList = baseList.filter((p) => {
+            const pIdStr = String(p?.id || '');
+            const sId = p?.seller?.id || p?.seller_id;
+            const isUserOwned = Boolean(sId && String(sId) === String(sessionUser.id));
+            if (isUserOwned) return true;
+            return !toEvict.has(pIdStr);
           });
-          const merged = Array.from(map.values());
-          if (areProductListsEqual(prev, merged)) return prev;
-          saveProductsToLocalStorage(merged);
-          return merged;
+        }
+
+        const extraListings = [...(myListings || []), ...(fullSavedListings || [])];
+        const map = new Map();
+        baseList.forEach((p) => { if (p?.id) map.set(String(p.id), p); });
+        extraListings.forEach((p) => {
+          if (p?.id) {
+            const key = String(p.id);
+            const prevItem = map.get(key) || {};
+            map.set(key, { ...prevItem, ...p });
+          }
         });
-      }
+        const merged = Array.from(map.values());
+        if (areProductListsEqual(prev, merged)) return prev;
+        saveProductsToLocalStorage(merged);
+        return merged;
+      });
       if (Array.isArray(userConvs)) {
         userConvs.__fromServer = true;
         userConvs.__userId = String(sessionUser.id);
@@ -3281,7 +3302,19 @@ export function MarketplaceProvider({ children }) {
           } else if (payload.eventType === 'DELETE') {
             const id = payload.old?.listing_id;
             if (id) {
-              setSavedProductIds((prev) => prev.filter((x) => x !== id));
+              const idStr = String(id).toLowerCase();
+              setSavedProductIds((prev) => prev.filter((x) => String(x).toLowerCase() !== idStr));
+              setProducts((prev) => {
+                const next = prev.filter((p) => {
+                  const pId = String(p?.id || '').toLowerCase();
+                  const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
+                  const isUserOwned = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
+                  if (isUserOwned) return true;
+                  return pId !== idStr;
+                });
+                saveProductsToLocalStorage(next);
+                return next;
+              });
             }
           }
         }

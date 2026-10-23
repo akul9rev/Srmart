@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
+import { useMarketplace, getDeletedListingIds, saveProductsToLocalStorage } from '../context/MarketplaceContext';
 import { supabase } from '../lib/supabaseClient';
 import { listingService } from '../services/listingService';
+import { savedService } from '../services/savedService';
 import { compressImage } from '../utils/imageCompressor';
 import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
@@ -47,6 +48,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     logoutUser,
     updateUserProfile,
     products,
+    setProducts,
     savedProductIds,
     setSavedProductIds,
     toggleSaveProduct,
@@ -205,6 +207,51 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       }
     }
   }, [currentUser?.id]);
+
+  // When visiting My Space or switching tabs, strictly verify and sync saved items
+  // so items sold > 7 days ago or deleted disappear immediately on their own
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    let isSubscribed = true;
+
+    savedService.getSavedListings(currentUser.id).then((validSaved) => {
+      if (!isSubscribed || !Array.isArray(validSaved)) return;
+      const validIds = validSaved.map((item) => String(item?.id)).filter(Boolean);
+      const validSet = new Set(validIds.map((id) => id.toLowerCase()));
+
+      setSavedProductIds((prev) => {
+        const prevIds = Array.isArray(prev) ? prev.map(String) : [];
+        const expiredOrRemoved = prevIds.filter((id) => !validSet.has(id.toLowerCase()));
+        
+        if (expiredOrRemoved.length > 0) {
+          const removedSet = new Set(expiredOrRemoved.map((id) => id.toLowerCase()));
+          if (typeof setProducts === 'function') {
+            setProducts((currentProds) => {
+              const nextProds = (currentProds || []).filter((p) => {
+                const pId = String(p?.id || '').toLowerCase();
+                const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
+                const isOwner = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
+                if (isOwner) return true;
+                return !removedSet.has(pId);
+              });
+              saveProductsToLocalStorage(nextProds);
+              return nextProds;
+            });
+          }
+        }
+
+        try {
+          localStorage.setItem('srmart_saved_product_ids', JSON.stringify(validIds));
+        } catch (e) {}
+
+        return validIds;
+      });
+    }).catch(() => {});
+
+    return () => {
+      isSubscribed = false;
+    };
+  }, [currentUser?.id, activeTab]);
 
   const checkIsSold = (item) => {
     if (!item) return false;
@@ -539,7 +586,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     });
   }, [products, savedProductIds]);
 
-  // Proactively auto-clean expired sold items (> 7 days) from user's saved IDs
+  // Proactively auto-clean expired sold items (> 7 days) from user's saved IDs and products state
   useEffect(() => {
     if (!Array.isArray(products) || !Array.isArray(savedProductIds) || savedProductIds.length === 0) return;
     const expiredIds = [];
@@ -565,8 +612,21 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           localStorage.setItem('srmart_saved_product_ids', JSON.stringify(updated));
         }
       } catch (e) {}
+      if (typeof setProducts === 'function') {
+        setProducts((prev) => {
+          const next = (prev || []).filter((p) => {
+            const pId = String(p?.id || '');
+            const sId = String(p?.seller?.id || p?.seller_id || '');
+            const isOwner = Boolean(currentUser?.id && sId === String(currentUser.id));
+            if (isOwner) return true;
+            return !expiredSet.has(pId);
+          });
+          saveProductsToLocalStorage(next);
+          return next;
+        });
+      }
     }
-  }, [products, savedProductIds, setSavedProductIds]);
+  }, [products, savedProductIds, setSavedProductIds, setProducts, currentUser?.id]);
   
   // My listed items (excluding deleted items)
   const myListedItems = products.filter((p) => {
