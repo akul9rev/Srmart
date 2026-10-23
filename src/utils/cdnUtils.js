@@ -8,7 +8,17 @@ export function getOptimizedImageUrl(url) {
   if (!url || typeof url !== 'string') return url;
   if (url.startsWith('/') || url.startsWith('data:') || url.includes('placeholder')) return url;
 
-  const cdnBase = typeof import.meta !== 'undefined' && import.meta.env?.VITE_STORAGE_CDN_URL;
+  let cdnBase = typeof import.meta !== 'undefined' && import.meta.env?.VITE_STORAGE_CDN_URL;
+
+  // If deployed on Cloudflare Pages (*.pages.dev) without a custom domain,
+  // automatically route through the native Cloudflare Pages /storage edge proxy!
+  if (!cdnBase && typeof window !== 'undefined' && window.location?.hostname) {
+    const host = window.location.hostname;
+    if (host.endsWith('.pages.dev') || host.includes('srmart')) {
+      cdnBase = window.location.origin;
+    }
+  }
+
   if (!cdnBase) return url;
 
   try {
