@@ -2602,30 +2602,65 @@ export const chatService = {
         }
       )
     let isClosed = false;
+    let pollInterval = null;
+    let lastPolledTimestamp = new Date(Date.now() - 5000).toISOString();
+
+    const startAdaptivePolling = () => {
+      if (pollInterval || isClosed) return;
+      pollInterval = setInterval(async () => {
+        if (isClosed || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+        try {
+          const { data: newMsgs } = await supabase
+            .from('messages')
+            .select('id, conversation_id, sender_id, text, created_at, read')
+            .eq('conversation_id', conversationId)
+            .gt('created_at', lastPolledTimestamp)
+            .order('created_at', { ascending: true })
+            .limit(20);
+
+          if (Array.isArray(newMsgs) && newMsgs.length > 0) {
+            newMsgs.forEach((msg) => {
+              if (msg?.created_at) lastPolledTimestamp = msg.created_at;
+              if (onNewMessage) onNewMessage(msg);
+            });
+          }
+        } catch (e) {}
+      }, 3000);
+    };
+
     const initSubscription = async () => {
       try {
         await this.ensureRealtimeAuth();
         if (isClosed) return;
         channel.subscribe((status, err) => {
-          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          if (status === 'SUBSCRIBED') {
+            if (pollInterval) {
+              clearInterval(pollInterval);
+              pollInterval = null;
+            }
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             if (import.meta.env.DEV) {
               console.debug(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
             }
+            startAdaptivePolling();
             if (!isClosed) {
               setTimeout(async () => {
                 if (isClosed) return;
                 await this.ensureRealtimeAuth();
                 channel.subscribe();
-              }, 1200);
+              }, 4000);
             }
           }
         });
-      } catch (e) {}
+      } catch (e) {
+        startAdaptivePolling();
+      }
     };
     initSubscription();
 
     return () => {
       isClosed = true;
+      if (pollInterval) clearInterval(pollInterval);
       try {
         supabase.removeChannel(channel);
       } catch (e) {}

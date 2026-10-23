@@ -2630,12 +2630,29 @@ export function MarketplaceProvider({ children }) {
       listingsChannelRef.current = channel;
     };
 
-    setupMarketplaceChannel();
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      setupMarketplaceChannel();
+    }
 
-    // Realtime WebSockets push all new/updated/sold listings instantly (<100ms) with zero query egress.
-    // Background polling intervals and aggressive focus listeners are eliminated to prevent continuous egress drain.
+    const handleVisibility = () => {
+      if (typeof document === 'undefined') return;
+      if (document.visibilityState === 'hidden') {
+        clearTimeout(reconnectTimer);
+        if (channel) {
+          try { supabase.removeChannel(channel); } catch (e) {}
+          channel = null;
+          listingsChannelRef.current = null;
+        }
+      } else if (document.visibilityState === 'visible') {
+        setupMarketplaceChannel();
+        refreshListings(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
       clearTimeout(reconnectTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
       try {
         if (channel) supabase.removeChannel(channel);
       } catch (e) {}
@@ -2668,9 +2685,10 @@ export function MarketplaceProvider({ children }) {
     };
 
     let userChatChannel = null;
-    let notifUnsubscribe = () => {};
     let isCancelled = false;
     let refreshTimer = null;
+    let reconnectTimer = null;
+    let fallbackPollTimer = null;
 
     const refreshConvsDebounced = () => {
       if (refreshTimer) clearTimeout(refreshTimer);
@@ -2684,86 +2702,104 @@ export function MarketplaceProvider({ children }) {
     };
     refreshConvsDebouncedRef.current = refreshConvsDebounced;
 
-    (async () => {
+    const handleNotificationEvent = (newNotif, eventType) => {
+      if (eventType === 'DELETE' && (newNotif?.id || newNotif?.messageId)) {
+        setNotifications((prev) =>
+          prev.filter((n) => {
+            if (newNotif.id && n.id === newNotif.id) return false;
+            if (newNotif.messageId && (String(n.messageId) === String(newNotif.messageId) || String(n.id) === String(newNotif.messageId) || String(n.id) === `notif-msg-${newNotif.messageId}`)) return false;
+            return true;
+          })
+        );
+        return;
+      }
+
+      if (eventType === 'UPDATE' && newNotif.read) {
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === newNotif.id ? { ...n, read: true } : n))
+        );
+        return;
+      }
+
+      const viewing = newNotif.conversationId && isViewingConversation(newNotif.conversationId);
+      const notifEntry = viewing ? { ...newNotif, read: true } : newNotif;
+      setNotifications((prev) => [
+        notifEntry,
+        ...prev.filter((n) => {
+          if (n.id === newNotif.id) return false;
+          if (String(n.conversationId || n.conversation_id) === String(newNotif.conversationId) && String(n.id).startsWith('notif-msg-')) {
+            return false;
+          }
+          return true;
+        }),
+      ]);
+
+      if (newNotif.conversationId) {
+        if (viewing) {
+          notificationService.markConversationNotificationsRead(newNotif.conversationId, currentUser.id).catch(() => {});
+        } else {
+          // Instantly update conversations state so unread badge shows in real-time
+          setConversations((prev) => {
+            const idx = prev.findIndex((c) => String(c.id) === String(newNotif.conversationId));
+            if (idx >= 0) {
+              const updated = [...prev];
+              const conv = updated[idx];
+              const notifParsed = chatService.parseMessageContent(newNotif.body || '');
+              const notifSnippet = notifParsed.imageUrl ? 'Photo' : (newNotif.body || 'New message');
+              updated[idx] = {
+                ...conv,
+                unread: true,
+                unreadCount: Math.max(1, Number(conv.unreadCount || 1)),
+                lastMessage: conv.lastMessage || notifSnippet,
+                lastTime: 'Just now',
+                lastMessageAt: newNotif.createdAt || new Date().toISOString(),
+              };
+              const [moved] = updated.splice(idx, 1);
+              return [moved, ...updated];
+            } else {
+              // Do NOT insert an incomplete/broken stub into UI state!
+              // Fetch the complete conversation immediately from Supabase with zero delay
+              if (currentUser?.id && isSupabaseConfigured && newNotif.conversationId) {
+                chatService.fetchSingleConversation(newNotif.conversationId, currentUser.id).then((fresh) => {
+                  if (fresh) mergeConversations([fresh]);
+                }).catch(() => {});
+              }
+              return prev;
+            }
+          });
+        }
+        notifyIncomingChat(newNotif.conversationId, newNotif.id);
+        refreshConvsDebounced();
+      }
+    };
+
+    const startFallbackPoll = () => {
+      if (fallbackPollTimer || isCancelled) return;
+      fallbackPollTimer = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (currentUser?.id && isSupabaseConfigured) {
+          refreshConvsDebounced();
+          notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
+            if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
+          }).catch(() => {});
+        }
+      }, 10000);
+    };
+
+    const stopFallbackPoll = () => {
+      if (fallbackPollTimer) {
+        clearInterval(fallbackPollTimer);
+        fallbackPollTimer = null;
+      }
+    };
+
+    const setupUserChannel = async () => {
+      if (isCancelled || !currentUser?.id || !isSupabaseConfigured) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+
       try {
         await chatService.ensureRealtimeAuth();
         if (isCancelled) return;
-
-        notifUnsubscribe = notificationService.subscribeToNotifications(
-          currentUser.id,
-          (newNotif, eventType) => {
-            if (eventType === 'DELETE' && (newNotif?.id || newNotif?.messageId)) {
-              setNotifications((prev) =>
-                prev.filter((n) => {
-                  if (newNotif.id && n.id === newNotif.id) return false;
-                  if (newNotif.messageId && (String(n.messageId) === String(newNotif.messageId) || String(n.id) === String(newNotif.messageId) || String(n.id) === `notif-msg-${newNotif.messageId}`)) return false;
-                  return true;
-                })
-              );
-              return;
-            }
-
-            if (eventType === 'UPDATE' && newNotif.read) {
-              setNotifications((prev) =>
-                prev.map((n) => (n.id === newNotif.id ? { ...n, read: true } : n))
-              );
-              return;
-            }
-
-            const viewing = newNotif.conversationId && isViewingConversation(newNotif.conversationId);
-            const notifEntry = viewing ? { ...newNotif, read: true } : newNotif;
-            setNotifications((prev) => [
-              notifEntry,
-              ...prev.filter((n) => {
-                if (n.id === newNotif.id) return false;
-                if (String(n.conversationId || n.conversation_id) === String(newNotif.conversationId) && String(n.id).startsWith('notif-msg-')) {
-                  return false;
-                }
-                return true;
-              }),
-            ]);
-
-            if (newNotif.conversationId) {
-              if (viewing) {
-                notificationService.markConversationNotificationsRead(newNotif.conversationId, currentUser.id).catch(() => {});
-              } else {
-                // Instantly update conversations state so unread badge shows in real-time
-                setConversations((prev) => {
-                  const idx = prev.findIndex((c) => String(c.id) === String(newNotif.conversationId));
-                  if (idx >= 0) {
-                    const updated = [...prev];
-                    const conv = updated[idx];
-                    const notifParsed = chatService.parseMessageContent(newNotif.body || '');
-                    const notifSnippet = notifParsed.imageUrl ? 'Photo' : (newNotif.body || 'New message');
-                    updated[idx] = {
-                      ...conv,
-                      unread: true,
-                      unreadCount: Math.max(1, Number(conv.unreadCount || 1)),
-                      lastMessage: conv.lastMessage || notifSnippet,
-                      lastTime: 'Just now',
-                      lastMessageAt: newNotif.createdAt || new Date().toISOString(),
-                    };
-                    const [moved] = updated.splice(idx, 1);
-                    return [moved, ...updated];
-                  } else {
-                    // Do NOT insert an incomplete/broken stub into UI state!
-                    // Fetch the complete conversation immediately from Supabase with zero delay
-                    if (currentUser?.id && isSupabaseConfigured && newNotif.conversationId) {
-                      chatService.fetchSingleConversation(newNotif.conversationId, currentUser.id).then((fresh) => {
-                        if (fresh) mergeConversations([fresh]);
-                      }).catch(() => {});
-                    }
-                    return prev;
-                  }
-                });
-              }
-              notifyIncomingChat(newNotif.conversationId, newNotif.id);
-              refreshConvsDebounced();
-            }
-          }
-        );
-
-        await chatService.ensureRealtimeAuth();
 
         const inboxChannelName = `user_inbox_${currentUser.id}`;
         const allExisting = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
@@ -2781,6 +2817,40 @@ export function MarketplaceProvider({ children }) {
               broadcast: { self: false },
             },
           })
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'notifications',
+              filter: `user_id=eq.${currentUser.id}`,
+            },
+            (payload) => {
+              if (payload.eventType === 'DELETE' && payload.old) {
+                handleNotificationEvent({
+                  id: payload.old.id,
+                  messageId: payload.old.message_id || null,
+                  conversationId: payload.old.conversation_id || null,
+                }, 'DELETE');
+                return;
+              }
+              if (payload.new) {
+                const notifData = {
+                  id: payload.new.id,
+                  userId: payload.new.user_id,
+                  type: payload.new.type,
+                  title: payload.new.title,
+                  body: payload.new.body,
+                  conversationId: payload.new.conversation_id,
+                  listingId: payload.new.listing_id,
+                  messageId: payload.new.message_id || null,
+                  read: Boolean(payload.new.read),
+                  createdAt: payload.new.created_at,
+                };
+                handleNotificationEvent(notifData, payload.eventType);
+              }
+            }
+          )
           .on(
             'postgres_changes',
             { event: '*', schema: 'public', table: 'conversations' },
@@ -3429,16 +3499,20 @@ export function MarketplaceProvider({ children }) {
         }
       )
         userChatChannel.subscribe(async (status, err) => {
-          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          if (status === 'SUBSCRIBED') {
+            stopFallbackPoll();
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             if (import.meta.env.DEV) {
               console.debug('Realtime user_inbox status notice:', status, err || '');
             }
-            if (!isCancelled) {
-              setTimeout(async () => {
+            startFallbackPoll();
+            if (!isCancelled && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+              clearTimeout(reconnectTimer);
+              reconnectTimer = setTimeout(async () => {
                 if (isCancelled) return;
                 await chatService.ensureRealtimeAuth();
                 userChatChannel?.subscribe?.();
-              }, 1500);
+              }, 2500);
             }
           }
         });
@@ -3446,15 +3520,46 @@ export function MarketplaceProvider({ children }) {
         if (import.meta.env.DEV) {
           console.debug('Realtime user_inbox setup notice:', err);
         }
+        startFallbackPoll();
       }
-    })();
+    };
+
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      setupUserChannel();
+    }
+
+    const handleVisibility = () => {
+      if (typeof document === 'undefined') return;
+      if (document.visibilityState === 'hidden') {
+        clearTimeout(reconnectTimer);
+        stopFallbackPoll();
+        if (userChatChannel) {
+          try { supabase.removeChannel(userChatChannel); } catch (e) {}
+          userChatChannel = null;
+        }
+      } else if (document.visibilityState === 'visible') {
+        setupUserChannel();
+        if (currentUser?.id && isSupabaseConfigured) {
+          chatService.getConversations(currentUser.id).then((freshConvs) => {
+            if (Array.isArray(freshConvs) && freshConvs.length > 0) mergeConversations(freshConvs);
+          }).catch(() => {});
+          notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
+            if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
+          }).catch(() => {});
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       isCancelled = true;
+      clearTimeout(reconnectTimer);
+      stopFallbackPoll();
       if (refreshTimer) clearTimeout(refreshTimer);
-      notifUnsubscribe();
+      document.removeEventListener('visibilitychange', handleVisibility);
       if (userChatChannel) {
-        supabase.removeChannel(userChatChannel);
+        try { supabase.removeChannel(userChatChannel); } catch (e) {}
+        userChatChannel = null;
       }
     };
   }, [currentUser?.id]);
