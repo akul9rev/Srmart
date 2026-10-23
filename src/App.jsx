@@ -8,6 +8,8 @@ import UserProfileModal from './components/UserProfileModal';
 import InstallPwaBanner from './components/InstallPwaBanner';
 import Toast from './components/Toast';
 import AppLoader from './components/AppLoader';
+import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
+import { useScrollRestoration } from './hooks/useScrollRestoration';
 
 const BrowsePage = lazy(() => import('./pages/BrowsePage'));
 const ProcessPage = lazy(() => import('./pages/ProcessPage'));
@@ -26,8 +28,6 @@ export const preloadRoute = (route) => {
   else if (clean.startsWith('/login') || clean.startsWith('/register') || clean.startsWith('/auth') || clean.startsWith('/forgot-password')) import('./pages/AuthPage');
   else if (clean.startsWith('/process')) import('./pages/ProcessPage');
 };
-import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
-import { useScrollRestoration } from './hooks/useScrollRestoration';
 
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage }) {
   const { toast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode } = useMarketplace();

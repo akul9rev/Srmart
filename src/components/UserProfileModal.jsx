@@ -48,6 +48,9 @@ export default function UserProfileModal({ onNavigate }) {
       onClick={closeUserProfileModal}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="user-profile-title"
         className="relative w-full max-w-[390px] sm:max-w-[410px] bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-8 text-white shadow-2xl space-y-5 text-center overflow-hidden animate-scaleUp"
         onClick={(e) => e.stopPropagation()}
       >
@@ -85,7 +88,7 @@ export default function UserProfileModal({ onNavigate }) {
           </div>
 
           {/* User Name */}
-          <h2 className="font-unica text-2xl sm:text-3xl font-bold uppercase tracking-wider text-white mt-4 leading-tight">
+          <h2 id="user-profile-title" className="font-unica text-2xl sm:text-3xl font-bold uppercase tracking-wider text-white mt-4 leading-tight">
             {viewingProfile.name || 'SRM Student'}
           </h2>
           <p className="text-xs text-white/50 font-mono mt-1">

@@ -250,6 +250,15 @@ assert(detailContent.includes('if (!isOwner) {') && detailContent.includes('Unau
 assert(mySpaceContent.includes('String(itemSellerId) !== String(currentUser.id)'),
   'MySpacePage modal confirm handler prevents deleting listings not owned by currentUser');
 
+const userProfileModalContent = fs.readFileSync(path.resolve('src/components/UserProfileModal.jsx'), 'utf8');
+const productCardContent = fs.readFileSync(path.resolve('src/components/ProductCard.jsx'), 'utf8');
+
+assert(userProfileModalContent.includes('role="dialog"') && userProfileModalContent.includes('aria-modal="true"'),
+  'UserProfileModal.jsx has accessible role="dialog" and aria-modal attributes');
+
+assert(productCardContent.includes('role="link"') && productCardContent.includes('onKeyDown='),
+  'ProductCard.jsx provides full keyboard navigation accessibility');
+
 console.log(`\n========================================`);
 console.log(`Summary: ${passedTests} Passed, ${failedTests} Failed`);
 console.log(`========================================\n`);
