@@ -21,20 +21,39 @@ export class ErrorBoundary extends React.Component {
     });
   }
 
-  handleReload = () => {
+  handleReload = async () => {
     try {
-      localStorage.removeItem('srmart_products');
-      localStorage.removeItem('srmart_last_sync_iso');
-      sessionStorage.removeItem('srmart_listings_last_fetch');
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const r of regs) await r.unregister();
+      }
+      if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('srmart_products');
+        localStorage.removeItem('srmart_last_sync_iso');
+        localStorage.removeItem('srmart_listings_last_fetch');
+        localStorage.removeItem('srmart_saved_product_ids');
+      }
     } catch (e) {}
-    window.location.reload();
+    window.location.href = window.location.origin + '/?force_reload=' + Date.now();
   };
 
-  handleGoHome = () => {
+  handleGoHome = async () => {
     try {
-      localStorage.removeItem('srmart_products');
-      localStorage.removeItem('srmart_last_sync_iso');
-      sessionStorage.removeItem('srmart_listings_last_fetch');
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('srmart_products');
+        localStorage.removeItem('srmart_last_sync_iso');
+        localStorage.removeItem('srmart_listings_last_fetch');
+      }
     } catch (e) {}
     window.location.href = '/';
   };
@@ -64,15 +83,14 @@ export class ErrorBoundary extends React.Component {
               An unexpected error occurred while displaying this page. Your listings, account, and messages remain completely safe.
             </p>
 
-            {Boolean(import.meta.env.DEV && this.state.error) && (
+            {Boolean(this.state.error) && (
               <div className="text-left bg-black/60 p-3 rounded-xl border border-red-500/30 overflow-x-auto max-h-48 text-[11px] font-mono text-red-300">
-                <p className="font-bold text-red-400 mb-1">{String(this.state.error.name || 'Error')}: {String(this.state.error.message || this.state.error)}</p>
-                {this.state.error.stack && (
+                <p className="font-bold text-red-400 mb-1">{String(this.state.error?.name || 'Error')}: {String(this.state.error?.message || this.state.error)}</p>
+                {this.state.error?.stack && (
                   <pre className="text-white/50 text-[10px] whitespace-pre-wrap">{this.state.error.stack}</pre>
                 )}
               </div>
             )}
-
 
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
               <button

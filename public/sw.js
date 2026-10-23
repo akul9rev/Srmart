@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v76';
+const CACHE_NAME = 'srmart-cache-v77';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v1';
 const PRECACHE_ASSETS = [
   '/',
@@ -159,29 +159,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 6. For static assets (hashed JS/CSS, images, fonts, icons): Cache-first with network revalidation
+  // 6. For static assets (hashed JS/CSS, images, fonts, icons): Network-First so reloads always receive the latest deploy, falling back to cache when offline
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const fetchPromise = fetch(event.request)
-        .then((networkResponse) => {
-          if (
-            networkResponse &&
-            networkResponse.status === 200 &&
-            (url.pathname.startsWith('/assets/') ||
-              url.pathname.startsWith('/images/') ||
-              url.pathname.startsWith('/fonts/') ||
-              url.pathname === '/favicon.ico')
-          ) {
-            const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseToCache);
-            });
-          }
-          return networkResponse;
-        })
-        .catch(() => cachedResponse);
-
-      return cachedResponse || fetchPromise;
-    })
+    fetch(event.request)
+      .then((networkResponse) => {
+        if (
+          networkResponse &&
+          networkResponse.status === 200 &&
+          (url.pathname.startsWith('/assets/') ||
+            url.pathname.startsWith('/images/') ||
+            url.pathname.startsWith('/fonts/') ||
+            url.pathname === '/favicon.ico')
+        ) {
+          const responseToCache = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(event.request, responseToCache);
+          });
+        }
+        return networkResponse;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
