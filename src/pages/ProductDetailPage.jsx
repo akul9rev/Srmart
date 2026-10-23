@@ -400,7 +400,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     const s = String(p.status || '').toLowerCase().trim();
     if (s !== 'sold' && s !== 'archived') return false;
 
-    if (p.photos_purged === true || p.specifications?.photos_purged === true) return true;
+    const isPurged = p.photos_purged === true ||
+      p.photos_purged === 'true' ||
+      p.specifications?.photos_purged === true ||
+      p.specifications?.photos_purged === 'true';
+    if (isPurged) return true;
 
     const now = Date.now();
     if (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= now) return true;

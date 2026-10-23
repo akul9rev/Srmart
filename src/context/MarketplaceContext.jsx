@@ -2305,12 +2305,74 @@ export function MarketplaceProvider({ children }) {
               const updatedId = payload.new?.id;
               if (!updatedId) return;
 
-              const updatedStatus = payload.new?.status;
+              const newRow = payload.new || {};
+              const updatedStatus = newRow.status;
+              const isPastGrace = (updatedStatus === 'sold' || updatedStatus === 'archived') && (
+                newRow.specifications?.photos_purged === true ||
+                newRow.specifications?.photos_purged === 'true' ||
+                (newRow.auto_delete_at && new Date(newRow.auto_delete_at).getTime() <= Date.now()) ||
+                (newRow.sold_at && (Date.now() - new Date(newRow.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+              );
+
+              const isOwner = Boolean(
+                currentUser?.id &&
+                newRow.seller_id &&
+                String(newRow.seller_id).toLowerCase() === String(currentUser.id).toLowerCase()
+              );
+
+              // ⚡ If the item is marked deleted/hidden OR sold past the 7-day grace period,
+              // non-sellers must immediately evict it from memory, saved IDs, and localStorage!
+              if ((isPastGrace || updatedStatus === 'deleted' || updatedStatus === 'hidden') && !isOwner) {
+                const idStr = String(updatedId).toLowerCase();
+                setSavedProductIds((prev) => {
+                  const next = (prev || []).filter((id) => String(id).toLowerCase() !== idStr);
+                  try {
+                    localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next));
+                  } catch (e) {}
+                  return next;
+                });
+
+                setProducts((prev) => {
+                  const next = (prev || []).filter((p) => {
+                    const pId = String(p?.id || '').toLowerCase();
+                    const pSlug = String(p?.slug || '').toLowerCase();
+                    return pId !== idStr && pSlug !== idStr;
+                  });
+                  saveProductsToLocalStorage(next);
+                  return next;
+                });
+
+                if (currentUser?.id) {
+                  supabase
+                    .from('saved_items')
+                    .delete()
+                    .eq('user_id', currentUser.id)
+                    .eq('listing_id', updatedId)
+                    .catch(() => {});
+                }
+
+                broadcastListingsChange({ action: 'DELETE', listingId: updatedId });
+                try {
+                  window.dispatchEvent(
+                    new CustomEvent('srmart_listing_sync', {
+                      detail: { action: 'DELETE', listingId: updatedId },
+                    })
+                  );
+                } catch (e) {}
+                return;
+              }
+
               if (updatedStatus) {
                 setProducts((prev) =>
                   prev.map((p) =>
                     p.id === updatedId || p.slug === updatedId
-                      ? { ...p, status: updatedStatus }
+                      ? {
+                          ...p,
+                          status: updatedStatus,
+                          sold_at: newRow.sold_at !== undefined ? newRow.sold_at : p.sold_at,
+                          auto_delete_at: newRow.auto_delete_at !== undefined ? newRow.auto_delete_at : p.auto_delete_at,
+                          specifications: newRow.specifications ? { ...p.specifications, ...newRow.specifications } : p.specifications,
+                        }
                       : p
                   )
                 );
@@ -2325,6 +2387,29 @@ export function MarketplaceProvider({ children }) {
 
               try {
                 const freshListing = await listingService.getListingBySlug(updatedId);
+                if (!freshListing) {
+                  // If RLS blocked the query from returning this listing to the buyer,
+                  // it is expired or inaccessible: evict it!
+                  if (!isOwner) {
+                    const idStr = String(updatedId).toLowerCase();
+                    setSavedProductIds((prev) => {
+                      const next = (prev || []).filter((id) => String(id).toLowerCase() !== idStr);
+                      try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
+                      return next;
+                    });
+                    setProducts((prev) => {
+                      const next = (prev || []).filter((p) => {
+                        const pId = String(p?.id || '').toLowerCase();
+                        const pSlug = String(p?.slug || '').toLowerCase();
+                        return pId !== idStr && pSlug !== idStr;
+                      });
+                      saveProductsToLocalStorage(next);
+                      return next;
+                    });
+                  }
+                  return;
+                }
+
                 if (freshListing) {
                   setProducts((prev) => {
                     let next;
@@ -3303,7 +3388,11 @@ export function MarketplaceProvider({ children }) {
             const id = payload.old?.listing_id;
             if (id) {
               const idStr = String(id).toLowerCase();
-              setSavedProductIds((prev) => prev.filter((x) => String(x).toLowerCase() !== idStr));
+              setSavedProductIds((prev) => {
+                const next = prev.filter((x) => String(x).toLowerCase() !== idStr);
+                try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
+                return next;
+              });
               setProducts((prev) => {
                 const next = prev.filter((p) => {
                   const pId = String(p?.id || '').toLowerCase();
@@ -3315,6 +3404,26 @@ export function MarketplaceProvider({ children }) {
                 saveProductsToLocalStorage(next);
                 return next;
               });
+            } else {
+              savedService.getSavedListingIds(currentUser.id).then((freshIds) => {
+                if (!Array.isArray(freshIds)) return;
+                const freshSet = new Set(freshIds.map((x) => String(x).toLowerCase()));
+                setSavedProductIds(freshIds);
+                try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(freshIds)); } catch (e) {}
+                setProducts((prev) => {
+                  const next = prev.filter((p) => {
+                    const pId = String(p?.id || '').toLowerCase();
+                    const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
+                    const isUserOwned = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
+                    if (isUserOwned) return true;
+                    const wasSaved = (savedProductIdsRef.current || []).some((sid) => String(sid).toLowerCase() === pId);
+                    if (wasSaved && !freshSet.has(pId)) return false;
+                    return true;
+                  });
+                  saveProductsToLocalStorage(next);
+                  return next;
+                });
+              }).catch(() => {});
             }
           }
         }

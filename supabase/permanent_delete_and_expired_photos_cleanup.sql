@@ -461,7 +461,7 @@ BEGIN
   IF (NEW.status IN ('sold', 'archived') AND (
         (NEW.sold_at IS NOT NULL AND NEW.sold_at <= NOW() - INTERVAL '7 days')
         OR (NEW.auto_delete_at IS NOT NULL AND NEW.auto_delete_at <= NOW())
-        OR (NEW.specifications->>'photos_purged' = 'true')
+        OR (NEW.specifications->>'photos_purged' IN ('true', 'TRUE', 't'))
      ))
      OR NEW.status IN ('deleted', 'hidden')
   THEN
@@ -473,10 +473,14 @@ $$;
 
 DROP TRIGGER IF EXISTS trg_auto_unlink_expired_saved_items ON public.listings;
 CREATE TRIGGER trg_auto_unlink_expired_saved_items
-  AFTER UPDATE OF status, sold_at, auto_delete_at, specifications
+  AFTER INSERT OR UPDATE OF status, sold_at, auto_delete_at, specifications
   ON public.listings
   FOR EACH ROW
   EXECUTE FUNCTION public.fn_auto_unlink_expired_saved_items();
+
+-- 10E. Ensure REPLICA IDENTITY FULL on saved_items & listings so Realtime CDC carries full row columns
+ALTER TABLE public.saved_items REPLICA IDENTITY FULL;
+ALTER TABLE public.listings REPLICA IDENTITY FULL;
 
 -- 10D. RLS policy to allow buyers or listing sellers to delete saved items
 DROP POLICY IF EXISTS "Users can remove their own saved items" ON public.saved_items;

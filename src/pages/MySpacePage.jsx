@@ -210,47 +210,40 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   // When visiting My Space or switching tabs, strictly verify and sync saved items
   // so items sold > 7 days ago or deleted disappear immediately on their own
-  useEffect(() => {
+  const syncSavedItems = () => {
     if (!currentUser?.id) return;
-    let isSubscribed = true;
-
     savedService.getSavedListings(currentUser.id).then((validSaved) => {
-      if (!isSubscribed || !Array.isArray(validSaved)) return;
+      if (!Array.isArray(validSaved)) return;
       const validIds = validSaved.map((item) => String(item?.id)).filter(Boolean);
       const validSet = new Set(validIds.map((id) => id.toLowerCase()));
 
-      setSavedProductIds((prev) => {
-        const prevIds = Array.isArray(prev) ? prev.map(String) : [];
-        const expiredOrRemoved = prevIds.filter((id) => !validSet.has(id.toLowerCase()));
-        
-        if (expiredOrRemoved.length > 0) {
-          const removedSet = new Set(expiredOrRemoved.map((id) => id.toLowerCase()));
-          if (typeof setProducts === 'function') {
-            setProducts((currentProds) => {
-              const nextProds = (currentProds || []).filter((p) => {
-                const pId = String(p?.id || '').toLowerCase();
-                const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
-                const isOwner = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
-                if (isOwner) return true;
-                return !removedSet.has(pId);
-              });
-              saveProductsToLocalStorage(nextProds);
-              return nextProds;
-            });
-          }
-        }
+      setSavedProductIds(validIds);
+      try {
+        localStorage.setItem('srmart_saved_product_ids', JSON.stringify(validIds));
+      } catch (e) {}
 
-        try {
-          localStorage.setItem('srmart_saved_product_ids', JSON.stringify(validIds));
-        } catch (e) {}
-
-        return validIds;
-      });
+      if (typeof setProducts === 'function') {
+        setProducts((currentProds) => {
+          const nextProds = (currentProds || []).filter((p) => {
+            const pId = String(p?.id || '').toLowerCase();
+            const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
+            const isOwner = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
+            if (isOwner) return true;
+            const wasSaved = (savedProductIds || []).some((id) => String(id).toLowerCase() === pId);
+            if (wasSaved && !validSet.has(pId)) {
+              return false;
+            }
+            return true;
+          });
+          saveProductsToLocalStorage(nextProds);
+          return nextProds;
+        });
+      }
     }).catch(() => {});
+  };
 
-    return () => {
-      isSubscribed = false;
-    };
+  useEffect(() => {
+    syncSavedItems();
   }, [currentUser?.id, activeTab]);
 
   const checkIsSold = (item) => {
@@ -261,7 +254,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const isPastGracePeriod = (item) => {
     if (!item || !checkIsSold(item)) return false;
-    if (item.photos_purged === true || item.specifications?.photos_purged === true) return true;
+    const isPurged = item.photos_purged === true ||
+      item.photos_purged === 'true' ||
+      item.specifications?.photos_purged === true ||
+      item.specifications?.photos_purged === 'true';
+    if (isPurged) return true;
+
     const now = Date.now();
     if (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= now) return true;
     if (item.sold_at && (now - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
@@ -1062,7 +1060,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         {/* ========================================================================= */}
         <div className="bg-black rounded-2xl p-2 border border-white/15 shadow-xl flex items-center justify-between gap-2">
           <button
-            onClick={() => setActiveTab('saved')}
+            onClick={() => {
+              setActiveTab('saved');
+              syncSavedItems();
+            }}
             className={`flex-1 py-3.5 rounded-xl font-bold text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 ${
               activeTab === 'saved'
                 ? 'bg-[#70D100] text-black shadow-[0_0_15px_rgba(112,209,0,0.4)]'
