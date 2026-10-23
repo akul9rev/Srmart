@@ -379,7 +379,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     const firstImg = Array.isArray(p.images) && p.images.length > 0
       ? (typeof p.images[0] === 'string' ? p.images[0] : (p.images[0]?.image_url || ''))
       : '';
-    const cover = typeof p.coverImage === 'string' ? p.coverImage : '';
+    const cover = typeof p.coverImage === 'string' ? p.coverImage : (typeof p.cover_image_url === 'string' ? p.cover_image_url : '');
     const singleImg = typeof p.image === 'string' ? p.image : '';
 
     const hasPhotos = (firstImg && !firstImg.includes('placeholder')) ||
@@ -436,15 +436,17 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
     let imgs = product?.images && product.images.length > 0
       ? product.images.map((img) => (typeof img === 'string' ? img : (img?.image_url || '/images/placeholder.svg')))
-      : (product?.image ? [typeof product.image === 'string' ? product.image : (product.image?.image_url || '/images/placeholder.svg')] : ['/images/placeholder.svg']);
+      : (product?.cover_image_url || product?.coverImage || product?.image
+          ? [product.cover_image_url || product.coverImage || (typeof product.image === 'string' ? product.image : (product.image?.image_url || '/images/placeholder.svg'))]
+          : ['/images/placeholder.svg']);
     // Fallback for legacy listings where image 0 was previously overwritten by the cover card crop
-    const legacyCover = product?.coverImage || product?.specifications?.coverImage;
+    const legacyCover = product?.cover_image_url || product?.coverImage || product?.specifications?.coverImage;
     const originalFirst = product?.specifications?.originalImages?.[0];
     if (legacyCover && originalFirst && imgs[0] === legacyCover && originalFirst !== legacyCover) {
       imgs = [originalFirst, ...imgs.slice(1)];
     }
     return imgs.map((u) => (typeof u === 'string' ? getOptimizedImageUrl(u) : u));
-  }, [product?.images, product?.image, product?.coverImage, product?.specifications, expiredSold]);
+  }, [product?.images, product?.image, product?.coverImage, product?.cover_image_url, product?.specifications, expiredSold]);
 
   const hasRealIncomingImages = useMemo(() => {
     if (expiredSold) return false;

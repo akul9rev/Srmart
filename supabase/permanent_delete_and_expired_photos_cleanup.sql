@@ -230,12 +230,13 @@ AS $$
 DECLARE
   v_target_id UUID;
   v_seller_id UUID;
+  v_cover_url TEXT;
   v_image_urls TEXT[];
 BEGIN
   IF p_listing_id ~ '^[0-9a-fA-F-]{36}$' THEN
-    SELECT id, seller_id INTO v_target_id, v_seller_id FROM public.listings WHERE id = p_listing_id::UUID;
+    SELECT id, seller_id, cover_image_url INTO v_target_id, v_seller_id, v_cover_url FROM public.listings WHERE id = p_listing_id::UUID;
   ELSE
-    SELECT id, seller_id INTO v_target_id, v_seller_id FROM public.listings WHERE slug = p_listing_id LIMIT 1;
+    SELECT id, seller_id, cover_image_url INTO v_target_id, v_seller_id, v_cover_url FROM public.listings WHERE slug = p_listing_id LIMIT 1;
   END IF;
 
   IF v_target_id IS NULL THEN
@@ -251,6 +252,10 @@ BEGIN
   SELECT array_agg(image_url) INTO v_image_urls
   FROM public.listing_images
   WHERE listing_id = v_target_id;
+
+  IF v_cover_url IS NOT NULL THEN
+    v_image_urls := array_append(COALESCE(v_image_urls, ARRAY[]::TEXT[]), v_cover_url);
+  END IF;
 
   -- 2. Preserve conversations: dissociate from listing so chats & messages remain intact
   UPDATE public.conversations
@@ -294,7 +299,7 @@ DECLARE
   v_image_urls TEXT[];
   v_deleted_count INT := 0;
 BEGIN
-  SELECT id, seller_id, status, sold_at, auto_delete_at, specifications
+  SELECT id, seller_id, status, sold_at, auto_delete_at, specifications, cover_image_url
   INTO v_listing
   FROM public.listings
   WHERE id = p_listing_id;
@@ -308,6 +313,10 @@ BEGIN
   FROM public.listing_images
   WHERE listing_id = p_listing_id;
 
+  IF v_listing.cover_image_url IS NOT NULL THEN
+    v_image_urls := array_append(COALESCE(v_image_urls, ARRAY[]::TEXT[]), v_listing.cover_image_url);
+  END IF;
+
   -- 2. Delete database records from listing_images
   DELETE FROM public.listing_images WHERE listing_id = p_listing_id;
   GET DIAGNOSTICS v_deleted_count = ROW_COUNT;
@@ -318,6 +327,7 @@ BEGIN
   -- 4. Strip photos from specifications, mark photos_purged = true, keep listing row with status = 'sold'
   UPDATE public.listings
   SET status = 'sold',
+      cover_image_url = NULL,
       specifications = (
         COALESCE(specifications, '{}'::jsonb)
         - 'coverImage'
@@ -431,6 +441,15 @@ AS $$
       FROM public.profiles p
       WHERE p.avatar_url IS NOT NULL 
         AND p.avatar_url LIKE '%/listing-images/%'
+
+      UNION
+
+      -- Active cover images in cover_image_url column
+      SELECT DISTINCT
+        split_part(substring(l.cover_image_url from position('/listing-images/' in l.cover_image_url) + 16), '?', 1)
+      FROM public.listings l
+      WHERE l.status = 'available' 
+        AND l.cover_image_url LIKE '%/listing-images/%'
 
       UNION
 

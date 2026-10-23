@@ -1072,6 +1072,10 @@ export const listingService = {
     if (finalSpecifications) dbPayload.specifications = finalSpecifications;
     if (finalSpecifications?.coverImage) {
       dbPayload.cover_image_url = finalSpecifications.coverImage;
+    } else if (finalSpecifications?.cover_image) {
+      dbPayload.cover_image_url = finalSpecifications.cover_image;
+    } else if (updatedFields.cover_image_url) {
+      dbPayload.cover_image_url = updatedFields.cover_image_url;
     } else if (finalUrls && finalUrls[0]) {
       dbPayload.cover_image_url = finalUrls[0];
     }
@@ -1102,7 +1106,7 @@ export const listingService = {
     let targetUuid = isUuid ? cleanId : null;
     let listingData = null;
     try {
-      let q = supabase.from('listings').select('id, seller_id, specifications');
+      let q = supabase.from('listings').select('id, seller_id, specifications, cover_image_url');
       if (isUuid) q = q.eq('id', cleanId);
       else q = q.eq('slug', cleanId);
       const { data } = await q.maybeSingle();
@@ -1126,6 +1130,10 @@ export const listingService = {
         if (row?.image_url) candidateUrls.push(row.image_url);
       });
     } catch (e) {}
+
+    if (listingData?.cover_image_url) {
+      candidateUrls.push(listingData.cover_image_url);
+    }
 
     const specs = listingData?.specifications;
     if (specs && typeof specs === 'object') {
@@ -1218,7 +1226,7 @@ export const listingService = {
       let listingData = null;
 
       try {
-        let listingQuery = supabase.from('listings').select('id, seller_id, specifications');
+        let listingQuery = supabase.from('listings').select('id, seller_id, specifications, cover_image_url');
         if (isUuid) {
           listingQuery = listingQuery.eq('id', cleanId);
         } else {
@@ -1248,6 +1256,10 @@ export const listingService = {
         if (row?.image_url) candidateUrls.push(row.image_url);
         if (row?.storage_path) candidateUrls.push(row.storage_path);
       });
+
+      if (listingData?.cover_image_url) {
+        candidateUrls.push(listingData.cover_image_url);
+      }
 
       // 3. Also include coverImage, originalImages, coverViewImages from specifications
       const specs = listingData?.specifications;
@@ -1308,6 +1320,7 @@ export const listingService = {
           .from('listings')
           .update({
             status: 'sold',
+            cover_image_url: null,
             auto_delete_at: null,
             specifications: {
               ...cleanedSpecs,
