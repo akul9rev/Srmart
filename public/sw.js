@@ -86,7 +86,7 @@ self.addEventListener('fetch', (event) => {
   // 2. Cache-First for Public Listing Images (Supabase Storage & CDN proxy)
   // Drastically conserves Supabase Storage egress by serving cached photos directly from device CacheStorage
   const isPublicStorageImage = (
-    url.pathname.includes('/storage/v1/object/public/listing-images/') ||
+    url.pathname.includes('/storage/v1/object/public/') ||
     (url.hostname.includes('supabase.co') && url.pathname.includes('/storage/v1/object/public/'))
   );
 

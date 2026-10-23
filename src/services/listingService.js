@@ -1526,7 +1526,7 @@ export const listingService = {
         department: (row.seller?.department && row.seller.department !== 'Engineering')
           ? row.seller.department
           : (row.specifications?.seller_department && row.specifications.seller_department !== 'Engineering' ? row.specifications.seller_department : (row.seller?.department && row.seller.department !== 'Engineering' ? row.seller.department : '—')),
-        avatar: sanitizeAvatar(row.seller?.avatar_url),
+        avatar: getOptimizedImageUrl(sanitizeAvatar(row.seller?.avatar_url)),
       },
       listedDate: (() => {
         if (!row.created_at) return new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
