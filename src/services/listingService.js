@@ -57,7 +57,7 @@ export const listingService = {
   /**
    * Fetch paginated listings with search, category filtering & sorting
    */
-  async getListings({ page = 1, limit = 120, category = 'All', searchQuery = '', sortBy = 'recent', status = 'available' } = {}) {
+  async getListings({ page = 1, limit = 18, category = 'All', searchQuery = '', sortBy = 'recent', status = 'available' } = {}) {
     if (!isSupabaseConfigured) return { data: [], count: 0 };
 
     const from = (page - 1) * limit;
@@ -75,7 +75,6 @@ export const listingService = {
         category,
         condition,
         short_description,
-        description,
         pickup_location,
         negotiable,
         status,
@@ -85,10 +84,6 @@ export const listingService = {
         cover_image_url,
         created_at,
         updated_at,
-        images:listing_images (
-          image_url,
-          sort_order
-        ),
         seller:profiles!seller_id!left (
           id,
           full_name,
@@ -162,7 +157,6 @@ export const listingService = {
           category,
           condition,
           short_description,
-          description,
           pickup_location,
           negotiable,
           status,
@@ -172,10 +166,6 @@ export const listingService = {
           cover_image_url,
           created_at,
           updated_at,
-          images:listing_images (
-            image_url,
-            sort_order
-          ),
           seller:profiles!seller_id!left (
             id,
             full_name,
@@ -333,14 +323,11 @@ export const listingService = {
           price,
           category,
           condition,
-          description,
+          short_description,
           pickup_location,
           status,
           specifications,
-          images:listing_images (
-            image_url,
-            sort_order
-          ),
+          cover_image_url,
           seller:profiles!seller_id!left (
             id,
             full_name,

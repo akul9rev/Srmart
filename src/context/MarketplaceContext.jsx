@@ -1996,7 +1996,7 @@ export function MarketplaceProvider({ children }) {
               }
             } catch (e) {}
           } else {
-            const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 120, status: 'available' });
+            const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 36, status: 'available' });
             if (fetchErr) throw fetchErr;
 
             if (typeof count === 'number' && count >= 0) {
@@ -3574,7 +3574,7 @@ export function MarketplaceProvider({ children }) {
         const nowTs = String(Date.now());
         localStorage.setItem('srmart_listings_last_fetch', nowTs);
         sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
-        const { data: dbListings, count } = await listingService.getListings({ limit: 24, status: 'available' });
+        const { data: dbListings, count } = await listingService.getListings({ limit: 18, status: 'available' });
         if (typeof count === 'number' && count >= 0) {
           updateTotalListingsCount(count);
         }
@@ -4466,7 +4466,7 @@ export function MarketplaceProvider({ children }) {
       }
 
       // Initial or Full Sync if no local cache exists
-      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 60, status: 'available' });
+      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 36, status: 'available' });
       if (fetchErr) throw fetchErr;
       const nextSyncIso = new Date().toISOString();
       try {
@@ -4920,7 +4920,7 @@ export function MarketplaceProvider({ children }) {
         setSearchQuery('');
         if (!products || products.length === 0) {
           try {
-            const { data: dbListings } = await listingService.getListings({ limit: 24, status: 'available' });
+            const { data: dbListings } = await listingService.getListings({ limit: 18, status: 'available' });
             if (dbListings && Array.isArray(dbListings)) {
               setProducts(dbListings);
               saveProductsToLocalStorage(dbListings);
@@ -4997,7 +4997,7 @@ export function MarketplaceProvider({ children }) {
         setSearchQuery('');
         if (!products || products.length === 0) {
           try {
-            const { data: dbListings } = await listingService.getListings({ limit: 24, status: 'available' });
+            const { data: dbListings } = await listingService.getListings({ limit: 18, status: 'available' });
             if (dbListings && Array.isArray(dbListings)) {
               setProducts(dbListings);
               saveProductsToLocalStorage(dbListings);
@@ -5448,13 +5448,13 @@ export function MarketplaceProvider({ children }) {
           category: selectedCategory,
           sortBy: activeSort,
           status: 'available',
-          limit: 24,
+          limit: 18,
         });
 
         if (reqId !== activeSearchReqRef.current) return; // Stale search result discarded
 
         if (Array.isArray(serverMatches)) {
-          if (serverMatches.length < 24) {
+          if (serverMatches.length < 18) {
             setHasMoreListings(false);
           }
           if (serverMatches.length > 0) {
@@ -5493,11 +5493,11 @@ export function MarketplaceProvider({ children }) {
         category: categoryValue || selectedCategory,
         searchQuery: activeSearch,
         status: 'available',
-        limit: 24,
+        limit: 18,
       });
 
       if (Array.isArray(sortedData)) {
-        if (sortedData.length < 24) {
+        if (sortedData.length < 18) {
           setHasMoreListings(false);
         }
         if (sortedData.length > 0) {
@@ -5526,7 +5526,7 @@ export function MarketplaceProvider({ children }) {
       const isMainFeed = (!selectedCategory || selectedCategory === 'All') && !activeSearch;
       const { data: moreListings, count } = await listingService.getListings({
         page: nextPage,
-        limit: 24,
+        limit: 18,
         category: selectedCategory,
         sortBy: activeSort,
         searchQuery: activeSearch,
@@ -5547,7 +5547,7 @@ export function MarketplaceProvider({ children }) {
           saveProductsToLocalStorage(merged);
           return merged;
         });
-        if (moreListings.length < 24 || (typeof count === 'number' && nextPage * 24 >= count)) {
+        if (moreListings.length < 18 || (typeof count === 'number' && nextPage * 18 >= count)) {
           setHasMoreListings(false);
         }
       } else {

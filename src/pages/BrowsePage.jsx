@@ -208,7 +208,7 @@ export default function BrowsePage({ onNavigate }) {
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
   const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
 
-  const PAGE_SIZE = 24;
+  const PAGE_SIZE = 18;
   const [visibleCount, setVisibleCount] = useState(() => {
     try {
       const savedCount = sessionStorage.getItem('srmart_browse_visible_count');
