@@ -443,9 +443,20 @@ RETURNS TRIGGER AS $$
 DECLARE
   actual_seller_id UUID;
 BEGIN
-  -- Strict Immutability on UPDATE: Participants and associated listing cannot be altered
+  -- Strict Immutability on UPDATE: Allow listing dissociation (ON DELETE SET NULL)
   IF TG_OP = 'UPDATE' THEN
-    IF NEW.id <> OLD.id OR NEW.listing_id <> OLD.listing_id OR NEW.buyer_id <> OLD.buyer_id OR NEW.seller_id <> OLD.seller_id THEN
+    IF NEW.listing_id IS NULL THEN
+      -- Listing was deleted or dissociated; preserve conversations and messages
+      IF NEW.id <> OLD.id OR NEW.buyer_id <> OLD.buyer_id OR NEW.seller_id <> OLD.seller_id THEN
+        RAISE EXCEPTION 'Conversation identity, buyer, and seller cannot be altered.';
+      END IF;
+      RETURN NEW;
+    END IF;
+
+    IF NEW.id <> OLD.id 
+       OR (NEW.listing_id IS DISTINCT FROM OLD.listing_id)
+       OR NEW.buyer_id <> OLD.buyer_id 
+       OR NEW.seller_id <> OLD.seller_id THEN
       RAISE EXCEPTION 'Conversation identity, listing, buyer, and seller cannot be altered.';
     END IF;
     RETURN NEW;

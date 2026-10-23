@@ -86,7 +86,17 @@ SET search_path = public, extensions
 AS $$
 DECLARE
   v_count INT := 0;
+  v_seller_id UUID;
 BEGIN
+  SELECT seller_id INTO v_seller_id FROM public.listings WHERE id = p_listing_id;
+  IF v_seller_id IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Listing not found');
+  END IF;
+
+  IF (auth.uid() IS NULL OR auth.uid() <> v_seller_id) AND current_user NOT IN ('postgres', 'service_role') THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Unauthorized: You can only test-expire your own listings.');
+  END IF;
+
   -- 1. Remove rows from listing_images table
   DELETE FROM public.listing_images WHERE listing_id = p_listing_id;
   GET DIAGNOSTICS v_count = ROW_COUNT;

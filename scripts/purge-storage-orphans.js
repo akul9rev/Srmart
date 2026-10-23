@@ -119,11 +119,17 @@ async function purgeOrphanedFiles() {
       const folderName = item.name;
       const { data: files } = await supabase.storage.from('listing-images').list(folderName, { limit: 1000 });
       
+      const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+      const now = Date.now();
+
       const orphanedInFolder = [];
       for (const f of files || []) {
         totalScanned++;
         const fullPath = `${folderName}/${f.name}`;
-        if (!activePaths.has(fullPath)) {
+        const fileCreatedAt = f.created_at ? new Date(f.created_at).getTime() : null;
+        const isRecent = fileCreatedAt && (now - fileCreatedAt < TWENTY_FOUR_HOURS_MS);
+
+        if (!isRecent && !activePaths.has(fullPath)) {
           orphanedInFolder.push(fullPath);
         }
       }
@@ -135,10 +141,15 @@ async function purgeOrphanedFiles() {
         for (const cf of chatFiles || []) {
           totalScanned++;
           const chatPath = `${folderName}/chat/${cf.name}`;
-          // Check if referenced in messages
-          const { count } = await supabase.from('messages').select('id', { count: 'exact', head: true }).like('text', `%${cf.name}%`);
-          if (!count || count === 0) {
-            orphanedInFolder.push(chatPath);
+          const chatCreatedAt = cf.created_at ? new Date(cf.created_at).getTime() : null;
+          const isChatRecent = chatCreatedAt && (now - chatCreatedAt < TWENTY_FOUR_HOURS_MS);
+
+          if (!isChatRecent) {
+            // Check if referenced in messages
+            const { count } = await supabase.from('messages').select('id', { count: 'exact', head: true }).like('text', `%${cf.name}%`);
+            if (!count || count === 0) {
+              orphanedInFolder.push(chatPath);
+            }
           }
         }
       }

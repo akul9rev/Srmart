@@ -3,6 +3,7 @@ import { compressImage } from '../utils/imageCompressor';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { deleteStorageFiles, extractStoragePathFromUrl } from '../utils/storageUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
+import { logger } from '../utils/logger';
 
 function setBoundedCache(map, key, value, maxSize = 100) {
   if (map.size >= maxSize && !map.has(key)) {
@@ -875,6 +876,25 @@ export const listingService = {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId);
     if (!isUuid) return null;
 
+    // Security check: caller must be authenticated and own the listing
+    const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+    const activeUser = sessionData?.session?.user;
+    if (!activeUser?.id) {
+      logger.warn('[SECURITY] Unauthorized updateListing attempt: user not authenticated');
+      return null;
+    }
+
+    const { data: existingListing } = await supabase
+      .from('listings')
+      .select('id, seller_id')
+      .eq('id', listingId)
+      .maybeSingle();
+
+    if (!existingListing || String(existingListing.seller_id) !== String(activeUser.id)) {
+      logger.warn('[SECURITY] Unauthorized updateListing attempt: user is not the listing owner');
+      return null;
+    }
+
     // 1. Process and upload updated images if provided
     const uploadCache = new Map();
     let finalUrls = [];
@@ -1123,6 +1143,19 @@ export const listingService = {
         listingData = data;
       }
     } catch (e) {}
+
+    // Security check: caller must be authenticated and own the listing
+    const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+    const activeUser = sessionData?.session?.user;
+    if (!activeUser?.id) {
+      logger.warn('[SECURITY] Unauthorized deleteListing attempt: user not authenticated');
+      return false;
+    }
+
+    if (listingData?.seller_id && String(listingData.seller_id) !== String(activeUser.id)) {
+      logger.warn('[SECURITY] Unauthorized deleteListing attempt: user is not the listing owner');
+      return false;
+    }
 
     if (!targetUuid) targetUuid = cleanId;
 

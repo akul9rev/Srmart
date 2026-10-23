@@ -1734,6 +1734,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   disabled={isDeleting}
                   onClick={async () => {
                     if (!deleteModalItem || isDeleting) return;
+                    const itemSellerId = deleteModalItem.seller_id || deleteModalItem.seller?.id;
+                    if (currentUser?.id && itemSellerId && String(itemSellerId) !== String(currentUser.id)) {
+                      setToastMessage({
+                        type: 'error',
+                        title: 'Unauthorized',
+                        text: 'You can only delete your own listings.',
+                      });
+                      setDeleteModalItem(null);
+                      return;
+                    }
                     const itemTitle = deleteModalItem.title || 'Item';
                     const itemId = deleteModalItem.id || deleteModalItem.slug;
                     setIsDeleting(true);

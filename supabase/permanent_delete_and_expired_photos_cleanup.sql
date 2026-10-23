@@ -244,7 +244,7 @@ BEGIN
   END IF;
 
   -- Security check: caller must be listing owner or service_role/postgres
-  IF auth.uid() IS NOT NULL AND auth.uid() <> v_seller_id AND current_user NOT IN ('postgres', 'service_role') THEN
+  IF (auth.uid() IS NULL OR auth.uid() <> v_seller_id) AND current_user NOT IN ('postgres', 'service_role') THEN
     RETURN jsonb_build_object('success', false, 'error', 'Unauthorized');
   END IF;
 
@@ -306,6 +306,16 @@ BEGIN
 
   IF v_listing.id IS NULL THEN
     RETURN jsonb_build_object('success', false, 'error', 'Listing not found');
+  END IF;
+
+  -- Authorization check: caller must be listing owner, admin/postgres, OR the listing is genuinely sold and expired
+  IF current_user NOT IN ('postgres', 'service_role') 
+     AND (auth.uid() IS NULL OR auth.uid() <> v_listing.seller_id)
+     AND NOT (v_listing.status IN ('sold', 'archived') AND (
+       (v_listing.auto_delete_at IS NOT NULL AND v_listing.auto_delete_at <= NOW())
+       OR (v_listing.sold_at IS NOT NULL AND v_listing.sold_at <= NOW() - INTERVAL '7 days')
+     )) THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Unauthorized');
   END IF;
 
   -- 1. Collect image URLs
@@ -421,6 +431,7 @@ AS $$
   SELECT so.name AS storage_path
   FROM storage.objects so
   WHERE so.bucket_id = 'listing-images'
+    AND so.created_at < NOW() - INTERVAL '24 hours'
     AND so.name NOT LIKE '%/chat_%'
     AND so.name NOT IN (
       -- Active listing images
@@ -463,7 +474,7 @@ AS $$
   LIMIT 50;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.get_orphan_storage_paths() TO anon, authenticated, service_role, postgres;
+GRANT EXECUTE ON FUNCTION public.get_orphan_storage_paths() TO authenticated, service_role, postgres;
 
 -- -------------------------------------------------------------------------
 -- Step 10C: Trigger to automatically unlink expired sold or deleted listings
@@ -536,16 +547,22 @@ AS $$
 DECLARE
   v_id UUID;
   v_title TEXT;
+  v_seller_id UUID;
 BEGIN
   -- Try finding by UUID or Title
   IF p_title_or_id ~ '^[0-9a-fA-F-]{36}$' THEN
-    SELECT id, l.title INTO v_id, v_title FROM public.listings l WHERE id = p_title_or_id::UUID;
+    SELECT id, l.title, l.seller_id INTO v_id, v_title, v_seller_id FROM public.listings l WHERE id = p_title_or_id::UUID;
   ELSE
-    SELECT id, l.title INTO v_id, v_title FROM public.listings l WHERE l.title ILIKE '%' || p_title_or_id || '%' LIMIT 1;
+    SELECT id, l.title, l.seller_id INTO v_id, v_title, v_seller_id FROM public.listings l WHERE l.title ILIKE '%' || p_title_or_id || '%' LIMIT 1;
   END IF;
 
   IF v_id IS NULL THEN
     RAISE EXCEPTION 'No listing found matching "%"', p_title_or_id;
+  END IF;
+
+  -- Security check: only the seller of the listing or admin/postgres can test-expire it
+  IF (auth.uid() IS NULL OR auth.uid() <> v_seller_id) AND current_user NOT IN ('postgres', 'service_role') THEN
+    RAISE EXCEPTION 'Unauthorized: You can only test-expire your own listings.';
   END IF;
 
   -- Mock listing sold 8 days ago and expired 1 day ago.
@@ -576,25 +593,13 @@ GRANT EXECUTE ON FUNCTION public.test_expire_sold_listing(TEXT) TO postgres, aut
 -- Step 12: STORAGE RLS & DATABASE PURGE OF LEGACY DELETED LISTINGS
 -- -------------------------------------------------------------------------
 
--- 12A. Allow authenticated users to delete orphan & expired files via Storage API
+-- 12A. Strict Storage API delete policy: authenticated users can only delete objects in their own user folder
 DROP POLICY IF EXISTS "Users Delete Own listing-images" ON storage.objects;
 CREATE POLICY "Users Delete Own listing-images"
   ON storage.objects FOR DELETE TO authenticated
   USING (
-    bucket_id = 'listing-images' AND (
-      (storage.foldername(name))[1] = auth.uid()::text
-      OR
-      name NOT IN (
-        SELECT DISTINCT 
-          COALESCE(
-            li.storage_path,
-            split_part(substring(li.image_url from position('/listing-images/' in image_url) + 16), '?', 1)
-          )
-        FROM public.listing_images li
-        JOIN public.listings l ON l.id = li.listing_id
-        WHERE l.status = 'available'
-      )
-    )
+    bucket_id = 'listing-images' AND
+    (storage.foldername(name))[1] = auth.uid()::text
   );
 
 -- 12B. Clean legacy deleted listings and unreferenced records from database tables

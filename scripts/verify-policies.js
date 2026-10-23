@@ -214,6 +214,42 @@ assert(prompt5SqlContent.includes('REVOKE UPDATE (email) ON public.profiles FROM
 assert(prompt5SqlContent.includes('enforce_notification_immutability()') && schemaContent.includes('enforce_notification_immutability()'),
   'Notification content and recipient immutability trigger defined');
 
+// 13. SECURITY DEFINER RPC, STORAGE INTEGRITY & CLIENT IDOR HARDENING CHECKS
+console.log('\n--- 13. Testing Security Definer RPC, Storage Integrity & IDOR Hardening ---');
+const cleanupSqlContent = fs.readFileSync(path.resolve('supabase/permanent_delete_and_expired_photos_cleanup.sql'), 'utf8');
+const orphanScriptContent = fs.readFileSync(path.resolve('scripts/purge-storage-orphans.js'), 'utf8');
+const listingServiceContent = fs.readFileSync(path.resolve('src/services/listingService.js'), 'utf8');
+
+assert(cleanupSqlContent.includes("(auth.uid() IS NULL OR auth.uid() <> v_seller_id) AND current_user NOT IN ('postgres', 'service_role')"),
+  'delete_listing_permanently safely checks against null auth.uid() and verifies seller ownership');
+
+assert(cleanupSqlContent.includes("v_listing.status IN ('sold', 'archived')") && cleanupSqlContent.includes("auth.uid() <> v_listing.seller_id"),
+  'purge_expired_sold_listing_images verifies caller ownership or genuinely expired sold status');
+
+assert(cleanupSqlContent.includes("Unauthorized: You can only test-expire your own listings"),
+  'test_expire_sold_listing verifies seller ownership before modifying listing status');
+
+assert(cleanupSqlContent.includes("so.created_at < NOW() - INTERVAL '24 hours'"),
+  'get_orphan_storage_paths enforces 24h grace period against race conditions on in-flight uploads');
+
+assert(!cleanupSqlContent.includes("OR\n      name NOT IN ("),
+  'Storage DELETE policy enforces strict user folder ownership without wildcard deletion bypass');
+
+assert(orphanScriptContent.includes('TWENTY_FOUR_HOURS_MS') && orphanScriptContent.includes('isRecent'),
+  'purge-storage-orphans.js protects in-flight user uploads with a 24-hour grace period');
+
+assert(listingServiceContent.includes('Unauthorized updateListing attempt: user is not the listing owner'),
+  'listingService.updateListing verifies active user ownership before modifying database');
+
+assert(listingServiceContent.includes('Unauthorized deleteListing attempt: user is not the listing owner'),
+  'listingService.deleteListing verifies active user ownership before executing deletion');
+
+assert(detailContent.includes('if (!isOwner) {') && detailContent.includes('Unauthorized: You can only delete your own listings'),
+  'ProductDetailPage guards handleConfirmDelete against unauthorized client calls');
+
+assert(mySpaceContent.includes('String(itemSellerId) !== String(currentUser.id)'),
+  'MySpacePage modal confirm handler prevents deleting listings not owned by currentUser');
+
 console.log(`\n========================================`);
 console.log(`Summary: ${passedTests} Passed, ${failedTests} Failed`);
 console.log(`========================================\n`);

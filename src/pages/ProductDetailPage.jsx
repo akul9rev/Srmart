@@ -585,6 +585,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const handleConfirmDelete = async () => {
     if (!product || isDeleting) return;
+    if (!isOwner) {
+      showToast('Unauthorized: You can only delete your own listings.');
+      setConfirmDeleteModalOpen(false);
+      return;
+    }
     const itemTitle = product.title || 'Item';
     const itemId = product.id || product.slug;
     setIsDeleting(true);
@@ -609,7 +614,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   };
 
   const handleEditListing = () => {
-    if (!product || (isSold && expiredSold)) return;
+    if (!product || !isOwner || (isSold && expiredSold)) return;
     const editId = product.id || product.slug;
     handleNav(`/publish?edit=${editId}`);
   };

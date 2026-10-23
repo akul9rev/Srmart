@@ -2041,6 +2041,7 @@ export const chatService = {
             if (targetMsg) {
               if (currentUserId && targetMsg.sender_id && String(targetMsg.sender_id) !== String(currentUserId)) {
                 logger.warn('[SECURITY] Unauthorized unsend attempt: current user does not match sender');
+                return false;
               }
               idsToDelete.add(String(targetMsg.id));
               if (!targetMessageText) targetMessageText = targetMsg.text;
