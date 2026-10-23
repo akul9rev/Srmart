@@ -619,9 +619,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
     };
 
+    let gsiAttempts = 0;
     if (!initGoogleGsi()) {
       checkInterval = setInterval(() => {
-        if (initGoogleGsi()) {
+        gsiAttempts++;
+        if (initGoogleGsi() || gsiAttempts >= 30) {
           clearInterval(checkInterval);
         }
       }, 300);

@@ -20,17 +20,27 @@ export async function onRequest(context) {
     });
   }
 
+  // Block directory traversal attempts
+  if (url.pathname.includes('..')) {
+    return new Response('Invalid path', { status: 400 });
+  }
+
   // Derive target Supabase storage URL
   const supabaseHost = env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co';
   const cleanHost = supabaseHost.replace(/\/+$/, '');
   const targetUrl = `${cleanHost}${url.pathname}${url.search}`;
 
+  const isGet = request.method === 'GET';
   const cache = caches.default;
   const cacheKey = new Request(url.toString(), request);
-  let response = await cache.match(cacheKey);
 
-  if (response) {
-    return response;
+  if (isGet) {
+    try {
+      const response = await cache.match(cacheKey);
+      if (response) {
+        return response;
+      }
+    } catch (e) {}
   }
 
   // Fetch from Supabase Storage origin
@@ -52,14 +62,16 @@ export async function onRequest(context) {
     newHeaders.set('Access-Control-Allow-Origin', '*');
     newHeaders.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
 
-    response = new Response(originResponse.body, {
+    const response = new Response(originResponse.body, {
       status: originResponse.status,
       statusText: originResponse.statusText,
       headers: newHeaders,
     });
 
-    // Store in Cloudflare Edge Cache asynchronously
-    context.waitUntil(cache.put(cacheKey, response.clone()));
+    // Store in Cloudflare Edge Cache asynchronously (GET only)
+    if (isGet && context.waitUntil) {
+      context.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
+    }
 
     return response;
   } catch (err) {

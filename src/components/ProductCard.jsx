@@ -129,6 +129,15 @@ function ProductCardComponent({
 
   return (
     <div
+      role="link"
+      tabIndex={0}
+      aria-label={`View ${product.title || 'item'}, price ₹${safePrice.toLocaleString('en-IN')}`}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleClick();
+        }
+      }}
       onMouseMove={handleMouseMove}
       onMouseEnter={() => {
         if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
@@ -295,6 +304,9 @@ function ProductCardComponent({
       {/* Seller Owner & Location Footer */}
       <div className="hidden md:flex relative z-10 pt-2.5 mt-2.5 md:pt-3 md:mt-3.5 border-t border-white/10 items-center justify-between gap-1.5 md:gap-2 text-[11px] md:text-xs">
         <div 
+          role="button"
+          tabIndex={0}
+          aria-label={`View seller profile of ${displaySellerName}`}
           onClick={(e) => {
             e.stopPropagation();
             if (onOpenProfileRef.current) {
@@ -306,6 +318,22 @@ function ProductCardComponent({
                 department: displaySellerDepartment,
                 avatar: sellerAvatar,
               });
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.stopPropagation();
+              e.preventDefault();
+              if (onOpenProfileRef.current) {
+                onOpenProfileRef.current({
+                  ...product.seller,
+                  id: product.seller?.id || product.seller_id,
+                  name: displaySellerName,
+                  year: displaySellerYear,
+                  department: displaySellerDepartment,
+                  avatar: sellerAvatar,
+                });
+              }
             }
           }}
           className="flex items-center gap-1.5 min-w-0 flex-1 truncate cursor-pointer hover:opacity-90 group/seller"

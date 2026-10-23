@@ -302,10 +302,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     };
   }, []);
 
-  useEffect(() => {
-    setImgError(false);
-  }, [currentUser?.avatar]);
-
   const anyModalOpen = Boolean(isEditModalOpen || isPhotoModalOpen || soldModalItem || deleteModalItem);
 
   useEffect(() => {
