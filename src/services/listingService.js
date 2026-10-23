@@ -114,11 +114,11 @@ export const listingService = {
       query = query.eq('category', category);
     }
 
-    // Filter by Search Query
+    // Filter by Search Query (targets pg_trgm GIN indexed columns: title, short_description, category)
     if (searchQuery && searchQuery.trim()) {
       const q = searchQuery.trim().replace(/[,()"'\\;%]/g, ' ').replace(/\s+/g, ' ').trim();
       if (q) {
-        query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%,category.ilike.%${q}%,pickup_location.ilike.%${q}%`);
+        query = query.or(`title.ilike.%${q}%,short_description.ilike.%${q}%,category.ilike.%${q}%`);
       }
     }
 

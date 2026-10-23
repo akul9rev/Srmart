@@ -5475,7 +5475,7 @@ export function MarketplaceProvider({ children }) {
           setIsDeepSearching(false);
         }
       }
-    }, 350);
+    }, 500);
 
     return () => {
       clearTimeout(timer);
