@@ -1826,13 +1826,13 @@ export function MarketplaceProvider({ children }) {
     }
 
     try {
-      const [userConvs, userNotifs, myListings, fullSavedListings] = await Promise.all([
+      const [userConvs, userNotifs, myListings, rawSavedIds] = await Promise.all([
         chatService.getConversations(sessionUser.id),
         notificationService.getNotifications(sessionUser.id, 20),
         listingService.getMyListings(sessionUser.id).catch(() => []),
-        savedService.getSavedListings(sessionUser.id).catch(() => []),
+        savedService.getSavedListingIds(sessionUser.id).catch(() => []),
       ]);
-      const savedIds = (fullSavedListings || []).map((item) => String(item?.id)).filter(Boolean);
+      const savedIds = (rawSavedIds || []).map((id) => String(id)).filter(Boolean);
       const savedSet = new Set(savedIds);
       // Strictly synchronize savedProductIds with valid saved items from server
       setSavedProductIds(savedIds);

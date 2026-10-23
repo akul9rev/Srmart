@@ -5,6 +5,7 @@ import { compressImage } from '../utils/imageCompressor';
 import { logger } from '../utils/logger';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { deleteStorageFile } from '../utils/storageUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 
 export const chatService = {
@@ -726,10 +727,7 @@ export const chatService = {
             price,
             status,
             seller_id,
-            images:listing_images (
-              image_url,
-              sort_order
-            )
+            cover_image_url
           ),
           buyer:profiles!buyer_id!left (
             id,
@@ -816,13 +814,8 @@ export const chatService = {
             String(effectiveSellerId).trim().toLowerCase() === String(userId).trim().toLowerCase()
           );
 
-          let imageList = [];
-          if (Array.isArray(conv.listing?.images)) {
-            imageList = [...conv.listing.images]
-              .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
-              .map((img) => (typeof img === 'string' ? img : img.image_url || ''));
-          }
-          const primaryPhoto = imageList[0] || '/images/placeholder.svg';
+          const rawCover = conv.listing?.cover_image_url;
+          const primaryPhoto = rawCover ? getOptimizedImageUrl(rawCover) : '/images/placeholder.svg';
 
           let actualLastMessage = '';
           let actualLastTime = 'Recently';
@@ -949,10 +942,7 @@ export const chatService = {
               price,
               status,
               seller_id,
-              images:listing_images (
-                image_url,
-                sort_order
-              )
+              cover_image_url
             ),
             buyer:profiles!buyer_id!left (
               id,
@@ -980,13 +970,8 @@ export const chatService = {
           userId && effectiveSellerId &&
           String(effectiveSellerId).trim().toLowerCase() === String(userId).trim().toLowerCase()
         );
-        let imageList = [];
-        if (Array.isArray(data.listing?.images)) {
-          imageList = [...data.listing.images]
-            .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
-            .map((img) => (typeof img === 'string' ? img : img.image_url || ''));
-        }
-        const primaryPhoto = imageList[0] || '/images/placeholder.svg';
+        const rawCover = data.listing?.cover_image_url;
+        const primaryPhoto = rawCover ? getOptimizedImageUrl(rawCover) : '/images/placeholder.svg';
         const isItemDeleted = !data.listing || data.listing.status === 'deleted' || data.listing.status === 'hidden';
 
         const { text: cleanLastSnippet, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(data.last_message);

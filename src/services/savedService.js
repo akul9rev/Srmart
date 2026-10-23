@@ -82,18 +82,14 @@ export const savedService = {
             price,
             category,
             condition,
-            description,
+            short_description,
+            cover_image_url,
             pickup_location,
             negotiable,
             status,
             sold_at,
             auto_delete_at,
-            specifications,
             created_at,
-            images:listing_images (
-              image_url,
-              sort_order
-            ),
             seller:profiles!seller_id!left (
               id,
               full_name,
