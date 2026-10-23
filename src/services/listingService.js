@@ -13,6 +13,9 @@ const LISTINGS_QUERY_CACHE_TTL_MS = 45000;
 const myListingsCache = new Map();
 const inFlightMyListingsReq = new Map();
 const MY_LISTINGS_CACHE_TTL_MS = 45000;
+const relatedListingsCache = new Map();
+const inFlightRelatedReq = new Map();
+const RELATED_LISTINGS_CACHE_TTL_MS = 45000;
 
 export const listingService = {
   /**
@@ -21,6 +24,7 @@ export const listingService = {
   invalidateListingCache(slugOrId = null) {
     listingsQueryCache.clear();
     myListingsCache.clear();
+    relatedListingsCache.clear();
     if (!slugOrId) {
       listingSlugCache.clear();
       return;
@@ -382,59 +386,79 @@ export const listingService = {
   async getRelatedListings(category, excludeId = null, limit = 4) {
     if (!isSupabaseConfigured || !category) return [];
 
-    try {
-      let query = supabase
-        .from('listings')
-        .select(
-          `
-          id,
-          seller_id,
-          slug,
-          title,
-          price,
-          category,
-          condition,
-          short_description,
-          pickup_location,
-          status,
-          specifications,
-          cover_image_url,
-          seller:profiles!seller_id!left (
-            id,
-            full_name,
-            avatar_url,
-            department
-          )
-        `
-        )
-        .eq('category', category)
-        .eq('status', 'available')
-        .order('created_at', { ascending: false })
-        .limit(limit + 2);
-
-      if (excludeId) {
-        const cleanExclude = String(excludeId).trim();
-        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanExclude)) {
-          query = query.neq('id', cleanExclude);
-        } else {
-          query = query.neq('slug', cleanExclude);
-        }
-      }
-
-      const { data, error } = await query;
-      if (error) {
-        console.warn('Error fetching related listings:', error);
-        return [];
-      }
-
-      return (data || [])
-        .map((row) => listingService.transformListing(row))
-        .filter((item) => item && item.status === 'available' && !item.isDeleted && item.id !== excludeId && item.slug !== excludeId)
-        .slice(0, limit);
-    } catch (err) {
-      console.warn('Error fetching related listings:', err);
-      return [];
+    const cacheKey = `${String(category).toLowerCase()}_${String(excludeId || '').toLowerCase()}_${limit}`;
+    const cached = relatedListingsCache.get(cacheKey);
+    if (cached && (Date.now() - cached.timestamp < RELATED_LISTINGS_CACHE_TTL_MS)) {
+      return cached.data;
     }
+
+    if (inFlightRelatedReq.has(cacheKey)) {
+      return inFlightRelatedReq.get(cacheKey);
+    }
+
+    const fetchPromise = (async () => {
+      try {
+        let query = supabase
+          .from('listings')
+          .select(
+            `
+            id,
+            seller_id,
+            slug,
+            title,
+            price,
+            category,
+            condition,
+            short_description,
+            pickup_location,
+            status,
+            specifications,
+            cover_image_url,
+            seller:profiles!seller_id!left (
+              id,
+              full_name,
+              avatar_url,
+              department
+            )
+          `
+          )
+          .eq('category', category)
+          .eq('status', 'available')
+          .order('created_at', { ascending: false })
+          .limit(limit + 2);
+
+        if (excludeId) {
+          const cleanExclude = String(excludeId).trim();
+          if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanExclude)) {
+            query = query.neq('id', cleanExclude);
+          } else {
+            query = query.neq('slug', cleanExclude);
+          }
+        }
+
+        const { data, error } = await query;
+        if (error) {
+          console.warn('Error fetching related listings:', error);
+          return [];
+        }
+
+        const transformed = (data || [])
+          .map((row) => listingService.transformListing(row))
+          .filter((item) => item && item.status === 'available' && !item.isDeleted && item.id !== excludeId && item.slug !== excludeId)
+          .slice(0, limit);
+
+        relatedListingsCache.set(cacheKey, { timestamp: Date.now(), data: transformed });
+        return transformed;
+      } catch (err) {
+        console.warn('Error fetching related listings:', err);
+        return [];
+      } finally {
+        inFlightRelatedReq.delete(cacheKey);
+      }
+    })();
+
+    inFlightRelatedReq.set(cacheKey, fetchPromise);
+    return fetchPromise;
   },
 
   /**

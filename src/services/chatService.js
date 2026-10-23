@@ -7,9 +7,24 @@ import { sanitizeAvatar } from '../utils/avatarUtils';
 import { deleteStorageFile } from '../utils/storageUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
+const convsCache = new Map();
+const inFlightConvsReq = new Map();
+const CONVS_CACHE_TTL_MS = 15000;
+const inFlightMessagesReq = new Map();
 
 export const chatService = {
   recentlyReadConvMap: new Map(),
+
+  /**
+   * Invalidate in-memory conversations cache
+   */
+  invalidateConversationsCache(userId = null) {
+    if (!userId) {
+      convsCache.clear();
+      return;
+    }
+    convsCache.delete(String(userId));
+  },
 
   getResolvedUserId(userId = null) {
     if (userId) return String(userId);
@@ -703,6 +718,16 @@ export const chatService = {
   async getConversations(userId) {
     if (!isSupabaseConfigured || !userId) return [];
 
+    const userKey = String(userId);
+    const cached = convsCache.get(userKey);
+    if (cached && (Date.now() - cached.timestamp < CONVS_CACHE_TTL_MS)) {
+      return cached.data;
+    }
+
+    if (inFlightConvsReq.has(userKey)) {
+      return inFlightConvsReq.get(userKey);
+    }
+
     // Push device-only chats in the BACKGROUND (never block the inbox fetch)
     const nowTs = Date.now();
     if (!this._lastLocalSyncAt || nowTs - this._lastLocalSyncAt > 15000) {
@@ -710,7 +735,8 @@ export const chatService = {
       this.syncLocalConversationsToServer(userId).catch(() => {});
     }
 
-    try {
+    const fetchPromise = (async () => {
+      try {
       const { data, error } = await supabase
         .from('conversations')
         .select(`
@@ -900,6 +926,7 @@ export const chatService = {
       this.setStoredConversations(userId, mapped);
       mapped.__fromServer = true;
       mapped.__userId = String(userId);
+      convsCache.set(userKey, { timestamp: Date.now(), data: mapped });
       return mapped;
     } catch (err) {
       console.warn('Error in getConversations:', err);
@@ -908,7 +935,13 @@ export const chatService = {
         if (Array.isArray(list)) return list;
       } catch (e) {}
       return [];
+    } finally {
+      inFlightConvsReq.delete(userKey);
     }
+    })();
+
+    inFlightConvsReq.set(userKey, fetchPromise);
+    return fetchPromise;
   },
 
   _fetchingSingleConvMap: new Map(),
@@ -1053,85 +1086,97 @@ export const chatService = {
       return [];
     }
 
-    try {
-      // 1. Fetch conversation last_message to decode any server-synced unsent IDs
-      let serverUnsentIds = new Set();
-      try {
-        const { data: convRow } = await supabase
-          .from('conversations')
-          .select('last_message')
-          .eq('id', conversationId)
-          .maybeSingle();
-
-        if (convRow?.last_message) {
-          const decoded = this.decodeConversationLastMessage(convRow.last_message);
-          serverUnsentIds = decoded.unsentIds;
-          serverUnsentIds.forEach((id) => this.rememberUnsentMessageId(id));
-        }
-      } catch (cErr) {}
-
-      const { data, error } = await supabase
-        .from('messages')
-        .select('id, conversation_id, sender_id, text, created_at, read')
-        .eq('conversation_id', conversationId)
-        .neq('text', '[UNSENT]')
-        .not('text', 'like', '[UNSENT]%')
-        .order('created_at', { ascending: false })
-        .limit(100);
-
-      if (error) throw error;
-
-      const unsentIds = this.getUnsentMessageIds();
-      serverUnsentIds.forEach((id) => unsentIds.add(String(id)));
-
-      // Reverse so chronological order (oldest to newest) is restored for display
-      const chronological = (data || []).slice().reverse();
-
-      const formatted = chronological
-        .filter((msg) => {
-          if (!msg) return false;
-          if (unsentIds.has(String(msg.id))) return false;
-          const raw = (msg.text || '').trim();
-          if (raw === '[UNSENT]' || raw.startsWith('[UNSENT]')) return false;
-          return true;
-        })
-        .map((msg) => {
-          const parsed = this.parseMessageContent(msg.text);
-          const isSenderMe = currentUserId && msg.sender_id
-            ? String(msg.sender_id).trim().toLowerCase() === String(currentUserId).trim().toLowerCase()
-            : false;
-          return {
-            id: String(msg.id),
-            sender: isSenderMe ? 'me' : 'seller',
-            sender_id: msg.sender_id ? String(msg.sender_id) : null,
-            text: parsed.text,
-            imageUrl: parsed.imageUrl,
-            read: Boolean(msg.read),
-            createdAt: msg.created_at || new Date().toISOString(),
-            time: this.formatTimeAmPm(msg.created_at),
-          };
-        });
-
-      return formatted;
-    } catch (err) {
-      console.warn('Error fetching Supabase messages, checking cache:', err);
-      try {
-        const list = this.getStoredConversations(currentUserId);
-        const found = list.find((c) => String(c.id) === String(conversationId));
-        if (found && Array.isArray(found.messages)) {
-          const unsentIds = this.getUnsentMessageIds();
-          return found.messages.filter((m) => {
-            if (!m) return false;
-            if (unsentIds.has(String(m.id))) return false;
-            if (m.clientMsgId && unsentIds.has(String(m.clientMsgId))) return false;
-            const raw = (m.text || '').trim();
-            if (raw === '[UNSENT]' || raw.startsWith?.('[UNSENT]')) return false;
-            return true;
-          });
-        }
-      } catch (e) {}
-      return [];
+    const reqKey = `${conversationId}_${currentUserId}`;
+    if (inFlightMessagesReq.has(reqKey)) {
+      return inFlightMessagesReq.get(reqKey);
     }
+
+    const fetchPromise = (async () => {
+      try {
+        // 1. Fetch conversation last_message to decode any server-synced unsent IDs
+        let serverUnsentIds = new Set();
+        try {
+          const { data: convRow } = await supabase
+            .from('conversations')
+            .select('last_message')
+            .eq('id', conversationId)
+            .maybeSingle();
+
+          if (convRow?.last_message) {
+            const decoded = this.decodeConversationLastMessage(convRow.last_message);
+            serverUnsentIds = decoded.unsentIds;
+            serverUnsentIds.forEach((id) => this.rememberUnsentMessageId(id));
+          }
+        } catch (cErr) {}
+
+        const { data, error } = await supabase
+          .from('messages')
+          .select('id, conversation_id, sender_id, text, created_at, read')
+          .eq('conversation_id', conversationId)
+          .neq('text', '[UNSENT]')
+          .not('text', 'like', '[UNSENT]%')
+          .order('created_at', { ascending: false })
+          .limit(100);
+
+        if (error) throw error;
+
+        const unsentIds = this.getUnsentMessageIds();
+        serverUnsentIds.forEach((id) => unsentIds.add(String(id)));
+
+        // Reverse so chronological order (oldest to newest) is restored for display
+        const chronological = (data || []).slice().reverse();
+
+        const formatted = chronological
+          .filter((msg) => {
+            if (!msg) return false;
+            if (unsentIds.has(String(msg.id))) return false;
+            const raw = (msg.text || '').trim();
+            if (raw === '[UNSENT]' || raw.startsWith('[UNSENT]')) return false;
+            return true;
+          })
+          .map((msg) => {
+            const parsed = this.parseMessageContent(msg.text);
+            const isSenderMe = currentUserId && msg.sender_id
+              ? String(msg.sender_id).trim().toLowerCase() === String(currentUserId).trim().toLowerCase()
+              : false;
+            return {
+              id: String(msg.id),
+              sender: isSenderMe ? 'me' : 'seller',
+              sender_id: msg.sender_id ? String(msg.sender_id) : null,
+              text: parsed.text,
+              imageUrl: parsed.imageUrl,
+              read: Boolean(msg.read),
+              createdAt: msg.created_at || new Date().toISOString(),
+              time: this.formatTimeAmPm(msg.created_at),
+            };
+          });
+
+        return formatted;
+      } catch (err) {
+        console.warn('Error fetching Supabase messages, checking cache:', err);
+        try {
+          const list = this.getStoredConversations(currentUserId);
+          const found = list.find((c) => String(c.id) === String(conversationId));
+          if (found && Array.isArray(found.messages)) {
+            const unsentIds = this.getUnsentMessageIds();
+            return found.messages.filter((m) => {
+              if (!m) return false;
+              if (unsentIds.has(String(m.id))) return false;
+              if (m.clientMsgId && unsentIds.has(String(m.clientMsgId))) return false;
+              const raw = (m.text || '').trim();
+              if (raw === '[UNSENT]' || raw.startsWith?.('[UNSENT]')) return false;
+              return true;
+            });
+          }
+        } catch (e) {}
+        return [];
+      } finally {
+        inFlightMessagesReq.delete(reqKey);
+      }
+    })();
+
+    inFlightMessagesReq.set(reqKey, fetchPromise);
+    return fetchPromise;
   },
 
   /**
@@ -1639,6 +1684,7 @@ export const chatService = {
         });
 
       const parsed = this.parseMessageContent(msgData.text);
+      this.invalidateConversationsCache(activeSenderId);
 
       return {
         id: String(msgData.id),
@@ -2184,6 +2230,13 @@ export const chatService = {
 
     // 5. ⚡ INSTANT 0ms REAL-TIME BROADCAST with exact last message snippet, timestamp, and unread count!
     this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
+    if (activeAuthId) this.invalidateConversationsCache(activeAuthId);
+    if (currentUserId) this.invalidateConversationsCache(currentUserId);
+    if (Array.isArray(participantIds)) {
+      participantIds.forEach((pid) => {
+        if (pid) this.invalidateConversationsCache(pid);
+      });
+    }
 
     if (!isSupabaseConfigured) {
       return true;
@@ -2319,6 +2372,13 @@ export const chatService = {
 
         // Broadcast confirmation snippet to conversation channel and BOTH participants
         this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount);
+        if (activeAuthId) this.invalidateConversationsCache(activeAuthId);
+        if (currentUserId) this.invalidateConversationsCache(currentUserId);
+        if (Array.isArray(participantIds)) {
+          participantIds.forEach((pid) => {
+            if (pid) this.invalidateConversationsCache(pid);
+          });
+        }
       }
     } catch (err) {
       console.warn('Unsend chat operation notice:', err);
@@ -2417,6 +2477,7 @@ export const chatService = {
 
     // 1. ⚡ INSTANT 0ms BROADCAST: Notify other participant immediately over WebSockets & local tabs!
     this.broadcastMessagesRead(conversationId, currentUserId, resolvedOtherUserId, upToMessageId, safeUpToTs);
+    this.invalidateConversationsCache(currentUserId);
 
     if (!isSupabaseConfigured) return;
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strConvId);
@@ -2610,7 +2671,7 @@ export const chatService = {
             });
           }
         } catch (e) {}
-      }, 3000);
+      }, 8000);
     };
 
     const initSubscription = async () => {

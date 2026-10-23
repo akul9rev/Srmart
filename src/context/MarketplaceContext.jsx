@@ -1141,51 +1141,7 @@ export function MarketplaceProvider({ children }) {
     }).catch(() => {});
   }, [currentUser?.id]);
 
-  // Cross-device sync: Listen to realtime changes on user_spam_conversations and profile suspension
-  useEffect(() => {
-    if (!currentUser?.id || !isSupabaseConfigured) return;
-
-    const spamChannel = supabase
-      .channel(`user_spam_sync_${currentUser.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_spam_conversations',
-          filter: `user_id=eq.${currentUser.id}`,
-        },
-        (payload) => {
-          if (payload.eventType === 'INSERT') {
-            const cid = payload.new?.conversation_id ? String(payload.new.conversation_id) : null;
-            if (cid) {
-              setSpamConvIds((prev) => {
-                if (prev.some((id) => String(id) === cid)) return prev;
-                const next = [...prev, cid];
-                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
-                return next;
-              });
-            }
-          } else if (payload.eventType === 'DELETE') {
-            const cid = payload.old?.conversation_id ? String(payload.old.conversation_id) : null;
-            if (cid) {
-              setSpamConvIds((prev) => {
-                const next = prev.filter((id) => String(id) !== cid);
-                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
-                return next;
-              });
-            }
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      try {
-        supabase.removeChannel(spamChannel);
-      } catch (e) {}
-    };
-  }, [currentUser?.id]);
+  // Cross-device sync: Listen to realtime changes on user_spam_conversations (consolidated into userChatChannel)
 
   const openOwnerRequestsForProduct = (product) => {
     if (!product) return;
@@ -2813,7 +2769,7 @@ export function MarketplaceProvider({ children }) {
             if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
           }).catch(() => {});
         }
-      }, 10000);
+      }, 25000);
     };
 
     const stopFallbackPoll = () => {
@@ -3524,6 +3480,37 @@ export function MarketplaceProvider({ children }) {
                   return next;
                 });
               }).catch(() => {});
+            }
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'user_spam_conversations',
+          filter: `user_id=eq.${currentUser.id}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const cid = payload.new?.conversation_id ? String(payload.new.conversation_id) : null;
+            if (cid) {
+              setSpamConvIds((prev) => {
+                if (prev.some((id) => String(id) === cid)) return prev;
+                const next = [...prev, cid];
+                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
+                return next;
+              });
+            }
+          } else if (payload.eventType === 'DELETE') {
+            const cid = payload.old?.conversation_id ? String(payload.old.conversation_id) : null;
+            if (cid) {
+              setSpamConvIds((prev) => {
+                const next = prev.filter((id) => String(id) !== cid);
+                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
+                return next;
+              });
             }
           }
         }
