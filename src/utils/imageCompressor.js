@@ -11,13 +11,21 @@ export async function compressImage(file, maxWidth = 800, quality = 0.65, maxSiz
   }
 
   return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
+    let objectUrl = null;
+    const cleanup = () => {
+      if (objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        try {
+          URL.revokeObjectURL(objectUrl);
+        } catch (e) {}
+        objectUrl = null;
+      }
+    };
 
-    reader.onload = (event) => {
+    const processSrc = (src) => {
       const img = new Image();
 
       img.onload = () => {
+        cleanup();
         let width = img.width;
         let height = img.height;
 
@@ -77,11 +85,29 @@ export async function compressImage(file, maxWidth = 800, quality = 0.65, maxSiz
         tryExport('image/webp', 'webp', quality);
       };
 
-      img.onerror = () => resolve(file);
-      img.src = event.target.result;
+      img.onerror = () => {
+        cleanup();
+        resolve(file);
+      };
+
+      img.src = src;
     };
 
+    // Use zero-copy object URL when available to prevent multi-megabyte Base64 memory allocations
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      try {
+        objectUrl = URL.createObjectURL(file);
+        processSrc(objectUrl);
+        return;
+      } catch (objErr) {
+        // Fallback to FileReader below
+      }
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => processSrc(event.target.result);
     reader.onerror = () => resolve(file);
+    reader.readAsDataURL(file);
   });
 }
 
