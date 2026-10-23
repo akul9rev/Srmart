@@ -22,6 +22,9 @@ CREATE INDEX IF NOT EXISTS idx_listings_category_trgm
 CREATE INDEX IF NOT EXISTS idx_listings_status_category_created 
   ON public.listings(status, category, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS idx_listings_status_created 
+  ON public.listings(status, created_at DESC);
+
 CREATE INDEX IF NOT EXISTS idx_listings_status_price_asc 
   ON public.listings(status, price ASC NULLS LAST);
 
@@ -40,6 +43,9 @@ CREATE INDEX IF NOT EXISTS idx_messages_unread_fast
 
 CREATE INDEX IF NOT EXISTS idx_messages_conv_created_desc 
   ON public.messages(conversation_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_saved_items_user_id 
+  ON public.saved_items(user_id);
 
 -- 5. Database Disk Storage Pruner (Keeps DB well under 500 MB Free Tier Limit)
 -- Automatically purges read notifications older than 30 days
