@@ -6,12 +6,16 @@ import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 const listingSlugCache = new Map();
 const LISTING_CACHE_TTL_MS = 60000;
+const listingsQueryCache = new Map();
+const inFlightListingsRequests = new Map();
+const LISTINGS_QUERY_CACHE_TTL_MS = 45000;
 
 export const listingService = {
   /**
    * Invalidate local in-memory listing cache for a specific slug or ID (or clear all if omitted)
    */
   invalidateListingCache(slugOrId = null) {
+    listingsQueryCache.clear();
     if (!slugOrId) {
       listingSlugCache.clear();
       return;
@@ -60,81 +64,108 @@ export const listingService = {
   async getListings({ page = 1, limit = 18, category = 'All', searchQuery = '', sortBy = 'recent', status = 'available' } = {}) {
     if (!isSupabaseConfigured) return { data: [], count: 0 };
 
-    const from = (page - 1) * limit;
-    const to = from + limit - 1;
+    const cleanSearch = (searchQuery || '').trim().toLowerCase();
+    const cleanStatus = Array.isArray(status) ? status.sort().join(',') : String(status || 'available');
+    const cacheKey = `${page}|${limit}|${category}|${cleanSearch}|${sortBy}|${cleanStatus}`;
 
-    let query = supabase
-      .from('listings')
-      .select(
-        `
-        id,
-        seller_id,
-        slug,
-        title,
-        price,
-        category,
-        condition,
-        short_description,
-        pickup_location,
-        negotiable,
-        status,
-        sold_at,
-        auto_delete_at,
-        specifications,
-        cover_image_url,
-        created_at,
-        updated_at,
-        seller:profiles!seller_id!left (
-          id,
-          full_name,
-          year_of_study,
-          department,
-          avatar_url
-        )
-      `
-      );
+    // 1. Return fresh cached query result if available within TTL
+    const cached = listingsQueryCache.get(cacheKey);
+    if (cached && (Date.now() - cached.timestamp < LISTINGS_QUERY_CACHE_TTL_MS)) {
+      return cached.data;
+    }
 
-    // Status Filter (defaults to 'available' only so sold items do not inflate catalog count)
-    if (status) {
-      if (Array.isArray(status)) {
-        query = query.in('status', status);
-      } else if (status !== 'all') {
-        query = query.eq('status', status);
+    // 2. Coalesce in-flight identical requests to eliminate duplicate simultaneous queries
+    if (inFlightListingsRequests.has(cacheKey)) {
+      return inFlightListingsRequests.get(cacheKey);
+    }
+
+    const fetchPromise = (async () => {
+      try {
+        const from = (page - 1) * limit;
+        const to = from + limit - 1;
+
+        let query = supabase
+          .from('listings')
+          .select(
+            `
+            id,
+            seller_id,
+            slug,
+            title,
+            price,
+            category,
+            condition,
+            short_description,
+            pickup_location,
+            negotiable,
+            status,
+            sold_at,
+            auto_delete_at,
+            specifications,
+            cover_image_url,
+            created_at,
+            updated_at,
+            seller:profiles!seller_id!left (
+              id,
+              full_name,
+              year_of_study,
+              department,
+              avatar_url
+            )
+          `
+          );
+
+        // Status Filter (defaults to 'available' only so sold items do not inflate catalog count)
+        if (status) {
+          if (Array.isArray(status)) {
+            query = query.in('status', status);
+          } else if (status !== 'all') {
+            query = query.eq('status', status);
+          }
+        } else {
+          query = query.eq('status', 'available');
+        }
+
+        // Filter by Category
+        if (category && category !== 'All') {
+          query = query.eq('category', category);
+        }
+
+        // Filter by Search Query (targets pg_trgm GIN indexed columns: title, short_description, category)
+        if (searchQuery && searchQuery.trim()) {
+          const q = searchQuery.trim().replace(/[,()"'\\;%]/g, ' ').replace(/\s+/g, ' ').trim();
+          if (q) {
+            query = query.or(`title.ilike.%${q}%,short_description.ilike.%${q}%,category.ilike.%${q}%`);
+          }
+        }
+
+        // Apply Sorting (explicitly placing NULL prices last so null rows don't hijack top spots)
+        if (sortBy === 'price-asc') {
+          query = query.order('price', { ascending: true, nullsFirst: false });
+        } else if (sortBy === 'price-desc') {
+          query = query.order('price', { ascending: false, nullsFirst: false });
+        } else {
+          query = query.order('created_at', { ascending: false, nullsFirst: false });
+        }
+
+        query = query.range(from, to);
+
+        const { data, error, count } = await query;
+        if (error) throw error;
+
+        // Transform DB snake_case to frontend camelCase
+        const transformed = (data || []).map((row) => listingService.transformListing(row));
+        const result = { data: transformed, count: typeof count === 'number' ? count : transformed.length };
+
+        listingsQueryCache.set(cacheKey, { timestamp: Date.now(), data: result });
+        return result;
+      } finally {
+        inFlightListingsRequests.delete(cacheKey);
       }
-    } else {
-      query = query.eq('status', 'available');
-    }
+    })();
 
-    // Filter by Category
-    if (category && category !== 'All') {
-      query = query.eq('category', category);
-    }
-
-    // Filter by Search Query (targets pg_trgm GIN indexed columns: title, short_description, category)
-    if (searchQuery && searchQuery.trim()) {
-      const q = searchQuery.trim().replace(/[,()"'\\;%]/g, ' ').replace(/\s+/g, ' ').trim();
-      if (q) {
-        query = query.or(`title.ilike.%${q}%,short_description.ilike.%${q}%,category.ilike.%${q}%`);
-      }
-    }
-
-    // Apply Sorting (explicitly placing NULL prices last so null rows don't hijack top spots)
-    if (sortBy === 'price-asc') {
-      query = query.order('price', { ascending: true, nullsFirst: false });
-    } else if (sortBy === 'price-desc') {
-      query = query.order('price', { ascending: false, nullsFirst: false });
-    } else {
-      query = query.order('created_at', { ascending: false, nullsFirst: false });
-    }
-
-    query = query.range(from, to);
-
-    const { data, error, count } = await query;
-    if (error) throw error;
-
-    // Transform DB snake_case to frontend camelCase
-    const transformed = (data || []).map((row) => listingService.transformListing(row));
-    return { data: transformed, count: typeof count === 'number' ? count : transformed.length };
+    inFlightListingsRequests.set(cacheKey, fetchPromise);
+    return fetchPromise;
   },
 
   /**

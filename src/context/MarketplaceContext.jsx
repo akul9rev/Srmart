@@ -2188,6 +2188,7 @@ export function MarketplaceProvider({ children }) {
 
     let channel = null;
     let reconnectTimer = null;
+    let reconnectAttempts = 0;
     let isSubscribed = false;
     let lastHiddenTime = 0;
     let lastRecoveryTime = 0;
@@ -2633,18 +2634,21 @@ export function MarketplaceProvider({ children }) {
         .subscribe((status, err) => {
           if (status === 'SUBSCRIBED') {
             isSubscribed = true;
+            reconnectAttempts = 0;
             lastSyncTimeRef.current = Date.now();
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             isSubscribed = false;
+            reconnectAttempts++;
+            const backoffDelay = Math.min(30000, 3000 * Math.pow(1.5, Math.min(reconnectAttempts - 1, 5))) + Math.floor(Math.random() * 1500);
             if (import.meta.env.DEV) {
-              console.debug('Realtime marketplace channel status notice:', status, err || '');
+              console.debug('Realtime marketplace channel status notice:', status, err || '', `(retry in ${backoffDelay}ms)`);
             }
             clearTimeout(reconnectTimer);
             reconnectTimer = setTimeout(() => {
               if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
                 setupMarketplaceChannel();
               }
-            }, 4000);
+            }, backoffDelay);
           }
         });
 

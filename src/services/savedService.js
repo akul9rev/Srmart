@@ -1,6 +1,10 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { listingService } from './listingService';
 
+const savedIdsCache = new Map();
+const inFlightSavedIdsReq = new Map();
+const SAVED_IDS_CACHE_TTL_MS = 30000;
+
 export const savedService = {
   /**
    * Fetch list of saved listing IDs for current authenticated user
@@ -8,25 +12,36 @@ export const savedService = {
   async getSavedListingIds(userId) {
     if (!isSupabaseConfigured || !userId) return [];
 
-    try {
-      const { data, error } = await supabase
-        .from('saved_items')
-        .select(`
-          listing_id,
-          listing:listings!listing_id (
-            status,
-            sold_at,
-            auto_delete_at,
-            specifications
-          )
-        `)
-        .eq('user_id', userId)
-        .limit(200);
+    const userKey = String(userId);
+    const cached = savedIdsCache.get(userKey);
+    if (cached && (Date.now() - cached.timestamp < SAVED_IDS_CACHE_TTL_MS)) {
+      return cached.data;
+    }
 
-      if (error) {
-        console.warn('Supabase getSavedListingIds notice:', error.message);
-        return [];
-      }
+    if (inFlightSavedIdsReq.has(userKey)) {
+      return inFlightSavedIdsReq.get(userKey);
+    }
+
+    const fetchPromise = (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('saved_items')
+          .select(`
+            listing_id,
+            listing:listings!listing_id (
+              status,
+              sold_at,
+              auto_delete_at,
+              specifications
+            )
+          `)
+          .eq('user_id', userId)
+          .limit(200);
+
+        if (error) {
+          console.warn('Supabase getSavedListingIds notice:', error.message);
+          return [];
+        }
 
       const nowMs = Date.now();
       const validIds = [];
@@ -56,11 +71,18 @@ export const savedService = {
         supabase.from('saved_items').delete().eq('user_id', userId).in('listing_id', expiredIds).catch(() => {});
       }
 
-      return validIds;
-    } catch (err) {
-      console.warn('getSavedListingIds warning:', err);
-      return [];
-    }
+        savedIdsCache.set(userKey, { timestamp: Date.now(), data: validIds });
+        return validIds;
+      } catch (err) {
+        console.warn('getSavedListingIds warning:', err);
+        return [];
+      } finally {
+        inFlightSavedIdsReq.delete(userKey);
+      }
+    })();
+
+    inFlightSavedIdsReq.set(userKey, fetchPromise);
+    return fetchPromise;
   },
 
   /**
@@ -150,6 +172,7 @@ export const savedService = {
    */
   async toggleSaveListing(userId, listingId, isCurrentlySaved) {
     if (!isSupabaseConfigured || !userId) return !isCurrentlySaved;
+    savedIdsCache.delete(String(userId));
 
     // Validate if listingId is a valid UUID format for PostgreSQL foreign key
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId);
