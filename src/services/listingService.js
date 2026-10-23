@@ -2,6 +2,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { compressImage } from '../utils/imageCompressor';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { deleteStorageFiles, extractStoragePathFromUrl } from '../utils/storageUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 const listingSlugCache = new Map();
 const LISTING_CACHE_TTL_MS = 60000;
@@ -1517,6 +1518,10 @@ export const listingService = {
       : null;
     const rawCover = typeof rawCoverVal === 'string' ? rawCoverVal : (rawCoverVal?.image_url || null);
     const coverImage = rawCover && !rawCover.includes('placeholder') ? rawCover : mainImage;
+    const optimizedCover = getOptimizedImageUrl(coverImage);
+    const optimizedImages = hasRealImages
+      ? (imageList.length > 0 ? imageList.map(getOptimizedImageUrl) : [optimizedCover])
+      : ['/images/placeholder.svg'];
 
     return {
       id: row.id,
@@ -1529,10 +1534,10 @@ export const listingService = {
       short_description: row.short_description || (row.description ? (row.description.length > 100 ? row.description.substring(0, 100) + '...' : row.description) : ''),
       pickupLocation: row.pickup_location,
       negotiable: row.negotiable,
-      coverImage: coverImage,
-      cover_image_url: coverImage,
-      image: coverImage,
-      images: hasRealImages ? (imageList.length > 0 ? imageList : [coverImage]) : ['/images/placeholder.svg'],
+      coverImage: optimizedCover,
+      cover_image_url: optimizedCover,
+      image: optimizedCover,
+      images: optimizedImages,
       seller_id: row.seller_id || row.seller?.id,
       seller: {
         id: row.seller?.id || row.seller_id,

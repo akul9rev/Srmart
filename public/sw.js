@@ -1,4 +1,5 @@
-const CACHE_NAME = 'srmart-cache-v74';
+const CACHE_NAME = 'srmart-cache-v75';
+const IMAGE_CACHE_NAME = 'srmart-storage-images-v1';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -54,7 +55,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key !== CACHE_NAME && key !== IMAGE_CACHE_NAME) {
             return caches.delete(key);
           }
         })
@@ -82,11 +83,40 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // 2. Explicitly bypass Supabase REST API, Auth, Realtime/WebSocket, and Storage
-  // Never intercept or cache tokens, auth responses, chat messages, or marketplace data
+  // 2. Cache-First for Public Listing Images (Supabase Storage & CDN proxy)
+  // Drastically conserves Supabase Storage egress by serving cached photos directly from device CacheStorage
+  const isPublicStorageImage = (
+    url.pathname.includes('/storage/v1/object/public/listing-images/') ||
+    (url.hostname.includes('supabase.co') && url.pathname.includes('/storage/v1/object/public/'))
+  );
+
+  if (isPublicStorageImage) {
+    event.respondWith(
+      caches.open(IMAGE_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        if (cached) return cached;
+
+        try {
+          const networkResponse = await fetch(event.request);
+          if (networkResponse && networkResponse.status === 200) {
+            // Cache a clone of the response for future visits
+            cache.put(event.request, networkResponse.clone());
+          }
+          return networkResponse;
+        } catch (err) {
+          const placeholder = await caches.match('/images/placeholder.svg');
+          return placeholder || new Response('', { status: 404 });
+        }
+      })
+    );
+    return;
+  }
+
+  // 3. Explicitly bypass Supabase REST API, Auth, and Realtime/WebSocket
+  // Never intercept or cache tokens, auth responses, chat messages, or marketplace database calls
   if (url.hostname.includes('supabase.co')) return;
 
-  // 3. Same-origin protection: only apply caching logic to same-origin first-party requests
+  // 4. Same-origin protection: only apply general caching logic to same-origin first-party requests
   if (url.origin !== self.location.origin) return;
 
   // 4. Manifest must ALWAYS be Network-First so browsers & Android WebAPK detect updates automatically
