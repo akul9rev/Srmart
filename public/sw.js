@@ -159,15 +159,37 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 6. For static assets (hashed JS/CSS, images, fonts, icons): Network-First so reloads always receive the latest deploy, falling back to cache when offline
+  // 6. Cache-First for content-hashed immutable static bundles (/assets/*)
+  // Vite builds produce deterministic content hashes in filenames (e.g. vendor-react-D4hJujZ_.js).
+  // These files are immutable and never change. Serving from cache eliminates redundant network roundtrips.
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        if (cached) return cached;
+
+        try {
+          const networkResponse = await fetch(event.request);
+          if (networkResponse && networkResponse.status === 200) {
+            cache.put(event.request, networkResponse.clone());
+          }
+          return networkResponse;
+        } catch (err) {
+          return new Response('Asset unavailable offline', { status: 503 });
+        }
+      })
+    );
+    return;
+  }
+
+  // 7. For other static assets (images, fonts, icons): Network-First, falling back to cache when offline
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {
         if (
           networkResponse &&
           networkResponse.status === 200 &&
-          (url.pathname.startsWith('/assets/') ||
-            url.pathname.startsWith('/images/') ||
+          (url.pathname.startsWith('/images/') ||
             url.pathname.startsWith('/fonts/') ||
             url.pathname === '/favicon.ico')
         ) {

@@ -2,6 +2,7 @@ import React from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
+import { preloadRoute } from '../App';
 
 export default function MobileNav({ currentPath, onNavigate }) {
   const { unreadUsersCount, unreadConversationsCount, toggleChatDrawer, currentUser, setSelectedCategory } = useMarketplace();
@@ -156,6 +157,12 @@ export default function MobileNav({ currentPath, onNavigate }) {
         return (
           <button
             key={item.id}
+            onTouchStart={() => {
+              if (item.path) preloadRoute(item.path);
+            }}
+            onMouseEnter={() => {
+              if (item.path) preloadRoute(item.path);
+            }}
             onClick={(e) => {
               if (item.path === '/browse') {
                 setSelectedCategory?.('All');

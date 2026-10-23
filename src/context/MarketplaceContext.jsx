@@ -3596,19 +3596,7 @@ export function MarketplaceProvider({ children }) {
         const nowTs = String(Date.now());
         localStorage.setItem('srmart_listings_last_fetch', nowTs);
         sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
-        const { data: dbListings, count } = await listingService.getListings({ limit: 18, status: 'available' });
-        if (typeof count === 'number' && count >= 0) {
-          updateTotalListingsCount(count);
-        }
-        if (dbListings && Array.isArray(dbListings) && dbListings.length > 0) {
-          setProducts((prev) => {
-            const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
-            const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
-            if (areProductListsEqual(prev, merged)) return prev;
-            saveProductsToLocalStorage(merged);
-            return merged;
-          });
-        }
+        await refreshListings(true);
       } catch (e) {}
 
       if (currentUser?.id) {
@@ -4478,6 +4466,9 @@ export function MarketplaceProvider({ children }) {
               }
             });
             const merged = Array.from(map.values());
+            if (areProductListsEqual(prev, merged)) {
+              return prev;
+            }
             saveProductsToLocalStorage(merged);
             return merged;
           });

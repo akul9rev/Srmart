@@ -1,6 +1,7 @@
 import React, { useState, useRef, memo } from 'react';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
+import { preloadRoute } from '../App';
 
 function ProductCardComponent({
   product,
@@ -129,6 +130,12 @@ function ProductCardComponent({
   return (
     <div
       onMouseMove={handleMouseMove}
+      onMouseEnter={() => {
+        if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
+      }}
+      onTouchStart={() => {
+        if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
+      }}
       onClick={handleClick}
       className="group relative rounded-[16px] md:rounded-[22px] bg-[#171914] border border-white/10 p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 md:hover:border-[#70D100]/60 md:hover:-translate-y-1 shadow-lg md:hover:shadow-2xl cursor-pointer h-full overflow-hidden will-change-[transform,border-color]"
     >
@@ -363,12 +370,17 @@ function areCardsEqual(prevProps, nextProps) {
     pA.image === pB.image &&
     pA.coverImage === pB.coverImage &&
     pA.cover_image === pB.cover_image &&
+    pA.cover_image_url === pB.cover_image_url &&
     imgA === imgB &&
     pA.specifications?.coverImage === pB.specifications?.coverImage &&
+    pA.short_description === pB.short_description &&
+    pA.description === pB.description &&
     pA.pickupLocation === pB.pickupLocation &&
     pA.negotiable === pB.negotiable &&
     pA.category === pB.category &&
     pA.brokerage === pB.brokerage &&
+    pA.photos_purged === pB.photos_purged &&
+    pA.specifications?.photos_purged === pB.specifications?.photos_purged &&
     pA.seller?.name === pB.seller?.name &&
     pA.seller?.avatar === pB.seller?.avatar &&
     pA.seller?.avatar_url === pB.seller?.avatar_url &&

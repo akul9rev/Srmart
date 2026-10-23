@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
+import { preloadRoute } from '../App';
 
 export default function Navbar({ currentPath, onNavigate }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -73,6 +74,8 @@ export default function Navbar({ currentPath, onNavigate }) {
         <div className="hidden md:flex items-center gap-5 lg:gap-8 font-unica text-lg lg:text-xl leading-none">
           <a 
             href="/browse" 
+            onMouseEnter={() => preloadRoute('/browse')}
+            onTouchStart={() => preloadRoute('/browse')}
             onClick={(e) => handleNav('/browse', e)}
             className={`transition-colors cursor-pointer whitespace-nowrap ${
               currentPath === '/browse' 
@@ -84,6 +87,8 @@ export default function Navbar({ currentPath, onNavigate }) {
           </a>
           <a 
             href="/publish" 
+            onMouseEnter={() => preloadRoute('/publish')}
+            onTouchStart={() => preloadRoute('/publish')}
             onClick={(e) => handleNav('/publish', e)}
             className={`transition-colors cursor-pointer whitespace-nowrap ${
               currentPath === '/publish' || currentPath === '/sell'
@@ -95,6 +100,8 @@ export default function Navbar({ currentPath, onNavigate }) {
           </a>
           <a 
             href="/myspace" 
+            onMouseEnter={() => preloadRoute('/myspace')}
+            onTouchStart={() => preloadRoute('/myspace')}
             onClick={(e) => handleNav('/myspace', e)}
             className={`transition-colors cursor-pointer whitespace-nowrap ${
               currentPath === '/myspace' || currentPath === '/saved'
@@ -138,6 +145,7 @@ export default function Navbar({ currentPath, onNavigate }) {
             </button>
           ) : (
             <button 
+              onMouseEnter={() => preloadRoute('/login')}
               onClick={handleAuthClick}
               className="text-[11px] sm:text-xs uppercase font-semibold text-white bg-black px-4 sm:px-6 py-1.5 sm:py-2 rounded-full hover:bg-black/85 transition-all cursor-pointer shadow-sm tracking-wider flex-shrink-0"
             >

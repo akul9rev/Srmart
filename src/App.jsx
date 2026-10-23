@@ -1,19 +1,31 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import Navbar from './components/Navbar';
 import MobileNav from './components/MobileNav';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
-import BrowsePage from './pages/BrowsePage';
-import ProcessPage from './pages/ProcessPage';
-import PublishPage from './pages/PublishPage';
-import MySpacePage from './pages/MySpacePage';
-import ProductDetailPage from './pages/ProductDetailPage';
-import AuthPage from './pages/AuthPage';
 import ChatDrawer from './components/ChatDrawer';
 import UserProfileModal from './components/UserProfileModal';
 import InstallPwaBanner from './components/InstallPwaBanner';
 import Toast from './components/Toast';
 import AppLoader from './components/AppLoader';
+
+const BrowsePage = lazy(() => import('./pages/BrowsePage'));
+const ProcessPage = lazy(() => import('./pages/ProcessPage'));
+const PublishPage = lazy(() => import('./pages/PublishPage'));
+const MySpacePage = lazy(() => import('./pages/MySpacePage'));
+const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'));
+const AuthPage = lazy(() => import('./pages/AuthPage'));
+
+export const preloadRoute = (route) => {
+  if (!route || typeof route !== 'string') return;
+  const clean = route.split('?')[0].toLowerCase();
+  if (clean.startsWith('/browse')) import('./pages/BrowsePage');
+  else if (clean.startsWith('/product/')) import('./pages/ProductDetailPage');
+  else if (clean.startsWith('/publish') || clean.startsWith('/sell') || clean.startsWith('/post')) import('./pages/PublishPage');
+  else if (clean.startsWith('/myspace') || clean.startsWith('/saved') || clean.startsWith('/profile') || clean.startsWith('/my-items')) import('./pages/MySpacePage');
+  else if (clean.startsWith('/login') || clean.startsWith('/register') || clean.startsWith('/auth') || clean.startsWith('/forgot-password')) import('./pages/AuthPage');
+  else if (clean.startsWith('/process')) import('./pages/ProcessPage');
+};
 import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
 import { useScrollRestoration } from './hooks/useScrollRestoration';
 
@@ -140,7 +152,14 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
 
       {!isAuthPage && <Navbar currentPath={currentPath} onNavigate={navigate} />}
       <main className={`flex-1 ${isProductPage ? 'pb-24 lg:pb-0' : (cleanPath === '/' ? 'pb-0' : 'pb-24 md:pb-0')}`}>
-        {contentToRender}
+        <Suspense fallback={
+          <div className="min-h-[50vh] flex flex-col items-center justify-center py-16">
+            <div className="w-8 h-8 rounded-full border-2 border-[#70D100] border-t-transparent animate-spin mb-3" />
+            <span className="font-mono text-[11px] text-white/40 uppercase tracking-widest">Loading...</span>
+          </div>
+        }>
+          {contentToRender}
+        </Suspense>
       </main>
       {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
       {!isAuthPage && <ChatDrawer onNavigate={navigate} />}
