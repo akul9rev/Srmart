@@ -34,6 +34,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const initialProduct = getProductBySlug(slug);
   const [asyncProduct, setAsyncProduct] = useState(null);
+  const [asyncRelatedProducts, setAsyncRelatedProducts] = useState([]);
   const [fetching, setFetching] = useState(false);
   const [fetchError, setFetchError] = useState(null);
   const [fetchAttempted, setFetchAttempted] = useState(false);
@@ -208,36 +209,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   );
   const product = isDeletedLocally ? null : rawProduct;
 
-  // Realtime multi-device sync via MarketplaceContext feed (0 extra Supabase WebSocket channels)
-  useEffect(() => {
-    const targetId = product?.id || initialProduct?.id;
-    if (!targetId) return;
-
-    const handleSync = (e) => {
-      const detail = e?.detail;
-      if (!detail) return;
-      const targetClean = String(targetId).toLowerCase();
-      const slugClean = String(slug || '').toLowerCase();
-
-      if (detail.action === 'DELETE') {
-        const delId = String(detail.listingId || '').toLowerCase();
-        if (delId === targetClean || delId === slugClean) {
-          setAsyncProduct(null);
-        }
-      } else if (detail.action === 'UPDATE' && detail.listing) {
-        const uId = String(detail.listing.id || '').toLowerCase();
-        const uSlug = String(detail.listing.slug || '').toLowerCase();
-        if (uId === targetClean || uSlug === slugClean || uId === slugClean) {
-          setAsyncProduct((prev) => (prev ? { ...prev, ...detail.listing } : detail.listing));
-        }
-      }
-    };
-
-    window.addEventListener('srmart_listing_sync', handleSync);
-    return () => {
-      window.removeEventListener('srmart_listing_sync', handleSync);
-    };
-  }, [product?.id, initialProduct?.id, slug]);
 
   // Tab visibility revalidation: re-sync latest status whenever tab becomes active (throttled with 2-min cooldown)
   const lastVisibilityFetchRef = useRef(Date.now());

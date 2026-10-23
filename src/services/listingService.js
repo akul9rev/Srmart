@@ -817,9 +817,10 @@ export const listingService = {
         }
       }
 
-      if (uploadedCoverUrl || (originalUrls && originalUrls.length > 0) || uploadedCoverViewImages) {
+      const targetCoverUrl = uploadedCoverUrl || (finalUrls && finalUrls[0]) || null;
+      if (targetCoverUrl || (originalUrls && originalUrls.length > 0) || uploadedCoverViewImages) {
         try {
-          await supabase.from('listings').update({
+          const updatePayload = {
             specifications: {
               ...(newListing.specifications || {}),
               ...(originalUrls && originalUrls.length > 0 ? { originalImages: originalUrls } : {}),
@@ -828,7 +829,11 @@ export const listingService = {
               ...(uploadedCoverUrl ? { coverImage: uploadedCoverUrl } : {}),
               ...(uploadedCoverViewImages ? { coverViewImages: uploadedCoverViewImages } : {}),
             }
-          }).eq('id', newListing.id);
+          };
+          if (targetCoverUrl) {
+            updatePayload.cover_image_url = targetCoverUrl;
+          }
+          await supabase.from('listings').update(updatePayload).eq('id', newListing.id);
         } catch (specUpdateErr) {
           console.warn('Listing specs update notice:', specUpdateErr);
         }
@@ -1063,6 +1068,11 @@ export const listingService = {
     if (updatedFields.sold_at !== undefined) dbPayload.sold_at = updatedFields.sold_at;
     if (updatedFields.auto_delete_at !== undefined) dbPayload.auto_delete_at = updatedFields.auto_delete_at;
     if (finalSpecifications) dbPayload.specifications = finalSpecifications;
+    if (finalSpecifications?.coverImage) {
+      dbPayload.cover_image_url = finalSpecifications.coverImage;
+    } else if (finalUrls && finalUrls[0]) {
+      dbPayload.cover_image_url = finalUrls[0];
+    }
     dbPayload.updated_at = new Date().toISOString();
 
     const { error } = await supabase
@@ -1583,9 +1593,10 @@ export const listingService = {
       }
     }
 
-    const hasRealImages = !isPastGrace && (imageList.length > 0 || Boolean(row.cover_image_url));
+    const hasCoverInSpecs = Boolean(row.specifications?.coverImage || row.specifications?.cover_image);
+    const hasRealImages = !isPastGrace && (imageList.length > 0 || Boolean(row.cover_image_url) || hasCoverInSpecs);
     const mainImage = hasRealImages
-      ? (row.cover_image_url || imageList[0] || '/images/placeholder.svg')
+      ? (row.cover_image_url || row.specifications?.coverImage || row.specifications?.cover_image || imageList[0] || '/images/placeholder.svg')
       : '/images/placeholder.svg';
     const rawCoverVal = hasRealImages
       ? (row.cover_image_url || row.specifications?.coverImage || row.specifications?.cover_image || null)

@@ -197,12 +197,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   // Automatically clean unused storage files and refresh user data when visiting My Space
   useEffect(() => {
     if (currentUser?.id) {
-      listingService.cleanupExpiredSoldImages(currentUser.id).catch(() => {});
-      cleanupUnusedUserAvatars(currentUser.id, currentUser.avatar).catch(() => {});
       const sessionKey = `srmart_myspace_cleaned_${currentUser.id}`;
       const alreadyCleaned = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(sessionKey);
       if (!alreadyCleaned) {
         try { sessionStorage.setItem(sessionKey, 'true'); } catch (e) {}
+        listingService.cleanupExpiredSoldImages(currentUser.id).catch(() => {});
+        cleanupUnusedUserAvatars(currentUser.id, currentUser.avatar).catch(() => {});
         refreshUserData?.();
       }
     }

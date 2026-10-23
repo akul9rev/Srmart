@@ -70,6 +70,7 @@ function ProductCardComponent({
   // Pure derived image URL: zero double-rendering and zero state lag
   const rawImage =
     product?.coverImage ||
+    product?.cover_image_url ||
     product?.specifications?.coverImage ||
     product?.cover_image ||
     product?.specifications?.cover_image ||

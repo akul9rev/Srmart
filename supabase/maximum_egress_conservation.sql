@@ -51,6 +51,12 @@ BEGIN
   ORDER BY sort_order ASC, created_at ASC
   LIMIT 1;
 
+  IF v_cover_url IS NULL THEN
+    SELECT COALESCE(specifications->>'coverImage', specifications->>'cover_image') INTO v_cover_url
+    FROM public.listings
+    WHERE id = v_listing_id;
+  END IF;
+
   UPDATE public.listings
   SET cover_image_url = v_cover_url
   WHERE id = v_listing_id;
@@ -71,3 +77,4 @@ ON public.listings(updated_at DESC);
 
 -- 6. Grant access to public columns
 GRANT SELECT ON public.listings TO anon, authenticated, service_role;
+GRANT UPDATE (cover_image_url) ON public.listings TO authenticated, service_role;
