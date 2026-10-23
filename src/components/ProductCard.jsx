@@ -1,5 +1,6 @@
 import React, { useState, useRef, memo } from 'react';
 import { sanitizeAvatar } from '../utils/avatarUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 function ProductCardComponent({
   product,
@@ -76,7 +77,8 @@ function ProductCardComponent({
     product?.specifications?.cover_image ||
     product?.image ||
     (product?.images && product?.images[0]);
-  const displayImage = typeof rawImage === 'string' ? rawImage : (rawImage?.image_url || '/images/placeholder.svg');
+  const rawDisplay = typeof rawImage === 'string' ? rawImage : (rawImage?.image_url || '/images/placeholder.svg');
+  const displayImage = getOptimizedImageUrl(rawDisplay);
 
   if (prevImageRef.current !== null && prevImageRef.current !== displayImage) {
     if (imgError) {
@@ -98,7 +100,7 @@ function ProductCardComponent({
     'Student';
 
   const rawSellerAvatar = product?.seller?.avatar || product?.seller?.avatar_url || null;
-  const sellerAvatar = sanitizeAvatar(rawSellerAvatar);
+  const sellerAvatar = getOptimizedImageUrl(sanitizeAvatar(rawSellerAvatar));
 
   const displaySellerDepartment =
     (product?.seller?.department && product.seller.department !== 'Engineering' && product.seller.department !== '—')

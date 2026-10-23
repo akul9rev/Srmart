@@ -59,7 +59,8 @@ BEGIN
 
   UPDATE public.listings
   SET cover_image_url = v_cover_url
-  WHERE id = v_listing_id;
+  WHERE id = v_listing_id
+    AND cover_image_url IS DISTINCT FROM v_cover_url;
 
   RETURN COALESCE(NEW, OLD);
 END;

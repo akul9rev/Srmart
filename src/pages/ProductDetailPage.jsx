@@ -5,6 +5,7 @@ import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { sanitizeAvatar } from '../utils/avatarUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import ImageLightboxModal from '../components/ImageLightboxModal';
 import { supabase } from '../lib/supabaseClient';
 
@@ -331,7 +332,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     (product?.seller?.department && product.seller.department !== 'Engineering' ? product.seller.department : '—');
 
   const rawSellerAvatar = (isOwner && currentUser?.avatar) || product?.seller?.avatar || product?.seller?.avatar_url || null;
-  const sellerAvatar = sanitizeAvatar(rawSellerAvatar);
+  const sellerAvatar = getOptimizedImageUrl(sanitizeAvatar(rawSellerAvatar));
 
   const anyDetailModalOpen = Boolean(confirmSoldModalOpen || confirmDeleteModalOpen || reportModalOpen);
 
@@ -442,7 +443,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     if (legacyCover && originalFirst && imgs[0] === legacyCover && originalFirst !== legacyCover) {
       imgs = [originalFirst, ...imgs.slice(1)];
     }
-    return imgs;
+    return imgs.map((u) => (typeof u === 'string' ? getOptimizedImageUrl(u) : u));
   }, [product?.images, product?.image, product?.coverImage, product?.specifications, expiredSold]);
 
   const hasRealIncomingImages = useMemo(() => {

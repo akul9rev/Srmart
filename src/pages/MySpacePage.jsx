@@ -8,6 +8,7 @@ import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { deleteStorageFile, cleanupUnusedUserAvatars } from '../utils/storageUtils';
 
 const DEPARTMENTS = [
@@ -907,7 +908,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[#171914] border-4 border-[#70D100] shadow-[0_0_25px_rgba(112,209,0,0.35)] flex items-center justify-center text-[#70D100] font-unica text-5xl sm:text-6xl font-bold transition-transform duration-300 group-hover:scale-105 overflow-hidden select-none">
                       {currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) && !imgError ? (
                         <img 
-                          src={currentUser.avatar} 
+                          src={getOptimizedImageUrl(currentUser.avatar)} 
                           alt="" 
                           onError={() => setImgError(true)}
                           className="w-full h-full object-cover" 
@@ -1196,8 +1197,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                             isItemPastGrace
                               ? '/images/placeholder.svg'
                               : (() => {
-                                  const raw = item.coverImage || item.specifications?.coverImage || item.image || item.images?.[0];
-                                  return typeof raw === 'string' ? raw : (raw?.image_url || '/images/placeholder.svg');
+                                  const raw = item.coverImage || item.cover_image_url || item.specifications?.coverImage || item.image || item.images?.[0];
+                                  const resolved = typeof raw === 'string' ? raw : (raw?.image_url || '/images/placeholder.svg');
+                                  return getOptimizedImageUrl(resolved);
                                 })()
                           }
                           alt={item.title}
@@ -1541,7 +1543,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-24 h-24 rounded-full border-2 border-[#70D100] mx-auto overflow-hidden shadow-[0_0_20px_rgba(112,209,0,0.3)] select-none">
-              <img src={currentUser?.avatar} alt="Profile" className="w-full h-full object-cover" />
+              <img src={getOptimizedImageUrl(currentUser?.avatar)} alt="Profile" className="w-full h-full object-cover" />
             </div>
             <div>
               <h3 className="font-unica text-2xl font-bold uppercase tracking-wider text-white">Profile Photo</h3>

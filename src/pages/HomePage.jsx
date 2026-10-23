@@ -6,6 +6,7 @@ import ProductCard from '../components/ProductCard';
 import { sortProducts } from '../utils/productRanking';
 import { useSEO } from '../hooks/useSEO';
 import { isGoogleAvatar } from '../utils/avatarUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 function areItemsIdentical(a, b) {
   if (a === b) return true;
@@ -19,6 +20,7 @@ function areItemsIdentical(a, b) {
     a.status === b.status &&
     a.image === b.image &&
     a.coverImage === b.coverImage &&
+    a.cover_image_url === b.cover_image_url &&
     imgA === imgB &&
     a.specifications?.coverImage === b.specifications?.coverImage &&
     a.description === b.description &&
@@ -473,7 +475,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                 currentUser.avatar && !isGoogleAvatar(currentUser.avatar) ? (
                   <>
                     <img
-                      src={currentUser.avatar}
+                      src={getOptimizedImageUrl(currentUser.avatar)}
                       alt={currentUser.name || 'User'}
                       className="w-full h-full object-cover"
                       onError={(e) => {

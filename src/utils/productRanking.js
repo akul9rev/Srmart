@@ -76,14 +76,19 @@ export function calculateRecommendedScore(
   const inquiriesScore = Math.min(15, Math.log2(1 + totalInquiries) * 3.75);
 
   // 4. Photo Quality (0–5 pts: 2+ valid photos = 5, 1 photo = 3, placeholder = 0)
-  const rawImages = Array.isArray(product.images)
-    ? product.images
-    : product.image
-    ? [product.image]
-    : [];
-  const validPhotos = rawImages.filter((img) => {
+  const candidateImages = [
+    ...(Array.isArray(product.images) ? product.images : []),
+    product.coverImage,
+    product.cover_image_url,
+    product.image,
+  ];
+  const seenPhotos = new Set();
+  const validPhotos = candidateImages.filter((img) => {
     const url = typeof img === 'string' ? img : img?.image_url;
-    return url && url !== '/images/placeholder.svg' && !String(url).includes('placeholder');
+    if (!url || url === '/images/placeholder.svg' || String(url).includes('placeholder')) return false;
+    if (seenPhotos.has(url)) return false;
+    seenPhotos.add(url);
+    return true;
   });
   let photoScore = 0;
   if (validPhotos.length >= 2) {

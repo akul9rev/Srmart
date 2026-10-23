@@ -267,7 +267,8 @@ export const listingService = {
             sold_at,
             auto_delete_at,
             created_at,
-            updated_at
+            updated_at,
+            specifications
           `
           )
           .eq('seller_id', sellerId)
@@ -331,6 +332,7 @@ export const listingService = {
               sold_at,
               auto_delete_at,
               specifications,
+              cover_image_url,
               created_at,
               updated_at,
               images:listing_images (

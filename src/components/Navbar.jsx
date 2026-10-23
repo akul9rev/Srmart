@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { isGoogleAvatar } from '../utils/avatarUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 export default function Navbar({ currentPath, onNavigate }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -117,7 +118,7 @@ export default function Navbar({ currentPath, onNavigate }) {
             >
               {currentUser.avatar && !isGoogleAvatar(currentUser.avatar) ? (
                 <img
-                  src={currentUser.avatar}
+                  src={getOptimizedImageUrl(currentUser.avatar)}
                   alt={currentUser.name || 'User'}
                   className="w-full h-full object-cover"
                   onError={(e) => {

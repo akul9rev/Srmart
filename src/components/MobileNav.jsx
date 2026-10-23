@@ -1,6 +1,7 @@
 import React from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { isGoogleAvatar } from '../utils/avatarUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 export default function MobileNav({ currentPath, onNavigate }) {
   const { unreadUsersCount, unreadConversationsCount, toggleChatDrawer, currentUser, setSelectedCategory } = useMarketplace();
@@ -51,7 +52,7 @@ export default function MobileNav({ currentPath, onNavigate }) {
         currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? (
           <div className={`w-5 h-5 rounded-full overflow-hidden border ${active ? 'border-[#70D100] ring-1 ring-[#70D100]' : 'border-white/30'} flex-shrink-0 relative`}>
             <img
-              src={currentUser.avatar}
+              src={getOptimizedImageUrl(currentUser.avatar)}
               alt="Profile"
               className="w-full h-full object-cover"
               onError={(e) => {

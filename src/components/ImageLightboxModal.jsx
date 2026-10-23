@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 /**
  * ImageLightboxModal - Fullscreen Image Viewer with Interactive Zoom In / Zoom Out
@@ -372,7 +373,7 @@ export default function ImageLightboxModal({
           onDoubleClick={handleDoubleTap}
         >
           <img
-            src={currentImage}
+            src={getOptimizedImageUrl(currentImage)}
             alt={title || 'Product Photo'}
             onError={(e) => {
               e.target.onerror = null;
@@ -436,7 +437,7 @@ export default function ImageLightboxModal({
               aria-label={`View Photo ${idx + 1}`}
             >
               <img
-                src={img}
+                src={getOptimizedImageUrl(img)}
                 alt={`Thumbnail ${idx + 1}`}
                 onError={(e) => {
                   e.target.onerror = null;
@@ -509,7 +510,7 @@ export default function ImageLightboxModal({
                   title={`View Photo ${idx + 1}`}
                 >
                   <img
-                    src={img}
+                    src={getOptimizedImageUrl(img)}
                     alt={`Thumbnail ${idx + 1}`}
                     onError={(e) => {
                       e.target.onerror = null;

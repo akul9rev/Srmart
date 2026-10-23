@@ -368,17 +368,6 @@ export default function BrowsePage({ onNavigate }) {
     };
   }, [visibleCount]);
 
-  // Reset pagination count to PAGE_SIZE only when category, search, or sort filter changes
-  useEffect(() => {
-    const isFilterChange = prevFilterKeyRef.current !== filterKey;
-    if (isFilterChange) {
-      sessionStorage.removeItem('srmart_browse_visible_count');
-      sessionStorage.removeItem('srmart_browse_scroll_pos');
-      sessionStorage.removeItem('srmart_scroll_/browse');
-      setVisibleCount(PAGE_SIZE);
-    }
-  }, [filterKey]);
-
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (sortRef.current && !sortRef.current.contains(e.target)) {
@@ -409,6 +398,13 @@ export default function BrowsePage({ onNavigate }) {
   useEffect(() => {
     const isFilterChange = prevFilterKeyRef.current !== filterKey;
     prevFilterKeyRef.current = filterKey;
+
+    if (isFilterChange) {
+      sessionStorage.removeItem('srmart_browse_visible_count');
+      sessionStorage.removeItem('srmart_browse_scroll_pos');
+      sessionStorage.removeItem('srmart_scroll_/browse');
+      setVisibleCount(PAGE_SIZE);
+    }
 
     if (isFilterChange || !hasLoadedInitialSnapshotRef.current) {
       setDisplayedProducts(freshSorted);

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { isGoogleAvatar } from '../utils/avatarUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 export default function UserProfileModal({ onNavigate }) {
   const {
@@ -69,7 +70,7 @@ export default function UserProfileModal({ onNavigate }) {
           <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#70D100] border-2 border-[#70D100] shadow-[0_0_28px_rgba(112,209,0,0.35)] flex items-center justify-center text-black font-unica text-4xl sm:text-5xl font-bold overflow-hidden select-none">
             {viewingProfile.avatar && !isGoogleAvatar(viewingProfile.avatar) && !avatarError ? (
               <img
-                src={viewingProfile.avatar}
+                src={getOptimizedImageUrl(viewingProfile.avatar)}
                 alt={viewingProfile.name || 'Profile'}
                 className="w-full h-full object-cover"
                 loading="eager"

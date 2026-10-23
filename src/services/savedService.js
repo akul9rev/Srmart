@@ -127,6 +127,7 @@ export const savedService = {
               sold_at,
               auto_delete_at,
               created_at,
+              specifications,
               seller:profiles!seller_id!left (
                 id,
                 full_name,
