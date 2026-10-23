@@ -73,6 +73,7 @@ export const listingService = {
         price,
         category,
         condition,
+        short_description,
         description,
         pickup_location,
         negotiable,
@@ -80,7 +81,9 @@ export const listingService = {
         sold_at,
         auto_delete_at,
         specifications,
+        cover_image_url,
         created_at,
+        updated_at,
         images:listing_images (
           image_url,
           sort_order
@@ -92,8 +95,7 @@ export const listingService = {
           department,
           avatar_url
         )
-      `,
-        { count: 'exact' }
+      `
       );
 
     // Status Filter (defaults to 'available' only so sold items do not inflate catalog count)
@@ -137,6 +139,64 @@ export const listingService = {
     // Transform DB snake_case to frontend camelCase
     const transformed = (data || []).map((row) => listingService.transformListing(row));
     return { data: transformed, count: typeof count === 'number' ? count : transformed.length };
+  },
+
+  /**
+   * Delta Sync: Fetch ONLY listings created or updated since `sinceTimestamp`
+   * Reduces network egress to ~0 KB if no changes occurred!
+   */
+  async getDeltaListings(sinceTimestamp) {
+    if (!isSupabaseConfigured || !sinceTimestamp) return null;
+
+    try {
+      const { data, error } = await supabase
+        .from('listings')
+        .select(
+          `
+          id,
+          seller_id,
+          slug,
+          title,
+          price,
+          category,
+          condition,
+          short_description,
+          description,
+          pickup_location,
+          negotiable,
+          status,
+          sold_at,
+          auto_delete_at,
+          specifications,
+          cover_image_url,
+          created_at,
+          updated_at,
+          images:listing_images (
+            image_url,
+            sort_order
+          ),
+          seller:profiles!seller_id!left (
+            id,
+            full_name,
+            year_of_study,
+            department,
+            avatar_url
+          )
+        `
+        )
+        .gt('updated_at', sinceTimestamp)
+        .limit(100);
+
+      if (error) {
+        console.warn('Delta sync notice:', error.message);
+        return null;
+      }
+
+      return (data || []).map((row) => listingService.transformListing(row));
+    } catch (err) {
+      console.warn('Delta sync error:', err);
+      return null;
+    }
   },
 
   /**
@@ -1448,9 +1508,13 @@ export const listingService = {
       }
     }
 
-    const hasRealImages = !isPastGrace && imageList.length > 0;
-    const mainImage = hasRealImages ? imageList[0] : '/images/placeholder.svg';
-    const rawCoverVal = hasRealImages ? (row.specifications?.coverImage || row.specifications?.cover_image || null) : null;
+    const hasRealImages = !isPastGrace && (imageList.length > 0 || Boolean(row.cover_image_url));
+    const mainImage = hasRealImages
+      ? (row.cover_image_url || imageList[0] || '/images/placeholder.svg')
+      : '/images/placeholder.svg';
+    const rawCoverVal = hasRealImages
+      ? (row.cover_image_url || row.specifications?.coverImage || row.specifications?.cover_image || null)
+      : null;
     const rawCover = typeof rawCoverVal === 'string' ? rawCoverVal : (rawCoverVal?.image_url || null);
     const coverImage = rawCover && !rawCover.includes('placeholder') ? rawCover : mainImage;
 
@@ -1462,11 +1526,13 @@ export const listingService = {
       category: row.category,
       condition: row.condition,
       description: row.description,
+      short_description: row.short_description || (row.description ? (row.description.length > 100 ? row.description.substring(0, 100) + '...' : row.description) : ''),
       pickupLocation: row.pickup_location,
       negotiable: row.negotiable,
       coverImage: coverImage,
+      cover_image_url: coverImage,
       image: coverImage,
-      images: hasRealImages ? imageList : ['/images/placeholder.svg'],
+      images: hasRealImages ? (imageList.length > 0 ? imageList : [coverImage]) : ['/images/placeholder.svg'],
       seller_id: row.seller_id || row.seller?.id,
       seller: {
         id: row.seller?.id || row.seller_id,

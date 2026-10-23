@@ -4309,10 +4309,67 @@ export function MarketplaceProvider({ children }) {
     if (silent && now - lastFetch < 30000) return;
 
     try {
-      if (!silent) setLoading(true);
+      if (!silent && (!products || products.length === 0)) setLoading(true);
       currentPageRef.current = 1;
-      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 120, status: 'available' });
+
+      // ⚡ High-efficiency Delta Sync: If listings are already cached in state/localStorage,
+      // only request what was updated or added since the last sync timestamp!
+      const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
+      const hasCachedProducts = Array.isArray(products) && products.length > 0;
+
+      if (hasCachedProducts && lastSyncIso && (now - lastFetch < 24 * 60 * 60 * 1000)) {
+        const delta = await listingService.getDeltaListings(lastSyncIso);
+        if (Array.isArray(delta)) {
+          const nextSyncIso = new Date().toISOString();
+          try {
+            localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
+            sessionStorage.setItem('srmart_listings_last_fetch', String(now));
+          } catch (e) {}
+
+          if (delta.length === 0) {
+            // Zero extra bytes! No updates occurred on the campus marketplace.
+            if (!silent) setLoading(false);
+            return;
+          }
+
+          setProducts((prev) => {
+            const map = new Map((prev || []).map((p) => [String(p.id), p]));
+            delta.forEach((d) => {
+              if (d && d.id) {
+                if (d.status === 'available') {
+                  const existing = map.get(String(d.id)) || {};
+                  map.set(String(d.id), { ...existing, ...d });
+                } else {
+                  const isOwner = Boolean(currentUser?.id && String(d.seller_id) === String(currentUser.id));
+                  if (!isOwner) {
+                    map.delete(String(d.id));
+                  } else {
+                    const existing = map.get(String(d.id)) || {};
+                    map.set(String(d.id), { ...existing, ...d });
+                  }
+                }
+              }
+            });
+            const merged = Array.from(map.values());
+            saveProductsToLocalStorage(merged);
+            return merged;
+          });
+
+          if (!silent) setLoading(false);
+          return;
+        }
+      }
+
+      // Initial or Full Sync if no local cache exists
+      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 60, status: 'available' });
       if (fetchErr) throw fetchErr;
+      const nextSyncIso = new Date().toISOString();
+      try {
+        localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
+        localStorage.setItem('srmart_listings_last_fetch', String(now));
+        sessionStorage.setItem('srmart_listings_last_fetch', String(now));
+      } catch (e) {}
+
       if (typeof count === 'number' && count >= 0) {
         updateTotalListingsCount(count);
         setHasMoreListings(count > (dbListings?.length || 0));
@@ -4320,11 +4377,6 @@ export function MarketplaceProvider({ children }) {
         setHasMoreListings(false);
       }
       if (Array.isArray(dbListings)) {
-        try {
-          const nowTs = String(Date.now());
-          localStorage.setItem('srmart_listings_last_fetch', nowTs);
-          sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
-        } catch (e) {}
         setProducts((prev) => {
           const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
           const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);

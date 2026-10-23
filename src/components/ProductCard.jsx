@@ -255,7 +255,7 @@ function ProductCardComponent({
             )}
           </div>
           <p className="text-[11px] sm:text-sm text-white/60 line-clamp-1 leading-relaxed">
-            {product.description}
+            {product.short_description || product.description}
           </p>
         </div>
 
@@ -267,12 +267,12 @@ function ProductCardComponent({
                 {brokerageText}
               </span>
             </div>
-          ) : product.description ? (
+          ) : (product.short_description || product.description) ? (
             <p
               className="text-[11px] text-white/60 truncate leading-relaxed h-[19px] flex items-center"
-              title={product.description}
+              title={product.short_description || product.description}
             >
-              {product.description}
+              {product.short_description || product.description}
             </p>
           ) : (
             <p className="text-[11px] text-white/40 italic truncate h-[19px] flex items-center">
