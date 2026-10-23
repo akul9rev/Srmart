@@ -22,10 +22,20 @@ export class ErrorBoundary extends React.Component {
   }
 
   handleReload = () => {
+    try {
+      localStorage.removeItem('srmart_products');
+      localStorage.removeItem('srmart_last_sync_iso');
+      sessionStorage.removeItem('srmart_listings_last_fetch');
+    } catch (e) {}
     window.location.reload();
   };
 
   handleGoHome = () => {
+    try {
+      localStorage.removeItem('srmart_products');
+      localStorage.removeItem('srmart_last_sync_iso');
+      sessionStorage.removeItem('srmart_listings_last_fetch');
+    } catch (e) {}
     window.location.href = '/';
   };
 
