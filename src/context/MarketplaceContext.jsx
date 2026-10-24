@@ -1940,6 +1940,7 @@ export function MarketplaceProvider({ children }) {
             localStorage.getItem('srmart_listings_last_fetch') || sessionStorage.getItem('srmart_listings_last_fetch') || '0',
             10
           );
+          const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
           const hasCachedProducts = Array.isArray(products) && products.length > 0;
           const isFresh = Date.now() - lastFetchTime < 180000; // 3 minutes TTL
 
@@ -1951,8 +1952,94 @@ export function MarketplaceProvider({ children }) {
                 listingService.cleanupExpiredSoldImages(activeUserId).catch(() => {});
               }
             } catch (e) {}
+          } else if (hasCachedProducts && (lastSyncIso || lastFetchTime > 0)) {
+            // ⚡ HIGH-EFFICIENCY DELTA SYNC:
+            // Fetch only listings created/updated since last sync, plus active IDs to prune deletions!
+            const syncSince = lastSyncIso || new Date(lastFetchTime).toISOString();
+            const [deltaResult, activeIds] = await Promise.all([
+              listingService.getDeltaListings(syncSince),
+              listingService.getActiveListingIds()
+            ]);
+
+            if (Array.isArray(deltaResult)) {
+              setProducts((prev) => {
+                const map = new Map((prev || []).map((p) => [String(p.id), p]));
+                // 1. Update/Add all modified or new listings
+                deltaResult.forEach((d) => {
+                  if (d && d.id) {
+                    if (d.status === 'available') {
+                      const existing = map.get(String(d.id)) || {};
+                      map.set(String(d.id), { ...existing, ...d });
+                    } else {
+                      const isOwner = Boolean(session?.user?.id && String(d.seller_id) === String(session.user.id));
+                      if (!isOwner) {
+                        map.delete(String(d.id));
+                      } else {
+                        const existing = map.get(String(d.id)) || {};
+                        map.set(String(d.id), { ...existing, ...d });
+                      }
+                    }
+                  }
+                });
+
+                // 2. Prune deleted listings if activeIds was successfully fetched
+                if (Array.isArray(activeIds) && activeIds.length > 0) {
+                  const activeIdSet = new Set(activeIds.map(String));
+                  for (const [id, item] of map.entries()) {
+                    const isOwner = Boolean(session?.user?.id && String(item?.seller_id) === String(session.user.id));
+                    if (!isOwner && item?.status === 'available' && !activeIdSet.has(id)) {
+                      map.delete(id);
+                    }
+                  }
+                }
+
+                const merged = Array.from(map.values());
+                if (areProductListsEqual(prev, merged)) return prev;
+                saveProductsToLocalStorage(merged);
+                return merged;
+              });
+
+              const nowTs = String(Date.now());
+              const nowIso = new Date().toISOString();
+              try {
+                localStorage.setItem('srmart_last_sync_iso', nowIso);
+                localStorage.setItem('srmart_listings_last_fetch', nowTs);
+                sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
+              } catch (e) {}
+              setListingsError(null);
+            } else {
+              // Delta sync fallback if request returned null
+              const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 18, status: 'available' });
+              if (fetchErr) throw fetchErr;
+
+              if (typeof count === 'number' && count >= 0) {
+                updateTotalListingsCount(count);
+                setHasMoreListings(count > (dbListings?.length || 0));
+              } else if (Array.isArray(dbListings)) {
+                setHasMoreListings(false);
+              }
+
+              if (dbListings && Array.isArray(dbListings)) {
+                setProducts((prev) => {
+                  const activeUserId = session?.user?.id || lastSyncedUserRef.current;
+                  const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
+                  if (areProductListsEqual(prev, merged)) return prev;
+                  saveProductsToLocalStorage(merged);
+                  return merged;
+                });
+                const nowTs = String(Date.now());
+                const nowIso = new Date().toISOString();
+                try {
+                  localStorage.setItem('srmart_last_sync_iso', nowIso);
+                  localStorage.setItem('srmart_listings_last_fetch', nowTs);
+                  sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
+                } catch (e) {}
+                setListingsError(null);
+              }
+            }
           } else {
-            const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 36, status: 'available' });
+            // Cold start with no cached products (brand new user visit)
+            const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 18, status: 'available' });
             if (fetchErr) throw fetchErr;
 
             if (typeof count === 'number' && count >= 0) {
@@ -1972,6 +2059,8 @@ export function MarketplaceProvider({ children }) {
               });
               try {
                 const nowTs = String(Date.now());
+                const nowIso = new Date().toISOString();
+                localStorage.setItem('srmart_last_sync_iso', nowIso);
                 localStorage.setItem('srmart_listings_last_fetch', nowTs);
                 sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
               } catch (e) {}
@@ -2769,7 +2858,7 @@ export function MarketplaceProvider({ children }) {
             if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
           }).catch(() => {});
         }
-      }, 25000);
+      }, 75000);
     };
 
     const stopFallbackPoll = () => {
@@ -4433,19 +4522,16 @@ export function MarketplaceProvider({ children }) {
       const hasCachedProducts = Array.isArray(products) && products.length > 0;
 
       if (hasCachedProducts && lastSyncIso && (now - lastFetch < 24 * 60 * 60 * 1000)) {
-        const delta = await listingService.getDeltaListings(lastSyncIso);
+        const [delta, activeIds] = await Promise.all([
+          listingService.getDeltaListings(lastSyncIso),
+          listingService.getActiveListingIds()
+        ]);
         if (Array.isArray(delta)) {
           const nextSyncIso = new Date().toISOString();
           try {
             localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
             sessionStorage.setItem('srmart_listings_last_fetch', String(now));
           } catch (e) {}
-
-          if (delta.length === 0) {
-            // Zero extra bytes! No updates occurred on the campus marketplace.
-            if (!silent) setLoading(false);
-            return;
-          }
 
           setProducts((prev) => {
             const map = new Map((prev || []).map((p) => [String(p.id), p]));
@@ -4465,6 +4551,18 @@ export function MarketplaceProvider({ children }) {
                 }
               }
             });
+
+            // Prune deleted listings using activeIds
+            if (Array.isArray(activeIds) && activeIds.length > 0) {
+              const activeIdSet = new Set(activeIds.map(String));
+              for (const [id, item] of map.entries()) {
+                const isOwner = Boolean(currentUser?.id && String(item?.seller_id) === String(currentUser.id));
+                if (!isOwner && item?.status === 'available' && !activeIdSet.has(id)) {
+                  map.delete(id);
+                }
+              }
+            }
+
             const merged = Array.from(map.values());
             if (areProductListsEqual(prev, merged)) {
               return prev;
@@ -4479,7 +4577,7 @@ export function MarketplaceProvider({ children }) {
       }
 
       // Initial or Full Sync if no local cache exists
-      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 36, status: 'available' });
+      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 18, status: 'available' });
       if (fetchErr) throw fetchErr;
       const nextSyncIso = new Date().toISOString();
       try {

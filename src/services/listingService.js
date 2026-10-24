@@ -119,7 +119,6 @@ export const listingService = {
             status,
             sold_at,
             auto_delete_at,
-            specifications,
             cover_image_url,
             created_at,
             updated_at,
@@ -211,7 +210,6 @@ export const listingService = {
           status,
           sold_at,
           auto_delete_at,
-          specifications,
           cover_image_url,
           created_at,
           updated_at,
@@ -235,6 +233,31 @@ export const listingService = {
       return (data || []).map((row) => listingService.transformListing(row));
     } catch (err) {
       console.warn('Delta sync error:', err);
+      return null;
+    }
+  },
+
+  /**
+   * Ultra-lightweight ID projection to reconcile deleted items against local cache.
+   * Consumes only ~1 KB of network egress for 100 listings!
+   */
+  async getActiveListingIds() {
+    if (!isSupabaseConfigured) return [];
+    try {
+      const { data, error } = await supabase
+        .from('listings')
+        .select('id')
+        .eq('status', 'available')
+        .limit(1000);
+
+      if (error) {
+        console.warn('Active IDs sync notice:', error.message);
+        return null;
+      }
+
+      return (data || []).map((row) => String(row.id));
+    } catch (err) {
+      console.warn('Active IDs sync error:', err);
       return null;
     }
   },
@@ -423,7 +446,6 @@ export const listingService = {
             short_description,
             pickup_location,
             status,
-            specifications,
             cover_image_url,
             seller:profiles!seller_id!left (
               id,
