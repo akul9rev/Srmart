@@ -33,6 +33,17 @@ const PRECACHE_ASSETS = [
   '/images/placeholder.svg'
 ];
 
+async function trimCache(cacheName, maxItems = 100) {
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length > maxItems) {
+      const itemsToDelete = keys.slice(0, keys.length - maxItems);
+      await Promise.all(itemsToDelete.map((key) => cache.delete(key)));
+    }
+  } catch (e) {}
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
@@ -101,7 +112,9 @@ self.addEventListener('fetch', (event) => {
           const networkResponse = await fetch(event.request);
           if (networkResponse && networkResponse.status === 200) {
             // Cache a clone of the response for future visits
-            cache.put(event.request, networkResponse.clone());
+            cache.put(event.request, networkResponse.clone()).then(() => {
+              trimCache(IMAGE_CACHE_NAME, 100);
+            }).catch(() => {});
           }
           return networkResponse;
         } catch (err) {

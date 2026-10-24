@@ -223,16 +223,6 @@ export const authService = {
       if (row?.email) return true;
     } catch (e) {}
 
-    try {
-      const { data: prof } = await supabase
-        .from('profiles')
-        .select('id, is_suspended')
-        .eq('email', cleanEmail)
-        .eq('is_suspended', true)
-        .maybeSingle();
-      if (prof?.id) return true;
-    } catch (e) {}
-
     return false;
   },
 

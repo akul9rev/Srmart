@@ -70,6 +70,6 @@ BEGIN
     WHERE lower(trim(email)) = lower(trim(p_email)) AND is_suspended = true
   );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 GRANT EXECUTE ON FUNCTION public.is_email_suspended(TEXT) TO anon, authenticated;

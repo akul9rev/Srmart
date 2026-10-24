@@ -53,7 +53,13 @@ export async function onRequest(context) {
     });
 
     if (!originResponse.ok) {
-      return originResponse;
+      const errHeaders = new Headers(originResponse.headers);
+      errHeaders.set('Access-Control-Allow-Origin', '*');
+      return new Response(originResponse.body, {
+        status: originResponse.status,
+        statusText: originResponse.statusText,
+        headers: errHeaders,
+      });
     }
 
     // Add aggressive edge and browser caching headers (1 year immutable)
@@ -70,14 +76,20 @@ export async function onRequest(context) {
       headers: newHeaders,
     });
 
-    // Store in Cloudflare Edge Cache asynchronously (GET only)
-    if (isGet && context.waitUntil) {
+    // Store in Cloudflare Edge Cache asynchronously (GET and 200 OK only)
+    if (isGet && response.status === 200 && context.waitUntil) {
       context.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
     }
 
     return response;
   } catch (err) {
-    // If edge fetch fails, redirect directly to Supabase storage URL as seamless fallback
-    return Response.redirect(targetUrl, 302);
+    // If edge fetch fails, redirect directly to Supabase storage URL as seamless fallback with CORS
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: targetUrl,
+        'Access-Control-Allow-Origin': '*',
+      },
+    });
   }
 }
