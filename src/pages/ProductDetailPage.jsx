@@ -449,19 +449,18 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     if (expiredSold) {
       return ['/images/placeholder.svg'];
     }
-    let imgs = product?.images && product.images.length > 0
+    const realImages = product?.images && product.images.length > 0
       ? product.images.map((img) => (typeof img === 'string' ? img : (img?.image_url || '/images/placeholder.svg')))
+      : [];
+
+    let imgs = realImages.length > 0
+      ? realImages
       : (product?.cover_image_url || product?.coverImage || product?.image
           ? [product.cover_image_url || product.coverImage || (typeof product.image === 'string' ? product.image : (product.image?.image_url || '/images/placeholder.svg'))]
           : ['/images/placeholder.svg']);
-    // Fallback for legacy listings where image 0 was previously overwritten by the cover card crop
-    const legacyCover = product?.cover_image_url || product?.coverImage || product?.specifications?.coverImage;
-    const originalFirst = product?.specifications?.originalImages?.[0];
-    if (legacyCover && originalFirst && imgs[0] === legacyCover && originalFirst !== legacyCover) {
-      imgs = [originalFirst, ...imgs.slice(1)];
-    }
+
     return imgs.map((u) => (typeof u === 'string' ? getOptimizedImageUrl(u) : u));
-  }, [product?.images, product?.image, product?.coverImage, product?.cover_image_url, product?.specifications, expiredSold]);
+  }, [product?.images, product?.image, product?.coverImage, product?.cover_image_url, expiredSold]);
 
   const hasRealIncomingImages = useMemo(() => {
     if (expiredSold) return false;
@@ -1271,7 +1270,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 }}
                 onError={(e) => {
                   e.target.onerror = null;
-                  e.target.src = '/images/placeholder.svg';
+                  const fallback = (product?.cover_image_url && product.cover_image_url !== activeImage)
+                    ? getOptimizedImageUrl(product.cover_image_url)
+                    : '/images/placeholder.svg';
+                  e.target.src = fallback;
                 }}
                 className="w-full h-full object-contain block transition-transform duration-500 group-hover:scale-[1.015]"
               />
@@ -1353,7 +1355,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                       alt={`Thumbnail ${idx + 1}`}
                       onError={(e) => {
                         e.target.onerror = null;
-                        e.target.src = '/images/placeholder.svg';
+                        const fallback = (product?.cover_image_url && product.cover_image_url !== img)
+                          ? getOptimizedImageUrl(product.cover_image_url)
+                          : '/images/placeholder.svg';
+                        e.target.src = fallback;
                       }}
                       className="w-full h-full object-cover"
                     />

@@ -73,13 +73,13 @@ function ProductCardComponent({
 
   // Pure derived image URL: zero double-rendering and zero state lag
   const rawImage =
-    product?.coverImage ||
     product?.cover_image_url ||
+    product?.coverImage ||
+    (product?.images && product?.images[0]) ||
     product?.specifications?.coverImage ||
     product?.cover_image ||
     product?.specifications?.cover_image ||
-    product?.image ||
-    (product?.images && product?.images[0]);
+    product?.image;
   const rawDisplay = typeof rawImage === 'string' ? rawImage : (rawImage?.image_url || '/images/placeholder.svg');
   const displayImage = getOptimizedImageUrl(rawDisplay);
 
