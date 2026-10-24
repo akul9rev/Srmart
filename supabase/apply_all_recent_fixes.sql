@@ -567,5 +567,56 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.get_listings_cleanup_summary() TO authenticated, service_role, postgres;
 
+-- -------------------------------------------------------------------------
+-- 9. REALTIME PRIVATE CHANNELS AUTHORIZATION & REPLICATION
+-- -------------------------------------------------------------------------
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' 
+      AND schemaname = 'public' 
+      AND tablename = 'listings'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.listings;
+  END IF;
+  
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' 
+      AND schemaname = 'public' 
+      AND tablename = 'listing_images'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.listing_images;
+  END IF;
+END $$;
+
+ALTER TABLE public.listings REPLICA IDENTITY FULL;
+ALTER TABLE public.listing_images REPLICA IDENTITY FULL;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'realtime' AND tablename = 'messages') THEN
+    EXECUTE 'DROP POLICY IF EXISTS "realtime_marketplace_select_policy" ON realtime.messages';
+    EXECUTE 'CREATE POLICY "realtime_marketplace_select_policy"
+      ON realtime.messages FOR SELECT TO authenticated, anon
+      USING (
+        realtime.topic() IN (''marketplace_live_feed'', ''realtime:marketplace_live_feed'')
+        OR realtime.topic() LIKE ''%marketplace_live_feed%''
+      )';
+
+    EXECUTE 'DROP POLICY IF EXISTS "realtime_marketplace_insert_policy" ON realtime.messages';
+    EXECUTE 'CREATE POLICY "realtime_marketplace_insert_policy"
+      ON realtime.messages FOR INSERT TO authenticated, anon
+      WITH CHECK (
+        realtime.topic() IN (''marketplace_live_feed'', ''realtime:marketplace_live_feed'')
+        OR realtime.topic() LIKE ''%marketplace_live_feed%''
+      )';
+  END IF;
+EXCEPTION
+  WHEN OTHERS THEN NULL;
+END $$;
+
 -- Output verification check
 SELECT * FROM public.get_listings_cleanup_summary();
+

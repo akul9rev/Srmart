@@ -490,6 +490,55 @@ export default function BrowsePage({ onNavigate }) {
     });
   }, [freshSorted, filterKey]);
 
+  // Live Instant Marketplace Synchronization: Reflect real-time additions, updates, status changes, and deletions across all open tabs/apps
+  useEffect(() => {
+    const handleLiveSync = (e) => {
+      const data = e.detail;
+      if (!data || !data.action) return;
+
+      if (data.action === 'INSERT' && data.listing) {
+        const item = data.listing;
+        const cat = String(selectedCategory || 'All').trim().toLowerCase();
+        const matchesCat = cat === 'all' || (item.category && String(item.category).trim().toLowerCase() === cat);
+        const search = (searchQuery || '').trim().toLowerCase();
+        const matchesSearch = !search || (item.title && String(item.title).toLowerCase().includes(search));
+
+        if (matchesCat && matchesSearch) {
+          setDisplayedProducts((prev) => {
+            const cleanPrev = (prev || []).filter((p) => p && p.id);
+            if (cleanPrev.some((p) => String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) {
+              return cleanPrev.map((p) => (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)) ? { ...p, ...item } : p);
+            }
+            return [item, ...cleanPrev];
+          });
+        }
+      } else if (data.action === 'UPDATE' && data.listing) {
+        const item = data.listing;
+        setDisplayedProducts((prev) => {
+          return (prev || []).map((p) =>
+            (p && (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)))
+              ? { ...p, ...item }
+              : p
+          );
+        });
+      } else if (data.action === 'STATUS' && data.listingId) {
+        setDisplayedProducts((prev) => {
+          if (data.status === 'sold') {
+            return (prev || []).filter((p) => p && String(p.id) !== String(data.listingId) && p.slug !== data.listingId);
+          }
+          return prev;
+        });
+      } else if (data.action === 'DELETE' && data.listingId) {
+        setDisplayedProducts((prev) => {
+          return (prev || []).filter((p) => p && String(p.id) !== String(data.listingId) && p.slug !== data.listingId);
+        });
+      }
+    };
+
+    window.addEventListener('srmart_listing_sync', handleLiveSync);
+    return () => window.removeEventListener('srmart_listing_sync', handleLiveSync);
+  }, [selectedCategory, searchQuery]);
+
   const savedSet = useMemo(
     () => new Set((savedProductIds || []).map((id) => String(id))),
     [savedProductIds]

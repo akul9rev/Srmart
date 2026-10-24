@@ -104,10 +104,10 @@ CREATE POLICY "realtime_marketplace_select_policy"
     OR realtime.topic() LIKE '%marketplace_live_feed%'
   );
 
--- Policy F: Authenticated students can broadcast listing sync events to public marketplace live feed
+-- Policy F: Authenticated students (and active client sessions) can broadcast listing sync events to public marketplace live feed
 DROP POLICY IF EXISTS "realtime_marketplace_insert_policy" ON realtime.messages;
 CREATE POLICY "realtime_marketplace_insert_policy"
-  ON realtime.messages FOR INSERT TO authenticated
+  ON realtime.messages FOR INSERT TO authenticated, anon
   WITH CHECK (
     realtime.topic() IN ('marketplace_live_feed', 'realtime:marketplace_live_feed')
     OR realtime.topic() LIKE '%marketplace_live_feed%'
