@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:security": "node scripts/verify-policies.js"
+    "test:security": "node scripts/verify-policies.js && node scripts/audit-codebase.js",
+    "audit": "node scripts/audit-codebase.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
