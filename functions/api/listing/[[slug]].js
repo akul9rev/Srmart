@@ -1,0 +1,110 @@
+/**
+ * Cloudflare Pages Function: Single Listing Detail Edge Cache Proxy
+ * Intercepts /api/listing/:slug on Cloudflare Pages
+ * Caches product detail pages at Cloudflare Edge nodes with 0 PostgREST bytes billed to Supabase
+ */
+export async function onRequest(context) {
+  const { request, env, params: routeParams } = context;
+  const url = new URL(request.url);
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+        'Access-Control-Allow-Headers': '*',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+
+  if (request.method !== 'GET') {
+    return new Response('Method not allowed', { status: 405 });
+  }
+
+  const slugParam = Array.isArray(routeParams.slug) ? routeParams.slug.join('/') : (routeParams.slug || '');
+  const cleanSlug = decodeURIComponent(slugParam).replace(/\/+$/, '').trim();
+
+  if (!cleanSlug) {
+    return new Response(JSON.stringify({ error: 'Missing slug' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+    });
+  }
+
+  const cache = caches.default;
+  const cacheKey = new Request(url.toString(), request);
+  const bypassCache = request.headers.get('cache-control')?.includes('no-cache');
+
+  if (!bypassCache) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) return cached;
+    } catch (e) {}
+  }
+
+  const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
+  const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
+
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
+  const selectCols = 'id,seller_id,slug,title,price,category,condition,description,pickup_location,negotiable,status,sold_at,auto_delete_at,specifications,cover_image_url,created_at,updated_at,images:listing_images(image_url,sort_order),seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
+
+  const filter = isUuid
+    ? `or=(slug.eq.${cleanSlug},id.eq.${cleanSlug})`
+    : `slug=eq.${encodeURIComponent(cleanSlug)}`;
+
+  const targetUrl = `${supabaseHost}/rest/v1/listings?select=${selectCols}&${filter}&limit=1`;
+
+  try {
+    const originResponse = await fetch(targetUrl, {
+      method: 'GET',
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!originResponse.ok) {
+      return new Response(originResponse.body, {
+        status: originResponse.status,
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      });
+    }
+
+    const data = await originResponse.json();
+    const item = Array.isArray(data) ? (data[0] || null) : data;
+
+    if (!item) {
+      return new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+      });
+    }
+
+    const response = new Response(JSON.stringify(item), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=180',
+        'CDN-Cache-Control': 'max-age=60',
+        'Cloudflare-CDN-Cache-Control': 'max-age=60',
+      },
+    });
+
+    if (!bypassCache && response.status === 200) {
+      try {
+        context.waitUntil(cache.put(cacheKey, response.clone()));
+      } catch (e) {}
+    }
+
+    return response;
+  } catch (err) {
+    return new Response(JSON.stringify({ error: err.message }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+    });
+  }
+}

@@ -394,6 +394,32 @@ export const listingService = {
 
       const fetchPromise = (async () => {
         try {
+          // ⚡ Try Cloudflare Edge Cached API first (0 Supabase PostgREST bytes!)
+          if (typeof window !== 'undefined' && typeof fetch === 'function') {
+            try {
+              const edgeRes = await fetch(`/api/listing/${encodeURIComponent(cleanSlug)}`);
+              if (edgeRes.ok) {
+                const edgeData = await edgeRes.json();
+                if (edgeData && (edgeData.id || edgeData.slug)) {
+                  const transformed = listingService.transformListing(edgeData);
+                  if (transformed) {
+                    const cacheEntry = { data: transformed, timestamp: Date.now() };
+                    setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 100);
+                    if (transformed.id && String(transformed.id).toLowerCase() !== cacheKey) {
+                      setBoundedCache(listingSlugCache, String(transformed.id).toLowerCase(), cacheEntry, 100);
+                    }
+                    if (transformed.slug && transformed.slug.toLowerCase() !== cacheKey) {
+                      setBoundedCache(listingSlugCache, transformed.slug.toLowerCase(), cacheEntry, 100);
+                    }
+                    return transformed;
+                  }
+                }
+              }
+            } catch (edgeErr) {
+              // Silently fall through to direct Supabase query
+            }
+          }
+
           const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
 
           let query = supabase
