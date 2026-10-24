@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
+import { useMarketplace, getDeletedListingIds, getCachedProfile } from '../context/MarketplaceContext';
 import { listingService } from '../services/listingService';
 import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
@@ -312,26 +312,41 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     )
   );
 
+  const sellerId = product?.seller?.id || product?.seller_id;
+  const cachedProfile = sellerId ? getCachedProfile(sellerId) : null;
+
   const displaySellerName =
     (product?.seller?.name && product.seller.name !== 'SRM Student' ? product.seller.name : null) ||
-    product?.specifications?.seller_name ||
     (isOwner && (currentUser?.name || currentUser?.full_name)) ||
+    (cachedProfile?.name && cachedProfile.name !== 'SRM Student' ? cachedProfile.name : null) ||
+    (cachedProfile?.full_name && cachedProfile.full_name !== 'SRM Student' ? cachedProfile.full_name : null) ||
+    (product?.specifications?.seller_name && product.specifications.seller_name !== 'SRM Student' ? product.specifications.seller_name : null) ||
     product?.seller?.name ||
     'SRM Student';
 
   const displaySellerYear =
-    (product?.seller?.year && product.seller.year !== 'Student' ? product.seller.year : null) ||
-    product?.specifications?.seller_year ||
+    (product?.seller?.year && product.seller.year !== 'Student' && product.seller.year !== '—' ? product.seller.year : null) ||
     (isOwner && (currentUser?.year || currentUser?.year_of_study)) ||
-    (product?.seller?.year && product.seller.year !== 'Student' ? product.seller.year : '—');
+    (cachedProfile?.year && cachedProfile.year !== 'Student' && cachedProfile.year !== '—' ? cachedProfile.year : null) ||
+    (cachedProfile?.year_of_study && cachedProfile.year_of_study !== 'Student' && cachedProfile.year_of_study !== '—' ? cachedProfile.year_of_study : null) ||
+    (product?.specifications?.seller_year && product.specifications.seller_year !== 'Student' && product.specifications.seller_year !== '—' ? product.specifications.seller_year : null) ||
+    product?.seller?.year ||
+    'Student';
 
   const displaySellerDepartment =
-    (product?.seller?.department && product.seller.department !== 'Engineering' ? product.seller.department : null) ||
-    product?.specifications?.seller_department ||
+    (product?.seller?.department && product.seller.department !== 'Engineering' && product.seller.department !== '—' ? product.seller.department : null) ||
     (isOwner && currentUser?.department) ||
+    (cachedProfile?.department && cachedProfile.department !== 'Engineering' && cachedProfile.department !== '—' ? cachedProfile.department : null) ||
+    (product?.specifications?.seller_department && product.specifications.seller_department !== 'Engineering' && product.specifications.seller_department !== '—' ? product.specifications.seller_department : null) ||
     (product?.seller?.department && product.seller.department !== 'Engineering' ? product.seller.department : '—');
 
-  const rawSellerAvatar = (isOwner && currentUser?.avatar) || product?.seller?.avatar || product?.seller?.avatar_url || null;
+  const rawSellerAvatar =
+    (isOwner && currentUser?.avatar) ||
+    product?.seller?.avatar ||
+    product?.seller?.avatar_url ||
+    cachedProfile?.avatar ||
+    cachedProfile?.avatar_url ||
+    null;
   const sellerAvatar = getOptimizedImageUrl(sanitizeAvatar(rawSellerAvatar));
 
   const anyDetailModalOpen = Boolean(confirmSoldModalOpen || confirmDeleteModalOpen || reportModalOpen);

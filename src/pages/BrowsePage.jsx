@@ -725,6 +725,7 @@ export default function BrowsePage({ onNavigate }) {
                     product={product}
                     isSaved={savedSet.has(String(product.id))}
                     isOwner={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId))}
+                    ownerProfile={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId)) ? currentUser : null}
                     onToggleSave={toggleSaveProduct}
                     onOpenProfile={openUserProfileModal}
                     priority={index < 6}

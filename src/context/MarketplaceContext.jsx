@@ -4539,11 +4539,14 @@ export function MarketplaceProvider({ children }) {
       if (isSupabaseConfigured) {
         const session = await authService.getSession();
         const sellerId = session?.user?.id || currentUser?.id;
+        const activeName = currentUser?.name || currentUser?.full_name || session?.user?.user_metadata?.full_name;
+        const activeDept = currentUser?.department || session?.user?.user_metadata?.department;
+        const activeYear = currentUser?.year || currentUser?.year_of_study || session?.user?.user_metadata?.year_of_study;
         created = await listingService.createListing(sellerId, {
           ...newProduct,
-          sellerName: currentUser?.name,
-          sellerDepartment: currentUser?.department,
-          sellerYear: currentUser?.year,
+          sellerName: activeName,
+          sellerDepartment: activeDept,
+          sellerYear: activeYear,
         });
 
         if (!created) {

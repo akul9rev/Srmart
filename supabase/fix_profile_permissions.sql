@@ -37,4 +37,33 @@ CREATE POLICY "Users can insert their own profile"
   ON public.profiles FOR INSERT TO authenticated
   WITH CHECK (auth.uid() = id);
 
+-- 6. Backfill seller_name in existing listings specifications from profiles
+UPDATE public.listings l
+SET specifications = jsonb_set(
+  COALESCE(l.specifications, '{}'::jsonb),
+  '{seller_name}',
+  to_jsonb(p.full_name)
+)
+FROM public.profiles p
+WHERE l.seller_id = p.id
+  AND p.full_name IS NOT NULL
+  AND p.full_name <> 'SRM Student';
+
+-- 7. Backfill seller_department and seller_year in existing listings specifications
+UPDATE public.listings l
+SET specifications = jsonb_set(
+  jsonb_set(
+    COALESCE(l.specifications, '{}'::jsonb),
+    '{seller_department}',
+    to_jsonb(COALESCE(p.department, '—'))
+  ),
+  '{seller_year}',
+  to_jsonb(COALESCE(p.year_of_study, '—'))
+)
+FROM public.profiles p
+WHERE l.seller_id = p.id;
+
 COMMIT;
+
+-- 8. Notify PostgREST to immediately refresh its schema cache
+NOTIFY pgrst, 'reload schema';

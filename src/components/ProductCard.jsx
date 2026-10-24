@@ -2,12 +2,14 @@ import React, { useState, useRef, memo } from 'react';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { preloadRoute } from '../App';
+import { getCachedProfile } from '../context/MarketplaceContext';
 
 function ProductCardComponent({
   product,
   onNavigate,
   isSaved: propIsSaved = false,
   isOwner: propIsOwner = false,
+  ownerProfile = null,
   onToggleSave,
   onOpenProfile,
   priority = false,
@@ -88,25 +90,45 @@ function ProductCardComponent({
   }
   prevImageRef.current = displayImage;
 
+  const sellerId = product?.seller_id || product?.seller?.id;
+  const cachedProfile = sellerId ? getCachedProfile(sellerId) : null;
+  const effectiveOwner = isOwner ? ownerProfile : null;
+
   const displaySellerName =
     (product?.seller?.name && product.seller.name !== 'SRM Student' ? product.seller.name : null) ||
+    (effectiveOwner?.name || effectiveOwner?.full_name || null) ||
+    (cachedProfile?.name && cachedProfile.name !== 'SRM Student' ? cachedProfile.name : null) ||
+    (cachedProfile?.full_name && cachedProfile.full_name !== 'SRM Student' ? cachedProfile.full_name : null) ||
+    (product?.specifications?.seller_name && product.specifications.seller_name !== 'SRM Student' ? product.specifications.seller_name : null) ||
     product?.specifications?.seller_name ||
     product?.seller?.name ||
     'SRM Student';
 
   const displaySellerYear =
-    (product?.seller?.year && product.seller.year !== 'Student' ? product.seller.year : null) ||
-    product?.specifications?.seller_year ||
+    (product?.seller?.year && product.seller.year !== 'Student' && product.seller.year !== '—' ? product.seller.year : null) ||
+    (effectiveOwner?.year || effectiveOwner?.year_of_study || null) ||
+    (cachedProfile?.year && cachedProfile.year !== 'Student' && cachedProfile.year !== '—' ? cachedProfile.year : null) ||
+    (cachedProfile?.year_of_study && cachedProfile.year_of_study !== 'Student' && cachedProfile.year_of_study !== '—' ? cachedProfile.year_of_study : null) ||
+    (product?.specifications?.seller_year && product.specifications.seller_year !== 'Student' && product.specifications.seller_year !== '—' ? product.specifications.seller_year : null) ||
     product?.seller?.year ||
+    product?.specifications?.seller_year ||
     'Student';
 
-  const rawSellerAvatar = product?.seller?.avatar || product?.seller?.avatar_url || null;
+  const rawSellerAvatar =
+    effectiveOwner?.avatar ||
+    product?.seller?.avatar ||
+    product?.seller?.avatar_url ||
+    cachedProfile?.avatar ||
+    cachedProfile?.avatar_url ||
+    null;
   const sellerAvatar = getOptimizedImageUrl(sanitizeAvatar(rawSellerAvatar));
 
   const displaySellerDepartment =
-    (product?.seller?.department && product.seller.department !== 'Engineering' && product.seller.department !== '—')
-      ? product.seller.department
-      : (product?.specifications?.seller_department || (product?.seller?.department && product.seller.department !== 'Engineering' ? product.seller.department : '—'));
+    (product?.seller?.department && product.seller.department !== 'Engineering' && product.seller.department !== '—' ? product.seller.department : null) ||
+    (effectiveOwner?.department || null) ||
+    (cachedProfile?.department && cachedProfile.department !== 'Engineering' && cachedProfile.department !== '—' ? cachedProfile.department : null) ||
+    (product?.specifications?.seller_department && product.specifications.seller_department !== 'Engineering' && product.specifications.seller_department !== '—' ? product.specifications.seller_department : null) ||
+    (product?.seller?.department && product.seller.department !== 'Engineering' ? product.seller.department : '—');
 
   // Flat Deals special tags
   const isFlatDeal = product.category === 'Flat Deals';
@@ -380,6 +402,7 @@ function ProductCardComponent({
 function areCardsEqual(prevProps, nextProps) {
   if (prevProps.isSaved !== nextProps.isSaved) return false;
   if (prevProps.isOwner !== nextProps.isOwner) return false;
+  if (prevProps.ownerProfile !== nextProps.ownerProfile) return false;
   if (prevProps.priority !== nextProps.priority) return false;
 
   const pA = prevProps.product;

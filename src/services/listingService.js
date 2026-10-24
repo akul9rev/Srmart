@@ -26,6 +26,18 @@ const relatedListingsCache = new Map();
 const inFlightRelatedReq = new Map();
 const RELATED_LISTINGS_CACHE_TTL_MS = 45000;
 
+function getLocalCachedProfile(id) {
+  if (!id) return null;
+  try {
+    const raw = localStorage.getItem('srmart_profiles_cache');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed[String(id).trim().toLowerCase()] || null;
+  } catch {
+    return null;
+  }
+}
+
 export const listingService = {
   /**
    * Invalidate local in-memory listing cache for a specific slug or ID (or clear all if omitted)
@@ -803,7 +815,9 @@ export const listingService = {
           ...(listingData.components ? { components: listingData.components } : {}),
           ...(listingData.projectStatus ? { projectStatus: listingData.projectStatus } : {}),
           coverViewImages: {},
-          seller_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'SRM Student',
+          seller_name: (listingData.sellerName && listingData.sellerName !== 'SRM Student')
+            ? listingData.sellerName
+            : (activeUser?.user_metadata?.full_name || activeUser?.full_name || 'SRM Student'),
           seller_year: (listingData.sellerYear && listingData.sellerYear !== 'Student' && listingData.sellerYear !== '—') ? listingData.sellerYear : '—',
           seller_department: (listingData.sellerDepartment && listingData.sellerDepartment !== 'Engineering' && listingData.sellerDepartment !== '—') ? listingData.sellerDepartment : '—',
         },
@@ -1790,19 +1804,41 @@ export const listingService = {
       image: optimizedCover,
       images: optimizedImages,
       seller_id: row.seller_id || row.seller?.id,
-      seller: {
-        id: row.seller?.id || row.seller_id,
-        name: (row.seller?.full_name && row.seller.full_name !== 'SRM Student')
+      seller: (() => {
+        const sId = row.seller?.id || row.seller_id;
+        const cached = getLocalCachedProfile(sId);
+        const name = (row.seller?.full_name && row.seller.full_name !== 'SRM Student')
           ? row.seller.full_name
-          : (row.specifications?.seller_name || row.seller?.full_name || 'SRM Student'),
-        year: (row.seller?.year_of_study && row.seller.year_of_study !== 'Student')
+          : (cached?.name && cached.name !== 'SRM Student')
+          ? cached.name
+          : (cached?.full_name && cached.full_name !== 'SRM Student')
+          ? cached.full_name
+          : (row.specifications?.seller_name && row.specifications.seller_name !== 'SRM Student')
+          ? row.specifications.seller_name
+          : (row.seller?.full_name || 'SRM Student');
+
+        const year = (row.seller?.year_of_study && row.seller.year_of_study !== 'Student' && row.seller.year_of_study !== '—')
           ? row.seller.year_of_study
-          : (row.specifications?.seller_year && row.specifications.seller_year !== 'Student' ? row.specifications.seller_year : (row.seller?.year_of_study && row.seller.year_of_study !== 'Student' ? row.seller.year_of_study : '—')),
-        department: (row.seller?.department && row.seller.department !== 'Engineering')
+          : (cached?.year && cached.year !== 'Student' && cached.year !== '—')
+          ? cached.year
+          : (cached?.year_of_study && cached.year_of_study !== 'Student' && cached.year_of_study !== '—')
+          ? cached.year_of_study
+          : (row.specifications?.seller_year && row.specifications.seller_year !== 'Student' && row.specifications.seller_year !== '—')
+          ? row.specifications.seller_year
+          : '—';
+
+        const department = (row.seller?.department && row.seller.department !== 'Engineering' && row.seller.department !== '—')
           ? row.seller.department
-          : (row.specifications?.seller_department && row.specifications.seller_department !== 'Engineering' ? row.specifications.seller_department : (row.seller?.department && row.seller.department !== 'Engineering' ? row.seller.department : '—')),
-        avatar: getOptimizedImageUrl(sanitizeAvatar(row.seller?.avatar_url)),
-      },
+          : (cached?.department && cached.department !== 'Engineering' && cached.department !== '—')
+          ? cached.department
+          : (row.specifications?.seller_department && row.specifications.seller_department !== 'Engineering' && row.specifications.seller_department !== '—')
+          ? row.specifications.seller_department
+          : '—';
+
+        const avatar = getOptimizedImageUrl(sanitizeAvatar(row.seller?.avatar_url || cached?.avatar || cached?.avatar_url));
+
+        return { id: sId, name, year, department, avatar };
+      })(),
       listedDate: (() => {
         if (!row.created_at) return new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
         const d = new Date(row.created_at);
