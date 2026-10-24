@@ -27,9 +27,15 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   year_of_study TEXT NOT NULL DEFAULT 'Student',
   phone TEXT,
   avatar_url TEXT,
+  is_suspended BOOLEAN NOT NULL DEFAULT false,
+  suspended_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+
+-- Defensive Alterations for existing databases
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
@@ -52,7 +58,7 @@ CREATE POLICY "Users can update their own profile"
 
 -- Revoke direct SELECT on sensitive PII columns (email, phone) from public/anon and authenticated clients
 REVOKE SELECT ON public.profiles FROM anon, authenticated;
-GRANT SELECT (id, full_name, department, year_of_study, avatar_url, created_at, updated_at) ON public.profiles TO anon, authenticated;
+GRANT SELECT (id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at) ON public.profiles TO anon, authenticated;
 
 -- Allow authenticated users to insert & update their own non-sensitive profile fields
 GRANT INSERT (id, full_name, email, department, year_of_study, phone, avatar_url) ON public.profiles TO authenticated;
@@ -1841,6 +1847,144 @@ AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION public.get_listings_cleanup_summary() TO authenticated, service_role, postgres;
+
+
+-- =========================================================================
+-- 17. SUSPENDED EMAILS TABLE & AUTO-SYNC
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.suspended_emails (
+  email TEXT PRIMARY KEY,
+  reason TEXT DEFAULT 'Violation of community guidelines',
+  suspended_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.suspended_emails ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow read on suspended_emails" ON public.suspended_emails;
+CREATE POLICY "Allow read on suspended_emails"
+  ON public.suspended_emails FOR SELECT TO anon, authenticated
+  USING (true);
+
+REVOKE INSERT, UPDATE, DELETE ON public.suspended_emails FROM anon, authenticated;
+GRANT SELECT ON public.suspended_emails TO anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.sync_suspended_email()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.is_suspended = true AND (OLD.is_suspended IS DISTINCT FROM true) THEN
+    IF NEW.email IS NOT NULL AND trim(NEW.email) <> '' THEN
+      INSERT INTO public.suspended_emails (email, suspended_at)
+      VALUES (lower(trim(NEW.email)), now())
+      ON CONFLICT (email) DO NOTHING;
+    END IF;
+  ELSIF NEW.is_suspended = false AND OLD.is_suspended = true THEN
+    IF NEW.email IS NOT NULL AND trim(NEW.email) <> '' THEN
+      DELETE FROM public.suspended_emails WHERE email = lower(trim(NEW.email));
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS trg_sync_suspended_email ON public.profiles;
+CREATE TRIGGER trg_sync_suspended_email
+  AFTER UPDATE OF is_suspended ON public.profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.sync_suspended_email();
+
+CREATE OR REPLACE FUNCTION public.is_email_suspended(p_email TEXT)
+RETURNS BOOLEAN AS $$
+BEGIN
+  IF p_email IS NULL OR trim(p_email) = '' THEN
+    RETURN false;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1 FROM public.suspended_emails 
+    WHERE email = lower(trim(p_email))
+  ) OR EXISTS (
+    SELECT 1 FROM public.profiles 
+    WHERE lower(trim(email)) = lower(trim(p_email)) AND is_suspended = true
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+GRANT EXECUTE ON FUNCTION public.is_email_suspended(TEXT) TO anon, authenticated;
+
+
+-- =========================================================================
+-- 18. PASSWORD RECOVERY PER-EMAIL HOURLY RATE LIMITING
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.password_recovery_rate_limits (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email TEXT NOT NULL,
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_pw_recovery_rate_email_time 
+  ON public.password_recovery_rate_limits (lower(trim(email)), requested_at DESC);
+
+ALTER TABLE public.password_recovery_rate_limits ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON public.password_recovery_rate_limits FROM anon, authenticated, public;
+GRANT ALL ON public.password_recovery_rate_limits TO service_role;
+
+CREATE OR REPLACE FUNCTION public.check_recovery_rate_limit(p_email TEXT)
+RETURNS jsonb AS $$
+DECLARE
+  v_clean_email TEXT := lower(trim(p_email));
+  v_count INT;
+  v_oldest TIMESTAMPTZ;
+  v_minutes_left INT := 0;
+BEGIN
+  IF v_clean_email IS NULL OR length(v_clean_email) = 0 THEN
+    RETURN jsonb_build_object('allowed', false, 'message', 'Email is required.');
+  END IF;
+
+  SELECT count(*), min(requested_at)
+  INTO v_count, v_oldest
+  FROM public.password_recovery_rate_limits
+  WHERE lower(trim(email)) = v_clean_email
+    AND requested_at > now() - INTERVAL '1 hour';
+
+  IF v_count >= 3 THEN
+    v_minutes_left := GREATEST(1, CEIL(EXTRACT(EPOCH FROM ((v_oldest + INTERVAL '1 hour') - now())) / 60));
+    RETURN jsonb_build_object(
+      'allowed', false,
+      'count', v_count,
+      'max', 3,
+      'minutes_left', v_minutes_left,
+      'message', 'Hourly limit reached: 3 password reset links have already been sent to this email in the last hour.'
+    );
+  END IF;
+
+  RETURN jsonb_build_object(
+    'allowed', true,
+    'count', v_count,
+    'max', 3,
+    'remaining_attempts', (3 - v_count)
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+CREATE OR REPLACE FUNCTION public.record_recovery_attempt(p_email TEXT)
+RETURNS void AS $$
+DECLARE
+  v_clean_email TEXT := lower(trim(p_email));
+BEGIN
+  IF v_clean_email IS NOT NULL AND length(v_clean_email) > 0 THEN
+    INSERT INTO public.password_recovery_rate_limits (email, requested_at)
+    VALUES (v_clean_email, now());
+  END IF;
+
+  DELETE FROM public.password_recovery_rate_limits
+  WHERE requested_at < now() - INTERVAL '24 hours';
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+GRANT EXECUTE ON FUNCTION public.check_recovery_rate_limit(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_recovery_attempt(TEXT) TO anon, authenticated;
+
 
 
 
