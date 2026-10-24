@@ -50,11 +50,16 @@ export async function onRequest(context) {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
   const selectCols = 'id,seller_id,slug,title,price,category,condition,description,pickup_location,negotiable,status,sold_at,auto_delete_at,specifications,cover_image_url,created_at,updated_at,images:listing_images(image_url,sort_order),seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
 
-  const filter = isUuid
-    ? `or=(slug.eq.${cleanSlug},id.eq.${cleanSlug})`
-    : `slug=eq.${encodeURIComponent(cleanSlug)}`;
+  const params = new URLSearchParams();
+  params.set('select', selectCols);
+  if (isUuid) {
+    params.set('or', `(slug.eq.${cleanSlug},id.eq.${cleanSlug})`);
+  } else {
+    params.set('slug', `eq.${cleanSlug}`);
+  }
+  params.set('limit', '1');
 
-  const targetUrl = `${supabaseHost}/rest/v1/listings?select=${selectCols}&${filter}&limit=1`;
+  const targetUrl = `${supabaseHost}/rest/v1/listings?${params.toString()}`;
 
   try {
     const originResponse = await fetch(targetUrl, {
