@@ -1,0 +1,86 @@
+/**
+ * Cloudflare Pages Function: Active Listings IDs Edge Cache Proxy
+ * Intercepts /api/active-ids on Cloudflare Pages
+ * Caches active available IDs at Cloudflare Edge nodes with 0 PostgREST bytes billed to Supabase
+ */
+export async function onRequest(context) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+        'Access-Control-Allow-Headers': '*',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+
+  if (request.method !== 'GET') {
+    return new Response('Method not allowed', { status: 405 });
+  }
+
+  const cache = caches.default;
+  const cacheKey = new Request(url.toString(), request);
+  const bypassCache = request.headers.get('cache-control')?.includes('no-cache');
+
+  if (!bypassCache) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) return cached;
+    } catch (e) {}
+  }
+
+  const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
+  const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
+
+  const targetUrl = `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&limit=1000`;
+
+  try {
+    const originResponse = await fetch(targetUrl, {
+      method: 'GET',
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!originResponse.ok) {
+      return new Response(originResponse.body, {
+        status: originResponse.status,
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      });
+    }
+
+    const data = await originResponse.json();
+    const ids = (data || []).map((row) => String(row.id));
+
+    const response = new Response(JSON.stringify(ids), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=120',
+        'CDN-Cache-Control': 'max-age=60',
+        'Cloudflare-CDN-Cache-Control': 'max-age=60',
+      },
+    });
+
+    if (!bypassCache && response.status === 200) {
+      try {
+        context.waitUntil(cache.put(cacheKey, response.clone()));
+      } catch (e) {}
+    }
+
+    return response;
+  } catch (err) {
+    return new Response(JSON.stringify({ error: err.message }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+    });
+  }
+}

@@ -99,6 +99,32 @@ export const listingService = {
 
     const fetchPromise = (async () => {
       try {
+        // ⚡ Try Cloudflare Edge Cached API first (0 Supabase PostgREST bytes!)
+        if (typeof window !== 'undefined' && typeof fetch === 'function') {
+          try {
+            const params = new URLSearchParams({
+              page: String(page),
+              limit: String(limit),
+              category: category || 'All',
+              searchQuery: cleanSearch,
+              sortBy: sortBy || 'recent',
+              status: cleanStatus,
+            });
+            const edgeRes = await fetch(`/api/listings?${params.toString()}`);
+            if (edgeRes.ok) {
+              const edgeJson = await edgeRes.json();
+              if (edgeJson && Array.isArray(edgeJson.data)) {
+                const transformed = edgeJson.data.map((row) => listingService.transformListing(row));
+                const result = { data: transformed, count: typeof edgeJson.count === 'number' ? edgeJson.count : transformed.length };
+                setBoundedCache(listingsQueryCache, cacheKey, { timestamp: Date.now(), data: result }, 50);
+                return result;
+              }
+            }
+          } catch (edgeErr) {
+            // Silently fall through to direct Supabase query below
+          }
+        }
+
         const from = (page - 1) * limit;
         const to = from + limit - 1;
 
@@ -193,6 +219,19 @@ export const listingService = {
     if (!isSupabaseConfigured || !sinceTimestamp) return null;
 
     try {
+      // ⚡ Try Cloudflare Edge Cached API first
+      if (typeof window !== 'undefined' && typeof fetch === 'function') {
+        try {
+          const edgeRes = await fetch(`/api/listings?sinceTimestamp=${encodeURIComponent(sinceTimestamp)}`);
+          if (edgeRes.ok) {
+            const edgeJson = await edgeRes.json();
+            if (edgeJson && Array.isArray(edgeJson.data)) {
+              return edgeJson.data.map((row) => listingService.transformListing(row));
+            }
+          }
+        } catch (edgeErr) {}
+      }
+
       const { data, error } = await supabase
         .from('listings')
         .select(
@@ -244,6 +283,17 @@ export const listingService = {
   async getActiveListingIds() {
     if (!isSupabaseConfigured) return [];
     try {
+      // ⚡ Try Cloudflare Edge Cached API first
+      if (typeof window !== 'undefined' && typeof fetch === 'function') {
+        try {
+          const edgeRes = await fetch('/api/active-ids');
+          if (edgeRes.ok) {
+            const ids = await edgeRes.json();
+            if (Array.isArray(ids)) return ids;
+          }
+        } catch (edgeErr) {}
+      }
+
       const { data, error } = await supabase
         .from('listings')
         .select('id')
