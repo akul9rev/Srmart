@@ -59,6 +59,8 @@ export async function onRequest(context) {
     // Add aggressive edge and browser caching headers (1 year immutable)
     const newHeaders = new Headers(originResponse.headers);
     newHeaders.set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
+    newHeaders.set('CDN-Cache-Control', 'max-age=31536000');
+    newHeaders.set('Cloudflare-CDN-Cache-Control', 'max-age=31536000');
     newHeaders.set('Access-Control-Allow-Origin', '*');
     newHeaders.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
 

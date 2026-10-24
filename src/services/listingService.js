@@ -1585,16 +1585,16 @@ export const listingService = {
         } catch (e) {}
       }
 
-      let query = supabase
-        .from('listings')
-        .select('id, seller_id, status, sold_at, auto_delete_at, created_at, specifications')
-        .or('status.eq.sold,status.eq.archived');
-
-      if (effectiveUserId) {
-        query = query.eq('seller_id', effectiveUserId);
+      if (!effectiveUserId) {
+        return { purged: 0 };
       }
 
-      const { data: soldListings, error: fetchErr } = await query;
+      const { data: soldListings, error: fetchErr } = await supabase
+        .from('listings')
+        .select('id, seller_id, status, sold_at, auto_delete_at, created_at, specifications')
+        .eq('seller_id', effectiveUserId)
+        .or('status.eq.sold,status.eq.archived')
+        .limit(25);
       let count = 0;
 
       if (!fetchErr && Array.isArray(soldListings) && soldListings.length > 0) {
