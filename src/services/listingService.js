@@ -1591,26 +1591,19 @@ export const listingService = {
 
       const { data: soldListings, error: fetchErr } = await supabase
         .from('listings')
-        .select('id, seller_id, status, sold_at, auto_delete_at, created_at, specifications')
+        .select('id, seller_id, status, sold_at, auto_delete_at')
         .eq('seller_id', effectiveUserId)
         .or('status.eq.sold,status.eq.archived')
-        .limit(25);
+        .not('auto_delete_at', 'is', null)
+        .lte('auto_delete_at', nowIso)
+        .limit(20);
       let count = 0;
 
       if (!fetchErr && Array.isArray(soldListings) && soldListings.length > 0) {
         for (const item of soldListings) {
-          const isExpired = Boolean(
-            (item.auto_delete_at && item.auto_delete_at <= nowIso) ||
-            (item.sold_at && item.sold_at <= sevenDaysAgoIso) ||
-            (!item.sold_at && item.created_at && item.created_at <= sevenDaysAgoIso) ||
-            item.specifications?.photos_purged === true
-          );
-
-          if (isExpired) {
-            const res = await this.purgeImagesForListing(item.id);
-            if (res.success) {
-              count++;
-            }
+          const res = await this.purgeImagesForListing(item.id);
+          if (res.success) {
+            count++;
           }
         }
       }
