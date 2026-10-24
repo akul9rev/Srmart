@@ -2003,73 +2003,48 @@ export function MarketplaceProvider({ children }) {
           lastSyncedUserRef.current = null;
         }
 
-        // Fetch initial listings from Supabase (Stale-While-Revalidate: skips redundant download if fresh in storage)
+        // Fetch initial listings from Supabase (Stale-While-Revalidate with active reconciliation)
         try {
-          const lastFetchTime = parseInt(
-            localStorage.getItem('srmart_listings_last_fetch') || sessionStorage.getItem('srmart_listings_last_fetch') || '0',
-            10
-          );
           const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
           const hasCachedProducts = Array.isArray(products) && products.length > 0;
-          const isFresh = Date.now() - lastFetchTime < 180000; // 3 minutes TTL
 
-          if (isFresh && hasCachedProducts) {
-            setListingsError(null);
-            try {
-              const activeUserId = session?.user?.id || lastSyncedUserRef.current;
-              if (activeUserId) {
-                listingService.cleanupExpiredSoldImages(activeUserId).catch(() => {});
-              }
-            } catch (e) {}
-          } else if (hasCachedProducts && (lastSyncIso || lastFetchTime > 0)) {
-            // ⚡ HIGH-EFFICIENCY DELTA SYNC:
-            // Fetch only listings created/updated since last sync, plus active IDs to prune deletions!
-            const syncSince = lastSyncIso || new Date(lastFetchTime).toISOString();
-            const [deltaResult, activeIds] = await Promise.all([
-              listingService.getDeltaListings(syncSince),
-              listingService.getActiveListingIds()
-            ]);
+          // Always fetch active IDs to know exact database state & detect missing or deleted items
+          const [activeIds, deltaResult] = await Promise.all([
+            listingService.getActiveListingIds(),
+            (hasCachedProducts && lastSyncIso) ? listingService.getDeltaListings(lastSyncIso) : Promise.resolve(null)
+          ]);
 
-            if (Array.isArray(deltaResult)) {
+          const totalActiveCount = Array.isArray(activeIds) ? activeIds.length : 0;
+          if (totalActiveCount >= 0) {
+            updateTotalListingsCount(totalActiveCount);
+            setHasMoreListings(totalActiveCount > 36);
+          }
+
+          const localIdSet = new Set((products || []).map((p) => String(p.id)));
+          const activeIdSet = new Set(Array.isArray(activeIds) ? activeIds.map(String) : []);
+          const hasMissingItems = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.some((id) => !localIdSet.has(id));
+
+          if (!hasCachedProducts || hasMissingItems || !Array.isArray(deltaResult)) {
+            // Cold start, missing listings detected, or delta sync unavailable: perform authoritative sync
+            const fetchLimit = Math.max(36, totalActiveCount || 36);
+            const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
+              limit: fetchLimit,
+              status: 'available',
+              bypassCache: true
+            });
+            if (fetchErr) throw fetchErr;
+
+            if (typeof count === 'number' && count >= 0) {
+              updateTotalListingsCount(count);
+              setHasMoreListings(count > (dbListings?.length || 0));
+            } else if (totalActiveCount > 0) {
+              updateTotalListingsCount(totalActiveCount);
+            }
+
+            if (Array.isArray(dbListings)) {
               setProducts((prev) => {
-                const map = new Map((prev || []).map((p) => [String(p.id), p]));
-                // 1. Update/Add all modified or new listings
-                deltaResult.forEach((d) => {
-                  if (d && d.id) {
-                    if (d.status === 'available') {
-                      const existing = map.get(String(d.id)) || {};
-                      map.set(String(d.id), { ...existing, ...d });
-                    } else {
-                      const isOwner = Boolean(session?.user?.id && String(d.seller_id) === String(session.user.id));
-                      if (!isOwner) {
-                        map.delete(String(d.id));
-                      } else {
-                        const existing = map.get(String(d.id)) || {};
-                        map.set(String(d.id), { ...existing, ...d });
-                      }
-                    }
-                  }
-                });
-
-                // 2. Prune deleted listings if activeIds was successfully fetched (protecting recently created listings)
-                if (Array.isArray(activeIds) && activeIds.length > 0) {
-                  const activeIdSet = new Set(activeIds.map(String));
-                  for (const [id, item] of map.entries()) {
-                    const isOwner = Boolean(
-                      (session?.user?.id && String(item?.seller_id) === String(session.user.id)) ||
-                      (currentUser?.id && String(item?.seller_id) === String(currentUser.id)) ||
-                      (currentUser?.id && String(item?.seller?.id) === String(currentUser.id))
-                    );
-                    const itemAgeMs = item?.created_at ? (Date.now() - new Date(item.created_at).getTime()) : 0;
-                    // Never prune recent listings (created within 2 hours) or owner's listings because of Cloudflare Edge caching
-                    const isRecent = !item?.created_at || isNaN(itemAgeMs) || itemAgeMs < 2 * 60 * 60 * 1000;
-                    if (!isOwner && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
-                      map.delete(id);
-                    }
-                  }
-                }
-
-                const merged = Array.from(map.values());
+                const activeUserId = session?.user?.id || lastSyncedUserRef.current;
+                const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
                 if (areProductListsEqual(prev, merged)) return prev;
                 saveProductsToLocalStorage(merged);
                 return merged;
@@ -2083,64 +2058,7 @@ export function MarketplaceProvider({ children }) {
                 sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
               } catch (e) {}
               setListingsError(null);
-            } else {
-              // Delta sync fallback if request returned null
-              const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 18, status: 'available' });
-              if (fetchErr) throw fetchErr;
 
-              if (typeof count === 'number' && count >= 0) {
-                updateTotalListingsCount(count);
-                setHasMoreListings(count > (dbListings?.length || 0));
-              } else if (Array.isArray(dbListings)) {
-                setHasMoreListings(false);
-              }
-
-              if (dbListings && Array.isArray(dbListings)) {
-                setProducts((prev) => {
-                  const activeUserId = session?.user?.id || lastSyncedUserRef.current;
-                  const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
-                  if (areProductListsEqual(prev, merged)) return prev;
-                  saveProductsToLocalStorage(merged);
-                  return merged;
-                });
-                const nowTs = String(Date.now());
-                const nowIso = new Date().toISOString();
-                try {
-                  localStorage.setItem('srmart_last_sync_iso', nowIso);
-                  localStorage.setItem('srmart_listings_last_fetch', nowTs);
-                  sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
-                } catch (e) {}
-                setListingsError(null);
-              }
-            }
-          } else {
-            // Cold start with no cached products (brand new user visit)
-            const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 18, status: 'available' });
-            if (fetchErr) throw fetchErr;
-
-            if (typeof count === 'number' && count >= 0) {
-              updateTotalListingsCount(count);
-              setHasMoreListings(count > (dbListings?.length || 0));
-            } else if (Array.isArray(dbListings)) {
-              setHasMoreListings(false);
-            }
-
-            if (dbListings !== null && dbListings !== undefined && Array.isArray(dbListings)) {
-              setProducts((prev) => {
-                const activeUserId = session?.user?.id || lastSyncedUserRef.current;
-                const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
-                if (areProductListsEqual(prev, merged)) return prev;
-                saveProductsToLocalStorage(merged);
-                return merged;
-              });
-              try {
-                const nowTs = String(Date.now());
-                const nowIso = new Date().toISOString();
-                localStorage.setItem('srmart_last_sync_iso', nowIso);
-                localStorage.setItem('srmart_listings_last_fetch', nowTs);
-                sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
-              } catch (e) {}
-              setListingsError(null);
               try {
                 dbListings.forEach((item) => {
                   const sId = item.seller?.id || item.seller_id;
@@ -2154,16 +2072,67 @@ export function MarketplaceProvider({ children }) {
                   }
                 });
               } catch (e) {}
-
-              // Opportunistically trigger expired sold images cleanup in background for current user
-              try {
-                const activeUserId = session?.user?.id || lastSyncedUserRef.current;
-                if (activeUserId) {
-                  listingService.cleanupExpiredSoldImages(activeUserId);
-                }
-              } catch (e) {}
             }
+          } else {
+            // High-efficiency delta sync: all active IDs are present, just apply delta modifications & prunings
+            setProducts((prev) => {
+              const map = new Map((prev || []).map((p) => [String(p.id), p]));
+              deltaResult.forEach((d) => {
+                if (d && d.id) {
+                  if (d.status === 'available') {
+                    const existing = map.get(String(d.id)) || {};
+                    map.set(String(d.id), { ...existing, ...d });
+                  } else {
+                    const isOwner = Boolean(session?.user?.id && String(d.seller_id) === String(session.user.id));
+                    if (!isOwner) {
+                      map.delete(String(d.id));
+                    } else {
+                      const existing = map.get(String(d.id)) || {};
+                      map.set(String(d.id), { ...existing, ...d });
+                    }
+                  }
+                }
+              });
+
+              // Prune deleted listings
+              if (activeIdSet.size > 0) {
+                for (const [id, item] of map.entries()) {
+                  const isOwner = Boolean(
+                    (session?.user?.id && String(item?.seller_id) === String(session.user.id)) ||
+                    (currentUser?.id && String(item?.seller_id) === String(currentUser.id)) ||
+                    (currentUser?.id && String(item?.seller?.id) === String(currentUser.id))
+                  );
+                  const itemAgeMs = item?.created_at ? (Date.now() - new Date(item.created_at).getTime()) : 0;
+                  const isRecent = !item?.created_at || isNaN(itemAgeMs) || itemAgeMs < 2 * 60 * 60 * 1000;
+                  if (!isOwner && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
+                    map.delete(id);
+                  }
+                }
+              }
+
+              const merged = Array.from(map.values());
+              if (areProductListsEqual(prev, merged)) return prev;
+              saveProductsToLocalStorage(merged);
+              return merged;
+            });
+
+            const nowTs = String(Date.now());
+            const nowIso = new Date().toISOString();
+            try {
+              localStorage.setItem('srmart_last_sync_iso', nowIso);
+              localStorage.setItem('srmart_listings_last_fetch', nowTs);
+              sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
+            } catch (e) {}
+            setListingsError(null);
           }
+
+          // Opportunistically trigger expired sold images cleanup in background for current user
+          try {
+            const activeUserId = session?.user?.id || lastSyncedUserRef.current;
+            if (activeUserId) {
+              listingService.cleanupExpiredSoldImages(activeUserId).catch(() => {});
+            }
+          } catch (e) {}
         } catch (fetchErr) {
           console.warn('Error fetching Supabase initial listings:', fetchErr);
           const normalized = normalizeError(fetchErr, 'listing');
@@ -4645,7 +4614,16 @@ export function MarketplaceProvider({ children }) {
           listingService.getDeltaListings(lastSyncIso),
           listingService.getActiveListingIds()
         ]);
-        if (Array.isArray(delta)) {
+
+        if (Array.isArray(activeIds) && activeIds.length >= 0) {
+          updateTotalListingsCount(activeIds.length);
+          setHasMoreListings(activeIds.length > 36);
+        }
+
+        const localIdSet = new Set((products || []).map((p) => String(p.id)));
+        const hasMissingItems = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.some((id) => !localIdSet.has(id));
+
+        if (Array.isArray(delta) && !hasMissingItems && silent) {
           const nextSyncIso = new Date().toISOString();
           try {
             localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
@@ -4709,8 +4687,9 @@ export function MarketplaceProvider({ children }) {
         }
       }
 
-      // Initial or Full Sync if no local cache exists
-      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 18, status: 'available', bypassCache: true });
+      // Initial, manual, or full sync when missing listings are detected
+      const fetchLimit = Math.max(36, totalListingsCount || 36);
+      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: fetchLimit, status: 'available', bypassCache: true });
       if (fetchErr) throw fetchErr;
       const nextSyncIso = new Date().toISOString();
       try {
