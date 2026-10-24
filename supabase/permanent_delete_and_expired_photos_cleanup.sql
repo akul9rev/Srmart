@@ -110,7 +110,10 @@ BEGIN
   -- Strict Immutability on UPDATE: Allow listing dissociation (ON DELETE SET NULL)
   IF TG_OP = 'UPDATE' THEN
     IF NEW.listing_id IS NULL THEN
-      -- Listing was deleted or dissociated; keep the conversation and all messages intact
+      -- Listing was deleted or dissociated; preserve conversations and messages
+      IF NEW.id <> OLD.id OR NEW.buyer_id <> OLD.buyer_id OR NEW.seller_id <> OLD.seller_id THEN
+        RAISE EXCEPTION 'Conversation identity, buyer, and seller cannot be altered.';
+      END IF;
       RETURN NEW;
     END IF;
 
@@ -659,6 +662,7 @@ RETURNS TABLE (
 )
 LANGUAGE sql
 SECURITY DEFINER
+SET search_path = public, storage, pg_temp
 AS $$
   SELECT 
     'Remaining Photos in listing_images for Sold Listings' AS verification_check,

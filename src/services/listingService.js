@@ -1594,8 +1594,7 @@ export const listingService = {
         .select('id, seller_id, status, sold_at, auto_delete_at')
         .eq('seller_id', effectiveUserId)
         .or('status.eq.sold,status.eq.archived')
-        .not('auto_delete_at', 'is', null)
-        .lte('auto_delete_at', nowIso)
+        .or(`auto_delete_at.lte.${nowIso},sold_at.lte.${sevenDaysAgoIso}`)
         .limit(20);
       let count = 0;
 
