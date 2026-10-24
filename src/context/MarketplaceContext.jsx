@@ -102,7 +102,9 @@ const loadInitialProducts = () => {
         const realItemsOnly = parsed.filter(p =>
           p &&
           p.id &&
-          !String(p.id).includes('-00') &&
+          !String(p.id).startsWith('prod-00') &&
+          !String(p.id).startsWith('mock-') &&
+          !String(p.id).startsWith('item-00') &&
           p.status !== 'deleted' &&
           p.status !== 'hidden' &&
           !p.isDeleted &&
@@ -4539,7 +4541,7 @@ export function MarketplaceProvider({ children }) {
   const refreshListings = async (silent = false) => {
     if (!isSupabaseConfigured) return;
     const now = Date.now();
-    const lastFetch = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || '0', 10);
+    const lastFetch = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
     // If silent heartbeat and fetched less than 30s ago, skip redundant call
     if (silent && now - lastFetch < 30000) return;
 
@@ -4551,8 +4553,10 @@ export function MarketplaceProvider({ children }) {
       // only request what was updated or added since the last sync timestamp!
       const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
       const hasCachedProducts = Array.isArray(products) && products.length > 0;
+      const lastSyncTime = lastSyncIso ? new Date(lastSyncIso).getTime() : 0;
+      const isSyncValid = !isNaN(lastSyncTime) && lastSyncTime > 0 && (now - lastSyncTime < 24 * 60 * 60 * 1000);
 
-      if (hasCachedProducts && lastSyncIso && (now - lastFetch < 24 * 60 * 60 * 1000)) {
+      if (hasCachedProducts && lastSyncIso && isSyncValid) {
         const [delta, activeIds] = await Promise.all([
           listingService.getDeltaListings(lastSyncIso),
           listingService.getActiveListingIds()
@@ -4561,6 +4565,7 @@ export function MarketplaceProvider({ children }) {
           const nextSyncIso = new Date().toISOString();
           try {
             localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
+            localStorage.setItem('srmart_listings_last_fetch', String(now));
             sessionStorage.setItem('srmart_listings_last_fetch', String(now));
           } catch (e) {}
 
@@ -4614,7 +4619,7 @@ export function MarketplaceProvider({ children }) {
       }
 
       // Initial or Full Sync if no local cache exists
-      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 18, status: 'available' });
+      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: 18, status: 'available', bypassCache: true });
       if (fetchErr) throw fetchErr;
       const nextSyncIso = new Date().toISOString();
       try {

@@ -79,7 +79,7 @@ export const listingService = {
   /**
    * Fetch paginated listings with search, category filtering & sorting
    */
-  async getListings({ page = 1, limit = 18, category = 'All', searchQuery = '', sortBy = 'recent', status = 'available' } = {}) {
+  async getListings({ page = 1, limit = 18, category = 'All', searchQuery = '', sortBy = 'recent', status = 'available', bypassCache = false } = {}) {
     if (!isSupabaseConfigured) return { data: [], count: 0 };
 
     const cleanSearch = (searchQuery || '').trim().toLowerCase();
@@ -87,13 +87,15 @@ export const listingService = {
     const cacheKey = `${page}|${limit}|${category}|${cleanSearch}|${sortBy}|${cleanStatus}`;
 
     // 1. Return fresh cached query result if available within TTL
-    const cached = listingsQueryCache.get(cacheKey);
-    if (cached && (Date.now() - cached.timestamp < LISTINGS_QUERY_CACHE_TTL_MS)) {
-      return cached.data;
+    if (!bypassCache) {
+      const cached = listingsQueryCache.get(cacheKey);
+      if (cached && (Date.now() - cached.timestamp < LISTINGS_QUERY_CACHE_TTL_MS)) {
+        return cached.data;
+      }
     }
 
     // 2. Coalesce in-flight identical requests to eliminate duplicate simultaneous queries
-    if (inFlightListingsRequests.has(cacheKey)) {
+    if (!bypassCache && inFlightListingsRequests.has(cacheKey)) {
       return inFlightListingsRequests.get(cacheKey);
     }
 
@@ -110,7 +112,9 @@ export const listingService = {
               sortBy: sortBy || 'recent',
               status: cleanStatus,
             });
-            const edgeRes = await fetch(`/api/listings?${params.toString()}`);
+            const edgeRes = await fetch(`/api/listings?${params.toString()}`, {
+              headers: bypassCache ? { 'Cache-Control': 'no-cache' } : {},
+            });
             if (edgeRes.ok) {
               const edgeJson = await edgeRes.json();
               if (edgeJson && Array.isArray(edgeJson.data)) {

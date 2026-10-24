@@ -125,12 +125,12 @@ export async function onRequest(context) {
       count: totalCount !== null ? totalCount : (data || []).length,
     });
 
-    // ⚡ Edge Caching Headers: 30s at Cloudflare Edge, 0s in browser (must-revalidate), 2m stale-while-revalidate
-    const ttlSeconds = sinceTimestamp ? 15 : 30;
+    // ⚡ Edge Caching Headers: 5s at Cloudflare Edge, 0s in browser (must-revalidate)
+    const ttlSeconds = 5;
     const responseHeaders = new Headers({
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Cache-Control': `public, max-age=0, must-revalidate, s-maxage=${ttlSeconds}, stale-while-revalidate=120`,
+      'Cache-Control': `public, max-age=0, must-revalidate, s-maxage=${ttlSeconds}`,
       'CDN-Cache-Control': `max-age=${ttlSeconds}`,
       'Cloudflare-CDN-Cache-Control': `max-age=${ttlSeconds}`,
     });
