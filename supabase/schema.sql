@@ -1805,6 +1805,45 @@ CREATE TRIGGER trg_auto_unlink_expired_saved_items
   EXECUTE FUNCTION public.fn_auto_unlink_expired_saved_items();
 
 
+-- Verification Function: get_listings_cleanup_summary
+DROP FUNCTION IF EXISTS public.get_listings_cleanup_summary();
+CREATE OR REPLACE FUNCTION public.get_listings_cleanup_summary()
+RETURNS TABLE (
+  verification_check TEXT,
+  count_in_database INT
+)
+LANGUAGE sql
+SECURITY DEFINER
+AS $$
+  SELECT 
+    'Remaining Photos in listing_images for Sold Listings' AS verification_check,
+    (SELECT count(*)::int FROM public.listing_images WHERE listing_id IN (SELECT id FROM public.listings WHERE status = 'sold')) AS count_in_database
+  UNION ALL
+  SELECT 
+    'Orphan Photos in listing_images (No listing exists)',
+    (SELECT count(*)::int FROM public.listing_images WHERE listing_id NOT IN (SELECT id FROM public.listings))
+  UNION ALL
+  SELECT 
+    'Remaining Sold Items in saved_items table',
+    (SELECT count(*)::int FROM public.saved_items WHERE listing_id IN (SELECT id FROM public.listings WHERE status = 'sold'))
+  UNION ALL
+  SELECT 
+    'Sold Listings with Photos Purged = true (Data Kept For Seller Only)',
+    (SELECT count(*)::int FROM public.listings WHERE status = 'sold' AND specifications->>'photos_purged' = 'true')
+  UNION ALL
+  SELECT 
+    'Active Available Listings in Database',
+    (SELECT count(*)::int FROM public.listings WHERE status = 'available')
+  UNION ALL
+  SELECT 
+    'Remaining Files in Storage Bucket listing-images',
+    (SELECT count(*)::int FROM storage.objects WHERE bucket_id = 'listing-images');
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_listings_cleanup_summary() TO authenticated, service_role, postgres;
+
+
+
 
 
 
