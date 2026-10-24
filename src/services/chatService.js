@@ -1192,31 +1192,36 @@ export const chatService = {
     let listingUuid = listing.id;
     let sellerUuid = listing.seller?.id || listing.seller_id;
 
-    // Look up actual listing row from Supabase to guarantee exact UUID and exact seller_id
-    try {
-      const queryTerm = listingUuid || listing.slug || listing.id;
-      if (queryTerm) {
-        const isQueryUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(queryTerm));
-        let query = supabase.from('listings').select('id, seller_id');
-        if (isQueryUuid) {
-          query = query.or(`id.eq.${queryTerm},slug.eq.${queryTerm}`);
-        } else {
-          query = query.eq('slug', String(queryTerm));
-        }
-        const { data: dbItem } = await query.maybeSingle();
+    // Look up actual listing row from Supabase only if UUIDs are missing or need slug resolution
+    const hasValidListingUuid = listingUuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(listingUuid));
+    const hasValidSellerUuid = sellerUuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(sellerUuid));
 
-        if (dbItem?.id) {
-          listingUuid = dbItem.id;
-          if (dbItem.seller_id) sellerUuid = dbItem.seller_id;
-        }
-      }
+    if (!hasValidListingUuid || !hasValidSellerUuid) {
+      try {
+        const queryTerm = listingUuid || listing.slug || listing.id;
+        if (queryTerm) {
+          const isQueryUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(queryTerm));
+          let query = supabase.from('listings').select('id, seller_id');
+          if (isQueryUuid) {
+            query = query.or(`id.eq.${queryTerm},slug.eq.${queryTerm}`);
+          } else {
+            query = query.eq('slug', String(queryTerm));
+          }
+          const { data: dbItem } = await query.maybeSingle();
 
-      if (!sellerUuid && listingUuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(listingUuid))) {
-        const { data: itemData } = await supabase.from('listings').select('seller_id').eq('id', listingUuid).maybeSingle();
-        if (itemData?.seller_id) sellerUuid = itemData.seller_id;
+          if (dbItem?.id) {
+            listingUuid = dbItem.id;
+            if (dbItem.seller_id) sellerUuid = dbItem.seller_id;
+          }
+        }
+
+        if (!sellerUuid && listingUuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(listingUuid))) {
+          const { data: itemData } = await supabase.from('listings').select('seller_id').eq('id', listingUuid).maybeSingle();
+          if (itemData?.seller_id) sellerUuid = itemData.seller_id;
+        }
+      } catch (e) {
+        console.warn('Listing lookup notice:', e);
       }
-    } catch (e) {
-      console.warn('Listing lookup notice:', e);
     }
 
     let activeBuyerId = buyerId;

@@ -508,6 +508,29 @@ export const listingService = {
 
     const fetchPromise = (async () => {
       try {
+        // ⚡ Try Cloudflare Edge Cached API first (0 Supabase PostgREST bytes!)
+        if (typeof window !== 'undefined' && typeof fetch === 'function') {
+          try {
+            const edgeRes = await fetch(`/api/listings?category=${encodeURIComponent(category)}&limit=${limit + 2}`);
+            if (edgeRes.ok) {
+              const edgeJson = await edgeRes.json();
+              if (edgeJson && Array.isArray(edgeJson.data)) {
+                const cleanExclude = String(excludeId || '').trim().toLowerCase();
+                const filtered = edgeJson.data
+                  .filter((item) => {
+                    if (!item) return false;
+                    const itemId = String(item.id || '').toLowerCase();
+                    const itemSlug = String(item.slug || '').toLowerCase();
+                    return itemId !== cleanExclude && itemSlug !== cleanExclude;
+                  })
+                  .slice(0, limit);
+                setBoundedCache(relatedListingsCache, cacheKey, { timestamp: Date.now(), data: filtered }, 50);
+                return filtered;
+              }
+            }
+          } catch (edgeErr) {}
+        }
+
         let query = supabase
           .from('listings')
           .select(
@@ -731,13 +754,6 @@ export const listingService = {
           department: (listingData.sellerDepartment && listingData.sellerDepartment !== 'Engineering' && listingData.sellerDepartment !== '—') ? listingData.sellerDepartment : '—',
           year_of_study: (listingData.sellerYear && listingData.sellerYear !== 'Student' && listingData.sellerYear !== '—') ? listingData.sellerYear : '—',
         });
-      } else {
-        await supabase.from('profiles').update({
-          full_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'SRM Student',
-          department: (listingData.sellerDepartment && listingData.sellerDepartment !== 'Engineering' && listingData.sellerDepartment !== '—') ? listingData.sellerDepartment : '—',
-          year_of_study: (listingData.sellerYear && listingData.sellerYear !== 'Student' && listingData.sellerYear !== '—') ? listingData.sellerYear : '—',
-          updated_at: new Date().toISOString(),
-        }).eq('id', effectiveSellerId);
       }
     } catch (profErr) {
       console.warn('Seller profile sync notice:', profErr);
