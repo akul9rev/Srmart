@@ -24,7 +24,7 @@ export async function onRequest(context) {
   }
 
   const slugParam = Array.isArray(routeParams.slug) ? routeParams.slug.join('/') : (routeParams.slug || '');
-  const cleanSlug = decodeURIComponent(slugParam).replace(/\/+$/, '').trim();
+  const cleanSlug = decodeURIComponent(slugParam).replace(/\/+$/, '').replace(/[,()"'\\;%]/g, '').trim();
 
   if (!cleanSlug) {
     return new Response(JSON.stringify({ error: 'Missing slug' }), {

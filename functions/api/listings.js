@@ -72,7 +72,7 @@ export async function onRequest(context) {
     }
 
     if (searchQuery) {
-      const q = searchQuery.replace(/[,()"'\\;%]/g, ' ').replace(/\s+/g, ' ').trim();
+      const q = searchQuery.replace(/[.,()"'\\;%]/g, ' ').replace(/\s+/g, ' ').trim();
       if (q) {
         params.set('or', `(title.ilike.%${q}%,short_description.ilike.%${q}%,category.ilike.%${q}%)`);
       }

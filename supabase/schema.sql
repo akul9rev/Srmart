@@ -483,7 +483,7 @@ CREATE POLICY "Users can remove their own saved items"
 -- =========================================================================
 CREATE TABLE IF NOT EXISTS public.conversations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  listing_id UUID NOT NULL REFERENCES public.listings(id) ON DELETE CASCADE,
+  listing_id UUID REFERENCES public.listings(id) ON DELETE SET NULL,
   buyer_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   seller_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   last_message TEXT DEFAULT '',
@@ -494,11 +494,14 @@ CREATE TABLE IF NOT EXISTS public.conversations (
   CONSTRAINT check_buyer_not_seller CHECK (buyer_id <> seller_id)
 );
 
+ALTER TABLE public.conversations ALTER COLUMN listing_id DROP NOT NULL;
+
 ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
 
 CREATE INDEX IF NOT EXISTS idx_conversations_buyer_last_msg ON public.conversations(buyer_id, last_message_at DESC NULLS LAST);
 CREATE INDEX IF NOT EXISTS idx_conversations_seller_last_msg ON public.conversations(seller_id, last_message_at DESC NULLS LAST);
 CREATE INDEX IF NOT EXISTS idx_conversations_last_message_at ON public.conversations(last_message_at DESC NULLS LAST);
+CREATE INDEX IF NOT EXISTS idx_conversations_listing_id ON public.conversations(listing_id);
 
 -- Database Validation Trigger to prevent spoofing seller_id or buyer_id
 CREATE OR REPLACE FUNCTION public.validate_conversation_participants()
@@ -824,6 +827,9 @@ CREATE TABLE IF NOT EXISTS public.reports (
 
 ALTER TABLE public.reports ENABLE ROW LEVEL SECURITY;
 
+CREATE INDEX IF NOT EXISTS idx_reports_listing_id ON public.reports(listing_id);
+CREATE INDEX IF NOT EXISTS idx_reports_reporter_id ON public.reports(reporter_id);
+
 DROP POLICY IF EXISTS "Authenticated users can submit reports" ON public.reports;
 CREATE POLICY "Authenticated users can submit reports"
   ON public.reports FOR INSERT TO authenticated 
@@ -903,6 +909,7 @@ CREATE INDEX IF NOT EXISTS idx_notifications_message_id ON public.notifications(
 CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON public.notifications(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON public.notifications(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_unread_fast ON public.notifications(user_id) WHERE read = false;
+CREATE INDEX IF NOT EXISTS idx_notifications_listing_id ON public.notifications(listing_id);
 
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
