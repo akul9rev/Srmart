@@ -1526,4 +1526,157 @@ CREATE POLICY "Users can delete own spam conversations"
   USING (auth.uid() = user_id);
 
 
+-- =========================================================================
+-- 16. PERMANENT DELETION & EXPIRED PHOTOS PURGE RPCS
+-- =========================================================================
+
+-- Stored procedure: delete_listing_permanently
+DROP FUNCTION IF EXISTS public.delete_listing_permanently(UUID);
+DROP FUNCTION IF EXISTS public.delete_listing_permanently(TEXT);
+CREATE OR REPLACE FUNCTION public.delete_listing_permanently(p_listing_id TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_target_id UUID;
+  v_seller_id UUID;
+  v_cover_url TEXT;
+  v_image_urls TEXT[];
+BEGIN
+  IF p_listing_id ~ '^[0-9a-fA-F-]{36}$' THEN
+    SELECT id, seller_id, cover_image_url INTO v_target_id, v_seller_id, v_cover_url FROM public.listings WHERE id = p_listing_id::UUID;
+  ELSE
+    SELECT id, seller_id, cover_image_url INTO v_target_id, v_seller_id, v_cover_url FROM public.listings WHERE slug = p_listing_id LIMIT 1;
+  END IF;
+
+  IF v_target_id IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Listing not found');
+  END IF;
+
+  -- Security check: caller must be listing owner or service_role/postgres
+  IF (auth.uid() IS NULL OR auth.uid() <> v_seller_id) AND current_user NOT IN ('postgres', 'service_role') THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Unauthorized');
+  END IF;
+
+  -- 1. Collect image URLs before deletion
+  SELECT array_agg(image_url) INTO v_image_urls
+  FROM public.listing_images
+  WHERE listing_id = v_target_id;
+
+  IF v_cover_url IS NOT NULL THEN
+    v_image_urls := array_append(COALESCE(v_image_urls, ARRAY[]::TEXT[]), v_cover_url);
+  END IF;
+
+  -- 2. Preserve conversations: dissociate from listing so chats & messages remain intact
+  UPDATE public.conversations
+  SET listing_id = NULL
+  WHERE listing_id = v_target_id;
+
+  -- 3. Dissociate notifications
+  UPDATE public.notifications
+  SET listing_id = NULL
+  WHERE listing_id = v_target_id;
+
+  -- 4. Delete child records
+  DELETE FROM public.listing_images WHERE listing_id = v_target_id;
+  DELETE FROM public.saved_items WHERE listing_id = v_target_id;
+  DELETE FROM public.reports WHERE listing_id = v_target_id;
+
+  -- 5. Total deletion from public.listings table
+  DELETE FROM public.listings WHERE id = v_target_id;
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'listing_id', v_target_id,
+    'image_urls', COALESCE(v_image_urls, ARRAY[]::TEXT[])
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.delete_listing_permanently(TEXT) TO authenticated, service_role, postgres;
+
+
+-- Stored procedure: purge_expired_sold_listing_images
+CREATE OR REPLACE FUNCTION public.purge_expired_sold_listing_images(p_listing_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_listing RECORD;
+  v_image_urls TEXT[];
+  v_deleted_count INT := 0;
+BEGIN
+  SELECT id, seller_id, status, sold_at, auto_delete_at, specifications, cover_image_url
+  INTO v_listing
+  FROM public.listings
+  WHERE id = p_listing_id;
+
+  IF v_listing.id IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Listing not found');
+  END IF;
+
+  -- Authorization check: caller must be listing owner, admin/postgres, OR the listing is genuinely sold and expired
+  IF current_user NOT IN ('postgres', 'service_role') 
+     AND (auth.uid() IS NULL OR auth.uid() <> v_listing.seller_id)
+     AND NOT (v_listing.status IN ('sold', 'archived') AND (
+       (v_listing.auto_delete_at IS NOT NULL AND v_listing.auto_delete_at <= NOW())
+       OR (v_listing.sold_at IS NOT NULL AND v_listing.sold_at <= NOW() - INTERVAL '7 days')
+     )) THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Unauthorized');
+  END IF;
+
+  -- 1. Collect image URLs
+  SELECT array_agg(image_url) INTO v_image_urls
+  FROM public.listing_images
+  WHERE listing_id = p_listing_id;
+
+  IF v_listing.cover_image_url IS NOT NULL THEN
+    v_image_urls := array_append(COALESCE(v_image_urls, ARRAY[]::TEXT[]), v_listing.cover_image_url);
+  END IF;
+
+  -- 2. Delete database records from listing_images
+  DELETE FROM public.listing_images WHERE listing_id = p_listing_id;
+  GET DIAGNOSTICS v_deleted_count = ROW_COUNT;
+
+  -- 3. Delete from saved_items
+  DELETE FROM public.saved_items WHERE listing_id = p_listing_id;
+
+  -- 4. Strip photos from specifications, mark photos_purged = true, keep listing row with status = 'sold'
+  UPDATE public.listings
+  SET status = 'sold',
+      cover_image_url = NULL,
+      specifications = (
+        COALESCE(specifications, '{}'::jsonb)
+        - 'coverImage'
+        - 'cover_image'
+        - 'originalImages'
+        - 'coverViewImages'
+        - 'coverViewConfigs'
+        - 'savedCropConfigs'
+        - 'image'
+        - 'images'
+        - 'photos'
+        || jsonb_build_object('photos_purged', true)
+      ),
+      auto_delete_at = NULL,
+      updated_at = NOW()
+  WHERE id = p_listing_id;
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'listing_id', p_listing_id,
+    'rows_deleted', v_deleted_count,
+    'image_urls', COALESCE(v_image_urls, ARRAY[]::TEXT[])
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.purge_expired_sold_listing_images(UUID) TO authenticated, service_role, postgres;
+
+
+
 
