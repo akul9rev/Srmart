@@ -1678,5 +1678,133 @@ $$;
 GRANT EXECUTE ON FUNCTION public.purge_expired_sold_listing_images(UUID) TO authenticated, service_role, postgres;
 
 
+-- Stored procedure: cleanup_all_expired_sold_images
+CREATE OR REPLACE FUNCTION public.cleanup_all_expired_sold_images()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_rec RECORD;
+  v_purged_count INT := 0;
+  v_res JSONB;
+BEGIN
+  FOR v_rec IN
+    SELECT id
+    FROM public.listings
+    WHERE (status = 'sold' OR status = 'archived')
+      AND (
+        (auto_delete_at IS NOT NULL AND auto_delete_at <= NOW())
+        OR (sold_at IS NOT NULL AND sold_at <= NOW() - INTERVAL '7 days')
+        OR (sold_at IS NULL AND created_at <= NOW() - INTERVAL '7 days')
+        OR (specifications->>'photos_purged' = 'true')
+      )
+  LOOP
+    v_res := public.purge_expired_sold_listing_images(v_rec.id);
+    IF (v_res->>'success')::BOOLEAN THEN
+      v_purged_count := v_purged_count + 1;
+    END IF;
+  END LOOP;
+
+  -- Also purge orphaned records from listing_images where listing no longer exists
+  DELETE FROM public.listing_images WHERE listing_id NOT IN (SELECT id FROM public.listings);
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'purged_listings', v_purged_count
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.cleanup_all_expired_sold_images() TO authenticated, service_role, postgres;
+
+
+-- RPC helper to retrieve orphan & expired storage paths for Storage API
+CREATE OR REPLACE FUNCTION public.get_orphan_storage_paths()
+RETURNS TABLE (storage_path TEXT)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, storage
+AS $$
+  SELECT so.name AS storage_path
+  FROM storage.objects so
+  WHERE so.bucket_id = 'listing-images'
+    AND so.created_at < NOW() - INTERVAL '24 hours'
+    AND so.name NOT LIKE '%/chat_%'
+    AND so.name NOT IN (
+      -- Active listing images
+      SELECT DISTINCT 
+        COALESCE(
+          li.storage_path,
+          split_part(substring(li.image_url from position('/listing-images/' in image_url) + 16), '?', 1)
+        )
+      FROM public.listing_images li
+      JOIN public.listings l ON l.id = li.listing_id
+      WHERE l.status = 'available'
+
+      UNION
+
+      -- Active profile avatars
+      SELECT DISTINCT
+        split_part(substring(p.avatar_url from position('/listing-images/' in p.avatar_url) + 16), '?', 1)
+      FROM public.profiles p
+      WHERE p.avatar_url IS NOT NULL 
+        AND p.avatar_url LIKE '%/listing-images/%'
+
+      UNION
+
+      -- Active cover images in cover_image_url column
+      SELECT DISTINCT
+        split_part(substring(l.cover_image_url from position('/listing-images/' in l.cover_image_url) + 16), '?', 1)
+      FROM public.listings l
+      WHERE l.status = 'available' 
+        AND l.cover_image_url LIKE '%/listing-images/%'
+
+      UNION
+
+      -- Active cover images in specifications
+      SELECT DISTINCT
+        split_part(substring((l.specifications->>'coverImage') from position('/listing-images/' in (l.specifications->>'coverImage')) + 16), '?', 1)
+      FROM public.listings l
+      WHERE l.status = 'available' 
+        AND l.specifications->>'coverImage' LIKE '%/listing-images/%'
+    )
+  LIMIT 50;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_orphan_storage_paths() TO authenticated, service_role, postgres;
+
+
+-- Trigger to automatically unlink expired sold or deleted listings from buyers' saved_items
+CREATE OR REPLACE FUNCTION public.fn_auto_unlink_expired_saved_items()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+BEGIN
+  IF (NEW.status IN ('sold', 'archived') AND (
+        (NEW.sold_at IS NOT NULL AND NEW.sold_at <= NOW() - INTERVAL '7 days')
+        OR (NEW.auto_delete_at IS NOT NULL AND NEW.auto_delete_at <= NOW())
+        OR (NEW.specifications->>'photos_purged' IN ('true', 'TRUE', 't'))
+     ))
+     OR NEW.status IN ('deleted', 'hidden')
+  THEN
+    DELETE FROM public.saved_items WHERE listing_id = NEW.id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_auto_unlink_expired_saved_items ON public.listings;
+CREATE TRIGGER trg_auto_unlink_expired_saved_items
+  AFTER INSERT OR UPDATE OF status, sold_at, auto_delete_at, specifications
+  ON public.listings
+  FOR EACH ROW
+  EXECUTE FUNCTION public.fn_auto_unlink_expired_saved_items();
+
+
+
 
 
