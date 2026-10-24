@@ -110,13 +110,16 @@ export function calculateRecommendedScore(
     }
   }
 
-  // Bounded total out of 55
+  // 6. New Listing Launch Boost (0-20 pts: New items posted in last 24h get immediate visibility on campus)
+  const newLaunchBoost = ageHours < 24 ? 20 : (ageHours < 48 ? 10 : 0);
+
+  // Bounded total score
   const validFreshness = Number.isFinite(freshnessScore) ? freshnessScore : 0;
   const validSaves = Number.isFinite(savesScore) ? savesScore : 0;
   const validInquiries = Number.isFinite(inquiriesScore) ? inquiriesScore : 0;
   const validPhoto = Number.isFinite(photoScore) ? photoScore : 0;
   const validAffinity = Number.isFinite(affinityScore) ? affinityScore : 0;
-  return validFreshness + validSaves + validInquiries + validPhoto + validAffinity;
+  return validFreshness + validSaves + validInquiries + validPhoto + validAffinity + newLaunchBoost;
 }
 
 /**

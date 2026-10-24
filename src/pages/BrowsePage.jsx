@@ -475,7 +475,11 @@ export default function BrowsePage({ onNavigate }) {
 
       newItems.forEach((item) => {
         const freshIdx = freshSorted.findIndex((f) => f && String(f.id) === String(item.id));
-        if (firstExistingIndexInFresh !== -1 && freshIdx !== -1 && freshIdx < firstExistingIndexInFresh) {
+        const itemDate = item.created_at || item.createdAt || item.listedDate;
+        const itemTime = itemDate ? new Date(itemDate).getTime() : 0;
+        const isRecentPost = !itemTime || (Date.now() - itemTime < 24 * 60 * 60 * 1000);
+
+        if (isRecentPost || (firstExistingIndexInFresh !== -1 && freshIdx !== -1 && freshIdx < firstExistingIndexInFresh)) {
           prepended.push(item);
         } else {
           appended.push(item);

@@ -330,64 +330,74 @@ export function MarketplaceProvider({ children }) {
     currentUserRef.current = currentUser;
   }, [currentUser]);
 
-  // Merge incoming public listings with user's own listings in prev to prevent active item count flickering
-  const mergeWithUserOwnListings = (incomingListings, prevListings, userId) => {
+  // Merge incoming public listings with existing listings in prev to prevent newly posted or paginated items from disappearing
+  const mergeWithUserOwnListings = (incomingListings, prevListings) => {
     if (!Array.isArray(incomingListings)) return prevListings || [];
+    const deletedIds = getDeletedListingIds();
     const map = new Map();
-    // 1. Add all incoming public listings from server
+    const nowMs = Date.now();
+
+    // 1. First populate map with valid existing listings from prevListings (preserving pagination, user's own listings, and recent posts)
+    if (Array.isArray(prevListings)) {
+      prevListings.forEach((p) => {
+        if (!p || !p.id) return;
+        const pIdStr = String(p.id).toLowerCase();
+        const pSlugStr = String(p.slug || '').toLowerCase();
+        if (
+          deletedIds.has(pIdStr) ||
+          (pSlugStr && deletedIds.has(pSlugStr)) ||
+          p.status === 'deleted' ||
+          p.status === 'hidden' ||
+          p.isDeleted
+        ) {
+          return;
+        }
+
+        const isSold = p.status === 'sold' || p.status === 'archived';
+        const isPastGrace = isSold && Boolean(
+          p.photos_purged ||
+          p.specifications?.photos_purged ||
+          (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
+          (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+        );
+        if (isPastGrace) return;
+
+        map.set(String(p.id), p);
+      });
+    }
+
+    // 2. Overwrite / merge with incoming fresh listings from server
     incomingListings.forEach((p) => {
-      if (p && p.id) {
+      if (!p || !p.id) return;
+      const pIdStr = String(p.id).toLowerCase();
+      const pSlugStr = String(p.slug || '').toLowerCase();
+      if (
+        deletedIds.has(pIdStr) ||
+        (pSlugStr && deletedIds.has(pSlugStr)) ||
+        p.status === 'deleted' ||
+        p.status === 'hidden' ||
+        p.isDeleted
+      ) {
+        map.delete(String(p.id));
+        return;
+      }
+      const existing = map.get(String(p.id));
+      if (existing) {
+        map.set(String(p.id), {
+          ...existing,
+          ...p,
+          seller: p.seller || existing.seller,
+          seller_id: p.seller_id || existing.seller_id,
+          // Preserve valid photos if incoming server record temporarily lacks them
+          images: hasValidListingImages(p) ? p.images : (existing.images || p.images),
+          image: hasValidListingImages(p) ? p.image : (existing.image || p.image),
+          coverImage: hasValidListingImages(p) ? p.coverImage : (existing.coverImage || p.coverImage),
+        });
+      } else {
         map.set(String(p.id), p);
       }
     });
-    // 2. Retain user-owned listings AND user-saved listings from prev so they never get wiped during background sync
-    const effectiveUserId = userId || currentUserRef.current?.id;
-    const savedIdsSet = new Set(
-      Array.isArray(savedProductIdsRef.current)
-        ? savedProductIdsRef.current.map((id) => String(id).toLowerCase())
-        : []
-    );
 
-    if (Array.isArray(prevListings)) {
-      const uIdStr = effectiveUserId ? String(effectiveUserId).toLowerCase() : null;
-      prevListings.forEach((p) => {
-        if (!p || !p.id) return;
-        if (p.status === 'deleted' || p.isDeleted) return;
-        const sId = p.seller?.id || p.seller_id;
-        const isUserOwned = Boolean(uIdStr && sId && String(sId).toLowerCase() === uIdStr);
-        const pIdStr = String(p.id).toLowerCase();
-        const pSlugStr = String(p.slug || '').toLowerCase();
-        const isUserSaved = savedIdsSet.has(pIdStr) || (pSlugStr && savedIdsSet.has(pSlugStr));
-
-        // If an item is NOT user-owned, but was previously saved, do NOT retain it if it's sold past 7 days
-        if (isUserSaved && !isUserOwned) {
-          const nowMs = Date.now();
-          const isSold = p.status === 'sold' || p.status === 'archived';
-          const isPastGrace = isSold && Boolean(
-            p.photos_purged ||
-            p.specifications?.photos_purged ||
-            (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
-            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
-          );
-          if (isPastGrace) return;
-        }
-
-        if (isUserOwned || isUserSaved) {
-          const key = String(p.id);
-          if (!map.has(key)) {
-            map.set(key, p);
-          } else {
-            const existing = map.get(key);
-            map.set(key, {
-              ...p,
-              ...existing,
-              seller: existing.seller || p.seller,
-              seller_id: existing.seller_id || p.seller_id,
-            });
-          }
-        }
-      });
-    }
     return Array.from(map.values());
   };
 
@@ -1982,12 +1992,19 @@ export function MarketplaceProvider({ children }) {
                   }
                 });
 
-                // 2. Prune deleted listings if activeIds was successfully fetched
+                // 2. Prune deleted listings if activeIds was successfully fetched (protecting recently created listings)
                 if (Array.isArray(activeIds) && activeIds.length > 0) {
                   const activeIdSet = new Set(activeIds.map(String));
                   for (const [id, item] of map.entries()) {
-                    const isOwner = Boolean(session?.user?.id && String(item?.seller_id) === String(session.user.id));
-                    if (!isOwner && item?.status === 'available' && !activeIdSet.has(id)) {
+                    const isOwner = Boolean(
+                      (session?.user?.id && String(item?.seller_id) === String(session.user.id)) ||
+                      (currentUser?.id && String(item?.seller_id) === String(currentUser.id)) ||
+                      (currentUser?.id && String(item?.seller?.id) === String(currentUser.id))
+                    );
+                    const itemAgeMs = item?.created_at ? (Date.now() - new Date(item.created_at).getTime()) : 0;
+                    // Never prune recent listings (created within 2 hours) or owner's listings because of Cloudflare Edge caching
+                    const isRecent = !item?.created_at || isNaN(itemAgeMs) || itemAgeMs < 2 * 60 * 60 * 1000;
+                    if (!isOwner && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
                       map.delete(id);
                     }
                   }
@@ -2333,7 +2350,14 @@ export function MarketplaceProvider({ children }) {
                   setProducts((prev) => {
                     const existsIdx = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
                     const next = existsIdx !== -1 
-                      ? prev.map((p, i) => (i === existsIdx ? { ...p, ...freshListing } : p))
+                      ? prev.map((p, i) => (i === existsIdx ? {
+                          ...p,
+                          ...freshListing,
+                          images: hasValidListingImages(freshListing) ? freshListing.images : (p.images || freshListing.images),
+                          image: hasValidListingImages(freshListing) ? freshListing.image : (p.image || freshListing.image),
+                          coverImage: hasValidListingImages(freshListing) ? freshListing.coverImage : (p.coverImage || freshListing.coverImage),
+                          cover_image_url: hasValidListingImages(freshListing) ? freshListing.cover_image_url : (p.cover_image_url || freshListing.cover_image_url),
+                        } : p))
                       : [freshListing, ...prev];
                     saveProductsToLocalStorage(next);
                     return next;
@@ -4568,8 +4592,8 @@ export function MarketplaceProvider({ children }) {
                   (currentUser?.id && String(item?.seller?.id) === String(currentUser.id))
                 );
                 const itemAgeMs = item?.created_at ? (Date.now() - new Date(item.created_at).getTime()) : 0;
-                // Never prune recent listings (created within 15 minutes) or owner's listings because of Cloudflare Edge caching
-                const isRecent = !item?.created_at || isNaN(itemAgeMs) || itemAgeMs < 15 * 60 * 1000;
+                // Never prune recent listings (created within 2 hours) or owner's listings because of Cloudflare Edge caching
+                const isRecent = !item?.created_at || isNaN(itemAgeMs) || itemAgeMs < 2 * 60 * 60 * 1000;
                 if (!isOwner && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
                   map.delete(id);
                 }
