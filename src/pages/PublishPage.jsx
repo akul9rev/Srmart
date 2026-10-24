@@ -1392,6 +1392,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         removeFromStorage(LEGACY_STORAGE_KEY);
       }
       setHasRestoredDraft(false);
+      try {
+        sessionStorage.removeItem('srmart_browse_scroll_pos');
+        sessionStorage.removeItem('srmart_scroll_/browse');
+        sessionStorage.removeItem('srmart_browse_visible_count');
+      } catch (e) {}
     } catch (err) {
       console.error('Error publishing listing:', err);
       const normalized = normalizeError(err, 'publish');

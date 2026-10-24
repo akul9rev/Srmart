@@ -4488,6 +4488,13 @@ export function MarketplaceProvider({ children }) {
       }
 
       setProducts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+      updateTotalListingsCount((prev) => (typeof prev === 'number' ? prev + 1 : prev));
+
+      try {
+        localStorage.setItem('srmart_last_sync_iso', new Date().toISOString());
+        sessionStorage.removeItem('srmart_browse_scroll_pos');
+        sessionStorage.removeItem('srmart_scroll_/browse');
+      } catch (e) {}
 
       try {
         listingsChannelRef.current?.send({
@@ -4552,12 +4559,18 @@ export function MarketplaceProvider({ children }) {
               }
             });
 
-            // Prune deleted listings using activeIds
+            // Prune deleted listings using activeIds (respecting Edge Cache latency for newly created listings)
             if (Array.isArray(activeIds) && activeIds.length > 0) {
               const activeIdSet = new Set(activeIds.map(String));
               for (const [id, item] of map.entries()) {
-                const isOwner = Boolean(currentUser?.id && String(item?.seller_id) === String(currentUser.id));
-                if (!isOwner && item?.status === 'available' && !activeIdSet.has(id)) {
+                const isOwner = Boolean(
+                  (currentUser?.id && String(item?.seller_id) === String(currentUser.id)) ||
+                  (currentUser?.id && String(item?.seller?.id) === String(currentUser.id))
+                );
+                const itemAgeMs = item?.created_at ? (Date.now() - new Date(item.created_at).getTime()) : 0;
+                // Never prune recent listings (created within 15 minutes) or owner's listings because of Cloudflare Edge caching
+                const isRecent = !item?.created_at || isNaN(itemAgeMs) || itemAgeMs < 15 * 60 * 1000;
+                if (!isOwner && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
                   map.delete(id);
                 }
               }

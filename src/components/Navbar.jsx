@@ -14,6 +14,9 @@ export default function Navbar({ currentPath, onNavigate }) {
       setSelectedCategory?.('All');
       try {
         sessionStorage.removeItem('srmart_selected_category');
+        sessionStorage.removeItem('srmart_search_query');
+        sessionStorage.removeItem('srmart_browse_scroll_pos');
+        sessionStorage.removeItem('srmart_scroll_/browse');
       } catch {}
     }
     if (typeof onNavigate === 'function') {

@@ -454,17 +454,35 @@ export default function BrowsePage({ onNavigate }) {
           return !isDeletedOrSold;
         });
 
-      // 2. New pagination items or incoming items append strictly at the BOTTOM in freshSorted order
-      const newAppendedItems = freshSorted.filter((f) => {
+      // 2. Incoming items: partition into prepended (new/higher-ranked) and appended (paginated older)
+      const newItems = freshSorted.filter((f) => {
         if (!f || !f.id) return false;
         return !displayedIdSet.has(String(f.id));
       });
 
-      if (newAppendedItems.length > 0) hasAnyChange = true;
+      if (newItems.length > 0) hasAnyChange = true;
 
       if (!hasAnyChange) return prev; // Identical: skip re-rendering entirely!
 
-      return newAppendedItems.length > 0 ? [...updatedInPlace, ...newAppendedItems] : updatedInPlace;
+      if (newItems.length === 0) return updatedInPlace;
+      if (updatedInPlace.length === 0) return freshSorted;
+
+      const firstExistingId = String(updatedInPlace[0].id);
+      const firstExistingIndexInFresh = freshSorted.findIndex((f) => f && String(f.id) === firstExistingId);
+
+      const prepended = [];
+      const appended = [];
+
+      newItems.forEach((item) => {
+        const freshIdx = freshSorted.findIndex((f) => f && String(f.id) === String(item.id));
+        if (firstExistingIndexInFresh !== -1 && freshIdx !== -1 && freshIdx < firstExistingIndexInFresh) {
+          prepended.push(item);
+        } else {
+          appended.push(item);
+        }
+      });
+
+      return [...prepended, ...updatedInPlace, ...appended];
     });
   }, [freshSorted, filterKey]);
 

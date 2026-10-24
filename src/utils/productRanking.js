@@ -268,11 +268,7 @@ export function sortProducts(
     if (a.isAvailable && !b.isAvailable) return -1;
     if (!a.isAvailable && b.isAvailable) return 1;
 
-    // 2. Ownership Tier: Push logged-in user's own items to the last
-    if (!a.isOwnListing && b.isOwnListing) return -1;
-    if (a.isOwnListing && !b.isOwnListing) return 1;
-
-    // 3. Score comparison (55-point recommendation model)
+    // 2. Score comparison (55-point recommendation model)
     if (b.score !== a.score) {
       return b.score - a.score;
     }
