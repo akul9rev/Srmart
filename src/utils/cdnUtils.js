@@ -23,7 +23,7 @@ export function getOptimizedImageUrl(url) {
 
   try {
     const parsed = new URL(url);
-    if (parsed.hostname.endsWith('.supabase.co') && parsed.pathname.includes('/storage/v1/object/public/')) {
+    if (parsed.hostname.endsWith('.supabase.co') && (parsed.pathname.includes('/storage/v1/object/public/') || parsed.pathname.includes('/storage/v1/render/image/public/'))) {
       const cleanCdn = cdnBase.replace(/\/+$/, '');
       return `${cleanCdn}${parsed.pathname}${parsed.search}`;
     }
