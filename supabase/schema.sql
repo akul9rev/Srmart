@@ -221,21 +221,34 @@ CREATE TABLE IF NOT EXISTS public.listings (
   pickup_location TEXT NOT NULL CHECK (char_length(pickup_location) <= 150),
   negotiable BOOLEAN DEFAULT true,
   status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'sold', 'hidden', 'deleted', 'archived')),
+  sold_at TIMESTAMPTZ,
+  auto_delete_at TIMESTAMPTZ,
   specifications JSONB DEFAULT '{}'::jsonb,
+  cover_image_url TEXT,
   views_count INT DEFAULT 0 CHECK (views_count >= 0),
+  short_description TEXT GENERATED ALWAYS AS (SUBSTRING(description FROM 1 FOR 100)) STORED,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- Defensive Alterations for existing databases
+ALTER TABLE public.listings ADD COLUMN IF NOT EXISTS sold_at TIMESTAMPTZ;
+ALTER TABLE public.listings ADD COLUMN IF NOT EXISTS auto_delete_at TIMESTAMPTZ;
+ALTER TABLE public.listings ADD COLUMN IF NOT EXISTS cover_image_url TEXT;
+ALTER TABLE public.listings ADD COLUMN IF NOT EXISTS short_description TEXT GENERATED ALWAYS AS (SUBSTRING(description FROM 1 FOR 100)) STORED;
+
 ALTER TABLE public.listings ENABLE ROW LEVEL SECURITY;
 
--- Database Performance Indexes
+-- Database Performance & Egress Conservation Indexes
 CREATE INDEX IF NOT EXISTS idx_listings_category_status ON public.listings(category, status);
 CREATE INDEX IF NOT EXISTS idx_listings_created_at ON public.listings(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_listings_updated_at_desc ON public.listings(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_listings_seller ON public.listings(seller_id);
 CREATE INDEX IF NOT EXISTS idx_listings_slug ON public.listings(slug);
 CREATE INDEX IF NOT EXISTS idx_listings_status_created ON public.listings(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_listings_status_category_created ON public.listings(status, category, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_listings_status_price_asc ON public.listings(status, price ASC NULLS LAST);
+CREATE INDEX IF NOT EXISTS idx_listings_status_price_desc ON public.listings(status, price DESC NULLS LAST);
 CREATE INDEX IF NOT EXISTS idx_listings_fts ON public.listings USING gin(to_tsvector('english', title || ' ' || description || ' ' || category));
 
 -- Listing RLS Policies
@@ -376,6 +389,49 @@ CREATE POLICY "Listing owners can delete images"
     )
   );
 
+-- Automatically keep cover_image_url synchronized on listings table
+CREATE OR REPLACE FUNCTION public.fn_sync_listing_cover_image()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_listing_id UUID;
+  v_cover_url TEXT;
+BEGIN
+  v_listing_id := COALESCE(NEW.listing_id, OLD.listing_id);
+  IF v_listing_id IS NULL THEN
+    RETURN COALESCE(NEW, OLD);
+  END IF;
+
+  SELECT image_url INTO v_cover_url
+  FROM public.listing_images
+  WHERE listing_id = v_listing_id
+  ORDER BY sort_order ASC, created_at ASC
+  LIMIT 1;
+
+  IF v_cover_url IS NULL THEN
+    SELECT COALESCE(specifications->>'coverImage', specifications->>'cover_image') INTO v_cover_url
+    FROM public.listings
+    WHERE id = v_listing_id;
+  END IF;
+
+  UPDATE public.listings
+  SET cover_image_url = v_cover_url
+  WHERE id = v_listing_id
+    AND cover_image_url IS DISTINCT FROM v_cover_url;
+
+  RETURN COALESCE(NEW, OLD);
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_sync_listing_cover_image ON public.listing_images;
+CREATE TRIGGER trg_sync_listing_cover_image
+  AFTER INSERT OR UPDATE OR DELETE ON public.listing_images
+  FOR EACH ROW
+  EXECUTE FUNCTION public.fn_sync_listing_cover_image();
+
 
 -- =========================================================================
 -- 4. SAVED ITEMS TABLE
@@ -390,6 +446,7 @@ CREATE TABLE IF NOT EXISTS public.saved_items (
 ALTER TABLE public.saved_items ENABLE ROW LEVEL SECURITY;
 
 CREATE INDEX IF NOT EXISTS idx_saved_items_listing_id ON public.saved_items(listing_id);
+CREATE INDEX IF NOT EXISTS idx_saved_items_user_id ON public.saved_items(user_id);
 
 DROP POLICY IF EXISTS "Users can view their own saved items" ON public.saved_items;
 CREATE POLICY "Users can view their own saved items"
@@ -533,6 +590,8 @@ CREATE TABLE IF NOT EXISTS public.messages (
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON public.messages(conversation_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_messages_conv_created_desc ON public.messages(conversation_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_unread_fast ON public.messages(conversation_id, sender_id) WHERE read = false;
 
 -- Trigger to strictly enforce immutability of message content and identity
 CREATE OR REPLACE FUNCTION public.enforce_message_immutability()
@@ -837,6 +896,7 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON public.notifications
 CREATE INDEX IF NOT EXISTS idx_notifications_message_id ON public.notifications(message_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON public.notifications(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON public.notifications(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_unread_fast ON public.notifications(user_id) WHERE read = false;
 
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
