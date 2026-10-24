@@ -87,7 +87,8 @@ self.addEventListener('fetch', (event) => {
   // Drastically conserves Supabase Storage egress by serving cached photos directly from device CacheStorage
   const isPublicStorageImage = (
     url.pathname.includes('/storage/v1/object/public/') ||
-    (url.hostname.includes('supabase.co') && url.pathname.includes('/storage/v1/object/public/'))
+    url.pathname.includes('/storage/v1/render/image/public/') ||
+    (url.hostname.includes('supabase.co') && (url.pathname.includes('/storage/v1/object/public/') || url.pathname.includes('/storage/v1/render/image/public/')))
   );
 
   if (isPublicStorageImage) {
