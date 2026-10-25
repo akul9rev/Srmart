@@ -1737,17 +1737,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                       >
                         <img
                           src={img}
-                          alt=""
-                          aria-hidden="true"
-                          className="absolute inset-0 w-full h-full object-cover blur-sm opacity-35 scale-110 pointer-events-none"
-                        />
-                        <img
-                          src={img}
                           alt={`Thumbnail ${idx + 1}`}
-                          className="relative z-[1] w-full h-full object-contain p-0.5"
+                          className="w-full h-full object-cover select-none"
                         />
                         {idx === 0 && (
-                          <span className="relative z-10 block bg-black/80 text-[#70D100] text-[8px] font-bold py-0.5 text-center uppercase tracking-tighter">
+                          <span className="absolute bottom-0 inset-x-0 z-10 block bg-black/80 text-[#70D100] text-[8px] font-bold py-0.5 text-center uppercase tracking-tighter">
                             Cover
                           </span>
                         )}
@@ -2174,20 +2168,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                               : 'border border-white/15 hover:border-white/40'
                             }`}
                         >
-                          {/* Ambient Blurred Backdrop for dynamic crop presentation */}
-                          <img
-                            src={displaySrc}
-                            alt=""
-                            aria-hidden="true"
-                            className="absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110 pointer-events-none select-none"
-                          />
-
-                          {/* Dynamic image display respecting exact crop size and dimensions */}
                           <img
                             src={displaySrc}
                             alt={`Photo ${index + 1}`}
                             onClick={() => setCropTargetIndex(index)}
-                            className="relative z-[1] w-full h-full object-contain select-none transition-all duration-300 group-hover:scale-105 cursor-pointer p-0.5"
+                            className="w-full h-full object-cover select-none transition-all duration-300 group-hover:scale-105 cursor-pointer"
                             title="Click to crop photo"
                           />
 

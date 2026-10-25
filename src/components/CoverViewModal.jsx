@@ -399,10 +399,12 @@ export default function CoverViewModal({
     const safeCropX = Math.min(1 - safeCropW, Math.max(0, crop.x));
     const safeCropY = Math.min(1 - safeCropH, Math.max(0, crop.y));
 
-    const sWidth = Math.max(10, Math.min(nw, Math.round(safeCropW * nw)));
-    const sHeight = Math.max(10, Math.min(nh, Math.round(safeCropH * nh)));
-    const sx = Math.max(0, Math.min(nw - sWidth, Math.round(safeCropX * nw)));
-    const sy = Math.max(0, Math.min(nh - sHeight, Math.round(safeCropY * nh)));
+    // Force strict square pixel dimensions matching the exact cropped region
+    const rawCropPx = Math.round(Math.min(safeCropW * nw, safeCropH * nh));
+    const cropPx = Math.max(10, Math.min(Math.min(nw, nh), rawCropPx));
+
+    const sx = Math.max(0, Math.min(nw - cropPx, Math.round(safeCropX * nw)));
+    const sy = Math.max(0, Math.min(nh - cropPx, Math.round(safeCropY * nh)));
 
     const outSize = 1000;
     const canvas = document.createElement('canvas');
@@ -416,32 +418,8 @@ export default function CoverViewModal({
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
 
-      // If already a square, fill completely
-      if (Math.abs(sWidth - sHeight) < 2) {
-        ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, outSize, outSize);
-      } else {
-        // Soft ambient background
-        try {
-          ctx.save();
-          ctx.filter = 'blur(22px) brightness(0.45)';
-          ctx.drawImage(img, sx, sy, sWidth, sHeight, -20, -20, outSize + 40, outSize + 40);
-          ctx.restore();
-        } catch (e) {
-          ctx.fillStyle = '#0c0e09';
-          ctx.fillRect(0, 0, outSize, outSize);
-        }
-        ctx.fillStyle = 'rgba(12, 14, 9, 0.35)';
-        ctx.fillRect(0, 0, outSize, outSize);
-
-        // Draw clean centered subject without any distortion
-        const scale = Math.min(outSize / sWidth, outSize / sHeight);
-        const dw = Math.round(sWidth * scale);
-        const dh = Math.round(sHeight * scale);
-        const dx = Math.round((outSize - dw) / 2);
-        const dy = Math.round((outSize - dh) / 2);
-
-        ctx.drawImage(img, sx, sy, sWidth, sHeight, dx, dy, dw, dh);
-      }
+      // Pure edge-to-edge square crop: zero borders, zero letterboxing, zero distortion
+      ctx.drawImage(img, sx, sy, cropPx, cropPx, 0, 0, outSize, outSize);
 
       let dataUrl = canvas.toDataURL('image/webp', 0.92);
       if (!dataUrl.startsWith('data:image/webp')) {
