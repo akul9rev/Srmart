@@ -126,19 +126,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       }
       return copy;
     });
-    // If user cropped the cover photo, sync cover view so new crop takes effect immediately
-    if (targetIdx === coverIndex) {
-      setCoverViewImages((prev) => {
-        const copy = { ...prev };
-        delete copy[targetIdx];
-        return copy;
-      });
-      setCoverViewConfigs((prev) => {
-        const copy = { ...prev };
-        delete copy[targetIdx];
-        return copy;
-      });
-    }
+    // Decoupled: Do not erase coverViewImages or coverViewConfigs when updating the listing gallery crop!
+    // Cover View (for marketplace cards & view listing modal) stays intact.
     if (cropConfig) {
       setSavedCropConfigs((prev) => ({
         ...prev,
@@ -432,7 +421,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             cleanCoverViews[k] = v;
           }
         });
-      } else if (coverVal && typeof coverVal === 'string' && !coverVal.includes('placeholder')) {
+      }
+      if (!cleanCoverViews[0] && coverVal && typeof coverVal === 'string' && !coverVal.includes('placeholder')) {
         cleanCoverViews[0] = coverVal;
       }
       setCoverViewImages(cleanCoverViews);
@@ -1261,7 +1251,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       });
 
       const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
-      const rawActiveCoverImage = coverViewImages[safeCoverIndex] || null;
+      const rawActiveCoverImage = 
+        coverViewImages[safeCoverIndex] || 
+        coverViewImages[0] ||
+        (editingItem?.coverImage && !editingItem.coverImage.includes('placeholder') ? editingItem.coverImage : null) ||
+        (editingItem?.cover_image_url && !editingItem.cover_image_url.includes('placeholder') ? editingItem.cover_image_url : null) ||
+        (editingItem?.specifications?.coverImage && !editingItem.specifications.coverImage.includes('placeholder') ? editingItem.specifications.coverImage : null) ||
+        null;
       const activeCoverImage = rawActiveCoverImage && typeof rawActiveCoverImage === 'string' && !rawActiveCoverImage.includes('placeholder')
         ? rawActiveCoverImage
         : null;
@@ -1348,6 +1344,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         negotiable: isNegotiable,
         image: cleanCoverImage,
         coverImage: cleanCoverImage,
+        cover_image_url: cleanCoverImage,
         images: reorderedImages,
         fitMode: previewFitMode,
         fit_mode: previewFitMode,
@@ -1521,7 +1518,16 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             <div className="my-5 p-3.5 bg-black/40 rounded-xl border border-white/10 flex items-center gap-3.5 text-left">
               <div className="w-14 h-14 rounded-lg bg-black/60 border border-white/10 overflow-hidden shrink-0">
                 <img
-                  src={getOptimizedImageUrl(publishedItem.cover_image_url || (publishedItem.images && publishedItem.images[0]) || publishedItem.image || '/images/placeholder.svg')}
+                  src={getOptimizedImageUrl(
+                    publishedItem.coverImage ||
+                    publishedItem.cover_image_url ||
+                    publishedItem.specifications?.coverImage ||
+                    publishedItem.specifications?.cover_image ||
+                    (publishedItem.specifications?.coverViewImages && Object.values(publishedItem.specifications.coverViewImages)[0]) ||
+                    (publishedItem.images && publishedItem.images[0]) ||
+                    publishedItem.image ||
+                    '/images/placeholder.svg'
+                  )}
                   alt={publishedItem.title}
                   className="w-full h-full object-cover"
                 />
