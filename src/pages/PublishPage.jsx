@@ -1608,7 +1608,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     const target = `/product/${editingItem.slug || editingItem.id}`;
                     handleNav(target);
                   }}
-                  className="inline-flex items-center gap-1.5 text-xs text-black/60 hover:text-black font-semibold uppercase tracking-wider transition-all cursor-pointer group py-1.5 px-3 rounded-lg hover:bg-black/5 active:scale-95 border border-black/10 shadow-2xs"
+                  className="inline-flex items-center gap-1.5 text-xs text-black/80 hover:text-black font-semibold uppercase tracking-wider transition-all cursor-pointer group py-2 px-3.5 rounded-xl bg-white hover:bg-neutral-50 active:scale-95 border border-black/10 shadow-sm"
                 >
                   <span className="group-hover:-translate-x-0.5 transition-transform text-sm font-bold">←</span>
                   <span>Back to Listing</span>
