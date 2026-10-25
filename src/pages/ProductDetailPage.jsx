@@ -462,18 +462,33 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     if (expiredSold) {
       return ['/images/placeholder.svg'];
     }
+    const origImages = Array.isArray(product?.specifications?.originalImages) && product.specifications.originalImages.length > 0
+      ? product.specifications.originalImages
+      : (Array.isArray(product?.originalImages) && product.originalImages.length > 0 ? product.originalImages : null);
+
+    const coverCropUrl = product?.cover_image_url || product?.coverImage || product?.specifications?.coverImage;
+
     const realImages = product?.images && product.images.length > 0
-      ? product.images.map((img) => (typeof img === 'string' ? img : (img?.image_url || '/images/placeholder.svg')))
+      ? product.images.map((img, idx) => {
+          const raw = typeof img === 'string' ? img : (img?.image_url || '/images/placeholder.svg');
+          // If first image in images matches the cropped cover view, prefer pristine normal photo for detail gallery
+          if (idx === 0 && origImages && origImages[0] && coverCropUrl && (raw === coverCropUrl || raw.includes(coverCropUrl))) {
+            return typeof origImages[0] === 'string' ? origImages[0] : (origImages[0]?.image_url || raw);
+          }
+          return raw;
+        })
       : [];
 
     let imgs = realImages.length > 0
       ? realImages
-      : (product?.cover_image_url || product?.coverImage || product?.image
-          ? [product.cover_image_url || product.coverImage || (typeof product.image === 'string' ? product.image : (product.image?.image_url || '/images/placeholder.svg'))]
-          : ['/images/placeholder.svg']);
+      : (origImages && origImages.length > 0
+          ? origImages.map((o) => (typeof o === 'string' ? o : (o?.image_url || '/images/placeholder.svg')))
+          : (product?.image || product?.cover_image_url || product?.coverImage
+              ? [typeof product.image === 'string' ? product.image : (product.image?.image_url || product?.cover_image_url || product?.coverImage || '/images/placeholder.svg')]
+              : ['/images/placeholder.svg']));
 
     return imgs.map((u) => (typeof u === 'string' ? getOptimizedImageUrl(u) : u));
-  }, [product?.images, product?.image, product?.coverImage, product?.cover_image_url, expiredSold]);
+  }, [product?.images, product?.image, product?.coverImage, product?.cover_image_url, product?.specifications?.originalImages, product?.originalImages, expiredSold]);
 
   const hasRealIncomingImages = useMemo(() => {
     if (expiredSold) return false;

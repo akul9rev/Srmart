@@ -1079,14 +1079,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const getReorderedImages = () => {
     if (!images || images.length === 0) return [];
     const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
-    const effectiveImages = images.map((img, idx) => {
-      if (idx === safeCoverIndex && coverViewImages[idx]) {
-        return coverViewImages[idx];
-      }
-      return img;
-    });
-    const cover = effectiveImages[safeCoverIndex];
-    const others = effectiveImages.filter((_, idx) => idx !== safeCoverIndex);
+    const cover = images[safeCoverIndex];
+    const others = images.filter((_, idx) => idx !== safeCoverIndex);
     return [cover, ...others];
   };
 
