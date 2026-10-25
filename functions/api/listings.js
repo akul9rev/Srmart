@@ -125,8 +125,8 @@ export async function onRequest(context) {
       count: totalCount !== null ? totalCount : (data || []).length,
     });
 
-    // ⚡ Edge Caching Headers: 5s at Cloudflare Edge, 0s in browser (must-revalidate)
-    const ttlSeconds = 5;
+    // ⚡ Edge Caching Headers: 60s at Cloudflare Edge, 0s in browser (must-revalidate)
+    const ttlSeconds = 60;
     const responseHeaders = new Headers({
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',

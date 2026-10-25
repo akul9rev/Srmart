@@ -2024,13 +2024,13 @@ export function MarketplaceProvider({ children }) {
           const activeIdSet = new Set(Array.isArray(activeIds) ? activeIds.map(String) : []);
           const hasMissingItems = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.some((id) => !localIdSet.has(id));
 
-          if (!hasCachedProducts || hasMissingItems || !Array.isArray(deltaResult)) {
-            // Cold start, missing listings detected, or delta sync unavailable: perform authoritative sync
+          if (!hasCachedProducts || !Array.isArray(deltaResult)) {
+            // Cold start or delta sync unavailable: perform initial sync via Cloudflare Edge cache
             const fetchLimit = Math.max(36, totalActiveCount || 36);
             const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
               limit: fetchLimit,
               status: 'available',
-              bypassCache: true
+              bypassCache: false
             });
             if (fetchErr) throw fetchErr;
 
@@ -2797,17 +2797,17 @@ export function MarketplaceProvider({ children }) {
     window.addEventListener('focus', handleWindowFocus);
 
     // Adaptive Delta Heartbeat for >200 Concurrent Users / Disconnected Sockets:
-    // - Healthy WebSocket: 60s background safety check
-    // - Disconnected WebSocket (>200 free tier users or mobile network drops): 15s delta polling via Cloudflare Edge (~200 bytes, 0 rows if unchanged)
+    // - Healthy WebSocket: 5-minute background safety check (WebSocket pushes all events instantly)
+    // - Disconnected WebSocket (>200 free tier users or mobile network drops): 45s delta polling via Cloudflare Edge
     const heartbeatTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       const now = Date.now();
-      const intervalThreshold = isSubscribed ? 60000 : 15000;
+      const intervalThreshold = isSubscribed ? 300000 : 45000;
       const lastFetch = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
       if (now - lastFetch >= intervalThreshold) {
         refreshListings(true).catch(() => {});
       }
-    }, 15000);
+    }, 30000);
 
     return () => {
       clearTimeout(reconnectTimer);
@@ -4626,7 +4626,7 @@ export function MarketplaceProvider({ children }) {
         const localIdSet = new Set((products || []).map((p) => String(p.id)));
         const hasMissingItems = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.some((id) => !localIdSet.has(id));
 
-        if (Array.isArray(delta) && !hasMissingItems && silent) {
+        if (Array.isArray(delta)) {
           const nextSyncIso = new Date().toISOString();
           try {
             localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
@@ -4690,9 +4690,13 @@ export function MarketplaceProvider({ children }) {
         }
       }
 
-      // Initial, manual, or full sync when missing listings are detected
+      // Initial, manual, or full sync when cache is empty (uses Cloudflare Edge cache for zero PostgREST egress)
       const fetchLimit = Math.max(36, totalListingsCount || 36);
-      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({ limit: fetchLimit, status: 'available', bypassCache: true });
+      const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
+        limit: fetchLimit,
+        status: 'available',
+        bypassCache: false
+      });
       if (fetchErr) throw fetchErr;
       const nextSyncIso = new Date().toISOString();
       try {
