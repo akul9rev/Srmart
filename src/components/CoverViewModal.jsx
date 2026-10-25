@@ -2,11 +2,16 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 
 /**
  * CoverViewModal
- * Adjustable cover card crop modal:
- * - Clean, non-flashy neutral white framing with subtle dark outline.
- * - Minimum size limit prevents accidental collapse.
+ * Strictly locked 1:1 square crop on the full image:
+ * - Full unclipped image is displayed with a dimmed outer overlay.
+ * - By default: Centered 1:1 square crop window showing card occupancy.
+ * - Drag inside the square window to move it around anywhere on the photo.
+ * - Drag any of the 4 corner handles (NW, NE, SE, SW) to resize/minimize the square.
+ * - Strict restrictions:
+ *   - Strictly locked to 1:1 square aspect ratio.
+ *   - Cannot exceed maximum card size (Math.min(nw, nh)) to maintain marketplace consistency.
+ *   - Can be minimized down to a clean lower limit.
  * - Solid 4-quadrant overlay eliminates subpixel bottom leaks / glitches.
- * - Edge and corner handles allow freely extending anywhere across the photo.
  * - Crisp, distortion-free output export for marketplace square cards.
  */
 export default function CoverViewModal({
@@ -26,7 +31,7 @@ export default function CoverViewModal({
   const dragStateRef = useRef(null);
   const handlePointerMoveRef = useRef(null);
 
-  // Compute default centered 1:1 square crop
+  // Compute default centered 1:1 square crop (cannot exceed photo's min dimension)
   const getDefaultCrop = useCallback((nw, nh) => {
     if (!nw || !nh) return { x: 0, y: 0, width: 1, height: 1 };
     const maxSquarePx = Math.min(nw, nh);
@@ -61,8 +66,11 @@ export default function CoverViewModal({
           savedCrop.width > 0 &&
           savedCrop.height > 0
         ) {
-          const safeW = Math.min(1, Math.max(0.1, savedCrop.width));
-          const safeH = Math.min(1, Math.max(0.1, savedCrop.height));
+          const maxSquarePx = Math.min(nw, nh);
+          const minSquarePx = Math.max(60, Math.round(maxSquarePx * 0.2));
+          const currentSizePx = Math.max(minSquarePx, Math.min(maxSquarePx, Math.round(savedCrop.width * nw)));
+          const safeW = currentSizePx / nw;
+          const safeH = currentSizePx / nh;
           const safeX = Math.max(0, Math.min(1 - safeW, savedCrop.x));
           const safeY = Math.max(0, Math.min(1 - safeH, savedCrop.y));
           setCrop({
@@ -103,21 +111,14 @@ export default function CoverViewModal({
     };
   }, [isOpen, imageUrl, initialConfig, getDefaultCrop, onClose]);
 
-  // Pointer drag initiation: supports moving AND all 8 handles
+  // Pointer drag initiation: supports moving AND 4 corner handles
   const startDrag = (handleType, clientX, clientY) => {
     if (!crop || !imgRef.current || !naturalSize.width || !naturalSize.height) return;
-    const nw = naturalSize.width;
-    const nh = naturalSize.height;
-
     dragStateRef.current = {
-      type: handleType, // 'move' | 'nw' | 'ne' | 'se' | 'sw' | 'n' | 's' | 'e' | 'w'
+      type: handleType, // 'move' | 'nw' | 'ne' | 'se' | 'sw'
       startX: clientX,
       startY: clientY,
       initCrop: { ...crop },
-      initPosX: crop.x * nw,
-      initPosY: crop.y * nh,
-      initW: crop.width * nw,
-      initH: crop.height * nh,
     };
   };
 
@@ -176,15 +177,11 @@ export default function CoverViewModal({
         startX: clientX,
         startY: clientY,
         initCrop: updatedCrop,
-        initPosX: targetX * nw,
-        initPosY: targetY * nh,
-        initW: updatedCrop.width * nw,
-        initH: updatedCrop.height * nh,
       };
     }
   };
 
-  // Drag & Resize logic with minimum size limits and unrestricted bottom/edge sizing
+  // Drag & Corner Resize logic with strict 1:1 aspect ratio and maximum card size constraint
   const handlePointerMove = useCallback((e) => {
     if (!dragStateRef.current || !imgRef.current) return;
     const clientX = e.clientX ?? e.touches?.[0]?.clientX;
@@ -198,137 +195,116 @@ export default function CoverViewModal({
     const nh = naturalSize.height;
     if (!nw || !nh) return;
 
-    const { type, startX, startY, initPosX, initPosY, initW, initH } = dragStateRef.current;
+    const { type, startX, startY, initCrop } = dragStateRef.current;
 
-    // Minimum size limit: at least 15% of image dimension (minimum 70px)
-    const minLimitW = Math.max(70, Math.round(nw * 0.15));
-    const minLimitH = Math.max(70, Math.round(nh * 0.15));
-
-    // Natural pixel deltas
-    const deltaX = ((clientX - startX) / rect.width) * nw;
-    const deltaY = ((clientY - startY) / rect.height) * nh;
+    // Strict maximum restriction: Cannot exceed full photo square dimension to maintain consistency
+    const maxSquarePx = Math.min(nw, nh);
+    // Lower limit: user can minimize down to 20% (minimum 60px)
+    const minSquarePx = Math.max(60, Math.round(maxSquarePx * 0.2));
 
     // 1. FREE MOVE
     if (type === 'move') {
-      const newPosX = Math.max(0, Math.min(nw - initW, initPosX + deltaX));
-      const newPosY = Math.max(0, Math.min(nh - initH, initPosY + deltaY));
+      const deltaX = (clientX - startX) / rect.width;
+      const deltaY = (clientY - startY) / rect.height;
+
+      const maxX = Math.max(0, 1 - initCrop.width);
+      const maxY = Math.max(0, 1 - initCrop.height);
+
+      const newX = Math.max(0, Math.min(maxX, initCrop.x + deltaX));
+      const newY = Math.max(0, Math.min(maxY, initCrop.y + deltaY));
+
       setCrop({
-        x: newPosX / nw,
-        y: newPosY / nh,
-        width: initW / nw,
-        height: initH / nh,
+        ...initCrop,
+        x: newX,
+        y: newY,
       });
       return;
     }
 
-    // 2. BOTTOM EDGE (S) - Directly extends down to full bottom
-    if (type === 's') {
-      const targetBottom = Math.max(initPosY + minLimitH, Math.min(nh, initPosY + initH + deltaY));
-      const newH = targetBottom - initPosY;
-      setCrop({
-        x: initPosX / nw,
-        y: initPosY / nh,
-        width: initW / nw,
-        height: newH / nh,
-      });
-      return;
-    }
+    // Pointer position in natural image pixels
+    const pointerImgX = ((clientX - rect.left) / rect.width) * nw;
+    const pointerImgY = ((clientY - rect.top) / rect.height) * nh;
 
-    // 3. TOP EDGE (N) - Directly extends up to top
-    if (type === 'n') {
-      const targetTop = Math.max(0, Math.min(initPosY + initH - minLimitH, initPosY + deltaY));
-      const newH = (initPosY + initH) - targetTop;
-      setCrop({
-        x: initPosX / nw,
-        y: targetTop / nh,
-        width: initW / nw,
-        height: newH / nh,
-      });
-      return;
-    }
-
-    // 4. RIGHT EDGE (E) - Directly extends right
-    if (type === 'e') {
-      const targetRight = Math.max(initPosX + minLimitW, Math.min(nw, initPosX + initW + deltaX));
-      const newW = targetRight - initPosX;
-      setCrop({
-        x: initPosX / nw,
-        y: initPosY / nh,
-        width: newW / nw,
-        height: initH / nh,
-      });
-      return;
-    }
-
-    // 5. LEFT EDGE (W) - Directly extends left
-    if (type === 'w') {
-      const targetLeft = Math.max(0, Math.min(initPosX + initW - minLimitW, initPosX + deltaX));
-      const newW = (initPosX + initW) - targetLeft;
-      setCrop({
-        x: targetLeft / nw,
-        y: initPosY / nh,
-        width: newW / nw,
-        height: initH / nh,
-      });
-      return;
-    }
-
-    // 6. BOTTOM-RIGHT CORNER (SE)
+    // 2. BOTTOM-RIGHT CORNER (SE)
     if (type === 'se') {
-      const targetRight = Math.max(initPosX + minLimitW, Math.min(nw, initPosX + initW + deltaX));
-      const targetBottom = Math.max(initPosY + minLimitH, Math.min(nh, initPosY + initH + deltaY));
-      const newW = targetRight - initPosX;
-      const newH = targetBottom - initPosY;
+      const anchorX = initCrop.x;
+      const anchorY = initCrop.y;
+      const candW = pointerImgX - anchorX * nw;
+      const candH = pointerImgY - anchorY * nh;
+
+      let newSizePx = Math.max(candW, candH);
+      const maxAllowed = Math.min(nw - anchorX * nw, nh - anchorY * nh, maxSquarePx);
+      newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
+
       setCrop({
-        x: initPosX / nw,
-        y: initPosY / nh,
-        width: newW / nw,
-        height: newH / nh,
+        x: anchorX,
+        y: anchorY,
+        width: newSizePx / nw,
+        height: newSizePx / nh,
       });
       return;
     }
 
-    // 7. BOTTOM-LEFT CORNER (SW)
-    if (type === 'sw') {
-      const targetLeft = Math.max(0, Math.min(initPosX + initW - minLimitW, initPosX + deltaX));
-      const targetBottom = Math.max(initPosY + minLimitH, Math.min(nh, initPosY + initH + deltaY));
-      const newW = (initPosX + initW) - targetLeft;
-      const newH = targetBottom - initPosY;
-      setCrop({
-        x: targetLeft / nw,
-        y: initPosY / nh,
-        width: newW / nw,
-        height: newH / nh,
-      });
-      return;
-    }
-
-    // 8. TOP-RIGHT CORNER (NE)
-    if (type === 'ne') {
-      const targetRight = Math.max(initPosX + minLimitW, Math.min(nw, initPosX + initW + deltaX));
-      const targetTop = Math.max(0, Math.min(initPosY + initH - minLimitH, initPosY + deltaY));
-      const newW = targetRight - initPosX;
-      const newH = (initPosY + initH) - targetTop;
-      setCrop({
-        x: initPosX / nw,
-        y: targetTop / nh,
-        width: newW / nw,
-        height: newH / nh,
-      });
-      return;
-    }
-
-    // 9. TOP-LEFT CORNER (NW)
+    // 3. TOP-LEFT CORNER (NW)
     if (type === 'nw') {
-      const targetLeft = Math.max(0, Math.min(initPosX + initW - minLimitW, initPosX + deltaX));
-      const targetTop = Math.max(0, Math.min(initPosY + initH - minLimitH, initPosY + deltaY));
-      const newW = (initPosX + initW) - targetLeft;
-      const newH = (initPosY + initH) - targetTop;
+      const anchorRightPx = (initCrop.x + initCrop.width) * nw;
+      const anchorBottomPx = (initCrop.y + initCrop.height) * nh;
+      const candW = anchorRightPx - pointerImgX;
+      const candH = anchorBottomPx - pointerImgY;
+
+      let newSizePx = Math.max(candW, candH);
+      const maxAllowed = Math.min(anchorRightPx, anchorBottomPx, maxSquarePx);
+      newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
+
+      const newX = (anchorRightPx - newSizePx) / nw;
+      const newY = (anchorBottomPx - newSizePx) / nh;
       setCrop({
-        x: targetLeft / nw,
-        y: targetTop / nh,
-        width: newW / nw,
-        height: newH / nh,
+        x: Math.max(0, newX),
+        y: Math.max(0, newY),
+        width: newSizePx / nw,
+        height: newSizePx / nh,
+      });
+      return;
+    }
+
+    // 4. TOP-RIGHT CORNER (NE)
+    if (type === 'ne') {
+      const anchorLeftPx = initCrop.x * nw;
+      const anchorBottomPx = (initCrop.y + initCrop.height) * nh;
+      const candW = pointerImgX - anchorLeftPx;
+      const candH = anchorBottomPx - pointerImgY;
+
+      let newSizePx = Math.max(candW, candH);
+      const maxAllowed = Math.min(nw - anchorLeftPx, anchorBottomPx, maxSquarePx);
+      newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
+
+      const newY = (anchorBottomPx - newSizePx) / nh;
+      setCrop({
+        x: anchorLeftPx / nw,
+        y: Math.max(0, newY),
+        width: newSizePx / nw,
+        height: newSizePx / nh,
+      });
+      return;
+    }
+
+    // 5. BOTTOM-LEFT CORNER (SW)
+    if (type === 'sw') {
+      const anchorRightPx = (initCrop.x + initCrop.width) * nw;
+      const anchorTopPx = initCrop.y * nh;
+      const candW = anchorRightPx - pointerImgX;
+      const candH = pointerImgY - anchorTopPx;
+
+      let newSizePx = Math.max(candW, candH);
+      const maxAllowed = Math.min(anchorRightPx, nh - anchorTopPx, maxSquarePx);
+      newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
+
+      const newX = (anchorRightPx - newSizePx) / nw;
+      setCrop({
+        x: Math.max(0, newX),
+        y: anchorTopPx / nh,
+        width: newSizePx / nw,
+        height: newSizePx / nh,
       });
       return;
     }
@@ -341,7 +317,7 @@ export default function CoverViewModal({
     dragStateRef.current = null;
   };
 
-  // Mouse wheel zooming
+  // Mouse wheel zooming (strictly locked 1:1 square, capped at maxSquarePx)
   const handleWheel = (e) => {
     if (!crop || !naturalSize.width || !naturalSize.height) return;
     if (e.cancelable) {
@@ -350,27 +326,24 @@ export default function CoverViewModal({
     const nw = naturalSize.width;
     const nh = naturalSize.height;
 
-    const minLimitW = Math.max(70, Math.round(nw * 0.15));
-    const minLimitH = Math.max(70, Math.round(nh * 0.15));
+    const maxSquarePx = Math.min(nw, nh);
+    const minSquarePx = Math.max(60, Math.round(maxSquarePx * 0.2));
 
-    const currentW = crop.width * nw;
-    const currentH = crop.height * nh;
-
+    const currentSizePx = crop.width * nw;
     const zoomFactor = -Math.sign(e.deltaY) * 0.05;
-    const newW = Math.max(minLimitW, Math.min(nw, currentW + currentW * zoomFactor));
-    const newH = Math.max(minLimitH, Math.min(nh, currentH + currentH * zoomFactor));
+    const newSizePx = Math.max(minSquarePx, Math.min(maxSquarePx, currentSizePx + currentSizePx * zoomFactor));
 
     const centerX = (crop.x + crop.width / 2) * nw;
     const centerY = (crop.y + crop.height / 2) * nh;
 
-    const newPosX = Math.max(0, Math.min(nw - newW, centerX - newW / 2));
-    const newPosY = Math.max(0, Math.min(nh - newH, centerY - newH / 2));
+    const newPosX = Math.max(0, Math.min(nw - newSizePx, centerX - newSizePx / 2));
+    const newPosY = Math.max(0, Math.min(nh - newSizePx, centerY - newSizePx / 2));
 
     setCrop({
       x: newPosX / nw,
       y: newPosY / nh,
-      width: newW / nw,
-      height: newH / nh,
+      width: newSizePx / nw,
+      height: newSizePx / nh,
     });
   };
 
@@ -503,8 +476,8 @@ export default function CoverViewModal({
             <h3 className="text-sm font-bold text-white tracking-wide">
               Cover View
             </h3>
-            <span className="text-[10px] font-medium text-white/70 bg-white/10 px-2 py-0.5 rounded-full border border-white/15">
-              Card Preview
+            <span className="text-[10px] font-semibold uppercase tracking-wider bg-[#70D100]/20 text-[#70D100] px-2 py-0.5 rounded-full border border-[#70D100]/30">
+              1:1 Square Card
             </span>
           </div>
 
@@ -595,13 +568,13 @@ export default function CoverViewModal({
                   <div />
                 </div>
 
-                {/* 4 Clean Minimalist Corner Handles */}
+                {/* 4 Clean Minimalist Corner Handles (strictly 1:1 square resize, cannot exceed max bounds) */}
                 {/* Top-Left NW */}
                 <div
                   onMouseDown={(e) => handlePointerDown('nw', e)}
                   onTouchStart={(e) => handlePointerDown('nw', e)}
                   className="absolute -top-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
-                  title="Resize (Top-Left)"
+                  title="Resize Square (Top-Left)"
                 >
                   <div className="w-2.5 h-2.5 bg-white border border-black/40 rounded-[2px] shadow-sm pointer-events-none" />
                 </div>
@@ -611,7 +584,7 @@ export default function CoverViewModal({
                   onMouseDown={(e) => handlePointerDown('ne', e)}
                   onTouchStart={(e) => handlePointerDown('ne', e)}
                   className="absolute -top-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
-                  title="Resize (Top-Right)"
+                  title="Resize Square (Top-Right)"
                 >
                   <div className="w-2.5 h-2.5 bg-white border border-black/40 rounded-[2px] shadow-sm pointer-events-none" />
                 </div>
@@ -621,7 +594,7 @@ export default function CoverViewModal({
                   onMouseDown={(e) => handlePointerDown('se', e)}
                   onTouchStart={(e) => handlePointerDown('se', e)}
                   className="absolute -bottom-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
-                  title="Resize (Bottom-Right)"
+                  title="Resize Square (Bottom-Right)"
                 >
                   <div className="w-2.5 h-2.5 bg-white border border-black/40 rounded-[2px] shadow-sm pointer-events-none" />
                 </div>
@@ -631,50 +604,9 @@ export default function CoverViewModal({
                   onMouseDown={(e) => handlePointerDown('sw', e)}
                   onTouchStart={(e) => handlePointerDown('sw', e)}
                   className="absolute -bottom-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
-                  title="Resize (Bottom-Left)"
+                  title="Resize Square (Bottom-Left)"
                 >
                   <div className="w-2.5 h-2.5 bg-white border border-black/40 rounded-[2px] shadow-sm pointer-events-none" />
-                </div>
-
-                {/* 4 Clean Edge Handles (Non-Flashy) */}
-                {/* Top Edge N */}
-                <div
-                  onMouseDown={(e) => handlePointerDown('n', e)}
-                  onTouchStart={(e) => handlePointerDown('n', e)}
-                  className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-8 h-5 flex items-center justify-center cursor-ns-resize z-20 touch-none"
-                  title="Resize Top"
-                >
-                  <div className="w-4 h-1.5 bg-white border border-black/30 rounded-full shadow-sm pointer-events-none" />
-                </div>
-
-                {/* Bottom Edge S (Directly extends down to bottom without restriction) */}
-                <div
-                  onMouseDown={(e) => handlePointerDown('s', e)}
-                  onTouchStart={(e) => handlePointerDown('s', e)}
-                  className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-8 h-5 flex items-center justify-center cursor-ns-resize z-20 touch-none"
-                  title="Extend Bottom"
-                >
-                  <div className="w-4 h-1.5 bg-white border border-black/30 rounded-full shadow-sm pointer-events-none" />
-                </div>
-
-                {/* Left Edge W */}
-                <div
-                  onMouseDown={(e) => handlePointerDown('w', e)}
-                  onTouchStart={(e) => handlePointerDown('w', e)}
-                  className="absolute top-1/2 -left-2.5 -translate-y-1/2 w-5 h-8 flex items-center justify-center cursor-ew-resize z-20 touch-none"
-                  title="Resize Left"
-                >
-                  <div className="w-1.5 h-4 bg-white border border-black/30 rounded-full shadow-sm pointer-events-none" />
-                </div>
-
-                {/* Right Edge E */}
-                <div
-                  onMouseDown={(e) => handlePointerDown('e', e)}
-                  onTouchStart={(e) => handlePointerDown('e', e)}
-                  className="absolute top-1/2 -right-2.5 -translate-y-1/2 w-5 h-8 flex items-center justify-center cursor-ew-resize z-20 touch-none"
-                  title="Resize Right"
-                >
-                  <div className="w-1.5 h-4 bg-white border border-black/30 rounded-full shadow-sm pointer-events-none" />
                 </div>
               </div>
             </div>
