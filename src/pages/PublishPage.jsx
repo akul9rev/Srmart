@@ -1391,10 +1391,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           payload.auto_delete_at = null;
         }
 
-        await updateProduct(editingItem.id, payload);
+        const savedRes = await updateProduct(editingItem.id, payload);
         unmarkListingAsDeletedLocal(editingItem.id);
         if (editingItem.slug) unmarkListingAsDeletedLocal(editingItem.slug);
-        setPublishedItem({ ...editingItem, ...payload });
+        const resolvedItem = savedRes || { ...editingItem, ...payload };
+        setPublishedItem(resolvedItem);
       } else {
         const newItem = await addProduct(payload);
         setPublishedItem(newItem);

@@ -390,22 +390,24 @@ export const listingService = {
   /**
    * Fetch single listing by slug or ID
    */
-  async getListingBySlug(slug) {
+  async getListingBySlug(slug, bypassCache = false) {
     if (!isSupabaseConfigured || !slug) return null;
 
     try {
       const cleanSlug = decodeURIComponent(String(slug)).replace(/\/+$/, '').trim();
       const cacheKey = cleanSlug.toLowerCase();
 
-      // Check fast in-memory cache to eliminate duplicate roundtrips
-      const cached = listingSlugCache.get(cacheKey);
-      if (cached && (Date.now() - cached.timestamp < LISTING_CACHE_TTL_MS)) {
-        return cached.data;
-      }
+      if (!bypassCache) {
+        // Check fast in-memory cache to eliminate duplicate roundtrips
+        const cached = listingSlugCache.get(cacheKey);
+        if (cached && (Date.now() - cached.timestamp < LISTING_CACHE_TTL_MS)) {
+          return cached.data;
+        }
 
-      // Check in-flight requests to eliminate duplicate simultaneous queries
-      if (inFlightSlugRequests.has(cacheKey)) {
-        return inFlightSlugRequests.get(cacheKey);
+        // Check in-flight requests to eliminate duplicate simultaneous queries
+        if (inFlightSlugRequests.has(cacheKey)) {
+          return inFlightSlugRequests.get(cacheKey);
+        }
       }
 
       const fetchPromise = (async () => {
@@ -413,7 +415,8 @@ export const listingService = {
           // ⚡ Try Cloudflare Edge Cached API first (0 Supabase PostgREST bytes!)
           if (typeof window !== 'undefined' && typeof fetch === 'function') {
             try {
-              const edgeRes = await fetch(`/api/listing/${encodeURIComponent(cleanSlug)}`);
+              const fetchOptions = bypassCache ? { headers: { 'Cache-Control': 'no-cache' } } : {};
+              const edgeRes = await fetch(`/api/listing/${encodeURIComponent(cleanSlug)}`, fetchOptions);
               if (edgeRes.ok) {
                 const edgeData = await edgeRes.json();
                 if (edgeData && (edgeData.id || edgeData.slug)) {
@@ -1252,7 +1255,7 @@ export const listingService = {
     }
 
     this.invalidateListingCache(listingId);
-    return this.getListingBySlug(listingId);
+    return this.getListingBySlug(listingId, true);
   },
 
   async deleteListing(listingId) {

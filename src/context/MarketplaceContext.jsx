@@ -4973,6 +4973,7 @@ export function MarketplaceProvider({ children }) {
               })
             );
             broadcastMarketplaceEvent({ action: 'UPDATE', listing: savedListing });
+            return savedListing;
           }
         } catch (err) {
           console.error('Error updating listing in Supabase:', err);

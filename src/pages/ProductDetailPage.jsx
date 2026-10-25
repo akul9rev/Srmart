@@ -125,12 +125,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   };
 
-  const fetchListing = () => {
+  const fetchListing = (bypassCache = false) => {
     if (!slug) return;
     setFetching(true);
     setFetchError(null);
     listingService
-      .getListingBySlug(slug)
+      .getListingBySlug(slug, bypassCache)
       .then((fetched) => {
         if (fetched && fetched.status !== 'deleted') {
           setAsyncProduct(fetched);
@@ -184,7 +184,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       return;
     }
     if (isSupabaseConfigured && slug) {
-      fetchListing();
+      const activeLive = getProductBySlug(slug);
+      const isOwnerOrEdited = Boolean(
+        activeLive?.isEdited ||
+        (currentUser?.id && activeLive && (activeLive.seller_id === currentUser.id || activeLive.seller?.id === currentUser.id))
+      );
+      fetchListing(isOwnerOrEdited);
     } else {
       setFetchAttempted(true);
     }
@@ -197,6 +202,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     : (asyncProduct && (String(asyncProduct.slug || '') === String(slug || '') || String(asyncProduct.id || '') === String(slug || '')))
       ? {
           ...asyncProduct,
+          ...(liveProduct?.isEdited && liveProduct.images && liveProduct.images.length > 0
+            ? {
+                images: liveProduct.images,
+                image: liveProduct.image,
+                coverImage: liveProduct.coverImage,
+                cover_image_url: liveProduct.cover_image_url || liveProduct.coverImage,
+              }
+            : {}),
           status: liveProduct?.status || asyncProduct.status,
           isDeleted: Boolean(asyncProduct.isDeleted || liveProduct?.isDeleted),
         }
