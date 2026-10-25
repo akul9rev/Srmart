@@ -126,6 +126,19 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       }
       return copy;
     });
+    // If user cropped the cover photo, sync cover view so new crop takes effect immediately
+    if (targetIdx === coverIndex) {
+      setCoverViewImages((prev) => {
+        const copy = { ...prev };
+        delete copy[targetIdx];
+        return copy;
+      });
+      setCoverViewConfigs((prev) => {
+        const copy = { ...prev };
+        delete copy[targetIdx];
+        return copy;
+      });
+    }
     if (cropConfig) {
       setSavedCropConfigs((prev) => ({
         ...prev,
@@ -177,7 +190,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (img.complete && img.naturalWidth) {
       handleOrientation();
     }
-  }, [images, coverIndex, previewActiveImageIndex]);
+  }, [images, coverIndex, previewActiveImageIndex, coverViewImages]);
 
   // --- Storage Persistence: Save form data so reload never loses user input ---
   const DRAFT_KEY_NEW = currentUser?.id
@@ -1066,8 +1079,14 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const getReorderedImages = () => {
     if (!images || images.length === 0) return [];
     const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
-    const cover = images[safeCoverIndex];
-    const others = images.filter((_, idx) => idx !== safeCoverIndex);
+    const effectiveImages = images.map((img, idx) => {
+      if (idx === safeCoverIndex && coverViewImages[idx]) {
+        return coverViewImages[idx];
+      }
+      return img;
+    });
+    const cover = effectiveImages[safeCoverIndex];
+    const others = effectiveImages.filter((_, idx) => idx !== safeCoverIndex);
     return [cover, ...others];
   };
 
@@ -1711,18 +1730,24 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                         key={idx}
                         type="button"
                         onClick={() => setPreviewActiveImageIndex(idx)}
-                        className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${previewActiveImageIndex === idx
+                        className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer bg-[#0b0d09] ${previewActiveImageIndex === idx
                             ? 'border-[#70D100] scale-105 shadow-md'
                             : 'border-white/15 opacity-60 hover:opacity-100'
                           }`}
                       >
                         <img
                           src={img}
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute inset-0 w-full h-full object-cover blur-sm opacity-35 scale-110 pointer-events-none"
+                        />
+                        <img
+                          src={img}
                           alt={`Thumbnail ${idx + 1}`}
-                          className="w-full h-full object-cover"
+                          className="relative z-[1] w-full h-full object-contain p-0.5"
                         />
                         {idx === 0 && (
-                          <span className="absolute bottom-0.5 inset-x-0.5 bg-black/80 text-[#70D100] text-[8px] font-bold py-0.5 text-center uppercase tracking-tighter">
+                          <span className="relative z-10 block bg-black/80 text-[#70D100] text-[8px] font-bold py-0.5 text-center uppercase tracking-tighter">
                             Cover
                           </span>
                         )}
@@ -2140,6 +2165,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
                     {images.map((imgSrc, index) => {
                       const isCover = index === coverIndex;
+                      const displaySrc = (isCover && coverViewImages[index]) ? coverViewImages[index] : imgSrc;
                       return (
                         <div
                           key={index}
@@ -2148,11 +2174,20 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                               : 'border border-white/15 hover:border-white/40'
                             }`}
                         >
+                          {/* Ambient Blurred Backdrop for dynamic crop presentation */}
                           <img
-                            src={imgSrc}
+                            src={displaySrc}
+                            alt=""
+                            aria-hidden="true"
+                            className="absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110 pointer-events-none select-none"
+                          />
+
+                          {/* Dynamic image display respecting exact crop size and dimensions */}
+                          <img
+                            src={displaySrc}
                             alt={`Photo ${index + 1}`}
                             onClick={() => setCropTargetIndex(index)}
-                            className="w-full h-full object-cover select-none transition-all duration-300 group-hover:scale-105 cursor-pointer"
+                            className="relative z-[1] w-full h-full object-contain select-none transition-all duration-300 group-hover:scale-105 cursor-pointer p-0.5"
                             title="Click to crop photo"
                           />
 
