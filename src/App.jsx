@@ -40,7 +40,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     if (currentUser && isAuthRoute && !isRecovery && !isForgotPasswordPage) {
       navigate('/');
     }
-  }, [currentUser, isAuthRoute, isRecovery, isForgotPasswordPage]);
+  }, [currentUser, isAuthRoute, isRecovery, isForgotPasswordPage, navigate]);
 
   // Ensure fresh page transitions start cleanly at top
   useEffect(() => {

@@ -230,6 +230,20 @@ export function MarketplaceProvider({ children }) {
   };
 
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
   const [listingsError, setListingsError] = useState(null);
   const [totalListingsCount, setTotalListingsCount] = useState(() => {
     try {
@@ -1412,6 +1426,92 @@ export function MarketplaceProvider({ children }) {
 
   // Realtime cross-tab & multi-window instant synchronization
   useEffect(() => {
+    const applyIncomingListingSync = (data) => {
+      if (!data || !data.action) return;
+      if (data.action === 'INSERT' && data.listing) {
+        setProducts((prev) => {
+          if (prev.some((p) => p.id === data.listing.id || p.slug === data.listing.slug)) {
+            return prev.map((p) => (p.id === data.listing.id || p.slug === data.listing.slug) ? { ...p, ...data.listing } : p);
+          }
+          const next = [data.listing, ...prev];
+          saveProductsToLocalStorage(next);
+          return next;
+        });
+        try {
+          window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
+        } catch (e) {}
+      } else if (data.action === 'UPDATE' && data.listing) {
+        setProducts((prev) => {
+          const next = prev.map((p) =>
+            p.id === data.listing.id || p.slug === data.listing.slug
+              ? { ...p, ...data.listing }
+              : p
+          );
+          saveProductsToLocalStorage(next);
+          return next;
+        });
+        try {
+          window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
+        } catch (e) {}
+      } else if (data.action === 'STATUS' && data.listingId) {
+        if (data.status === 'sold') {
+          updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+        } else if (data.status === 'available') {
+          updateTotalListingsCount((prev) => prev + 1);
+        }
+        setProducts((prev) => {
+          const next = prev.map((p) =>
+            p.id === data.listingId || p.slug === data.listingId
+              ? { ...p, status: data.status }
+              : p
+          );
+          saveProductsToLocalStorage(next);
+          return next;
+        });
+        try {
+          window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
+        } catch (e) {}
+      } else if (data.action === 'DELETE' && data.listingId) {
+        updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+        markListingAsDeletedLocal(data.listingId);
+        setProducts((prev) => {
+          const next = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
+          saveProductsToLocalStorage(next);
+          return next;
+        });
+        setSavedProductIds((prev) => prev.filter((id) => id !== data.listingId));
+        setConversations((prev) => {
+          const next = prev.map((c) => {
+            if (c.productId === data.listingId || String(c.productId) === String(data.listingId)) {
+              return {
+                ...c,
+                isItemDeleted: true,
+                itemDeleted: true,
+                productImage: null,
+                productPrice: null,
+                status: 'deleted',
+              };
+            }
+            return c;
+          });
+          try {
+            if (currentUser?.id) {
+              localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(next));
+              sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(next));
+            }
+            localStorage.setItem('srmart_conversations', JSON.stringify(next));
+            sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(next));
+          } catch (e) {}
+          return next;
+        });
+        try {
+          window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
+        } catch (e) {}
+      } else if (data.action === 'REFRESH') {
+        refreshListings(true);
+      }
+    };
+
     const handleStorageChange = (e) => {
       const userKey = currentUser?.id ? `srmart_conversations_${currentUser.id}` : null;
       if ((e.key === userKey || e.key === 'srmart_conversations') && e.newValue) {
@@ -1446,6 +1546,12 @@ export function MarketplaceProvider({ children }) {
           if (Array.isArray(parsed)) setNotifications(parsed);
         } catch {}
       }
+      if (e.key === 'srmart_listings_ping' && e.newValue) {
+        try {
+          const data = JSON.parse(e.newValue);
+          applyIncomingListingSync(data);
+        } catch (err) {}
+      }
     };
 
     let bc = null;
@@ -1453,105 +1559,9 @@ export function MarketplaceProvider({ children }) {
 
     try {
       listingsBc = new BroadcastChannel('srmart_listings_sync_channel');
-      const applyIncomingListingSync = (data) => {
-        if (!data || !data.action) return;
-        if (data.action === 'INSERT' && data.listing) {
-          setProducts((prev) => {
-            if (prev.some((p) => p.id === data.listing.id || p.slug === data.listing.slug)) {
-              return prev.map((p) => (p.id === data.listing.id || p.slug === data.listing.slug) ? { ...p, ...data.listing } : p);
-            }
-            const next = [data.listing, ...prev];
-            saveProductsToLocalStorage(next);
-            return next;
-          });
-          try {
-            window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
-          } catch (e) {}
-        } else if (data.action === 'UPDATE' && data.listing) {
-          setProducts((prev) => {
-            const next = prev.map((p) =>
-              p.id === data.listing.id || p.slug === data.listing.slug
-                ? { ...p, ...data.listing }
-                : p
-            );
-            saveProductsToLocalStorage(next);
-            return next;
-          });
-          try {
-            window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
-          } catch (e) {}
-        } else if (data.action === 'STATUS' && data.listingId) {
-          if (data.status === 'sold') {
-            updateTotalListingsCount((prev) => Math.max(0, prev - 1));
-          } else if (data.status === 'available') {
-            updateTotalListingsCount((prev) => prev + 1);
-          }
-          setProducts((prev) => {
-            const next = prev.map((p) =>
-              p.id === data.listingId || p.slug === data.listingId
-                ? { ...p, status: data.status }
-                : p
-            );
-            saveProductsToLocalStorage(next);
-            return next;
-          });
-          try {
-            window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
-          } catch (e) {}
-        } else if (data.action === 'DELETE' && data.listingId) {
-          updateTotalListingsCount((prev) => Math.max(0, prev - 1));
-          markListingAsDeletedLocal(data.listingId);
-          setProducts((prev) => {
-            const next = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
-            saveProductsToLocalStorage(next);
-            return next;
-          });
-          setSavedProductIds((prev) => prev.filter((id) => id !== data.listingId));
-          setConversations((prev) => {
-            const next = prev.map((c) => {
-              if (c.productId === data.listingId || String(c.productId) === String(data.listingId)) {
-                return {
-                  ...c,
-                  isItemDeleted: true,
-                  itemDeleted: true,
-                  productImage: null,
-                  productPrice: null,
-                  status: 'deleted',
-                };
-              }
-              return c;
-            });
-            try {
-              if (currentUser?.id) {
-                localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(next));
-                sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(next));
-              }
-              localStorage.setItem('srmart_conversations', JSON.stringify(next));
-              sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(next));
-            } catch (e) {}
-            return next;
-          });
-          try {
-            window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
-          } catch (e) {}
-        } else if (data.action === 'REFRESH') {
-          refreshListings(true);
-        }
-      };
-
       listingsBc.onmessage = (event) => {
         applyIncomingListingSync(event.data);
       };
-
-      const handleStoragePing = (e) => {
-        if (e.key === 'srmart_listings_ping' && e.newValue) {
-          try {
-            const data = JSON.parse(e.newValue);
-            applyIncomingListingSync(data);
-          } catch (err) {}
-        }
-      };
-      window.addEventListener('storage', handleStoragePing);
     } catch {}
 
     try {
@@ -3767,6 +3777,7 @@ export function MarketplaceProvider({ children }) {
   // Handle browser returning online after network loss: refresh listings and conversations safely
   useEffect(() => {
     const handleNetworkRecovery = async () => {
+      setIsOnline(true);
       if (!isSupabaseConfigured) return;
       const lastFetch = parseInt(localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
       if (Date.now() - lastFetch < 60000) return;
