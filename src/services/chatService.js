@@ -2681,7 +2681,7 @@ export const chatService = {
             });
           }
         } catch (e) {}
-      }, 8000);
+      }, 25000);
     };
 
     const initSubscription = async () => {

@@ -2022,7 +2022,6 @@ export function MarketplaceProvider({ children }) {
 
           const localIdSet = new Set((products || []).map((p) => String(p.id)));
           const activeIdSet = new Set(Array.isArray(activeIds) ? activeIds.map(String) : []);
-          const hasMissingItems = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.some((id) => !localIdSet.has(id));
 
           if (!hasCachedProducts || !Array.isArray(deltaResult)) {
             // Cold start or delta sync unavailable: perform initial sync via Cloudflare Edge cache
@@ -2774,7 +2773,10 @@ export function MarketplaceProvider({ children }) {
         if (!isSubscribed || !listingsChannelRef.current) {
           setupMarketplaceChannel();
         }
-        if (hiddenDuration > 6000 || !isSubscribed) {
+        // If WebSocket was healthy, only re-sync if tab was backgrounded for > 3 minutes (180s).
+        // If WebSocket dropped, re-sync after 15s to recover state.
+        const staleThreshold = isSubscribed ? 180000 : 15000;
+        if (hiddenDuration > staleThreshold || !isSubscribed) {
           refreshListings(true).catch(() => {});
         }
       }
@@ -2786,7 +2788,8 @@ export function MarketplaceProvider({ children }) {
           setupMarketplaceChannel();
         }
         const now = Date.now();
-        if (now - lastFocusSyncTime > 10000) {
+        const focusThreshold = isSubscribed ? 180000 : 30000;
+        if (now - lastFocusSyncTime > focusThreshold) {
           lastFocusSyncTime = now;
           refreshListings(true).catch(() => {});
         }
@@ -4622,9 +4625,6 @@ export function MarketplaceProvider({ children }) {
           updateTotalListingsCount(activeIds.length);
           setHasMoreListings(activeIds.length > 36);
         }
-
-        const localIdSet = new Set((products || []).map((p) => String(p.id)));
-        const hasMissingItems = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.some((id) => !localIdSet.has(id));
 
         if (Array.isArray(delta)) {
           const nextSyncIso = new Date().toISOString();
