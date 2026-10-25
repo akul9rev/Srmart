@@ -454,8 +454,8 @@ export default function CoverViewModal({
             <h3 className="text-sm font-bold text-white tracking-wide">
               Cover View
             </h3>
-            <span className="text-[10px] font-semibold uppercase tracking-wider bg-[#70D100]/20 text-[#70D100] px-2 py-0.5 rounded-full border border-[#70D100]/30">
-              1:1 Square Card
+            <span className="text-[11px] sm:text-xs text-white/50 font-normal">
+              (this will be your thumbnail)
             </span>
           </div>
 
