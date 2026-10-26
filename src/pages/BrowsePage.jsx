@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
 import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
-import { SORT_OPTIONS, sortProducts } from '../utils/productRanking';
+import { SORT_OPTIONS, sortProducts, isItemOwnedBy } from '../utils/productRanking';
 import { useSEO } from '../hooks/useSEO';
 
 function areItemsIdentical(a, b) {
@@ -480,12 +480,14 @@ export default function BrowsePage({ onNavigate }) {
       const appended = [];
 
       newItems.forEach((item) => {
+        const isOwn = isItemOwnedBy(item, currentUser?.id);
         const freshIdx = freshSorted.findIndex((f) => f && String(f.id) === String(item.id));
         const itemDate = item.created_at || item.createdAt || item.listedDate;
         const itemTime = itemDate ? new Date(itemDate).getTime() : 0;
         const isRecentPost = !itemTime || (Date.now() - itemTime < 24 * 60 * 60 * 1000);
 
-        if (isRecentPost || (firstExistingIndexInFresh !== -1 && freshIdx !== -1 && freshIdx < firstExistingIndexInFresh)) {
+        // Never prepend seller's own listings to the top of their own feed
+        if (!isOwn && (isRecentPost || (firstExistingIndexInFresh !== -1 && freshIdx !== -1 && freshIdx < firstExistingIndexInFresh))) {
           prepended.push(item);
         } else {
           appended.push(item);
@@ -494,7 +496,7 @@ export default function BrowsePage({ onNavigate }) {
 
       return [...prepended, ...updatedInPlace, ...appended];
     });
-  }, [freshSorted, filterKey]);
+  }, [freshSorted, filterKey, currentUser?.id]);
 
   // Live Instant Marketplace Synchronization: Reflect real-time additions, updates, status changes, and deletions across all open tabs/apps
   useEffect(() => {
@@ -504,6 +506,7 @@ export default function BrowsePage({ onNavigate }) {
 
       if (data.action === 'INSERT' && data.listing) {
         const item = data.listing;
+        const isOwn = isItemOwnedBy(item, currentUser?.id);
         const cat = String(selectedCategory || 'All').trim().toLowerCase();
         const matchesCat = cat === 'all' || (item.category && String(item.category).trim().toLowerCase() === cat);
         const search = (searchQuery || '').trim().toLowerCase();
@@ -514,6 +517,10 @@ export default function BrowsePage({ onNavigate }) {
             const cleanPrev = (prev || []).filter((p) => p && p.id);
             if (cleanPrev.some((p) => String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) {
               return cleanPrev.map((p) => (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)) ? { ...p, ...item } : p);
+            }
+            // For seller's own listings, append after other campus listings so they don't hijack the top of their own feed
+            if (isOwn) {
+              return [...cleanPrev, item];
             }
             return [item, ...cleanPrev];
           });

@@ -123,6 +123,25 @@ export function calculateRecommendedScore(
 }
 
 /**
+ * Safely check if a listing is owned by a given user ID
+ */
+export function isItemOwnedBy(item, myId) {
+  if (!item || !myId) return false;
+  const myIdStr = String(myId).trim().toLowerCase();
+  const sellerUid =
+    item.seller_id ||
+    item.sellerId ||
+    (typeof item.seller === 'string'
+      ? item.seller
+      : (item.seller?.id || item.seller?.user_id || item.seller?.uid)) ||
+    item.userId ||
+    item.user_id ||
+    item.user?.id ||
+    item.profile?.id;
+  return Boolean(sellerUid && String(sellerUid).trim().toLowerCase() === myIdStr);
+}
+
+/**
  * Production-grade sorting engine with Schwartzian Transform (Map-Sort-Unmap).
  * Precomputes metadata in a single O(N) pass for high performance and zero jitter.
  */
@@ -136,6 +155,9 @@ export function sortProducts(
   // Filter out any null/undefined items safely
   const cleanProducts = products.filter((p) => p && typeof p === 'object');
   if (cleanProducts.length === 0) return [];
+
+  const rawUserId = typeof currentUserId === 'object' && currentUserId !== null ? currentUserId.id : currentUserId;
+  const myIdStr = rawUserId ? String(rawUserId).trim().toLowerCase() : null;
 
   // 1. Explicit sorts (Price, Recent)
   if (sortBy === 'price-asc') {
@@ -177,6 +199,14 @@ export function sortProducts(
       if (aAvail && !bAvail) return -1;
       if (!aAvail && bAvail) return 1;
 
+      // In discovery feeds, prioritize items from OTHER campus sellers
+      if (myIdStr) {
+        const aOwn = isItemOwnedBy(a, myIdStr);
+        const bOwn = isItemOwnedBy(b, myIdStr);
+        if (!aOwn && bOwn) return -1;
+        if (aOwn && !bOwn) return 1;
+      }
+
       const dateA = a.created_at || a.createdAt || a.listedDate;
       const dateB = b.created_at || b.createdAt || b.listedDate;
       const timeA = dateA ? new Date(dateA).getTime() : 0;
@@ -191,9 +221,6 @@ export function sortProducts(
   // 2. Default: Recommended (Schwartzian Transform for high performance & stability)
   const sortTimestamp = Date.now();
   const catalog = Array.isArray(allProducts) && allProducts.length > 0 ? allProducts : cleanProducts;
-
-  const rawUserId = typeof currentUserId === 'object' && currentUserId !== null ? currentUserId.id : currentUserId;
-  const myIdStr = rawUserId ? String(rawUserId).trim().toLowerCase() : null;
 
   // Build category affinity weights once with O(1) indexed Map lookup
   const userCategoryWeights = new Map();
@@ -241,18 +268,7 @@ export function sortProducts(
     const dateVal = product.created_at || product.createdAt || product.listedDate;
     const parsedTime = dateVal ? new Date(dateVal).getTime() : 0;
 
-    const sellerUid =
-      (typeof product.seller === 'string' ? product.seller : product.seller?.id) ||
-      product.seller_id ||
-      product.sellerId ||
-      product.userId ||
-      product.user_id;
-
-    const isOwnListing = Boolean(
-      myIdStr &&
-      sellerUid &&
-      String(sellerUid).trim().toLowerCase() === myIdStr
-    );
+    const isOwnListing = isItemOwnedBy(product, myIdStr);
 
     return {
       product,
@@ -271,7 +287,12 @@ export function sortProducts(
     if (a.isAvailable && !b.isAvailable) return -1;
     if (!a.isAvailable && b.isAvailable) return 1;
 
-    // 2. Score comparison (55-point recommendation model)
+    // 2. Discovery Tier: In buyer discovery feeds, prioritize listings from OTHER campus sellers
+    // so sellers don't have their own posted listings dominating the top of their discovery feed
+    if (!a.isOwnListing && b.isOwnListing) return -1;
+    if (a.isOwnListing && !b.isOwnListing) return 1;
+
+    // 3. Score comparison (55-point recommendation model)
     if (b.score !== a.score) {
       return b.score - a.score;
     }

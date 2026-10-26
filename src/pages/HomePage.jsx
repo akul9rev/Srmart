@@ -3,7 +3,7 @@ import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceCont
 import { CATEGORIES } from '../data/products';
 import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
-import { sortProducts } from '../utils/productRanking';
+import { sortProducts, isItemOwnedBy } from '../utils/productRanking';
 import { useSEO } from '../hooks/useSEO';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
@@ -128,6 +128,15 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         valid.some((v) => v && String(v.id) === String(oldP.id))
       );
 
+      // If existing displayed deals contain any listing owned by the active user,
+      // and other campus deals exist from other students, adopt freshDeals immediately
+      const myId = currentUser?.id;
+      const hasOwnDealInPrev = myId && cleanPrev.some((p) => isItemOwnedBy(p, myId));
+      const hasOtherDeals = valid.some((v) => !isItemOwnedBy(v, myId));
+      if (hasOwnDealInPrev && hasOtherDeals) {
+        return freshDeals;
+      }
+
       // If existing displayed deals are still valid, update them in-place with latest data (e.g. price updates)
       // without swapping card positions so the UI never flickers on app open
       if (prevAvailable && cleanPrev.length >= Math.min(2, valid.length)) {
@@ -215,6 +224,17 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           if (isDeleted) hasAnyChange = true;
           return !isDeleted;
         });
+
+      // If displayed cards previously locked in the user's own listing at the top,
+      // and other campus items exist from other students, adopt freshTop6 immediately
+      const myId = currentUser?.id;
+      const hasOwnAtTopInPrev = myId && updatedInPlace.slice(0, 3).some((p) => isItemOwnedBy(p, myId));
+      const hasOtherItems = (Array.isArray(products) ? products : []).some(
+        (p) => p && p.status === 'available' && !isItemOwnedBy(p, myId)
+      );
+      if (hasOwnAtTopInPrev && hasOtherItems) {
+        return freshTop6;
+      }
 
       if (updatedInPlace.length >= Math.min(cleanPrev.length, freshTop6.length)) {
         return hasAnyChange ? updatedInPlace : prev;
