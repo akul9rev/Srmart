@@ -310,6 +310,25 @@ CREATE TRIGGER trg_enforce_listing_immutability
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_listing_immutability();
 
+-- Zero Binary/Base64 Bloat Firewall Trigger
+CREATE OR REPLACE FUNCTION public.fn_prevent_base64_in_listings()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.specifications IS NOT NULL AND NEW.specifications::text LIKE '%data:image%' THEN
+    NEW.specifications := NEW.specifications - 'coverViewImages' - 'coverImage' - 'originalImages';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_prevent_base64_in_listings ON public.listings;
+CREATE TRIGGER trg_prevent_base64_in_listings
+  BEFORE INSERT OR UPDATE OF specifications ON public.listings
+  FOR EACH ROW
+  EXECUTE FUNCTION public.fn_prevent_base64_in_listings();
+
 
 -- =========================================================================
 -- 3. LISTING IMAGES TABLE (Single Source of Truth for Images)
