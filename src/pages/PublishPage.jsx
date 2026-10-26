@@ -299,12 +299,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
               .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'))
           : cleanImgs;
-        const rawCoverCrop = d.coverImage || d.coverViewImages?.[0] || d.specifications?.coverImage;
-        const coverCrop = typeof rawCoverCrop === 'string' ? rawCoverCrop : (rawCoverCrop?.image_url || null);
         const restoredImgs = [...cleanImgs];
-        if (cleanOriginals[0] && coverCrop && typeof coverCrop === 'string' && !coverCrop.includes('placeholder') && restoredImgs[0] === coverCrop) {
-          restoredImgs[0] = cleanOriginals[0];
-        }
         setImages(restoredImgs);
         setOriginalImages(cleanOriginals.length > 0 ? cleanOriginals : cleanImgs);
       }
@@ -394,14 +389,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         ? savedOriginals.slice(0, MAX_IMAGES)
         : loadedImgs;
 
-      const restoredImgs = [...loadedImgs];
-      const rawCoverVal = found.coverImage || found.specifications?.coverImage;
-      const coverVal = typeof rawCoverVal === 'string' ? rawCoverVal : (rawCoverVal?.image_url || null);
-      if (cleanOriginals[0] && coverVal && !coverVal.includes('placeholder') && (restoredImgs[0] === coverVal || cleanOriginals[0] !== restoredImgs[0])) {
-        restoredImgs[0] = cleanOriginals[0];
-      }
-
-      setImages(restoredImgs);
+      setImages(loadedImgs);
       setOriginalImages(cleanOriginals);
 
       if (found.specifications?.savedCropConfigs && typeof found.specifications.savedCropConfigs === 'object') {
@@ -1048,22 +1036,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   const getFullPhoto = (targetIdx) => {
     if (targetIdx === null || targetIdx === undefined) return null;
-    const orig = originalImages[targetIdx];
-    const img = images[targetIdx];
-    const rawCoverCrop = coverViewImages[targetIdx] || editingItem?.coverImage || editingItem?.specifications?.coverImage;
-    const coverCrop = rawCoverCrop && typeof rawCoverCrop === 'string' && !rawCoverCrop.includes('placeholder')
-      ? rawCoverCrop
-      : null;
-
-    // 1. Prefer original pristine photo if present and not equal to the cropped cover view
-    if (orig && (!coverCrop || orig !== coverCrop)) {
-      return orig;
-    }
-    // 2. Use images[targetIdx] if not equal to the cropped cover view
-    if (img && (!coverCrop || img !== coverCrop)) {
-      return img;
-    }
-    return orig || img || null;
+    return originalImages[targetIdx] || images[targetIdx] || null;
   };
 
   const getReorderedImages = () => {
@@ -2145,22 +2118,27 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     <button
                       type="button"
                       onClick={() => setIsCoverModalOpen(true)}
-                      className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black px-3 py-1 rounded-full text-xs font-semibold border border-white/20 flex items-center gap-1.5 transition-all cursor-pointer shadow hover:scale-105 active:scale-95"
-                      title="Adjust how the cover photo appears on marketplace cards"
+                      className={`px-3 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 transition-all cursor-pointer shadow hover:scale-105 active:scale-95 ${
+                        coverViewImages[coverIndex]
+                          ? 'bg-[#70D100] text-black border-[#70D100] hover:bg-[#7ce600]'
+                          : 'bg-black/80 hover:bg-[#70D100] text-white hover:text-black border-white/20'
+                      }`}
+                      title="Adjust thumbnail crop for marketplace cards"
                     >
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                         <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
                         <circle cx="8.5" cy="8.5" r="1.5" />
                         <polyline points="21 15 16 10 5 21" />
                       </svg>
-                      <span>Cover View</span>
+                      <span>{coverViewImages[coverIndex] ? 'Cover View ✓' : 'Cover View (Thumbnail)'}</span>
                     </button>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
                     {images.map((imgSrc, index) => {
                       const isCover = index === coverIndex;
-                      const displaySrc = (isCover && coverViewImages[index]) ? coverViewImages[index] : imgSrc;
+                      const displaySrc = imgSrc;
+                      const hasCustomCoverView = Boolean(coverViewImages[index]);
                       return (
                         <div
                           key={index}
@@ -2218,15 +2196,19 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                                   e.stopPropagation();
                                   setIsCoverModalOpen(true);
                                 }}
-                                className="w-full py-1 bg-black/85 hover:bg-[#70D100] active:bg-[#70D100] text-white hover:text-black active:text-black font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/20 shadow-md active:scale-95 flex items-center justify-center gap-1.5"
-                                title="Adjust how this cover photo appears on marketplace cards"
+                                className={`w-full py-1 font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border shadow-md active:scale-95 flex items-center justify-center gap-1.5 ${
+                                  hasCustomCoverView
+                                    ? 'bg-[#70D100] text-black border-[#70D100] hover:bg-[#7ce600]'
+                                    : 'bg-black/85 hover:bg-[#70D100] text-white hover:text-black border-white/20'
+                                }`}
+                                title="Adjust thumbnail crop for marketplace cards"
                               >
                                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                                   <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
                                   <circle cx="8.5" cy="8.5" r="1.5" />
                                   <polyline points="21 15 16 10 5 21" />
                                 </svg>
-                                <span>Cover View</span>
+                                <span>{hasCustomCoverView ? 'Cover View ✓' : 'Cover View'}</span>
                               </button>
                             )}
                             <div className="flex items-center gap-1 w-full">
