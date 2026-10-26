@@ -11,11 +11,11 @@ function setBoundedCache(map, key, value, maxSize = 50) {
 
 const savedIdsCache = new Map();
 const inFlightSavedIdsReq = new Map();
-const SAVED_IDS_CACHE_TTL_MS = 30000;
+const SAVED_IDS_CACHE_TTL_MS = 120000;
 
 const savedListingsCache = new Map();
 const inFlightSavedListingsReq = new Map();
-const SAVED_LISTINGS_CACHE_TTL_MS = 45000;
+const SAVED_LISTINGS_CACHE_TTL_MS = 120000;
 
 export const savedService = {
   /**

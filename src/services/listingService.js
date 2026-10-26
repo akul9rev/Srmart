@@ -25,6 +25,9 @@ const MY_LISTINGS_CACHE_TTL_MS = 45000;
 const relatedListingsCache = new Map();
 const inFlightRelatedReq = new Map();
 const RELATED_LISTINGS_CACHE_TTL_MS = 45000;
+let activeIdsCache = null;
+let activeIdsCacheTime = 0;
+const ACTIVE_IDS_CACHE_TTL_MS = 60000;
 
 function getLocalCachedProfile(id) {
   if (!id) return null;
@@ -315,19 +318,35 @@ export const listingService = {
   },
 
   /**
+   * Invalidate active IDs cache
+   */
+  invalidateActiveIdsCache() {
+    activeIdsCache = null;
+    activeIdsCacheTime = 0;
+  },
+
+  /**
    * Ultra-lightweight ID projection to reconcile deleted items against local cache.
    * Consumes only ~1 KB of network egress for 100 listings!
    */
-  async getActiveListingIds() {
+  async getActiveListingIds(bypassCache = false) {
     if (!isSupabaseConfigured) return [];
+    const now = Date.now();
+    if (!bypassCache && activeIdsCache && (now - activeIdsCacheTime < ACTIVE_IDS_CACHE_TTL_MS)) {
+      return activeIdsCache;
+    }
     try {
       // ⚡ Try Cloudflare Edge Cached API first
       if (typeof window !== 'undefined' && typeof fetch === 'function') {
         try {
-          const edgeRes = await fetch('/api/active-ids');
+          const edgeRes = await fetch('/api/active-ids', bypassCache ? { headers: { 'Cache-Control': 'no-cache' } } : {});
           if (edgeRes.ok) {
             const ids = await edgeRes.json();
-            if (Array.isArray(ids)) return ids;
+            if (Array.isArray(ids)) {
+              activeIdsCache = ids;
+              activeIdsCacheTime = now;
+              return ids;
+            }
           }
         } catch (edgeErr) {}
       }
@@ -343,7 +362,10 @@ export const listingService = {
         return null;
       }
 
-      return (data || []).map((row) => String(row.id));
+      const result = (data || []).map((row) => String(row.id));
+      activeIdsCache = result;
+      activeIdsCacheTime = now;
+      return result;
     } catch (err) {
       console.warn('Active IDs sync error:', err);
       return null;
@@ -379,7 +401,6 @@ export const listingService = {
             price,
             category,
             condition,
-            description,
             short_description,
             cover_image_url,
             pickup_location,
@@ -388,8 +409,7 @@ export const listingService = {
             sold_at,
             auto_delete_at,
             created_at,
-            updated_at,
-            specifications
+            updated_at
           `
           )
           .eq('seller_id', sellerId)

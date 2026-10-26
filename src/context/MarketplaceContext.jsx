@@ -1062,9 +1062,11 @@ export function MarketplaceProvider({ children }) {
     } catch (e) {}
   }, [reportedListingIds]);
 
-  // Sync submitted reports from Supabase across all devices
+  // Sync submitted reports from Supabase across all devices (cached for 12 hours)
   useEffect(() => {
     if (!currentUser?.id || !isSupabaseConfigured) return;
+    const lastSync = Number(localStorage.getItem(`srmart_reported_synced_${currentUser.id}`) || '0');
+    if (Date.now() - lastSync < 12 * 60 * 60 * 1000) return;
     const fetchUserReports = async () => {
       try {
         const { data, error } = await supabase
@@ -1078,6 +1080,9 @@ export function MarketplaceProvider({ children }) {
           if (lIds.length > 0) {
             setReportedListingIds((prev) => Array.from(new Set([...prev, ...lIds])));
           }
+          try {
+            localStorage.setItem(`srmart_reported_synced_${currentUser.id}`, String(Date.now()));
+          } catch (e) {}
         }
       } catch (err) {}
     };
@@ -1729,7 +1734,7 @@ export function MarketplaceProvider({ children }) {
   }, [currentUser?.id]);
 
   // Helper to load user profile, saved items, & conversations
-  const syncUserData = async (sessionUser) => {
+  const syncUserData = async (sessionUser, includeMyListings = false) => {
     if (!sessionUser) {
       setCurrentUser(null);
       setSavedProductIds([]);
@@ -1862,11 +1867,28 @@ export function MarketplaceProvider({ children }) {
     }
 
     try {
+      const lastSavedSync = Number(localStorage.getItem(`srmart_saved_synced_${sessionUser.id}`) || '0');
+      const cachedSavedRaw = localStorage.getItem('srmart_saved_product_ids');
+      let cachedSavedIds = null;
+      if (cachedSavedRaw && (Date.now() - lastSavedSync < 6 * 60 * 60 * 1000)) {
+        try { cachedSavedIds = JSON.parse(cachedSavedRaw); } catch (e) {}
+      }
+
+      const lastConvsSync = Number(localStorage.getItem(`srmart_convs_synced_${sessionUser.id}`) || '0');
+      const cachedConvsRaw = localStorage.getItem(`srmart_conversations_${sessionUser.id}`);
+      const hasFreshConvs = Boolean(cachedConvsRaw && (Date.now() - lastConvsSync < 5 * 60 * 1000));
+
       const [userConvs, userNotifs, myListings, rawSavedIds] = await Promise.all([
-        chatService.getConversations(sessionUser.id),
+        hasFreshConvs ? Promise.resolve(null) : chatService.getConversations(sessionUser.id).then((convs) => {
+          try { localStorage.setItem(`srmart_convs_synced_${sessionUser.id}`, String(Date.now())); } catch (e) {}
+          return convs;
+        }).catch(() => null),
         notificationService.getNotifications(sessionUser.id, 20),
-        listingService.getMyListings(sessionUser.id).catch(() => []),
-        savedService.getSavedListingIds(sessionUser.id).catch(() => []),
+        includeMyListings ? listingService.getMyListings(sessionUser.id).catch(() => []) : Promise.resolve(null),
+        Array.isArray(cachedSavedIds) ? Promise.resolve(cachedSavedIds) : savedService.getSavedListingIds(sessionUser.id).then((ids) => {
+          try { localStorage.setItem(`srmart_saved_synced_${sessionUser.id}`, String(Date.now())); } catch (e) {}
+          return ids;
+        }).catch(() => []),
       ]);
       const savedIds = (rawSavedIds || []).map((id) => String(id)).filter(Boolean);
       const savedSet = new Set(savedIds);
@@ -1897,20 +1919,22 @@ export function MarketplaceProvider({ children }) {
           });
         }
 
-        const extraListings = Array.isArray(myListings) ? myListings : [];
-        const map = new Map();
-        baseList.forEach((p) => { if (p?.id) map.set(String(p.id), p); });
-        extraListings.forEach((p) => {
-          if (p?.id) {
-            const key = String(p.id);
-            const prevItem = map.get(key) || {};
-            map.set(key, { ...prevItem, ...p });
-          }
-        });
-        const merged = Array.from(map.values());
-        if (areProductListsEqual(prev, merged)) return prev;
-        saveProductsToLocalStorage(merged);
-        return merged;
+        if (Array.isArray(myListings) && myListings.length > 0) {
+          const map = new Map();
+          baseList.forEach((p) => { if (p?.id) map.set(String(p.id), p); });
+          myListings.forEach((p) => {
+            if (p?.id) {
+              const key = String(p.id);
+              const prevItem = map.get(key) || {};
+              map.set(key, { ...prevItem, ...p });
+            }
+          });
+          baseList = Array.from(map.values());
+        }
+
+        if (areProductListsEqual(prev, baseList)) return prev;
+        saveProductsToLocalStorage(baseList);
+        return baseList;
       });
       if (Array.isArray(userConvs)) {
         userConvs.__fromServer = true;
@@ -1990,22 +2014,8 @@ export function MarketplaceProvider({ children }) {
             }
           }
 
-          // Server-side validation: verify user still exists in auth.users
-          const serverUser = await authService.getCurrentUser();
-          if (!serverUser) {
-            // User was deleted from Supabase auth.users!
-            try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {
-              try { await supabase.auth.signOut(); } catch (err) {}
-            }
-            setCurrentUser(null);
-            lastSyncedUserRef.current = null;
-            localStorage.removeItem('srmart_auth_session');
-            sessionStorage.removeItem('isPasswordRecovery');
-            sessionStorage.removeItem('recoveryEmail');
-          } else {
-            lastSyncedUserRef.current = session.user.id;
-            await syncUserData(session.user);
-          }
+          lastSyncedUserRef.current = session.user.id;
+          await syncUserData(session.user);
         } else {
           // If no active cloud session, clear stale cached session so deleted users cannot access the site
           localStorage.removeItem('srmart_auth_session');
@@ -2018,11 +2028,18 @@ export function MarketplaceProvider({ children }) {
           const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
           const hasCachedProducts = Array.isArray(products) && products.length > 0;
 
-          // Always fetch active IDs to know exact database state & detect missing or deleted items
-          const [activeIds, deltaResult] = await Promise.all([
-            listingService.getActiveListingIds(),
-            (hasCachedProducts && lastSyncIso) ? listingService.getDeltaListings(lastSyncIso) : Promise.resolve(null)
-          ]);
+          let activeIds = null;
+          let deltaResult = null;
+
+          if (hasCachedProducts && lastSyncIso) {
+            deltaResult = await listingService.getDeltaListings(lastSyncIso);
+            // Only fetch activeIds if changes were found or total count is unknown
+            if ((Array.isArray(deltaResult) && deltaResult.length > 0) || !totalListingsCount) {
+              activeIds = await listingService.getActiveListingIds();
+            }
+          } else {
+            activeIds = await listingService.getActiveListingIds();
+          }
 
           const totalActiveCount = Array.isArray(activeIds) ? activeIds.length : 0;
           if (totalActiveCount >= 0) {
@@ -2948,7 +2965,6 @@ export function MarketplaceProvider({ children }) {
           });
         }
         notifyIncomingChat(newNotif.conversationId, newNotif.id);
-        refreshConvsDebounced();
       }
     };
 
@@ -3082,7 +3098,6 @@ export function MarketplaceProvider({ children }) {
                   return prev;
                 });
               }
-              refreshConvsDebounced();
             }
           )
       .on(
@@ -3292,8 +3307,6 @@ export function MarketplaceProvider({ children }) {
               );
             }
           }
-
-          refreshConvsDebounced();
         }
       )
       .on(
@@ -3418,8 +3431,6 @@ export function MarketplaceProvider({ children }) {
             message: formattedMsg,
             productId: p.productId,
           });
-
-          refreshConvsDebounced();
         }
       )
       .on(
@@ -4405,7 +4416,6 @@ export function MarketplaceProvider({ children }) {
             productId: targetProduct?.id || activeChatProduct?.id || null,
           });
 
-          refreshConvsDebouncedRef.current?.();
           return sentMsg;
         }
 
@@ -5266,13 +5276,42 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
-  const refreshUserData = async () => {
+  const fetchMyListings = useCallback(async (userId = null) => {
+    const targetUserId = userId || currentUser?.id || lastSyncedUserRef.current;
+    if (!targetUserId || !isSupabaseConfigured) return [];
+    try {
+      const myListings = await listingService.getMyListings(targetUserId);
+      if (Array.isArray(myListings) && myListings.length > 0) {
+        setProducts((prev) => {
+          const map = new Map();
+          (prev || []).forEach((p) => { if (p?.id) map.set(String(p.id), p); });
+          myListings.forEach((p) => {
+            if (p?.id) {
+              const key = String(p.id);
+              const prevItem = map.get(key) || {};
+              map.set(key, { ...prevItem, ...p });
+            }
+          });
+          const merged = Array.from(map.values());
+          if (areProductListsEqual(prev, merged)) return prev;
+          saveProductsToLocalStorage(merged);
+          return merged;
+        });
+      }
+      return myListings;
+    } catch (e) {
+      console.warn('fetchMyListings error:', e);
+      return [];
+    }
+  }, [currentUser?.id]);
+
+  const refreshUserData = async (includeMyListings = false) => {
     try {
       if (!isSupabaseConfigured) return;
       const session = await authService.getSession();
       const activeUser = session?.user || (currentUser?.id ? currentUser : null);
       if (activeUser?.id) {
-        await syncUserData(activeUser);
+        await syncUserData(activeUser, includeMyListings);
       }
     } catch (e) {
       console.warn('refreshUserData notice:', e);
@@ -5911,6 +5950,7 @@ export function MarketplaceProvider({ children }) {
         listingsError,
         refreshListings,
         refreshUserData,
+        fetchMyListings,
       }}
     >
       {children}

@@ -9,7 +9,7 @@ import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 const convsCache = new Map();
 const inFlightConvsReq = new Map();
-const CONVS_CACHE_TTL_MS = 15000;
+const CONVS_CACHE_TTL_MS = 60000;
 const inFlightMessagesReq = new Map();
 
 export const chatService = {
@@ -1097,22 +1097,6 @@ export const chatService = {
 
     const fetchPromise = (async () => {
       try {
-        // 1. Fetch conversation last_message to decode any server-synced unsent IDs
-        let serverUnsentIds = new Set();
-        try {
-          const { data: convRow } = await supabase
-            .from('conversations')
-            .select('last_message')
-            .eq('id', conversationId)
-            .maybeSingle();
-
-          if (convRow?.last_message) {
-            const decoded = this.decodeConversationLastMessage(convRow.last_message);
-            serverUnsentIds = decoded.unsentIds;
-            serverUnsentIds.forEach((id) => this.rememberUnsentMessageId(id));
-          }
-        } catch (cErr) {}
-
         const { data, error } = await supabase
           .from('messages')
           .select('id, conversation_id, sender_id, text, created_at, read')
@@ -1125,7 +1109,6 @@ export const chatService = {
         if (error) throw error;
 
         const unsentIds = this.getUnsentMessageIds();
-        serverUnsentIds.forEach((id) => unsentIds.add(String(id)));
 
         // Reverse so chronological order (oldest to newest) is restored for display
         const chronological = (data || []).slice().reverse();

@@ -4,7 +4,7 @@ import { isGoogleAvatar, sanitizeAvatar } from '../utils/avatarUtils';
 
 const profileCache = new Map();
 const inFlightProfileReq = new Map();
-const PROFILE_CACHE_TTL_MS = 60000;
+const PROFILE_CACHE_TTL_MS = 300000;
 
 export { isGoogleAvatar, sanitizeAvatar };
 
@@ -516,23 +516,16 @@ export const authService = {
     const fetchPromise = (async () => {
       try {
         let data = null;
-        const { data: profileWithSuspended, error: suspErr } = await supabase
+        const { data: profileRow, error: pErr } = await supabase
           .from('profiles')
           .select('id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at')
           .eq('id', userId)
-          .single();
+          .maybeSingle();
 
-        if (!suspErr && profileWithSuspended) {
-          data = profileWithSuspended;
-        } else {
-          const { data: fallbackProfile, error: fbErr } = await supabase
-            .from('profiles')
-            .select('id, full_name, department, year_of_study, avatar_url, created_at, updated_at')
-            .eq('id', userId)
-            .single();
-          if (fbErr && fbErr.code !== 'PGRST116') throw fbErr;
-          data = fallbackProfile;
+        if (pErr && pErr.code !== 'PGRST116') {
+          console.warn('Profile fetch notice:', pErr.message);
         }
+        data = profileRow || null;
 
         if (data && data.avatar_url && isGoogleAvatar(data.avatar_url)) {
           data.avatar_url = null;
