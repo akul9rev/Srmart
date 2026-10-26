@@ -2255,8 +2255,13 @@ export function MarketplaceProvider({ children }) {
     });
 
     // Verify session integrity on window focus (detects if user was deleted in Supabase Dashboard while tab was open)
+    let lastFocusCheckTime = 0;
     const handleFocusCheck = async () => {
       if (!isSupabaseConfigured || !lastSyncedUserRef.current) return;
+      const now = Date.now();
+      // Throttle session re-verification to at most once every 5 minutes (eliminates continuous Auth egress)
+      if (now - lastFocusCheckTime < 300000) return;
+      lastFocusCheckTime = now;
       try {
         const { data: verified, error: verifyErr } = await supabase.auth.getUser();
         if (verifyErr || !verified?.user) {
@@ -3747,8 +3752,9 @@ export function MarketplaceProvider({ children }) {
       } else if (document.visibilityState === 'visible') {
         setupUserChannel();
         const now = Date.now();
-        // Cooldown: Only re-query conversations & notifications if tab was inactive for > 45 seconds
-        if (now - lastUserSyncTime > 45000 && currentUser?.id && isSupabaseConfigured) {
+        // Cooldown: Only re-query conversations & notifications if tab was inactive for > 3 minutes (180,000ms)
+        // (Realtime WebSocket already pushes incoming messages & notifications instantly)
+        if (now - lastUserSyncTime > 180000 && currentUser?.id && isSupabaseConfigured) {
           lastUserSyncTime = now;
           chatService.getConversations(currentUser.id).then((freshConvs) => {
             if (Array.isArray(freshConvs) && freshConvs.length > 0) mergeConversations(freshConvs);
@@ -4627,10 +4633,12 @@ export function MarketplaceProvider({ children }) {
       const isSyncValid = !isNaN(lastSyncTime) && lastSyncTime > 0 && (now - lastSyncTime < 24 * 60 * 60 * 1000);
 
       if (hasCachedProducts && lastSyncIso && isSyncValid) {
-        const [delta, activeIds] = await Promise.all([
-          listingService.getDeltaListings(lastSyncIso),
-          listingService.getActiveListingIds()
-        ]);
+        // Query delta listings first (transfers only items created or updated since last visit; 20 bytes if nothing changed)
+        const delta = await listingService.getDeltaListings(lastSyncIso);
+        let activeIds = null;
+        if ((Array.isArray(delta) && delta.length > 0) || !totalListingsCount) {
+          activeIds = await listingService.getActiveListingIds();
+        }
 
         if (Array.isArray(activeIds) && activeIds.length >= 0) {
           updateTotalListingsCount(activeIds.length);

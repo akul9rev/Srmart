@@ -63,6 +63,28 @@ export const listingService = {
   },
 
   /**
+   * Helper: Strip any raw base64 or oversized binary payloads from specifications
+   * to guarantee zero base64 bytes enter Postgres
+   */
+  sanitizeSpecifications(specs) {
+    if (!specs || typeof specs !== 'object') return {};
+    const copy = JSON.parse(JSON.stringify(specs));
+    const cleanObject = (obj) => {
+      if (!obj || typeof obj !== 'object') return;
+      for (const k of Object.keys(obj)) {
+        const val = obj[k];
+        if (typeof val === 'string' && (val.startsWith('data:image/') || val.length > 2048)) {
+          delete obj[k];
+        } else if (typeof val === 'object' && val !== null) {
+          cleanObject(val);
+        }
+      }
+    };
+    cleanObject(copy);
+    return copy;
+  },
+
+  /**
    * Helper: Validate that an image URL originates from trusted storage domains
    */
   isTrustedImageUrl(url) {
@@ -968,15 +990,16 @@ export const listingService = {
       const targetCoverUrl = uploadedCoverUrl || (finalUrls && finalUrls[0]) || null;
       if (targetCoverUrl || (originalUrls && originalUrls.length > 0) || uploadedCoverViewImages) {
         try {
+          const rawSpecs = {
+            ...(newListing.specifications || {}),
+            ...(originalUrls && originalUrls.length > 0 ? { originalImages: originalUrls } : {}),
+            savedCropConfigs: listingData.specifications?.savedCropConfigs || {},
+            coverViewConfigs: listingData.specifications?.coverViewConfigs || {},
+            ...(uploadedCoverUrl ? { coverImage: uploadedCoverUrl } : {}),
+            ...(uploadedCoverViewImages ? { coverViewImages: uploadedCoverViewImages } : {}),
+          };
           const updatePayload = {
-            specifications: {
-              ...(newListing.specifications || {}),
-              ...(originalUrls && originalUrls.length > 0 ? { originalImages: originalUrls } : {}),
-              savedCropConfigs: listingData.specifications?.savedCropConfigs || {},
-              coverViewConfigs: listingData.specifications?.coverViewConfigs || {},
-              ...(uploadedCoverUrl ? { coverImage: uploadedCoverUrl } : {}),
-              ...(uploadedCoverViewImages ? { coverViewImages: uploadedCoverViewImages } : {}),
-            }
+            specifications: this.sanitizeSpecifications(rawSpecs)
           };
           if (targetCoverUrl) {
             updatePayload.cover_image_url = targetCoverUrl;
@@ -1239,7 +1262,9 @@ export const listingService = {
     }
     if (updatedFields.sold_at !== undefined) dbPayload.sold_at = updatedFields.sold_at;
     if (updatedFields.auto_delete_at !== undefined) dbPayload.auto_delete_at = updatedFields.auto_delete_at;
-    if (finalSpecifications) dbPayload.specifications = finalSpecifications;
+    if (finalSpecifications) {
+      dbPayload.specifications = this.sanitizeSpecifications(finalSpecifications);
+    }
     if (finalSpecifications?.coverImage) {
       dbPayload.cover_image_url = finalSpecifications.coverImage;
     } else if (finalSpecifications?.cover_image) {
