@@ -357,6 +357,7 @@ export const listingService = {
             price,
             category,
             condition,
+            description,
             short_description,
             cover_image_url,
             pickup_location,
@@ -791,6 +792,7 @@ export const listingService = {
         price: Math.max(0, Number(listingData.price) || 0),
         condition: listingData.condition,
         description: listingData.description,
+        short_description: listingData.description ? (listingData.description.length > 100 ? listingData.description.substring(0, 100) + '...' : listingData.description) : '',
         pickup_location: listingData.pickupLocation,
         negotiable: listingData.negotiable ?? true,
         status: 'available',
@@ -1222,7 +1224,12 @@ export const listingService = {
     if (updatedFields.category) dbPayload.category = updatedFields.category;
     if (updatedFields.price !== undefined) dbPayload.price = Math.max(0, Number(updatedFields.price));
     if (updatedFields.condition) dbPayload.condition = updatedFields.condition;
-    if (updatedFields.description) dbPayload.description = updatedFields.description;
+    if (updatedFields.description !== undefined) {
+      dbPayload.description = updatedFields.description;
+      dbPayload.short_description = updatedFields.description
+        ? (updatedFields.description.length > 100 ? updatedFields.description.substring(0, 100) + '...' : updatedFields.description)
+        : '';
+    }
     if (updatedFields.pickupLocation) dbPayload.pickup_location = updatedFields.pickupLocation;
     if (updatedFields.negotiable !== undefined) dbPayload.negotiable = updatedFields.negotiable;
     if (updatedFields.status) dbPayload.status = updatedFields.status;

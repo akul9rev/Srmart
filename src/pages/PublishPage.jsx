@@ -329,7 +329,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setCategory(found.category || '');
     setPrice(found.price ? String(found.price) : '');
     setCondition(found.condition || 'Good');
-    setDescription(found.description || '');
+    setDescription(found.description || found.short_description || '');
     const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
     if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
       setLocationSelect(found.pickupLocation);
@@ -808,6 +808,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
         setEditingItem(item);
 
+        // Always guarantee the description is populated if current description is empty or missing
+        if (item.description || item.short_description) {
+          setDescription((prev) => (!prev ? (item.description || item.short_description) : prev));
+        }
+
         // Only populate if this editId has not been loaded yet in this session
         if (loadedEditIdRef.current !== item.id) {
           loadedEditIdRef.current = item.id;
@@ -836,6 +841,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
           if (editDraft) {
             applyDraftToForm(editDraft);
+            if (!editDraft.description && (item.description || item.short_description)) {
+              setDescription(item.description || item.short_description || '');
+            }
             setHasRestoredDraft(true);
           } else {
             applyDatabaseItemToForm(item);
@@ -846,14 +854,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
       if (found) {
         applyLoadedItem(found);
-      } else {
-        // Fallback: Fetch directly from database so page reloads on /publish?edit=... always succeed
-        listingService.getListingBySlug(cleanEdit).then((dbItem) => {
-          if (dbItem) {
-            applyLoadedItem(dbItem);
-          }
-        }).catch(() => {});
       }
+      // Always fetch the complete listing by slug/ID from the database to guarantee the full description is loaded
+      listingService.getListingBySlug(cleanEdit, true).then((dbItem) => {
+        if (dbItem) {
+          applyLoadedItem(dbItem);
+        }
+      }).catch(() => {});
     } else if (!editId) {
       setEditingItem(null);
       loadedEditIdRef.current = null;
