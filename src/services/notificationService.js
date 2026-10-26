@@ -10,7 +10,7 @@ function setBoundedCache(map, key, value, maxSize = 50) {
 
 const notificationsCache = new Map();
 const inFlightNotificationsReq = new Map();
-const NOTIFICATIONS_CACHE_TTL_MS = 30000;
+const NOTIFICATIONS_CACHE_TTL_MS = 60000;
 
 export const notificationService = {
   /**

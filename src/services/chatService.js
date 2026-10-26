@@ -2470,7 +2470,15 @@ export const chatService = {
 
     // 1. ⚡ INSTANT 0ms BROADCAST: Notify other participant immediately over WebSockets & local tabs!
     this.broadcastMessagesRead(conversationId, currentUserId, resolvedOtherUserId, upToMessageId, safeUpToTs);
-    this.invalidateConversationsCache(currentUserId);
+    const memCached = convsCache.get(String(currentUserId));
+    if (memCached?.data && Array.isArray(memCached.data)) {
+      memCached.data.forEach((c) => {
+        if (String(c.id) === strConvId) {
+          c.unread = false;
+          c.unreadCount = 0;
+        }
+      });
+    }
 
     if (!isSupabaseConfigured) return;
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(strConvId);

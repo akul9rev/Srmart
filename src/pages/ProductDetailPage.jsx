@@ -441,10 +441,16 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   // If listing is sold past 7 days, trigger background purge of photos
   useEffect(() => {
     if (product?.id && isSold && isOwner) {
+      const alreadyPurged = Boolean(
+        product.photos_purged === true ||
+        product.photos_purged === 'true' ||
+        product.specifications?.photos_purged === true ||
+        product.specifications?.photos_purged === 'true'
+      );
+      if (alreadyPurged) return;
+
       const now = Date.now();
       const isExpired = Boolean(
-        product.photos_purged ||
-        product.specifications?.photos_purged ||
         (product.auto_delete_at && new Date(product.auto_delete_at).getTime() <= now) ||
         (product.sold_at && (now - new Date(product.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
       );
