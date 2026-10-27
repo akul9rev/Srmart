@@ -201,8 +201,19 @@ export const savedService = {
    */
   async toggleSaveListing(userId, listingId, isCurrentlySaved) {
     if (!isSupabaseConfigured || !userId) return !isCurrentlySaved;
-    savedIdsCache.delete(String(userId));
-    savedListingsCache.delete(String(userId));
+
+    const userKey = String(userId);
+    // Optimistically update in-memory savedIdsCache to prevent redundant queries
+    const cachedEntry = savedIdsCache.get(userKey);
+    if (cachedEntry && Array.isArray(cachedEntry.data)) {
+      const nextIds = isCurrentlySaved
+        ? cachedEntry.data.filter((id) => String(id) !== String(listingId))
+        : [...new Set([...cachedEntry.data, listingId])];
+      savedIdsCache.set(userKey, { timestamp: Date.now(), data: nextIds });
+    } else {
+      savedIdsCache.delete(userKey);
+    }
+    savedListingsCache.delete(userKey);
 
     // Validate if listingId is a valid UUID format for PostgreSQL foreign key
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId);
@@ -219,6 +230,7 @@ export const savedService = {
         .eq('listing_id', listingId);
 
       if (error) {
+        savedIdsCache.delete(userKey);
         console.warn('Supabase unsave notice:', error.message);
         throw error;
       }
@@ -238,6 +250,7 @@ export const savedService = {
         if (error.code === '23503' || msg.includes('foreign key constraint') || msg.includes('invalid input syntax')) {
           return true;
         }
+        savedIdsCache.delete(userKey);
         throw error;
       }
       return true;

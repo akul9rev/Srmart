@@ -3,6 +3,7 @@ import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceCont
 import { chatService } from '../services/chatService';
 import { generateUUID } from '../utils/uuid';
 import { sanitizeAvatar } from '../utils/avatarUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import ImageLightboxModal from './ImageLightboxModal';
 
 const getChatDraftKey = (convId, prodId) => {
@@ -3225,7 +3226,7 @@ export default function ChatDrawer({ onNavigate }) {
                   >
                     {displayAvatar ? (
                       <img
-                        src={displayAvatar}
+                        src={getOptimizedImageUrl(displayAvatar)}
                         alt={displayName}
                         onError={(e) => {
                           e.target.style.display = 'none';
@@ -3520,7 +3521,7 @@ export default function ChatDrawer({ onNavigate }) {
 
                             return (
                               <img 
-                                src={validFirst || validSingle || validCur || firstStr || singleImgStr || curImgStr || '/images/placeholder.svg'} 
+                                src={getOptimizedImageUrl(validFirst || validSingle || validCur || firstStr || singleImgStr || curImgStr || '/images/placeholder.svg')} 
                                 alt={convProduct?.title || currentConv.productTitle || 'Item'}
                                 onError={(e) => {
                                   e.target.onerror = null;
@@ -3892,7 +3893,7 @@ export default function ChatDrawer({ onNavigate }) {
                                 {msg.imageUrl && (
                                   <div className="relative rounded-xl overflow-hidden border border-black/10 max-w-[240px] sm:max-w-[280px]">
                                     <img
-                                      src={msg.imageUrl}
+                                      src={getOptimizedImageUrl(msg.imageUrl)}
                                       alt="Attached photo"
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -4361,7 +4362,7 @@ export default function ChatDrawer({ onNavigate }) {
                               </div>
                             ) : (
                               <img
-                                src={itemImg}
+                                src={getOptimizedImageUrl(itemImg)}
                                 alt={item.title}
                                 onError={(e) => {
                                   e.target.onerror = null;
@@ -4664,7 +4665,7 @@ export default function ChatDrawer({ onNavigate }) {
                                 <div className="relative flex-shrink-0">
                                   {cardOtherAvatar ? (
                                     <img
-                                      src={cardOtherAvatar}
+                                      src={getOptimizedImageUrl(cardOtherAvatar)}
                                       alt={cardOtherName}
                                       onError={(e) => {
                                         e.target.style.display = 'none';

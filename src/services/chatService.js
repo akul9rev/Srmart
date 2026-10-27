@@ -11,6 +11,16 @@ const convsCache = new Map();
 const inFlightConvsReq = new Map();
 const CONVS_CACHE_TTL_MS = 60000;
 const inFlightMessagesReq = new Map();
+const messagesCache = new Map();
+const MESSAGES_CACHE_TTL_MS = 45000;
+
+function setBoundedCache(map, key, value, maxSize = 30) {
+  if (map.size >= maxSize && !map.has(key)) {
+    const oldestKey = map.keys().next().value;
+    map.delete(oldestKey);
+  }
+  map.set(key, value);
+}
 
 export const chatService = {
   recentlyReadConvMap: new Map(),
@@ -24,6 +34,22 @@ export const chatService = {
       return;
     }
     convsCache.delete(String(userId));
+  },
+
+  /**
+   * Invalidate in-memory messages cache
+   */
+  invalidateMessagesCache(conversationId = null) {
+    if (!conversationId) {
+      messagesCache.clear();
+      return;
+    }
+    const clean = String(conversationId);
+    for (const key of messagesCache.keys()) {
+      if (key.startsWith(clean)) {
+        messagesCache.delete(key);
+      }
+    }
   },
 
   getResolvedUserId(userId = null) {
@@ -1091,6 +1117,13 @@ export const chatService = {
     }
 
     const reqKey = `${conversationId}_${currentUserId}`;
+    if (!bypassCache) {
+      const cached = messagesCache.get(reqKey);
+      if (cached && (Date.now() - cached.timestamp < MESSAGES_CACHE_TTL_MS)) {
+        return cached.data;
+      }
+    }
+
     if (inFlightMessagesReq.has(reqKey)) {
       return inFlightMessagesReq.get(reqKey);
     }
@@ -1138,6 +1171,7 @@ export const chatService = {
             };
           });
 
+        setBoundedCache(messagesCache, reqKey, { timestamp: Date.now(), data: formatted }, 30);
         return formatted;
       } catch (err) {
         console.warn('Error fetching Supabase messages, checking cache:', err);
@@ -1849,9 +1883,10 @@ export const chatService = {
   broadcastNewMessage(conversationId, msgRow, convMeta = null) {
     if (!conversationId || !msgRow) return;
 
-    // A new message has arrived; invalidate any temporary read suppression
+    // A new message has arrived; invalidate any temporary read suppression & cached messages
     try {
       this.recentlyReadConvMap.delete(String(conversationId));
+      this.invalidateMessagesCache(conversationId);
     } catch (e) {}
 
     const payload = {
@@ -2014,6 +2049,9 @@ export const chatService = {
       this.rememberUnsentMessageId(id);
       this.purgeMessageFromAllCaches(id, activeAuthId || currentUserId, targetMessageText);
     });
+    if (convId) {
+      this.invalidateMessagesCache(convId);
+    }
 
     if (isSupabaseConfigured) {
       // 2. Fetch message row BEFORE deleting to extract image attachment & verify authorization
