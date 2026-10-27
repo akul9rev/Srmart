@@ -29,10 +29,10 @@ export async function onRequest(context) {
   const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10));
   const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get('limit') || '18', 10)));
   const offset = (page - 1) * limit;
-  const category = url.searchParams.get('category') || 'All';
-  const searchQuery = (url.searchParams.get('searchQuery') || '').trim();
-  const sortBy = url.searchParams.get('sortBy') || 'recent';
-  const status = url.searchParams.get('status') || 'available';
+  const category = (url.searchParams.get('category') || 'All').trim();
+  const searchQuery = (url.searchParams.get('searchQuery') || '').trim().toLowerCase();
+  const sortBy = (url.searchParams.get('sortBy') || 'recent').trim().toLowerCase();
+  const status = (url.searchParams.get('status') || 'available').trim().toLowerCase();
 
   // Build canonical cache key with 15s bucketing for delta sync to eliminate cache fragmentation
   const canonicalParams = new URLSearchParams();
@@ -41,13 +41,14 @@ export async function onRequest(context) {
     const bucketedTs = !isNaN(parsedTs) ? new Date(Math.floor(parsedTs / 15000) * 15000).toISOString() : sinceTimestamp;
     canonicalParams.set('since', bucketedTs);
   } else {
-    canonicalParams.set('page', String(page));
-    canonicalParams.set('limit', String(limit));
     canonicalParams.set('category', category);
+    canonicalParams.set('limit', String(limit));
+    canonicalParams.set('page', String(page));
+    if (searchQuery) canonicalParams.set('searchQuery', searchQuery);
     canonicalParams.set('sortBy', sortBy);
     canonicalParams.set('status', status);
-    if (searchQuery) canonicalParams.set('searchQuery', searchQuery);
   }
+  canonicalParams.sort();
   const canonicalUrl = `${url.origin}/api/listings?${canonicalParams.toString()}`;
 
   // Check Cloudflare Edge Cache first (3s for delta queries, 6s for public feed)
