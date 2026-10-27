@@ -21,7 +21,7 @@ export class ErrorBoundary extends React.Component {
     });
   }
 
-  handleReload = async () => {
+  clearAppCaches = async () => {
     try {
       if (typeof window !== 'undefined' && 'caches' in window) {
         const keys = await caches.keys();
@@ -33,29 +33,44 @@ export class ErrorBoundary extends React.Component {
       }
       if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
       if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('srmart_local_published_products');
         localStorage.removeItem('srmart_products');
         localStorage.removeItem('srmart_last_sync_iso');
         localStorage.removeItem('srmart_listings_last_fetch');
         localStorage.removeItem('srmart_saved_product_ids');
+        localStorage.removeItem('srmart_deleted_listing_ids');
+        localStorage.removeItem('srmart_profiles_cache');
+        localStorage.removeItem('srmart_conversations');
+        localStorage.removeItem('srmart_total_listings_count');
+        localStorage.removeItem('srmart_search_query');
+        localStorage.removeItem('srmart_selected_category');
       }
     } catch (e) {}
+  };
+
+  handleReload = async () => {
+    await this.clearAppCaches();
     window.location.href = window.location.origin + '/?force_reload=' + Date.now();
   };
 
   handleGoHome = async () => {
-    try {
-      if (typeof window !== 'undefined' && 'caches' in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
-      }
-      if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('srmart_products');
-        localStorage.removeItem('srmart_last_sync_iso');
-        localStorage.removeItem('srmart_listings_last_fetch');
-      }
-    } catch (e) {}
+    await this.clearAppCaches();
     window.location.href = '/';
+  };
+
+  handleCopyError = () => {
+    const errorDetails = [
+      `Error: ${this.state.error?.name || 'Error'}: ${this.state.error?.message || this.state.error}`,
+      this.state.error?.stack ? `Stack: ${this.state.error.stack}` : '',
+      `URL: ${typeof window !== 'undefined' ? window.location.href : ''}`,
+      `Time: ${new Date().toISOString()}`,
+    ].filter(Boolean).join('\n\n');
+
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(errorDetails).then(() => {
+        alert('Error details copied to clipboard.');
+      }).catch(() => {});
+    }
   };
 
   render() {
@@ -83,13 +98,23 @@ export class ErrorBoundary extends React.Component {
               An unexpected error occurred while displaying this page. Your listings, account, and messages remain completely safe.
             </p>
 
-            {Boolean(import.meta.env.DEV && this.state.error) && (
-              <div className="text-left bg-black/60 p-3 rounded-xl border border-red-500/30 overflow-x-auto max-h-48 text-[11px] font-mono text-red-300">
+            {Boolean(this.state.error) && (
+              <details className="text-left bg-black/60 p-3 rounded-xl border border-red-500/30 overflow-x-auto max-h-48 text-[11px] font-mono text-red-300">
+                <summary className="cursor-pointer text-xs font-semibold text-red-400 select-none pb-1">
+                  Technical Details
+                </summary>
                 <p className="font-bold text-red-400 mb-1">{String(this.state.error?.name || 'Error')}: {String(this.state.error?.message || this.state.error)}</p>
                 {this.state.error?.stack && (
                   <pre className="text-white/50 text-[10px] whitespace-pre-wrap">{this.state.error.stack}</pre>
                 )}
-              </div>
+                <button
+                  type="button"
+                  onClick={this.handleCopyError}
+                  className="mt-2 text-[10px] uppercase tracking-wider text-[#70D100] hover:underline cursor-pointer"
+                >
+                  Copy Error Details
+                </button>
+              </details>
             )}
 
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">

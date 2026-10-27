@@ -379,7 +379,7 @@ function ProductCardComponent({
               style={{ display: sellerAvatar ? 'none' : 'flex' }}
               className="w-full h-full items-center justify-center leading-none"
             >
-              {displaySellerName ? displaySellerName.trim().charAt(0).toUpperCase() : 'R'}
+              {displaySellerName ? String(displaySellerName).trim().charAt(0).toUpperCase() : 'R'}
             </span>
           </div>
           <span className="truncate text-white font-medium text-[11px] sm:text-xs group-hover/seller:text-[#70D100] transition-colors">

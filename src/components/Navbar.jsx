@@ -143,7 +143,7 @@ export default function Navbar({ currentPath, onNavigate }) {
                 style={{ display: currentUser.avatar && !isGoogleAvatar(currentUser.avatar) ? 'none' : 'flex' }}
                 className="w-full h-full items-center justify-center leading-none text-xs sm:text-sm font-unica font-bold bg-[#70D100] text-black"
               >
-                {currentUser.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'U'}
+                {currentUser?.name ? String(currentUser.name).trim().charAt(0).toUpperCase() : 'U'}
               </span>
             </button>
           ) : (

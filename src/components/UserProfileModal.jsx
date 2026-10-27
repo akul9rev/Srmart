@@ -40,7 +40,7 @@ export default function UserProfileModal({ onNavigate }) {
 
   if (!viewingProfile) return null;
 
-  const initial = viewingProfile.name ? viewingProfile.name.trim().charAt(0).toUpperCase() : 'U';
+  const initial = viewingProfile?.name ? String(viewingProfile.name).trim().charAt(0).toUpperCase() : 'U';
 
   return (
     <div
