@@ -3069,7 +3069,8 @@ export function MarketplaceProvider({ children }) {
 
     const startFallbackPoll = () => {
       if (fallbackPollTimer || isCancelled) return;
-      fallbackPollTimer = setInterval(() => {
+
+      const runPoll = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
         if (currentUser?.id && isSupabaseConfigured) {
           refreshConvsDebounced();
@@ -3077,12 +3078,23 @@ export function MarketplaceProvider({ children }) {
             if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
           }).catch(() => {});
         }
-      }, 75000);
+      };
+
+      const scheduleNext = () => {
+        if (isCancelled) return;
+        // High responsiveness (5s) when Chat Drawer is open, low bandwidth (60s) when closed
+        const interval = isChatDrawerOpenRef.current ? 5000 : 60000;
+        fallbackPollTimer = setTimeout(() => {
+          runPoll();
+          scheduleNext();
+        }, interval);
+      };
+      scheduleNext();
     };
 
     const stopFallbackPoll = () => {
       if (fallbackPollTimer) {
-        clearInterval(fallbackPollTimer);
+        clearTimeout(fallbackPollTimer);
         fallbackPollTimer = null;
       }
     };

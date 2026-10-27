@@ -2687,14 +2687,24 @@ export const chatService = {
         }
       )
     let isClosed = false;
-    let pollInterval = null;
+    let pollTimeout = null;
     let lastPolledTimestamp = new Date(Date.now() - 5000).toISOString();
+    let idleCycles = 0;
+
+    const stopAdaptivePolling = () => {
+      if (pollTimeout) {
+        clearTimeout(pollTimeout);
+        pollTimeout = null;
+      }
+    };
 
     const startAdaptivePolling = () => {
-      if (pollInterval || isClosed) return;
-      pollInterval = setInterval(async () => {
+      if (pollTimeout || isClosed) return;
+
+      const runPoll = async () => {
         if (isClosed || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
         try {
+          // 1. Fetch new messages with minimal field projection
           const { data: newMsgs } = await supabase
             .from('messages')
             .select('id, conversation_id, sender_id, text, created_at, read')
@@ -2704,14 +2714,64 @@ export const chatService = {
             .limit(20);
 
           if (Array.isArray(newMsgs) && newMsgs.length > 0) {
+            idleCycles = 0;
             newMsgs.forEach((msg) => {
-              if (msg?.created_at) lastPolledTimestamp = msg.created_at;
+              if (msg?.created_at && msg.created_at > lastPolledTimestamp) {
+                lastPolledTimestamp = msg.created_at;
+              }
               if (onNewMessage) onNewMessage(msg);
             });
+          } else {
+            idleCycles++;
+          }
+
+          // 2. Periodically check for unsent messages (every 4th cycle = ~10s)
+          if (idleCycles % 4 === 0) {
+            const { data: convRow } = await supabase
+              .from('conversations')
+              .select('last_message')
+              .eq('id', conversationId)
+              .maybeSingle();
+
+            if (convRow?.last_message) {
+              const { unsentIds } = chatService.decodeConversationLastMessage(convRow.last_message);
+              if (Array.isArray(unsentIds) && unsentIds.length > 0) {
+                unsentIds.forEach((id) => {
+                  chatService.rememberUnsentMessageId(id);
+                  if (onDeleteMessage) onDeleteMessage({ id: String(id) });
+                });
+              }
+            }
           }
         } catch (e) {}
-      }, 25000);
+      };
+
+      const scheduleNext = () => {
+        if (isClosed) return;
+        // Near real-time responsiveness for active chat (2.5s for first 20 cycles = 50s, then 5s, max 8s)
+        const delay = idleCycles < 20 ? 2500 : (idleCycles < 60 ? 5000 : 8000);
+        pollTimeout = setTimeout(async () => {
+          await runPoll();
+          scheduleNext();
+        }, delay);
+      };
+
+      scheduleNext();
     };
+
+    const handleVisibility = () => {
+      if (typeof document === 'undefined') return;
+      if (document.visibilityState === 'hidden') {
+        stopAdaptivePolling();
+        // Immediately release WebSocket slot to return socket to pool for active users
+        try { supabase.removeChannel(channel); } catch (e) {}
+      } else if (document.visibilityState === 'visible' && !isClosed) {
+        lastPolledTimestamp = new Date(Date.now() - 5000).toISOString();
+        idleCycles = 0;
+        initSubscription();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     const initSubscription = async () => {
       try {
@@ -2719,18 +2779,15 @@ export const chatService = {
         if (isClosed) return;
         channel.subscribe((status, err) => {
           if (status === 'SUBSCRIBED') {
-            if (pollInterval) {
-              clearInterval(pollInterval);
-              pollInterval = null;
-            }
+            stopAdaptivePolling();
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             if (import.meta.env.DEV) {
               console.debug(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
             }
             startAdaptivePolling();
-            if (!isClosed) {
+            if (!isClosed && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
               setTimeout(async () => {
-                if (isClosed) return;
+                if (isClosed || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
                 await this.ensureRealtimeAuth();
                 channel.subscribe();
               }, 4000);
@@ -2745,7 +2802,8 @@ export const chatService = {
 
     return () => {
       isClosed = true;
-      if (pollInterval) clearInterval(pollInterval);
+      stopAdaptivePolling();
+      document.removeEventListener('visibilitychange', handleVisibility);
       try {
         supabase.removeChannel(channel);
       } catch (e) {}
