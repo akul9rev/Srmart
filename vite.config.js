@@ -7,6 +7,16 @@ export default defineConfig({
     host: true,
     port: 5173,
     strictPort: true,
+    proxy: {
+      '/api': {
+        target: 'https://srmart.pages.dev',
+        changeOrigin: true,
+      },
+      '/storage': {
+        target: 'https://srmart.pages.dev',
+        changeOrigin: true,
+      },
+    },
   },
   build: {
     outDir: 'dist',
