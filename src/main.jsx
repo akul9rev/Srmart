@@ -92,17 +92,18 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
         logger.warn('Service worker registration notice:', error?.message || error);
       });
 
-    // 6. Seamless in-place reload when new version takes control
+    // 6. Seamless in-place reload when new version takes control (only when upgrading existing worker)
     let isRefreshing = false;
+    const hadExistingController = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!isRefreshing) {
+      if (!isRefreshing && hadExistingController) {
         isRefreshing = true;
         window.location.reload();
       }
     });
 
     navigator.serviceWorker.addEventListener('message', (event) => {
-      if (event.data?.type === 'PWA_AUTO_UPGRADED' && !isRefreshing) {
+      if (event.data?.type === 'PWA_AUTO_UPGRADED' && !isRefreshing && hadExistingController) {
         isRefreshing = true;
         window.location.reload();
       }
