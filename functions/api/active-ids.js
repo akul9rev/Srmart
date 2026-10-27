@@ -65,9 +65,9 @@ export async function onRequest(context) {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'public, max-age=5, s-maxage=15, stale-while-revalidate=30',
-        'CDN-Cache-Control': 'max-age=15',
-        'Cloudflare-CDN-Cache-Control': 'max-age=15',
+        'Cache-Control': 'public, max-age=5, s-maxage=60, stale-while-revalidate=180',
+        'CDN-Cache-Control': 'max-age=60',
+        'Cloudflare-CDN-Cache-Control': 'max-age=60',
       },
     });
 

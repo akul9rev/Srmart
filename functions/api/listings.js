@@ -142,16 +142,16 @@ export async function onRequest(context) {
       count: totalCount !== null ? totalCount : (data || []).length,
     });
 
-    // ⚡ Real-Time Edge Caching Headers:
-    // - Delta Sync: 3s at Cloudflare Edge with 6s stale-while-revalidate for near-instant (3s) edge propagation
-    // - Public Feed: 6s at Cloudflare Edge with 12s stale-while-revalidate for fast (6s) global propagation
-    const edgeTtl = isDelta ? 3 : 6;
-    const swrTtl = isDelta ? 6 : 12;
+    // ⚡ Ultra-Efficient Real-Time Edge Caching Headers:
+    // - Delta Sync: 15s at Cloudflare Edge with 30s stale-while-revalidate
+    // - Public Feed: 60s at Cloudflare Edge with 300s (5m) stale-while-revalidate
+    const edgeTtl = isDelta ? 15 : 60;
+    const swrTtl = isDelta ? 30 : 300;
 
     const responseHeaders = new Headers({
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Cache-Control': `public, max-age=1, s-maxage=${edgeTtl}, stale-while-revalidate=${swrTtl}`,
+      'Cache-Control': `public, max-age=2, s-maxage=${edgeTtl}, stale-while-revalidate=${swrTtl}`,
       'CDN-Cache-Control': `max-age=${edgeTtl}`,
       'Cloudflare-CDN-Cache-Control': `max-age=${edgeTtl}`,
     });
