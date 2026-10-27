@@ -2806,12 +2806,22 @@ export function MarketplaceProvider({ children }) {
     }
 
     let lastFocusSyncTime = 0;
+    let hiddenDisconnectTimer = null;
     const handleVisibility = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
         lastHiddenTime = Date.now();
-        // Do not tear down channel; keep it connected across tab blurs / backgrounding on mobile
+        // Release Realtime socket after 3 minutes of background inactivity to prevent burning the 200 concurrent connection pool
+        clearTimeout(hiddenDisconnectTimer);
+        hiddenDisconnectTimer = setTimeout(() => {
+          if (document.visibilityState === 'hidden' && listingsChannelRef.current) {
+            try { supabase.removeChannel(listingsChannelRef.current); } catch (e) {}
+            listingsChannelRef.current = null;
+            isSubscribed = false;
+          }
+        }, 180000);
       } else if (document.visibilityState === 'visible') {
+        clearTimeout(hiddenDisconnectTimer);
         const hiddenDuration = lastHiddenTime > 0 ? Date.now() - lastHiddenTime : 0;
         if (!isSubscribed || !listingsChannelRef.current) {
           setupMarketplaceChannel();
@@ -2858,6 +2868,7 @@ export function MarketplaceProvider({ children }) {
 
     return () => {
       clearTimeout(reconnectTimer);
+      clearTimeout(hiddenDisconnectTimer);
       clearInterval(heartbeatTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleWindowFocus);
