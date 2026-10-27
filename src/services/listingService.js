@@ -1803,16 +1803,21 @@ export const listingService = {
 
     const nowMs = Date.now();
     const isSold = row.status === 'sold' || row.status === 'archived';
-    const isPastGrace = isSold && Boolean(
-      row.specifications?.photos_purged ||
-      row.photos_purged ||
+    const alreadyPurged = Boolean(
+      row.photos_purged === true ||
+      row.photos_purged === 'true' ||
+      row.specifications?.photos_purged === true ||
+      row.specifications?.photos_purged === 'true'
+    );
+    const isPastGrace = isSold && (
+      alreadyPurged ||
       (row.auto_delete_at && new Date(row.auto_delete_at).getTime() <= nowMs) ||
       (row.sold_at && (nowMs - new Date(row.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
     );
 
-    // If an item is expired sold, trigger background purge to guarantee physical deletion from Storage
-    const hasRemainingImgData = imageList.length > 0 || Boolean(row.specifications?.coverImage || row.specifications?.originalImages);
-    if (isPastGrace && row.id) {
+    // If an item is expired sold and NOT yet purged, trigger background purge to guarantee physical deletion from Storage
+    const hasRemainingImgData = imageList.length > 0 || Boolean(row.specifications?.coverImage || row.specifications?.originalImages || (row.cover_image_url && !row.cover_image_url.includes('placeholder')));
+    if (isPastGrace && !alreadyPurged && hasRemainingImgData && row.id) {
       if (!listingService._activePurges) listingService._activePurges = new Set();
       if (!listingService._purgedListings) listingService._purgedListings = new Set();
       if (!listingService._activePurges.has(row.id) && !listingService._purgedListings.has(row.id)) {

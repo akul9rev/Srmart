@@ -2276,19 +2276,29 @@ export function MarketplaceProvider({ children }) {
     const handleFocusCheck = async () => {
       if (!isSupabaseConfigured || !lastSyncedUserRef.current) return;
       const now = Date.now();
-      // Throttle session re-verification to at most once every 5 minutes (eliminates continuous Auth egress)
+      // Throttle session check to at most once every 5 minutes (eliminates continuous Auth egress)
       if (now - lastFocusCheckTime < 300000) return;
       lastFocusCheckTime = now;
       try {
-        const { data: verified, error: verifyErr } = await supabase.auth.getUser();
-        if (verifyErr || !verified?.user) {
-          try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {
-            try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) {}
-          }
+        const session = await authService.getSession();
+        if (!session?.user) {
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
-          localStorage.removeItem('srmart_auth_session');
-          sessionStorage.clear();
+          return;
+        }
+        // Only ping Supabase Auth server over network if token is close to expiry (within 5 minutes)
+        const nowSec = Math.floor(now / 1000);
+        if (session.expires_at && (session.expires_at - nowSec < 300)) {
+          const { data: verified, error: verifyErr } = await supabase.auth.getUser();
+          if (verifyErr || !verified?.user) {
+            try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {
+              try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) {}
+            }
+            setCurrentUser(null);
+            lastSyncedUserRef.current = null;
+            localStorage.removeItem('srmart_auth_session');
+            sessionStorage.clear();
+          }
         }
       } catch (e) {}
     };
