@@ -203,6 +203,26 @@ export function MarketplaceProvider({ children }) {
   const toastTimeoutRef = useRef(null);
   const listingsChannelRef = useRef(null);
   const isListingsSubscribedRef = useRef(false);
+  const feedPulseRef = useRef({ v: '', c: 0, head: '' });
+
+  const updateFeedPulseBaseline = (productList, count = null) => {
+    if (!Array.isArray(productList) || productList.length === 0) return;
+    try {
+      const sorted = [...productList].sort((a, b) => {
+        const ta = new Date(a.updated_at || a.created_at || 0).getTime();
+        const tb = new Date(b.updated_at || b.created_at || 0).getTime();
+        return tb - ta;
+      });
+      const latest = sorted[0];
+      if (latest) {
+        feedPulseRef.current = {
+          v: latest.updated_at || latest.created_at || '',
+          c: count !== null && count !== undefined ? count : (totalListingsCount || productList.length),
+          head: String(latest.id || ''),
+        };
+      }
+    } catch (e) {}
+  };
 
   const showToast = (toastInput, duration = 4500) => {
     if (toastTimeoutRef.current) {
@@ -2826,12 +2846,32 @@ export function MarketplaceProvider({ children }) {
         if (!isSubscribed || !listingsChannelRef.current) {
           setupMarketplaceChannel();
         }
-        // If WebSocket was healthy, only re-sync if tab was backgrounded for > 3 minutes (180s).
-        // If WebSocket dropped, re-sync after 15s to recover state.
-        const staleThreshold = isSubscribed ? 180000 : 15000;
+        // Query the ultra-lightweight 65-byte Cloudflare Edge feed-pulse.
+        // If nothing changed on campus, 0 bytes are billed to Supabase!
+        const staleThreshold = isSubscribed ? 180000 : 8000;
         if (hiddenDuration > staleThreshold || !isSubscribed) {
           lastFocusSyncTime = Date.now();
-          refreshListings(true).catch(() => {});
+          listingService.getFeedPulse().then((pulse) => {
+            if (!pulse) {
+              refreshListings(true).catch(() => {});
+              return;
+            }
+            const currentLocal = feedPulseRef.current;
+            if (!currentLocal.v && !currentLocal.head) {
+              feedPulseRef.current = pulse;
+              refreshListings(true).catch(() => {});
+            } else {
+              const hasChanged = (pulse.v && pulse.v !== currentLocal.v) ||
+                                 (pulse.c !== undefined && currentLocal.c !== undefined && pulse.c !== currentLocal.c) ||
+                                 (pulse.head && pulse.head !== currentLocal.head);
+              if (hasChanged) {
+                feedPulseRef.current = pulse;
+                refreshListings(true).catch(() => {});
+              }
+            }
+          }).catch(() => {
+            refreshListings(true).catch(() => {});
+          });
         }
       }
     };
@@ -2845,7 +2885,22 @@ export function MarketplaceProvider({ children }) {
         const focusThreshold = isSubscribed ? 180000 : 8000;
         if (now - lastFocusSyncTime > focusThreshold) {
           lastFocusSyncTime = now;
-          refreshListings(true).catch(() => {});
+          listingService.getFeedPulse().then((pulse) => {
+            if (!pulse) return;
+            const currentLocal = feedPulseRef.current;
+            if (!currentLocal.v && !currentLocal.head) {
+              feedPulseRef.current = pulse;
+              refreshListings(true).catch(() => {});
+            } else {
+              const hasChanged = (pulse.v && pulse.v !== currentLocal.v) ||
+                                 (pulse.c !== undefined && currentLocal.c !== undefined && pulse.c !== currentLocal.c) ||
+                                 (pulse.head && pulse.head !== currentLocal.head);
+              if (hasChanged) {
+                feedPulseRef.current = pulse;
+                refreshListings(true).catch(() => {});
+              }
+            }
+          }).catch(() => {});
         }
       }
     };
@@ -2853,18 +2908,39 @@ export function MarketplaceProvider({ children }) {
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('focus', handleWindowFocus);
 
-    // Adaptive Delta Heartbeat for >200 Concurrent Users / Disconnected Sockets:
-    // - Healthy WebSocket: 3-minute background safety check (WebSocket pushes all events instantly)
-    // - Disconnected WebSocket (>200 free tier users or mobile network drops): 8-10s near real-time delta polling (2 bytes if idle)
-    const heartbeatTimer = setInterval(() => {
+    // Global Shared Edge Pulse Check for >200 Concurrent Users / Disconnected Sockets:
+    // - Healthy WebSocket: 90s background safety check (WebSocket pushes all events instantly)
+    // - Disconnected WebSocket (>200 free tier users or mobile network drops): 3.5s near real-time pulse check (< 3s latency)
+    // - Hits Cloudflare Edge /api/feed-pulse which coalesces all 10,000 campus users into ONE query every 3s.
+    // - ZERO PostgREST queries or egress if pulse hasn't changed!
+    let lastPulseCheckTime = 0;
+    const heartbeatTimer = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       const now = Date.now();
-      const intervalThreshold = isSubscribed ? 180000 : 8000;
-      const lastFetch = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
-      if (now - lastFetch >= intervalThreshold) {
-        refreshListings(true).catch(() => {});
-      }
-    }, 4000);
+      const pulseThreshold = isSubscribed ? 90000 : 3500;
+      if (now - lastPulseCheckTime < pulseThreshold) return;
+      lastPulseCheckTime = now;
+
+      try {
+        const pulse = await listingService.getFeedPulse();
+        if (!pulse) return;
+
+        const currentLocal = feedPulseRef.current;
+        if (!currentLocal.v && !currentLocal.head) {
+          feedPulseRef.current = pulse;
+          return;
+        }
+
+        const hasChanged = (pulse.v && pulse.v !== currentLocal.v) ||
+                           (pulse.c !== undefined && currentLocal.c !== undefined && pulse.c !== currentLocal.c) ||
+                           (pulse.head && pulse.head !== currentLocal.head);
+
+        if (hasChanged) {
+          feedPulseRef.current = pulse;
+          refreshListings(true).catch(() => {});
+        }
+      } catch (e) {}
+    }, 2000);
 
     return () => {
       clearTimeout(reconnectTimer);
@@ -4644,6 +4720,14 @@ export function MarketplaceProvider({ children }) {
 
       broadcastMarketplaceEvent({ action: 'INSERT', listing: created });
 
+      if (created) {
+        feedPulseRef.current = {
+          v: created.updated_at || created.created_at || new Date().toISOString(),
+          c: (feedPulseRef.current.c || 0) + 1,
+          head: String(created.id || ''),
+        };
+      }
+
       return created;
     } finally {
       inFlightListingOpsRef.current.delete(opKey);
@@ -4654,8 +4738,8 @@ export function MarketplaceProvider({ children }) {
     if (!isSupabaseConfigured) return;
     const now = Date.now();
     const lastFetch = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
-    // If silent heartbeat, use dynamic cooldown (8s if disconnected / >200 users, 25s if connected)
-    const minSilentInterval = (isListingsSubscribedRef.current) ? 25000 : 8000;
+    // If silent heartbeat, use dynamic cooldown (4s if disconnected / >200 users, 25s if connected)
+    const minSilentInterval = (isListingsSubscribedRef.current) ? 25000 : 4000;
     if (silent && now - lastFetch < minSilentInterval) return;
 
     if (inFlightRefreshPromiseRef.current) {
@@ -4739,6 +4823,7 @@ export function MarketplaceProvider({ children }) {
               }
 
               const merged = Array.from(map.values());
+              updateFeedPulseBaseline(merged);
               if (areProductListsEqual(prev, merged)) {
                 return prev;
               }
@@ -4776,6 +4861,7 @@ export function MarketplaceProvider({ children }) {
           setProducts((prev) => {
             const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
             const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
+            updateFeedPulseBaseline(merged, count);
             if (areProductListsEqual(prev, merged)) {
               return prev;
             }

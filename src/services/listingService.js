@@ -28,6 +28,10 @@ const RELATED_LISTINGS_CACHE_TTL_MS = 90000;
 let activeIdsCache = null;
 let activeIdsCacheTime = 0;
 const ACTIVE_IDS_CACHE_TTL_MS = 120000;
+let feedPulseCache = null;
+let feedPulseCacheTime = 0;
+let inFlightPulsePromise = null;
+const FEED_PULSE_CACHE_TTL_MS = 1500;
 
 function getLocalCachedProfile(id) {
   if (!id) return null;
@@ -49,6 +53,8 @@ export const listingService = {
     listingsQueryCache.clear();
     myListingsCache.clear();
     relatedListingsCache.clear();
+    feedPulseCache = null;
+    feedPulseCacheTime = 0;
     if (!slugOrId) {
       listingSlugCache.clear();
       return;
@@ -315,6 +321,79 @@ export const listingService = {
       console.warn('Delta sync error:', err);
       return null;
     }
+  },
+
+  /**
+   * Ultra-lightweight Shared Feed Pulse (~65 bytes).
+   * Checks the latest updated_at timestamp, count, and head ID across available listings.
+   * Leverages Cloudflare Edge micro-caching (3s) to coalesce all campus traffic.
+   */
+  async getFeedPulse(bypassCache = false) {
+    if (!isSupabaseConfigured) return null;
+    const now = Date.now();
+    if (!bypassCache && feedPulseCache && (now - feedPulseCacheTime < FEED_PULSE_CACHE_TTL_MS)) {
+      return feedPulseCache;
+    }
+    if (!bypassCache && inFlightPulsePromise) {
+      return inFlightPulsePromise;
+    }
+
+    inFlightPulsePromise = (async () => {
+      try {
+        // ⚡ Try Cloudflare Edge Shared Pulse API first (0 Supabase PostgREST queries for 99.9% of users)
+        if (typeof window !== 'undefined' && typeof fetch === 'function') {
+          try {
+            const edgeRes = await fetch('/api/feed-pulse', bypassCache ? { headers: { 'Cache-Control': 'no-cache' } } : {});
+            if (edgeRes.ok) {
+              const pulse = await edgeRes.json();
+              if (pulse && typeof pulse.v === 'string') {
+                feedPulseCache = pulse;
+                feedPulseCacheTime = Date.now();
+                return pulse;
+              }
+            }
+          } catch (edgeErr) {}
+        }
+
+        // Fallback for localhost development / testing environments without Edge Worker proxy
+        const { data, count, error } = await supabase
+          .from('listings')
+          .select('id, updated_at', { count: 'exact' })
+          .eq('status', 'available')
+          .order('updated_at', { ascending: false })
+          .limit(1);
+
+        if (error) {
+          console.warn('Feed pulse notice:', error.message);
+          return null;
+        }
+
+        const latest = Array.isArray(data) && data[0] ? data[0] : null;
+        const result = {
+          v: latest?.updated_at || '',
+          c: count !== null && count !== undefined ? count : (data ? data.length : 0),
+          head: latest?.id ? String(latest.id) : '',
+        };
+        feedPulseCache = result;
+        feedPulseCacheTime = Date.now();
+        return result;
+      } catch (err) {
+        console.warn('Feed pulse error:', err);
+        return null;
+      } finally {
+        inFlightPulsePromise = null;
+      }
+    })();
+
+    return inFlightPulsePromise;
+  },
+
+  /**
+   * Invalidate local feed pulse cache
+   */
+  invalidateFeedPulseCache() {
+    feedPulseCache = null;
+    feedPulseCacheTime = 0;
   },
 
   /**

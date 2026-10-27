@@ -155,6 +155,10 @@ export const authService = {
   async getCurrentUser() {
     if (!isSupabaseConfigured) return null;
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData?.session?.user) {
+        return sessionData.session.user;
+      }
       const { data: { user }, error } = await supabase.auth.getUser();
       if (error) throw error;
       return user || null;
