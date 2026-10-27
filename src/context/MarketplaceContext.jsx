@@ -2842,7 +2842,7 @@ export function MarketplaceProvider({ children }) {
           setupMarketplaceChannel();
         }
         const now = Date.now();
-        const focusThreshold = isSubscribed ? 180000 : 30000;
+        const focusThreshold = isSubscribed ? 180000 : 8000;
         if (now - lastFocusSyncTime > focusThreshold) {
           lastFocusSyncTime = now;
           refreshListings(true).catch(() => {});
@@ -2854,17 +2854,17 @@ export function MarketplaceProvider({ children }) {
     window.addEventListener('focus', handleWindowFocus);
 
     // Adaptive Delta Heartbeat for >200 Concurrent Users / Disconnected Sockets:
-    // - Healthy WebSocket: 5-minute background safety check (WebSocket pushes all events instantly)
-    // - Disconnected WebSocket (>200 free tier users or mobile network drops): 45s delta polling via Cloudflare Edge
+    // - Healthy WebSocket: 3-minute background safety check (WebSocket pushes all events instantly)
+    // - Disconnected WebSocket (>200 free tier users or mobile network drops): 8-10s near real-time delta polling (2 bytes if idle)
     const heartbeatTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       const now = Date.now();
-      const intervalThreshold = isSubscribed ? 300000 : 45000;
+      const intervalThreshold = isSubscribed ? 180000 : 8000;
       const lastFetch = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
       if (now - lastFetch >= intervalThreshold) {
         refreshListings(true).catch(() => {});
       }
-    }, 30000);
+    }, 4000);
 
     return () => {
       clearTimeout(reconnectTimer);
@@ -4654,8 +4654,8 @@ export function MarketplaceProvider({ children }) {
     if (!isSupabaseConfigured) return;
     const now = Date.now();
     const lastFetch = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
-    // If silent heartbeat, use dynamic cooldown (10s if disconnected / >200 users, 25s if connected)
-    const minSilentInterval = (isListingsSubscribedRef.current) ? 25000 : 10000;
+    // If silent heartbeat, use dynamic cooldown (8s if disconnected / >200 users, 25s if connected)
+    const minSilentInterval = (isListingsSubscribedRef.current) ? 25000 : 8000;
     if (silent && now - lastFetch < minSilentInterval) return;
 
     if (inFlightRefreshPromiseRef.current) {

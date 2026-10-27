@@ -24,10 +24,12 @@ export async function onRequest(context) {
     return new Response('Method not allowed', { status: 405 });
   }
 
-  // Check Cloudflare Edge Cache first
+  const isDelta = Boolean(url.searchParams.get('sinceTimestamp'));
+
+  // Check Cloudflare Edge Cache first (delta queries always query real-time to reflect new items instantly)
   const cache = caches.default;
   const cacheKey = new Request(url.toString(), request);
-  const bypassCache = request.headers.get('cache-control')?.includes('no-cache');
+  const bypassCache = isDelta || request.headers.get('cache-control')?.includes('no-cache');
 
   if (!bypassCache) {
     try {
@@ -125,14 +127,23 @@ export async function onRequest(context) {
       count: totalCount !== null ? totalCount : (data || []).length,
     });
 
-    // ⚡ Edge Caching Headers: 180s (3m) at Cloudflare Edge for feed, 60s for delta
-    const ttlSeconds = sinceTimestamp ? 60 : 180;
+    // ⚡ Real-Time Edge Caching Headers:
+    // - Delta Sync: real-time (0s edge cache) so newly published listings appear instantly
+    // - Public Feed: 6s at Cloudflare Edge with 12s stale-while-revalidate for near-instant (6s) global propagation
     const responseHeaders = new Headers({
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Cache-Control': `public, max-age=30, stale-while-revalidate=60, s-maxage=${ttlSeconds}`,
-      'CDN-Cache-Control': `max-age=${ttlSeconds}`,
-      'Cloudflare-CDN-Cache-Control': `max-age=${ttlSeconds}`,
+      ...(isDelta
+        ? {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'CDN-Cache-Control': 'no-store',
+            'Cloudflare-CDN-Cache-Control': 'no-store',
+          }
+        : {
+            'Cache-Control': 'public, max-age=2, s-maxage=6, stale-while-revalidate=12',
+            'CDN-Cache-Control': 'max-age=6',
+            'Cloudflare-CDN-Cache-Control': 'max-age=6',
+          }),
     });
 
     const response = new Response(payload, {
@@ -140,8 +151,8 @@ export async function onRequest(context) {
       headers: responseHeaders,
     });
 
-    // Store in Cloudflare Edge cache if not bypass
-    if (!bypassCache && response.status === 200) {
+    // Store in Cloudflare Edge cache only for public feeds (never for delta syncs)
+    if (!bypassCache && !isDelta && response.status === 200) {
       try {
         context.waitUntil(cache.put(cacheKey, response.clone()));
       } catch (e) {}
