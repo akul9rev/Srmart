@@ -117,9 +117,14 @@ CREATE TRIGGER trg_prevent_base64_in_listings
 -- -------------------------------------------------------------------------
 -- 3.1 Foreign Key indexes preventing PostgreSQL full-table locks on listing deletion
 CREATE INDEX IF NOT EXISTS idx_conversations_listing_id ON public.conversations(listing_id);
+CREATE INDEX IF NOT EXISTS idx_conversations_buyer_seller ON public.conversations(buyer_id, seller_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_listing_id ON public.notifications(listing_id);
 CREATE INDEX IF NOT EXISTS idx_reports_listing_id ON public.reports(listing_id);
 CREATE INDEX IF NOT EXISTS idx_reports_reporter_id ON public.reports(reporter_id);
+CREATE INDEX IF NOT EXISTS idx_listing_images_listing_id ON public.listing_images(listing_id);
+CREATE INDEX IF NOT EXISTS idx_listing_images_listing_sort ON public.listing_images(listing_id, sort_order ASC);
+CREATE INDEX IF NOT EXISTS idx_saved_items_listing_id ON public.saved_items(listing_id);
+CREATE INDEX IF NOT EXISTS idx_listings_seller_id ON public.listings(seller_id);
 
 -- 3.2 GIN Trigram Search Indexes
 CREATE INDEX IF NOT EXISTS idx_listings_title_trgm ON public.listings USING gin (title gin_trgm_ops);
