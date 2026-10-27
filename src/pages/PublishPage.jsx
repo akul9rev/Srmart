@@ -189,23 +189,44 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const DRAFT_KEY_EDIT_PREFIX = 'srmart_publish_draft_edit_';
 
   const saveToStorage = (key, data) => {
-    if (typeof window === 'undefined') return;
-    const jsonStr = JSON.stringify(data);
+    if (typeof window === 'undefined' || !data) return;
     const storages = [window.localStorage, window.sessionStorage];
 
-    // 1. Try writing full data (including images)
-    for (const s of storages) {
-      try {
-        s.setItem(key, jsonStr);
-        return;
-      } catch (e) { }
-    }
+    const cleanCoverViews = (cv) => {
+      if (!cv || typeof cv !== 'object') return {};
+      const res = {};
+      for (const [k, v] of Object.entries(cv)) {
+        if (typeof v === 'string' && !v.startsWith('data:image/') && v.length < 2048) {
+          res[k] = v;
+        }
+      }
+      return res;
+    };
 
-    // 2. If storage quota exceeded (due to images), keep only remote URLs (or small strings)
+    // 1. Try writing data only if payload is safely under 400KB to protect shared 5MB quota
     try {
-      const remoteImages = (data.images || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/'));
-      const remoteOriginals = (data.originalImages || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/'));
-      const withRemoteOnly = JSON.stringify({ ...data, images: remoteImages, originalImages: remoteOriginals });
+      const jsonStr = JSON.stringify(data);
+      if (jsonStr.length < 400000) {
+        for (const s of storages) {
+          try {
+            s.setItem(key, jsonStr);
+            return;
+          } catch (e) { }
+        }
+      }
+    } catch (e) { }
+
+    // 2. If storage quota exceeded or payload is large, keep only remote CDN URLs
+    try {
+      const remoteImages = (data.images || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048);
+      const remoteOriginals = (data.originalImages || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048);
+      const remoteCoverViews = cleanCoverViews(data.coverViewImages);
+      const withRemoteOnly = JSON.stringify({
+        ...data,
+        images: remoteImages,
+        originalImages: remoteOriginals,
+        coverViewImages: remoteCoverViews,
+      });
       for (const s of storages) {
         try {
           s.setItem(key, withRemoteOnly);
@@ -214,21 +235,14 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       }
     } catch (e) { }
 
-    // 3. If still too large, keep only remote URLs (or small strings)
+    // 3. Guaranteed fallback: save all user-entered details (text, prices, specs) without image binaries
     try {
-      const remoteOnly = (data.images || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/'));
-      const withRemoteOnly = JSON.stringify({ ...data, images: remoteOnly, originalImages: remoteOnly });
-      for (const s of storages) {
-        try {
-          s.setItem(key, withRemoteOnly);
-          return;
-        } catch (e) { }
-      }
-    } catch (e) { }
-
-    // 4. Guaranteed fallback: save all user-entered details (text, prices, specs) without images
-    try {
-      const textOnly = JSON.stringify({ ...data, images: [], originalImages: [] });
+      const textOnly = JSON.stringify({
+        ...data,
+        images: [],
+        originalImages: [],
+        coverViewImages: {},
+      });
       for (const s of storages) {
         try {
           s.setItem(key, textOnly);
