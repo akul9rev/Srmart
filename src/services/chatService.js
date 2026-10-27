@@ -788,7 +788,7 @@ export const chatService = {
         try {
           const { data: unreadRows } = await supabase
             .from('messages')
-            .select('id, conversation_id, text, created_at')
+            .select('id, conversation_id, created_at')
             .in('conversation_id', userConvIds)
             .eq('read', false)
             .neq('sender_id', userId)

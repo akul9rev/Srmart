@@ -15,19 +15,19 @@ function setBoundedCache(map, key, value, maxSize = 100) {
 
 const listingSlugCache = new Map();
 const inFlightSlugRequests = new Map();
-const LISTING_CACHE_TTL_MS = 60000;
+const LISTING_CACHE_TTL_MS = 120000;
 const listingsQueryCache = new Map();
 const inFlightListingsRequests = new Map();
-const LISTINGS_QUERY_CACHE_TTL_MS = 45000;
+const LISTINGS_QUERY_CACHE_TTL_MS = 90000;
 const myListingsCache = new Map();
 const inFlightMyListingsReq = new Map();
-const MY_LISTINGS_CACHE_TTL_MS = 45000;
+const MY_LISTINGS_CACHE_TTL_MS = 120000;
 const relatedListingsCache = new Map();
 const inFlightRelatedReq = new Map();
-const RELATED_LISTINGS_CACHE_TTL_MS = 45000;
+const RELATED_LISTINGS_CACHE_TTL_MS = 90000;
 let activeIdsCache = null;
 let activeIdsCacheTime = 0;
-const ACTIVE_IDS_CACHE_TTL_MS = 60000;
+const ACTIVE_IDS_CACHE_TTL_MS = 120000;
 
 function getLocalCachedProfile(id) {
   if (!id) return null;

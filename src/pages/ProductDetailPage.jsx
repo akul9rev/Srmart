@@ -185,11 +185,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
     if (isSupabaseConfigured && slug) {
       const activeLive = getProductBySlug(slug);
-      const isOwnerOrEdited = Boolean(
-        activeLive?.isEdited ||
-        (currentUser?.id && activeLive && (activeLive.seller_id === currentUser.id || activeLive.seller?.id === currentUser.id))
-      );
-      fetchListing(isOwnerOrEdited);
+      const shouldBypass = Boolean(activeLive?.isEdited);
+      fetchListing(shouldBypass);
     } else {
       setFetchAttempted(true);
     }
@@ -230,7 +227,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' && slug && isSupabaseConfigured) {
         const now = Date.now();
-        if (now - lastVisibilityFetchRef.current < 120000) return;
+        if (now - lastVisibilityFetchRef.current < 300000) return;
         lastVisibilityFetchRef.current = now;
         listingService
           .getListingBySlug(slug)
