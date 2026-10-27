@@ -5920,6 +5920,7 @@ export function MarketplaceProvider({ children }) {
           if (newItems.length === 0) return prev;
           const merged = [...prev, ...newItems];
           saveProductsToLocalStorage(merged);
+          updateFeedPulseBaseline(merged, count);
           return merged;
         });
         if (moreListings.length < 18 || (typeof count === 'number' && nextPage * 18 >= count)) {

@@ -34,7 +34,8 @@ export async function onRequest(context) {
   }
 
   const cache = caches.default;
-  const cacheKey = new Request(url.toString(), request);
+  const canonicalUrl = `${url.origin}/api/feed-pulse`;
+  const cacheKey = new Request(canonicalUrl, { method: 'GET' });
   const bypassCache = request.headers.get('cache-control')?.includes('no-cache');
 
   if (!bypassCache) {

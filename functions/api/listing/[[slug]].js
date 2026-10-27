@@ -33,8 +33,9 @@ export async function onRequest(context) {
     });
   }
 
+  const canonicalUrl = `${url.origin}/api/listing/${encodeURIComponent(cleanSlug.toLowerCase())}`;
   const cache = caches.default;
-  const cacheKey = new Request(url.toString(), request);
+  const cacheKey = new Request(canonicalUrl, { method: 'GET' });
   const bypassCache = request.headers.get('cache-control')?.includes('no-cache');
 
   if (!bypassCache) {

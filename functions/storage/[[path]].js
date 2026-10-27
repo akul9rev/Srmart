@@ -32,7 +32,8 @@ export async function onRequest(context) {
 
   const isGet = request.method === 'GET';
   const cache = caches.default;
-  const cacheKey = new Request(url.toString(), request);
+  const canonicalUrl = `${url.origin}${url.pathname}`;
+  const cacheKey = new Request(canonicalUrl, { method: 'GET' });
 
   if (isGet) {
     try {

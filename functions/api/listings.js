@@ -25,10 +25,34 @@ export async function onRequest(context) {
   }
 
   const isDelta = Boolean(url.searchParams.get('sinceTimestamp'));
+  const sinceTimestamp = url.searchParams.get('sinceTimestamp');
+  const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10));
+  const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get('limit') || '18', 10)));
+  const offset = (page - 1) * limit;
+  const category = url.searchParams.get('category') || 'All';
+  const searchQuery = (url.searchParams.get('searchQuery') || '').trim();
+  const sortBy = url.searchParams.get('sortBy') || 'recent';
+  const status = url.searchParams.get('status') || 'available';
+
+  // Build canonical cache key with 3s bucketing for delta sync to eliminate cache fragmentation
+  const canonicalParams = new URLSearchParams();
+  if (isDelta && sinceTimestamp) {
+    const parsedTs = new Date(sinceTimestamp).getTime();
+    const bucketedTs = !isNaN(parsedTs) ? new Date(Math.floor(parsedTs / 3000) * 3000).toISOString() : sinceTimestamp;
+    canonicalParams.set('since', bucketedTs);
+  } else {
+    canonicalParams.set('page', String(page));
+    canonicalParams.set('limit', String(limit));
+    canonicalParams.set('category', category);
+    canonicalParams.set('sortBy', sortBy);
+    canonicalParams.set('status', status);
+    if (searchQuery) canonicalParams.set('searchQuery', searchQuery);
+  }
+  const canonicalUrl = `${url.origin}/api/listings?${canonicalParams.toString()}`;
 
   // Check Cloudflare Edge Cache first (3s for delta queries, 6s for public feed)
   const cache = caches.default;
-  const cacheKey = new Request(url.toString(), request);
+  const cacheKey = new Request(canonicalUrl, { method: 'GET' });
   const bypassCache = request.headers.get('cache-control')?.includes('no-cache');
 
   if (!bypassCache) {
@@ -39,18 +63,6 @@ export async function onRequest(context) {
       }
     } catch (e) {}
   }
-
-  const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
-  const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
-
-  const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10));
-  const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get('limit') || '18', 10)));
-  const offset = (page - 1) * limit;
-  const category = url.searchParams.get('category') || 'All';
-  const searchQuery = (url.searchParams.get('searchQuery') || '').trim();
-  const sortBy = url.searchParams.get('sortBy') || 'recent';
-  const status = url.searchParams.get('status') || 'available';
-  const sinceTimestamp = url.searchParams.get('sinceTimestamp');
 
   // Build PostgREST parameters
   const params = new URLSearchParams();
