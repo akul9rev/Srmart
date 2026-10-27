@@ -1317,7 +1317,32 @@ export const listingService = {
     this.invalidateListingCache(cleanId);
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
-    // 1. Resolve UUID and listing data
+    // Security check: caller must be authenticated
+    const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+    const activeUser = sessionData?.session?.user;
+    if (!activeUser?.id) {
+      logger.warn('[SECURITY] Unauthorized deleteListing attempt: user not authenticated');
+      return false;
+    }
+
+    // 1. Try atomic security-definer RPC delete_listing_permanently first (1 single roundtrip)
+    // This executes all authorization checks, child dissociations, cascading deletions,
+    // and returns the storage paths to delete in a single database roundtrip!
+    let rpcDone = false;
+    try {
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc('delete_listing_permanently', {
+        p_listing_id: cleanId,
+      });
+      if (!rpcErr && rpcRes?.success) {
+        rpcDone = true;
+        if (Array.isArray(rpcRes.image_urls) && rpcRes.image_urls.length > 0) {
+          deleteStorageFiles(rpcRes.image_urls, 'listing-images').catch(() => {});
+        }
+        return true;
+      }
+    } catch (e) {}
+
+    // 2. Direct Supabase deletion fallback (only if RPC is not deployed on active DB)
     let targetUuid = isUuid ? cleanId : null;
     let listingData = null;
     try {
@@ -1331,14 +1356,6 @@ export const listingService = {
       }
     } catch (e) {}
 
-    // Security check: caller must be authenticated and own the listing
-    const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-    const activeUser = sessionData?.session?.user;
-    if (!activeUser?.id) {
-      logger.warn('[SECURITY] Unauthorized deleteListing attempt: user not authenticated');
-      return false;
-    }
-
     if (listingData?.seller_id && String(listingData.seller_id) !== String(activeUser.id)) {
       logger.warn('[SECURITY] Unauthorized deleteListing attempt: user is not the listing owner');
       return false;
@@ -1346,7 +1363,7 @@ export const listingService = {
 
     if (!targetUuid) targetUuid = cleanId;
 
-    // 2. Collect image URLs from listing_images and specifications to purge from Supabase Storage
+    // Collect image URLs from listing_images and specifications to purge from Supabase Storage
     const candidateUrls = [];
     try {
       const { data: imgRows } = await supabase
@@ -1375,32 +1392,13 @@ export const listingService = {
       }
     }
 
-    // 3. Permanently remove all storage files from bucket 'listing-images'
     if (candidateUrls.length > 0) {
       try {
         await deleteStorageFiles(candidateUrls, 'listing-images');
       } catch (e) {}
     }
 
-    // 4. Try RPC delete_listing_permanently (runs atomic security-definer deletion in Postgres)
-    let rpcDone = false;
-    try {
-      const candidateId = targetUuid || cleanId;
-      const { data: rpcRes, error: rpcErr } = await supabase.rpc('delete_listing_permanently', {
-        p_listing_id: candidateId,
-      });
-      if (!rpcErr && rpcRes?.success) {
-        rpcDone = true;
-        if (Array.isArray(rpcRes.image_urls) && rpcRes.image_urls.length > 0) {
-          deleteStorageFiles(rpcRes.image_urls, 'listing-images').catch(() => {});
-        }
-      }
-    } catch (e) {}
-
-    // 5. Direct Supabase deletion fallback:
-    //    - Dissociate conversations (set listing_id = null) so chats and messages are 100% PRESERVED!
-    //    - Delete listing_images, saved_items, and reports child records
-    //    - Permanently DELETE the listing row itself from public.listings table (A to Z)
+    // Direct deletion fallback:
     if (!rpcDone) {
       try {
         await supabase.from('conversations').update({ listing_id: null }).eq('listing_id', targetUuid);
@@ -1449,7 +1447,23 @@ export const listingService = {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
     try {
-      // 1. Resolve UUID and fetch specifications to find all image URLs (cover, originals, etc.)
+      // 1. Prioritize atomic security-definer RPC purge_expired_sold_listing_images first (1 single roundtrip)
+      if (isUuid) {
+        try {
+          const { data: rpcRes, error: rpcErr } = await supabase.rpc('purge_expired_sold_listing_images', { p_listing_id: cleanId });
+          if (!rpcErr && rpcRes?.success) {
+            const toRemove = [];
+            if (Array.isArray(rpcRes.image_urls)) toRemove.push(...rpcRes.image_urls);
+            if (Array.isArray(rpcRes.storage_paths)) toRemove.push(...rpcRes.storage_paths);
+            if (toRemove.length > 0) {
+              deleteStorageFiles(toRemove, 'listing-images').catch(() => {});
+            }
+            return { success: true, removedCount: rpcRes.rows_deleted || 1 };
+          }
+        } catch (rpcErr) {}
+      }
+
+      // 2. Direct fallback: resolve UUID and fetch specifications to find all image URLs (cover, originals, etc.)
       let targetUuid = isUuid ? cleanId : null;
       let listingData = null;
 

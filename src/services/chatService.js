@@ -2739,9 +2739,10 @@ export const chatService = {
     // 2. Cross-device cloud sync: Read from Supabase Auth user_metadata (works on every device)
     if (results.length === 0 && isSupabaseConfigured) {
       try {
-        const { data: userData } = await supabase.auth.getUser();
-        if (userData?.user?.user_metadata?.spam_conv_ids && Array.isArray(userData.user.user_metadata.spam_conv_ids)) {
-          results = userData.user.user_metadata.spam_conv_ids.map(String);
+        const { data: sessionData } = await supabase.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (user?.user_metadata?.spam_conv_ids && Array.isArray(user.user_metadata.spam_conv_ids)) {
+          results = user.user_metadata.spam_conv_ids.map(String);
         }
       } catch (e) {}
     }
@@ -2800,10 +2801,11 @@ export const chatService = {
 
     // 4. Guaranteed Cloud Sync: Save to Supabase Auth user_metadata (syncs across PC and phone immediately)
     try {
-      const { data: userData } = await supabase.auth.getUser();
-      if (userData?.user) {
-        const prev = Array.isArray(userData.user.user_metadata?.spam_conv_ids)
-          ? userData.user.user_metadata.spam_conv_ids.map(String)
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData?.session?.user;
+      if (user) {
+        const prev = Array.isArray(user.user_metadata?.spam_conv_ids)
+          ? user.user_metadata.spam_conv_ids.map(String)
           : [];
         if (!prev.includes(strConvId)) {
           const next = [...prev, strConvId];
@@ -2864,9 +2866,10 @@ export const chatService = {
 
     // 4. Guaranteed Cloud Sync: Remove from Supabase Auth user_metadata
     try {
-      const { data: userData } = await supabase.auth.getUser();
-      if (userData?.user?.user_metadata?.spam_conv_ids) {
-        const prev = userData.user.user_metadata.spam_conv_ids.map(String);
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData?.session?.user;
+      if (user?.user_metadata?.spam_conv_ids) {
+        const prev = user.user_metadata.spam_conv_ids.map(String);
         const next = prev.filter((id) => id !== strConvId);
         await supabase.auth.updateUser({ data: { spam_conv_ids: next } });
       }

@@ -534,19 +534,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
       const oldAvatar = currentUser?.avatar || currentUser?.avatar_url;
 
-      // 1. Direct DB update on public.profiles for instant database persistence
-      if (currentUser?.id && isSupabaseConfigured) {
-        try {
-          await supabase
-            .from('profiles')
-            .update({ avatar_url: null, updated_at: new Date().toISOString() })
-            .eq('id', currentUser.id);
-        } catch (dbErr) {
-          console.warn('Direct profile avatar reset notice:', dbErr);
-        }
-      }
-
-      // 2. Global state & auth metadata synchronization
+      // Global state, PostgreSQL public.profiles, & auth metadata synchronization
       await updateUserProfile({ avatar: null });
 
       // 3. Permanently remove all avatar files from Supabase Storage
