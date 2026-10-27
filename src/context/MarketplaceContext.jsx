@@ -2831,7 +2831,7 @@ export function MarketplaceProvider({ children }) {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
         lastHiddenTime = Date.now();
-        // Release Realtime socket after 3 minutes of background inactivity to prevent burning the 200 concurrent connection pool
+        // Release Realtime socket after 20 seconds of background inactivity to prevent burning the 200 concurrent connection pool
         clearTimeout(hiddenDisconnectTimer);
         hiddenDisconnectTimer = setTimeout(() => {
           if (document.visibilityState === 'hidden' && listingsChannelRef.current) {
@@ -2839,7 +2839,7 @@ export function MarketplaceProvider({ children }) {
             listingsChannelRef.current = null;
             isSubscribed = false;
           }
-        }, 180000);
+        }, 20000);
       } else if (document.visibilityState === 'visible') {
         clearTimeout(hiddenDisconnectTimer);
         const hiddenDuration = lastHiddenTime > 0 ? Date.now() - lastHiddenTime : 0;
