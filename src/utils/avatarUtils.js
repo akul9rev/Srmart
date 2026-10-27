@@ -30,6 +30,9 @@ export function isGoogleAvatar(url) {
 export function sanitizeAvatar(url) {
   if (!url || typeof url !== 'string') return null;
   const clean = url.trim();
-  if (!clean || isGoogleAvatar(clean)) return null;
+  // Strip Google OAuth letters, base64 data blobs, and oversized strings
+  if (!clean || isGoogleAvatar(clean) || clean.startsWith('data:') || clean.length > 2048) {
+    return null;
+  }
   return clean;
 }

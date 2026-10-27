@@ -3993,8 +3993,11 @@ export function MarketplaceProvider({ children }) {
       id: sellerId || null,
     });
 
-    // In background, fetch fresh profile from Supabase if sellerId is a valid UUID
+    // In background, fetch fresh profile from Supabase if sellerId is a valid UUID and not fetched in last 10 minutes
     if (sellerId && isSupabaseConfigured && /^[0-9a-f-]{36}$/i.test(sellerId)) {
+      if (cached?._fetchedAt && (Date.now() - cached._fetchedAt < 10 * 60 * 1000)) {
+        return;
+      }
       supabase
         .from('profiles')
         .select('id, full_name, avatar_url, department, year_of_study')
@@ -4007,6 +4010,7 @@ export function MarketplaceProvider({ children }) {
               avatar: dbProf.avatar_url,
               department: dbProf.department,
               year: dbProf.year_of_study,
+              _fetchedAt: Date.now(),
             });
             setViewingProfile((prev) => {
               if (!prev || String(prev.id).toLowerCase() !== String(sellerId).toLowerCase()) return prev;

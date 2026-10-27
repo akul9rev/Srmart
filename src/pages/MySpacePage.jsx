@@ -459,7 +459,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           const { error: uploadErr } = await supabase.storage
             .from('listing-images')
             .upload(fileName, compressedFile, {
-              cacheControl: '2592000',
+              cacheControl: '31536000, immutable',
               upsert: true,
             });
 
@@ -470,19 +470,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             if (data?.publicUrl) {
               avatarUrl = data.publicUrl;
             }
+          } else {
+            console.warn('Avatar storage upload error:', uploadErr);
           }
         } catch (storageErr) {
           console.warn('Avatar storage upload fallback notice:', storageErr);
         }
       }
 
-      // If storage did not produce a URL, fallback to compact compressed dataUrl
       if (!avatarUrl) {
-        avatarUrl = await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(reader.result);
-          reader.readAsDataURL(compressedFile);
-        });
+        throw new Error('Could not upload avatar image to storage.');
       }
 
       const oldAvatar = currentUser?.avatar || currentUser?.avatar_url;
