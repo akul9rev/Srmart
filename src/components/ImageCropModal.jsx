@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 /**
  * Pure helper: compute normalized crop rect for a given mode.
@@ -128,7 +129,7 @@ export default function ImageCropModal({
       img.onerror = () => {
         setIsProcessing(false);
       };
-      img.src = imageUrl;
+      img.src = getOptimizedImageUrl(imageUrl);
     }
   }, [isOpen, imageUrl, savedCropConfig]);
 

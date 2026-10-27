@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 /**
  * CoverViewModal
@@ -49,6 +50,7 @@ export default function CoverViewModal({
   useEffect(() => {
     if (isOpen && imageUrl) {
       setImageLoaded(false);
+      const optimizedUrl = getOptimizedImageUrl(imageUrl);
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
@@ -88,7 +90,7 @@ export default function CoverViewModal({
       img.onerror = () => {
         setImageLoaded(true);
       };
-      img.src = imageUrl;
+      img.src = optimizedUrl;
       document.body.style.overflow = 'hidden';
 
       const handleKeyDown = (e) => {
@@ -433,7 +435,7 @@ export default function CoverViewModal({
       if (typeof onSave === 'function') onSave(imageUrl, { crop });
       if (typeof onClose === 'function') onClose();
     };
-    img.src = imageUrl;
+    img.src = getOptimizedImageUrl(imageUrl);
   };
 
   if (!isOpen || !imageUrl) return null;
@@ -485,7 +487,7 @@ export default function CoverViewModal({
               {/* Full Image Displayed Unclipped with ample padding */}
               <img
                 ref={imgRef}
-                src={imageUrl}
+                src={getOptimizedImageUrl(imageUrl)}
                 alt="Full Cover View"
                 draggable={false}
                 className="max-w-full max-h-[52vh] sm:max-h-[58vh] w-auto h-auto object-contain block pointer-events-none select-none"
