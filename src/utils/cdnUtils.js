@@ -10,11 +10,12 @@ export function getOptimizedImageUrl(url) {
 
   let cdnBase = typeof import.meta !== 'undefined' && import.meta.env?.VITE_STORAGE_CDN_URL;
 
-  // If deployed on Cloudflare Pages (*.pages.dev) without a custom domain,
+  // If deployed on Cloudflare Pages (*.pages.dev, parsewave.ai, or custom domains) without a custom VITE_STORAGE_CDN_URL,
   // automatically route through the native Cloudflare Pages /storage edge proxy!
   if (!cdnBase && typeof window !== 'undefined' && window.location?.hostname) {
     const host = window.location.hostname;
-    if (host.endsWith('.pages.dev') || host.includes('srmart')) {
+    const isLocalhost = host === 'localhost' || host === '127.0.0.1' || host.startsWith('192.168.');
+    if (!isLocalhost || host.endsWith('.pages.dev') || host.includes('srmart') || host.includes('parsewave')) {
       cdnBase = window.location.origin;
     }
   }
