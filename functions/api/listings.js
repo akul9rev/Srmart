@@ -34,11 +34,11 @@ export async function onRequest(context) {
   const sortBy = url.searchParams.get('sortBy') || 'recent';
   const status = url.searchParams.get('status') || 'available';
 
-  // Build canonical cache key with 3s bucketing for delta sync to eliminate cache fragmentation
+  // Build canonical cache key with 15s bucketing for delta sync to eliminate cache fragmentation
   const canonicalParams = new URLSearchParams();
   if (isDelta && sinceTimestamp) {
     const parsedTs = new Date(sinceTimestamp).getTime();
-    const bucketedTs = !isNaN(parsedTs) ? new Date(Math.floor(parsedTs / 3000) * 3000).toISOString() : sinceTimestamp;
+    const bucketedTs = !isNaN(parsedTs) ? new Date(Math.floor(parsedTs / 15000) * 15000).toISOString() : sinceTimestamp;
     canonicalParams.set('since', bucketedTs);
   } else {
     canonicalParams.set('page', String(page));

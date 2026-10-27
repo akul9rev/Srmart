@@ -88,13 +88,13 @@ export async function onRequest(context) {
     });
 
     // ⚡ Micro-caching headers at Cloudflare Edge:
-    // Browser cache: 1s, Edge cache: 3s, Stale-while-revalidate: 5s
+    // Browser cache: 2s, Edge cache: 5s, Stale-while-revalidate: 10s
     const responseHeaders = new Headers({
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Cache-Control': 'public, max-age=1, s-maxage=3, stale-while-revalidate=5',
-      'CDN-Cache-Control': 'max-age=3',
-      'Cloudflare-CDN-Cache-Control': 'max-age=3',
+      'Cache-Control': 'public, max-age=2, s-maxage=5, stale-while-revalidate=10',
+      'CDN-Cache-Control': 'max-age=5',
+      'Cloudflare-CDN-Cache-Control': 'max-age=5',
     });
 
     const response = new Response(payload, {
