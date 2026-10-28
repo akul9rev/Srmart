@@ -2358,6 +2358,11 @@ export function MarketplaceProvider({ children }) {
     };
 
     const setupMarketplaceChannel = async () => {
+      // Conserve Supabase Realtime concurrent WebSocket limits for 10,000 students:
+      // Unauthenticated visitors do not need persistent WebSockets; they receive near-instant updates (<5s) via Cloudflare Edge feed-pulse.
+      if (!currentUser?.id && !lastSyncedUserRef.current) {
+        return;
+      }
       try {
         await chatService.ensureRealtimeAuth();
       } catch (e) {}
@@ -2952,7 +2957,7 @@ export function MarketplaceProvider({ children }) {
         if (channel) supabase.removeChannel(channel);
       } catch (e) {}
     };
-  }, []);
+  }, [currentUser?.id]);
 
   // Realtime Notifications & Conversations Live Synchronization
   useEffect(() => {
