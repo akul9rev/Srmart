@@ -77,6 +77,7 @@ export async function onRequest(context) {
 
   if (sinceTimestamp) {
     params.set('updated_at', `gt.${sinceTimestamp}`);
+    params.set('order', 'updated_at.desc');
     params.set('limit', '100');
   } else {
     if (status && status !== 'all') {
@@ -111,14 +112,18 @@ export async function onRequest(context) {
   const targetUrl = `${supabaseHost}/rest/v1/listings?${params.toString()}`;
 
   try {
+    const originHeaders = {
+      apikey: anonKey,
+      Authorization: `Bearer ${anonKey}`,
+      'Content-Type': 'application/json',
+    };
+    if (!isDelta) {
+      originHeaders.Prefer = 'count=exact';
+    }
+
     const originResponse = await fetch(targetUrl, {
       method: 'GET',
-      headers: {
-        apikey: anonKey,
-        Authorization: `Bearer ${anonKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'count=exact',
-      },
+      headers: originHeaders,
     });
 
     if (!originResponse.ok) {

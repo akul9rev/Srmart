@@ -309,6 +309,7 @@ export const listingService = {
         `
         )
         .gt('updated_at', sinceTimestamp)
+        .order('updated_at', { ascending: false })
         .limit(100);
 
       if (error) {
