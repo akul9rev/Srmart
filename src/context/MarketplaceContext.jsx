@@ -2090,6 +2090,7 @@ export function MarketplaceProvider({ children }) {
 
             if (Array.isArray(dbListings)) {
               setProducts((prev) => {
+    
                 const activeUserId = session?.user?.id || lastSyncedUserRef.current;
                 const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
                 if (areProductListsEqual(prev, merged)) return prev;
@@ -2173,13 +2174,8 @@ export function MarketplaceProvider({ children }) {
             setListingsError(null);
           }
 
-          // Opportunistically trigger expired sold images cleanup in background for current user
-          try {
-            const activeUserId = session?.user?.id || lastSyncedUserRef.current;
-            if (activeUserId) {
-              listingService.cleanupExpiredSoldImages(activeUserId).catch(() => {});
-            }
-          } catch (e) {}
+
+
         } catch (fetchErr) {
           console.warn('Error fetching Supabase initial listings:', fetchErr);
           const normalized = normalizeError(fetchErr, 'listing');
