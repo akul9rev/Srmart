@@ -1408,7 +1408,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           </div>
 
           {/* RIGHT: DETAILS & ACTIONS (5 columns on desktop) */}
-          <div className="lg:col-span-5 bg-[#0f110d] rounded-2xl lg:rounded-[24px] border border-white/15 p-4 sm:p-5 lg:p-8 text-white shadow-xl lg:shadow-2xl space-y-3.5 lg:space-y-6">
+          <div className="lg:col-span-5 bg-[#0f110d] rounded-2xl lg:rounded-[24px] border border-white/15 p-4 sm:p-5 lg:p-8 text-white shadow-xl lg:shadow-2xl space-y-3.5 lg:space-y-6 min-w-0 max-w-full overflow-hidden">
             
             {/* Category, Share, Report Menu & Status */}
             <div className="flex items-center justify-between gap-2">
@@ -1462,7 +1462,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
             {/* Title & Price */}
             <div>
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold lg:font-medium leading-snug lg:leading-tight text-white mb-1.5 lg:mb-3">
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold lg:font-medium leading-snug lg:leading-tight text-white mb-1.5 lg:mb-3 break-words [overflow-wrap:anywhere]">
                 {product?.title || 'Item'}
               </h1>
               <div className="font-unica text-3xl sm:text-4xl text-[#70D100] font-normal flex items-baseline">
@@ -1510,11 +1510,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             </div>
 
             {/* Description */}
-            <div className="pt-2 border-t border-white/10">
+            <div className="pt-2 border-t border-white/10 min-w-0 max-w-full">
               <h4 className="text-[10px] lg:text-xs uppercase tracking-wider text-white/40 lg:text-white/50 mb-1 lg:mb-2 font-mono lg:font-sans font-medium">Description</h4>
-              <p className="text-xs sm:text-sm lg:text-sm text-white/80 leading-relaxed whitespace-pre-line">
-                {product.description}
-              </p>
+              <div className="max-h-72 sm:max-h-96 overflow-y-auto pr-1">
+                <p className="text-xs sm:text-sm lg:text-sm text-white/80 leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:break-word] max-w-full">
+                  {product.description || 'No description provided.'}
+                </p>
+              </div>
             </div>
 
             {/* Seller Info Card */}

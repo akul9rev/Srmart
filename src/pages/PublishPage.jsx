@@ -1809,11 +1809,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 </div>
 
                 {/* Description */}
-                <div className="pt-2 border-t border-white/10">
+                <div className="pt-2 border-t border-white/10 min-w-0 max-w-full">
                   <h4 className="text-[10px] lg:text-xs uppercase tracking-wider text-white/40 lg:text-white/50 mb-1 lg:mb-2 font-mono lg:font-sans font-medium">Description</h4>
-                  <p className="text-xs sm:text-sm lg:text-sm text-white/80 leading-relaxed whitespace-pre-line">
-                    {description || 'No description provided.'}
-                  </p>
+                  <div className="max-h-72 sm:max-h-96 overflow-y-auto pr-1">
+                    <p className="text-xs sm:text-sm lg:text-sm text-white/80 leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:break-word] max-w-full">
+                      {description || 'No description provided.'}
+                    </p>
+                  </div>
                 </div>
 
                 {/* Seller Info Card */}
