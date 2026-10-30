@@ -219,21 +219,38 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }, [currentUser?.id, fetchMyListings]);
 
   const [isSyncingSaved, setIsSyncingSaved] = useState(false);
+  const inFlightSyncRef = useRef(false);
+  const lastSavedSyncTimeRef = useRef(0);
+  const savedProductIdsRef = useRef(savedProductIds);
+  useEffect(() => {
+    savedProductIdsRef.current = savedProductIds;
+  }, [savedProductIds]);
 
   // When visiting My Space or switching tabs, strictly verify and sync saved items
-  // so items sold > 7 days ago or deleted disappear immediately on their own
-  const syncSavedItems = useCallback(() => {
-    if (!currentUser?.id) return;
+  // Guarded with in-flight lock, 15s cooldown, and change detection to guarantee zero freezing
+  const syncSavedItems = useCallback((force = false) => {
+    if (!currentUser?.id || inFlightSyncRef.current) return;
+    const now = Date.now();
+    if (!force && now - lastSavedSyncTimeRef.current < 15000) {
+      return;
+    }
+    inFlightSyncRef.current = true;
+    lastSavedSyncTimeRef.current = now;
     setIsSyncingSaved(true);
+
     savedService.getSavedListings(currentUser.id).then((validSaved) => {
       if (!Array.isArray(validSaved)) return;
       const validIds = validSaved.map((item) => String(item?.id)).filter(Boolean);
       const validSet = new Set(validIds.map((id) => id.toLowerCase()));
 
-      setSavedProductIds(validIds);
-      try {
-        localStorage.setItem('srmart_saved_product_ids', JSON.stringify(validIds));
-      } catch (e) {}
+      const prevIds = savedProductIdsRef.current || [];
+      const idsChanged = prevIds.length !== validIds.length || prevIds.some((id, idx) => id !== validIds[idx]);
+      if (idsChanged) {
+        setSavedProductIds(validIds);
+        try {
+          localStorage.setItem('srmart_saved_product_ids', JSON.stringify(validIds));
+        } catch (e) {}
+      }
 
       if (typeof setProducts === 'function') {
         setProducts((currentProds) => {
@@ -251,7 +268,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
             const isOwner = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
             if (isOwner) return true;
-            const wasSaved = (savedProductIds || []).some((id) => String(id).toLowerCase() === pId);
+            const wasSaved = (savedProductIdsRef.current || []).some((id) => String(id).toLowerCase() === pId);
             if (wasSaved && !validSet.has(pId)) {
               return false;
             }
@@ -262,12 +279,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         });
       }
     }).catch(() => {}).finally(() => {
+      inFlightSyncRef.current = false;
       setIsSyncingSaved(false);
     });
-  }, [currentUser?.id, setSavedProductIds, setProducts, savedProductIds]);
+  }, [currentUser?.id, setSavedProductIds, setProducts]);
 
   useEffect(() => {
-    if (activeTab === 'saved') {
+    if (activeTab === 'saved' && currentUser?.id) {
       syncSavedItems();
     }
   }, [currentUser?.id, activeTab, syncSavedItems]);
@@ -1073,7 +1091,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           <button
             onClick={() => {
               setActiveTab('saved');
-              syncSavedItems();
             }}
             className={`flex-1 py-3.5 rounded-xl font-bold text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 ${
               activeTab === 'saved'
