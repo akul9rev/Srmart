@@ -5,6 +5,7 @@ import { isGoogleAvatar, sanitizeAvatar } from '../utils/avatarUtils';
 const profileCache = new Map();
 const inFlightProfileReq = new Map();
 const PROFILE_CACHE_TTL_MS = 300000;
+const SAFE_PROFILE_SELECT = 'id, full_name, department, year_of_study, avatar_url, created_at, updated_at';
 
 export { isGoogleAvatar, sanitizeAvatar };
 
@@ -522,7 +523,7 @@ export const authService = {
         let data = null;
         const { data: profileRow, error: pErr } = await supabase
           .from('profiles')
-          .select('id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at')
+          .select(SAFE_PROFILE_SELECT)
           .eq('id', userId)
           .maybeSingle();
 
@@ -574,7 +575,7 @@ export const authService = {
     // Do NOT auto-fetch profile picture from Google OAuth; start with default profile badge
     let avatarUrl = sanitizeAvatar(extraMetaData.avatar_url);
 
-    const safeSelect = 'id, full_name, department, year_of_study, avatar_url, created_at, updated_at';
+    const safeSelect = SAFE_PROFILE_SELECT;
 
     // 1. Check if profile already exists using granted columns
     try {
