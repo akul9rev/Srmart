@@ -457,7 +457,7 @@ export const listingService = {
    * Fetch listings belonging to a specific seller ID
    */
   async getMyListings(sellerId) {
-    if (!isSupabaseConfigured || !sellerId) return [];
+    if (!isSupabaseConfigured || !sellerId || !isUUID(String(sellerId))) return [];
 
     const sellerKey = String(sellerId);
     const cached = myListingsCache.get(sellerKey);
@@ -1790,19 +1790,35 @@ export const listingService = {
   /**
    * Submit item or user report
    */
-  async submitReport(reporterId, listingId, reason, description, reportedUserId = null) {
+    async submitReport(reporterId, listingId, reason, description, reportedUserId = null) {
     if (!isSupabaseConfigured) return { success: true };
 
     const trimmedDesc = description ? description.trim() : '';
-    let targetUserId = reportedUserId;
+    let targetUserId = (reportedUserId && isUUID(String(reportedUserId))) ? String(reportedUserId) : null;
+    let effectiveListingId = (listingId && isUUID(String(listingId))) ? String(listingId) : null;
+
+    // If listingId was a slug, resolve its UUID
+    if (!effectiveListingId && listingId) {
+      try {
+        const { data: found } = await supabase
+          .from('listings')
+          .select('id, seller_id')
+          .eq('slug', String(listingId))
+          .maybeSingle();
+        if (found?.id) {
+          effectiveListingId = found.id;
+          if (!targetUserId && found.seller_id) targetUserId = found.seller_id;
+        }
+      } catch (e) {}
+    }
 
     // Resolve target user from listing if not explicitly provided
-    if (!targetUserId && listingId) {
+    if (!targetUserId && effectiveListingId) {
       try {
         const { data: lData } = await supabase
           .from('listings')
           .select('seller_id')
-          .eq('id', listingId)
+          .eq('id', effectiveListingId)
           .maybeSingle();
         if (lData?.seller_id) targetUserId = lData.seller_id;
       } catch (e) {}
@@ -1813,7 +1829,7 @@ export const listingService = {
       reason,
       description: trimmedDesc,
     };
-    if (listingId) payload.listing_id = listingId;
+    if (effectiveListingId) payload.listing_id = effectiveListingId;
     if (targetUserId) payload.reported_user_id = targetUserId;
 
     const { error } = await supabase.from('reports').insert(payload);
@@ -1842,15 +1858,16 @@ export const listingService = {
 
     try {
       // 1. Check listing report threshold (10+ unique student reports)
-      if (listingId) {
+      if (effectiveListingId) {
         const { data: repList } = await supabase
           .from('reports')
           .select('reporter_id')
-          .eq('listing_id', listingId);
+          .eq('listing_id', effectiveListingId)
+          .limit(20);
 
         const distinctReporters = new Set((repList || []).map((r) => r.reporter_id)).size;
         if (distinctReporters >= 10) {
-          await this.deleteListing(listingId);
+          await this.deleteListing(effectiveListingId);
           listingAutoDeleted = true;
 
           // Send message/notification to seller explaining the removal

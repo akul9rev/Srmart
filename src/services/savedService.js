@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { listingService } from './listingService';
+import { isUUID } from './authService';
 
 function setBoundedCache(map, key, value, maxSize = 50) {
   if (map.size >= maxSize && !map.has(key)) {
@@ -22,7 +23,7 @@ export const savedService = {
    * Fetch list of saved listing IDs for current authenticated user
    */
   async getSavedListingIds(userId) {
-    if (!isSupabaseConfigured || !userId) return [];
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return [];
 
     const userKey = String(userId);
     const cached = savedIdsCache.get(userKey);
@@ -100,7 +101,7 @@ export const savedService = {
    * Fetch full saved listings for user
    */
   async getSavedListings(userId) {
-    if (!isSupabaseConfigured || !userId) return [];
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return [];
 
     const userKey = String(userId);
     const cached = savedListingsCache.get(userKey);
@@ -200,7 +201,7 @@ export const savedService = {
    * Toggle save / unsave item
    */
   async toggleSaveListing(userId, listingId, isCurrentlySaved) {
-    if (!isSupabaseConfigured || !userId) return !isCurrentlySaved;
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return !isCurrentlySaved;
 
     const userKey = String(userId);
     // Optimistically update in-memory savedIdsCache to prevent redundant queries

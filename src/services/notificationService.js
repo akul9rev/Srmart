@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { isUUID } from './authService';
 
 function setBoundedCache(map, key, value, maxSize = 50) {
   if (map.size >= maxSize && !map.has(key)) {
@@ -33,7 +34,7 @@ export const notificationService = {
    * Fetch recent notifications for authenticated user
    */
   async getNotifications(userId, limit = 20) {
-    if (!isSupabaseConfigured || !userId) return [];
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return [];
 
     const cacheKey = `${userId}_${limit}`;
     const cached = notificationsCache.get(cacheKey);
@@ -90,7 +91,7 @@ export const notificationService = {
    * Get unread notification count
    */
   async getUnreadCount(userId) {
-    if (!isSupabaseConfigured || !userId) return 0;
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return 0;
 
     try {
       const { count, error } = await supabase
@@ -115,7 +116,7 @@ export const notificationService = {
    * Mark a single notification as read
    */
   async markNotificationRead(notificationId, userId) {
-    if (!isSupabaseConfigured || !notificationId || !userId) return false;
+    if (!isSupabaseConfigured || !notificationId || !userId || !isUUID(String(userId))) return false;
     this.invalidateNotificationCache(userId);
 
     try {
@@ -137,7 +138,7 @@ export const notificationService = {
    * Mark all notifications as read for a user
    */
   async markAllNotificationsRead(userId) {
-    if (!isSupabaseConfigured || !userId) return false;
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return false;
     this.invalidateNotificationCache(userId);
 
     try {
@@ -159,7 +160,7 @@ export const notificationService = {
    * Mark notifications related to a specific conversation as read
    */
   async markConversationNotificationsRead(conversationId, userId) {
-    if (!isSupabaseConfigured || !conversationId || !userId) return false;
+    if (!isSupabaseConfigured || !conversationId || !userId || !isUUID(String(userId))) return false;
     this.invalidateNotificationCache(userId);
 
     try {
@@ -182,7 +183,7 @@ export const notificationService = {
    * Delete notification related to an unsent message
    */
   async deleteNotificationByMessageId(messageId, userId) {
-    if (!isSupabaseConfigured || !messageId || !userId) return false;
+    if (!isSupabaseConfigured || !messageId || !userId || !isUUID(String(userId))) return false;
     this.invalidateNotificationCache(userId);
 
     try {
@@ -204,7 +205,7 @@ export const notificationService = {
    * Delete notifications for a specific conversation
    */
   async deleteConversationNotifications(conversationId, userId) {
-    if (!isSupabaseConfigured || !conversationId || !userId) return false;
+    if (!isSupabaseConfigured || !conversationId || !userId || !isUUID(String(userId))) return false;
     this.invalidateNotificationCache(userId);
 
     try {
@@ -239,7 +240,7 @@ export const notificationService = {
    * Subscribe to realtime notifications for the current authenticated user
    */
   subscribeToNotifications(userId, onNotificationReceived) {
-    if (!isSupabaseConfigured || !userId) {
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) {
       return () => {};
     }
 
