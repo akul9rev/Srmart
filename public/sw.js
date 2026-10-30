@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v90';
+const CACHE_NAME = 'srmart-cache-v91';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v1';
 const PRECACHE_ASSETS = [
   '/',
@@ -51,7 +51,10 @@ self.addEventListener('install', (event) => {
       await Promise.all(
         PRECACHE_ASSETS.map(async (asset) => {
           try {
-            await cache.add(asset);
+            const res = await fetch(new Request(asset, { cache: 'no-cache' }));
+            if (res && res.status === 200) {
+              await cache.put(asset, res);
+            }
           } catch (err) {
             console.warn(`[SW] Precache notice for ${asset}:`, err.message || err);
           }
@@ -74,7 +77,7 @@ self.addEventListener('activate', (event) => {
     }).then(async () => {
       await self.clients.claim();
       // Broadcast update to all active clients for instant seamless auto-upgrade
-      const clientList = await self.clients.matchAll({ type: 'window' });
+      const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       clientList.forEach((client) => {
         client.postMessage({ type: 'PWA_AUTO_UPGRADED', version: CACHE_NAME });
       });
@@ -149,26 +152,33 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 5. For SPA navigation requests: Network-First with cached index.html fallback
+  // 5. For SPA navigation requests: Network-First with forced revalidation & cached index.html fallback
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put('/index.html', responseToCache);
-            });
+      (async () => {
+        try {
+          // Bypasses browser HTTP disk cache to guarantee freshest index.html and Vite bundle hashes
+          const networkResponse = await fetch(event.request.url, {
+            cache: 'no-cache',
+            headers: {
+              'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            }
+          });
+          if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put('/index.html', networkResponse.clone());
+            return networkResponse;
           }
-          return networkResponse;
-        })
-        .catch(async () => {
-          const indexMatch = await caches.match('/index.html');
-          if (indexMatch) return indexMatch;
-          const rootMatch = await caches.match('/');
-          if (rootMatch) return rootMatch;
-          return new Response('Network error occurred', { status: 408, statusText: 'Request Timeout' });
-        })
+          if (networkResponse) return networkResponse;
+        } catch (err) {
+          // Network failed or device is offline - serve precached shell
+        }
+        const indexMatch = await caches.match('/index.html');
+        if (indexMatch) return indexMatch;
+        const rootMatch = await caches.match('/');
+        if (rootMatch) return rootMatch;
+        return new Response('Network error occurred', { status: 408, statusText: 'Request Timeout' });
+      })()
     );
     return;
   }

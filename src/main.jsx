@@ -48,28 +48,31 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then((registration) => {
-        // 1. Silent check on launch
-        registration.update().catch(() => {});
+        const triggerUpdate = () => {
+          registration.update().catch(() => {});
+        };
 
-        // 2. Auto-check on visibility change (whenever user switches back to the app)
+        // 1. Silent check on launch
+        triggerUpdate();
+
+        // 2. Auto-check on visibility change (whenever user switches back to the app on mobile or desktop)
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') {
-            registration.update().catch(() => {});
+            triggerUpdate();
           }
         });
 
-        // 3. Auto-check when device reconnects to internet
-        window.addEventListener('online', () => {
-          registration.update().catch(() => {});
-        });
+        // 3. Auto-check on window focus (switching desktop tabs or mobile app refocus)
+        window.addEventListener('focus', triggerUpdate);
 
-        // 4. Periodic check every 15 minutes while active
-        const updateInterval = setInterval(() => {
-          registration.update().catch(() => {});
-        }, 15 * 60 * 1000);
+        // 4. Auto-check when device reconnects to internet
+        window.addEventListener('online', triggerUpdate);
+
+        // 5. Periodic check every 60 seconds while active so desktop and mobile never fall out of sync
+        const updateInterval = setInterval(triggerUpdate, 60 * 1000);
         window.addEventListener('beforeunload', () => clearInterval(updateInterval));
 
-        // 5. Instantly activate any waiting worker
+        // 6. Instantly activate any waiting worker
         if (registration.waiting) {
           registration.waiting.postMessage({ type: 'SKIP_WAITING' });
         }
@@ -92,20 +95,38 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
         logger.warn('Service worker registration notice:', error?.message || error);
       });
 
-    // 6. Seamless in-place reload when new version takes control (only when upgrading existing worker)
+    // 7. Seamless in-place reload when a new service worker version is activated
     let isRefreshing = false;
     const hadExistingController = Boolean(navigator.serviceWorker.controller);
+
+    const performAutoUpgradeReload = () => {
+      if (isRefreshing) return;
+      isRefreshing = true;
+      window.location.reload();
+    };
+
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!isRefreshing && hadExistingController) {
-        isRefreshing = true;
-        window.location.reload();
+      if (hadExistingController) {
+        performAutoUpgradeReload();
       }
     });
 
     navigator.serviceWorker.addEventListener('message', (event) => {
-      if (event.data?.type === 'PWA_AUTO_UPGRADED' && !isRefreshing && hadExistingController) {
-        isRefreshing = true;
-        window.location.reload();
+      if (event.data?.type === 'PWA_AUTO_UPGRADED' && event.data.version) {
+        const newVersion = event.data.version;
+        const recordedVersion = sessionStorage.getItem('srmart_sw_active_version');
+
+        if (!recordedVersion) {
+          // First activation in this session: record current active version without disrupting user
+          sessionStorage.setItem('srmart_sw_active_version', newVersion);
+          return;
+        }
+
+        if (recordedVersion !== newVersion) {
+          // New deployment detected: record new version and reload immediately
+          sessionStorage.setItem('srmart_sw_active_version', newVersion);
+          performAutoUpgradeReload();
+        }
       }
     });
   });

@@ -42,6 +42,15 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     }
   }, [currentUser, isAuthRoute, isRecovery, isForgotPasswordPage, navigate]);
 
+  // Proactively check for service worker code updates across devices on route navigation
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && import.meta.env.PROD) {
+      navigator.serviceWorker.ready.then((reg) => {
+        reg.update().catch(() => {});
+      }).catch(() => {});
+    }
+  }, [currentPath]);
+
   // Ensure fresh page transitions start cleanly at top
   useEffect(() => {
     try {
