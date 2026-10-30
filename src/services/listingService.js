@@ -4,6 +4,7 @@ import { sanitizeAvatar } from '../utils/avatarUtils';
 import { deleteStorageFiles, extractStoragePathFromUrl } from '../utils/storageUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { logger } from '../utils/logger';
+import { isUUID } from './authService';
 
 function setBoundedCache(map, key, value, maxSize = 100) {
   if (map.size >= maxSize && !map.has(key)) {
@@ -1775,9 +1776,7 @@ export const listingService = {
       }
 
       // Proactively sweep orphan storage files from listing-images bucket
-      try {
-        await this.cleanupOrphanStorageFiles();
-      } catch (e) {}
+      // Orphan sweeps handled by maintenance cron
 
       return { purged: count };
     } catch (err) {

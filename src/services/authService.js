@@ -7,6 +7,9 @@ const inFlightProfileReq = new Map();
 const PROFILE_CACHE_TTL_MS = 300000;
 const SAFE_PROFILE_SELECT = 'id, full_name, department, year_of_study, avatar_url, created_at, updated_at';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const isUUID = (val) => typeof val === 'string' && UUID_REGEX.test(val.trim());
+
 export { isGoogleAvatar, sanitizeAvatar };
 
 /**
@@ -506,7 +509,7 @@ export const authService = {
    * Fetch profile for a user ID
    */
   async getProfile(userId) {
-    if (!isSupabaseConfigured || !userId) return null;
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return null;
 
     const userKey = String(userId);
     const cached = profileCache.get(userKey);
@@ -564,7 +567,7 @@ export const authService = {
    * Ensure profile exists for auth user (Idempotent)
    */
   async ensureProfile(authUser, extraMetaData = {}) {
-    if (!isSupabaseConfigured || !authUser) return null;
+    if (!isSupabaseConfigured || !authUser || !authUser.id || !isUUID(String(authUser.id))) return null;
 
     let name = extraMetaData.name || authUser.user_metadata?.full_name || (authUser.email ? authUser.email.split('@')[0] : 'Student');
     if (!name || name.trim().length < 2) {
@@ -688,7 +691,7 @@ export const authService = {
    * Update profile information in database & auth metadata
    */
   async updateProfile(userId, profileData) {
-    if (!isSupabaseConfigured || !userId) return null;
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return null;
 
     const safeSelect = 'id, full_name, department, year_of_study, avatar_url, created_at, updated_at';
     const payload = {
