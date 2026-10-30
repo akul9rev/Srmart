@@ -424,6 +424,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           }
         });
       }
+      const rawCoverVal = found.coverImage || found.cover_image_url || found.specifications?.coverImage;
+      const coverVal = typeof rawCoverVal === 'string' ? rawCoverVal : (rawCoverVal?.image_url || null);
       if (!cleanCoverViews[0] && coverVal && typeof coverVal === 'string' && !coverVal.includes('placeholder')) {
         cleanCoverViews[0] = coverVal;
       }

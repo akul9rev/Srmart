@@ -1775,16 +1775,20 @@ export const listingService = {
       : 'Spam or misleading information';
 
     let targetUserId = reportedUserId;
+    let effectiveListingId = listingId && isUUID(String(listingId)) ? String(listingId) : null;
 
-    // Resolve target user from listing if not explicitly provided
-    if (!targetUserId && listingId) {
+    // Resolve target user and canonical UUID from listing if not explicitly provided
+    if (listingId && (!targetUserId || !effectiveListingId)) {
       try {
-        const { data: lData } = await supabase
-          .from('listings')
-          .select('seller_id')
-          .eq('id', listingId)
-          .maybeSingle();
-        if (lData?.seller_id) targetUserId = lData.seller_id;
+        let query = supabase.from('listings').select('id, seller_id');
+        if (effectiveListingId) {
+          query = query.eq('id', effectiveListingId);
+        } else {
+          query = query.eq('slug', String(listingId).trim());
+        }
+        const { data: lData } = await query.maybeSingle();
+        if (lData?.id) effectiveListingId = lData.id;
+        if (lData?.seller_id && !targetUserId) targetUserId = lData.seller_id;
       } catch (e) { }
     }
 

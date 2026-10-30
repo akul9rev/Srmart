@@ -98,7 +98,7 @@ export class ErrorBoundary extends React.Component {
               An unexpected error occurred while displaying this page. Your listings, account, and messages remain completely safe.
             </p>
 
-            {Boolean(this.state.error) && (
+            {import.meta.env.DEV && Boolean(this.state.error) && (
               <details className="text-left bg-black/60 p-3 rounded-xl border border-red-500/30 overflow-x-auto max-h-48 text-[11px] font-mono text-red-300">
                 <summary className="cursor-pointer text-xs font-semibold text-red-400 select-none pb-1">
                   Technical Details

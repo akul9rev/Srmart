@@ -1096,7 +1096,7 @@ export const chatService = {
   /**
    * Fetch message history for a conversation
    */
-  async getMessages(conversationId, currentUserId) {
+  async getMessages(conversationId, currentUserId, bypassCache = false) {
     if (!conversationId) return [];
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(conversationId));

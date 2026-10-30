@@ -17,6 +17,7 @@ const MarketplaceContext = createContext();
 
 const PRODUCTS_STORAGE_KEY = 'srmart_local_published_products';
 const PROFILES_CACHE_KEY = 'srmart_profiles_cache';
+const listingCache = new Map();
 
 export const saveProductsToLocalStorage = (productsList) => {
   if (!Array.isArray(productsList)) return;
@@ -2173,14 +2174,6 @@ export function MarketplaceProvider({ children }) {
             } catch (e) {}
             setListingsError(null);
           }
-
-
-          try {
-
-            if (activeUserId) {
-
-            }
-          } catch (e) {}
         } catch (fetchErr) {
           console.warn('Error fetching Supabase initial listings:', fetchErr);
           const normalized = normalizeError(fetchErr, 'listing');
