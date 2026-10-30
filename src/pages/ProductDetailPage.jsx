@@ -433,7 +433,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   );
 
   const expiredSold = isPastGracePeriod(product);
-  const isProductReported = Boolean(product?.id && isListingReported && isListingReported(product.id));
+  const isProductReported = Boolean(
+    (product?.id && isListingReported && isListingReported(product.id)) ||
+    (product?.slug && isListingReported && isListingReported(product.slug))
+  );
 
   // If listing is sold past 7 days, trigger background purge of photos
   useEffect(() => {
@@ -717,14 +720,29 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       openAuthModal();
       return;
     }
-    if (!product || !product.id) {
+    if (!product || (!product.id && !product.slug)) {
       showToast("Listing error: Cannot submit report.");
+      return;
+    }
+
+    const trimmedDesc = (reportDescription || '').trim();
+    if (trimmedDesc.length < 2) {
+      showToast("Please provide a description with at least 2 characters.");
+      return;
+    }
+    if (trimmedDesc.length > 1000) {
+      showToast("Report description cannot exceed 1000 characters.");
       return;
     }
 
     setSubmittingReport(true);
     try {
-      const res = await submitReport(product.id, reportReason, reportDescription);
+      const targetPayload = {
+        listingId: product.id,
+        slug: product.slug,
+        reportedUserId: product.seller?.id || product.seller_id,
+      };
+      const res = await submitReport(targetPayload, reportReason, trimmedDesc);
       if (res && res.success !== false) {
         setReportModalOpen(false);
         setReportDescription('');
@@ -1090,8 +1108,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 <textarea
                   value={reportDescription}
                   onChange={(e) => setReportDescription(e.target.value)}
-                  placeholder="Please describe the reason for reporting this item..."
+                  placeholder="Please describe the reason for reporting this item (at least 2 characters)..."
                   rows="2"
+                  minLength={2}
+                  maxLength={1000}
                   required
                   className="w-full bg-[#171914] border border-white/15 rounded-lg p-2.5 text-white placeholder:text-white/30 outline-none focus:border-[#70D100] resize-none text-xs transition-colors"
                 />

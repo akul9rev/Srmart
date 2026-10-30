@@ -1792,12 +1792,28 @@ export const listingService = {
   },
 
   /**
-   * Submit item or user report
+   * Submit item report
    */
-    async submitReport(reporterId, listingId, reason, description, reportedUserId = null) {
+  async submitReport(reporterId, listingId, reason, description, reportedUserId = null) {
     if (!isSupabaseConfigured) return { success: true };
 
-    const trimmedDesc = description ? description.trim() : '';
+    const { data: sessionData } = await supabase.auth.getSession();
+    const activeUserId = sessionData?.session?.user?.id;
+    const effectiveReporterId = activeUserId || (isUUID(String(reporterId)) ? String(reporterId) : null);
+
+    if (!effectiveReporterId) {
+      throw new Error('Please sign in to report this listing.');
+    }
+
+    const trimmedDesc = description ? String(description).trim() : '';
+    if (!trimmedDesc || trimmedDesc.length < 2) {
+      throw new Error('Please provide a description with at least 2 characters.');
+    }
+    const safeDesc = trimmedDesc.length > 1000 ? trimmedDesc.slice(0, 1000) : trimmedDesc;
+    const safeReason = (reason && String(reason).trim().length >= 2)
+      ? String(reason).trim().slice(0, 100)
+      : 'Spam or misleading information';
+
     let targetUserId = (reportedUserId && isUUID(String(reportedUserId))) ? String(reportedUserId) : null;
     let effectiveListingId = (listingId && isUUID(String(listingId))) ? String(listingId) : null;
 
@@ -1828,13 +1844,16 @@ export const listingService = {
       } catch (e) {}
     }
 
+    if (!effectiveListingId) {
+      throw new Error('Listing could not be identified. Please refresh the page and try again.');
+    }
+
     const payload = {
-      reporter_id: reporterId,
-      reason,
-      description: trimmedDesc,
+      reporter_id: effectiveReporterId,
+      listing_id: effectiveListingId,
+      reason: safeReason,
+      description: safeDesc,
     };
-    if (effectiveListingId) payload.listing_id = effectiveListingId;
-    if (targetUserId) payload.reported_user_id = targetUserId;
 
     const { error } = await supabase.from('reports').insert(payload);
 
@@ -1845,16 +1864,22 @@ export const listingService = {
         error.message?.includes('unique') ||
         error.message?.includes('idx_unique_report')
       ) {
-        throw new Error('You have already submitted a report for this. Our moderation team is reviewing it.');
+        throw new Error('You have already submitted a report for this listing. Our moderation team is reviewing it.');
       }
       if (error.message?.includes('cannot report your own')) {
-        throw new Error(error.message);
+        throw new Error('You cannot report your own listing.');
       }
       if (error.message?.includes('Too many reports')) {
         throw new Error('Too many reports submitted recently. Please try again later.');
       }
+      if (error.message?.includes('must reference a valid listing')) {
+        throw new Error('A report must reference a valid listing.');
+      }
+      if (error.message?.includes('violates row-level security policy')) {
+        throw new Error('Please sign in to report this listing.');
+      }
       console.error('Supabase submitReport error:', error);
-      throw new Error("Couldn't submit report. Please check your connection and try again.");
+      throw new Error(error.message || "Couldn't submit report. Please check your connection and try again.");
     }
 
     // Automated Moderation Enforcement Check (10+ unique student reports)
@@ -1879,10 +1904,9 @@ export const listingService = {
             try {
               await supabase.from('notifications').insert({
                 user_id: targetUserId,
-                type: 'message',
+                type: 'listing_removed',
                 title: 'Listing Removed',
                 body: 'Your listing was removed because it received 10 community reports for violating campus guidelines.',
-                listing_id: listingId,
                 read: false,
               });
             } catch (notifErr) {
@@ -1897,6 +1921,7 @@ export const listingService = {
 
     return {
       success: true,
+      listingId: effectiveListingId,
       listingAutoDeleted,
     };
   },

@@ -1112,8 +1112,8 @@ export function MarketplaceProvider({ children }) {
 
   const isListingReported = (id) => {
     if (!id) return false;
-    const str = String(id);
-    return (reportedListingIds || []).some((item) => String(item) === str);
+    const str = String(id).toLowerCase();
+    return (reportedListingIds || []).some((item) => String(item).toLowerCase() === str);
   };
 
   const toggleSpamConv = (convId, e) => {
@@ -5583,9 +5583,11 @@ export function MarketplaceProvider({ children }) {
     try {
       let res = null;
       let targetListingId = null;
+      let targetSlug = null;
       if (target && typeof target === 'object') {
-        const { listingId, reportedUserId } = target;
+        const { listingId, reportedUserId, slug } = target;
         targetListingId = listingId;
+        targetSlug = slug;
         res = await listingService.submitReport(currentUser.id, listingId || null, reason, description, reportedUserId || null);
       } else {
         targetListingId = target;
@@ -5593,15 +5595,16 @@ export function MarketplaceProvider({ children }) {
       }
 
       // If auto-moderation threshold was reached, purge from marketplace locally right away
-      if (res?.listingAutoDeleted && targetListingId) {
-        deleteListing(targetListingId).catch(() => {});
+      if (res?.listingAutoDeleted && (res?.listingId || targetListingId)) {
+        deleteListing(res?.listingId || targetListingId).catch(() => {});
       }
 
       // Permanently record submitted report for persistent listing alerts
       if (res && res.success !== false) {
-        if (targetListingId) {
+        const idsToAdd = [targetListingId, targetSlug, res?.listingId].filter(Boolean).map(String);
+        if (idsToAdd.length > 0) {
           setReportedListingIds((prev) => {
-            const next = Array.from(new Set([...prev, String(targetListingId)]));
+            const next = Array.from(new Set([...prev, ...idsToAdd]));
             try { localStorage.setItem('srmart_reported_listing_ids', JSON.stringify(next)); } catch (e) {}
             return next;
           });
@@ -5611,6 +5614,19 @@ export function MarketplaceProvider({ children }) {
       return { success: true, ...res };
     } catch (err) {
       console.error('Error submitting report:', err);
+      if (err.message && (err.message.includes('already submitted') || err.message.includes('unique'))) {
+        const fallbackIds = [
+          (typeof target === 'object' ? target.listingId : target),
+          (typeof target === 'object' ? target.slug : null)
+        ].filter(Boolean).map(String);
+        if (fallbackIds.length > 0) {
+          setReportedListingIds((prev) => {
+            const next = Array.from(new Set([...prev, ...fallbackIds]));
+            try { localStorage.setItem('srmart_reported_listing_ids', JSON.stringify(next)); } catch (e) {}
+            return next;
+          });
+        }
+      }
       return { success: false, error: err.message || 'Submission failed' };
     }
   };
