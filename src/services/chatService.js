@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { notificationService } from './notificationService';
-import { authService } from './authService';
+import { authService, isUUID } from './authService';
 import { compressImage } from '../utils/imageCompressor';
 import { logger } from '../utils/logger';
 import { sanitizeAvatar } from '../utils/avatarUtils';
@@ -742,7 +742,7 @@ export const chatService = {
    * Fetch all conversations for user (both buying and selling roles)
    */
   async getConversations(userId) {
-    if (!isSupabaseConfigured || !userId) return [];
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return [];
 
     const userKey = String(userId);
     const cached = convsCache.get(userKey);
@@ -981,7 +981,7 @@ export const chatService = {
    * Guarantees all joins (profiles, avatars, badges, listings) are complete with zero placeholder glitch.
    */
   async fetchSingleConversation(conversationId, userId) {
-    if (!isSupabaseConfigured || !conversationId || !userId) return null;
+    if (!isSupabaseConfigured || !conversationId || !isUUID(String(conversationId))) return null;
     const cacheKey = `${conversationId}:${userId}`;
     if (this._fetchingSingleConvMap.has(cacheKey)) {
       return this._fetchingSingleConvMap.get(cacheKey);
@@ -1352,7 +1352,7 @@ export const chatService = {
    * current user's own messages can be replayed (RLS sender_id = auth.uid()).
    */
   async syncLocalConversationsToServer(userId) {
-    if (!isSupabaseConfigured || !userId || this._syncingLocal) return;
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId)) || this._syncingLocal) return;
     this._syncingLocal = true;
     const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     try {
@@ -2454,7 +2454,7 @@ export const chatService = {
    * Mark unread messages in conversation as read for current user
    */
   async markMessagesRead(conversationId, currentUserId, otherUserId = null, upToMessageId = null, upToTimestamp = null) {
-    if (!conversationId || !currentUserId) return;
+    if (!conversationId || !currentUserId || !isUUID(String(conversationId)) || !isUUID(String(currentUserId))) return;
 
     // Resolve otherUserId immediately from local cached conversations if not provided
     let resolvedOtherUserId = otherUserId;
@@ -2814,7 +2814,7 @@ export const chatService = {
    * Cross-device sync: Get conversation IDs marked as spam by this user
    */
   async getSpamConversationIds(userId) {
-    if (!userId) return [];
+    if (!userId || !isUUID(String(userId))) return [];
     const strUserId = String(userId);
     let results = [];
 
@@ -2861,7 +2861,7 @@ export const chatService = {
    * Cross-device sync: Mark conversation as spam in Supabase
    */
   async markConversationSpam(userId, conversationId) {
-    if (!userId || !conversationId) return false;
+    if (!userId || !conversationId || !isUUID(String(userId)) || !isUUID(String(conversationId))) return false;
     const strUserId = String(userId);
     const strConvId = String(conversationId);
 
@@ -2927,7 +2927,7 @@ export const chatService = {
    * Cross-device sync: Unmark conversation as spam in Supabase
    */
   async unmarkConversationSpam(userId, conversationId) {
-    if (!userId || !conversationId) return false;
+    if (!userId || !conversationId || !isUUID(String(userId)) || !isUUID(String(conversationId))) return false;
     const strUserId = String(userId);
     const strConvId = String(conversationId);
 
