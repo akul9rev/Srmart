@@ -78,8 +78,7 @@ export const listingService = {
    */
   sanitizeSpecifications(specs) {
     if (!specs || typeof specs !== 'object') return {};
-    try {
-      const copy = JSON.parse(JSON.stringify(specs));
+    const copy = JSON.parse(JSON.stringify(specs));
     const cleanObject = (obj) => {
       if (!obj || typeof obj !== 'object') return;
       for (const k of Object.keys(obj)) {
@@ -92,10 +91,7 @@ export const listingService = {
       }
     };
     cleanObject(copy);
-      return copy;
-    } catch (e) {
-      return {};
-    }
+    return copy;
   },
 
   /**
@@ -281,7 +277,7 @@ export const listingService = {
               return edgeJson.data.map((row) => listingService.transformListing(row));
             }
           }
-        } catch (edgeErr) {}
+        } catch (edgeErr) { }
       }
 
       const { data, error } = await supabase
@@ -358,7 +354,7 @@ export const listingService = {
                 return pulse;
               }
             }
-          } catch (edgeErr) {}
+          } catch (edgeErr) { }
         }
 
         // Fallback for localhost development / testing environments without Edge Worker proxy
@@ -433,7 +429,7 @@ export const listingService = {
               return ids;
             }
           }
-        } catch (edgeErr) {}
+        } catch (edgeErr) { }
       }
 
       const { data, error } = await supabase
@@ -461,7 +457,7 @@ export const listingService = {
    * Fetch listings belonging to a specific seller ID
    */
   async getMyListings(sellerId) {
-    if (!isSupabaseConfigured || !sellerId || !isUUID(String(sellerId))) return [];
+    if (!isSupabaseConfigured || !sellerId) return [];
 
     const sellerKey = String(sellerId);
     const cached = myListingsCache.get(sellerKey);
@@ -675,7 +671,7 @@ export const listingService = {
                 return filtered;
               }
             }
-          } catch (edgeErr) {}
+          } catch (edgeErr) { }
         }
 
         let query = supabase
@@ -747,13 +743,14 @@ export const listingService = {
     if (!isSupabaseConfigured || !filesOrDataUrls || filesOrDataUrls.length === 0) return [];
 
     let effectiveUserId = userId;
-    if (!effectiveUserId) {
-      try {
-        const { data } = await supabase.auth.getSession();
-        effectiveUserId = data?.session?.user?.id || 'anonymous';
-      } catch (e) {
-        effectiveUserId = 'anonymous';
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.user?.id) {
+        effectiveUserId = data.session.user.id;
       }
+    } catch (e) {}
+    if (!effectiveUserId) {
+      effectiveUserId = 'anonymous';
     }
 
     const uploadedUrls = [];
@@ -829,7 +826,7 @@ export const listingService = {
             console.warn('Notice cleaning up partial uploads:', cleanErr);
           }
         }
-        throw new Error("Couldn't upload photos. Please check your connection and try again.");
+        throw new Error(uploadError.message || "Couldn't upload photos. Please try again.");
       }
 
       newStoragePaths.push(fileName);
@@ -881,8 +878,8 @@ export const listingService = {
     let effectiveSellerId = activeUser?.id || sellerId;
 
     const isUuid = effectiveSellerId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(effectiveSellerId);
-    if (!isUuid) {
-      effectiveSellerId = '00000000-0000-0000-0000-000000000001';
+    if (!isUuid || !activeUser?.id) {
+      throw new Error('Please sign in with your student account to publish an item.');
     }
 
     // Ensure seller profile row exists in public.profiles table (respecting email immutability)
@@ -919,7 +916,6 @@ export const listingService = {
         price: Math.max(0, Number(listingData.price) || 0),
         condition: listingData.condition,
         description: listingData.description,
-        short_description: listingData.description ? (listingData.description.length > 100 ? listingData.description.substring(0, 100) + '...' : listingData.description) : '',
         pickup_location: listingData.pickupLocation,
         negotiable: listingData.negotiable ?? true,
         status: 'available',
@@ -964,8 +960,8 @@ export const listingService = {
 
     // 2. Upload photos to storage and insert into listing_images with rollback guarantee & deduplication
     let finalUrls = [];
-    const rawSourceImages = listingData.images && listingData.images.length > 0 
-      ? listingData.images 
+    const rawSourceImages = listingData.images && listingData.images.length > 0
+      ? listingData.images
       : (listingData.image ? [listingData.image] : []);
 
     // Deduplicate input source images to avoid uploading the same image multiple times
@@ -1354,9 +1350,6 @@ export const listingService = {
     if (updatedFields.condition) dbPayload.condition = updatedFields.condition;
     if (updatedFields.description !== undefined) {
       dbPayload.description = updatedFields.description;
-      dbPayload.short_description = updatedFields.description
-        ? (updatedFields.description.length > 100 ? updatedFields.description.substring(0, 100) + '...' : updatedFields.description)
-        : '';
     }
     if (updatedFields.pickupLocation) dbPayload.pickup_location = updatedFields.pickupLocation;
     if (updatedFields.negotiable !== undefined) dbPayload.negotiable = updatedFields.negotiable;
@@ -1421,11 +1414,11 @@ export const listingService = {
       if (!rpcErr && rpcRes?.success) {
         rpcDone = true;
         if (Array.isArray(rpcRes.image_urls) && rpcRes.image_urls.length > 0) {
-          deleteStorageFiles(rpcRes.image_urls, 'listing-images').catch(() => {});
+          deleteStorageFiles(rpcRes.image_urls, 'listing-images').catch(() => { });
         }
         return true;
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // 2. Direct Supabase deletion fallback (only if RPC is not deployed on active DB)
     let targetUuid = isUuid ? cleanId : null;
@@ -1439,7 +1432,7 @@ export const listingService = {
         targetUuid = data.id;
         listingData = data;
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (listingData?.seller_id && String(listingData.seller_id) !== String(activeUser.id)) {
       logger.warn('[SECURITY] Unauthorized deleteListing attempt: user is not the listing owner');
@@ -1459,7 +1452,7 @@ export const listingService = {
       (imgRows || []).forEach((row) => {
         if (row?.image_url) candidateUrls.push(row.image_url);
       });
-    } catch (e) {}
+    } catch (e) { }
 
     if (listingData?.cover_image_url) {
       candidateUrls.push(listingData.cover_image_url);
@@ -1480,30 +1473,30 @@ export const listingService = {
     if (candidateUrls.length > 0) {
       try {
         await deleteStorageFiles(candidateUrls, 'listing-images');
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // Direct deletion fallback:
     if (!rpcDone) {
       try {
         await supabase.from('conversations').update({ listing_id: null }).eq('listing_id', targetUuid);
-      } catch (e) {}
+      } catch (e) { }
 
       try {
         await supabase.from('notifications').update({ listing_id: null }).eq('listing_id', targetUuid);
-      } catch (e) {}
+      } catch (e) { }
 
       try {
         await supabase.from('listing_images').delete().eq('listing_id', targetUuid);
-      } catch (e) {}
+      } catch (e) { }
 
       try {
         await supabase.from('saved_items').delete().eq('listing_id', targetUuid);
-      } catch (e) {}
+      } catch (e) { }
 
       try {
         await supabase.from('reports').delete().eq('listing_id', targetUuid);
-      } catch (e) {}
+      } catch (e) { }
 
       let delQuery = supabase.from('listings').delete();
       if (isUuid) {
@@ -1541,11 +1534,11 @@ export const listingService = {
             if (Array.isArray(rpcRes.image_urls)) toRemove.push(...rpcRes.image_urls);
             if (Array.isArray(rpcRes.storage_paths)) toRemove.push(...rpcRes.storage_paths);
             if (toRemove.length > 0) {
-              deleteStorageFiles(toRemove, 'listing-images').catch(() => {});
+              deleteStorageFiles(toRemove, 'listing-images').catch(() => { });
             }
             return { success: true, removedCount: rpcRes.rows_deleted || 1 };
           }
-        } catch (rpcErr) {}
+        } catch (rpcErr) { }
       }
 
       // 2. Direct fallback: resolve UUID and fetch specifications to find all image URLs (cover, originals, etc.)
@@ -1564,7 +1557,7 @@ export const listingService = {
           targetUuid = data.id;
           listingData = data;
         }
-      } catch (err) {}
+      } catch (err) { }
 
       if (!targetUuid) {
         if (!isUuid) return { success: false, removedCount: 0 };
@@ -1616,18 +1609,18 @@ export const listingService = {
       try {
         const { data: rpcRes } = await supabase.rpc('purge_expired_sold_listing_images', { p_listing_id: targetUuid });
         if (rpcRes?.image_urls && Array.isArray(rpcRes.image_urls) && rpcRes.image_urls.length > 0) {
-          deleteStorageFiles(rpcRes.image_urls, 'listing-images').catch(() => {});
+          deleteStorageFiles(rpcRes.image_urls, 'listing-images').catch(() => { });
         }
         if (rpcRes?.storage_paths && Array.isArray(rpcRes.storage_paths) && rpcRes.storage_paths.length > 0) {
-          deleteStorageFiles(rpcRes.storage_paths, 'listing-images').catch(() => {});
+          deleteStorageFiles(rpcRes.storage_paths, 'listing-images').catch(() => { });
         }
-      } catch (rpcErr) {}
+      } catch (rpcErr) { }
 
       // 6. Explicitly delete records from listing_images and saved_items tables
       try {
         await supabase.from('listing_images').delete().eq('listing_id', targetUuid);
         await supabase.from('saved_items').delete().eq('listing_id', targetUuid);
-      } catch (delErr) {}
+      } catch (delErr) { }
 
       // 7. Clean image references from specifications and preserve sold status for seller
       try {
@@ -1656,7 +1649,7 @@ export const listingService = {
             updated_at: new Date().toISOString(),
           })
           .eq('id', targetUuid);
-      } catch (e) {}
+      } catch (e) { }
 
       return { success: true, removedCount };
     } catch (storageErr) {
@@ -1754,7 +1747,7 @@ export const listingService = {
         try {
           const { data: sessionData } = await supabase.auth.getSession();
           effectiveUserId = sessionData?.session?.user?.id || null;
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (!effectiveUserId) {
@@ -1814,34 +1807,18 @@ export const listingService = {
       ? String(reason).trim().slice(0, 100)
       : 'Spam or misleading information';
 
-    let targetUserId = (reportedUserId && isUUID(String(reportedUserId))) ? String(reportedUserId) : null;
-    let effectiveListingId = (listingId && isUUID(String(listingId))) ? String(listingId) : null;
-
-    // If listingId was a slug, resolve its UUID
-    if (!effectiveListingId && listingId) {
-      try {
-        const { data: found } = await supabase
-          .from('listings')
-          .select('id, seller_id')
-          .eq('slug', String(listingId))
-          .maybeSingle();
-        if (found?.id) {
-          effectiveListingId = found.id;
-          if (!targetUserId && found.seller_id) targetUserId = found.seller_id;
-        }
-      } catch (e) {}
-    }
+    let targetUserId = reportedUserId;
 
     // Resolve target user from listing if not explicitly provided
-    if (!targetUserId && effectiveListingId) {
+    if (!targetUserId && listingId) {
       try {
         const { data: lData } = await supabase
           .from('listings')
           .select('seller_id')
-          .eq('id', effectiveListingId)
+          .eq('id', listingId)
           .maybeSingle();
         if (lData?.seller_id) targetUserId = lData.seller_id;
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (!effectiveListingId) {
@@ -1887,16 +1864,15 @@ export const listingService = {
 
     try {
       // 1. Check listing report threshold (10+ unique student reports)
-      if (effectiveListingId) {
+      if (listingId) {
         const { data: repList } = await supabase
           .from('reports')
           .select('reporter_id')
-          .eq('listing_id', effectiveListingId)
-          .limit(20);
+          .eq('listing_id', listingId);
 
         const distinctReporters = new Set((repList || []).map((r) => r.reporter_id)).size;
         if (distinctReporters >= 10) {
-          await this.deleteListing(effectiveListingId);
+          await this.deleteListing(listingId);
           listingAutoDeleted = true;
 
           // Send message/notification to seller explaining the removal
@@ -1965,7 +1941,7 @@ export const listingService = {
           .then(() => {
             listingService._purgedListings.add(row.id);
           })
-          .catch(() => {})
+          .catch(() => { })
           .finally(() => {
             listingService._activePurges.delete(row.id);
           });
@@ -2009,30 +1985,30 @@ export const listingService = {
         const name = (row.seller?.full_name && row.seller.full_name !== 'SRM Student')
           ? row.seller.full_name
           : (cached?.name && cached.name !== 'SRM Student')
-          ? cached.name
-          : (cached?.full_name && cached.full_name !== 'SRM Student')
-          ? cached.full_name
-          : (row.specifications?.seller_name && row.specifications.seller_name !== 'SRM Student')
-          ? row.specifications.seller_name
-          : (row.seller?.full_name || 'SRM Student');
+            ? cached.name
+            : (cached?.full_name && cached.full_name !== 'SRM Student')
+              ? cached.full_name
+              : (row.specifications?.seller_name && row.specifications.seller_name !== 'SRM Student')
+                ? row.specifications.seller_name
+                : (row.seller?.full_name || 'SRM Student');
 
         const year = (row.seller?.year_of_study && row.seller.year_of_study !== 'Student' && row.seller.year_of_study !== '—')
           ? row.seller.year_of_study
           : (cached?.year && cached.year !== 'Student' && cached.year !== '—')
-          ? cached.year
-          : (cached?.year_of_study && cached.year_of_study !== 'Student' && cached.year_of_study !== '—')
-          ? cached.year_of_study
-          : (row.specifications?.seller_year && row.specifications.seller_year !== 'Student' && row.specifications.seller_year !== '—')
-          ? row.specifications.seller_year
-          : '—';
+            ? cached.year
+            : (cached?.year_of_study && cached.year_of_study !== 'Student' && cached.year_of_study !== '—')
+              ? cached.year_of_study
+              : (row.specifications?.seller_year && row.specifications.seller_year !== 'Student' && row.specifications.seller_year !== '—')
+                ? row.specifications.seller_year
+                : '—';
 
         const department = (row.seller?.department && row.seller.department !== 'Engineering' && row.seller.department !== '—')
           ? row.seller.department
           : (cached?.department && cached.department !== 'Engineering' && cached.department !== '—')
-          ? cached.department
-          : (row.specifications?.seller_department && row.specifications.seller_department !== 'Engineering' && row.specifications.seller_department !== '—')
-          ? row.specifications.seller_department
-          : '—';
+            ? cached.department
+            : (row.specifications?.seller_department && row.specifications.seller_department !== 'Engineering' && row.specifications.seller_department !== '—')
+              ? row.specifications.seller_department
+              : '—';
 
         const avatar = getOptimizedImageUrl(sanitizeAvatar(row.seller?.avatar_url || cached?.avatar || cached?.avatar_url));
 
@@ -2047,10 +2023,10 @@ export const listingService = {
       })(),
       isEdited: Boolean(
         row.updated_at &&
-          row.created_at &&
-          !isNaN(new Date(row.updated_at).getTime()) &&
-          !isNaN(new Date(row.created_at).getTime()) &&
-          new Date(row.updated_at).getTime() - new Date(row.created_at).getTime() > 60000
+        row.created_at &&
+        !isNaN(new Date(row.updated_at).getTime()) &&
+        !isNaN(new Date(row.created_at).getTime()) &&
+        new Date(row.updated_at).getTime() - new Date(row.created_at).getTime() > 60000
       ),
       lastUpdated: (() => {
         if (!row.updated_at || !row.created_at) return null;

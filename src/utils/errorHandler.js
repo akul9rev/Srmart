@@ -177,7 +177,7 @@ function resolveNormalizedError(error, context = 'general') {
         isNetwork: false,
       };
     }
-    if (msgLower.includes('permission') || msgLower.includes('unauthorized') || msgLower.includes('forbidden')) {
+    if (msgLower.includes('permission') || msgLower.includes('unauthorized') || msgLower.includes('forbidden') || msgLower.includes('row-level security')) {
       return {
         title: 'Permission denied',
         message: 'You can only edit or remove your own listings.',
@@ -185,9 +185,27 @@ function resolveNormalizedError(error, context = 'general') {
         isNetwork: false,
       };
     }
+    if (msgLower.includes('sign in') || msgLower.includes('student account') || msgLower.includes('session')) {
+      return {
+        title: 'Sign in required',
+        message: 'Please sign in with your student account to publish an item.',
+        category: ERROR_CATEGORIES.AUTH,
+        isNetwork: false,
+      };
+    }
+    if (msgLower.includes('photo') || msgLower.includes('image') || msgLower.includes('upload')) {
+      return {
+        title: "Couldn't upload photo",
+        message: rawMsg && rawMsg.length < 80 && !rawMsg.includes('{') && !rawMsg.includes('(')
+          ? rawMsg
+          : 'Failed to upload photos. Please try again.',
+        category: ERROR_CATEGORIES.UPLOAD,
+        isNetwork: false,
+      };
+    }
     return {
       title: "Couldn't save listing",
-      message: 'Please check your connection and try again.',
+      message: 'Unable to save listing right now. Please try again.',
       category: ERROR_CATEGORIES.DATABASE,
       isNetwork: false,
     };
@@ -205,7 +223,7 @@ function resolveNormalizedError(error, context = 'general') {
     }
     return {
       title: "Couldn't send message",
-      message: 'Please check your connection and try again.',
+      message: 'Unable to send message right now. Please try again.',
       category: ERROR_CATEGORIES.DATABASE,
       isNetwork: false,
     };
@@ -226,7 +244,7 @@ function resolveNormalizedError(error, context = 'general') {
   ) {
     return {
       title: 'Something went wrong',
-      message: 'Please check your connection and try again.',
+      message: 'Unable to complete request right now. Please try again.',
       category: ERROR_CATEGORIES.DATABASE,
       isNetwork: false,
     };
@@ -237,7 +255,7 @@ function resolveNormalizedError(error, context = 'general') {
     title: 'Something went wrong',
     message: rawMsg && rawMsg.length < 80 && !rawMsg.includes('{') && !rawMsg.includes('(')
       ? rawMsg
-      : 'Please check your connection and try again.',
+      : 'Something went wrong. Please try again.',
     category: ERROR_CATEGORIES.UNKNOWN,
     isNetwork: false,
   };

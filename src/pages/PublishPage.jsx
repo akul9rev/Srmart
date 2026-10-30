@@ -1153,10 +1153,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   const scrollToFirstError = (errs) => {
     if (!errs || Object.keys(errs).length === 0) return;
-    const errorFieldOrder = ['images', 'title', 'category', 'price', 'location', 'description'];
+    const errorFieldOrder = ['general', 'images', 'title', 'category', 'price', 'location', 'description'];
     const firstKey = errorFieldOrder.find((k) => errs[k]);
     if (firstKey) {
-      setTimeout(() => {
+      const scrollAttempt = (attempt = 0) => {
         const el = document.getElementById(`field-${firstKey}`);
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1164,12 +1164,19 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           if (inputEl && typeof inputEl.focus === 'function') {
             inputEl.focus({ preventScroll: true });
           }
+        } else if (attempt < 6) {
+          setTimeout(() => scrollAttempt(attempt + 1), 50);
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }
-      }, 60);
+      };
+      setTimeout(() => scrollAttempt(0), 40);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
-  const validateForm = () => {
+  const validateForm = (shouldScroll = true) => {
     const errs = {};
     const validImages = (images || []).filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
     if (validImages.length === 0) {
@@ -1204,29 +1211,37 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
     setErrors(errs);
     const isValid = Object.keys(errs).length === 0;
-    if (!isValid) {
+    if (!isValid && shouldScroll) {
       scrollToFirstError(errs);
     }
-    return isValid;
+    return { isValid, errs };
   };
 
   const executePublish = async () => {
     if (isSubmittingRef.current || isSubmitting) return;
 
-    if (!validateForm()) {
-      setShowPreview(false);
+    const { isValid, errs } = validateForm(false);
+    if (!isValid) {
+      if (showPreview) {
+        setShowPreview(false);
+      }
+      scrollToFirstError(errs);
       return;
     }
 
     if (!currentUser) {
-      setErrors((prev) => ({ ...prev, general: 'Please sign in with your student account to publish an item.' }));
+      const authErr = { general: 'Please sign in with your student account to publish an item.' };
+      setErrors((prev) => ({ ...prev, ...authErr }));
       setShowPreview(false);
+      scrollToFirstError(authErr);
       return;
     }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setErrors((prev) => ({ ...prev, general: "You're offline. Please check your connection and try again." }));
+      const offlineErr = { general: "You're offline. Please check your connection and try again." };
+      setErrors((prev) => ({ ...prev, ...offlineErr }));
       setShowPreview(false);
+      scrollToFirstError(offlineErr);
       return;
     }
 
@@ -1405,10 +1420,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     } catch (err) {
       console.error('Error publishing listing:', err);
       const normalized = normalizeError(err, 'publish');
+      const errMsg = normalized.userMessage || normalized.message || 'Failed to publish listing. Please try again.';
+      const generalErr = { general: errMsg };
       setErrors((prev) => ({
         ...prev,
-        general: normalized.message || 'Failed to publish listing. Please check your connection and try again.'
+        ...generalErr
       }));
+      scrollToFirstError(generalErr);
     } finally {
       isSubmittingRef.current = false;
       setIsSubmitting(false);
@@ -1422,7 +1440,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   };
 
   const handleOpenPreview = () => {
-    if (!validateForm()) {
+    const { isValid } = validateForm(true);
+    if (!isValid) {
       return;
     }
     setPreviewActiveImageIndex(0);
@@ -1977,7 +1996,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
             {/* General Error Notice in Preview Mode */}
             {errors.general && (
-              <div className="p-4 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-center gap-2.5 mt-6">
+              <div id="field-general" className="p-4 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-center gap-2.5 mt-6">
                 <span className="text-base">⚠️</span>
                 <span>{errors.general}</span>
               </div>
@@ -2052,7 +2071,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
             {/* General Error Notice in Form Mode */}
             {errors.general && (
-              <div className="p-4 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-center gap-2.5">
+              <div id="field-general" className="p-4 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-center gap-2.5">
                 <span className="text-base">⚠️</span>
                 <span>{errors.general}</span>
               </div>
