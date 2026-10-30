@@ -764,7 +764,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           </div>
 
           {/* Search & Category Filters */}
-          <SearchBar placeholder="Search items..." />
+          <SearchBar placeholder="Search items..." showCount={false} />
 
           {/* Product Cards Grid (Top 6 Items Preview) */}
           <div className="mt-5 sm:mt-12">

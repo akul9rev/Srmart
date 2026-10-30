@@ -2175,7 +2175,12 @@ export function MarketplaceProvider({ children }) {
           }
 
 
+          try {
 
+            if (activeUserId) {
+
+            }
+          } catch (e) {}
         } catch (fetchErr) {
           console.warn('Error fetching Supabase initial listings:', fetchErr);
           const normalized = normalizeError(fetchErr, 'listing');
