@@ -268,8 +268,14 @@ export function MarketplaceProvider({ children }) {
   const [listingsError, setListingsError] = useState(null);
   const [totalListingsCount, setTotalListingsCount] = useState(() => {
     try {
-      localStorage.removeItem('srmart_total_listings_count');
-      sessionStorage.removeItem('srmart_total_listings_count');
+      const stored = sessionStorage.getItem('srmart_total_listings_count') || localStorage.getItem('srmart_total_listings_count');
+      if (stored && !isNaN(Number(stored)) && Number(stored) > 0) {
+        return Number(stored);
+      }
+      const initial = loadInitialProducts();
+      if (Array.isArray(initial) && initial.length > 0) {
+        return initial.length;
+      }
     } catch {}
     return 0;
   });
@@ -280,6 +286,7 @@ export function MarketplaceProvider({ children }) {
       if (typeof next === 'number' && next >= 0) {
         try {
           sessionStorage.setItem('srmart_total_listings_count', String(next));
+          localStorage.setItem('srmart_total_listings_count', String(next));
         } catch {}
         return next;
       }
@@ -332,7 +339,27 @@ export function MarketplaceProvider({ children }) {
     }
   }, [currentUser]);
 
-  const [products, setProducts] = useState(loadInitialProducts);
+  const [products, setProducts] = useState(() => {
+    const initial = loadInitialProducts();
+    if (Array.isArray(initial) && initial.length > 0) {
+      try {
+        const sorted = [...initial].sort((a, b) => {
+          const ta = new Date(a.updated_at || a.created_at || 0).getTime();
+          const tb = new Date(b.updated_at || b.created_at || 0).getTime();
+          return tb - ta;
+        });
+        const latest = sorted[0];
+        if (latest) {
+          feedPulseRef.current = {
+            v: latest.updated_at || latest.created_at || '',
+            c: initial.length,
+            head: String(latest.id || ''),
+          };
+        }
+      } catch (e) {}
+    }
+    return initial;
+  });
   const imageUpdateDebounceRef = useRef(new Map());
   const inFlightListingOpsRef = useRef(new Set());
   const inFlightRefreshPromiseRef = useRef(null);
@@ -2096,6 +2123,7 @@ export function MarketplaceProvider({ children }) {
                 const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
                 if (areProductListsEqual(prev, merged)) return prev;
                 saveProductsToLocalStorage(merged);
+                updateFeedPulseBaseline(merged, count);
                 return merged;
               });
 

@@ -28,11 +28,11 @@ const inFlightRelatedReq = new Map();
 const RELATED_LISTINGS_CACHE_TTL_MS = 90000;
 let activeIdsCache = null;
 let activeIdsCacheTime = 0;
-const ACTIVE_IDS_CACHE_TTL_MS = 120000;
+const ACTIVE_IDS_CACHE_TTL_MS = 300000;
 let feedPulseCache = null;
 let feedPulseCacheTime = 0;
 let inFlightPulsePromise = null;
-const FEED_PULSE_CACHE_TTL_MS = 15000;
+const FEED_PULSE_CACHE_TTL_MS = 30000;
 
 function getLocalCachedProfile(id) {
   if (!id) return null;
