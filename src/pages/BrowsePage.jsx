@@ -34,6 +34,8 @@ function areItemsIdentical(a, b) {
   );
 }
 
+const PAGE_SIZE = 18;
+
 export default function BrowsePage({ onNavigate }) {
   const {
     products,
@@ -57,6 +59,25 @@ export default function BrowsePage({ onNavigate }) {
     hasMoreListings,
     loadMoreListings,
   } = useMarketplace();
+
+  const [visibleCount, setVisibleCount] = useState(() => {
+    try {
+      const isReturning = sessionStorage.getItem('srmart_returning_from_product') === 'true';
+      sessionStorage.removeItem('srmart_returning_from_product');
+      if (isReturning) {
+        const savedCount = sessionStorage.getItem('srmart_browse_visible_count');
+        if (savedCount) {
+          const parsed = parseInt(savedCount, 10);
+          if (Number.isFinite(parsed) && parsed >= PAGE_SIZE) {
+            return parsed;
+          }
+        }
+      } else {
+        sessionStorage.removeItem('srmart_browse_visible_count');
+      }
+    } catch (e) {}
+    return PAGE_SIZE;
+  });
 
   const categoryLabel = selectedCategory && selectedCategory !== 'All' ? selectedCategory : null;
   const seoTitle = categoryLabel
@@ -213,26 +234,6 @@ export default function BrowsePage({ onNavigate }) {
   // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
   const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
-
-  const PAGE_SIZE = 18;
-  const [visibleCount, setVisibleCount] = useState(() => {
-    try {
-      const isReturning = sessionStorage.getItem('srmart_returning_from_product') === 'true';
-      sessionStorage.removeItem('srmart_returning_from_product');
-      if (isReturning) {
-        const savedCount = sessionStorage.getItem('srmart_browse_visible_count');
-        if (savedCount) {
-          const parsed = parseInt(savedCount, 10);
-          if (Number.isFinite(parsed) && parsed >= PAGE_SIZE) {
-            return parsed;
-          }
-        }
-      } else {
-        sessionStorage.removeItem('srmart_browse_visible_count');
-      }
-    } catch (e) {}
-    return PAGE_SIZE;
-  });
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
   const prevFilterKeyRef = useRef(filterKey);

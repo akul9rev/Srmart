@@ -207,28 +207,44 @@ export const authService = {
     }
   },
 
+  _suspendedEmailsSupported: null,
+
   /**
    * Check if an email is suspended from registration or platform usage
    */
   async isEmailSuspended(email) {
     if (!email || !isSupabaseConfigured) return false;
+    if (this._suspendedEmailsSupported === false) return false;
+
     const cleanEmail = email.trim().toLowerCase();
     try {
       const { data, error } = await supabase.rpc('is_email_suspended', {
         p_email: cleanEmail,
       });
       if (!error && typeof data === 'boolean') {
+        this._suspendedEmailsSupported = true;
         return data;
+      }
+      if (error && (error.code === '42P01' || error.message?.includes('does not exist'))) {
+        this._suspendedEmailsSupported = false;
+        return false;
       }
     } catch (e) {}
 
     try {
-      const { data: row } = await supabase
+      const { data: row, error } = await supabase
         .from('suspended_emails')
         .select('email')
         .eq('email', cleanEmail)
         .maybeSingle();
-      if (row?.email) return true;
+      if (error && (error.code === '42P01' || error.message?.includes('does not exist') || error.code === 'PGRST204')) {
+        this._suspendedEmailsSupported = false;
+        return false;
+      }
+      if (row?.email) {
+        this._suspendedEmailsSupported = true;
+        return true;
+      }
     } catch (e) {}
 
     return false;
