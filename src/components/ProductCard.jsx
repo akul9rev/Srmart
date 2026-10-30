@@ -366,6 +366,10 @@ function ProductCardComponent({
               <img
                 src={sellerAvatar}
                 alt={displaySellerName}
+                loading="lazy"
+                decoding="async"
+                width="20"
+                height="20"
                 className="w-full h-full object-cover"
                 onError={(e) => {
                   e.target.style.display = 'none';

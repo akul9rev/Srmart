@@ -2065,7 +2065,7 @@ export function MarketplaceProvider({ children }) {
           const totalActiveCount = Array.isArray(activeIds) ? activeIds.length : 0;
           if (totalActiveCount >= 0) {
             updateTotalListingsCount(totalActiveCount);
-            setHasMoreListings(totalActiveCount > 36);
+            setHasMoreListings(totalActiveCount > Math.max(18, (products || []).length));
           }
 
           const localIdSet = new Set((products || []).map((p) => String(p.id)));
@@ -2073,7 +2073,7 @@ export function MarketplaceProvider({ children }) {
 
           if (!hasCachedProducts || !Array.isArray(deltaResult)) {
             // Cold start or delta sync unavailable: perform initial sync via Cloudflare Edge cache
-            const fetchLimit = Math.max(36, totalActiveCount || 36);
+            const fetchLimit = 18;
             const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
               limit: fetchLimit,
               status: 'available',
@@ -4785,7 +4785,7 @@ export function MarketplaceProvider({ children }) {
 
           if (Array.isArray(activeIds) && activeIds.length >= 0) {
             updateTotalListingsCount(activeIds.length);
-            setHasMoreListings(activeIds.length > 36);
+            setHasMoreListings(activeIds.length > Math.max(18, (products || []).length));
           }
 
           if (Array.isArray(delta)) {
@@ -4854,7 +4854,7 @@ export function MarketplaceProvider({ children }) {
         }
 
         // Initial, manual, or full sync when cache is empty (uses Cloudflare Edge cache for zero PostgREST egress)
-        const fetchLimit = Math.max(36, totalListingsCount || 36);
+        const fetchLimit = 18;
         const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
           limit: fetchLimit,
           status: 'available',
@@ -5796,13 +5796,13 @@ export function MarketplaceProvider({ children }) {
 
     listingService.getListings({
       category: selectedCategory,
-      limit: 24,
+      limit: 18,
       page: 1,
       sortBy: activeSort,
       status: 'available',
     }).then(({ data: catListings }) => {
       if (reqId !== activeCategoryReqRef.current || !Array.isArray(catListings)) return;
-      if (catListings.length < 24) {
+      if (catListings.length < 18) {
         setHasMoreListings(false);
       }
       if (catListings.length === 0) return;
