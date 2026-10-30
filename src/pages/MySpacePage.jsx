@@ -224,7 +224,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const savedProductIdsRef = useRef(savedProductIds);
   useEffect(() => {
     savedProductIdsRef.current = savedProductIds;
-  }, [products, savedProductIds, timeTick]);
+  }, [products, savedProductIds]);
 
   // When visiting My Space or switching tabs, strictly verify and sync saved items
   // Guarded with in-flight lock, 15s cooldown, and change detection to guarantee zero freezing
@@ -594,20 +594,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
   };
 
-  const [timeTick, setTimeTick] = useState(0);
-
-  useEffect(() => {
-    const hasSold = (products || []).some((p) => p && (p.status === 'sold' || p.status === 'archived'));
-    if (!hasSold) return;
-
-    // Client-side real-time tick (10s): re-evaluates sold grace period live without network egress
-    const timer = setInterval(() => {
-      setTimeTick((t) => t + 1);
-    }, 10000);
-
-    return () => clearInterval(timer);
-  }, [products]);
-
   const savedProducts = useMemo(() => {
     const deletedIds = getDeletedListingIds();
     const productMap = new Map();
@@ -649,7 +635,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     });
 
     return result;
-  }, [products, savedProductIds, timeTick]);
+  }, [products, savedProductIds]);
 
   const savedCount = useMemo(() => {
     return Math.max(savedProducts.length, (savedProductIds || []).length);

@@ -121,7 +121,6 @@ const loadInitialProducts = () => {
             p.specifications?.photos_purged ||
             (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
             (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
-          (!p.sold_at && p.created_at && (nowMs - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
             (!p.sold_at && p.created_at && (nowMs - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
           );
           if (isPastGrace) {
@@ -2996,65 +2995,62 @@ export function MarketplaceProvider({ children }) {
   // Automatically evicts sold items that cross the 7-day mark while the tab remains open
   useEffect(() => {
     const checkExpiredSold = () => {
+      if (!Array.isArray(products) || products.length === 0) return;
       const nowMs = Date.now();
+      const expiredIds = [];
+
       let hasExpired = false;
+      const updatedProducts = products.map((p) => {
+        if (!p) return p;
+        const isSold = p.status === 'sold' || p.status === 'archived';
+        if (!isSold) return p;
 
-      setProducts((prev) => {
-        if (!Array.isArray(prev) || prev.length === 0) return prev;
-        const expiredIds = [];
+        const isPast = Boolean(
+          p.photos_purged ||
+          p.specifications?.photos_purged ||
+          (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
+          (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
+          (!p.sold_at && p.created_at && (nowMs - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+        );
 
-        const updated = prev.map((p) => {
-          if (!p) return p;
-          const isSold = p.status === 'sold' || p.status === 'archived';
-          if (!isSold) return p;
+        if (isPast && !p.photos_purged) {
+          expiredIds.push(String(p.id));
+          hasExpired = true;
+          return {
+            ...p,
+            photos_purged: true,
+            coverImage: '/images/placeholder.svg',
+            image: '/images/placeholder.svg',
+            images: ['/images/placeholder.svg'],
+          };
+        }
+        return p;
+      });
 
-          const isPast = Boolean(
-            p.photos_purged ||
-            p.specifications?.photos_purged ||
-            (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
-            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
-            (!p.sold_at && p.created_at && (nowMs - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
-          );
-
-          if (isPast && !p.photos_purged) {
-            expiredIds.push(String(p.id));
-            hasExpired = true;
-            return {
-              ...p,
-              photos_purged: true,
-              coverImage: '/images/placeholder.svg',
-              image: '/images/placeholder.svg',
-              images: ['/images/placeholder.svg'],
-            };
-          }
-          return p;
+      if (expiredIds.length > 0) {
+        const expiredSet = new Set(expiredIds.map((id) => id.toLowerCase()));
+        setSavedProductIds((prevSaved) => {
+          const nextSaved = (prevSaved || []).filter((id) => !expiredSet.has(String(id).toLowerCase()));
+          try {
+            localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSaved));
+          } catch (e) {}
+          return nextSaved;
         });
 
-        if (expiredIds.length > 0) {
-          const expiredSet = new Set(expiredIds.map((id) => id.toLowerCase()));
-          setSavedProductIds((prevSaved) => {
-            const nextSaved = (prevSaved || []).filter((id) => !expiredSet.has(String(id).toLowerCase()));
-            try {
-              localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSaved));
-            } catch (e) {}
-            return nextSaved;
-          });
-          if (currentUser?.id) {
-            supabase
-              .from('saved_items')
-              .delete()
-              .eq('user_id', currentUser.id)
-              .in('listing_id', expiredIds)
-              .catch(() => {});
-          }
+        if (currentUser?.id) {
+          supabase
+            .from('saved_items')
+            .delete()
+            .eq('user_id', currentUser.id)
+            .in('listing_id', expiredIds)
+            .catch(() => {});
         }
+      }
 
-        if (hasExpired) {
-          saveProductsToLocalStorage(updated);
-          return updated;
-        }
-        return prev;
-      });
+      if (hasExpired) {
+        setProducts(updatedProducts);
+        saveProductsToLocalStorage(updatedProducts);
+      }
     };
 
     // Client-side 15s interval: runs purely in-memory with 0 network egress
@@ -3074,7 +3070,7 @@ export function MarketplaceProvider({ children }) {
         document.removeEventListener('visibilitychange', handleVisibility);
       }
     };
-  }, [currentUser?.id]);
+  }, [products, currentUser?.id]);
 
   // Realtime Notifications & Conversations Live Synchronization
   useEffect(() => {

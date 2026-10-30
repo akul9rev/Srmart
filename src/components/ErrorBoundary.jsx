@@ -50,7 +50,12 @@ export class ErrorBoundary extends React.Component {
 
   handleReload = async () => {
     await this.clearAppCaches();
-    window.location.href = window.location.origin + '/?force_reload=' + Date.now();
+    if (typeof window !== 'undefined') {
+      const currentPath = window.location.pathname || '/';
+      const currentSearch = window.location.search || '';
+      const separator = currentSearch.includes('?') ? '&' : '?';
+      window.location.href = currentPath + currentSearch + separator + 'force_reload=' + Date.now();
+    }
   };
 
   handleGoHome = async () => {
