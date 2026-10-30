@@ -46,6 +46,50 @@ function getLocalCachedProfile(id) {
   }
 }
 
+function getSessionCache(key, ttlMs) {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const raw = sessionStorage.getItem(`srmart_sc_${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && (Date.now() - parsed.timestamp < ttlMs)) {
+      return parsed.data;
+    }
+  } catch (e) {}
+  return null;
+}
+
+function setSessionCache(key, data) {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    sessionStorage.setItem(`srmart_sc_${key}`, JSON.stringify({ timestamp: Date.now(), data }));
+  } catch (e) {}
+}
+
+function clearSessionQueryCache(slugOrId = null) {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    if (!slugOrId) {
+      const keysToRemove = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith('srmart_sc_')) keysToRemove.push(k);
+      }
+      keysToRemove.forEach((k) => sessionStorage.removeItem(k));
+      return;
+    }
+    const clean = String(slugOrId).toLowerCase().trim();
+    const keysToRemove = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith('srmart_sc_') && k.toLowerCase().includes(clean)) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => sessionStorage.removeItem(k));
+  } catch (e) {}
+}
+
 export const listingService = {
   /**
    * Invalidate local in-memory listing cache for a specific slug or ID (or clear all if omitted)
@@ -56,6 +100,7 @@ export const listingService = {
     relatedListingsCache.clear();
     feedPulseCache = null;
     feedPulseCacheTime = 0;
+    clearSessionQueryCache(slugOrId);
     if (!slugOrId) {
       listingSlugCache.clear();
       return;
@@ -136,6 +181,11 @@ export const listingService = {
       if (cached && (Date.now() - cached.timestamp < LISTINGS_QUERY_CACHE_TTL_MS)) {
         return cached.data;
       }
+      const sessionCached = getSessionCache(cacheKey, LISTINGS_QUERY_CACHE_TTL_MS);
+      if (sessionCached) {
+        setBoundedCache(listingsQueryCache, cacheKey, { timestamp: Date.now(), data: sessionCached }, 50);
+        return sessionCached;
+      }
     }
 
     // 2. Coalesce in-flight identical requests to eliminate duplicate simultaneous queries
@@ -165,6 +215,7 @@ export const listingService = {
                 const transformed = edgeJson.data.map((row) => listingService.transformListing(row));
                 const result = { data: transformed, count: typeof edgeJson.count === 'number' ? edgeJson.count : transformed.length };
                 setBoundedCache(listingsQueryCache, cacheKey, { timestamp: Date.now(), data: result }, 50);
+        setSessionCache(cacheKey, result);
                 return result;
               }
             }
@@ -249,6 +300,7 @@ export const listingService = {
         const result = { data: transformed, count: typeof count === 'number' ? count : transformed.length };
 
         setBoundedCache(listingsQueryCache, cacheKey, { timestamp: Date.now(), data: result }, 50);
+        setSessionCache(cacheKey, result);
         return result;
       } finally {
         inFlightListingsRequests.delete(cacheKey);
@@ -396,6 +448,7 @@ export const listingService = {
   invalidateFeedPulseCache() {
     feedPulseCache = null;
     feedPulseCacheTime = 0;
+    clearSessionQueryCache();
   },
 
   /**
@@ -415,6 +468,14 @@ export const listingService = {
     const now = Date.now();
     if (!bypassCache && activeIdsCache && (now - activeIdsCacheTime < ACTIVE_IDS_CACHE_TTL_MS)) {
       return activeIdsCache;
+    }
+    if (!bypassCache) {
+      const sessionCached = getSessionCache('active_ids', ACTIVE_IDS_CACHE_TTL_MS);
+      if (sessionCached && Array.isArray(sessionCached)) {
+        activeIdsCache = sessionCached;
+        activeIdsCacheTime = now;
+        return sessionCached;
+      }
     }
     try {
       // ⚡ Try Cloudflare Edge Cached API first
@@ -446,6 +507,7 @@ export const listingService = {
       const result = (data || []).map((row) => String(row.id));
       activeIdsCache = result;
       activeIdsCacheTime = now;
+      setSessionCache('active_ids', result);
       return result;
     } catch (err) {
       console.warn('Active IDs sync error:', err);
@@ -526,6 +588,12 @@ export const listingService = {
         const cached = listingSlugCache.get(cacheKey);
         if (cached && (Date.now() - cached.timestamp < LISTING_CACHE_TTL_MS)) {
           return cached.data;
+        }
+        const sessionCached = getSessionCache(`slug_${cacheKey}`, LISTING_CACHE_TTL_MS);
+        if (sessionCached) {
+          const cacheEntry = { data: sessionCached, timestamp: Date.now() };
+          setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 100);
+          return sessionCached;
         }
 
         // Check in-flight requests to eliminate duplicate simultaneous queries
@@ -618,6 +686,9 @@ export const listingService = {
             setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 200);
             if (transformed.id) setBoundedCache(listingSlugCache, String(transformed.id).toLowerCase(), cacheEntry, 200);
             if (transformed.slug) setBoundedCache(listingSlugCache, String(transformed.slug).toLowerCase(), cacheEntry, 200);
+            setSessionCache(`slug_${cacheKey}`, transformed);
+            if (transformed.id) setSessionCache(`slug_${String(transformed.id).toLowerCase()}`, transformed);
+            if (transformed.slug) setSessionCache(`slug_${String(transformed.slug).toLowerCase()}`, transformed);
           }
           return transformed;
         } finally {
