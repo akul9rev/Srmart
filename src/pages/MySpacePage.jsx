@@ -595,18 +595,45 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const savedProducts = useMemo(() => {
     const deletedIds = getDeletedListingIds();
-    return (products || []).filter((p) => {
-      if (!p || !p.id) return false;
-      const isSaved = (savedProductIds || []).some((id) => String(id) === String(p.id));
-      if (!isSaved) return false;
-      if (p.isDeleted || p.status === 'deleted' || p.status === 'hidden') return false;
+    const productMap = new Map();
+    (products || []).forEach((p) => {
+      if (p && p.id) {
+        productMap.set(String(p.id).toLowerCase(), p);
+        if (p.slug) productMap.set(String(p.slug).toLowerCase(), p);
+      }
+    });
+
+    const result = [];
+    // 1. Maintain stable order of saved items based on user's saved sequence
+    (savedProductIds || []).forEach((savedId) => {
+      const key = String(savedId || '').toLowerCase();
+      const p = productMap.get(key);
+      if (!p || !p.id) return;
+      if (p.isDeleted || p.status === 'deleted' || p.status === 'hidden') return;
       const idStr = String(p.id).toLowerCase();
       const slugStr = String(p.slug || '').toLowerCase();
-      if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) return false;
-      // Exclude expired sold items (> 7 days since sold) from Saved Items
-      if (isPastGracePeriod(p)) return false;
-      return true;
+      if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) return;
+      if (isPastGracePeriod(p)) return;
+      if (!result.some((existing) => String(existing.id) === String(p.id))) {
+        result.push(p);
+      }
     });
+
+    // 2. Safety fallback: include any saved items in memory not in savedProductIds list
+    (products || []).forEach((p) => {
+      if (!p || !p.id) return;
+      const idStr = String(p.id).toLowerCase();
+      const slugStr = String(p.slug || '').toLowerCase();
+      if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) return;
+      if (p.isDeleted || p.status === 'deleted' || p.status === 'hidden') return;
+      if (isPastGracePeriod(p)) return;
+      const isSaved = (savedProductIds || []).some((id) => String(id).toLowerCase() === idStr || String(id).toLowerCase() === slugStr);
+      if (isSaved && !result.some((existing) => String(existing.id) === String(p.id))) {
+        result.push(p);
+      }
+    });
+
+    return result;
   }, [products, savedProductIds]);
 
   const savedCount = useMemo(() => {

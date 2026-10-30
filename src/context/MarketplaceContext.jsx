@@ -2161,7 +2161,8 @@ export function MarketplaceProvider({ children }) {
                     map.set(String(d.id), { ...existing, ...d });
                   } else {
                     const isOwner = Boolean(session?.user?.id && String(d.seller_id) === String(session.user.id));
-                    if (!isOwner) {
+                    const isSaved = (savedProductIds || []).some((id) => String(id).toLowerCase() === String(d.id).toLowerCase());
+                    if (!isOwner && !isSaved) {
                       map.delete(String(d.id));
                     } else {
                       const existing = map.get(String(d.id)) || {};
@@ -2181,7 +2182,8 @@ export function MarketplaceProvider({ children }) {
                   );
                   const itemAgeMs = item?.created_at ? (Date.now() - new Date(item.created_at).getTime()) : 0;
                   const isRecent = !item?.created_at || isNaN(itemAgeMs) || itemAgeMs < 2 * 60 * 60 * 1000;
-                  if (!isOwner && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
+                  const isSaved = (savedProductIds || []).some((sid) => String(sid).toLowerCase() === String(id).toLowerCase());
+                  if (!isOwner && !isSaved && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
                     map.delete(id);
                   }
                 }
@@ -4854,7 +4856,8 @@ export function MarketplaceProvider({ children }) {
                   const itemAgeMs = item?.created_at ? (Date.now() - new Date(item.created_at).getTime()) : 0;
                   // Never prune recent listings (created within 2 hours) or owner's listings because of Cloudflare Edge caching
                   const isRecent = !item?.created_at || isNaN(itemAgeMs) || itemAgeMs < 2 * 60 * 60 * 1000;
-                  if (!isOwner && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
+                  const isSaved = (savedProductIds || []).some((sid) => String(sid).toLowerCase() === String(id).toLowerCase());
+                  if (!isOwner && !isSaved && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
                     map.delete(id);
                   }
                 }

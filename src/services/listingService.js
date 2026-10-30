@@ -101,6 +101,7 @@ export const listingService = {
     feedPulseCache = null;
     feedPulseCacheTime = 0;
     clearSessionQueryCache(slugOrId);
+    clearSessionQueryCache();
     if (!slugOrId) {
       listingSlugCache.clear();
       return;
