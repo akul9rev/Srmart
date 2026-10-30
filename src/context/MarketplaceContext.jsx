@@ -4752,13 +4752,13 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
-  const refreshListings = async (silent = false) => {
+  const refreshListings = async (silent = false, bypassCache = false) => {
     if (!isSupabaseConfigured) return;
     const now = Date.now();
     const lastFetch = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
     // If silent heartbeat, use dynamic cooldown (4s if disconnected / >200 users, 25s if connected)
     const minSilentInterval = (isListingsSubscribedRef.current) ? 25000 : 4000;
-    if (silent && now - lastFetch < minSilentInterval) return;
+    if (silent && !bypassCache && now - lastFetch < minSilentInterval) return;
 
     if (inFlightRefreshPromiseRef.current) {
       return inFlightRefreshPromiseRef.current;
@@ -4769,14 +4769,13 @@ export function MarketplaceProvider({ children }) {
         if (!silent && (!products || products.length === 0)) setLoading(true);
         currentPageRef.current = 1;
 
-        // ⚡ High-efficiency Delta Sync: If listings are already cached in state/localStorage,
-        // only request what was updated or added since the last sync timestamp!
+        // ⚡ High-efficiency Delta Sync: only during silent background heartbeats when cache is valid
         const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
         const hasCachedProducts = Array.isArray(products) && products.length > 0;
         const lastSyncTime = lastSyncIso ? new Date(lastSyncIso).getTime() : 0;
         const isSyncValid = !isNaN(lastSyncTime) && lastSyncTime > 0 && (now - lastSyncTime < 24 * 60 * 60 * 1000);
 
-        if (hasCachedProducts && lastSyncIso && isSyncValid) {
+        if (silent && !bypassCache && hasCachedProducts && lastSyncIso && isSyncValid) {
           // Query delta listings first (transfers only items created or updated since last visit; 20 bytes if nothing changed)
           const delta = await listingService.getDeltaListings(lastSyncIso);
           let activeIds = null;
@@ -4912,6 +4911,9 @@ export function MarketplaceProvider({ children }) {
 
     const strTargetId = String(productId);
     const targetProd = products.find((p) => p && (String(p.id) === strTargetId || String(p.slug) === strTargetId));
+    const resolvedId = targetProd?.id || productId;
+    const strResolvedId = String(resolvedId);
+
     if (targetProd) {
       const nowMs = Date.now();
       const isSold = targetProd.status === 'sold' || targetProd.status === 'archived';
@@ -4930,19 +4932,19 @@ export function MarketplaceProvider({ children }) {
         return;
       }
     }
-    const isSaved = (savedProductIds || []).some((id) => String(id) === strTargetId);
+    const isSaved = (savedProductIds || []).some((id) => String(id) === strResolvedId || String(id) === strTargetId);
     setSavedProductIds((prev) =>
-      isSaved ? prev.filter((id) => String(id) !== strTargetId) : [...prev, productId]
+      isSaved ? prev.filter((id) => String(id) !== strResolvedId && String(id) !== strTargetId) : [...prev, resolvedId]
     );
 
     if (isSupabaseConfigured && currentUser?.id) {
       try {
-        await savedService.toggleSaveListing(currentUser.id, productId, isSaved);
+        await savedService.toggleSaveListing(currentUser.id, resolvedId, isSaved);
       } catch (err) {
         console.error('Error toggling save in Supabase:', err);
         // Rollback state if DB write fails
         setSavedProductIds((prev) =>
-          isSaved ? [...prev, productId] : prev.filter((id) => String(id) !== strTargetId)
+          isSaved ? [...prev, resolvedId] : prev.filter((id) => String(id) !== strResolvedId && String(id) !== strTargetId)
         );
         showToast({
           type: 'error',

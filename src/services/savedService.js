@@ -44,7 +44,8 @@ export const savedService = {
             listing:listings!listing_id (
               status,
               sold_at,
-              auto_delete_at
+              auto_delete_at,
+              specifications
             )
           `)
           .eq('user_id', userId)
@@ -135,6 +136,7 @@ export const savedService = {
               sold_at,
               auto_delete_at,
               created_at,
+              specifications,
               seller:profiles!seller_id!left (
                 id,
                 full_name,

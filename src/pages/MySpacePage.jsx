@@ -613,7 +613,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     return Math.max(savedProducts.length, (savedProductIds || []).length);
   }, [savedProducts.length, savedProductIds]);
 
-  // Proactively auto-clean expired sold items (> 7 days) from user's saved IDs and products state
+  // Proactively auto-clean expired sold items (> 7 days) from user's saved IDs safely without recursive re-render freeze
   useEffect(() => {
     if (!Array.isArray(products) || !Array.isArray(savedProductIds) || savedProductIds.length === 0) return;
     const expiredIds = [];
@@ -639,21 +639,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           localStorage.setItem('srmart_saved_product_ids', JSON.stringify(updated));
         }
       } catch (e) {}
-      if (typeof setProducts === 'function') {
-        setProducts((prev) => {
-          const next = (prev || []).filter((p) => {
-            const pId = String(p?.id || '');
-            const sId = String(p?.seller?.id || p?.seller_id || '');
-            const isOwner = Boolean(currentUser?.id && sId === String(currentUser.id));
-            if (isOwner) return true;
-            return !expiredSet.has(pId);
-          });
-          saveProductsToLocalStorage(next);
-          return next;
-        });
-      }
     }
-  }, [products, savedProductIds, setSavedProductIds, setProducts, currentUser?.id]);
+  }, [savedProductIds]);
   
   // My listed items (excluding deleted items)
   const myListedItems = products.filter((p) => {

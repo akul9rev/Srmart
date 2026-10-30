@@ -1190,52 +1190,19 @@ export const listingService = {
             const targetUrls = Array.from(new Set(finalUrls)).slice(0, 5);
             const existingRows = Array.isArray(existingImgRows) ? existingImgRows : [];
 
-            // In-place update existing rows first so listing_images is NEVER empty (prevents blank images for other users)
-            const updatePromises = [];
-            const insertRecords = [];
-            const idsToDelete = [];
+            // Delete existing rows for this listing first to guarantee zero unique constraint collisions on sort_order and image_url
+            const { error: delErr } = await supabase
+              .from('listing_images')
+              .delete()
+              .eq('listing_id', listingId);
+            if (delErr) throw delErr;
 
-            targetUrls.forEach((url, index) => {
-              if (index < existingRows.length) {
-                updatePromises.push(
-                  supabase
-                    .from('listing_images')
-                    .update({ image_url: url, sort_order: index })
-                    .eq('id', existingRows[index].id)
-                );
-              } else {
-                insertRecords.push({
-                  listing_id: listingId,
-                  image_url: url,
-                  sort_order: index,
-                });
-              }
-            });
+            const insertRecords = targetUrls.map((url, index) => ({
+              listing_id: listingId,
+              image_url: url,
+              sort_order: index,
+            }));
 
-            // Extra old rows if user removed some photos or if duplicate rows existed previously
-            if (existingRows.length > targetUrls.length) {
-              const surplusRows = existingRows.slice(targetUrls.length);
-              surplusRows.forEach((r) => idsToDelete.push(r.id));
-            }
-
-            // Execute in-place updates first (always preserving at least one active image row)
-            if (updatePromises.length > 0) {
-              const updateResults = await Promise.all(updatePromises);
-              for (const res of updateResults) {
-                if (res.error) throw res.error;
-              }
-            }
-
-            // Delete surplus rows if any
-            if (idsToDelete.length > 0) {
-              const { error: delErr } = await supabase
-                .from('listing_images')
-                .delete()
-                .in('id', idsToDelete);
-              if (delErr) throw delErr;
-            }
-
-            // Insert new rows if any
             if (insertRecords.length > 0) {
               const { error: insErr } = await supabase
                 .from('listing_images')
