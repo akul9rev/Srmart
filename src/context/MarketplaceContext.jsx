@@ -2853,7 +2853,7 @@ export function MarketplaceProvider({ children }) {
         }
         // Query the ultra-lightweight 65-byte Cloudflare Edge feed-pulse.
         // If nothing changed on campus, 0 bytes are billed to Supabase!
-        const staleThreshold = isSubscribed ? 180000 : 8000;
+        const staleThreshold = isSubscribed ? 180000 : 45000;
         if (hiddenDuration > staleThreshold || !isSubscribed) {
           lastFocusSyncTime = Date.now();
           listingService.getFeedPulse().then((pulse) => {
@@ -2887,7 +2887,7 @@ export function MarketplaceProvider({ children }) {
           setupMarketplaceChannel();
         }
         const now = Date.now();
-        const focusThreshold = isSubscribed ? 180000 : 8000;
+        const focusThreshold = isSubscribed ? 180000 : 45000;
         if (now - lastFocusSyncTime > focusThreshold) {
           lastFocusSyncTime = now;
           listingService.getFeedPulse().then((pulse) => {
@@ -2922,7 +2922,7 @@ export function MarketplaceProvider({ children }) {
     const heartbeatTimer = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       const now = Date.now();
-      const pulseThreshold = isSubscribed ? 90000 : 3500;
+      const pulseThreshold = isSubscribed ? 120000 : 30000;
       if (now - lastPulseCheckTime < pulseThreshold) return;
       lastPulseCheckTime = now;
 

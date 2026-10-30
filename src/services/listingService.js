@@ -31,7 +31,7 @@ const ACTIVE_IDS_CACHE_TTL_MS = 120000;
 let feedPulseCache = null;
 let feedPulseCacheTime = 0;
 let inFlightPulsePromise = null;
-const FEED_PULSE_CACHE_TTL_MS = 1500;
+const FEED_PULSE_CACHE_TTL_MS = 15000;
 
 function getLocalCachedProfile(id) {
   if (!id) return null;

@@ -92,9 +92,9 @@ export async function onRequest(context) {
     const responseHeaders = new Headers({
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Cache-Control': 'public, max-age=2, s-maxage=5, stale-while-revalidate=10',
-      'CDN-Cache-Control': 'max-age=5',
-      'Cloudflare-CDN-Cache-Control': 'max-age=5',
+      'Cache-Control': 'public, max-age=5, s-maxage=25, stale-while-revalidate=60',
+      'CDN-Cache-Control': 'max-age=25',
+      'Cloudflare-CDN-Cache-Control': 'max-age=25',
     });
 
     const response = new Response(payload, {
