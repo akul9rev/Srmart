@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useMarketplace, getDeletedListingIds, saveProductsToLocalStorage } from '../context/MarketplaceContext';
 import { supabase } from '../lib/supabaseClient';
 import { listingService } from '../services/listingService';
@@ -206,6 +206,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       if (typeof fetchMyListings === 'function') {
         fetchMyListings(currentUser.id).catch(() => {});
       }
+      syncSavedItems();
       const sessionKey = `srmart_myspace_cleaned_${currentUser.id}`;
       const alreadyCleaned = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(sessionKey);
       if (!alreadyCleaned) {
@@ -217,10 +218,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
   }, [currentUser?.id, fetchMyListings]);
 
+  const [isSyncingSaved, setIsSyncingSaved] = useState(false);
+
   // When visiting My Space or switching tabs, strictly verify and sync saved items
   // so items sold > 7 days ago or deleted disappear immediately on their own
-  const syncSavedItems = () => {
+  const syncSavedItems = useCallback(() => {
     if (!currentUser?.id) return;
+    setIsSyncingSaved(true);
     savedService.getSavedListings(currentUser.id).then((validSaved) => {
       if (!Array.isArray(validSaved)) return;
       const validIds = validSaved.map((item) => String(item?.id)).filter(Boolean);
@@ -233,7 +237,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
       if (typeof setProducts === 'function') {
         setProducts((currentProds) => {
-          const nextProds = (currentProds || []).filter((p) => {
+          const map = new Map();
+          (currentProds || []).forEach((p) => { if (p?.id) map.set(String(p.id), p); });
+          validSaved.forEach((p) => {
+            if (p?.id) {
+              const key = String(p.id);
+              const prevItem = map.get(key) || {};
+              map.set(key, { ...prevItem, ...p });
+            }
+          });
+          const nextProds = Array.from(map.values()).filter((p) => {
             const pId = String(p?.id || '').toLowerCase();
             const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
             const isOwner = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
@@ -248,14 +261,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           return nextProds;
         });
       }
-    }).catch(() => {});
-  };
+    }).catch(() => {}).finally(() => {
+      setIsSyncingSaved(false);
+    });
+  }, [currentUser?.id, setSavedProductIds, setProducts, savedProductIds]);
 
   useEffect(() => {
     if (activeTab === 'saved') {
       syncSavedItems();
     }
-  }, [currentUser?.id, activeTab]);
+  }, [currentUser?.id, activeTab, syncSavedItems]);
 
   const checkIsSold = (item) => {
     if (!item) return false;
@@ -576,6 +591,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     });
   }, [products, savedProductIds]);
 
+  const savedCount = useMemo(() => {
+    return Math.max(savedProducts.length, (savedProductIds || []).length);
+  }, [savedProducts.length, savedProductIds]);
+
   // Proactively auto-clean expired sold items (> 7 days) from user's saved IDs and products state
   useEffect(() => {
     if (!Array.isArray(products) || !Array.isArray(savedProductIds) || savedProductIds.length === 0) return;
@@ -697,7 +716,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         }
       }
     } catch (e) {}
-  }, [myListedItems.length, savedProducts.length, activeTab]);
+  }, [myListedItems.length, savedCount, activeTab]);
 
   // Cancel restoration only after grace period if user manually wheels/touches
   useEffect(() => {
@@ -1026,7 +1045,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   <span className="sm:hidden">Saved</span>
                   <span className="hidden sm:inline">Saved Items</span>
                 </div>
-                <div className="font-unica text-2xl sm:text-3xl text-[#70D100]">{savedProducts.length}</div>
+                <div className="font-unica text-2xl sm:text-3xl text-[#70D100]">{savedCount}</div>
               </div>
 
               <div className="bg-[#171914] border border-white/10 rounded-2xl p-2.5 sm:p-4 text-center sm:text-left hover:border-[#70D100]/50 transition-colors">
@@ -1066,7 +1085,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono ${
               activeTab === 'saved' ? 'bg-black text-[#70D100]' : 'bg-white/15 text-white'
             }`}>
-              {savedProducts.length}
+              {savedCount}
             </span>
           </button>
 
@@ -1096,7 +1115,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               <div>
                 <div className="mb-4 px-1">
                   <h2 className="font-unica text-2xl text-black uppercase tracking-wider whitespace-nowrap">
-                    Saved Items ({savedProducts.length})
+                    Saved Items ({savedCount})
                   </h2>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6">
@@ -1114,6 +1133,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     />
                   ))}
                 </div>
+              </div>
+            ) : isSyncingSaved && savedCount > 0 ? (
+              <div className="text-center py-20 bg-black rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 animate-fadeIn">
+                <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
+                <h3 className="font-unica text-2xl text-white uppercase tracking-wider">Loading Saved Items...</h3>
               </div>
             ) : (
               <div className="text-center py-20 bg-black rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4">
