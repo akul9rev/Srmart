@@ -400,6 +400,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     const now = Date.now();
     if (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= now) return true;
     if (p.sold_at && (now - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
+    if (!p.sold_at && p.created_at && (now - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
 
     const firstImg = Array.isArray(p.images) && p.images.length > 0
       ? (typeof p.images[0] === 'string' ? p.images[0] : (p.images[0]?.image_url || ''))

@@ -1747,7 +1747,8 @@ export const listingService = {
           const isExpired = Boolean(
             currentListing.specifications?.photos_purged ||
             (currentListing.auto_delete_at && new Date(currentListing.auto_delete_at).getTime() <= now) ||
-            (currentListing.sold_at && (now - new Date(currentListing.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+            (currentListing.sold_at && (now - new Date(currentListing.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
+            (!currentListing.sold_at && currentListing.created_at && (now - new Date(currentListing.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
           );
           if (isExpired) {
             throw new Error('This listing was marked sold more than 7 days ago and cannot be re-listed. Photos have been automatically removed.');
@@ -1970,7 +1971,8 @@ export const listingService = {
     const isPastGrace = isSold && (
       alreadyPurged ||
       (row.auto_delete_at && new Date(row.auto_delete_at).getTime() <= nowMs) ||
-      (row.sold_at && (nowMs - new Date(row.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+      (row.sold_at && (nowMs - new Date(row.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
+      (!row.sold_at && row.created_at && (nowMs - new Date(row.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
     );
 
     // If an item is expired sold and NOT yet purged, trigger background purge to guarantee physical deletion from Storage

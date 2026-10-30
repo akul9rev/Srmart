@@ -224,7 +224,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const savedProductIdsRef = useRef(savedProductIds);
   useEffect(() => {
     savedProductIdsRef.current = savedProductIds;
-  }, [savedProductIds]);
+  }, [products, savedProductIds, timeTick]);
 
   // When visiting My Space or switching tabs, strictly verify and sync saved items
   // Guarded with in-flight lock, 15s cooldown, and change detection to guarantee zero freezing
@@ -307,6 +307,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     const now = Date.now();
     if (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= now) return true;
     if (item.sold_at && (now - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
+    if (!item.sold_at && item.created_at && (now - new Date(item.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
 
     const firstImg = Array.isArray(item.images) && item.images.length > 0
       ? (typeof item.images[0] === 'string' ? item.images[0] : (item.images[0]?.image_url || ''))
@@ -593,6 +594,20 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
   };
 
+  const [timeTick, setTimeTick] = useState(0);
+
+  useEffect(() => {
+    const hasSold = (products || []).some((p) => p && (p.status === 'sold' || p.status === 'archived'));
+    if (!hasSold) return;
+
+    // Client-side real-time tick (10s): re-evaluates sold grace period live without network egress
+    const timer = setInterval(() => {
+      setTimeTick((t) => t + 1);
+    }, 10000);
+
+    return () => clearInterval(timer);
+  }, [products]);
+
   const savedProducts = useMemo(() => {
     const deletedIds = getDeletedListingIds();
     const productMap = new Map();
@@ -634,7 +649,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     });
 
     return result;
-  }, [products, savedProductIds]);
+  }, [products, savedProductIds, timeTick]);
 
   const savedCount = useMemo(() => {
     return Math.max(savedProducts.length, (savedProductIds || []).length);

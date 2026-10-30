@@ -120,7 +120,9 @@ const loadInitialProducts = () => {
             p.photos_purged ||
             p.specifications?.photos_purged ||
             (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
-            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
+          (!p.sold_at && p.created_at && (nowMs - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
+            (!p.sold_at && p.created_at && (nowMs - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
           );
           if (isPastGrace) {
             return {
@@ -2508,7 +2510,8 @@ export function MarketplaceProvider({ children }) {
                 newRow.specifications?.photos_purged === true ||
                 newRow.specifications?.photos_purged === 'true' ||
                 (newRow.auto_delete_at && new Date(newRow.auto_delete_at).getTime() <= Date.now()) ||
-                (newRow.sold_at && (Date.now() - new Date(newRow.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+                (newRow.sold_at && (Date.now() - new Date(newRow.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
+                (!newRow.sold_at && newRow.created_at && (Date.now() - new Date(newRow.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
               );
 
               const isOwner = Boolean(
@@ -2517,25 +2520,15 @@ export function MarketplaceProvider({ children }) {
                 String(newRow.seller_id).toLowerCase() === String(currentUser.id).toLowerCase()
               );
 
-              // ⚡ If the item is marked deleted/hidden OR sold past the 7-day grace period,
-              // non-sellers must immediately evict it from memory, saved IDs, and localStorage!
-              if ((isPastGrace || updatedStatus === 'deleted' || updatedStatus === 'hidden') && !isOwner) {
+              // ⚡ If the item is marked deleted/hidden OR sold past the 7-day grace period:
+              // Immediately evict from saved items in real-time for ALL users (including owner if they saved their own item)
+              if (isPastGrace || updatedStatus === 'deleted' || updatedStatus === 'hidden') {
                 const idStr = String(updatedId).toLowerCase();
                 setSavedProductIds((prev) => {
                   const next = (prev || []).filter((id) => String(id).toLowerCase() !== idStr);
                   try {
                     localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next));
                   } catch (e) {}
-                  return next;
-                });
-
-                setProducts((prev) => {
-                  const next = (prev || []).filter((p) => {
-                    const pId = String(p?.id || '').toLowerCase();
-                    const pSlug = String(p?.slug || '').toLowerCase();
-                    return pId !== idStr && pSlug !== idStr;
-                  });
-                  saveProductsToLocalStorage(next);
                   return next;
                 });
 
@@ -2547,6 +2540,20 @@ export function MarketplaceProvider({ children }) {
                     .eq('listing_id', updatedId)
                     .catch(() => {});
                 }
+              }
+
+              // Non-sellers must also immediately evict it from products memory and broadcast DELETE
+              if ((isPastGrace || updatedStatus === 'deleted' || updatedStatus === 'hidden') && !isOwner) {
+                const idStr = String(updatedId).toLowerCase();
+                setProducts((prev) => {
+                  const next = (prev || []).filter((p) => {
+                    const pId = String(p?.id || '').toLowerCase();
+                    const pSlug = String(p?.slug || '').toLowerCase();
+                    return pId !== idStr && pSlug !== idStr;
+                  });
+                  saveProductsToLocalStorage(next);
+                  return next;
+                });
 
                 broadcastListingsChange({ action: 'DELETE', listingId: updatedId });
                 try {
@@ -2602,12 +2609,14 @@ export function MarketplaceProvider({ children }) {
                       negotiable: newRow.negotiable !== undefined ? newRow.negotiable : p.negotiable,
                       status: updatedStatus !== undefined ? updatedStatus : p.status,
                       sold_at: newRow.sold_at !== undefined ? newRow.sold_at : p.sold_at,
+                      created_at: newRow.created_at !== undefined ? newRow.created_at : p.created_at,
                       auto_delete_at: newRow.auto_delete_at !== undefined ? newRow.auto_delete_at : p.auto_delete_at,
                       specifications: newRow.specifications ? { ...p.specifications, ...newRow.specifications } : p.specifications,
-                      coverImage: nextCoverUrl || p.coverImage,
-                      cover_image_url: nextCoverUrl || p.cover_image_url,
-                      images: nextImages.length > 0 ? nextImages : p.images,
-                      image: nextCoverUrl || p.image,
+                      photos_purged: isPastGrace ? true : Boolean(p.photos_purged || newRow.specifications?.photos_purged),
+                      coverImage: isPastGrace ? '/images/placeholder.svg' : (nextCoverUrl || p.coverImage),
+                      cover_image_url: isPastGrace ? '/images/placeholder.svg' : (nextCoverUrl || p.cover_image_url),
+                      images: isPastGrace ? ['/images/placeholder.svg'] : (nextImages.length > 0 ? nextImages : p.images),
+                      image: isPastGrace ? '/images/placeholder.svg' : (nextCoverUrl || p.image),
                       updated_at: newRow.updated_at || new Date().toISOString(),
                     };
 
@@ -2980,6 +2989,90 @@ export function MarketplaceProvider({ children }) {
       try {
         if (channel) supabase.removeChannel(channel);
       } catch (e) {}
+    };
+  }, [currentUser?.id]);
+
+  // ⚡ Realtime Grace Period Expiry Watcher (Client-side 0-egress timer)
+  // Automatically evicts sold items that cross the 7-day mark while the tab remains open
+  useEffect(() => {
+    const checkExpiredSold = () => {
+      const nowMs = Date.now();
+      let hasExpired = false;
+
+      setProducts((prev) => {
+        if (!Array.isArray(prev) || prev.length === 0) return prev;
+        const expiredIds = [];
+
+        const updated = prev.map((p) => {
+          if (!p) return p;
+          const isSold = p.status === 'sold' || p.status === 'archived';
+          if (!isSold) return p;
+
+          const isPast = Boolean(
+            p.photos_purged ||
+            p.specifications?.photos_purged ||
+            (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
+            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
+            (!p.sold_at && p.created_at && (nowMs - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+          );
+
+          if (isPast && !p.photos_purged) {
+            expiredIds.push(String(p.id));
+            hasExpired = true;
+            return {
+              ...p,
+              photos_purged: true,
+              coverImage: '/images/placeholder.svg',
+              image: '/images/placeholder.svg',
+              images: ['/images/placeholder.svg'],
+            };
+          }
+          return p;
+        });
+
+        if (expiredIds.length > 0) {
+          const expiredSet = new Set(expiredIds.map((id) => id.toLowerCase()));
+          setSavedProductIds((prevSaved) => {
+            const nextSaved = (prevSaved || []).filter((id) => !expiredSet.has(String(id).toLowerCase()));
+            try {
+              localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSaved));
+            } catch (e) {}
+            return nextSaved;
+          });
+          if (currentUser?.id) {
+            supabase
+              .from('saved_items')
+              .delete()
+              .eq('user_id', currentUser.id)
+              .in('listing_id', expiredIds)
+              .catch(() => {});
+          }
+        }
+
+        if (hasExpired) {
+          saveProductsToLocalStorage(updated);
+          return updated;
+        }
+        return prev;
+      });
+    };
+
+    // Client-side 15s interval: runs purely in-memory with 0 network egress
+    const interval = setInterval(checkExpiredSold, 15000);
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        checkExpiredSold();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
     };
   }, [currentUser?.id]);
 
@@ -4945,7 +5038,8 @@ export function MarketplaceProvider({ children }) {
         targetProd.photos_purged ||
         targetProd.specifications?.photos_purged ||
         (targetProd.auto_delete_at && new Date(targetProd.auto_delete_at).getTime() <= nowMs) ||
-        (targetProd.sold_at && (nowMs - new Date(targetProd.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+        (targetProd.sold_at && (nowMs - new Date(targetProd.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
+        (!targetProd.sold_at && targetProd.created_at && (nowMs - new Date(targetProd.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
       );
       if (isPastGrace) {
         showToast({
@@ -4991,7 +5085,8 @@ export function MarketplaceProvider({ children }) {
         target.photos_purged ||
         target.specifications?.photos_purged ||
         (target.auto_delete_at && new Date(target.auto_delete_at).getTime() <= now) ||
-        (target.sold_at && (now - new Date(target.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+        (target.sold_at && (now - new Date(target.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
+        (!target.sold_at && target.created_at && (now - new Date(target.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
       );
       if (pastGrace) {
         throw new Error('This listing has expired after 7 days and photos were deleted. Please upload a new listing.');
