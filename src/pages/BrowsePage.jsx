@@ -80,6 +80,7 @@ export default function BrowsePage({ onNavigate }) {
         sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
         sessionStorage.setItem('srmart_scroll_/browse', currentY);
         sessionStorage.setItem('srmart_browse_visible_count', String(visibleCount));
+        sessionStorage.setItem('srmart_returning_from_product', 'true');
         sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
       } catch (e) {}
     }
@@ -216,12 +217,18 @@ export default function BrowsePage({ onNavigate }) {
   const PAGE_SIZE = 18;
   const [visibleCount, setVisibleCount] = useState(() => {
     try {
-      const savedCount = sessionStorage.getItem('srmart_browse_visible_count');
-      if (savedCount) {
-        const parsed = parseInt(savedCount, 10);
-        if (Number.isFinite(parsed) && parsed >= PAGE_SIZE) {
-          return parsed;
+      const isReturning = sessionStorage.getItem('srmart_returning_from_product') === 'true';
+      sessionStorage.removeItem('srmart_returning_from_product');
+      if (isReturning) {
+        const savedCount = sessionStorage.getItem('srmart_browse_visible_count');
+        if (savedCount) {
+          const parsed = parseInt(savedCount, 10);
+          if (Number.isFinite(parsed) && parsed >= PAGE_SIZE) {
+            return parsed;
+          }
         }
+      } else {
+        sessionStorage.removeItem('srmart_browse_visible_count');
       }
     } catch (e) {}
     return PAGE_SIZE;
