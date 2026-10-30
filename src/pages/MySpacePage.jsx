@@ -1215,8 +1215,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               myListedItems.map((item) => (
               <div
                 key={item.id}
+                onClick={() => handleNav(`/product/${item.slug || item.id}`)}
                 onMouseMove={handleMouseMove}
-                className="group relative overflow-hidden bg-black border border-white/15 rounded-2xl p-5 text-white flex flex-col sm:flex-row items-center justify-between gap-5 hover:border-[#70D100]/60 transition-all shadow-xl"
+                className="group relative overflow-hidden bg-black border border-white/15 rounded-2xl p-5 text-white flex flex-col sm:flex-row items-center justify-between gap-5 hover:border-[#70D100]/60 transition-all shadow-xl cursor-pointer"
               >
                 <div 
                   className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
@@ -1227,7 +1228,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
                 <div className="flex items-center gap-5 relative z-10 w-full sm:w-auto">
                   <div 
-                    onClick={() => handleNav(`/product/${item.slug || item.id}`)}
                     className="relative flex-shrink-0 cursor-pointer group/img"
                     title={`View ${item.title}`}
                   >
@@ -1276,8 +1276,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     </div>
                     
                     <h3 
-                      onClick={() => handleNav(`/product/${item.slug || item.id}`)}
-                      className="font-medium text-lg text-white truncate max-w-xs sm:max-w-md cursor-pointer hover:text-[#70D100] transition-colors"
+                      className="font-medium text-lg text-white truncate max-w-xs sm:max-w-md cursor-pointer group-hover:text-[#70D100] transition-colors"
                       title={item.title}
                     >
                       {item.title}
@@ -1292,11 +1291,17 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 sm:gap-2.5 relative z-10 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10 flex-wrap">
+                <div 
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex items-center gap-2 sm:gap-2.5 relative z-10 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10 flex-wrap"
+                >
                   {!(checkIsSold(item) && isPastGracePeriod(item)) && (
                     <>
                       <button
-                        onClick={() => setSoldModalItem(item)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSoldModalItem(item);
+                        }}
                         className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
                           checkIsSold(item)
                             ? 'bg-white/10 text-white hover:bg-white/20 border border-white/20'
@@ -1307,7 +1312,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       </button>
 
                       <button
-                        onClick={() => handleNav(`/publish?edit=${item.id || item.slug}`)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleNav(`/publish?edit=${item.id || item.slug}`);
+                        }}
                         className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
                       >
                         Edit
@@ -1316,7 +1324,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   )}
 
                   <button
-                    onClick={() => setDeleteModalItem(item)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleteModalItem(item);
+                    }}
                     className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
                     title="Delete listing permanently"
                   >
@@ -1328,7 +1339,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   </button>
 
                   <button
-                    onClick={() => handleNav(`/product/${item.slug || item.id}`)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleNav(`/product/${item.slug || item.id}`);
+                    }}
                     className="hidden sm:inline-flex items-center px-4 sm:px-5 py-2 sm:py-2.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
                   >
                     View →
