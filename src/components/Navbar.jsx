@@ -53,12 +53,8 @@ export default function Navbar({ currentPath, onNavigate }) {
     }
   };
 
-    return (
-    <>
-      {/* Subtle top background gradient to smoothly blend scrolling content under fixed island navbar */}
-      <div className="hidden md:block fixed top-0 inset-x-0 h-28 bg-gradient-to-b from-[#FAF9F5] via-[#FAF9F5]/90 to-transparent pointer-events-none z-40 backdrop-blur-[2px]" />
-
-      <nav className="hidden md:flex fixed top-3 sm:top-4 left-1/2 -translate-x-1/2 z-50 justify-center max-w-[92vw] w-auto">
+  return (
+    <nav className="hidden md:flex fixed top-3 sm:top-4 left-1/2 -translate-x-1/2 z-50 justify-center max-w-[92vw] w-auto">
       <div className="bg-white/95 backdrop-blur-[16px] rounded-full px-4 sm:px-8 md:px-10 lg:px-12 py-2 sm:py-2.5 flex items-center justify-between gap-3 sm:gap-6 md:gap-8 lg:gap-10 border border-white/80 shadow-[0_10px_35px_rgba(0,0,0,0.08)] transition-all">
         
         {/* Brand Logo */}
@@ -162,7 +158,6 @@ export default function Navbar({ currentPath, onNavigate }) {
         </div>
       </div>
     </nav>
-    </>
   );
 }
 
