@@ -78,7 +78,8 @@ export const listingService = {
    */
   sanitizeSpecifications(specs) {
     if (!specs || typeof specs !== 'object') return {};
-    const copy = JSON.parse(JSON.stringify(specs));
+    try {
+      const copy = JSON.parse(JSON.stringify(specs));
     const cleanObject = (obj) => {
       if (!obj || typeof obj !== 'object') return;
       for (const k of Object.keys(obj)) {
@@ -91,7 +92,10 @@ export const listingService = {
       }
     };
     cleanObject(copy);
-    return copy;
+      return copy;
+    } catch (e) {
+      return {};
+    }
   },
 
   /**
