@@ -4,7 +4,7 @@ import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { supabase } from '../lib/supabaseClient';
-import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus, fetchServerRateLimit } from '../services/authService';
+import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus, getSyncedRateLimitStatus, applyServerRateLimitToLocal, fetchServerRateLimit } from '../services/authService';
 
 const safeStorage = {
   getItem: (key) => {
@@ -171,11 +171,18 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   // Cross-device synchronization for resend / recovery limits between mobile and PC
   useEffect(() => {
-    const activeEmail = (forgotEmail || unconfirmedEmailPending || '').trim().toLowerCase();
+    const activeEmail = (
+      (isForgotPassword ? forgotEmail : null) ||
+      unconfirmedEmailPending ||
+      (isRegister ? regEmail : loginEmail) ||
+      forgotEmail ||
+      ''
+    ).trim().toLowerCase();
+
     if (!activeEmail || !isValidEmail(activeEmail)) return;
 
     let isMounted = true;
-    const syncType = unconfirmedEmailPending ? 'verification' : 'recovery';
+    const syncType = isForgotPassword ? 'recovery' : 'verification';
 
     // 1. Fetch live authoritative rate limit from server on mount / email change
     fetchServerRateLimit(activeEmail, syncType).then((res) => {
@@ -190,8 +197,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (supabase && typeof supabase.channel === 'function') {
         const cleanChanName = `rate_sync_${activeEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
         channel = supabase.channel(cleanChanName, { config: { broadcast: { self: false } } });
-        channel.on('broadcast', { event: 'email_sent' }, () => {
+        channel.on('broadcast', { event: 'email_sent' }, (payload) => {
           if (!isMounted) return;
+          if (payload?.payload?.status) {
+            applyServerRateLimitToLocal(activeEmail, syncType, payload.payload.status);
+            setRateLimitSyncTick((prev) => prev + 1);
+          }
           fetchServerRateLimit(activeEmail, syncType).then(() => {
             if (isMounted) setRateLimitSyncTick((prev) => prev + 1);
           }).catch(() => {});
@@ -205,7 +216,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         try { channel.unsubscribe(); } catch (e) {}
       }
     };
-  }, [forgotEmail, unconfirmedEmailPending, recoveryStage, isForgotPassword]);
+  }, [forgotEmail, unconfirmedEmailPending, loginEmail, regEmail, recoveryStage, isForgotPassword, isRegister]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -819,7 +830,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
 
     const cleanRegEmail = regEmail.trim().toLowerCase();
-    const rateStatus = getVerificationRateLimitStatus(cleanRegEmail);
+    const rateStatus = await fetchServerRateLimit(cleanRegEmail, 'verification');
     if (rateStatus.isLimited) {
       showError(`Hourly limit reached: 3 verification emails have already been sent to ${cleanRegEmail} in the last hour. Please check your inbox (and spam folder) or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
       return;
@@ -1154,8 +1165,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     {(() => {
                       const cleanEmail = (forgotEmail || '').trim().toLowerCase();
                       const status = (cleanEmail && isValidEmail(cleanEmail))
-                        ? getRecoveryRateLimitStatus(cleanEmail)
-                        : { isLimited: false };
+                        ? getSyncedRateLimitStatus(cleanEmail, 'recovery')
+                        : { isLimited: false, minutesLeft: 0, count: 0, remainingAttempts: 3 };
                       return (
                         <>
                           {status.isLimited && (
@@ -1233,7 +1244,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                   </div>
 
                   {(() => {
-                    const status = getRecoveryRateLimitStatus(forgotEmail);
+                    const status = getSyncedRateLimitStatus(forgotEmail, 'recovery');
                     return (
                       <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
                         {status.isLimited && (
@@ -1599,32 +1610,45 @@ export default function AuthPage({ currentPath, onNavigate }) {
                             </button>
                           </div>
 
-                          <div className="pt-1.5 flex items-center justify-between gap-2 border-t border-amber-200/70">
-                            <button
-                              type="button"
-                              disabled={isResendingVerification || resendCooldown > 0}
-                              onClick={handleResendVerification}
-                              className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-all ${
-                                resendCooldown > 0 || isResendingVerification
-                                  ? 'bg-amber-100 text-amber-500 border-amber-200 cursor-not-allowed'
-                                  : 'bg-white text-black border-amber-300 hover:bg-amber-100 cursor-pointer shadow-2xs'
-                              }`}
-                            >
-                              {isResendingVerification
-                                ? 'Sending...'
-                                : resendCooldown > 0
-                                ? `Resend in ${resendCooldown}s`
-                                : 'Resend Link'}
-                            </button>
-                            {(() => {
-                              const status = getVerificationRateLimitStatus(unconfirmedEmailPending);
-                              return (
-                                <span className="text-[10px] sm:text-[11px] text-amber-700 font-medium">
-                                  {status.remainingAttempts} of {status.max} left this hr
-                                </span>
-                              );
-                            })()}
-                          </div>
+                          {(() => {
+                            const status = getSyncedRateLimitStatus(unconfirmedEmailPending, 'verification');
+                            return (
+                              <div className="space-y-1.5 pt-1.5 border-t border-amber-200/70">
+                                <div className="flex items-center justify-between gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={isResendingVerification || resendCooldown > 0 || status.isLimited}
+                                    onClick={handleResendVerification}
+                                    className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-all ${
+                                      resendCooldown > 0 || isResendingVerification || status.isLimited
+                                        ? 'bg-amber-100 text-amber-500 border-amber-200 cursor-not-allowed'
+                                        : 'bg-white text-black border-amber-300 hover:bg-amber-100 cursor-pointer shadow-2xs'
+                                    }`}
+                                  >
+                                    {isResendingVerification
+                                      ? 'Sending...'
+                                      : status.isLimited
+                                      ? `Wait ${status.minutesLeft || 60}m`
+                                      : resendCooldown > 0
+                                      ? `Resend in ${resendCooldown}s`
+                                      : 'Resend Link'}
+                                  </button>
+                                  <span className={`text-[10px] sm:text-[11px] font-medium ${
+                                    status.isLimited ? 'text-red-600 font-semibold' : 'text-amber-700'
+                                  }`}>
+                                    {status.isLimited
+                                      ? 'Hourly limit reached (3/3)'
+                                      : `${status.remainingAttempts} of ${status.max} left this hr`}
+                                  </span>
+                                </div>
+                                {status.isLimited && (
+                                  <p className="text-[11px] text-red-600 font-medium text-left animate-fadeIn">
+                                    Hourly limit reached: 3 verification emails have already been sent to this address in the last hour. Please check your Spam / Junk folder or try again in {status.minutesLeft || 60}m.
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       )}
 
@@ -1846,32 +1870,45 @@ export default function AuthPage({ currentPath, onNavigate }) {
                             </button>
                           </div>
 
-                          <div className="pt-1.5 flex items-center justify-between gap-2 border-t border-amber-200/70">
-                            <button
-                              type="button"
-                              disabled={isResendingVerification || resendCooldown > 0}
-                              onClick={handleResendVerification}
-                              className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-all ${
-                                resendCooldown > 0 || isResendingVerification
-                                  ? 'bg-amber-100 text-amber-500 border-amber-200 cursor-not-allowed'
-                                  : 'bg-white text-black border-amber-300 hover:bg-amber-100 cursor-pointer shadow-2xs'
-                              }`}
-                            >
-                              {isResendingVerification
-                                ? 'Sending...'
-                                : resendCooldown > 0
-                                ? `Resend in ${resendCooldown}s`
-                                : 'Resend Link'}
-                            </button>
-                            {(() => {
-                              const status = getVerificationRateLimitStatus(unconfirmedEmailPending);
-                              return (
-                                <span className="text-[10px] sm:text-[11px] text-amber-700 font-medium">
-                                  {status.remainingAttempts} of {status.max} left this hr
-                                </span>
-                              );
-                            })()}
-                          </div>
+                          {(() => {
+                            const status = getSyncedRateLimitStatus(unconfirmedEmailPending, 'verification');
+                            return (
+                              <div className="space-y-1.5 pt-1.5 border-t border-amber-200/70">
+                                <div className="flex items-center justify-between gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={isResendingVerification || resendCooldown > 0 || status.isLimited}
+                                    onClick={handleResendVerification}
+                                    className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-all ${
+                                      resendCooldown > 0 || isResendingVerification || status.isLimited
+                                        ? 'bg-amber-100 text-amber-500 border-amber-200 cursor-not-allowed'
+                                        : 'bg-white text-black border-amber-300 hover:bg-amber-100 cursor-pointer shadow-2xs'
+                                    }`}
+                                  >
+                                    {isResendingVerification
+                                      ? 'Sending...'
+                                      : status.isLimited
+                                      ? `Wait ${status.minutesLeft || 60}m`
+                                      : resendCooldown > 0
+                                      ? `Resend in ${resendCooldown}s`
+                                      : 'Resend Link'}
+                                  </button>
+                                  <span className={`text-[10px] sm:text-[11px] font-medium ${
+                                    status.isLimited ? 'text-red-600 font-semibold' : 'text-amber-700'
+                                  }`}>
+                                    {status.isLimited
+                                      ? 'Hourly limit reached (3/3)'
+                                      : `${status.remainingAttempts} of ${status.max} left this hr`}
+                                  </span>
+                                </div>
+                                {status.isLimited && (
+                                  <p className="text-[11px] text-red-600 font-medium text-left animate-fadeIn">
+                                    Hourly limit reached: 3 verification emails have already been sent to this address in the last hour. Please check your Spam / Junk folder or try again in {status.minutesLeft || 60}m.
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       )}
                       <button

@@ -266,8 +266,8 @@ export const authService = {
       throw new Error('This email address has been suspended for violating community guidelines and cannot be used to create a new account.');
     }
 
-    // Enforce 3 verification emails per hour limit on registration
-    const rateStatus = getVerificationRateLimitStatus(cleanEmail);
+    // Enforce 3 verification emails per hour limit on registration across all devices
+    const rateStatus = await fetchServerRateLimit(cleanEmail, 'verification');
     if (rateStatus.isLimited) {
       throw new Error(`Hourly limit reached: 3 verification emails have already been sent to ${cleanEmail} in the last hour. Please check your inbox (and spam folder) or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
     }
@@ -306,7 +306,7 @@ export const authService = {
     }
 
     if (requiresConfirmation) {
-      recordVerificationEmailSent(cleanEmail);
+      await recordServerRateLimit(cleanEmail, 'verification');
     }
 
     // Ensure profile entry exists
@@ -349,6 +349,12 @@ export const authService = {
       throw new Error(`Hourly limit reached: 3 verification emails have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
     }
 
+    // Atomically reserve slot on server before calling GoTrue
+    const recordRes = await recordServerRateLimit(cleanEmail, 'verification');
+    if (recordRes && recordRes.allowed === false) {
+      throw new Error(`Hourly limit reached: 3 verification emails have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${recordRes.minutesLeft || 60} minute${(recordRes.minutesLeft || 60) > 1 ? 's' : ''}.`);
+    }
+
     const { error } = await supabase.auth.resend({
       type: 'signup',
       email: cleanEmail,
@@ -358,6 +364,7 @@ export const authService = {
     });
 
     if (error) {
+      try { await cancelServerRateLimit(cleanEmail, 'verification'); } catch (e) {}
       const msg = error.message || error.error_description || String(error);
       if (msg.includes('rate limit') || msg.includes('Too many requests') || msg.includes('over_email_send_rate_limit')) {
         throw new Error('Too many requests, try again after some time.');
@@ -365,7 +372,6 @@ export const authService = {
       throw new Error(formatAuthError(error));
     }
 
-    await recordServerRateLimit(cleanEmail, 'verification');
     return {
       success: true,
       message: `A new activation link has been sent to ${cleanEmail}. Please check your inbox and spam folder.`,
@@ -928,6 +934,12 @@ export const authService = {
       throw new Error(`Hourly limit reached: 3 password reset links have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${status.minutesLeft} minute${status.minutesLeft > 1 ? 's' : ''}.`);
     }
 
+    // Atomically reserve slot on server before calling GoTrue
+    const recordRes = await recordServerRateLimit(cleanEmail, 'recovery');
+    if (recordRes && recordRes.allowed === false) {
+      throw new Error(`Hourly limit reached: 3 password reset links have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${recordRes.minutesLeft || 60} minute${(recordRes.minutesLeft || 60) > 1 ? 's' : ''}.`);
+    }
+
     // Determine redirect origin: prioritize current domain, defaulting to live production domain
     const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
     const origin = isLocal ? window.location.origin : (typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'https://srmart.pages.dev');
@@ -937,12 +949,8 @@ export const authService = {
       redirectTo: `${origin}/login?type=recovery&req_t=${reqTimestamp}`,
     });
 
-    if (!error) {
-      // Record attempt and broadcast cross-device update
-      await recordServerRateLimit(cleanEmail, 'recovery');
-    }
-
     if (error) {
+      try { await cancelServerRateLimit(cleanEmail, 'recovery'); } catch (e) {}
       const msg = error.message || error.error_description || String(error);
       const isRateLimit = error.status === 429 ||
         error.code === 'over_email_send_rate_limit' ||
@@ -1298,7 +1306,56 @@ export function applyServerRateLimitToLocal(email, type, data) {
 
   try {
     localStorage.setItem(storageKey, JSON.stringify(simulatedHistory));
+    // Persist exact authoritative server state for instant sync across tabs & components
+    localStorage.setItem(`srmart_synced_status_${type}_${cleanEmail}`, JSON.stringify({
+      count,
+      max: data.max || 3,
+      isLimited: Boolean(data.is_limited || data.allowed === false),
+      remainingAttempts: data.remaining_attempts !== undefined ? Number(data.remaining_attempts) : Math.max(0, 3 - count),
+      minutesLeft,
+      updatedAt: now,
+    }));
   } catch (e) {}
+}
+
+/**
+ * Synchronous accessor for the authoritative rate limit status (cache-first + real-time synced)
+ */
+export function getSyncedRateLimitStatus(email, type = 'recovery') {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail) {
+    return { isLimited: false, count: 0, max: 3, remainingAttempts: 3, minutesLeft: 0, email: '' };
+  }
+
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = localStorage.getItem(`srmart_synced_status_${type}_${cleanEmail}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.count === 'number') {
+          const elapsedMs = Date.now() - (parsed.updatedAt || 0);
+          if (elapsedMs < 60 * 60 * 1000) {
+            let minutesLeft = parsed.minutesLeft || 0;
+            if (parsed.isLimited) {
+              minutesLeft = Math.max(1, Math.ceil(minutesLeft - (elapsedMs / 60000)));
+            }
+            return {
+              isLimited: parsed.isLimited,
+              count: parsed.count,
+              max: parsed.max || 3,
+              remainingAttempts: parsed.remainingAttempts !== undefined ? parsed.remainingAttempts : Math.max(0, 3 - parsed.count),
+              minutesLeft,
+              email: cleanEmail,
+            };
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  return type === 'verification'
+    ? getVerificationRateLimitStatus(cleanEmail)
+    : getRecoveryRateLimitStatus(cleanEmail);
 }
 
 /**
@@ -1369,7 +1426,7 @@ export async function fetchServerRateLimit(email, type = 'recovery') {
  */
 export async function recordServerRateLimit(email, type = 'recovery') {
   const cleanEmail = (email || '').trim().toLowerCase();
-  if (!cleanEmail) return;
+  if (!cleanEmail) return { allowed: false, count: 0, isLimited: true, minutesLeft: 60 };
 
   // 1. Immediately record in local storage
   if (type === 'verification') {
@@ -1390,16 +1447,37 @@ export async function recordServerRateLimit(email, type = 'recovery') {
     }
   }
 
-  if (!isSupabaseConfigured || !supabase) return;
+  if (!isSupabaseConfigured || !supabase) {
+    const local = type === 'verification' ? getVerificationRateLimitStatus(cleanEmail) : getRecoveryRateLimitStatus(cleanEmail);
+    return {
+      allowed: !local.isLimited,
+      isLimited: local.isLimited,
+      count: local.count,
+      max: local.max || 3,
+      remainingAttempts: local.remainingAttempts,
+      minutesLeft: local.minutesLeft,
+    };
+  }
 
   // 2. Record on server
+  let result = null;
   try {
-    const { data } = await supabase.rpc('record_email_rate_limit', {
+    const { data, error } = await supabase.rpc('record_email_rate_limit', {
       p_email: cleanEmail,
       p_type: type,
     });
-    if (data && typeof data === 'object') {
+    if (!error && data && typeof data === 'object') {
       applyServerRateLimitToLocal(cleanEmail, type, data);
+      const isLimited = Boolean(data.is_limited || data.allowed === false);
+      const count = Number(data.count) || 0;
+      result = {
+        allowed: data.allowed !== false,
+        isLimited,
+        count,
+        max: data.max || 3,
+        remainingAttempts: data.remaining_attempts !== undefined ? Number(data.remaining_attempts) : Math.max(0, 3 - count),
+        minutesLeft: data.minutes_left || 0,
+      };
     }
   } catch (e) {
     try {
@@ -1407,6 +1485,18 @@ export async function recordServerRateLimit(email, type = 'recovery') {
         await supabase.rpc('record_recovery_attempt', { p_email: cleanEmail });
       }
     } catch (e2) {}
+  }
+
+  if (!result) {
+    const local = type === 'verification' ? getVerificationRateLimitStatus(cleanEmail) : getRecoveryRateLimitStatus(cleanEmail);
+    result = {
+      allowed: !local.isLimited,
+      isLimited: local.isLimited,
+      count: local.count,
+      max: local.max || 3,
+      remainingAttempts: local.remainingAttempts,
+      minutesLeft: local.minutesLeft,
+    };
   }
 
   // 3. Broadcast real-time event across devices (mobile <-> PC)
@@ -1418,11 +1508,27 @@ export async function recordServerRateLimit(email, type = 'recovery') {
         broadcastChan.send({
           type: 'broadcast',
           event: 'email_sent',
-          payload: { email: cleanEmail, rateType: type, timestamp: Date.now() },
+          payload: { email: cleanEmail, rateType: type, timestamp: Date.now(), status: result },
         }).finally(() => {
           setTimeout(() => { broadcastChan.unsubscribe(); }, 1500);
         });
       }
+    });
+  } catch (e) {}
+
+  return result;
+}
+
+/**
+ * Cancel or rollback an in-flight server rate limit reservation if email sending failed
+ */
+export async function cancelServerRateLimit(email, type = 'recovery') {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || !isSupabaseConfigured || !supabase) return;
+  try {
+    await supabase.rpc('cancel_email_rate_limit', {
+      p_email: cleanEmail,
+      p_type: type,
     });
   } catch (e) {}
 }

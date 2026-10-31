@@ -2042,7 +2042,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
--- RPC: Record an attempt for any email & type
+-- RPC: Atomically reserve / record an attempt for any email & type
 CREATE OR REPLACE FUNCTION public.record_email_rate_limit(p_email TEXT, p_type TEXT DEFAULT 'recovery')
 RETURNS jsonb AS $$
 DECLARE
@@ -2052,14 +2052,11 @@ DECLARE
   v_oldest TIMESTAMPTZ;
   v_minutes_left INT := 0;
 BEGIN
-  IF v_clean_email IS NOT NULL AND length(v_clean_email) > 0 THEN
-    INSERT INTO public.email_rate_limits (email, rate_type, requested_at)
-    VALUES (v_clean_email, v_type, now());
+  IF v_clean_email IS NULL OR length(v_clean_email) = 0 THEN
+    RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
   END IF;
 
-  DELETE FROM public.email_rate_limits
-  WHERE requested_at < now() - INTERVAL '24 hours';
-
+  -- Check existing count within last 1 hour BEFORE inserting
   SELECT count(*), min(requested_at)
   INTO v_count, v_oldest
   FROM public.email_rate_limits
@@ -2075,6 +2072,32 @@ BEGIN
       'count', v_count,
       'max', 3,
       'remaining_attempts', 0,
+      'minutes_left', v_minutes_left,
+      'message', 'Hourly limit reached: 3 requests have already been sent to this email in the last hour.'
+    );
+  END IF;
+
+  -- Insert new attempt
+  INSERT INTO public.email_rate_limits (email, rate_type, requested_at)
+  VALUES (v_clean_email, v_type, now());
+
+  v_count := v_count + 1;
+  IF v_oldest IS NULL THEN
+    v_oldest := now();
+  END IF;
+
+  -- Auto-cleanup records older than 24 hours
+  DELETE FROM public.email_rate_limits
+  WHERE requested_at < now() - INTERVAL '24 hours';
+
+  IF v_count >= 3 THEN
+    v_minutes_left := GREATEST(1, CEIL(EXTRACT(EPOCH FROM ((v_oldest + INTERVAL '1 hour') - now())) / 60));
+    RETURN jsonb_build_object(
+      'allowed', true,
+      'is_limited', true,
+      'count', v_count,
+      'max', 3,
+      'remaining_attempts', 0,
       'minutes_left', v_minutes_left
     );
   END IF;
@@ -2086,6 +2109,22 @@ BEGIN
     'max', 3,
     'remaining_attempts', GREATEST(0, 3 - v_count),
     'minutes_left', 0
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+-- RPC: Cancel / rollback a reservation if email dispatch failed
+CREATE OR REPLACE FUNCTION public.cancel_email_rate_limit(p_email TEXT, p_type TEXT DEFAULT 'recovery')
+RETURNS void AS $$
+BEGIN
+  DELETE FROM public.email_rate_limits
+  WHERE id = (
+    SELECT id FROM public.email_rate_limits
+    WHERE lower(trim(email)) = lower(trim(p_email))
+      AND rate_type = COALESCE(NULLIF(trim(p_type), ''), 'recovery')
+      AND requested_at > now() - INTERVAL '30 seconds'
+    ORDER BY requested_at DESC
+    LIMIT 1
   );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
@@ -2107,8 +2146,57 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 GRANT EXECUTE ON FUNCTION public.check_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.check_recovery_rate_limit(TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_recovery_attempt(TEXT) TO anon, authenticated;
+
+-- Hard Database Engine Level Enforcement Trigger on auth.users
+CREATE OR REPLACE FUNCTION public.check_auth_email_rate_limit()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_count INT;
+BEGIN
+  IF (NEW.recovery_sent_at IS DISTINCT FROM OLD.recovery_sent_at AND NEW.recovery_sent_at IS NOT NULL) THEN
+    SELECT count(*) INTO v_count
+    FROM public.email_rate_limits
+    WHERE lower(trim(email)) = lower(trim(NEW.email))
+      AND rate_type = 'recovery'
+      AND requested_at > now() - INTERVAL '1 hour';
+
+    IF v_count >= 3 THEN
+      RAISE EXCEPTION 'Hourly limit reached: 3 password recovery emails have already been sent to this address in the last hour.'
+        USING ERRCODE = 'P0001';
+    END IF;
+
+    INSERT INTO public.email_rate_limits (email, rate_type, requested_at)
+    VALUES (lower(trim(NEW.email)), 'recovery', now());
+  END IF;
+
+  IF (NEW.confirmation_sent_at IS DISTINCT FROM OLD.confirmation_sent_at AND NEW.confirmation_sent_at IS NOT NULL) THEN
+    SELECT count(*) INTO v_count
+    FROM public.email_rate_limits
+    WHERE lower(trim(email)) = lower(trim(NEW.email))
+      AND rate_type = 'verification'
+      AND requested_at > now() - INTERVAL '1 hour';
+
+    IF v_count >= 3 THEN
+      RAISE EXCEPTION 'Hourly limit reached: 3 verification emails have already been sent to this address in the last hour.'
+        USING ERRCODE = 'P0001';
+    END IF;
+
+    INSERT INTO public.email_rate_limits (email, rate_type, requested_at)
+    VALUES (lower(trim(NEW.email)), 'verification', now());
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_enforce_email_rate_limit ON auth.users;
+CREATE TRIGGER trg_enforce_email_rate_limit
+BEFORE UPDATE ON auth.users
+FOR EACH ROW
+EXECUTE FUNCTION public.check_auth_email_rate_limit();
 
 
 
