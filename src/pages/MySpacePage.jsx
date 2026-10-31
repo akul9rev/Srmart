@@ -290,11 +290,45 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
   }, [currentUser?.id, activeTab, syncSavedItems]);
 
+  // ⚡ Instant live sync on window focus, visibility change, and listing sync events (0 polling)
+  useEffect(() => {
+    if (!currentUser?.id) return;
+
+    const handleFocusSync = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        syncSavedItems(true);
+        if (typeof fetchMyListings === 'function') {
+          fetchMyListings(currentUser.id).catch(() => {});
+        }
+      }
+    };
+
+    window.addEventListener('focus', handleFocusSync);
+    document.addEventListener('visibilitychange', handleFocusSync);
+    window.addEventListener('srmart_listing_sync', handleFocusSync);
+
+    return () => {
+      window.removeEventListener('focus', handleFocusSync);
+      document.removeEventListener('visibilitychange', handleFocusSync);
+      window.removeEventListener('srmart_listing_sync', handleFocusSync);
+    };
+  }, [currentUser?.id, syncSavedItems, fetchMyListings]);
+
   const checkIsSold = (item) => {
     if (!item) return false;
     const s = String(item.status || '').toLowerCase().trim();
     return s === 'sold' || s === 'archived';
   };
+
+  const [liveClock, setLiveClock] = useState(() => Date.now());
+  useEffect(() => {
+    const hasAnySold = (products || []).some((p) => p && (p.status === 'sold' || p.status === 'archived'));
+    if (!hasAnySold) return;
+
+    // In-memory 5-second tick: guarantees expired sold cards vanish instantly without refresh
+    const t = setInterval(() => setLiveClock(Date.now()), 5000);
+    return () => clearInterval(t);
+  }, [products]);
 
   const isPastGracePeriod = (item) => {
     if (!item || !checkIsSold(item)) return false;
@@ -304,7 +338,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       item.specifications?.photos_purged === 'true';
     if (isPurged) return true;
 
-    const now = Date.now();
+    const now = liveClock;
     if (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= now) return true;
     if (item.sold_at && (now - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
     if (!item.sold_at && item.created_at && (now - new Date(item.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
@@ -635,11 +669,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     });
 
     return result;
-  }, [products, savedProductIds]);
+  }, [products, savedProductIds, liveClock]);
 
   const savedCount = useMemo(() => {
-    return Math.max(savedProducts.length, (savedProductIds || []).length);
-  }, [savedProducts.length, savedProductIds]);
+    return savedProducts.length;
+  }, [savedProducts.length]);
 
   // Proactively auto-clean expired sold items (> 7 days) from user's saved IDs safely without recursive re-render freeze
   useEffect(() => {

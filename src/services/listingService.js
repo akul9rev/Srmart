@@ -414,7 +414,6 @@ export const listingService = {
         const { data, count, error } = await supabase
           .from('listings')
           .select('id, updated_at', { count: 'exact' })
-          .eq('status', 'available')
           .order('updated_at', { ascending: false })
           .limit(1);
 

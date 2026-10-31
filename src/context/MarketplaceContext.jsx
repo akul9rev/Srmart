@@ -2569,7 +2569,7 @@ export function MarketplaceProvider({ children }) {
               try {
                 let mergedProductForBroadcast = null;
                 setProducts((prev) => {
-                  const existsIdx = prev.findIndex((p) => p.id === updatedId || p.slug === updatedId);
+                  const existsIdx = prev.findIndex((p) => String(p.id).toLowerCase() === String(updatedId).toLowerCase() || (p.slug && String(p.slug).toLowerCase() === String(updatedId).toLowerCase()));
                   if (existsIdx === -1) {
                     if ((updatedStatus === 'available' || updatedStatus === 'sold') && newRow.title && newRow.price !== undefined) {
                       const transformed = listingService.transformListing(newRow);
@@ -3013,16 +3013,18 @@ export function MarketplaceProvider({ children }) {
           (!p.sold_at && p.created_at && (nowMs - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
         );
 
-        if (isPast && !p.photos_purged) {
+        if (isPast) {
           expiredIds.push(String(p.id));
-          hasExpired = true;
-          return {
-            ...p,
-            photos_purged: true,
-            coverImage: '/images/placeholder.svg',
-            image: '/images/placeholder.svg',
-            images: ['/images/placeholder.svg'],
-          };
+          if (!p.photos_purged) {
+            hasExpired = true;
+            return {
+              ...p,
+              photos_purged: true,
+              coverImage: '/images/placeholder.svg',
+              image: '/images/placeholder.svg',
+              images: ['/images/placeholder.svg'],
+            };
+          }
         }
         return p;
       });
