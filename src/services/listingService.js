@@ -1915,40 +1915,9 @@ export const listingService = {
       throw new Error(error.message || "Couldn't submit report. Please check your connection and try again.");
     }
 
-    // Automated Moderation Enforcement Check (10+ unique student reports)
-    let listingAutoDeleted = false;
-
-    try {
-      // 1. Check listing report threshold (10+ unique student reports)
-      if (listingId) {
-        const { data: repList } = await supabase
-          .from('reports')
-          .select('reporter_id')
-          .eq('listing_id', listingId);
-
-        const distinctReporters = new Set((repList || []).map((r) => r.reporter_id)).size;
-        if (distinctReporters >= 10) {
-          await this.deleteListing(listingId);
-          listingAutoDeleted = true;
-
-          // Send message/notification to seller explaining the removal
-          if (targetUserId) {
-            try {
-              await supabase.from('notifications').insert({
-                user_id: targetUserId,
-                type: 'listing_removed',
-                title: 'Listing Removed',
-                body: 'Your listing was removed because it received 10 community reports for violating campus guidelines.',
-                read: false,
-              });
-            } catch (notifErr) {
-              console.warn('Seller removal notification notice:', notifErr);
-            }
-          }
-        }
-      }
-    } catch (modErr) {
-      console.warn('Auto-moderation threshold check notice:', modErr);
+    // Invalidate listing cache so any moderation changes take effect immediately
+    if (listingId) {
+      this.invalidateListingCache(listingId);
     }
 
     return {

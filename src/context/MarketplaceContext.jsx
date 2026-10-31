@@ -1824,7 +1824,8 @@ export function MarketplaceProvider({ children }) {
       return null;
     }
 
-    if (profile?.is_suspended) {
+    const isSuspended = sessionUser?.email ? await authService.isEmailSuspended(sessionUser.email) : false;
+    if (isSuspended || profile?.is_suspended) {
       try { await authService.signOut(); } catch (e) {}
       setCurrentUser(null);
       lastSyncedUserRef.current = null;
@@ -5169,7 +5170,15 @@ export function MarketplaceProvider({ children }) {
       );
     }
 
-    broadcastMarketplaceEvent({ action: 'STATUS', listingId: targetId, status: newStatus });
+    broadcastMarketplaceEvent({
+      action: 'STATUS',
+      listingId: targetId,
+      status: newStatus,
+      sold_at: newStatus === 'sold' ? now.toISOString() : null,
+      auto_delete_at: newStatus === 'sold' ? autoDelete.toISOString() : null,
+    });
+    listingService.invalidateListingCache(targetId);
+    if (target?.slug) listingService.invalidateListingCache(target.slug);
 
     if (isSupabaseConfigured) {
       try {

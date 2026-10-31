@@ -487,6 +487,12 @@ export const authService = {
     if (error) throw new Error(formatAuthError(error));
 
     if (data?.user) {
+      const cleanEmail = (data.user.email || '').trim().toLowerCase();
+      const isSuspended = await this.isEmailSuspended(cleanEmail);
+      if (isSuspended) {
+        try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+        throw new Error('Your account has been suspended for violating community guidelines. Please contact campus support.');
+      }
       try {
         await this.ensureProfile(data.user);
       } catch (e) {

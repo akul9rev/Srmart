@@ -885,7 +885,17 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   const handleImageFiles = async (files) => {
     if (!files || files.length === 0) return;
-    const validFiles = Array.from(files).filter((file) => file.type.startsWith('image/'));
+    const MAX_RAW_IMAGE_BYTES = 15 * 1024 * 1024; // 15MB ceiling
+    const oversized = Array.from(files).find((file) => file.size > MAX_RAW_IMAGE_BYTES);
+    if (oversized) {
+      setErrors((prev) => ({
+        ...prev,
+        images: 'Photos must be under 15MB each. Please select a compressed or smaller image.',
+      }));
+      return;
+    }
+
+    const validFiles = Array.from(files).filter((file) => file.type && file.type.startsWith('image/'));
 
     if (validFiles.length === 0) {
       setErrors((prev) => ({ ...prev, images: 'Please select valid image files (PNG, JPG, JPEG, WEBP, HEIC).' }));

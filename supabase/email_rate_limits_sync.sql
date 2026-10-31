@@ -181,9 +181,27 @@ CREATE OR REPLACE FUNCTION public.check_auth_email_rate_limit()
 RETURNS TRIGGER AS $$
 DECLARE
   v_count INT;
+  v_is_recovery_sent BOOLEAN := false;
+  v_is_confirm_sent BOOLEAN := false;
 BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.confirmation_sent_at IS NOT NULL THEN
+      v_is_confirm_sent := true;
+    END IF;
+    IF NEW.recovery_sent_at IS NOT NULL THEN
+      v_is_recovery_sent := true;
+    END IF;
+  ELSIF TG_OP = 'UPDATE' THEN
+    IF (NEW.recovery_sent_at IS DISTINCT FROM OLD.recovery_sent_at AND NEW.recovery_sent_at IS NOT NULL) THEN
+      v_is_recovery_sent := true;
+    END IF;
+    IF (NEW.confirmation_sent_at IS DISTINCT FROM OLD.confirmation_sent_at AND NEW.confirmation_sent_at IS NOT NULL) THEN
+      v_is_confirm_sent := true;
+    END IF;
+  END IF;
+
   -- 1. Check Password Recovery email dispatch
-  IF (NEW.recovery_sent_at IS DISTINCT FROM OLD.recovery_sent_at AND NEW.recovery_sent_at IS NOT NULL) THEN
+  IF v_is_recovery_sent THEN
     SELECT count(*) INTO v_count
     FROM public.email_rate_limits
     WHERE lower(trim(email)) = lower(trim(NEW.email))
@@ -201,7 +219,7 @@ BEGIN
   END IF;
 
   -- 2. Check Verification / Confirmation email dispatch
-  IF (NEW.confirmation_sent_at IS DISTINCT FROM OLD.confirmation_sent_at AND NEW.confirmation_sent_at IS NOT NULL) THEN
+  IF v_is_confirm_sent THEN
     SELECT count(*) INTO v_count
     FROM public.email_rate_limits
     WHERE lower(trim(email)) = lower(trim(NEW.email))
@@ -224,6 +242,6 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 DROP TRIGGER IF EXISTS trg_enforce_email_rate_limit ON auth.users;
 CREATE TRIGGER trg_enforce_email_rate_limit
-BEFORE UPDATE ON auth.users
+BEFORE INSERT OR UPDATE ON auth.users
 FOR EACH ROW
 EXECUTE FUNCTION public.check_auth_email_rate_limit();

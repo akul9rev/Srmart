@@ -1493,6 +1493,50 @@ CREATE TRIGGER trg_validate_report_submission
   FOR EACH ROW
   EXECUTE FUNCTION public.validate_report_submission();
 
+-- Automated Moderation: Hide listing and notify seller upon 10 unique student reports
+CREATE OR REPLACE FUNCTION public.fn_auto_moderate_reported_listing()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_unique_reporters INT;
+  v_seller_id UUID;
+  v_listing_title TEXT;
+BEGIN
+  SELECT count(DISTINCT reporter_id) INTO v_unique_reporters
+  FROM public.reports
+  WHERE listing_id = NEW.listing_id;
+
+  IF v_unique_reporters >= 10 THEN
+    SELECT seller_id, title INTO v_seller_id, v_listing_title
+    FROM public.listings
+    WHERE id = NEW.listing_id;
+
+    UPDATE public.listings
+    SET status = 'hidden',
+        updated_at = now()
+    WHERE id = NEW.listing_id AND status <> 'hidden';
+
+    IF v_seller_id IS NOT NULL THEN
+      INSERT INTO public.notifications (user_id, type, title, body, read)
+      VALUES (
+        v_seller_id,
+        'listing_removed',
+        'Listing Removed by Community Moderation',
+        'Your listing "' || COALESCE(v_listing_title, 'Item') || '" was hidden because it received 10 community reports for violating campus guidelines.',
+        false
+      );
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+DROP TRIGGER IF EXISTS trg_auto_moderate_reported_listing ON public.reports;
+CREATE TRIGGER trg_auto_moderate_reported_listing
+  AFTER INSERT ON public.reports
+  FOR EACH ROW
+  EXECUTE FUNCTION public.fn_auto_moderate_reported_listing();
+
 -- 3. Maximum 5 Images Limit on public.listing_images (With Parent Row Lock)
 CREATE OR REPLACE FUNCTION public.enforce_max_listing_images()
 RETURNS TRIGGER AS $$
@@ -2155,8 +2199,27 @@ CREATE OR REPLACE FUNCTION public.check_auth_email_rate_limit()
 RETURNS TRIGGER AS $$
 DECLARE
   v_count INT;
+  v_is_recovery_sent BOOLEAN := false;
+  v_is_confirm_sent BOOLEAN := false;
 BEGIN
-  IF (NEW.recovery_sent_at IS DISTINCT FROM OLD.recovery_sent_at AND NEW.recovery_sent_at IS NOT NULL) THEN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.confirmation_sent_at IS NOT NULL THEN
+      v_is_confirm_sent := true;
+    END IF;
+    IF NEW.recovery_sent_at IS NOT NULL THEN
+      v_is_recovery_sent := true;
+    END IF;
+  ELSIF TG_OP = 'UPDATE' THEN
+    IF (NEW.recovery_sent_at IS DISTINCT FROM OLD.recovery_sent_at AND NEW.recovery_sent_at IS NOT NULL) THEN
+      v_is_recovery_sent := true;
+    END IF;
+    IF (NEW.confirmation_sent_at IS DISTINCT FROM OLD.confirmation_sent_at AND NEW.confirmation_sent_at IS NOT NULL) THEN
+      v_is_confirm_sent := true;
+    END IF;
+  END IF;
+
+  -- 1. Check Password Recovery email dispatch
+  IF v_is_recovery_sent THEN
     SELECT count(*) INTO v_count
     FROM public.email_rate_limits
     WHERE lower(trim(email)) = lower(trim(NEW.email))
@@ -2172,7 +2235,8 @@ BEGIN
     VALUES (lower(trim(NEW.email)), 'recovery', now());
   END IF;
 
-  IF (NEW.confirmation_sent_at IS DISTINCT FROM OLD.confirmation_sent_at AND NEW.confirmation_sent_at IS NOT NULL) THEN
+  -- 2. Check Verification / Confirmation email dispatch
+  IF v_is_confirm_sent THEN
     SELECT count(*) INTO v_count
     FROM public.email_rate_limits
     WHERE lower(trim(email)) = lower(trim(NEW.email))
@@ -2194,7 +2258,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 DROP TRIGGER IF EXISTS trg_enforce_email_rate_limit ON auth.users;
 CREATE TRIGGER trg_enforce_email_rate_limit
-BEFORE UPDATE ON auth.users
+BEFORE INSERT OR UPDATE ON auth.users
 FOR EACH ROW
 EXECUTE FUNCTION public.check_auth_email_rate_limit();
 

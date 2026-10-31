@@ -185,7 +185,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
     if (isSupabaseConfigured && slug) {
       const activeLive = getProductBySlug(slug);
-      const shouldBypass = Boolean(activeLive?.isEdited);
+      const shouldBypass = Boolean(activeLive?.isEdited || isNewSlug);
       fetchListing(shouldBypass);
     } else {
       setFetchAttempted(true);
@@ -208,6 +208,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               }
             : {}),
           status: liveProduct?.status || asyncProduct.status,
+          sold_at: liveProduct?.sold_at !== undefined ? liveProduct.sold_at : asyncProduct.sold_at,
+          auto_delete_at: liveProduct?.auto_delete_at !== undefined ? liveProduct.auto_delete_at : asyncProduct.auto_delete_at,
+          photos_purged: liveProduct?.photos_purged !== undefined ? liveProduct.photos_purged : asyncProduct.photos_purged,
           isDeleted: Boolean(asyncProduct.isDeleted || liveProduct?.isDeleted),
         }
       : (liveProduct || initialProduct);
@@ -270,10 +273,22 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           String(data.listingId) === String(product?.slug) ||
           String(data.listingId) === String(slug);
         if (matchesThis) {
-          setAsyncProduct((prev) => (prev ? { ...prev, status: data.status } : prev));
+          setAsyncProduct((prev) => (prev ? {
+            ...prev,
+            status: data.status,
+            sold_at: data.sold_at !== undefined ? data.sold_at : prev.sold_at,
+            auto_delete_at: data.auto_delete_at !== undefined ? data.auto_delete_at : prev.auto_delete_at,
+            photos_purged: data.photos_purged !== undefined ? data.photos_purged : prev.photos_purged,
+          } : prev));
           if (typeof setProducts === 'function') {
             setProducts((prev) =>
-              prev.map((p) => (p.id === data.listingId || p.slug === data.listingId ? { ...p, status: data.status } : p))
+              prev.map((p) => (p.id === data.listingId || p.slug === data.listingId ? {
+                ...p,
+                status: data.status,
+                sold_at: data.sold_at !== undefined ? data.sold_at : p.sold_at,
+                auto_delete_at: data.auto_delete_at !== undefined ? data.auto_delete_at : p.auto_delete_at,
+                photos_purged: data.photos_purged !== undefined ? data.photos_purged : p.photos_purged,
+              } : p))
             );
           }
         }
@@ -781,8 +796,20 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
     try {
       const nextStatus = isSold ? 'available' : 'sold';
+      const now = new Date();
+      const autoDelete = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+      const soldAtIso = nextStatus === 'sold' ? now.toISOString() : null;
+      const autoDeleteIso = nextStatus === 'sold' ? autoDelete.toISOString() : null;
+
       await toggleSoldStatus(product.id);
-      setAsyncProduct((prev) => (prev ? { ...prev, status: nextStatus } : prev));
+      setAsyncProduct((prev) => (prev ? {
+        ...prev,
+        status: nextStatus,
+        sold_at: soldAtIso,
+        auto_delete_at: autoDeleteIso,
+      } : prev));
+      listingService.invalidateListingCache(product.id);
+      if (product.slug) listingService.invalidateListingCache(product.slug);
       setConfirmSoldModalOpen(false);
       showToast(isSold ? 'Listing re-marked as Available!' : 'Listing marked as sold.');
     } catch (err) {
