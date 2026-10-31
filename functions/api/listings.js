@@ -122,10 +122,18 @@ export async function onRequest(context) {
       originHeaders.Prefer = 'count=exact';
     }
 
-    const originResponse = await fetch(targetUrl, {
-      method: 'GET',
-      headers: originHeaders,
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    let originResponse;
+    try {
+      originResponse = await fetch(targetUrl, {
+        method: 'GET',
+        headers: originHeaders,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     if (!originResponse.ok) {
       return new Response(originResponse.body, {
@@ -161,6 +169,9 @@ export async function onRequest(context) {
       'Cache-Control': `public, max-age=2, s-maxage=${edgeTtl}, stale-while-revalidate=${swrTtl}`,
       'CDN-Cache-Control': `max-age=${edgeTtl}`,
       'Cloudflare-CDN-Cache-Control': `max-age=${edgeTtl}`,
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
     });
 
     const response = new Response(payload, {

@@ -63,14 +63,22 @@ export async function onRequest(context) {
   const targetUrl = `${supabaseHost}/rest/v1/listings?${params.toString()}`;
 
   try {
-    const originResponse = await fetch(targetUrl, {
-      method: 'GET',
-      headers: {
-        apikey: anonKey,
-        Authorization: `Bearer ${anonKey}`,
-        'Content-Type': 'application/json',
-      },
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    let originResponse;
+    try {
+      originResponse = await fetch(targetUrl, {
+        method: 'GET',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${anonKey}`,
+          'Content-Type': 'application/json',
+        },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     if (!originResponse.ok) {
       return new Response(originResponse.body, {
@@ -121,6 +129,9 @@ export async function onRequest(context) {
         'Cache-Control': 'public, max-age=5, s-maxage=300, stale-while-revalidate=1800',
         'CDN-Cache-Control': 'max-age=300',
         'Cloudflare-CDN-Cache-Control': 'max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
       },
     });
 

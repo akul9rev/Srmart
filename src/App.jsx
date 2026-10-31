@@ -17,6 +17,7 @@ import AppLoader from './components/AppLoader';
 import { supabase } from './lib/supabaseClient';
 import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
 import { useScrollRestoration } from './hooks/useScrollRestoration';
+import ErrorBoundary from './components/ErrorBoundary';
 
 export const preloadRoute = () => {};
 
@@ -153,11 +154,19 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
 
       {!isAuthPage && <Navbar currentPath={currentPath} onNavigate={navigate} />}
       <main className={`flex-1 ${isProductPage ? 'pb-24 lg:pb-0' : (cleanPath === '/' ? 'pb-0' : 'pb-24 md:pb-0')}`}>
-        {contentToRender}
+        <ErrorBoundary>
+          {contentToRender}
+        </ErrorBoundary>
       </main>
       {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
-      {!isAuthPage && <ChatDrawer onNavigate={navigate} />}
-      <UserProfileModal onNavigate={navigate} />
+      {!isAuthPage && (
+        <ErrorBoundary>
+          <ChatDrawer onNavigate={navigate} />
+        </ErrorBoundary>
+      )}
+      <ErrorBoundary>
+        <UserProfileModal onNavigate={navigate} />
+      </ErrorBoundary>
       {!isAuthPage && <InstallPwaBanner />}
       {!isAuthPage && <Footer currentPath={currentPath} onNavigate={navigate} />}
     </div>
@@ -391,14 +400,16 @@ export default function App() {
   const isProductPage = cleanPath.startsWith('/product/');
 
   return (
-    <MarketplaceProvider>
-      <AppShell
-        currentPath={currentPath}
-        setCurrentPath={setCurrentPath}
-        navigate={navigate}
-        renderPage={renderPage}
-        isProductPage={isProductPage}
-      />
-    </MarketplaceProvider>
+    <ErrorBoundary>
+      <MarketplaceProvider>
+        <AppShell
+          currentPath={currentPath}
+          setCurrentPath={setCurrentPath}
+          navigate={navigate}
+          renderPage={renderPage}
+          isProductPage={isProductPage}
+        />
+      </MarketplaceProvider>
+    </ErrorBoundary>
   );
 }

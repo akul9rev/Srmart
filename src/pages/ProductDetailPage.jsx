@@ -1340,6 +1340,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               <img
                 src={activeImage}
                 alt={product?.title || 'Item'}
+                fetchPriority="high"
+                decoding="async"
                 onLoad={(e) => {
                   const { naturalWidth, naturalHeight } = e.target;
                   if (naturalHeight && naturalWidth) {
@@ -1433,6 +1435,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     <img
                       src={img}
                       alt={`Thumbnail ${idx + 1}`}
+                      loading="lazy"
+                      decoding="async"
                       onError={(e) => {
                         e.target.onerror = null;
                         const fallback = (product?.cover_image_url && product.cover_image_url !== img)
@@ -1572,6 +1576,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     <img
                       src={sellerAvatar}
                       alt={displaySellerName}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover"
                       onError={(e) => {
                         e.target.style.display = 'none';

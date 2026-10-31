@@ -1794,7 +1794,7 @@ export const listingService = {
       try {
         const { data: currentListing } = await supabase
           .from('listings')
-          .select('id, status, sold_at, auto_delete_at, specifications')
+          .select('id, status, sold_at, auto_delete_at')
           .eq('id', listingId)
           .maybeSingle();
 

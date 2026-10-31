@@ -58,12 +58,20 @@ export async function onRequest(context) {
 
   // Fetch from Supabase Storage origin
   try {
-    const originResponse = await fetch(targetUrl, {
-      method: request.method,
-      headers: {
-        'Accept': request.headers.get('Accept') || 'image/webp,image/*,*/*',
-      },
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    let originResponse;
+    try {
+      originResponse = await fetch(targetUrl, {
+        method: request.method,
+        headers: {
+          'Accept': request.headers.get('Accept') || 'image/webp,image/*,*/*',
+        },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     if (!originResponse.ok) {
       const errHeaders = new Headers(originResponse.headers);
@@ -82,6 +90,8 @@ export async function onRequest(context) {
     newHeaders.set('Cloudflare-CDN-Cache-Control', 'max-age=31536000');
     newHeaders.set('Access-Control-Allow-Origin', '*');
     newHeaders.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    newHeaders.set('X-Content-Type-Options', 'nosniff');
+    newHeaders.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 
     const response = new Response(originResponse.body, {
       status: originResponse.status,
