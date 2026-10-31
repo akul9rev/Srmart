@@ -109,7 +109,29 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(() => {
+    if (typeof window === 'undefined') return 0;
+    try {
+      const activeEmail = (
+        sessionStorage.getItem('srmart_forgot_email') ||
+        localStorage.getItem('srmart_latest_recovery_email') ||
+        ''
+      ).trim().toLowerCase();
+      const lastReq = Number(
+        sessionStorage.getItem('srmart_recovery_cooldown_start') ||
+        localStorage.getItem(`srmart_recovery_requested_${activeEmail}`) ||
+        localStorage.getItem('srmart_latest_recovery_request_time') ||
+        0
+      );
+      if (lastReq > 0) {
+        const elapsed = Math.floor((Date.now() - lastReq) / 1000);
+        if (elapsed < 62) {
+          return 62 - elapsed;
+        }
+      }
+    } catch (e) {}
+    return 0;
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isUpdatingPasswordRef = useRef(false);
   const isSubmittingRecoveryRef = useRef(false);
@@ -395,9 +417,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.getItem('isPasswordRecovery') === 'true' ||
       safeStorage.getItem('srmart_active_recovery_session') === 'true';
 
+    const hasActiveConfirmSession =
+      recoveryStage === 'confirm' ||
+      safeSession.getItem('srmart_recovery_stage') === 'confirm';
+
     if (currentPath === '/forgot-password') {
       setIsForgotPassword(true);
-    } else if ((currentPath === '/login' || isReg) && !hasIncomingRecoveryToken && !isRecoveryActive) {
+      const savedStage = safeSession.getItem('srmart_recovery_stage');
+      if (savedStage === 'confirm') {
+        setRecoveryStage('confirm');
+      }
+    } else if ((currentPath === '/login' || isReg) && !hasIncomingRecoveryToken && !isRecoveryActive && !hasActiveConfirmSession) {
       safeSession.removeItem('srmart_is_forgot_password');
       safeSession.removeItem('srmart_recovery_stage');
       safeSession.removeItem('srmart_forgot_email');
@@ -1060,6 +1090,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setRecoverySendCount(1);
       safeSession.setItem('srmart_session_recovery_sends', '1');
       setCooldownSeconds(62);
+      safeSession.setItem('srmart_recovery_cooldown_start', String(Date.now()));
       setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
     } catch (err) {
       showError(err.message || 'Failed to send reset email. Please try again later.');
@@ -1108,6 +1139,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setRecoverySendCount(nextSends);
       safeSession.setItem('srmart_session_recovery_sends', String(nextSends));
       setCooldownSeconds(62);
+      safeSession.setItem('srmart_recovery_cooldown_start', String(Date.now()));
       setSuccessMessage(result.message || 'A fresh password reset link has been dispatched to your email.');
     } catch (err) {
       showError(err.message || 'Failed to send reset email. Please try again later.');
@@ -1183,6 +1215,16 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   const handleReturnToLogin = async () => {
+    if (recoveryStage === 'confirm') {
+      setIsForgotPassword(false);
+      if (forgotEmail && !loginEmail) {
+        setLoginEmail(forgotEmail);
+      }
+      window.history.replaceState(null, '', '/login');
+      handleNav('/login', null, { replace: true });
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       if (cancelPasswordRecovery) {
@@ -1498,6 +1540,24 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         >
                           ← Back to Sign In
                         </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecoveryStage('request');
+                            safeSession.setItem('srmart_recovery_stage', 'request');
+                            safeSession.removeItem('srmart_forgot_email');
+                            safeSession.removeItem('srmart_recovery_cooldown_start');
+                            setRecoverySendCount(0);
+                            safeSession.removeItem('srmart_session_recovery_sends');
+                            setForgotEmail('');
+                            setErrorMessage('');
+                            setSuccessMessage('');
+                          }}
+                          className="text-[11px] text-gray-400 hover:text-gray-700 cursor-pointer pt-0.5 transition-colors"
+                        >
+                          Send to a different email address
+                        </button>
                       </div>
                     );
                   })()}
@@ -1748,7 +1808,14 @@ export default function AuthPage({ currentPath, onNavigate }) {
                             type="button"
                             onClick={() => {
                               setIsForgotPassword(true);
-                              setRecoveryStage('request');
+                              const savedStage = safeSession.getItem('srmart_recovery_stage');
+                              const savedEmail = safeSession.getItem('srmart_forgot_email') || safeStorage.getItem('srmart_latest_recovery_email');
+                              if (savedStage === 'confirm' && savedEmail) {
+                                setRecoveryStage('confirm');
+                                setForgotEmail(savedEmail);
+                              } else {
+                                setRecoveryStage('request');
+                              }
                               setErrorMessage('');
                               setSuccessMessage('');
                               handleNav('/forgot-password', null, { replace: true });
