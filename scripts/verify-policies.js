@@ -259,6 +259,35 @@ assert(userProfileModalContent.includes('role="dialog"') && userProfileModalCont
 assert(productCardContent.includes('role="link"') && productCardContent.includes('onKeyDown='),
   'ProductCard.jsx provides full keyboard navigation accessibility');
 
+// 14. DEFENSE-IN-DEPTH HARDENING V2 (IMMUTABILITY NULL-SAFETY, UNSEND AUTH, SUSPENDED PRIVACY, 15MB PRE-COMPRESSION)
+console.log('\n--- 14. Testing Defense-In-Depth Hardening V2 ---');
+const chatDrawerPath = path.resolve('src/components/ChatDrawer.jsx');
+const chatDrawerContent = fs.readFileSync(chatDrawerPath, 'utf8');
+
+assert(schemaContent.includes('IF auth.uid() IS NULL THEN\n    RAISE EXCEPTION \'Authentication required to unsend messages.\';') &&
+       !schemaContent.includes('(auth.uid() IS NULL OR sender_id = auth.uid())'),
+  'unsend_message strictly requires authenticated session and cannot bypass sender check');
+
+assert(schemaContent.includes('IF NEW.id IS DISTINCT FROM OLD.id') &&
+       schemaContent.includes('IF NEW.text IS DISTINCT FROM OLD.text'),
+  'Immutability triggers use IS DISTINCT FROM to prevent NULL comparison bypasses');
+
+assert(schemaContent.includes('CREATE POLICY "Users can read own submitted reports"\n  ON public.reports FOR SELECT TO authenticated\n  USING (reporter_id = auth.uid());'),
+  'Reports table allows authenticated users to read their own submitted reports for multi-device sync');
+
+assert(!schemaContent.includes('CREATE POLICY "Allow read on suspended_emails"') &&
+       schemaContent.includes('REVOKE ALL ON public.suspended_emails FROM anon, authenticated, public;'),
+  'Suspended emails table read access is completely revoked from anon and authenticated');
+
+assert(mySpaceContent.includes('file.size > MAX_FILE_SIZE') && mySpaceContent.includes('15 * 1024 * 1024'),
+  'MySpace avatar upload enforces 15MB pre-compression ceiling to protect browser memory');
+
+assert(chatDrawerContent.includes('file.size > MAX_FILE_SIZE') && chatDrawerContent.includes('15 * 1024 * 1024'),
+  'Chat drawer image upload enforces 15MB pre-compression ceiling to protect browser memory');
+
+assert(chatServiceContent.includes('file.size > MAX_FILE_SIZE') && chatServiceContent.includes('15 * 1024 * 1024'),
+  'chatService.uploadChatImage enforces 15MB pre-compression ceiling to protect browser memory');
+
 console.log(`\n========================================`);
 console.log(`Summary: ${passedTests} Passed, ${failedTests} Failed`);
 console.log(`========================================\n`);

@@ -225,25 +225,9 @@ export const authService = {
         this._suspendedEmailsSupported = true;
         return data;
       }
-      if (error && (error.code === '42P01' || error.message?.includes('does not exist'))) {
+      if (error && (error.code === '42P01' || error.message?.includes('does not exist') || error.code === '42883')) {
         this._suspendedEmailsSupported = false;
         return false;
-      }
-    } catch (e) {}
-
-    try {
-      const { data: row, error } = await supabase
-        .from('suspended_emails')
-        .select('email')
-        .eq('email', cleanEmail)
-        .maybeSingle();
-      if (error && (error.code === '42P01' || error.message?.includes('does not exist') || error.code === 'PGRST204')) {
-        this._suspendedEmailsSupported = false;
-        return false;
-      }
-      if (row?.email) {
-        this._suspendedEmailsSupported = true;
-        return true;
       }
     } catch (e) {}
 

@@ -501,6 +501,29 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (!file.type || !file.type.startsWith('image/')) {
+      setToastMessage({
+        type: 'error',
+        title: 'Invalid File',
+        text: 'Please select a valid image file (JPEG, PNG, or WebP).',
+      });
+      setTimeout(() => setToastMessage(null), 5000);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    const MAX_FILE_SIZE = 15 * 1024 * 1024;
+    if (file.size > MAX_FILE_SIZE) {
+      setToastMessage({
+        type: 'error',
+        title: 'File Too Large',
+        text: 'Image size exceeds the 15 MB limit. Please select a smaller photo.',
+      });
+      setTimeout(() => setToastMessage(null), 5000);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setToastMessage({
         type: 'error',

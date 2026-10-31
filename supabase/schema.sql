@@ -68,13 +68,13 @@ GRANT UPDATE (full_name, department, year_of_study, phone, avatar_url, updated_a
 CREATE OR REPLACE FUNCTION public.enforce_profile_immutability()
 RETURNS TRIGGER AS $$
 BEGIN
-  IF NEW.id <> OLD.id THEN
+  IF NEW.id IS DISTINCT FROM OLD.id THEN
     RAISE EXCEPTION 'Profile ID cannot be altered.';
   END IF;
-  IF NEW.email <> OLD.email THEN
+  IF NEW.email IS DISTINCT FROM OLD.email THEN
     RAISE EXCEPTION 'Profile email must be updated through authentication provider.';
   END IF;
-  IF NEW.created_at <> OLD.created_at THEN
+  IF NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'Profile creation timestamp cannot be altered.';
   END IF;
   RETURN NEW;
@@ -291,13 +291,13 @@ CREATE POLICY "Sellers can delete their own listings"
 CREATE OR REPLACE FUNCTION public.enforce_listing_immutability()
 RETURNS TRIGGER AS $$
 BEGIN
-  IF NEW.id <> OLD.id THEN
+  IF NEW.id IS DISTINCT FROM OLD.id THEN
     RAISE EXCEPTION 'Listing ID cannot be altered.';
   END IF;
-  IF NEW.seller_id <> OLD.seller_id THEN
+  IF NEW.seller_id IS DISTINCT FROM OLD.seller_id THEN
     RAISE EXCEPTION 'Listing ownership cannot be transferred.';
   END IF;
-  IF NEW.created_at <> OLD.created_at THEN
+  IF NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'Listing creation timestamp cannot be altered.';
   END IF;
   RETURN NEW;
@@ -632,12 +632,15 @@ CREATE OR REPLACE FUNCTION public.enforce_message_immutability()
 RETURNS TRIGGER AS $$
 BEGIN
   -- Prevent altering message identity, conversation, or sender provenance
-  IF NEW.id <> OLD.id OR NEW.conversation_id <> OLD.conversation_id OR NEW.sender_id <> OLD.sender_id OR NEW.created_at <> OLD.created_at THEN
+  IF NEW.id IS DISTINCT FROM OLD.id 
+     OR NEW.conversation_id IS DISTINCT FROM OLD.conversation_id 
+     OR NEW.sender_id IS DISTINCT FROM OLD.sender_id 
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'Message identity, sender, and conversation provenance cannot be altered.';
   END IF;
 
   -- Prevent altering message content/text
-  IF NEW.text <> OLD.text THEN
+  IF NEW.text IS DISTINCT FROM OLD.text THEN
     RAISE EXCEPTION 'Message text is immutable once sent.';
   END IF;
 
@@ -717,19 +720,28 @@ DECLARE
   v_last_time TIMESTAMPTZ;
   v_count INT;
 BEGIN
+  -- Strictly require authenticated user session
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required to unsend messages.';
+  END IF;
+
   -- 1. Hard delete by message ID if provided, enforcing sender authorization
   IF p_message_id IS NOT NULL THEN
     SELECT conversation_id, sender_id INTO v_found_conv_id, v_sender_id
     FROM public.messages
     WHERE id = p_message_id;
 
-    IF v_found_conv_id IS NOT NULL THEN
-      v_conv_id := v_found_conv_id;
+    IF NOT FOUND OR v_sender_id IS NULL THEN
+      RETURN false;
     END IF;
 
     -- Enforce that an authenticated user can only unsend their own messages
-    IF auth.uid() IS NOT NULL AND v_sender_id IS NOT NULL AND v_sender_id <> auth.uid() THEN
+    IF v_sender_id IS DISTINCT FROM auth.uid() THEN
       RAISE EXCEPTION 'Unauthorized: only the original sender can unsend this message.';
+    END IF;
+
+    IF v_found_conv_id IS NOT NULL THEN
+      v_conv_id := v_found_conv_id;
     END IF;
 
     DELETE FROM public.messages WHERE id = p_message_id;
@@ -739,7 +751,7 @@ BEGIN
   IF v_conv_id IS NOT NULL AND p_text IS NOT NULL AND length(trim(p_text)) > 0 THEN
     DELETE FROM public.messages
     WHERE conversation_id = v_conv_id
-      AND (auth.uid() IS NULL OR sender_id = auth.uid())
+      AND sender_id = auth.uid()
       AND (
         text = p_text 
         OR TRIM(text) = TRIM(p_text)
@@ -748,12 +760,12 @@ BEGIN
   ELSIF v_conv_id IS NULL AND p_text IS NOT NULL AND length(trim(p_text)) > 0 THEN
     SELECT conversation_id INTO v_conv_id
     FROM public.messages
-    WHERE (auth.uid() IS NULL OR sender_id = auth.uid())
+    WHERE sender_id = auth.uid()
       AND (text = p_text OR TRIM(text) = TRIM(p_text))
     LIMIT 1;
 
     DELETE FROM public.messages
-    WHERE (auth.uid() IS NULL OR sender_id = auth.uid())
+    WHERE sender_id = auth.uid()
       AND (text = p_text OR TRIM(text) = TRIM(p_text));
   END IF;
 
@@ -860,6 +872,11 @@ CREATE POLICY "Authenticated users can submit reports"
   ON public.reports FOR INSERT TO authenticated 
   WITH CHECK (reporter_id = auth.uid());
 
+DROP POLICY IF EXISTS "Users can read own submitted reports" ON public.reports;
+CREATE POLICY "Users can read own submitted reports"
+  ON public.reports FOR SELECT TO authenticated
+  USING (reporter_id = auth.uid());
+
 
 -- =========================================================================
 -- 8. STORAGE BUCKET & POLICIES FOR 'listing-images'
@@ -958,8 +975,14 @@ CREATE POLICY "Users can delete own notifications"
 CREATE OR REPLACE FUNCTION public.enforce_notification_immutability()
 RETURNS TRIGGER AS $$
 BEGIN
-  IF NEW.id <> OLD.id OR NEW.user_id <> OLD.user_id OR NEW.type <> OLD.type OR NEW.title <> OLD.title OR NEW.body <> OLD.body OR NEW.created_at <> OLD.created_at THEN
-    RAISE EXCEPTION 'Notification content and recipient cannot be altered.';
+  IF NEW.id IS DISTINCT FROM OLD.id 
+     OR NEW.user_id IS DISTINCT FROM OLD.user_id 
+     OR NEW.type IS DISTINCT FROM OLD.type 
+     OR NEW.title IS DISTINCT FROM OLD.title 
+     OR NEW.body IS DISTINCT FROM OLD.body 
+     OR NEW.listing_id IS DISTINCT FROM OLD.listing_id
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'Notification content, listing association, and recipient cannot be altered.';
   END IF;
   RETURN NEW;
 END;
@@ -1959,24 +1982,21 @@ CREATE TABLE IF NOT EXISTS public.suspended_emails (
 
 ALTER TABLE public.suspended_emails ENABLE ROW LEVEL SECURITY;
 
+-- Revoke blanket public / client read access to protect student privacy
 DROP POLICY IF EXISTS "Allow read on suspended_emails" ON public.suspended_emails;
-CREATE POLICY "Allow read on suspended_emails"
-  ON public.suspended_emails FOR SELECT TO anon, authenticated
-  USING (true);
-
-REVOKE INSERT, UPDATE, DELETE ON public.suspended_emails FROM anon, authenticated;
-GRANT SELECT ON public.suspended_emails TO anon, authenticated;
+REVOKE ALL ON public.suspended_emails FROM anon, authenticated, public;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.suspended_emails TO service_role;
 
 CREATE OR REPLACE FUNCTION public.sync_suspended_email()
 RETURNS TRIGGER AS $$
 BEGIN
-  IF NEW.is_suspended = true AND (OLD.is_suspended IS DISTINCT FROM true) THEN
+  IF NEW.is_suspended = true AND (OLD IS NULL OR OLD.is_suspended IS DISTINCT FROM true) THEN
     IF NEW.email IS NOT NULL AND trim(NEW.email) <> '' THEN
       INSERT INTO public.suspended_emails (email, suspended_at)
       VALUES (lower(trim(NEW.email)), now())
       ON CONFLICT (email) DO NOTHING;
     END IF;
-  ELSIF NEW.is_suspended = false AND OLD.is_suspended = true THEN
+  ELSIF NEW.is_suspended = false AND (OLD IS NOT NULL AND OLD.is_suspended = true) THEN
     IF NEW.email IS NOT NULL AND trim(NEW.email) <> '' THEN
       DELETE FROM public.suspended_emails WHERE email = lower(trim(NEW.email));
     END IF;
@@ -1987,7 +2007,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 DROP TRIGGER IF EXISTS trg_sync_suspended_email ON public.profiles;
 CREATE TRIGGER trg_sync_suspended_email
-  AFTER UPDATE OF is_suspended ON public.profiles
+  AFTER INSERT OR UPDATE OF is_suspended ON public.profiles
   FOR EACH ROW
   EXECUTE FUNCTION public.sync_suspended_email();
 
@@ -2008,7 +2028,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
-GRANT EXECUTE ON FUNCTION public.is_email_suspended(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_email_suspended(TEXT) TO anon, authenticated, service_role;
 
 
 -- =========================================================================

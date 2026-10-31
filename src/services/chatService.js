@@ -691,6 +691,19 @@ export const chatService = {
   async uploadChatImage(userId, file) {
     if (!isSupabaseConfigured || !file) return null;
 
+    // Reject non-image files
+    if (file.type && !file.type.startsWith('image/')) {
+      console.warn('Rejected non-image file upload attempt in chat:', file.type);
+      return null;
+    }
+
+    // Pre-compression size limit: 15MB ceiling
+    const MAX_FILE_SIZE = 15 * 1024 * 1024;
+    if (file.size > MAX_FILE_SIZE) {
+      console.warn('Chat image file exceeds 15MB limit:', file.size);
+      return null;
+    }
+
     try {
       // 1. Resolve authentic user ID for storage RLS compliance
       let effectiveUserId = userId;

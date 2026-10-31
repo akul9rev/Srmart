@@ -2719,6 +2719,13 @@ export default function ChatDrawer({ onNavigate }) {
       return;
     }
 
+    const MAX_FILE_SIZE = 15 * 1024 * 1024;
+    if (file.size > MAX_FILE_SIZE) {
+      showToast('Image size exceeds the 15 MB limit. Please select a smaller photo.');
+      try { e.target.value = ''; } catch {}
+      return;
+    }
+
     if (imagePreviewUrl) {
       URL.revokeObjectURL(imagePreviewUrl);
     }
