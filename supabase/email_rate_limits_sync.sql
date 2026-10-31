@@ -32,6 +32,14 @@ BEGIN
     RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
   END IF;
 
+  -- Auto-deduplicate burst duplicate records created within 60 seconds of each other
+  DELETE FROM public.email_rate_limits a
+  USING public.email_rate_limits b
+  WHERE a.id > b.id
+    AND lower(trim(a.email)) = v_clean_email
+    AND a.rate_type = v_type
+    AND abs(extract(epoch from (a.requested_at - b.requested_at))) < 60;
+
   -- Count requests for this email + type in the last 1 hour
   SELECT count(*), min(requested_at)
   INTO v_count, v_oldest
@@ -77,6 +85,14 @@ BEGIN
   IF v_clean_email IS NULL OR length(v_clean_email) = 0 THEN
     RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
   END IF;
+
+  -- Auto-deduplicate burst duplicate records created within 60 seconds of each other
+  DELETE FROM public.email_rate_limits a
+  USING public.email_rate_limits b
+  WHERE a.id > b.id
+    AND lower(trim(a.email)) = v_clean_email
+    AND a.rate_type = v_type
+    AND abs(extract(epoch from (a.requested_at - b.requested_at))) < 60;
 
   -- De-duplicate: If a send for this email & type was already recorded within the last 60s, return current count without inserting
   IF EXISTS (

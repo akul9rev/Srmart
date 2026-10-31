@@ -2095,6 +2095,14 @@ BEGIN
     RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
   END IF;
 
+  -- Auto-deduplicate burst duplicate records created within 60 seconds of each other
+  DELETE FROM public.email_rate_limits a
+  USING public.email_rate_limits b
+  WHERE a.id > b.id
+    AND lower(trim(a.email)) = v_clean_email
+    AND a.rate_type = v_type
+    AND abs(extract(epoch from (a.requested_at - b.requested_at))) < 60;
+
   SELECT count(*), min(requested_at)
   INTO v_count, v_oldest
   FROM public.email_rate_limits
@@ -2140,6 +2148,14 @@ BEGIN
     RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
   END IF;
 
+  -- Auto-deduplicate burst duplicate records created within 60 seconds of each other
+  DELETE FROM public.email_rate_limits a
+  USING public.email_rate_limits b
+  WHERE a.id > b.id
+    AND lower(trim(a.email)) = v_clean_email
+    AND a.rate_type = v_type
+    AND abs(extract(epoch from (a.requested_at - b.requested_at))) < 60;
+
   -- De-duplicate: If a send for this email & type was already recorded within the last 60s, return current count without inserting
   IF EXISTS (
     SELECT 1 FROM public.email_rate_limits
@@ -2147,7 +2163,7 @@ BEGIN
       AND rate_type = v_type
       AND requested_at > now() - INTERVAL '60 seconds'
   ) THEN
-    SELECT count(*), min(requested_at)
+  SELECT count(*), min(requested_at)
     INTO v_count, v_oldest
     FROM public.email_rate_limits
     WHERE lower(trim(email)) = v_clean_email
@@ -2169,6 +2185,14 @@ BEGIN
   END IF;
 
   -- Check existing count within last 1 hour BEFORE inserting
+  -- Auto-deduplicate burst duplicate records created within 60 seconds of each other
+  DELETE FROM public.email_rate_limits a
+  USING public.email_rate_limits b
+  WHERE a.id > b.id
+    AND lower(trim(a.email)) = v_clean_email
+    AND a.rate_type = v_type
+    AND abs(extract(epoch from (a.requested_at - b.requested_at))) < 60;
+
   SELECT count(*), min(requested_at)
   INTO v_count, v_oldest
   FROM public.email_rate_limits

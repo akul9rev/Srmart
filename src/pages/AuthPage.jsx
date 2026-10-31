@@ -222,6 +222,15 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [resendNotice, setResendNotice] = useState('');
   const [rateLimitSyncTick, setRateLimitSyncTick] = useState(0);
+  const [recoverySendCount, setRecoverySendCount] = useState(() => {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        const saved = sessionStorage.getItem('srmart_session_recovery_sends');
+        return saved ? Number(saved) : 0;
+      } catch (e) {}
+    }
+    return 0;
+  });
 
   // Cross-device synchronization for resend / recovery limits between mobile and PC
   useEffect(() => {
@@ -667,6 +676,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
     }
     setIsRegister(toRegister);
+    setRecoverySendCount(0);
+    safeSession.removeItem('srmart_session_recovery_sends');
     setIsForgotPassword(false);
     setRecoveryStage('request');
     setErrorMessage('');
@@ -1046,6 +1057,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.setItem('srmart_recovery_stage', 'confirm');
       safeSession.setItem('srmart_forgot_email', email);
       safeStorage.setItem('srmart_latest_recovery_email', email);
+      setRecoverySendCount(1);
+      safeSession.setItem('srmart_session_recovery_sends', '1');
       setCooldownSeconds(62);
       setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
     } catch (err) {
@@ -1091,6 +1104,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
         return;
       }
 
+      const nextSends = (recoverySendCount || 1) + 1;
+      setRecoverySendCount(nextSends);
+      safeSession.setItem('srmart_session_recovery_sends', String(nextSends));
       setCooldownSeconds(62);
       setSuccessMessage(result.message || 'A fresh password reset link has been dispatched to your email.');
     } catch (err) {
@@ -1449,25 +1465,30 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                   {(() => {
                     const status = getSyncedRateLimitStatus(forgotEmail, 'recovery');
+                    const sessionSends = recoverySendCount || (typeof window !== 'undefined' && window.sessionStorage && sessionStorage.getItem('srmart_session_recovery_sends') ? Number(sessionStorage.getItem('srmart_session_recovery_sends')) : 1);
+                    const effectiveRemaining = status.isLimited
+                      ? 0
+                      : Math.max(0, 3 - sessionSends);
+                    const isExhausted = status.isLimited || effectiveRemaining <= 0 || sessionSends >= 3;
                     return (
                       <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
                         <button
                           type="button"
-                          disabled={status.isLimited || cooldownSeconds > 0 || isSubmitting}
+                          disabled={isExhausted || cooldownSeconds > 0 || isSubmitting}
                           onClick={handleResendRecoveryEmail}
                           className={`text-xs font-semibold py-2.5 px-4 rounded-xl transition-all ${
-                            status.isLimited || cooldownSeconds > 0
+                            isExhausted || cooldownSeconds > 0
                               ? 'text-gray-400 bg-gray-100 cursor-not-allowed opacity-80'
                               : 'text-black bg-gray-100 hover:bg-gray-200 cursor-pointer active:scale-98'
                           }`}
                         >
                           {isSubmitting
                             ? 'Sending Reset Link...'
-                            : status.isLimited
-                            ? `Hourly limit reached (3/3 sent) • Try again in ${status.minutesLeft}m`
+                            : isExhausted
+                            ? `Hourly limit reached (3/3 sent) • Try again in ${status.minutesLeft || 60}m`
                             : cooldownSeconds > 0
-                            ? `Resend link in ${cooldownSeconds}s (${status.remainingAttempts} left)`
-                            : `Didn't receive email? Resend link (${status.remainingAttempts} left)`}
+                            ? `Resend link in ${cooldownSeconds}s (${effectiveRemaining} left)`
+                            : `Didn't receive email? Resend link (${effectiveRemaining} left)`}
                         </button>
 
                         <button

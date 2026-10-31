@@ -969,6 +969,8 @@ export const authService = {
       throw new Error(`Hourly limit reached: 3 password reset links have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${status.minutesLeft} minute${status.minutesLeft > 1 ? 's' : ''}.`);
     }
 
+    const countBefore = status?.count || 0;
+
     // Multi-target device spam guard: Prevent a single device from spamming requests across many different accounts
     if (typeof window !== 'undefined' && window.sessionStorage) {
       try {
@@ -1025,11 +1027,21 @@ export const authService = {
       throw new Error(formatAuthError(error));
     }
 
-    // Record server rate limit only after successful dispatch
+    // Check if the database trigger on auth.users already recorded this dispatch
     try {
-      await recordServerRateLimit(cleanEmail, 'recovery');
+      const liveStatus = await fetchServerRateLimit(cleanEmail, 'recovery');
+      if (liveStatus && liveStatus.count > countBefore) {
+        // Database trigger on auth.users already recorded this attempt!
+        // Do NOT call recordServerRateLimit (which would insert a duplicate row and double-decrement)
+        applyServerRateLimitToLocal(cleanEmail, 'recovery', liveStatus);
+      } else {
+        // No database trigger recorded it automatically, record once via RPC
+        await recordServerRateLimit(cleanEmail, 'recovery');
+      }
     } catch (e) {
-      console.warn('Failed to record recovery rate limit:', e);
+      try {
+        await recordServerRateLimit(cleanEmail, 'recovery');
+      } catch (err2) {}
     }
 
     return {

@@ -1016,6 +1016,62 @@ SELECT * FROM public.get_listings_cleanup_summary();
 -- =========================================================================
 -- Email Rate Limits De-Duplication Fix (Prevents double counting between RPC and trigger)
 -- =========================================================================
+-- RPC: Check rate limit for any email & type (max 3 per hour) with burst deduplication
+CREATE OR REPLACE FUNCTION public.check_email_rate_limit(p_email TEXT, p_type TEXT DEFAULT 'recovery')
+RETURNS jsonb AS $
+DECLARE
+  v_clean_email TEXT := lower(trim(p_email));
+  v_type TEXT := COALESCE(NULLIF(trim(p_type), ''), 'recovery');
+  v_count INT;
+  v_oldest TIMESTAMPTZ;
+  v_minutes_left INT := 0;
+BEGIN
+  IF v_clean_email IS NULL OR length(v_clean_email) = 0 THEN
+    RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
+  END IF;
+
+  -- Auto-deduplicate burst duplicate records created within 60 seconds of each other
+  DELETE FROM public.email_rate_limits a
+  USING public.email_rate_limits b
+  WHERE a.id > b.id
+    AND lower(trim(a.email)) = v_clean_email
+    AND a.rate_type = v_type
+    AND abs(extract(epoch from (a.requested_at - b.requested_at))) < 60;
+
+  -- Count requests for this email + type in the last 1 hour
+  SELECT count(*), min(requested_at)
+  INTO v_count, v_oldest
+  FROM public.email_rate_limits
+  WHERE lower(trim(email)) = v_clean_email
+    AND rate_type = v_type
+    AND requested_at > now() - INTERVAL '1 hour';
+
+  IF v_count >= 3 THEN
+    v_minutes_left := GREATEST(1, CEIL(EXTRACT(EPOCH FROM ((v_oldest + INTERVAL '1 hour') - now())) / 60));
+    RETURN jsonb_build_object(
+      'allowed', false,
+      'is_limited', true,
+      'count', v_count,
+      'max', 3,
+      'remaining_attempts', 0,
+      'minutes_left', v_minutes_left,
+      'message', 'Hourly limit reached: 3 requests have already been sent to this email in the last hour.'
+    );
+  END IF;
+
+  RETURN jsonb_build_object(
+    'allowed', true,
+    'is_limited', false,
+    'count', v_count,
+    'max', 3,
+    'remaining_attempts', (3 - v_count),
+    'minutes_left', 0
+  );
+END;
+$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+GRANT EXECUTE ON FUNCTION public.check_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.record_email_rate_limit(p_email TEXT, p_type TEXT DEFAULT 'recovery')
 RETURNS jsonb AS $$
 DECLARE
@@ -1028,6 +1084,14 @@ BEGIN
   IF v_clean_email IS NULL OR length(v_clean_email) = 0 THEN
     RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
   END IF;
+
+  -- Auto-deduplicate burst duplicate records created within 60 seconds of each other
+  DELETE FROM public.email_rate_limits a
+  USING public.email_rate_limits b
+  WHERE a.id > b.id
+    AND lower(trim(a.email)) = v_clean_email
+    AND a.rate_type = v_type
+    AND abs(extract(epoch from (a.requested_at - b.requested_at))) < 60;
 
   -- De-duplicate: If a send for this email & type was already recorded within the last 60s, return current count without inserting
   IF EXISTS (
