@@ -258,3 +258,101 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 GRANT EXECUTE ON FUNCTION public.is_email_suspended(TEXT) TO anon, authenticated, service_role;
+
+
+-- 8. REVOKE CANCEL_EMAIL_RATE_LIMIT FROM ANON & AUTHENTICATED (Prevent Rate Limit Erasure)
+REVOKE EXECUTE ON FUNCTION public.cancel_email_rate_limit(TEXT, TEXT) FROM anon, authenticated, public;
+GRANT EXECUTE ON FUNCTION public.cancel_email_rate_limit(TEXT, TEXT) TO service_role;
+
+
+-- 9. PREVENT NULL COMPARISON BYPASSES IN CONVERSATION IMMUTABILITY
+CREATE OR REPLACE FUNCTION public.validate_conversation_participants()
+RETURNS TRIGGER AS $$
+DECLARE
+  actual_seller_id UUID;
+BEGIN
+  -- Strict Immutability on UPDATE: Allow listing dissociation (ON DELETE SET NULL)
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.listing_id IS NULL THEN
+      -- Listing was deleted or dissociated; preserve conversations and messages
+      IF NEW.id IS DISTINCT FROM OLD.id 
+         OR NEW.buyer_id IS DISTINCT FROM OLD.buyer_id 
+         OR NEW.seller_id IS DISTINCT FROM OLD.seller_id THEN
+        RAISE EXCEPTION 'Conversation identity, buyer, and seller cannot be altered.';
+      END IF;
+      RETURN NEW;
+    END IF;
+
+    IF NEW.id IS DISTINCT FROM OLD.id 
+       OR (NEW.listing_id IS DISTINCT FROM OLD.listing_id)
+       OR NEW.buyer_id IS DISTINCT FROM OLD.buyer_id 
+       OR NEW.seller_id IS DISTINCT FROM OLD.seller_id THEN
+      RAISE EXCEPTION 'Conversation identity, listing, buyer, and seller cannot be altered.';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- Validation on INSERT
+  IF NEW.buyer_id = NEW.seller_id THEN
+    RAISE EXCEPTION 'Buyer and seller cannot be the same user.';
+  END IF;
+
+  SELECT seller_id INTO actual_seller_id FROM public.listings WHERE id = NEW.listing_id;
+  IF actual_seller_id IS NULL THEN
+    RAISE EXCEPTION 'Listing does not exist.';
+  END IF;
+
+  IF NEW.seller_id <> actual_seller_id THEN
+    RAISE EXCEPTION 'Seller ID must match the actual owner of the listing.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+
+-- 10. ENFORCE AUTHENTICATION IN REPORT SUBMISSION TRIGGER
+CREATE OR REPLACE FUNCTION public.validate_report_submission()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_seller_id UUID;
+  v_recent_count INT;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required to submit reports.';
+  END IF;
+
+  IF NEW.reporter_id IS NULL OR NEW.reporter_id <> auth.uid() THEN
+    NEW.reporter_id := auth.uid();
+  END IF;
+
+  IF NEW.listing_id IS NULL THEN
+    RAISE EXCEPTION 'A report must reference a valid listing.';
+  END IF;
+
+  SELECT seller_id INTO v_seller_id FROM public.listings WHERE id = NEW.listing_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Reported listing does not exist.';
+  END IF;
+
+  IF v_seller_id IS NOT NULL AND v_seller_id = auth.uid() THEN
+    RAISE EXCEPTION 'You cannot report your own listing.';
+  END IF;
+
+  SELECT count(*) INTO v_recent_count
+  FROM public.reports
+  WHERE reporter_id = auth.uid() AND created_at > (now() - interval '10 minutes');
+
+  IF v_recent_count >= 10 THEN
+    RAISE EXCEPTION 'Too many reports submitted recently. Please try again later.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+
+-- 11. REVOKE UPDATE PERMISSIONS ON SAVED_ITEMS (Immutable Association Table)
+REVOKE UPDATE ON public.saved_items FROM anon, authenticated, public;
+
+

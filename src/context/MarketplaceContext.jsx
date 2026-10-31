@@ -5159,6 +5159,11 @@ export function MarketplaceProvider({ children }) {
     const previousStatus = target?.status || 'available';
     const isTargetSold = previousStatus === 'sold';
 
+    // Upfront ownership verification
+    if (target?.seller_id && currentUser?.id && String(target.seller_id) !== String(currentUser.id)) {
+      throw new Error('Unauthorized: You can only modify your own listings.');
+    }
+
     if (isTargetSold && target) {
       const now = Date.now();
       const pastGrace = Boolean(
@@ -5355,7 +5360,7 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
-  const deleteListing = async (listingId) => {
+  const deleteListing = async (listingId, options = {}) => {
     const target = products.find((p) => p.id === listingId || p.slug === listingId);
     const targetId = target?.id || listingId;
     const targetSlug = target?.slug || listingId;
@@ -5363,6 +5368,11 @@ export function MarketplaceProvider({ children }) {
     const previousProducts = products;
     const previousSaved = savedProductIds;
     const previousConvs = conversations;
+
+    // Upfront ownership verification
+    if (!options.isAutoModeration && target?.seller_id && currentUser?.id && String(target.seller_id) !== String(currentUser.id)) {
+      throw new Error('Unauthorized: You can only delete your own listings.');
+    }
 
     // 1. Optimistically purge from local state and local storage
     setProducts((prev) => {
@@ -5831,7 +5841,7 @@ export function MarketplaceProvider({ children }) {
 
       // If auto-moderation threshold was reached, purge from marketplace locally right away
       if (res?.listingAutoDeleted && (res?.listingId || targetListingId)) {
-        deleteListing(res?.listingId || targetListingId).catch(() => {});
+        deleteListing(res?.listingId || targetListingId, { isAutoModeration: true }).catch(() => {});
       }
 
       // Permanently record submitted report for persistent listing alerts

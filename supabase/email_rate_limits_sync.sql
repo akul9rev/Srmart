@@ -169,7 +169,8 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 -- Grant execution to client roles
 GRANT EXECUTE ON FUNCTION public.check_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.cancel_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.cancel_email_rate_limit(TEXT, TEXT) FROM anon, authenticated, public;
+GRANT EXECUTE ON FUNCTION public.cancel_email_rate_limit(TEXT, TEXT) TO service_role;
 GRANT EXECUTE ON FUNCTION public.check_recovery_rate_limit(TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_recovery_attempt(TEXT) TO anon, authenticated;
 

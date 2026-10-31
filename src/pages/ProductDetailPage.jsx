@@ -783,6 +783,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const handleConfirmMarkSold = async () => {
     if (!product) return;
+    if (!isOwner) {
+      showToast('Unauthorized: You can only mark your own listings as sold.');
+      setConfirmSoldModalOpen(false);
+      return;
+    }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       showToast("You're offline. Please check your connection and try again.");
       setConfirmSoldModalOpen(false);

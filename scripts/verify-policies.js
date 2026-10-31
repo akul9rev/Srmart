@@ -288,6 +288,45 @@ assert(chatDrawerContent.includes('file.size > MAX_FILE_SIZE') && chatDrawerCont
 assert(chatServiceContent.includes('file.size > MAX_FILE_SIZE') && chatServiceContent.includes('15 * 1024 * 1024'),
   'chatService.uploadChatImage enforces 15MB pre-compression ceiling to protect browser memory');
 
+// 15. DEFENSE-IN-DEPTH HARDENING V3 (RATE LIMIT REVOCATION, EDGE SSRF, CONVERSATION IMMUTABILITY, IDOR FIREWALLS)
+console.log('\n--- 15. Testing Defense-In-Depth Hardening V3 ---');
+const storageEdgePath = path.resolve('functions/storage/[[path]].js');
+const storageEdgeContent = fs.readFileSync(storageEdgePath, 'utf8');
+
+const listingsEdgePath = path.resolve('functions/api/listings.js');
+const listingsEdgeContent = fs.readFileSync(listingsEdgePath, 'utf8');
+
+assert(schemaContent.includes('REVOKE EXECUTE ON FUNCTION public.cancel_email_rate_limit(TEXT, TEXT) FROM anon, authenticated, public;') &&
+       schemaContent.includes('GRANT EXECUTE ON FUNCTION public.cancel_email_rate_limit(TEXT, TEXT) TO service_role;'),
+  'cancel_email_rate_limit is revoked from anon and authenticated to prevent rate-limit erasure attacks');
+
+assert(schemaContent.includes('REVOKE UPDATE ON public.saved_items FROM anon, authenticated, public;'),
+  'Direct UPDATE on saved_items table is revoked from anon and authenticated');
+
+assert(schemaContent.includes('IF NEW.id IS DISTINCT FROM OLD.id \n         OR NEW.buyer_id IS DISTINCT FROM OLD.buyer_id \n         OR NEW.seller_id IS DISTINCT FROM OLD.seller_id THEN'),
+  'validate_conversation_participants uses IS DISTINCT FROM to prevent NULL comparison bypasses');
+
+assert(schemaContent.includes('IF auth.uid() IS NULL THEN\n    RAISE EXCEPTION \'Authentication required to submit reports.\';\n  END IF;'),
+  'validate_report_submission strictly requires authenticated session');
+
+assert(storageEdgeContent.includes("decodedPath.startsWith('/storage/v1/object/public/listing-images/')") &&
+       storageEdgeContent.includes('decodeURIComponent(url.pathname)'),
+  'Edge storage proxy strictly enforces public listing-images prefix and blocks path traversal');
+
+assert(listingsEdgeContent.includes("const status = ['available', 'sold'].includes(rawStatus) ? rawStatus : 'available';"),
+  'Public listings edge API restricts status parameter strictly to available or sold');
+
+assert(detailContent.includes('if (!isOwner) {') && detailContent.includes('Unauthorized: You can only mark your own listings as sold'),
+  'ProductDetailPage guards handleConfirmMarkSold against unauthorized client calls');
+
+assert(contextContent.includes('Unauthorized: You can only modify your own listings') &&
+       contextContent.includes('Unauthorized: You can only delete your own listings'),
+  'MarketplaceContext validates seller ownership before optimistic mutations or event broadcasts');
+
+assert(listingServiceContent.includes('const activeUserId = sessionData?.session?.user?.id;') &&
+       listingServiceContent.includes("throw new Error('Please sign in to report this listing.');"),
+  'listingService.submitReport strictly requires authentic session without untrusted caller fallback');
+
 console.log(`\n========================================`);
 console.log(`Summary: ${passedTests} Passed, ${failedTests} Failed`);
 console.log(`========================================\n`);

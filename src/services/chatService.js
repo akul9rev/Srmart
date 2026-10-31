@@ -2082,6 +2082,10 @@ export const chatService = {
                 logger.warn('[SECURITY] Unauthorized unsend attempt: current user does not match sender');
                 return false;
               }
+              if (activeAuthId && targetMsg.sender_id && String(targetMsg.sender_id) !== String(activeAuthId)) {
+                logger.warn('[SECURITY] Unauthorized unsend attempt: active session does not match sender');
+                return false;
+              }
               idsToDelete.add(String(targetMsg.id));
               if (!targetMessageText) targetMessageText = targetMsg.text;
               if (!targetSenderId) targetSenderId = targetMsg.sender_id;

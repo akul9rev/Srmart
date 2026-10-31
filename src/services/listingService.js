@@ -1844,11 +1844,10 @@ export const listingService = {
 
     const { data: sessionData } = await supabase.auth.getSession();
     const activeUserId = sessionData?.session?.user?.id;
-    const effectiveReporterId = activeUserId || (isUUID(String(reporterId)) ? String(reporterId) : null);
-
-    if (!effectiveReporterId) {
+    if (!activeUserId) {
       throw new Error('Please sign in to report this listing.');
     }
+    const effectiveReporterId = activeUserId;
 
     const trimmedDesc = description ? String(description).trim() : '';
     if (!trimmedDesc || trimmedDesc.length < 2) {

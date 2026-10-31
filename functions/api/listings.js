@@ -32,7 +32,8 @@ export async function onRequest(context) {
   const category = (url.searchParams.get('category') || 'All').trim();
   const searchQuery = (url.searchParams.get('searchQuery') || '').trim().toLowerCase();
   const sortBy = (url.searchParams.get('sortBy') || 'recent').trim().toLowerCase();
-  const status = (url.searchParams.get('status') || 'available').trim().toLowerCase();
+  const rawStatus = (url.searchParams.get('status') || 'available').trim().toLowerCase();
+  const status = ['available', 'sold'].includes(rawStatus) ? rawStatus : 'available';
 
   // Build canonical cache key with 15s bucketing for delta sync to eliminate cache fragmentation
   const canonicalParams = new URLSearchParams();

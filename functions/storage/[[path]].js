@@ -20,9 +20,21 @@ export async function onRequest(context) {
     });
   }
 
-  // Block directory traversal attempts
-  if (url.pathname.includes('..')) {
+  // Block directory traversal and SSRF attempts
+  let decodedPath = '';
+  try {
+    decodedPath = decodeURIComponent(url.pathname);
+  } catch (e) {
+    return new Response('Invalid path encoding', { status: 400 });
+  }
+
+  if (decodedPath.includes('..') || url.pathname.toLowerCase().includes('%2e')) {
     return new Response('Invalid path', { status: 400 });
+  }
+
+  // Strictly enforce that the proxy ONLY handles public listing-images objects
+  if (!decodedPath.startsWith('/storage/v1/object/public/listing-images/')) {
+    return new Response('Forbidden: Only public listing images may be proxied.', { status: 403 });
   }
 
   // Derive target Supabase storage URL

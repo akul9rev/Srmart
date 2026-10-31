@@ -225,7 +225,18 @@ export const savedService = {
   async toggleSaveListing(userId, listingId, isCurrentlySaved) {
     if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return !isCurrentlySaved;
 
-    const userKey = String(userId);
+    // Verify authenticated session matches caller to prevent cross-account cache poisoning
+    let effectiveUserId = userId;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData?.session?.user?.id) {
+        effectiveUserId = sessionData.session.user.id;
+      }
+    } catch (e) {}
+
+    if (!effectiveUserId || !isUUID(String(effectiveUserId))) return !isCurrentlySaved;
+
+    const userKey = String(effectiveUserId);
     // Optimistically update in-memory savedIdsCache to prevent redundant queries
     const cachedEntry = savedIdsCache.get(userKey);
     if (cachedEntry && Array.isArray(cachedEntry.data)) {
@@ -249,7 +260,7 @@ export const savedService = {
       const { error } = await supabase
         .from('saved_items')
         .delete()
-        .eq('user_id', userId)
+        .eq('user_id', effectiveUserId)
         .eq('listing_id', listingId);
 
       if (error) {
@@ -262,7 +273,7 @@ export const savedService = {
       const { error } = await supabase
         .from('saved_items')
         .upsert(
-          { user_id: userId, listing_id: listingId },
+          { user_id: effectiveUserId, listing_id: listingId },
           { onConflict: 'user_id, listing_id' }
         );
 

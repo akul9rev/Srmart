@@ -502,6 +502,8 @@ CREATE POLICY "Users can remove their own saved items"
     )
   );
 
+REVOKE UPDATE ON public.saved_items FROM anon, authenticated, public;
+
 
 -- =========================================================================
 -- 5. CONVERSATIONS TABLE
@@ -538,16 +540,18 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF NEW.listing_id IS NULL THEN
       -- Listing was deleted or dissociated; preserve conversations and messages
-      IF NEW.id <> OLD.id OR NEW.buyer_id <> OLD.buyer_id OR NEW.seller_id <> OLD.seller_id THEN
+      IF NEW.id IS DISTINCT FROM OLD.id 
+         OR NEW.buyer_id IS DISTINCT FROM OLD.buyer_id 
+         OR NEW.seller_id IS DISTINCT FROM OLD.seller_id THEN
         RAISE EXCEPTION 'Conversation identity, buyer, and seller cannot be altered.';
       END IF;
       RETURN NEW;
     END IF;
 
-    IF NEW.id <> OLD.id 
+    IF NEW.id IS DISTINCT FROM OLD.id 
        OR (NEW.listing_id IS DISTINCT FROM OLD.listing_id)
-       OR NEW.buyer_id <> OLD.buyer_id 
-       OR NEW.seller_id <> OLD.seller_id THEN
+       OR NEW.buyer_id IS DISTINCT FROM OLD.buyer_id 
+       OR NEW.seller_id IS DISTINCT FROM OLD.seller_id THEN
       RAISE EXCEPTION 'Conversation identity, listing, buyer, and seller cannot be altered.';
     END IF;
     RETURN NEW;
@@ -1481,6 +1485,10 @@ DECLARE
   v_seller_id UUID;
   v_recent_count INT;
 BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required to submit reports.';
+  END IF;
+
   IF NEW.reporter_id IS NULL OR NEW.reporter_id <> auth.uid() THEN
     NEW.reporter_id := auth.uid();
   END IF;
@@ -2210,7 +2218,8 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 GRANT EXECUTE ON FUNCTION public.check_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.cancel_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.cancel_email_rate_limit(TEXT, TEXT) FROM anon, authenticated, public;
+GRANT EXECUTE ON FUNCTION public.cancel_email_rate_limit(TEXT, TEXT) TO service_role;
 GRANT EXECUTE ON FUNCTION public.check_recovery_rate_limit(TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_recovery_attempt(TEXT) TO anon, authenticated;
 
