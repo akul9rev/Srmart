@@ -130,12 +130,35 @@ export default function AuthPage({ currentPath, onNavigate }) {
     };
   }, [currentPath, isForgotPassword]);
 
-  const handleNav = (path, e) => {
+  const getSafeInitialPage = () => {
+    const candidates = [
+      safeSession.getItem('authRedirectUrl'),
+      safeSession.getItem('srmart_auth_entry_path'),
+      safeSession.getItem('srmart_prev_path'),
+      safeSession.getItem('srmart_initial_open_page'),
+    ];
+    for (const cand of candidates) {
+      if (cand && typeof cand === 'string') {
+        const cleanStored = cand.split('?')[0];
+        const isStoredAuth = cleanStored === '/login' || cleanStored === '/register' || cleanStored === '/signup' || cleanStored === '/auth' || cleanStored === '/forgot-password';
+        if (!isStoredAuth && cand.startsWith('/') && !cand.startsWith('//') && !cand.includes('://')) {
+          return cand;
+        }
+      }
+    }
+    return '/';
+  };
+
+  const handleNav = (path, e, options = {}) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     if (typeof onNavigate === 'function') {
-      onNavigate(path);
+      onNavigate(path, options);
     } else if (typeof window !== 'undefined') {
-      window.history.pushState({}, '', path);
+      if (options && options.replace) {
+        window.history.replaceState({}, '', path);
+      } else {
+        window.history.pushState({}, '', path);
+      }
       window.dispatchEvent(new Event('popstate'));
     }
   };
@@ -309,9 +332,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
       if (isGoogleAuth && isProfileIncomplete) {
         safeSession.removeItem('srmart_pending_google_auth');
-        handleNav('/myspace?edit=true');
+        handleNav('/myspace?edit=true', null, { replace: true });
       } else {
-        handleNav('/');
+        const dest = getSafeInitialPage();
+        handleNav(dest, null, { replace: true });
       }
     }
   }, [currentUser, isForgotPassword, recoveryStage, isPasswordRecoveryMode, currentPath, isTokenAlreadyUsedSync, onNavigate]);
@@ -622,6 +646,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
     const targetPath = toRegister ? '/register' : '/login';
     window.history.replaceState(null, '', targetPath);
+    handleNav(targetPath, null, { replace: true });
     if (currentPath !== targetPath) {
       handleNav(targetPath);
     }
@@ -629,7 +654,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   const finishAuthAndRedirect = () => {
     let redirectUrl = '/';
-    const stored = safeSession.getItem('authRedirectUrl');
+    const stored = safeSession.getItem('authRedirectUrl') || safeSession.getItem('srmart_auth_entry_path') || safeSession.getItem('srmart_prev_path') || safeSession.getItem('srmart_initial_open_page');
     if (stored && typeof stored === 'string') {
       safeSession.removeItem('authRedirectUrl');
       const cleanStored = stored.split('?')[0];
@@ -639,7 +664,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         redirectUrl = stored;
       }
     }
-    handleNav(redirectUrl);
+    handleNav(redirectUrl, null, { replace: true });
   };
 
   const googleClientId = (
@@ -1127,7 +1152,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setIsPasswordRecoveryMode(false);
     }
     window.history.replaceState(null, '', '/login');
-    handleNav('/login');
+    handleNav('/login', null, { replace: true });
   };
 
   if (currentUser && !isForgotPassword && recoveryStage !== 'reset') {
@@ -1177,24 +1202,27 @@ export default function AuthPage({ currentPath, onNavigate }) {
           </span>
         </a>
 
-        {!(isForgotPassword && recoveryStage === 'reset') && (
-          <button 
-            onClick={async () => {
-              if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' || safeStorage.getItem('srmart_active_recovery_session') === 'true') {
-                if (cancelPasswordRecovery) await cancelPasswordRecovery();
-                if (typeof window !== 'undefined' && window.history?.replaceState) {
-                  try {
-                    window.history.replaceState(null, '', '/');
-                  } catch (e) {}
-                }
-              }
-              handleNav('/');
-            }}
-            className="text-xs font-semibold text-black bg-white/90 hover:bg-white px-4 py-2 rounded-full border border-black/10 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <span>← Back to Marketplace</span>
-          </button>
-        )}
+        <button 
+          onClick={async () => {
+            if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' || safeStorage.getItem('srmart_active_recovery_session') === 'true') {
+              if (cancelPasswordRecovery) await cancelPasswordRecovery();
+            }
+            const returnTarget = getSafeInitialPage();
+            handleNav(returnTarget);
+          }}
+          className="text-xs font-semibold text-black bg-white/90 hover:bg-white px-4 py-2 rounded-full border border-black/10 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+        >
+          <span>← Back to {
+            (() => {
+              const target = getSafeInitialPage();
+              if (target.startsWith('/product/')) return 'Listing';
+              if (target.startsWith('/browse')) return 'Browse';
+              if (target.startsWith('/myspace')) return 'MySpace';
+              if (target.startsWith('/publish')) return 'Sell';
+              return 'Marketplace';
+            })()
+          }</span>
+        </button>
       </header>
 
       {/* Main Container - Spacious Glass Floating Card */}
@@ -1521,13 +1549,33 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       {isSubmitting ? 'Updating Password...' : 'Update Password'}
                     </button>
 
-                    <div className="text-center pt-2">
+                    <div className="text-center pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
                       <button
                         type="button"
                         onClick={handleReturnToLogin}
                         className="text-xs font-semibold text-gray-500 hover:text-black cursor-pointer"
                       >
                         ← Cancel and back to Sign In
+                      </button>
+                      <span className="hidden sm:inline text-gray-300">•</span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (cancelPasswordRecovery) await cancelPasswordRecovery();
+                          const returnTarget = getSafeInitialPage();
+                          handleNav(returnTarget);
+                        }}
+                        className="text-xs font-semibold text-gray-500 hover:text-black cursor-pointer"
+                      >
+                        or return to {
+                          (() => {
+                            const target = getSafeInitialPage();
+                            if (target.startsWith('/product/')) return 'listing';
+                            if (target.startsWith('/browse')) return 'browse';
+                            if (target.startsWith('/myspace')) return 'myspace';
+                            return 'marketplace';
+                          })()
+                        }
                       </button>
                     </div>
                   </form>
@@ -1626,7 +1674,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                               setRecoveryStage('request');
                               setErrorMessage('');
                               setSuccessMessage('');
-                              handleNav('/forgot-password');
+                              handleNav('/forgot-password', null, { replace: true });
                             }}
                             className="text-xs font-semibold text-black hover:underline cursor-pointer"
                           >

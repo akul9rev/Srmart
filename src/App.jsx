@@ -39,9 +39,35 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       (typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_session') === 'true')
     ));
 
+  const getSafeReturnPath = () => {
+    try {
+      if (typeof sessionStorage === 'undefined') return '/';
+      const candidates = [
+        sessionStorage.getItem('authRedirectUrl'),
+        sessionStorage.getItem('srmart_auth_entry_path'),
+        sessionStorage.getItem('srmart_prev_path'),
+        sessionStorage.getItem('srmart_initial_open_page'),
+      ];
+      for (const cand of candidates) {
+        if (cand && typeof cand === 'string') {
+          const clean = cand.split('?')[0];
+          const isAuth = clean === '/login' || clean === '/register' || clean === '/signup' || clean === '/auth' || clean === '/forgot-password';
+          if (!isAuth && cand.startsWith('/') && !cand.startsWith('//') && !cand.includes('://')) {
+            return cand;
+          }
+        }
+      }
+    } catch {}
+    return '/';
+  };
+
   useEffect(() => {
     if (currentUser && isAuthRoute && !isRecovery && !isForgotPasswordPage) {
-      navigate('/');
+      const safeReturn = getSafeReturnPath();
+      try {
+        sessionStorage.removeItem('authRedirectUrl');
+      } catch (e) {}
+      navigate(safeReturn, { replace: true });
     }
   }, [currentUser, isAuthRoute, isRecovery, isForgotPasswordPage, navigate]);
 
@@ -137,7 +163,19 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   }
 
   const contentToRender = (currentUser && isAuthRoute && !isRecovery && !isForgotPasswordPage)
-    ? <HomePage onNavigate={navigate} />
+    ? (() => {
+        const dest = getSafeReturnPath();
+        if (dest === '/' || dest === '') return <HomePage onNavigate={navigate} />;
+        if (dest.startsWith('/product/')) {
+          const rawSlug = dest.replace('/product/', '').replace(/\/+$/, '').split('?')[0];
+          return <ProductDetailPage slug={rawSlug} onNavigate={navigate} />;
+        }
+        if (dest === '/browse') return <BrowsePage onNavigate={navigate} />;
+        if (dest === '/myspace') return <MySpacePage onNavigate={navigate} currentPath={dest} />;
+        if (dest === '/publish') return <PublishPage onNavigate={navigate} currentPath={dest} registerNavGuard={registerNavGuard} />;
+        if (dest === '/process') return <ProcessPage onNavigate={navigate} />;
+        return <HomePage onNavigate={navigate} />;
+      })()
     : renderPage();
 
   return (
@@ -178,10 +216,19 @@ export default function App() {
     if (typeof window !== 'undefined') {
       const hash = window.location.hash || '';
       const search = window.location.search || '';
+      const full = (window.location.pathname + window.location.search) || '/';
+      const clean = full.split('?')[0];
+      const isAuth = clean === '/login' || clean === '/register' || clean === '/signup' || clean === '/auth' || clean === '/forgot-password';
+      if (!isAuth) {
+        try {
+          sessionStorage.setItem('srmart_initial_open_page', full);
+          sessionStorage.setItem('srmart_auth_entry_path', full);
+        } catch {}
+      }
       if (search.includes('type=recovery') || hash.includes('type=recovery')) {
         return '/login?type=recovery';
       }
-      return (window.location.pathname + window.location.search) || '/';
+      return full;
     }
     return '/';
   });
@@ -259,8 +306,9 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const navigate = (path) => {
+  const navigate = (path, options = {}) => {
     if (!path || typeof path !== 'string') return;
+    const shouldReplace = Boolean(options && options.replace);
     document.body.style.overflow = '';
     const fullCurrent = window.location.pathname + window.location.search;
     if (fullCurrent === path) {
@@ -272,6 +320,8 @@ export default function App() {
 
     const currentClean = fullCurrent.split('?')[0];
     const targetClean = path.split('?')[0];
+    const isCurrentAuth = currentClean === '/login' || currentClean === '/register' || currentClean === '/signup' || currentClean === '/auth' || currentClean === '/forgot-password';
+    const isTargetAuth = targetClean === '/login' || targetClean === '/register' || targetClean === '/signup' || targetClean === '/auth' || targetClean === '/forgot-password';
     const isNavigatingToItem = targetClean.startsWith('/product/') || targetClean.startsWith('/publish');
     const isReturningToPreserved = (currentClean.startsWith('/product/') || currentClean.startsWith('/publish')) && (
       targetClean === '/browse' || targetClean === '/' || targetClean === '/myspace'
@@ -279,8 +329,14 @@ export default function App() {
 
     try {
       sessionStorage.setItem('srmart_last_exited_path', fullCurrent);
-      if (!fullCurrent.startsWith('/product/')) {
-        sessionStorage.setItem('srmart_prev_path', fullCurrent);
+      if (!isCurrentAuth) {
+        if (!fullCurrent.startsWith('/product/')) {
+          sessionStorage.setItem('srmart_prev_path', fullCurrent);
+        }
+        sessionStorage.setItem('srmart_auth_entry_path', fullCurrent);
+        if (!sessionStorage.getItem('srmart_initial_open_page')) {
+          sessionStorage.setItem('srmart_initial_open_page', fullCurrent);
+        }
       }
       // ONLY save browse scroll if currently on /browse AND actively navigating into a product detail or publish page
       if (currentClean === '/browse' && isNavigatingToItem) {
@@ -320,12 +376,17 @@ export default function App() {
       } catch {}
     }
 
+    const effectiveReplace = shouldReplace || (isCurrentAuth && isTargetAuth);
+
     if (navGuardRef.current) {
       const canProceed = navGuardRef.current(() => {
-        window.history.pushState({}, '', path);
+        if (effectiveReplace) {
+          window.history.replaceState({}, '', path);
+        } else {
+          window.history.pushState({}, '', path);
+        }
         setCurrentPath(path);
-        const isAuthTarget = targetClean === '/login' || targetClean === '/register' || targetClean === '/signup' || targetClean === '/auth' || targetClean === '/forgot-password';
-        if (isAuthTarget || !isReturningToPreserved) {
+        if (isTargetAuth || !isReturningToPreserved) {
           window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
           if (document.documentElement) document.documentElement.scrollTop = 0;
           if (document.body) document.body.scrollTop = 0;
@@ -337,8 +398,7 @@ export default function App() {
       }
     }
 
-    const isAuthTarget = targetClean === '/login' || targetClean === '/register' || targetClean === '/signup' || targetClean === '/auth' || targetClean === '/forgot-password';
-    if (isAuthTarget) {
+    if (isTargetAuth) {
       try {
         sessionStorage.removeItem(`srmart_scroll_${targetClean}`);
         sessionStorage.removeItem('srmart_scroll_/login');
@@ -346,9 +406,13 @@ export default function App() {
       } catch {}
     }
 
-    window.history.pushState({}, '', path);
+    if (effectiveReplace) {
+      window.history.replaceState({}, '', path);
+    } else {
+      window.history.pushState({}, '', path);
+    }
     setCurrentPath(path);
-    if (isAuthTarget || !isReturningToPreserved) {
+    if (isTargetAuth || !isReturningToPreserved) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       if (document.documentElement) document.documentElement.scrollTop = 0;
       if (document.body) document.body.scrollTop = 0;

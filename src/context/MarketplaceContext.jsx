@@ -4334,19 +4334,25 @@ export function MarketplaceProvider({ children }) {
   };
 
   const openAuthModal = (returnPath) => {
-    const rawTarget = returnPath || (typeof window !== 'undefined' ? window.location.pathname : '') || '/';
+    const rawTarget = returnPath || (typeof window !== 'undefined' ? (window.location.pathname + window.location.search) : '') || '/';
     const cleanTarget = (rawTarget || '/').split('?')[0];
     const isAuthRoute = cleanTarget === '/login' || cleanTarget === '/register' || cleanTarget === '/signup' || cleanTarget === '/auth' || cleanTarget === '/forgot-password';
     if (!isAuthRoute && rawTarget.startsWith('/') && !rawTarget.startsWith('//') && !rawTarget.includes('://')) {
       try {
         sessionStorage.setItem('authRedirectUrl', rawTarget);
+        sessionStorage.setItem('srmart_auth_entry_path', rawTarget);
+        if (!sessionStorage.getItem('srmart_initial_open_page')) {
+          sessionStorage.setItem('srmart_initial_open_page', rawTarget);
+        }
       } catch (e) {}
     }
     try {
       sessionStorage.removeItem('srmart_scroll_/login');
       sessionStorage.removeItem('srmart_scroll_/register');
       sessionStorage.removeItem('srmart_scroll_/forgot-password');
-      sessionStorage.setItem('srmart_prev_path', !isAuthRoute ? rawTarget : '/');
+      if (!isAuthRoute) {
+        sessionStorage.setItem('srmart_prev_path', rawTarget);
+      }
     } catch (e) {}
 
     const forceScrollTop = () => {
