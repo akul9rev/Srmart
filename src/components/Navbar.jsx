@@ -61,7 +61,7 @@ export default function Navbar({ currentPath, onNavigate }) {
         <a 
           href="/" 
           onClick={(e) => handleNav('/', e)} 
-          className="flex items-center gap-2.5 flex-shrink-0 cursor-pointer group"
+          className="flex items-center gap-2.5 flex-shrink-0 cursor-pointer group outline-none focus:outline-none"
         >
           <img 
             alt="SRMART Logo" 
@@ -80,11 +80,7 @@ export default function Navbar({ currentPath, onNavigate }) {
             onMouseEnter={() => preloadRoute('/browse')}
             onTouchStart={() => preloadRoute('/browse')}
             onClick={(e) => handleNav('/browse', e)}
-            className={`transition-colors cursor-pointer whitespace-nowrap ${
-              currentPath === '/browse' 
-                ? 'text-[#70D100] font-semibold' 
-                : 'text-[#535353] hover:text-black'
-            }`}
+            className="text-[#535353] hover:text-black transition-colors cursor-pointer whitespace-nowrap outline-none focus:outline-none"
           >
             Browse
           </a>
@@ -93,11 +89,7 @@ export default function Navbar({ currentPath, onNavigate }) {
             onMouseEnter={() => preloadRoute('/publish')}
             onTouchStart={() => preloadRoute('/publish')}
             onClick={(e) => handleNav('/publish', e)}
-            className={`transition-colors cursor-pointer whitespace-nowrap ${
-              currentPath === '/publish' || currentPath === '/sell'
-                ? 'text-[#70D100] font-semibold' 
-                : 'text-[#535353] hover:text-black'
-            }`}
+            className="text-[#535353] hover:text-black transition-colors cursor-pointer whitespace-nowrap outline-none focus:outline-none"
           >
             Sell Item
           </a>
@@ -106,11 +98,7 @@ export default function Navbar({ currentPath, onNavigate }) {
             onMouseEnter={() => preloadRoute('/myspace')}
             onTouchStart={() => preloadRoute('/myspace')}
             onClick={(e) => handleNav('/myspace', e)}
-            className={`transition-colors cursor-pointer whitespace-nowrap ${
-              currentPath === '/myspace' || currentPath === '/saved'
-                ? 'text-[#70D100] font-semibold' 
-                : 'text-[#535353] hover:text-black'
-            }`}
+            className="text-[#535353] hover:text-black transition-colors cursor-pointer whitespace-nowrap outline-none focus:outline-none"
           >
             MySpace
           </a>
