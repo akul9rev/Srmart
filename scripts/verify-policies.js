@@ -327,6 +327,24 @@ assert(listingServiceContent.includes('const activeUserId = sessionData?.session
        listingServiceContent.includes("throw new Error('Please sign in to report this listing.');"),
   'listingService.submitReport strictly requires authentic session without untrusted caller fallback');
 
+// 16. LOGIN & SIGN-IN RATE LIMIT HARDENING & SESSION SECURITY
+console.log('\n--- 16. Testing Login & Sign-In Security Hardening ---');
+const authPagePath = path.resolve('src/pages/AuthPage.jsx');
+const authPageContent = fs.readFileSync(authPagePath, 'utf8');
+
+assert(schemaContent.includes("auth.uid() IS NOT NULL AND lower(trim(COALESCE(auth.jwt()->>'email', ''))) = v_clean_email"),
+  'record_login_attempt requires authenticated session matching target email before clearing rate-limit locks');
+
+assert(schemaContent.includes("IF v_clean_email IS NULL OR v_clean_email = '' THEN\n    RETURN jsonb_build_object('allowed', false, 'message', 'Email address is required.');"),
+  'check_login_rate_limit enforces non-empty email requirement');
+
+assert(contextContent.includes('const cleanPath = (window.location.pathname || \'/\').split(\'?\')[0];') &&
+       contextContent.includes('window.history.replaceState(null, \'\', cleanPath);'),
+  'cancelPasswordRecovery strips recovery hash and search parameters from the browser history');
+
+assert(authPageContent.includes("const isStoredAuth = cleanStored === '/login' || cleanStored === '/register' || cleanStored === '/signup' || cleanStored === '/auth' || cleanStored === '/forgot-password';"),
+  'finishAuthAndRedirect prevents auth redirect loops by filtering out auth and recovery pages');
+
 console.log(`\n========================================`);
 console.log(`Summary: ${passedTests} Passed, ${failedTests} Failed`);
 console.log(`========================================\n`);

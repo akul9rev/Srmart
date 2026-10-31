@@ -1363,6 +1363,10 @@ DECLARE
   v_clean_email text := lower(trim(p_email));
   v_wait_seconds int;
 BEGIN
+  IF v_clean_email IS NULL OR v_clean_email = '' THEN
+    RETURN jsonb_build_object('allowed', false, 'message', 'Email address is required.');
+  END IF;
+
   BEGIN
     IF NULLIF(current_setting('request.headers', true), '') IS NOT NULL THEN
       v_headers := current_setting('request.headers', true)::jsonb;
@@ -1439,8 +1443,12 @@ BEGIN
   DELETE FROM public.auth_rate_limits WHERE updated_at < (now() - interval '24 hours');
 
   IF p_success THEN
-    DELETE FROM public.auth_rate_limits
-    WHERE ip_address = v_ip AND email = v_clean_email;
+    -- Only allow deleting rate limit row if caller is genuinely authenticated with that email
+    -- Prevents anonymous brute-force callers from passing p_success = true to reset lockout
+    IF auth.uid() IS NOT NULL AND lower(trim(COALESCE(auth.jwt()->>'email', ''))) = v_clean_email THEN
+      DELETE FROM public.auth_rate_limits
+      WHERE ip_address = v_ip AND email = v_clean_email;
+    END IF;
   ELSE
     SELECT * INTO v_rec
     FROM public.auth_rate_limits

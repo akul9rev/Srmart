@@ -632,8 +632,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const stored = safeSession.getItem('authRedirectUrl');
     if (stored && typeof stored === 'string') {
       safeSession.removeItem('authRedirectUrl');
-      // Anti-Open-Redirect: only allow safe internal paths starting with '/'
-      if (stored.startsWith('/') && !stored.startsWith('//') && !stored.includes('://')) {
+      const cleanStored = stored.split('?')[0];
+      const isStoredAuth = cleanStored === '/login' || cleanStored === '/register' || cleanStored === '/signup' || cleanStored === '/auth' || cleanStored === '/forgot-password';
+      // Anti-Open-Redirect: only allow safe internal non-auth paths starting with '/'
+      if (!isStoredAuth && stored.startsWith('/') && !stored.startsWith('//') && !stored.includes('://')) {
         redirectUrl = stored;
       }
     }
@@ -1180,6 +1182,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
             onClick={async () => {
               if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' || safeStorage.getItem('srmart_active_recovery_session') === 'true') {
                 if (cancelPasswordRecovery) await cancelPasswordRecovery();
+                if (typeof window !== 'undefined' && window.history?.replaceState) {
+                  try {
+                    window.history.replaceState(null, '', '/');
+                  } catch (e) {}
+                }
               }
               handleNav('/');
             }}

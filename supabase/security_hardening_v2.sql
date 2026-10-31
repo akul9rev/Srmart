@@ -356,3 +356,131 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 REVOKE UPDATE ON public.saved_items FROM anon, authenticated, public;
 
 
+-- 12. HARDEN LOGIN RATE LIMITS (Prevent Anonymous Brute-Force Reset)
+CREATE OR REPLACE FUNCTION public.check_login_rate_limit(p_email text)
+RETURNS jsonb AS $$
+DECLARE
+  v_headers jsonb;
+  v_ip text;
+  v_rec record;
+  v_clean_email text := lower(trim(p_email));
+  v_wait_seconds int;
+BEGIN
+  IF v_clean_email IS NULL OR v_clean_email = '' THEN
+    RETURN jsonb_build_object('allowed', false, 'message', 'Email address is required.');
+  END IF;
+
+  BEGIN
+    IF NULLIF(current_setting('request.headers', true), '') IS NOT NULL THEN
+      v_headers := current_setting('request.headers', true)::jsonb;
+      v_ip := COALESCE(
+        NULLIF(trim(v_headers->>'cf-connecting-ip'), ''),
+        NULLIF(trim(v_headers->>'x-real-ip'), ''),
+        NULLIF(trim(split_part(v_headers->>'x-forwarded-for', ',', 1)), '')
+      );
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    v_ip := NULL;
+  END;
+
+  IF v_ip IS NULL THEN
+    BEGIN
+      v_ip := inet_client_addr()::text;
+    EXCEPTION WHEN OTHERS THEN
+      v_ip := NULL;
+    END;
+  END IF;
+
+  v_ip := COALESCE(NULLIF(trim(v_ip), ''), 'unknown');
+
+  SELECT * INTO v_rec
+  FROM public.auth_rate_limits
+  WHERE ip_address = v_ip AND email = v_clean_email;
+
+  IF FOUND AND v_rec.locked_until IS NOT NULL AND v_rec.locked_until > now() THEN
+    v_wait_seconds := EXTRACT(EPOCH FROM (v_rec.locked_until - now()))::int;
+    RETURN jsonb_build_object(
+      'allowed', false,
+      'wait_seconds', v_wait_seconds,
+      'message', 'Too many failed login attempts. Please wait ' || v_wait_seconds || 's before trying again.'
+    );
+  END IF;
+
+  RETURN jsonb_build_object('allowed', true);
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+CREATE OR REPLACE FUNCTION public.record_login_attempt(p_email text, p_success boolean)
+RETURNS void AS $$
+DECLARE
+  v_headers jsonb;
+  v_ip text;
+  v_clean_email text := lower(trim(p_email));
+  v_rec record;
+  v_count int;
+  v_lock_until timestamptz := NULL;
+BEGIN
+  BEGIN
+    IF NULLIF(current_setting('request.headers', true), '') IS NOT NULL THEN
+      v_headers := current_setting('request.headers', true)::jsonb;
+      v_ip := COALESCE(
+        NULLIF(trim(v_headers->>'cf-connecting-ip'), ''),
+        NULLIF(trim(v_headers->>'x-real-ip'), ''),
+        NULLIF(trim(split_part(v_headers->>'x-forwarded-for', ',', 1)), '')
+      );
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    v_ip := NULL;
+  END;
+
+  IF v_ip IS NULL THEN
+    BEGIN
+      v_ip := inet_client_addr()::text;
+    EXCEPTION WHEN OTHERS THEN
+      v_ip := NULL;
+    END;
+  END IF;
+
+  v_ip := COALESCE(NULLIF(trim(v_ip), ''), 'unknown');
+
+  DELETE FROM public.auth_rate_limits WHERE updated_at < (now() - interval '24 hours');
+
+  IF p_success THEN
+    -- Only allow deleting rate limit row if caller is genuinely authenticated with that email
+    -- Prevents anonymous brute-force callers from passing p_success = true to reset lockout
+    IF auth.uid() IS NOT NULL AND lower(trim(COALESCE(auth.jwt()->>'email', ''))) = v_clean_email THEN
+      DELETE FROM public.auth_rate_limits
+      WHERE ip_address = v_ip AND email = v_clean_email;
+    END IF;
+  ELSE
+    SELECT * INTO v_rec
+    FROM public.auth_rate_limits
+    WHERE ip_address = v_ip AND email = v_clean_email;
+
+    IF FOUND THEN
+      v_count := v_rec.failed_attempts + 1;
+      IF v_count >= 10 THEN
+        v_lock_until := now() + interval '120 seconds';
+      ELSIF v_count >= 8 THEN
+        v_lock_until := now() + interval '60 seconds';
+      ELSIF v_count >= 5 THEN
+        v_lock_until := now() + interval '30 seconds';
+      END IF;
+
+      UPDATE public.auth_rate_limits
+      SET failed_attempts = v_count,
+          locked_until = v_lock_until,
+          updated_at = now()
+      WHERE id = v_rec.id;
+    ELSE
+      INSERT INTO public.auth_rate_limits (ip_address, email, failed_attempts, updated_at)
+      VALUES (v_ip, v_clean_email, 1, now())
+      ON CONFLICT (ip_address, email) DO UPDATE
+      SET failed_attempts = public.auth_rate_limits.failed_attempts + 1,
+          updated_at = now();
+    END IF;
+  END IF;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+

@@ -4334,17 +4334,19 @@ export function MarketplaceProvider({ children }) {
   };
 
   const openAuthModal = (returnPath) => {
-    const targetPath = returnPath || window.location.pathname || '/';
-    if (targetPath !== '/login' && targetPath !== '/register') {
+    const rawTarget = returnPath || (typeof window !== 'undefined' ? window.location.pathname : '') || '/';
+    const cleanTarget = (rawTarget || '/').split('?')[0];
+    const isAuthRoute = cleanTarget === '/login' || cleanTarget === '/register' || cleanTarget === '/signup' || cleanTarget === '/auth' || cleanTarget === '/forgot-password';
+    if (!isAuthRoute && rawTarget.startsWith('/') && !rawTarget.startsWith('//') && !rawTarget.includes('://')) {
       try {
-        sessionStorage.setItem('authRedirectUrl', targetPath);
+        sessionStorage.setItem('authRedirectUrl', rawTarget);
       } catch (e) {}
     }
     try {
       sessionStorage.removeItem('srmart_scroll_/login');
       sessionStorage.removeItem('srmart_scroll_/register');
       sessionStorage.removeItem('srmart_scroll_/forgot-password');
-      sessionStorage.setItem('srmart_prev_path', targetPath);
+      sessionStorage.setItem('srmart_prev_path', !isAuthRoute ? rawTarget : '/');
     } catch (e) {}
 
     const forceScrollTop = () => {
@@ -5626,6 +5628,8 @@ export function MarketplaceProvider({ children }) {
       let syncedUser = null;
       if (sessionUser) {
         lastSyncedUserRef.current = sessionUser.id;
+        setSelectedCategory('All');
+        setSearchQuery('');
         syncedUser = await syncUserData(sessionUser);
         await refreshListings(true);
       }
@@ -5783,6 +5787,12 @@ export function MarketplaceProvider({ children }) {
       setIsPasswordRecoveryMode(false);
       setCurrentUser(null);
       lastSyncedUserRef.current = null;
+      if (typeof window !== 'undefined' && window.history?.replaceState) {
+        try {
+          const cleanPath = (window.location.pathname || '/').split('?')[0];
+          window.history.replaceState(null, '', cleanPath);
+        } catch (e) {}
+      }
       if (isSupabaseConfigured) {
         try {
           await supabase.auth.signOut({ scope: 'local' });
@@ -5807,6 +5817,11 @@ export function MarketplaceProvider({ children }) {
     localStorage.removeItem('srmart_active_recovery_session');
     localStorage.removeItem('srmart_auth_session');
     setIsPasswordRecoveryMode(false);
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      try {
+        window.history.replaceState(null, '', '/login');
+      } catch (e) {}
+    }
     try {
       await logoutUser({ scope: 'global' });
     } catch (e) {}
