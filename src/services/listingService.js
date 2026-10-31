@@ -562,7 +562,16 @@ export const listingService = {
       if (cached && (Date.now() - cached.timestamp < MY_LISTINGS_CACHE_TTL_MS)) {
         return cached.data;
       }
-
+      try {
+        const sess = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_my_listings_${sellerKey}`) : null;
+        if (sess) {
+          const parsed = JSON.parse(sess);
+          if (parsed && Array.isArray(parsed.data) && (Date.now() - parsed.timestamp < MY_LISTINGS_CACHE_TTL_MS)) {
+            setBoundedCache(myListingsCache, sellerKey, parsed);
+            return parsed.data;
+          }
+        }
+      } catch (e) {}
       if (inFlightMyListingsReq.has(sellerKey)) {
         return inFlightMyListingsReq.get(sellerKey);
       }
@@ -599,7 +608,13 @@ export const listingService = {
 
         if (error) throw error;
         const transformed = (data || []).map((row) => listingService.transformListing(row));
-        setBoundedCache(myListingsCache, sellerKey, { timestamp: Date.now(), data: transformed }, 50);
+        const cacheEntry = { timestamp: Date.now(), data: transformed };
+        setBoundedCache(myListingsCache, sellerKey, cacheEntry, 50);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem(`srmart_my_listings_${sellerKey}`, JSON.stringify(cacheEntry));
+          }
+        } catch (e) {}
         return transformed;
       } finally {
         inFlightMyListingsReq.delete(sellerKey);
@@ -1499,7 +1514,7 @@ export const listingService = {
     let targetUuid = isUuid ? cleanId : null;
     let listingData = null;
     try {
-      let q = supabase.from('listings').select('id, seller_id, specifications, cover_image_url');
+      let q = supabase.from('listings').select('id, seller_id, cover_image_url');
       if (isUuid) q = q.eq('id', cleanId);
       else q = q.eq('slug', cleanId);
       const { data } = await q.maybeSingle();
@@ -1621,7 +1636,7 @@ export const listingService = {
       let listingData = null;
 
       try {
-        let listingQuery = supabase.from('listings').select('id, seller_id, specifications, cover_image_url');
+        let listingQuery = supabase.from('listings').select('id, seller_id, cover_image_url');
         if (isUuid) {
           listingQuery = listingQuery.eq('id', cleanId);
         } else {

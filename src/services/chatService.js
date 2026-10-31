@@ -1151,6 +1151,16 @@ export const chatService = {
       if (cached && (Date.now() - cached.timestamp < MESSAGES_CACHE_TTL_MS)) {
         return cached.data;
       }
+      try {
+        const sess = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_msgs_${conversationId}`) : null;
+        if (sess) {
+          const parsed = JSON.parse(sess);
+          if (parsed && Array.isArray(parsed.data) && (Date.now() - parsed.timestamp < MESSAGES_CACHE_TTL_MS)) {
+            setBoundedCache(messagesCache, reqKey, parsed);
+            return parsed.data;
+          }
+        }
+      } catch (e) {}
     }
 
     if (inFlightMessagesReq.has(reqKey)) {
@@ -1200,7 +1210,13 @@ export const chatService = {
             };
           });
 
-        setBoundedCache(messagesCache, reqKey, { timestamp: Date.now(), data: formatted }, 30);
+        const cacheEntry = { timestamp: Date.now(), data: formatted };
+        setBoundedCache(messagesCache, reqKey, cacheEntry, 30);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem(`srmart_msgs_${conversationId}`, JSON.stringify(cacheEntry));
+          }
+        } catch (e) {}
         return formatted;
       } catch (err) {
         console.warn('Error fetching Supabase messages, checking cache:', err);

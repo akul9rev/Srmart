@@ -45,6 +45,16 @@ export const savedService = {
       if (cached && (Date.now() - cached.timestamp < SAVED_IDS_CACHE_TTL_MS)) {
         return cached.data;
       }
+      try {
+        const sess = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_saved_ids_${userKey}`) : null;
+        if (sess) {
+          const parsed = JSON.parse(sess);
+          if (parsed && Array.isArray(parsed.data) && (Date.now() - parsed.timestamp < SAVED_IDS_CACHE_TTL_MS)) {
+            setBoundedCache(savedIdsCache, userKey, parsed);
+            return parsed.data;
+          }
+        }
+      } catch (e) {}
       if (inFlightSavedIdsReq.has(userKey)) {
         return inFlightSavedIdsReq.get(userKey);
       }
@@ -60,7 +70,7 @@ export const savedService = {
               status,
               sold_at,
               auto_delete_at,
-              specifications
+              created_at
             )
           `)
           .eq('user_id', userId)
@@ -101,7 +111,13 @@ export const savedService = {
         supabase.from('saved_items').delete().eq('user_id', userId).in('listing_id', expiredIds).catch(() => {});
       }
 
-        setBoundedCache(savedIdsCache, userKey, { timestamp: Date.now(), data: validIds }, 50);
+        const cacheEntry = { timestamp: Date.now(), data: validIds };
+        setBoundedCache(savedIdsCache, userKey, cacheEntry, 50);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem(`srmart_saved_ids_${userKey}`, JSON.stringify(cacheEntry));
+          }
+        } catch (e) {}
         return validIds;
       } catch (err) {
         console.warn('getSavedListingIds warning:', err);
@@ -127,6 +143,16 @@ export const savedService = {
       if (cached && (Date.now() - cached.timestamp < SAVED_LISTINGS_CACHE_TTL_MS)) {
         return cached.data;
       }
+      try {
+        const sess = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_saved_items_${userKey}`) : null;
+        if (sess) {
+          const parsed = JSON.parse(sess);
+          if (parsed && Array.isArray(parsed.data) && (Date.now() - parsed.timestamp < SAVED_LISTINGS_CACHE_TTL_MS)) {
+            setBoundedCache(savedListingsCache, userKey, parsed);
+            return parsed.data;
+          }
+        }
+      } catch (e) {}
       if (inFlightSavedListingsReq.has(userKey)) {
         return inFlightSavedListingsReq.get(userKey);
       }
@@ -154,7 +180,6 @@ export const savedService = {
               sold_at,
               auto_delete_at,
               created_at,
-              specifications,
               seller:profiles!seller_id!left (
                 id,
                 full_name,
@@ -205,7 +230,13 @@ export const savedService = {
             .catch(() => {});
         }
 
-        setBoundedCache(savedListingsCache, userKey, { timestamp: Date.now(), data: validSaved }, 50);
+        const cacheEntry = { timestamp: Date.now(), data: validSaved };
+        setBoundedCache(savedListingsCache, userKey, cacheEntry, 50);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem(`srmart_saved_items_${userKey}`, JSON.stringify(cacheEntry));
+          }
+        } catch (e) {}
         return validSaved;
       } catch (err) {
         console.warn('getSavedListings warning:', err);
