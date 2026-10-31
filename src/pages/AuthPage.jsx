@@ -101,7 +101,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isUpdatingPasswordRef = useRef(false);
 
-  // Guarantee auth page always renders at the very top scroll position (0,0)
+  // Guarantee auth page always renders at the very top scroll position (0,0) when entering the page
   useEffect(() => {
     const scrollToTop = () => {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -121,15 +121,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const rAF = requestAnimationFrame(scrollToTop);
     const t1 = setTimeout(scrollToTop, 40);
     const t2 = setTimeout(scrollToTop, 120);
-    const t3 = setTimeout(scrollToTop, 300);
 
     return () => {
       cancelAnimationFrame(rAF);
       clearTimeout(t1);
       clearTimeout(t2);
-      clearTimeout(t3);
     };
-  }, [currentPath, isRegister, isForgotPassword]);
+  }, [currentPath, isForgotPassword]);
 
   const handleNav = (path, e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
@@ -632,7 +630,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return () => {
       if (checkInterval) clearInterval(checkInterval);
     };
-  }, [googleClientId, isRegister, loginWithGoogleIdToken, onNavigate]);
+  }, [googleClientId, loginWithGoogleIdToken, onNavigate]);
 
   const handleGoogleSignIn = async () => {
     if (isSubmitting) return;
@@ -1029,9 +1027,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
         <div className="bg-white/95 backdrop-blur-[16px] rounded-3xl p-5 sm:p-7 border border-white/80 shadow-[0_10px_35px_rgba(0,0,0,0.06)] relative">
           
           {/* Horizontal Slider Tab Switcher with SOLID BLACK Active Indicator */}
-          <div className="relative bg-gray-100 p-1.5 rounded-2xl flex items-center mb-4 sm:mb-5 border border-black/5 shadow-inner max-w-xs mx-auto">
+          <div className="relative bg-gray-100 p-1.5 rounded-2xl flex items-center mb-4 sm:mb-5 border border-black/5 shadow-inner max-w-xs mx-auto select-none">
             <div 
-              className={`absolute top-1.5 bottom-1.5 w-[calc(50%-6px)] bg-black rounded-xl shadow-md transition-all duration-300 ease-out ${
+              className={`absolute top-1.5 bottom-1.5 w-[calc(50%-6px)] bg-black rounded-xl shadow-md transition-all duration-300 ease-out will-change-[left] ${
                 isRegister ? 'left-[calc(50%+3px)]' : 'left-1.5'
               }`}
             />
@@ -1387,7 +1385,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             /* Overflow Container for Horizontal Sliding Pages */
             <div className="overflow-hidden w-full">
               <div 
-                className={`flex w-[200%] transition-transform duration-500 ease-in-out ${
+                className={`flex w-[200%] transition-transform duration-300 ease-out will-change-transform transform-gpu ${
                   isRegister ? '-translate-x-1/2' : 'translate-x-0'
                 }`}
               >
