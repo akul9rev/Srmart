@@ -218,11 +218,26 @@ export const authService = {
 
     const cleanEmail = email.trim().toLowerCase();
     try {
+      const cached = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_suspended_${cleanEmail}`) : null;
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && typeof parsed.suspended === 'boolean' && Date.now() - parsed.timestamp < 900000) {
+          return parsed.suspended;
+        }
+      }
+    } catch (e) {}
+
+    try {
       const { data, error } = await supabase.rpc('is_email_suspended', {
         p_email: cleanEmail,
       });
       if (!error && typeof data === 'boolean') {
         this._suspendedEmailsSupported = true;
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem(`srmart_suspended_${cleanEmail}`, JSON.stringify({ suspended: data, timestamp: Date.now() }));
+          }
+        } catch (e) {}
         return data;
       }
       if (error && (error.code === '42P01' || error.message?.includes('does not exist') || error.code === '42883')) {
@@ -529,6 +544,16 @@ export const authService = {
     if (cached && (Date.now() - cached.timestamp < PROFILE_CACHE_TTL_MS)) {
       return cached.data;
     }
+    try {
+      const sessRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_profile_${userKey}`) : null;
+      if (sessRaw) {
+        const sessParsed = JSON.parse(sessRaw);
+        if (sessParsed && sessParsed.data && (Date.now() - sessParsed.timestamp < PROFILE_CACHE_TTL_MS)) {
+          setBoundedCache(profileCache, userKey, sessParsed);
+          return sessParsed.data;
+        }
+      }
+    } catch (e) {}
 
     if (inFlightProfileReq.has(userKey)) {
       return inFlightProfileReq.get(userKey);

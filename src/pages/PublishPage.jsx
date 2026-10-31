@@ -1371,10 +1371,12 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         fit_mode: previewFitMode,
         specifications: {
           fitMode: previewFitMode,
-          originalImages: reorderedOriginalImages,
+          originalImages: (reorderedOriginalImages || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length <= 2048),
           savedCropConfigs: reorderedCropConfigs,
           coverViewConfigs,
-          coverViewImages: cleanCoverViewImages,
+          coverViewImages: Object.fromEntries(
+            Object.entries(cleanCoverViewImages || {}).filter(([_, v]) => typeof v === 'string' && !v.startsWith('data:image/') && v.length <= 2048)
+          ),
           coverImage: cleanCoverImage,
           ...categorySpecs,
         },

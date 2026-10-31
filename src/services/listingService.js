@@ -127,16 +127,40 @@ export const listingService = {
     const copy = JSON.parse(JSON.stringify(specs));
     const cleanObject = (obj) => {
       if (!obj || typeof obj !== 'object') return;
-      for (const k of Object.keys(obj)) {
-        const val = obj[k];
-        if (typeof val === 'string' && (val.startsWith('data:image/') || val.length > 2048)) {
-          delete obj[k];
-        } else if (typeof val === 'object' && val !== null) {
-          cleanObject(val);
+      if (Array.isArray(obj)) {
+        for (let i = obj.length - 1; i >= 0; i--) {
+          const val = obj[i];
+          if (typeof val === 'string' && (val.startsWith('data:image/') || val.length > 2048)) {
+            obj.splice(i, 1);
+          } else if (typeof val === 'object' && val !== null) {
+            cleanObject(val);
+          }
+        }
+      } else {
+        for (const k of Object.keys(obj)) {
+          const val = obj[k];
+          if (typeof val === 'string' && (val.startsWith('data:image/') || val.length > 2048)) {
+            delete obj[k];
+          } else if (typeof val === 'object' && val !== null) {
+            cleanObject(val);
+          }
         }
       }
     };
     cleanObject(copy);
+    if (copy.originalImages && Array.isArray(copy.originalImages)) {
+      copy.originalImages = copy.originalImages.filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length <= 2048);
+      if (copy.originalImages.length === 0) delete copy.originalImages;
+    }
+    if (copy.coverViewImages && typeof copy.coverViewImages === 'object') {
+      for (const k of Object.keys(copy.coverViewImages)) {
+        const v = copy.coverViewImages[k];
+        if (typeof v === 'string' && (v.startsWith('data:image/') || v.length > 2048)) {
+          delete copy.coverViewImages[k];
+        }
+      }
+      if (Object.keys(copy.coverViewImages).length === 0) delete copy.coverViewImages;
+    }
     return copy;
   },
 
@@ -1034,7 +1058,7 @@ export const listingService = {
           seller_department: (listingData.sellerDepartment && listingData.sellerDepartment !== 'Engineering' && listingData.sellerDepartment !== '—') ? listingData.sellerDepartment : '—',
         },
       })
-      .select('id, specifications')
+      .select('id, slug')
       .single();
 
     if (insertError) {

@@ -89,14 +89,38 @@ export async function onRequest(context) {
       });
     }
 
+    // ⚡ Egress Optimization: Purge any raw base64 binary blobs from specifications
+    if (item.specifications && typeof item.specifications === 'object') {
+      const specs = item.specifications;
+      if (Array.isArray(specs.originalImages)) {
+        specs.originalImages = specs.originalImages.filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length <= 2048);
+        if (specs.originalImages.length === 0) delete specs.originalImages;
+      }
+      if (specs.coverViewImages && typeof specs.coverViewImages === 'object') {
+        for (const k of Object.keys(specs.coverViewImages)) {
+          const v = specs.coverViewImages[k];
+          if (typeof v === 'string' && (v.startsWith('data:image/') || v.length > 2048)) {
+            delete specs.coverViewImages[k];
+          }
+        }
+        if (Object.keys(specs.coverViewImages).length === 0) delete specs.coverViewImages;
+      }
+      if (typeof specs.coverImage === 'string' && (specs.coverImage.startsWith('data:image/') || specs.coverImage.length > 2048)) {
+        delete specs.coverImage;
+      }
+      if (typeof specs.cover_image === 'string' && (specs.cover_image.startsWith('data:image/') || specs.cover_image.length > 2048)) {
+        delete specs.cover_image;
+      }
+    }
+
     const response = new Response(JSON.stringify(item), {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'public, max-age=5, s-maxage=120, stale-while-revalidate=600',
-        'CDN-Cache-Control': 'max-age=120',
-        'Cloudflare-CDN-Cache-Control': 'max-age=120',
+        'Cache-Control': 'public, max-age=5, s-maxage=300, stale-while-revalidate=1800',
+        'CDN-Cache-Control': 'max-age=300',
+        'Cloudflare-CDN-Cache-Control': 'max-age=300',
       },
     });
 

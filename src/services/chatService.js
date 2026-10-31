@@ -762,6 +762,16 @@ export const chatService = {
     if (cached && (Date.now() - cached.timestamp < CONVS_CACHE_TTL_MS)) {
       return cached.data;
     }
+    try {
+      const sessRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_convs_${userKey}`) : null;
+      if (sessRaw) {
+        const sessParsed = JSON.parse(sessRaw);
+        if (sessParsed && Array.isArray(sessParsed.data) && (Date.now() - sessParsed.timestamp < CONVS_CACHE_TTL_MS)) {
+          convsCache.set(userKey, sessParsed);
+          return sessParsed.data;
+        }
+      }
+    } catch (e) {}
 
     if (inFlightConvsReq.has(userKey)) {
       return inFlightConvsReq.get(userKey);
@@ -969,7 +979,13 @@ export const chatService = {
         const oldestKey = convsCache.keys().next().value;
         convsCache.delete(oldestKey);
       }
-      convsCache.set(userKey, { timestamp: Date.now(), data: mapped });
+      const cacheEntry = { timestamp: Date.now(), data: mapped };
+      convsCache.set(userKey, cacheEntry);
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem(`srmart_convs_${userKey}`, JSON.stringify(cacheEntry));
+        }
+      } catch (e) {}
       return mapped;
     } catch (err) {
       console.warn('Error in getConversations:', err);
