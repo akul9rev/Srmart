@@ -348,6 +348,26 @@ export const authService = {
       throw new Error(`Hourly limit reached: 3 verification emails have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
     }
 
+    // Multi-target device spam guard: Prevent a single device from spamming verification requests across many different accounts
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        const now = Date.now();
+        const rawTargets = sessionStorage.getItem('srmart_device_verification_targets');
+        let targets = rawTargets ? JSON.parse(rawTargets) : [];
+        targets = (Array.isArray(targets) ? targets : []).filter((entry) => now - (entry?.time || 0) < 15 * 60 * 1000);
+        const distinctEmails = new Set(targets.map((entry) => entry.email));
+        if (!distinctEmails.has(cleanEmail) && distinctEmails.size >= 5) {
+          throw new Error('Too many verification email requests from this device across multiple accounts. Please wait 15 minutes before requesting another email.');
+        }
+        targets.push({ email: cleanEmail, time: now });
+        sessionStorage.setItem('srmart_device_verification_targets', JSON.stringify(targets));
+      } catch (e) {
+        if (e.message && e.message.includes('Too many verification email requests from this device')) {
+          throw e;
+        }
+      }
+    }
+
     const { error } = await supabase.auth.resend({
       type: 'signup',
       email: cleanEmail,
@@ -947,6 +967,26 @@ export const authService = {
     let status = await fetchServerRateLimit(cleanEmail, 'recovery');
     if (status.isLimited) {
       throw new Error(`Hourly limit reached: 3 password reset links have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${status.minutesLeft} minute${status.minutesLeft > 1 ? 's' : ''}.`);
+    }
+
+    // Multi-target device spam guard: Prevent a single device from spamming requests across many different accounts
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        const now = Date.now();
+        const rawTargets = sessionStorage.getItem('srmart_device_recovery_targets');
+        let targets = rawTargets ? JSON.parse(rawTargets) : [];
+        targets = (Array.isArray(targets) ? targets : []).filter((entry) => now - (entry?.time || 0) < 15 * 60 * 1000);
+        const distinctEmails = new Set(targets.map((entry) => entry.email));
+        if (!distinctEmails.has(cleanEmail) && distinctEmails.size >= 5) {
+          throw new Error('Too many password reset requests from this device across multiple accounts. Please wait 15 minutes before requesting another email.');
+        }
+        targets.push({ email: cleanEmail, time: now });
+        sessionStorage.setItem('srmart_device_recovery_targets', JSON.stringify(targets));
+      } catch (e) {
+        if (e.message && e.message.includes('Too many password reset requests from this device')) {
+          throw e;
+        }
+      }
     }
 
     // Determine redirect origin: prioritize current domain, defaulting to live production domain
