@@ -386,6 +386,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     };
   }, [anyDetailModalOpen]);
 
+  const [detailClock, setDetailClock] = useState(() => Date.now());
+  useEffect(() => {
+    const isItemSold = product && (product.status === 'sold' || product.status === 'archived');
+    if (!isItemSold) return;
+    const t = setInterval(() => setDetailClock(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [product?.status, product?.sold_at]);
+
   const isPastGracePeriod = (p) => {
     if (!p) return false;
     const s = String(p.status || '').toLowerCase().trim();

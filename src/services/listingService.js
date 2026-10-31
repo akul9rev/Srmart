@@ -516,19 +516,32 @@ export const listingService = {
   },
 
   /**
+   * Clears seller listings cache
+   */
+  clearMyListingsCache(sellerId = null) {
+    if (sellerId) {
+      myListingsCache.delete(String(sellerId));
+    } else {
+      myListingsCache.clear();
+    }
+  },
+
+  /**
    * Fetch listings belonging to a specific seller ID
    */
-  async getMyListings(sellerId) {
+  async getMyListings(sellerId, bypassCache = false) {
     if (!isSupabaseConfigured || !sellerId) return [];
 
     const sellerKey = String(sellerId);
-    const cached = myListingsCache.get(sellerKey);
-    if (cached && (Date.now() - cached.timestamp < MY_LISTINGS_CACHE_TTL_MS)) {
-      return cached.data;
-    }
+    if (!bypassCache) {
+      const cached = myListingsCache.get(sellerKey);
+      if (cached && (Date.now() - cached.timestamp < MY_LISTINGS_CACHE_TTL_MS)) {
+        return cached.data;
+      }
 
-    if (inFlightMyListingsReq.has(sellerKey)) {
-      return inFlightMyListingsReq.get(sellerKey);
+      if (inFlightMyListingsReq.has(sellerKey)) {
+        return inFlightMyListingsReq.get(sellerKey);
+      }
     }
 
     const fetchPromise = (async () => {

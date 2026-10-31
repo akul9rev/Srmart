@@ -20,19 +20,34 @@ const SAVED_LISTINGS_CACHE_TTL_MS = 120000;
 
 export const savedService = {
   /**
+   * Clears saved listings cache so subsequent calls fetch fresh database state
+   */
+  clearCache(userId = null) {
+    if (userId) {
+      const key = String(userId);
+      savedIdsCache.delete(key);
+      savedListingsCache.delete(key);
+    } else {
+      savedIdsCache.clear();
+      savedListingsCache.clear();
+    }
+  },
+
+  /**
    * Fetch list of saved listing IDs for current authenticated user
    */
-  async getSavedListingIds(userId) {
+  async getSavedListingIds(userId, bypassCache = false) {
     if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return [];
 
     const userKey = String(userId);
-    const cached = savedIdsCache.get(userKey);
-    if (cached && (Date.now() - cached.timestamp < SAVED_IDS_CACHE_TTL_MS)) {
-      return cached.data;
-    }
-
-    if (inFlightSavedIdsReq.has(userKey)) {
-      return inFlightSavedIdsReq.get(userKey);
+    if (!bypassCache) {
+      const cached = savedIdsCache.get(userKey);
+      if (cached && (Date.now() - cached.timestamp < SAVED_IDS_CACHE_TTL_MS)) {
+        return cached.data;
+      }
+      if (inFlightSavedIdsReq.has(userKey)) {
+        return inFlightSavedIdsReq.get(userKey);
+      }
     }
 
     const fetchPromise = (async () => {
@@ -103,17 +118,18 @@ export const savedService = {
   /**
    * Fetch full saved listings for user
    */
-  async getSavedListings(userId) {
+  async getSavedListings(userId, bypassCache = false) {
     if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return [];
 
     const userKey = String(userId);
-    const cached = savedListingsCache.get(userKey);
-    if (cached && (Date.now() - cached.timestamp < SAVED_LISTINGS_CACHE_TTL_MS)) {
-      return cached.data;
-    }
-
-    if (inFlightSavedListingsReq.has(userKey)) {
-      return inFlightSavedListingsReq.get(userKey);
+    if (!bypassCache) {
+      const cached = savedListingsCache.get(userKey);
+      if (cached && (Date.now() - cached.timestamp < SAVED_LISTINGS_CACHE_TTL_MS)) {
+        return cached.data;
+      }
+      if (inFlightSavedListingsReq.has(userKey)) {
+        return inFlightSavedListingsReq.get(userKey);
+      }
     }
 
     const fetchPromise = (async () => {

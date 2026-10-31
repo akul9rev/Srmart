@@ -227,8 +227,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }, [products, savedProductIds]);
 
   // When visiting My Space or switching tabs, strictly verify and sync saved items
-  // Guarded with in-flight lock, 15s cooldown, and change detection to guarantee zero freezing
-  const syncSavedItems = useCallback((force = false) => {
+  // Guarded with in-flight lock, cooldown for auto-sync, and force override for tab switches
+  const syncSavedItems = useCallback((force = false, bypassCache = false) => {
     if (!currentUser?.id || inFlightSyncRef.current) return;
     const now = Date.now();
     if (!force && now - lastSavedSyncTimeRef.current < 15000) {
@@ -238,7 +238,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     lastSavedSyncTimeRef.current = now;
     setIsSyncingSaved(true);
 
-    savedService.getSavedListings(currentUser.id).then((validSaved) => {
+    savedService.getSavedListings(currentUser.id, bypassCache).then((validSaved) => {
       if (!Array.isArray(validSaved)) return;
       const validIds = validSaved.map((item) => String(item?.id)).filter(Boolean);
       const validSet = new Set(validIds.map((id) => id.toLowerCase()));
@@ -286,9 +286,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   useEffect(() => {
     if (activeTab === 'saved' && currentUser?.id) {
-      syncSavedItems();
+      syncSavedItems(true, true);
+    } else if (activeTab === 'my-items' && currentUser?.id) {
+      if (typeof fetchMyListings === 'function') {
+        fetchMyListings(currentUser.id, true).catch(() => {});
+      }
     }
-  }, [currentUser?.id, activeTab, syncSavedItems]);
+  }, [currentUser?.id, activeTab, currentPath, syncSavedItems, fetchMyListings]);
 
   // ⚡ Instant live sync on window focus, visibility change, and listing sync events (0 polling)
   useEffect(() => {
@@ -296,9 +300,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
     const handleFocusSync = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        syncSavedItems(true);
+        syncSavedItems(true, true);
         if (typeof fetchMyListings === 'function') {
-          fetchMyListings(currentUser.id).catch(() => {});
+          fetchMyListings(currentUser.id, true).catch(() => {});
         }
       }
     };
@@ -322,13 +326,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const [liveClock, setLiveClock] = useState(() => Date.now());
   useEffect(() => {
-    const hasAnySold = (products || []).some((p) => p && (p.status === 'sold' || p.status === 'archived'));
-    if (!hasAnySold) return;
-
-    // In-memory 5-second tick: guarantees expired sold cards vanish instantly without refresh
-    const t = setInterval(() => setLiveClock(Date.now()), 5000);
+    // In-memory 1-second tick: guarantees expired sold cards vanish instantly in realtime without refresh
+    const t = setInterval(() => setLiveClock(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [products]);
+  }, []);
 
   const isPastGracePeriod = (item) => {
     if (!item || !checkIsSold(item)) return false;
@@ -338,7 +339,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       item.specifications?.photos_purged === 'true';
     if (isPurged) return true;
 
-    const now = liveClock;
+    const now = Date.now();
     if (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= now) return true;
     if (item.sold_at && (now - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
     if (!item.sold_at && item.created_at && (now - new Date(item.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
@@ -346,7 +347,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     const firstImg = Array.isArray(item.images) && item.images.length > 0
       ? (typeof item.images[0] === 'string' ? item.images[0] : (item.images[0]?.image_url || ''))
       : '';
-    const cover = typeof item.coverImage === 'string' ? item.coverImage : '';
+    const cover = typeof item.coverImage === 'string' ? item.coverImage : (typeof item.cover_image_url === 'string' ? item.cover_image_url : '');
     const singleImg = typeof item.image === 'string' ? item.image : '';
 
     const hasPhotos = (firstImg && !firstImg.includes('placeholder')) ||
@@ -681,8 +682,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     const expiredIds = [];
     products.forEach((p) => {
       if (p && p.id && isPastGracePeriod(p)) {
-        const idStr = String(p.id);
-        if (savedProductIds.some((id) => String(id) === idStr)) {
+        const idStr = String(p.id).toLowerCase();
+        if (savedProductIds.some((id) => String(id).toLowerCase() === idStr)) {
           expiredIds.push(idStr);
         }
       }
@@ -691,18 +692,18 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     if (expiredIds.length > 0) {
       const expiredSet = new Set(expiredIds);
       if (typeof setSavedProductIds === 'function') {
-        setSavedProductIds((prev) => prev.filter((id) => !expiredSet.has(String(id))));
+        setSavedProductIds((prev) => prev.filter((id) => !expiredSet.has(String(id).toLowerCase())));
       }
       try {
         const stored = localStorage.getItem('srmart_saved_product_ids');
         if (stored) {
           const parsed = JSON.parse(stored);
-          const updated = parsed.filter((id) => !expiredSet.has(String(id)));
+          const updated = parsed.filter((id) => !expiredSet.has(String(id).toLowerCase()));
           localStorage.setItem('srmart_saved_product_ids', JSON.stringify(updated));
         }
       } catch (e) {}
     }
-  }, [savedProductIds]);
+  }, [products, savedProductIds, liveClock]);
   
   // My listed items (excluding deleted items)
   const myListedItems = products.filter((p) => {

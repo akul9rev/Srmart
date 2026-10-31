@@ -2522,6 +2522,8 @@ export function MarketplaceProvider({ children }) {
               // ⚡ If the item is marked deleted/hidden OR sold past the 7-day grace period:
               // Immediately evict from saved items in real-time for ALL users (including owner if they saved their own item)
               if (isPastGrace || updatedStatus === 'deleted' || updatedStatus === 'hidden') {
+                savedService.clearCache?.(currentUser?.id);
+                listingService.clearMyListingsCache?.(currentUser?.id);
                 const idStr = String(updatedId).toLowerCase();
                 setSavedProductIds((prev) => {
                   const next = (prev || []).filter((id) => String(id).toLowerCase() !== idStr);
@@ -3031,6 +3033,9 @@ export function MarketplaceProvider({ children }) {
 
       if (expiredIds.length > 0) {
         const expiredSet = new Set(expiredIds.map((id) => id.toLowerCase()));
+        savedService.clearCache?.(currentUser?.id);
+        listingService.clearMyListingsCache?.(currentUser?.id);
+
         setSavedProductIds((prevSaved) => {
           const nextSaved = (prevSaved || []).filter((id) => !expiredSet.has(String(id).toLowerCase()));
           try {
@@ -3047,6 +3052,26 @@ export function MarketplaceProvider({ children }) {
             .in('listing_id', expiredIds)
             .catch(() => {});
         }
+
+        // Non-sellers must immediately evict expired items from products array so they disappear in real-time
+        setProducts((prev) => {
+          const next = (prev || []).filter((p) => {
+            const pId = String(p?.id || '').toLowerCase();
+            const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
+            const isOwner = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
+            if (isOwner) return true;
+            return !expiredSet.has(pId);
+          });
+          if (next.length !== prev.length) {
+            saveProductsToLocalStorage(next);
+            return next;
+          }
+          return prev;
+        });
+
+        try {
+          window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'EXPIRE_SOLD', expiredIds } }));
+        } catch (e) {}
       }
 
       if (hasExpired) {
@@ -3055,8 +3080,8 @@ export function MarketplaceProvider({ children }) {
       }
     };
 
-    // Client-side 15s interval: runs purely in-memory with 0 network egress
-    const interval = setInterval(checkExpiredSold, 15000);
+    // Client-side 1s interval: runs purely in-memory with 0 network egress for instant realtime reaction
+    const interval = setInterval(checkExpiredSold, 1000);
     const handleVisibility = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         checkExpiredSold();
@@ -3064,12 +3089,16 @@ export function MarketplaceProvider({ children }) {
     };
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibility);
+      window.addEventListener('focus', handleVisibility);
+      window.addEventListener('popstate', handleVisibility);
     }
 
     return () => {
       clearInterval(interval);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibility);
+        window.removeEventListener('focus', handleVisibility);
+        window.removeEventListener('popstate', handleVisibility);
       }
     };
   }, [products, currentUser?.id]);
@@ -5536,11 +5565,11 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
-  const fetchMyListings = useCallback(async (userId = null) => {
+  const fetchMyListings = useCallback(async (userId = null, bypassCache = false) => {
     const targetUserId = userId || currentUser?.id || lastSyncedUserRef.current;
     if (!targetUserId || !isSupabaseConfigured) return [];
     try {
-      const myListings = await listingService.getMyListings(targetUserId);
+      const myListings = await listingService.getMyListings(targetUserId, bypassCache);
       if (Array.isArray(myListings) && myListings.length > 0) {
         setProducts((prev) => {
           const map = new Map();
