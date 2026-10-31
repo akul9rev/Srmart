@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v114';
+const CACHE_NAME = 'srmart-cache-v111';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v1';
 const PRECACHE_ASSETS = [
   '/',
@@ -41,7 +41,7 @@ async function trimCache(cacheName, maxItems = 100) {
       const itemsToDelete = keys.slice(0, keys.length - maxItems);
       await Promise.all(itemsToDelete.map((key) => cache.delete(key)));
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 self.addEventListener('install', (event) => {
@@ -117,7 +117,7 @@ self.addEventListener('fetch', (event) => {
             // Cache a clone of the response for future visits
             cache.put(event.request, networkResponse.clone()).then(() => {
               trimCache(IMAGE_CACHE_NAME, 100);
-            }).catch(() => {});
+            }).catch(() => { });
           }
           return networkResponse;
         } catch (err) {

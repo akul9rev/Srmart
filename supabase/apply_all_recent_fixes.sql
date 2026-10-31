@@ -83,28 +83,37 @@ CREATE TRIGGER trg_sync_listing_cover_image
 
 -- 2.5 Strip Legacy Embedded Base64 Data & Enforce Future Firewall Trigger
 UPDATE public.listings
+SET specifications = specifications - 'originalImages'
+WHERE specifications::text LIKE '%data:image%'
+  AND specifications ? 'originalImages';
+
+UPDATE public.listings
 SET specifications = specifications - 'coverViewImages'
-WHERE specifications->>'coverViewImages' LIKE '%data:image%';
+WHERE specifications::text LIKE '%data:image%'
+  AND specifications ? 'coverViewImages';
 
 UPDATE public.listings
 SET specifications = specifications - 'coverImage'
-WHERE specifications->>'coverImage' LIKE '%data:image%';
+WHERE specifications::text LIKE '%data:image%'
+  AND specifications ? 'coverImage';
 
 UPDATE public.listings
-SET specifications = specifications - 'originalImages'
-WHERE specifications->>'originalImages' LIKE '%data:image%';
+SET specifications = specifications - 'cover_image'
+WHERE specifications::text LIKE '%data:image%'
+  AND specifications ? 'cover_image';
 
 CREATE OR REPLACE FUNCTION public.fn_prevent_base64_in_listings()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-AS $$
+AS $
 BEGIN
   IF NEW.specifications IS NOT NULL AND NEW.specifications::text LIKE '%data:image%' THEN
-    NEW.specifications := NEW.specifications - 'coverViewImages' - 'coverImage' - 'originalImages';
+    NEW.specifications := ((NEW.specifications - 'coverViewImages') - 'coverImage') - 'originalImages';
+    NEW.specifications := NEW.specifications - 'cover_image';
   END IF;
   RETURN NEW;
 END;
-$$;
+$;
 
 DROP TRIGGER IF EXISTS trg_prevent_base64_in_listings ON public.listings;
 CREATE TRIGGER trg_prevent_base64_in_listings
