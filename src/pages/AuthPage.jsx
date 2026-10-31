@@ -4,7 +4,7 @@ import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { supabase } from '../lib/supabaseClient';
-import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus } from '../services/authService';
+import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus, fetchServerRateLimit } from '../services/authService';
 
 const safeStorage = {
   getItem: (key) => {
@@ -167,6 +167,45 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [resendCooldown, setResendCooldown] = useState(0);
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [resendNotice, setResendNotice] = useState('');
+  const [rateLimitSyncTick, setRateLimitSyncTick] = useState(0);
+
+  // Cross-device synchronization for resend / recovery limits between mobile and PC
+  useEffect(() => {
+    const activeEmail = (forgotEmail || unconfirmedEmailPending || '').trim().toLowerCase();
+    if (!activeEmail || !isValidEmail(activeEmail)) return;
+
+    let isMounted = true;
+    const syncType = unconfirmedEmailPending ? 'verification' : 'recovery';
+
+    // 1. Fetch live authoritative rate limit from server on mount / email change
+    fetchServerRateLimit(activeEmail, syncType).then((res) => {
+      if (isMounted && res) {
+        setRateLimitSyncTick((prev) => prev + 1);
+      }
+    }).catch(() => {});
+
+    // 2. Real-time multi-device sync: if another device sends a link, update immediately
+    let channel = null;
+    try {
+      if (supabase && typeof supabase.channel === 'function') {
+        const cleanChanName = `rate_sync_${activeEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
+        channel = supabase.channel(cleanChanName, { config: { broadcast: { self: false } } });
+        channel.on('broadcast', { event: 'email_sent' }, () => {
+          if (!isMounted) return;
+          fetchServerRateLimit(activeEmail, syncType).then(() => {
+            if (isMounted) setRateLimitSyncTick((prev) => prev + 1);
+          }).catch(() => {});
+        }).subscribe();
+      }
+    } catch (e) {}
+
+    return () => {
+      isMounted = false;
+      if (channel) {
+        try { channel.unsubscribe(); } catch (e) {}
+      }
+    };
+  }, [forgotEmail, unconfirmedEmailPending, recoveryStage, isForgotPassword]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -186,9 +225,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
       showError(`Please wait ${resendCooldown} seconds before requesting another activation link.`);
       return;
     }
-    const status = getVerificationRateLimitStatus(targetEmail);
+    const status = await fetchServerRateLimit(targetEmail, 'verification');
     if (status.isLimited) {
       showError(`Hourly limit reached: 3 verification emails have already been sent to ${targetEmail} in the last hour. Please check your Spam / Junk folder or try again in ${status.minutesLeft} minute${status.minutesLeft > 1 ? 's' : ''}.`);
+      setRateLimitSyncTick((prev) => prev + 1);
       return;
     }
 
@@ -199,6 +239,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const res = await resendVerificationEmail(targetEmail);
       setResendCooldown(60);
       setResendNotice('Fresh activation link sent! Check your inbox & spam.');
+      setRateLimitSyncTick((prev) => prev + 1);
       if (showToast) {
         showToast({
           type: 'success',
@@ -840,15 +881,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
 
-    const rateStatus = getRecoveryRateLimitStatus(email);
+    const rateStatus = await fetchServerRateLimit(email, 'recovery');
     if (rateStatus.isLimited) {
       showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
+      setRateLimitSyncTick((prev) => prev + 1);
       return;
     }
 
     try {
       setIsSubmitting(true);
       const result = await sendPasswordResetEmail(email);
+      setRateLimitSyncTick((prev) => prev + 1);
       if (!result.success) {
         setCooldownSeconds(60);
         showError(result.error || 'Failed to send reset email. Please try again later.');
@@ -867,9 +910,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   const handleResendRecoveryEmail = async () => {
-    const rateStatus = getRecoveryRateLimitStatus(forgotEmail);
+    const rateStatus = await fetchServerRateLimit(forgotEmail, 'recovery');
     if (rateStatus.isLimited) {
       showError(`Hourly limit reached: 3 password reset links have already been sent to ${forgotEmail} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
+      setRateLimitSyncTick((prev) => prev + 1);
       return;
     }
     if (cooldownSeconds > 0) {
@@ -886,6 +930,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     try {
       setIsSubmitting(true);
       const result = await sendPasswordResetEmail(forgotEmail.trim().toLowerCase());
+      setRateLimitSyncTick((prev) => prev + 1);
       if (!result.success) {
         setCooldownSeconds(60);
         showError(result.error || 'Failed to send reset email. Please try again later.');

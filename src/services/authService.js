@@ -343,7 +343,8 @@ export const authService = {
       throw new Error('Please enter your email address.');
     }
 
-    const rateStatus = getVerificationRateLimitStatus(cleanEmail);
+    // Check server rate limit across devices
+    const rateStatus = await fetchServerRateLimit(cleanEmail, 'verification');
     if (rateStatus.isLimited) {
       throw new Error(`Hourly limit reached: 3 verification emails have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
     }
@@ -364,7 +365,7 @@ export const authService = {
       throw new Error(formatAuthError(error));
     }
 
-    recordVerificationEmailSent(cleanEmail);
+    await recordServerRateLimit(cleanEmail, 'verification');
     return {
       success: true,
       message: `A new activation link has been sent to ${cleanEmail}. Please check your inbox and spam folder.`,
@@ -921,8 +922,8 @@ export const authService = {
       throw new Error('Please enter your registered email address.');
     }
 
-    // Check strict per-email hourly limit (max 3 per email per hour, NOT browser-wide)
-    const status = getRecoveryRateLimitStatus(cleanEmail);
+    // Check strict per-email hourly limit (max 3 per email per hour across all devices)
+    let status = await fetchServerRateLimit(cleanEmail, 'recovery');
     if (status.isLimited) {
       throw new Error(`Hourly limit reached: 3 password reset links have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${status.minutesLeft} minute${status.minutesLeft > 1 ? 's' : ''}.`);
     }
@@ -937,20 +938,8 @@ export const authService = {
     });
 
     if (!error) {
-      // Record attempt strictly for this specific email address
-      if (typeof window !== 'undefined' && window.localStorage) {
-        try {
-          const now = Date.now();
-          let emailHistory = [];
-          try {
-            const raw = localStorage.getItem(`srmart_recovery_history_${cleanEmail}`);
-            if (raw) emailHistory = JSON.parse(raw);
-          } catch (e) {}
-          emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter((t) => now - t < RECOVERY_LIMITS.WINDOW_MS);
-          emailHistory.push(now);
-          localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(emailHistory));
-        } catch (e) {}
-      }
+      // Record attempt and broadcast cross-device update
+      await recordServerRateLimit(cleanEmail, 'recovery');
     }
 
     if (error) {
@@ -1277,6 +1266,164 @@ export function recordVerificationEmailSent(email) {
   emailHistory.push(now);
   try {
     localStorage.setItem(`srmart_verification_history_${cleanEmail}`, JSON.stringify(emailHistory));
+  } catch (e) {}
+}
+
+/**
+ * Synchronize local storage rate limit history with server response
+ */
+export function applyServerRateLimitToLocal(email, type, data) {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || !data) return;
+
+  const storageKey = type === 'verification' 
+    ? `srmart_verification_history_${cleanEmail}`
+    : `srmart_recovery_history_${cleanEmail}`;
+
+  const count = Number(data.count) || 0;
+  const now = Date.now();
+  const minutesLeft = Number(data.minutes_left) || 60;
+  const windowMs = 60 * 60 * 1000;
+
+  let simulatedHistory = [];
+  if (count >= 3) {
+    const oldestTimestamp = now - (windowMs - (minutesLeft * 60 * 1000));
+    simulatedHistory = [oldestTimestamp, now - 10000, now - 5000];
+  } else if (count === 2) {
+    simulatedHistory = [now - 120000, now - 60000];
+  } else if (count === 1) {
+    simulatedHistory = [now - 60000];
+  }
+
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(simulatedHistory));
+  } catch (e) {}
+}
+
+/**
+ * Fetch authoritative cross-device rate limit status from Supabase
+ */
+export async function fetchServerRateLimit(email, type = 'recovery') {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail) {
+    return { isLimited: false, count: 0, max: 3, remainingAttempts: 3, minutesLeft: 0 };
+  }
+
+  const localStatus = type === 'verification'
+    ? getVerificationRateLimitStatus(cleanEmail)
+    : getRecoveryRateLimitStatus(cleanEmail);
+
+  if (!isSupabaseConfigured || !supabase) {
+    return localStatus;
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('check_email_rate_limit', {
+      p_email: cleanEmail,
+      p_type: type,
+    });
+
+    if (!error && data && typeof data === 'object') {
+      applyServerRateLimitToLocal(cleanEmail, type, data);
+      const isLimited = Boolean(data.is_limited || data.allowed === false);
+      const count = Number(data.count) || 0;
+      const remainingAttempts = data.remaining_attempts !== undefined ? Number(data.remaining_attempts) : Math.max(0, 3 - count);
+      return {
+        isLimited,
+        email: cleanEmail,
+        count,
+        max: data.max || 3,
+        remainingAttempts,
+        minutesLeft: data.minutes_left || 0,
+      };
+    }
+  } catch (e) {
+    try {
+      if (type === 'recovery') {
+        const { data: recData, error: recError } = await supabase.rpc('check_recovery_rate_limit', {
+          p_email: cleanEmail,
+        });
+        if (!recError && recData && typeof recData === 'object') {
+          applyServerRateLimitToLocal(cleanEmail, type, recData);
+          const isLimited = Boolean(recData.is_limited || recData.allowed === false);
+          const count = Number(recData.count) || 0;
+          return {
+            isLimited,
+            email: cleanEmail,
+            count,
+            max: recData.max || 3,
+            remainingAttempts: recData.remaining_attempts !== undefined ? Number(recData.remaining_attempts) : Math.max(0, 3 - count),
+            minutesLeft: recData.minutes_left || 0,
+          };
+        }
+      }
+    } catch (e2) {}
+  }
+
+  return localStatus;
+}
+
+/**
+ * Record an email send attempt on the server and broadcast real-time update to all active devices
+ */
+export async function recordServerRateLimit(email, type = 'recovery') {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail) return;
+
+  // 1. Immediately record in local storage
+  if (type === 'verification') {
+    recordVerificationEmailSent(cleanEmail);
+  } else {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const now = Date.now();
+        let emailHistory = [];
+        try {
+          const raw = localStorage.getItem(`srmart_recovery_history_${cleanEmail}`);
+          if (raw) emailHistory = JSON.parse(raw);
+        } catch (e) {}
+        emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter((t) => now - t < RECOVERY_LIMITS.WINDOW_MS);
+        emailHistory.push(now);
+        localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(emailHistory));
+      } catch (e) {}
+    }
+  }
+
+  if (!isSupabaseConfigured || !supabase) return;
+
+  // 2. Record on server
+  try {
+    const { data } = await supabase.rpc('record_email_rate_limit', {
+      p_email: cleanEmail,
+      p_type: type,
+    });
+    if (data && typeof data === 'object') {
+      applyServerRateLimitToLocal(cleanEmail, type, data);
+    }
+  } catch (e) {
+    try {
+      if (type === 'recovery') {
+        await supabase.rpc('record_recovery_attempt', { p_email: cleanEmail });
+      }
+    } catch (e2) {}
+  }
+
+  // 3. Broadcast real-time event across devices (mobile <-> PC)
+  try {
+    const cleanChanName = `rate_sync_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
+    const broadcastChan = supabase.channel(cleanChanName, { config: { broadcast: { self: false } } });
+    broadcastChan.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        broadcastChan.send({
+          type: 'broadcast',
+          event: 'email_sent',
+          payload: { email: cleanEmail, rateType: type, timestamp: Date.now() },
+        }).finally(() => {
+          setTimeout(() => { broadcastChan.unsubscribe(); }, 1500);
+        });
+      }
+    });
   } catch (e) {}
 }
 
