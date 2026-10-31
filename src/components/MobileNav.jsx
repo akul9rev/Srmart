@@ -160,8 +160,17 @@ export default function MobileNav({ currentPath, onNavigate }) {
           );
         }
 
-        const cleanCurrent = currentPath || '/';
-        const isActive = cleanCurrent === item.path || (item.path !== '/' && cleanCurrent.startsWith(item.path));
+        const rawCurrent = currentPath || (typeof window !== 'undefined' ? (window.location.pathname + window.location.search) : '/');
+        const cleanCurrent = (rawCurrent.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/').toLowerCase();
+        const isActive = item.id === 'home'
+          ? cleanCurrent === '/'
+          : item.id === 'browse'
+          ? (cleanCurrent === '/browse' || cleanCurrent.startsWith('/browse/'))
+          : item.id === 'publish'
+          ? (cleanCurrent === '/publish' || cleanCurrent === '/sell' || cleanCurrent === '/post' || cleanCurrent.startsWith('/publish/') || cleanCurrent.startsWith('/sell/'))
+          : item.id === 'myspace'
+          ? (cleanCurrent === '/myspace' || cleanCurrent === '/saved' || cleanCurrent === '/profile' || cleanCurrent === '/my-items' || cleanCurrent === '/myitems' || cleanCurrent.startsWith('/myspace/'))
+          : (cleanCurrent === item.path || (item.path !== '/' && cleanCurrent.startsWith(item.path)));
 
         return (
           <button

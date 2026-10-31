@@ -8,6 +8,13 @@ export default function Navbar({ currentPath, onNavigate }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { currentUser, openAuthModal, setSelectedCategory } = useMarketplace();
 
+  const navPath = currentPath || (typeof window !== 'undefined' ? (window.location.pathname + window.location.search) : '/');
+  const cleanPath = (navPath.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/').toLowerCase();
+
+  const isBrowseActive = cleanPath === '/browse' || cleanPath.startsWith('/browse/');
+  const isSellActive = cleanPath === '/publish' || cleanPath === '/sell' || cleanPath === '/post' || cleanPath.startsWith('/publish/') || cleanPath.startsWith('/sell/');
+  const isMySpaceActive = cleanPath === '/myspace' || cleanPath === '/saved' || cleanPath === '/profile' || cleanPath === '/my-items' || cleanPath === '/myitems' || cleanPath.startsWith('/myspace/');
+
   const handleNav = (path, e) => {
     if (e) e.preventDefault();
     if (path === '/browse') {
@@ -80,7 +87,11 @@ export default function Navbar({ currentPath, onNavigate }) {
             onMouseEnter={() => preloadRoute('/browse')}
             onTouchStart={() => preloadRoute('/browse')}
             onClick={(e) => handleNav('/browse', e)}
-            className="text-[#535353] hover:text-black transition-colors cursor-pointer whitespace-nowrap outline-none focus:outline-none"
+            className={`transition-colors cursor-pointer whitespace-nowrap outline-none focus:outline-none ${
+              isBrowseActive 
+                ? 'text-[#70D100] font-semibold' 
+                : 'text-[#535353] hover:text-black'
+            }`}
           >
             Browse
           </a>
@@ -89,7 +100,11 @@ export default function Navbar({ currentPath, onNavigate }) {
             onMouseEnter={() => preloadRoute('/publish')}
             onTouchStart={() => preloadRoute('/publish')}
             onClick={(e) => handleNav('/publish', e)}
-            className="text-[#535353] hover:text-black transition-colors cursor-pointer whitespace-nowrap outline-none focus:outline-none"
+            className={`transition-colors cursor-pointer whitespace-nowrap outline-none focus:outline-none ${
+              isSellActive
+                ? 'text-[#70D100] font-semibold' 
+                : 'text-[#535353] hover:text-black'
+            }`}
           >
             Sell Item
           </a>
@@ -98,7 +113,11 @@ export default function Navbar({ currentPath, onNavigate }) {
             onMouseEnter={() => preloadRoute('/myspace')}
             onTouchStart={() => preloadRoute('/myspace')}
             onClick={(e) => handleNav('/myspace', e)}
-            className="text-[#535353] hover:text-black transition-colors cursor-pointer whitespace-nowrap outline-none focus:outline-none"
+            className={`transition-colors cursor-pointer whitespace-nowrap outline-none focus:outline-none ${
+              isMySpaceActive
+                ? 'text-[#70D100] font-semibold' 
+                : 'text-[#535353] hover:text-black'
+            }`}
           >
             MySpace
           </a>
@@ -112,7 +131,9 @@ export default function Navbar({ currentPath, onNavigate }) {
               onClick={(e) => handleNav('/myspace', e)}
               title={currentUser.name || 'Account'}
               aria-label="Account profile"
-              className="w-8 h-8 sm:w-8.5 sm:h-8.5 md:w-9 md:h-9 rounded-full bg-black border-2 border-black hover:border-[#70D100] transition-all cursor-pointer select-none overflow-hidden relative flex items-center justify-center flex-shrink-0 shadow-sm hover:scale-105 active:scale-95"
+              className={`w-8 h-8 sm:w-8.5 sm:h-8.5 md:w-9 md:h-9 rounded-full bg-black border-2 ${
+                isMySpaceActive ? 'border-[#70D100]' : 'border-black hover:border-[#70D100]'
+              } transition-all cursor-pointer select-none overflow-hidden relative flex items-center justify-center flex-shrink-0 shadow-sm hover:scale-105 active:scale-95`}
             >
               {currentUser.avatar && !isGoogleAvatar(currentUser.avatar) ? (
                 <img
