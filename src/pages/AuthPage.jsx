@@ -1362,7 +1362,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         : { isLimited: false, minutesLeft: 0, count: 0, remainingAttempts: 3 };
                       return (
                         <>
-                          {status.isLimited ? (
+                          {status.isLimited && (
                             <div className="p-3 bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl text-left space-y-1 animate-fadeIn">
                               <p className="font-semibold flex items-center gap-1.5 text-red-900">
                                 <span>🛑</span> Hourly limit reached for this email (3 of 3 sent)
@@ -1371,15 +1371,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
                                 You have already requested 3 password reset links for <strong className="text-red-900">{cleanEmail}</strong> in the last hour. Please check your inbox (including Spam/Junk) or try again in {status.minutesLeft} minute{status.minutesLeft > 1 ? 's' : ''}.
                               </p>
                             </div>
-                          ) : (
-                            cleanEmail && isValidEmail(cleanEmail) && (
-                              <div className="flex items-center justify-between text-xs text-gray-500 px-1 py-0.5">
-                                <span>Hourly limit: 3 reset links</span>
-                                <span className="font-semibold text-gray-700">
-                                  {status.remainingAttempts} of 3 attempts available
-                                </span>
-                              </div>
-                            )
                           )}
 
                           <button
@@ -1393,7 +1384,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                               ? 'Sending Recovery Email...'
                               : status.isLimited
                               ? `Hourly limit reached (${status.minutesLeft}m left)`
-                              : `Send Recovery Email (${status.remainingAttempts} of 3 left)`}
+                              : 'Send Recovery Email'}
                           </button>
                         </>
                       );
@@ -1458,18 +1449,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                   {(() => {
                     const status = getSyncedRateLimitStatus(forgotEmail, 'recovery');
-                    const usedCount = Math.min(3, Math.max(1, status.count || (3 - status.remainingAttempts)));
                     return (
                       <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
-                        <div className="flex items-center justify-between text-xs text-gray-500 px-1">
-                          <span>Hourly allowance</span>
-                          <span className="font-semibold text-gray-800">
-                            {status.isLimited
-                              ? '3 of 3 used (Limit reached)'
-                              : `Attempt ${usedCount} of 3 used • ${status.remainingAttempts} left`}
-                          </span>
-                        </div>
-
                         <button
                           type="button"
                           disabled={status.isLimited || cooldownSeconds > 0 || isSubmitting}
@@ -1485,8 +1466,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
                             : status.isLimited
                             ? `Hourly limit reached (3/3 sent) • Try again in ${status.minutesLeft}m`
                             : cooldownSeconds > 0
-                            ? `Resend link in ${cooldownSeconds}s (${status.remainingAttempts} of 3 left)`
-                            : `Didn't receive email? Resend link (${status.remainingAttempts} of 3 left)`}
+                            ? `Resend link in ${cooldownSeconds}s (${status.remainingAttempts} left)`
+                            : `Didn't receive email? Resend link (${status.remainingAttempts} left)`}
                         </button>
 
                         <button
