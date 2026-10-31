@@ -245,10 +245,24 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [resendNotice, setResendNotice] = useState('');
   const [rateLimitSyncTick, setRateLimitSyncTick] = useState(0);
   const [recoverySendCount, setRecoverySendCount] = useState(() => {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
+    if (typeof window !== 'undefined') {
       try {
-        const saved = sessionStorage.getItem('srmart_session_recovery_sends');
-        return saved ? Number(saved) : 0;
+        const saved = sessionStorage?.getItem('srmart_session_recovery_sends');
+        if (saved) return Number(saved);
+        const email = (
+          sessionStorage?.getItem('srmart_forgot_email') ||
+          localStorage?.getItem('srmart_latest_recovery_email') ||
+          ''
+        ).trim().toLowerCase();
+        if (email) {
+          const synced = localStorage?.getItem(`srmart_synced_status_recovery_${email}`);
+          if (synced) {
+            const parsed = JSON.parse(synced);
+            if (typeof parsed?.count === 'number' && parsed.count > 0) {
+              return parsed.count;
+            }
+          }
+        }
       } catch (e) {}
     }
     return 0;
@@ -272,6 +286,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
     // 1. Fetch live authoritative rate limit from server on mount / email change
     fetchServerRateLimit(activeEmail, syncType).then((res) => {
       if (isMounted && res) {
+        if (syncType === 'recovery' && typeof res.count === 'number' && res.count > 0) {
+          setRecoverySendCount((prev) => Math.max(prev, res.count));
+          safeSession.setItem('srmart_session_recovery_sends', String(res.count));
+        }
         setRateLimitSyncTick((prev) => prev + 1);
       }
     }).catch(() => {});
@@ -286,10 +304,21 @@ export default function AuthPage({ currentPath, onNavigate }) {
           if (!isMounted) return;
           if (payload?.payload?.status) {
             applyServerRateLimitToLocal(activeEmail, syncType, payload.payload.status);
+            const count = Number(payload.payload.status.count) || 0;
+            if (syncType === 'recovery' && count > 0) {
+              setRecoverySendCount((prev) => Math.max(prev, count));
+              safeSession.setItem('srmart_session_recovery_sends', String(count));
+            }
             setRateLimitSyncTick((prev) => prev + 1);
           }
-          fetchServerRateLimit(activeEmail, syncType).then(() => {
-            if (isMounted) setRateLimitSyncTick((prev) => prev + 1);
+          fetchServerRateLimit(activeEmail, syncType).then((res) => {
+            if (isMounted) {
+              if (syncType === 'recovery' && res && typeof res.count === 'number' && res.count > 0) {
+                setRecoverySendCount((prev) => Math.max(prev, res.count));
+                safeSession.setItem('srmart_session_recovery_sends', String(res.count));
+              }
+              setRateLimitSyncTick((prev) => prev + 1);
+            }
           }).catch(() => {});
         }).subscribe();
       }
@@ -1087,8 +1116,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.setItem('srmart_recovery_stage', 'confirm');
       safeSession.setItem('srmart_forgot_email', email);
       safeStorage.setItem('srmart_latest_recovery_email', email);
-      setRecoverySendCount(1);
-      safeSession.setItem('srmart_session_recovery_sends', '1');
+      const serverCount = result?.rateLimit?.count;
+      const computedSends = typeof serverCount === 'number' && serverCount > 0
+        ? serverCount
+        : Math.min(3, Math.max(1, (rateStatus?.count || 0) + 1));
+      setRecoverySendCount(computedSends);
+      safeSession.setItem('srmart_session_recovery_sends', String(computedSends));
       setCooldownSeconds(62);
       safeSession.setItem('srmart_recovery_cooldown_start', String(Date.now()));
       setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
@@ -1135,7 +1168,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
         return;
       }
 
-      const nextSends = (recoverySendCount || 1) + 1;
+      const serverCount = result?.rateLimit?.count;
+      const nextSends = typeof serverCount === 'number' && serverCount > 0
+        ? serverCount
+        : Math.min(3, Math.max(2, (recoverySendCount || 1) + 1));
       setRecoverySendCount(nextSends);
       safeSession.setItem('srmart_session_recovery_sends', String(nextSends));
       setCooldownSeconds(62);
@@ -1507,11 +1543,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                   {(() => {
                     const status = getSyncedRateLimitStatus(forgotEmail, 'recovery');
-                    const sessionSends = recoverySendCount || (typeof window !== 'undefined' && window.sessionStorage && sessionStorage.getItem('srmart_session_recovery_sends') ? Number(sessionStorage.getItem('srmart_session_recovery_sends')) : 1);
-                    const effectiveRemaining = status.isLimited
+                    const authoritativeCount = Math.min(3, Math.max(
+                      Number(recoverySendCount) || 0,
+                      Number(status.count) || 0,
+                      typeof window !== 'undefined' && window.sessionStorage && sessionStorage.getItem('srmart_session_recovery_sends')
+                        ? Number(sessionStorage.getItem('srmart_session_recovery_sends'))
+                        : 0
+                    ));
+                    const effectiveRemaining = status.isLimited || authoritativeCount >= 3
                       ? 0
-                      : Math.max(0, 3 - sessionSends);
-                    const isExhausted = status.isLimited || effectiveRemaining <= 0 || sessionSends >= 3;
+                      : Math.max(0, 3 - Math.max(1, authoritativeCount));
+                    const isExhausted = status.isLimited || authoritativeCount >= 3 || effectiveRemaining <= 0;
                     return (
                       <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
                         <button

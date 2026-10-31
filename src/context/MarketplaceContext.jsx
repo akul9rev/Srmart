@@ -5758,7 +5758,7 @@ export function MarketplaceProvider({ children }) {
         localStorage.setItem('srmart_latest_recovery_request_time', String(nowMs));
         localStorage.setItem('srmart_latest_recovery_email', cleanEmail);
       } catch (e) {}
-      return { success: true, message: res?.message, error: null };
+      return { success: true, message: res?.message, rateLimit: res?.rateLimit, error: null };
     } catch (err) {
       const msg = err?.message || '';
       const isGenericSupabaseRate = msg.toLowerCase().includes('over_email_send_rate_limit') ||

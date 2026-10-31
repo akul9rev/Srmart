@@ -1027,6 +1027,7 @@ export const authService = {
       throw new Error(formatAuthError(error));
     }
 
+    let recordResult = null;
     // Check if the database trigger on auth.users already recorded this dispatch
     try {
       const liveStatus = await fetchServerRateLimit(cleanEmail, 'recovery');
@@ -1034,19 +1035,21 @@ export const authService = {
         // Database trigger on auth.users already recorded this attempt!
         // Do NOT call recordServerRateLimit (which would insert a duplicate row and double-decrement)
         applyServerRateLimitToLocal(cleanEmail, 'recovery', liveStatus);
+        recordResult = liveStatus;
       } else {
         // No database trigger recorded it automatically, record once via RPC
-        await recordServerRateLimit(cleanEmail, 'recovery');
+        recordResult = await recordServerRateLimit(cleanEmail, 'recovery');
       }
     } catch (e) {
       try {
-        await recordServerRateLimit(cleanEmail, 'recovery');
+        recordResult = await recordServerRateLimit(cleanEmail, 'recovery');
       } catch (err2) {}
     }
 
     return {
       success: true,
       message: 'If an account exists with this email, a password recovery link has been sent to your inbox.',
+      rateLimit: recordResult,
     };
   },
 
@@ -1289,7 +1292,7 @@ export function getRecoveryRateLimitStatus(email) {
   emailHistory.sort((a, b) => a - b);
   const deduped = [];
   for (const t of emailHistory) {
-    if (deduped.length === 0 || t - deduped[deduped.length - 1] > 30000) {
+    if (deduped.length === 0 || t - deduped[deduped.length - 1] > 10000) {
       deduped.push(t);
     }
   }
@@ -1359,7 +1362,7 @@ export function getVerificationRateLimitStatus(email) {
   emailHistory.sort((a, b) => a - b);
   const deduped = [];
   for (const t of emailHistory) {
-    if (deduped.length === 0 || t - deduped[deduped.length - 1] > 30000) {
+    if (deduped.length === 0 || t - deduped[deduped.length - 1] > 10000) {
       deduped.push(t);
     }
   }
@@ -1410,7 +1413,7 @@ export function recordVerificationEmailSent(email) {
     (t) => now - t < VERIFICATION_LIMITS.WINDOW_MS
   );
   const latestTime = emailHistory.length > 0 ? Math.max(...emailHistory) : 0;
-  if (now - latestTime > 30000) {
+  if (now - latestTime > 10000) {
     emailHistory.push(now);
     try {
       localStorage.setItem(`srmart_verification_history_${cleanEmail}`, JSON.stringify(emailHistory));
@@ -1621,7 +1624,7 @@ export async function recordServerRateLimit(email, type = 'recovery') {
         } catch (e) {}
         emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter((t) => now - t < RECOVERY_LIMITS.WINDOW_MS);
         const latestTime = emailHistory.length > 0 ? Math.max(...emailHistory) : 0;
-        if (now - latestTime > 30000) {
+        if (now - latestTime > 10000) {
           emailHistory.push(now);
           localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(emailHistory));
         }
