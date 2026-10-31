@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { INITIAL_PRODUCTS } from '../data/products';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
-import { authService, decodeJwtPayload, getTokenSignature } from '../services/authService';
+import { authService, decodeJwtPayload, getTokenSignature, isRecoverySession } from '../services/authService';
 import { listingService } from '../services/listingService';
 import { savedService } from '../services/savedService';
 import { chatService } from '../services/chatService';
@@ -2034,7 +2034,13 @@ export function MarketplaceProvider({ children }) {
         // Fetch auth session
         const session = await authService.getSession();
         if (session?.user) {
-          if (hasRecoveryParams) {
+          const isRecovery =
+            hasRecoveryParams ||
+            sessionStorage.getItem('isPasswordRecovery') === 'true' ||
+            localStorage.getItem('srmart_active_recovery_session') === 'true' ||
+            isRecoverySession(session);
+
+          if (isRecovery) {
             const nowSec = Math.floor(Date.now() / 1000);
             const tokenSig = getTokenSignature(session.access_token);
             const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
@@ -2056,6 +2062,8 @@ export function MarketplaceProvider({ children }) {
               setCurrentUser(null);
               lastSyncedUserRef.current = null;
               localStorage.removeItem('srmart_auth_session');
+              localStorage.removeItem('srmart_active_recovery_token');
+              localStorage.removeItem('srmart_active_recovery_session');
               sessionStorage.removeItem('isPasswordRecovery');
               sessionStorage.removeItem('recoveryEmail');
               setIsPasswordRecoveryMode(false);
@@ -2063,6 +2071,25 @@ export function MarketplaceProvider({ children }) {
               setIsAppInitializing(false);
               return;
             }
+
+            // CRITICAL SECURITY FIX: A recovery session is quarantined strictly for password reset.
+            // currentUser MUST stay null so that the recovery session cannot serve as a backdoor login!
+            try {
+              sessionStorage.setItem('isPasswordRecovery', 'true');
+              localStorage.setItem('srmart_active_recovery_session', 'true');
+              if (tokenSig) {
+                localStorage.setItem('srmart_active_recovery_token', tokenSig);
+              }
+              if (session.user.email) {
+                sessionStorage.setItem('recoveryEmail', session.user.email);
+              }
+            } catch (e) {}
+            setIsPasswordRecoveryMode(true);
+            setCurrentUser(null);
+            lastSyncedUserRef.current = null;
+            setLoading(false);
+            setIsAppInitializing(false);
+            return;
           }
 
           lastSyncedUserRef.current = session.user.id;
@@ -2070,6 +2097,11 @@ export function MarketplaceProvider({ children }) {
         } else {
           // If no active cloud session, clear stale cached session so deleted users cannot access the site
           localStorage.removeItem('srmart_auth_session');
+          localStorage.removeItem('srmart_active_recovery_token');
+          localStorage.removeItem('srmart_active_recovery_session');
+          sessionStorage.removeItem('isPasswordRecovery');
+          sessionStorage.removeItem('recoveryEmail');
+          setIsPasswordRecoveryMode(false);
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
         }
@@ -2226,7 +2258,12 @@ export function MarketplaceProvider({ children }) {
     const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
       const hash = (typeof window !== 'undefined' ? window.location.hash : '') || '';
       const search = (typeof window !== 'undefined' ? window.location.search : '') || '';
-      const isRecovery = event === 'PASSWORD_RECOVERY' || hash.includes('type=recovery') || search.includes('type=recovery');
+      const isRecovery =
+        event === 'PASSWORD_RECOVERY' ||
+        hash.includes('type=recovery') ||
+        search.includes('type=recovery') ||
+        isRecoverySession(session);
+
       if (isRecovery) {
         // Verify token validity before enabling recovery mode
         const nowSec = Math.floor(Date.now() / 1000);
@@ -2256,11 +2293,19 @@ export function MarketplaceProvider({ children }) {
         if (isValidRecovery) {
           try {
             sessionStorage.setItem('isPasswordRecovery', 'true');
+            localStorage.setItem('srmart_active_recovery_session', 'true');
+            const tokenSig = session?.access_token ? getTokenSignature(session.access_token) : null;
+            if (tokenSig) {
+              localStorage.setItem('srmart_active_recovery_token', tokenSig);
+            }
             if (session?.user?.email) {
               sessionStorage.setItem('recoveryEmail', session.user.email);
             }
           } catch (e) {}
           setIsPasswordRecoveryMode(true);
+          // CRITICAL: Ensure currentUser is NEVER populated during recovery mode!
+          setCurrentUser(null);
+          lastSyncedUserRef.current = null;
           if (window.location.pathname !== '/login') {
             const preservedHash = window.location.hash || '';
             window.history.pushState({}, '', `/login?type=recovery${preservedHash}`);
@@ -2270,18 +2315,25 @@ export function MarketplaceProvider({ children }) {
           try {
             sessionStorage.removeItem('isPasswordRecovery');
             sessionStorage.removeItem('recoveryEmail');
+            localStorage.removeItem('srmart_active_recovery_token');
+            localStorage.removeItem('srmart_active_recovery_session');
             localStorage.removeItem('srmart_auth_session');
           } catch (e) {}
           setIsPasswordRecoveryMode(false);
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
           try {
-            await supabase.auth.signOut({ scope: 'global' });
+            await supabase.auth.signOut({ scope: 'local' });
           } catch (e) {
             try { await supabase.auth.signOut(); } catch (err) {}
           }
         }
-      } else if (session?.user && sessionStorage.getItem('isPasswordRecovery') !== 'true') {
+      } else if (
+        session?.user &&
+        sessionStorage.getItem('isPasswordRecovery') !== 'true' &&
+        localStorage.getItem('srmart_active_recovery_session') !== 'true' &&
+        !isRecoverySession(session)
+      ) {
         chatService.ensureRealtimeAuth();
         const isInitialDuplicate = (event === 'INITIAL_SESSION' || !isInitialBootDoneRef.current) && lastSyncedUserRef.current === session.user.id;
         const isTokenRefresh = event === 'TOKEN_REFRESHED';
@@ -5711,6 +5763,28 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
+  const cancelPasswordRecovery = async () => {
+    try {
+      sessionStorage.removeItem('isPasswordRecovery');
+      sessionStorage.removeItem('recoveryEmail');
+      localStorage.removeItem('srmart_active_recovery_token');
+      localStorage.removeItem('srmart_active_recovery_session');
+      localStorage.removeItem('srmart_auth_session');
+      setIsPasswordRecoveryMode(false);
+      setCurrentUser(null);
+      lastSyncedUserRef.current = null;
+      if (isSupabaseConfigured) {
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch (e) {
+          try { await supabase.auth.signOut(); } catch (err) {}
+        }
+      }
+    } catch (err) {
+      console.warn('cancelPasswordRecovery notice:', err);
+    }
+  };
+
   const updateUserPassword = async (newPassword) => {
     if (!isSupabaseConfigured) {
       throw new Error('Supabase is not configured.');
@@ -5719,11 +5793,15 @@ export function MarketplaceProvider({ children }) {
     // Cleanly clear recovery state and sign out temporary recovery session
     sessionStorage.removeItem('isPasswordRecovery');
     sessionStorage.removeItem('recoveryEmail');
+    localStorage.removeItem('srmart_active_recovery_token');
+    localStorage.removeItem('srmart_active_recovery_session');
+    localStorage.removeItem('srmart_auth_session');
     setIsPasswordRecoveryMode(false);
     try {
-      await logoutUser();
+      await logoutUser({ scope: 'global' });
     } catch (e) {}
     setCurrentUser(null);
+    lastSyncedUserRef.current = null;
     return user;
   };
 
@@ -6240,6 +6318,7 @@ export function MarketplaceProvider({ children }) {
         sendPasswordResetEmail,
         verifyRecoveryOtp,
         updateUserPassword,
+        cancelPasswordRecovery,
         isPasswordRecoveryMode,
         setIsPasswordRecoveryMode,
         submitReport,

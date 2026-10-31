@@ -14,6 +14,7 @@ import UserProfileModal from './components/UserProfileModal';
 import InstallPwaBanner from './components/InstallPwaBanner';
 import Toast from './components/Toast';
 import AppLoader from './components/AppLoader';
+import { supabase } from './lib/supabaseClient';
 import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
 import { useScrollRestoration } from './hooks/useScrollRestoration';
 
@@ -33,7 +34,8 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       window.location.search.includes('type=recovery') ||
       window.location.hash.includes('type=recovery') ||
       window.location.hash.includes('access_token') ||
-      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true')
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ||
+      (typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_session') === 'true')
     ));
 
   useEffect(() => {
@@ -197,8 +199,17 @@ export default function App() {
     const search = window.location.search || '';
     const isRecoveryIncoming = hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token');
     if (!isRecoveryIncoming) {
-      sessionStorage.removeItem('isPasswordRecovery');
-      sessionStorage.removeItem('recoveryEmail');
+      const activeRecovery =
+        (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ||
+        (typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_session') === 'true');
+      if (activeRecovery) {
+        sessionStorage.removeItem('isPasswordRecovery');
+        sessionStorage.removeItem('recoveryEmail');
+        localStorage.removeItem('srmart_active_recovery_token');
+        localStorage.removeItem('srmart_active_recovery_session');
+        localStorage.removeItem('srmart_auth_session');
+        try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
+      }
     }
 
     const handlePopState = () => {

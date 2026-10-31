@@ -4,7 +4,7 @@ import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { supabase } from '../lib/supabaseClient';
-import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus, getSyncedRateLimitStatus, applyServerRateLimitToLocal, fetchServerRateLimit } from '../services/authService';
+import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus, getSyncedRateLimitStatus, applyServerRateLimitToLocal, fetchServerRateLimit, isRecoverySession } from '../services/authService';
 
 const safeStorage = {
   getItem: (key) => {
@@ -61,7 +61,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const isRecoveryIncoming = typeof window !== 'undefined' && (
     window.location.search.includes('type=recovery') ||
     window.location.hash.includes('type=recovery') ||
-    (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true')
+    (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ||
+    (typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_session') === 'true')
   );
 
   const isTokenAlreadyUsedSync = (() => {
@@ -147,7 +148,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return () => clearInterval(timer);
   }, [cooldownSeconds]);
 
-  const { loginUser, registerUser, resendVerificationEmail, loginWithGoogle, loginWithGoogleIdToken, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, isPasswordRecoveryMode, setIsPasswordRecoveryMode, showToast } = useMarketplace();
+  const { loginUser, registerUser, resendVerificationEmail, loginWithGoogle, loginWithGoogleIdToken, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, cancelPasswordRecovery, isPasswordRecoveryMode, setIsPasswordRecoveryMode, showToast } = useMarketplace();
 
   // Form states
   const [loginEmail, setLoginEmail] = useState('');
@@ -290,7 +291,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       recoveryStage === 'reset' ||
       currentPath === '/forgot-password' ||
       ((search.includes('type=recovery') || hash.includes('type=recovery') || hash.includes('access_token')) && !isTokenAlreadyUsedSync) ||
-      safeSession.getItem('isPasswordRecovery') === 'true';
+      safeSession.getItem('isPasswordRecovery') === 'true' ||
+      safeStorage.getItem('srmart_active_recovery_session') === 'true';
 
     if (currentUser && !isRecoveryFlow) {
       const isGoogleAuth =
@@ -327,10 +329,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (currentPath === '/forgot-password') {
       setIsForgotPassword(true);
     } else if ((currentPath === '/login' || isReg) && !hasIncomingRecoveryToken) {
+      if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' || safeStorage.getItem('srmart_active_recovery_session') === 'true') {
+        if (cancelPasswordRecovery) {
+          cancelPasswordRecovery().catch(() => {});
+        }
+      }
       setIsForgotPassword(false);
       setRecoveryStage('request');
       safeSession.removeItem('isPasswordRecovery');
       safeSession.removeItem('recoveryEmail');
+      safeStorage.removeItem('srmart_active_recovery_token');
+      safeStorage.removeItem('srmart_active_recovery_session');
       if (setIsPasswordRecoveryMode) {
         setIsPasswordRecoveryMode(false);
       }
@@ -374,9 +383,15 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setRecoveryStage('request');
       safeSession.removeItem('isPasswordRecovery');
       safeSession.removeItem('recoveryEmail');
-      if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
-      try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
-      if (logoutUser) logoutUser();
+      safeStorage.removeItem('srmart_active_recovery_token');
+      safeStorage.removeItem('srmart_active_recovery_session');
+      if (cancelPasswordRecovery) {
+        cancelPasswordRecovery().catch(() => {});
+      } else {
+        if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+        try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
+        if (logoutUser) logoutUser();
+      }
       return;
     }
 
@@ -395,11 +410,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
         window.history.replaceState(null, '', '/login');
         safeSession.removeItem('isPasswordRecovery');
         safeSession.removeItem('recoveryEmail');
-        if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+        safeStorage.removeItem('srmart_active_recovery_token');
+        safeStorage.removeItem('srmart_active_recovery_session');
+        if (cancelPasswordRecovery) {
+          cancelPasswordRecovery().catch(() => {});
+        } else {
+          if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+          try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
+          if (logoutUser) logoutUser();
+        }
         setIsForgotPassword(true);
         setRecoveryStage('request');
-        try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
-        if (logoutUser) logoutUser();
         if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
           showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
         } else {
@@ -412,6 +433,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const hasRecoveryIntent =
       isPasswordRecoveryMode ||
       safeSession.getItem('isPasswordRecovery') === 'true' ||
+      safeStorage.getItem('srmart_active_recovery_session') === 'true' ||
       hash.includes('type=recovery') ||
       search.includes('type=recovery') ||
       hash.includes('access_token');
@@ -486,12 +508,18 @@ export default function AuthPage({ currentPath, onNavigate }) {
             window.history.replaceState(null, '', '/login');
             safeSession.removeItem('isPasswordRecovery');
             safeSession.removeItem('recoveryEmail');
-            if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+            safeStorage.removeItem('srmart_active_recovery_token');
+            safeStorage.removeItem('srmart_active_recovery_session');
+            if (cancelPasswordRecovery) {
+              cancelPasswordRecovery().catch(() => {});
+            } else {
+              if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+              try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
+              if (logoutUser) logoutUser();
+            }
             showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
             setIsForgotPassword(true);
             setRecoveryStage('request');
-            try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
-            if (logoutUser) logoutUser();
             return;
           }
 
@@ -508,12 +536,18 @@ export default function AuthPage({ currentPath, onNavigate }) {
             window.history.replaceState(null, '', '/login');
             safeSession.removeItem('isPasswordRecovery');
             safeSession.removeItem('recoveryEmail');
-            if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+            safeStorage.removeItem('srmart_active_recovery_token');
+            safeStorage.removeItem('srmart_active_recovery_session');
+            if (cancelPasswordRecovery) {
+              cancelPasswordRecovery().catch(() => {});
+            } else {
+              if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+              try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
+              if (logoutUser) logoutUser();
+            }
             showError('This password reset link has already been used. Please request a new one.');
             setIsForgotPassword(true);
             setRecoveryStage('request');
-            try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
-            if (logoutUser) logoutUser();
             return;
           }
 
@@ -528,7 +562,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
             window.history.replaceState(null, '', '/login');
             safeSession.removeItem('isPasswordRecovery');
             safeSession.removeItem('recoveryEmail');
-            if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+            safeStorage.removeItem('srmart_active_recovery_token');
+            safeStorage.removeItem('srmart_active_recovery_session');
+            if (cancelPasswordRecovery) {
+              cancelPasswordRecovery().catch(() => {});
+            } else {
+              if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+            }
             showError('Could not verify password reset session. Please request a new link.');
             setIsForgotPassword(true);
             setRecoveryStage('request');
@@ -547,7 +587,27 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
   }, [currentPath, isPasswordRecoveryMode]);
 
-  const handleTabSwitch = (toRegister) => {
+  const handleTabSwitch = async (toRegister) => {
+    const isRecoveryActive =
+      isPasswordRecoveryMode ||
+      recoveryStage === 'reset' ||
+      safeSession.getItem('isPasswordRecovery') === 'true' ||
+      safeStorage.getItem('srmart_active_recovery_session') === 'true';
+
+    if (isRecoveryActive) {
+      if (cancelPasswordRecovery) {
+        await cancelPasswordRecovery();
+      } else {
+        safeSession.removeItem('isPasswordRecovery');
+        safeSession.removeItem('recoveryEmail');
+        safeStorage.removeItem('srmart_active_recovery_token');
+        safeStorage.removeItem('srmart_active_recovery_session');
+        safeStorage.removeItem('srmart_auth_session');
+        if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+        try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
+        if (logoutUser) await logoutUser({ scope: 'local' });
+      }
+    }
     setIsRegister(toRegister);
     setIsForgotPassword(false);
     setRecoveryStage('request');
@@ -555,13 +615,15 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setSuccessMessage('');
     safeSession.removeItem('isPasswordRecovery');
     safeSession.removeItem('recoveryEmail');
+    safeStorage.removeItem('srmart_active_recovery_token');
+    safeStorage.removeItem('srmart_active_recovery_session');
     if (setIsPasswordRecoveryMode) {
       setIsPasswordRecoveryMode(false);
     }
-    if (toRegister && currentPath !== '/register' && currentPath !== '/signup') {
-      window.history.pushState({}, '', '/register');
-    } else if (!toRegister && currentPath !== '/login') {
-      window.history.pushState({}, '', '/login');
+    const targetPath = toRegister ? '/register' : '/login';
+    window.history.replaceState(null, '', targetPath);
+    if (currentPath !== targetPath) {
+      handleNav(targetPath);
     }
   };
 
@@ -989,6 +1051,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
       // Clean recovery state
       safeSession.removeItem('isPasswordRecovery');
       safeSession.removeItem('recoveryEmail');
+      safeStorage.removeItem('srmart_active_recovery_token');
+      safeStorage.removeItem('srmart_active_recovery_session');
+      safeStorage.removeItem('srmart_auth_session');
       if (setIsPasswordRecoveryMode) {
         setIsPasswordRecoveryMode(false);
       }
@@ -1021,6 +1086,29 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   const handleReturnToLogin = async () => {
+    setIsSubmitting(true);
+    try {
+      if (cancelPasswordRecovery) {
+        await cancelPasswordRecovery();
+      } else {
+        safeSession.removeItem('isPasswordRecovery');
+        safeSession.removeItem('recoveryEmail');
+        safeStorage.removeItem('srmart_active_recovery_token');
+        safeStorage.removeItem('srmart_active_recovery_session');
+        safeStorage.removeItem('srmart_auth_session');
+        if (setIsPasswordRecoveryMode) {
+          setIsPasswordRecoveryMode(false);
+        }
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch (e) {}
+        if (logoutUser) {
+          try { await logoutUser({ scope: 'local' }); } catch (err) {}
+        }
+      }
+    } catch (e) {} finally {
+      setIsSubmitting(false);
+    }
     setIsForgotPassword(false);
     setRecoveryStage('request');
     setForgotEmail('');
@@ -1031,15 +1119,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setIsRegister(false);
     safeSession.removeItem('isPasswordRecovery');
     safeSession.removeItem('recoveryEmail');
+    safeStorage.removeItem('srmart_active_recovery_token');
+    safeStorage.removeItem('srmart_active_recovery_session');
     if (setIsPasswordRecoveryMode) {
       setIsPasswordRecoveryMode(false);
-    }
-    if (currentUser) {
-      try {
-        await logoutUser();
-      } catch (err) {
-        console.error('Logout error on returning to login:', err);
-      }
     }
     window.history.replaceState(null, '', '/login');
     handleNav('/login');
@@ -1056,13 +1139,29 @@ export default function AuthPage({ currentPath, onNavigate }) {
       <header className="w-full max-w-6xl px-6 sm:px-10 py-6 pt-safe-top flex items-center justify-between">
         <a 
           href="/" 
-          onClick={(e) => {
-            if (isForgotPassword && recoveryStage === 'reset') {
-              if (e) e.preventDefault();
-              handleReturnToLogin();
-            } else {
-              handleNav('/', e);
+          onClick={async (e) => {
+            if (e) e.preventDefault();
+            const isRecoveryActive =
+              isPasswordRecoveryMode ||
+              recoveryStage === 'reset' ||
+              safeSession.getItem('isPasswordRecovery') === 'true' ||
+              safeStorage.getItem('srmart_active_recovery_session') === 'true';
+
+            if (isRecoveryActive) {
+              if (cancelPasswordRecovery) {
+                await cancelPasswordRecovery();
+              } else {
+                safeSession.removeItem('isPasswordRecovery');
+                safeSession.removeItem('recoveryEmail');
+                safeStorage.removeItem('srmart_active_recovery_token');
+                safeStorage.removeItem('srmart_active_recovery_session');
+                safeStorage.removeItem('srmart_auth_session');
+                if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+                try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) {}
+              }
+              window.history.replaceState(null, '', '/');
             }
+            handleNav('/');
           }} 
           className="flex items-center gap-2.5 group cursor-pointer"
         >
@@ -1078,7 +1177,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
         {!(isForgotPassword && recoveryStage === 'reset') && (
           <button 
-            onClick={() => handleNav('/')}
+            onClick={async () => {
+              if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' || safeStorage.getItem('srmart_active_recovery_session') === 'true') {
+                if (cancelPasswordRecovery) await cancelPasswordRecovery();
+              }
+              handleNav('/');
+            }}
             className="text-xs font-semibold text-black bg-white/90 hover:bg-white px-4 py-2 rounded-full border border-black/10 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <span>← Back to Marketplace</span>

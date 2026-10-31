@@ -1100,6 +1100,8 @@ export const authService = {
         localStorage.setItem('srmart_last_password_reset_email', userEmail);
         localStorage.removeItem(`srmart_recovery_requested_${userEmail}`);
       }
+      localStorage.removeItem('srmart_active_recovery_token');
+      localStorage.removeItem('srmart_active_recovery_session');
     } catch (e) {}
 
     // 6. Global session revocation: terminate the recovery session globally on Supabase
@@ -1113,7 +1115,37 @@ export const authService = {
 
     return data.user;
   },
+
+  /**
+   * Check whether a session is an unconfirmed/quarantined password recovery session
+   */
+  isRecoverySession(session) {
+    return isRecoverySession(session);
+  },
 };
+
+export function isRecoverySession(session) {
+  if (!session || !session.access_token) return false;
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') {
+      return true;
+    }
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_session') === 'true') {
+      return true;
+    }
+    const tokenSig = getTokenSignature(session.access_token);
+    if (tokenSig && typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_token') === tokenSig) {
+      return true;
+    }
+    const jwt = decodeJwtPayload(session.access_token);
+    if (jwt?.amr && Array.isArray(jwt.amr)) {
+      if (jwt.amr.some((entry) => (typeof entry === 'object' && entry?.method === 'recovery') || entry === 'recovery')) {
+        return true;
+      }
+    }
+  } catch (e) {}
+  return false;
+}
 
 export function getTokenSignature(token) {
   if (!token || typeof token !== 'string') return null;
