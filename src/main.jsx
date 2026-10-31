@@ -114,17 +114,18 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
     navigator.serviceWorker.addEventListener('message', (event) => {
       if (event.data?.type === 'PWA_AUTO_UPGRADED' && event.data.version) {
         const newVersion = event.data.version;
-        const recordedVersion = sessionStorage.getItem('srmart_sw_active_version');
+        let recordedVersion = null;
+        try { recordedVersion = sessionStorage.getItem('srmart_sw_active_version'); } catch (e) {}
 
         if (!recordedVersion) {
           // First activation in this session: record current active version without disrupting user
-          sessionStorage.setItem('srmart_sw_active_version', newVersion);
+          try { sessionStorage.setItem('srmart_sw_active_version', newVersion); } catch (e) {}
           return;
         }
 
         if (recordedVersion !== newVersion) {
           // New deployment detected: record new version and reload immediately
-          sessionStorage.setItem('srmart_sw_active_version', newVersion);
+          try { sessionStorage.setItem('srmart_sw_active_version', newVersion); } catch (e) {}
           performAutoUpgradeReload();
         }
       }

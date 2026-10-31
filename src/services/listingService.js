@@ -124,7 +124,12 @@ export const listingService = {
    */
   sanitizeSpecifications(specs) {
     if (!specs || typeof specs !== 'object') return {};
-    const copy = JSON.parse(JSON.stringify(specs));
+    let copy = {};
+    try {
+      copy = JSON.parse(JSON.stringify(specs));
+    } catch (e) {
+      return {};
+    }
     const cleanObject = (obj) => {
       if (!obj || typeof obj !== 'object') return;
       if (Array.isArray(obj)) {

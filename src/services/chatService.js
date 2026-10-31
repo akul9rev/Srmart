@@ -1453,7 +1453,7 @@ export const chatService = {
           // Fetch already existing server messages to guarantee zero duplicate sends
           let serverMsgs = [];
           try {
-            const { data: sm } = await supabase.from('messages').select('id, text, sender_id').eq('conversation_id', newId);
+            const { data: sm } = await supabase.from('messages').select('id, text, sender_id').eq('conversation_id', newId).limit(100);
             serverMsgs = sm || [];
           } catch (e) {}
 
