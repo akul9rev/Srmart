@@ -1273,13 +1273,31 @@ export function getRecoveryRateLimitStatus(email) {
     (t) => now - t < RECOVERY_LIMITS.WINDOW_MS
   );
 
-  if (emailHistory.length >= RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR) {
+  // Deduplicate timestamps within 30 seconds of each other
+  emailHistory.sort((a, b) => a - b);
+  const deduped = [];
+  for (const t of emailHistory) {
+    if (deduped.length === 0 || t - deduped[deduped.length - 1] > 30000) {
+      deduped.push(t);
+    }
+  }
+  if (deduped.length !== emailHistory.length) {
+    try {
+      localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(deduped));
+    } catch (e) {}
+    emailHistory = deduped;
+  }
+
+  const count = Math.min(RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR, emailHistory.length);
+  const remainingAttempts = Math.max(0, RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR - count);
+
+  if (count >= RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR) {
     const oldest = Math.min(...emailHistory);
     const minutesLeft = Math.max(1, Math.ceil((oldest + RECOVERY_LIMITS.WINDOW_MS - now) / 60000));
     return {
       isLimited: true,
       email: cleanEmail,
-      count: emailHistory.length,
+      count,
       max: RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR,
       remainingAttempts: 0,
       minutesLeft,
@@ -1289,9 +1307,9 @@ export function getRecoveryRateLimitStatus(email) {
   return {
     isLimited: false,
     email: cleanEmail,
-    count: emailHistory.length,
+    count,
     max: RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR,
-    remainingAttempts: Math.max(0, RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR - emailHistory.length),
+    remainingAttempts,
     minutesLeft: 0,
   };
 }
@@ -1325,13 +1343,31 @@ export function getVerificationRateLimitStatus(email) {
     (t) => now - t < VERIFICATION_LIMITS.WINDOW_MS
   );
 
-  if (emailHistory.length >= VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR) {
+  // Deduplicate timestamps within 30 seconds of each other
+  emailHistory.sort((a, b) => a - b);
+  const deduped = [];
+  for (const t of emailHistory) {
+    if (deduped.length === 0 || t - deduped[deduped.length - 1] > 30000) {
+      deduped.push(t);
+    }
+  }
+  if (deduped.length !== emailHistory.length) {
+    try {
+      localStorage.setItem(`srmart_verification_history_${cleanEmail}`, JSON.stringify(deduped));
+    } catch (e) {}
+    emailHistory = deduped;
+  }
+
+  const count = Math.min(VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR, emailHistory.length);
+  const remainingAttempts = Math.max(0, VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR - count);
+
+  if (count >= VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR) {
     const oldest = Math.min(...emailHistory);
     const minutesLeft = Math.max(1, Math.ceil((oldest + VERIFICATION_LIMITS.WINDOW_MS - now) / 60000));
     return {
       isLimited: true,
       email: cleanEmail,
-      count: emailHistory.length,
+      count,
       max: VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR,
       remainingAttempts: 0,
       minutesLeft,
@@ -1341,9 +1377,9 @@ export function getVerificationRateLimitStatus(email) {
   return {
     isLimited: false,
     email: cleanEmail,
-    count: emailHistory.length,
+    count,
     max: VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR,
-    remainingAttempts: Math.max(0, VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR - emailHistory.length),
+    remainingAttempts,
     minutesLeft: 0,
   };
 }
@@ -1362,12 +1398,31 @@ export function recordVerificationEmailSent(email) {
     (t) => now - t < VERIFICATION_LIMITS.WINDOW_MS
   );
   const latestTime = emailHistory.length > 0 ? Math.max(...emailHistory) : 0;
-  if (now - latestTime > 5000) {
+  if (now - latestTime > 30000) {
     emailHistory.push(now);
     try {
       localStorage.setItem(`srmart_verification_history_${cleanEmail}`, JSON.stringify(emailHistory));
     } catch (e) {}
   }
+}
+
+/**
+ * Reset local rate limit history for a specific email (useful after manual db cleanup)
+ */
+export function resetLocalRateLimit(email) {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail) return;
+  try {
+    localStorage.removeItem(`srmart_recovery_history_${cleanEmail}`);
+    localStorage.removeItem(`srmart_synced_status_recovery_${cleanEmail}`);
+    localStorage.removeItem(`srmart_verification_history_${cleanEmail}`);
+    localStorage.removeItem(`srmart_synced_status_verification_${cleanEmail}`);
+  } catch (e) {}
+}
+
+if (typeof window !== 'undefined') {
+  window.resetEmailRateLimit = resetLocalRateLimit;
 }
 
 /**
@@ -1382,7 +1437,7 @@ export function applyServerRateLimitToLocal(email, type, data) {
     ? `srmart_verification_history_${cleanEmail}`
     : `srmart_recovery_history_${cleanEmail}`;
 
-  const count = Number(data.count) || 0;
+  const count = Math.min(3, Math.max(0, Number(data.count) || 0));
   const now = Date.now();
   const minutesLeft = Number(data.minutes_left) || 60;
   const windowMs = 60 * 60 * 1000;
@@ -1390,12 +1445,17 @@ export function applyServerRateLimitToLocal(email, type, data) {
   let simulatedHistory = [];
   if (count >= 3) {
     const oldestTimestamp = now - (windowMs - (minutesLeft * 60 * 1000));
-    simulatedHistory = [oldestTimestamp, now - 10000, now - 5000];
+    simulatedHistory = [oldestTimestamp, now - 120000, now - 60000];
   } else if (count === 2) {
     simulatedHistory = [now - 120000, now - 60000];
   } else if (count === 1) {
     simulatedHistory = [now - 60000];
   }
+
+  const remainingAttempts = data.remaining_attempts !== undefined 
+    ? Math.max(0, Math.min(3, Number(data.remaining_attempts))) 
+    : Math.max(0, 3 - count);
+  const isLimited = Boolean(data.is_limited || data.allowed === false || count >= 3 || remainingAttempts <= 0);
 
   try {
     localStorage.setItem(storageKey, JSON.stringify(simulatedHistory));
@@ -1403,8 +1463,8 @@ export function applyServerRateLimitToLocal(email, type, data) {
     localStorage.setItem(`srmart_synced_status_${type}_${cleanEmail}`, JSON.stringify({
       count,
       max: data.max || 3,
-      isLimited: Boolean(data.is_limited || data.allowed === false),
-      remainingAttempts: data.remaining_attempts !== undefined ? Number(data.remaining_attempts) : Math.max(0, 3 - count),
+      isLimited,
+      remainingAttempts,
       minutesLeft,
       updatedAt: now,
     }));
@@ -1441,11 +1501,16 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
             if (parsed.isLimited) {
               minutesLeft = Math.max(1, Math.ceil(minutesLeft - (elapsedMs / 60000)));
             }
+            const count = Math.min(3, Math.max(0, Number(parsed.count) || 0));
+            const remainingAttempts = parsed.remainingAttempts !== undefined
+              ? Math.max(0, Math.min(3, Number(parsed.remainingAttempts)))
+              : Math.max(0, 3 - count);
+            const isLimited = Boolean(parsed.isLimited || count >= 3 || remainingAttempts <= 0);
             return {
-              isLimited: parsed.isLimited,
-              count: parsed.count,
+              isLimited,
+              count,
               max: parsed.max || 3,
-              remainingAttempts: parsed.remainingAttempts !== undefined ? parsed.remainingAttempts : Math.max(0, 3 - parsed.count),
+              remainingAttempts,
               minutesLeft,
               email: cleanEmail,
             };
@@ -1544,7 +1609,7 @@ export async function recordServerRateLimit(email, type = 'recovery') {
         } catch (e) {}
         emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter((t) => now - t < RECOVERY_LIMITS.WINDOW_MS);
         const latestTime = emailHistory.length > 0 ? Math.max(...emailHistory) : 0;
-        if (now - latestTime > 5000) {
+        if (now - latestTime > 30000) {
           emailHistory.push(now);
           localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(emailHistory));
         }
@@ -1573,14 +1638,15 @@ export async function recordServerRateLimit(email, type = 'recovery') {
     });
     if (!error && data && typeof data === 'object') {
       applyServerRateLimitToLocal(cleanEmail, type, data);
-      const isLimited = Boolean(data.is_limited || data.allowed === false);
-      const count = Number(data.count) || 0;
+      const count = Math.min(3, Math.max(0, Number(data.count) || 0));
+      const remainingAttempts = data.remaining_attempts !== undefined ? Number(data.remaining_attempts) : Math.max(0, 3 - count);
+      const isLimited = Boolean(data.is_limited || data.allowed === false || count >= 3 || remainingAttempts <= 0);
       result = {
-        allowed: data.allowed !== false,
+        allowed: data.allowed !== false && !isLimited,
         isLimited,
         count,
         max: data.max || 3,
-        remainingAttempts: data.remaining_attempts !== undefined ? Number(data.remaining_attempts) : Math.max(0, 3 - count),
+        remainingAttempts,
         minutesLeft: data.minutes_left || 0,
       };
     }

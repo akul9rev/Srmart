@@ -1029,12 +1029,12 @@ BEGIN
     RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
   END IF;
 
-  -- De-duplicate: If auth.users trigger or concurrent call already recorded within last 15s, return current count without inserting
+  -- De-duplicate: If a send for this email & type was already recorded within the last 60s, return current count without inserting
   IF EXISTS (
     SELECT 1 FROM public.email_rate_limits
     WHERE lower(trim(email)) = v_clean_email
       AND rate_type = v_type
-      AND requested_at > now() - INTERVAL '15 seconds'
+      AND requested_at > now() - INTERVAL '60 seconds'
   ) THEN
     SELECT count(*), min(requested_at)
     INTO v_count, v_oldest
@@ -1114,82 +1114,13 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
-CREATE OR REPLACE FUNCTION public.check_auth_email_rate_limit()
-RETURNS TRIGGER AS $$
-DECLARE
-  v_count INT;
-  v_is_recovery_sent BOOLEAN := false;
-  v_is_confirm_sent BOOLEAN := false;
-BEGIN
-  IF TG_OP = 'INSERT' THEN
-    IF NEW.confirmation_sent_at IS NOT NULL THEN
-      v_is_confirm_sent := true;
-    END IF;
-    IF NEW.recovery_sent_at IS NOT NULL THEN
-      v_is_recovery_sent := true;
-    END IF;
-  ELSIF TG_OP = 'UPDATE' THEN
-    IF (NEW.recovery_sent_at IS DISTINCT FROM OLD.recovery_sent_at AND NEW.recovery_sent_at IS NOT NULL) THEN
-      v_is_recovery_sent := true;
-    END IF;
-    IF (NEW.confirmation_sent_at IS DISTINCT FROM OLD.confirmation_sent_at AND NEW.confirmation_sent_at IS NOT NULL) THEN
-      v_is_confirm_sent := true;
-    END IF;
-  END IF;
-
-  -- 1. Check Password Recovery email dispatch
-  IF v_is_recovery_sent THEN
-    IF NOT EXISTS (
-      SELECT 1 FROM public.email_rate_limits
-      WHERE lower(trim(email)) = lower(trim(NEW.email))
-        AND rate_type = 'recovery'
-        AND requested_at > now() - INTERVAL '15 seconds'
-    ) THEN
-      SELECT count(*) INTO v_count
-      FROM public.email_rate_limits
-      WHERE lower(trim(email)) = lower(trim(NEW.email))
-        AND rate_type = 'recovery'
-        AND requested_at > now() - INTERVAL '1 hour';
-
-      IF v_count >= 3 THEN
-        RAISE EXCEPTION 'Hourly limit reached: 3 password recovery emails have already been sent to this address in the last hour.'
-          USING ERRCODE = 'P0001';
-      END IF;
-
-      INSERT INTO public.email_rate_limits (email, rate_type, requested_at)
-      VALUES (lower(trim(NEW.email)), 'recovery', now());
-    END IF;
-  END IF;
-
-  -- 2. Check Verification / Confirmation email dispatch
-  IF v_is_confirm_sent THEN
-    IF NOT EXISTS (
-      SELECT 1 FROM public.email_rate_limits
-      WHERE lower(trim(email)) = lower(trim(NEW.email))
-        AND rate_type = 'verification'
-        AND requested_at > now() - INTERVAL '15 seconds'
-    ) THEN
-      SELECT count(*) INTO v_count
-      FROM public.email_rate_limits
-      WHERE lower(trim(email)) = lower(trim(NEW.email))
-        AND rate_type = 'verification'
-        AND requested_at > now() - INTERVAL '1 hour';
-
-      IF v_count >= 3 THEN
-        RAISE EXCEPTION 'Hourly limit reached: 3 verification emails have already been sent to this address in the last hour.'
-          USING ERRCODE = 'P0001';
-      END IF;
-
-      INSERT INTO public.email_rate_limits (email, rate_type, requested_at)
-      VALUES (lower(trim(NEW.email)), 'verification', now());
-    END IF;
-  END IF;
-
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
-
 GRANT EXECUTE ON FUNCTION public.record_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
 
--- Drop trigger on auth.users so GoTrue transactions are never aborted by PostgreSQL exceptions
+-- Drop trigger and function on auth.users so GoTrue transactions are never duplicated or aborted
 DROP TRIGGER IF EXISTS trg_enforce_email_rate_limit ON auth.users;
+DROP FUNCTION IF EXISTS public.check_auth_email_rate_limit();
+
+-- =========================================================================
+-- OPTIONAL HELPER: To reset rate limits for a specific test account during development:
+-- DELETE FROM public.email_rate_limits WHERE lower(trim(email)) = 'your_test_email@example.com';
+-- =========================================================================
