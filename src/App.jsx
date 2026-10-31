@@ -250,11 +250,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Only clean up recovery flags if URL does not indicate an active password recovery flow
+    // Only clean up recovery flags if navigating to a non-auth route (e.g. user abandoned auth flow)
     const hash = window.location.hash || '';
     const search = window.location.search || '';
     const isRecoveryIncoming = hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token');
-    if (!isRecoveryIncoming) {
+    const currentClean = (window.location.pathname || '/').split('?')[0];
+    const isAuthRouteNow = currentClean === '/login' || currentClean === '/register' || currentClean === '/signup' || currentClean === '/auth' || currentClean === '/forgot-password';
+
+    if (!isAuthRouteNow && !isRecoveryIncoming) {
       const activeRecovery =
         (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ||
         (typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_session') === 'true');

@@ -1321,10 +1321,13 @@ export function recordVerificationEmailSent(email) {
   emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter(
     (t) => now - t < VERIFICATION_LIMITS.WINDOW_MS
   );
-  emailHistory.push(now);
-  try {
-    localStorage.setItem(`srmart_verification_history_${cleanEmail}`, JSON.stringify(emailHistory));
-  } catch (e) {}
+  const latestTime = emailHistory.length > 0 ? Math.max(...emailHistory) : 0;
+  if (now - latestTime > 5000) {
+    emailHistory.push(now);
+    try {
+      localStorage.setItem(`srmart_verification_history_${cleanEmail}`, JSON.stringify(emailHistory));
+    } catch (e) {}
+  }
 }
 
 /**
@@ -1372,7 +1375,16 @@ export function applyServerRateLimitToLocal(email, type, data) {
  * Synchronous accessor for the authoritative rate limit status (cache-first + real-time synced)
  */
 export function getSyncedRateLimitStatus(email, type = 'recovery') {
-  const cleanEmail = (email || '').trim().toLowerCase();
+  let cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail && typeof window !== 'undefined') {
+    try {
+      cleanEmail = (
+        sessionStorage.getItem('srmart_forgot_email') ||
+        localStorage.getItem('srmart_latest_recovery_email') ||
+        ''
+      ).trim().toLowerCase();
+    } catch (e) {}
+  }
   if (!cleanEmail) {
     return { isLimited: false, count: 0, max: 3, remainingAttempts: 3, minutesLeft: 0, email: '' };
   }
@@ -1491,8 +1503,11 @@ export async function recordServerRateLimit(email, type = 'recovery') {
           if (raw) emailHistory = JSON.parse(raw);
         } catch (e) {}
         emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter((t) => now - t < RECOVERY_LIMITS.WINDOW_MS);
-        emailHistory.push(now);
-        localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(emailHistory));
+        const latestTime = emailHistory.length > 0 ? Math.max(...emailHistory) : 0;
+        if (now - latestTime > 5000) {
+          emailHistory.push(now);
+          localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(emailHistory));
+        }
       } catch (e) {}
     }
   }

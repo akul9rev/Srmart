@@ -89,11 +89,22 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return false;
   })();
 
-  const [isForgotPassword, setIsForgotPassword] = useState(
-    currentPath === '/forgot-password' || Boolean(isRecoveryIncoming)
-  );
-  const [recoveryStage, setRecoveryStage] = useState(() => (isRecoveryIncoming && !isTokenAlreadyUsedSync ? 'reset' : 'request'));
-  const [forgotEmail, setForgotEmail] = useState('');
+  const [isForgotPassword, setIsForgotPassword] = useState(() => {
+    return currentPath === '/forgot-password' ||
+      Boolean(isRecoveryIncoming) ||
+      safeSession.getItem('srmart_is_forgot_password') === 'true';
+  });
+  const [recoveryStage, setRecoveryStage] = useState(() => {
+    if (isRecoveryIncoming && !isTokenAlreadyUsedSync) return 'reset';
+    const saved = safeSession.getItem('srmart_recovery_stage');
+    if (saved === 'confirm' || saved === 'reset') return saved;
+    return 'request';
+  });
+  const [forgotEmail, setForgotEmail] = useState(() => {
+    return safeSession.getItem('srmart_forgot_email') ||
+      safeStorage.getItem('srmart_latest_recovery_email') ||
+      '';
+  });
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -102,6 +113,24 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isUpdatingPasswordRef = useRef(false);
   const isSubmittingRecoveryRef = useRef(false);
+
+  // Synchronize recovery input state with sessionStorage so reloads & tab switching keep current view
+  useEffect(() => {
+    if (forgotEmail) {
+      safeSession.setItem('srmart_forgot_email', forgotEmail);
+      safeStorage.setItem('srmart_latest_recovery_email', forgotEmail);
+    }
+  }, [forgotEmail]);
+
+  useEffect(() => {
+    if (recoveryStage) {
+      safeSession.setItem('srmart_recovery_stage', recoveryStage);
+    }
+  }, [recoveryStage]);
+
+  useEffect(() => {
+    safeSession.setItem('srmart_is_forgot_password', isForgotPassword ? 'true' : 'false');
+  }, [isForgotPassword]);
 
   // Guarantee auth page always renders at the very top scroll position (0,0) when entering the page
   useEffect(() => {
@@ -351,14 +380,18 @@ export default function AuthPage({ currentPath, onNavigate }) {
       (hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token')) &&
       !isTokenAlreadyUsedSync;
 
+    const isRecoveryActive =
+      isPasswordRecoveryMode ||
+      recoveryStage === 'reset' ||
+      safeSession.getItem('isPasswordRecovery') === 'true' ||
+      safeStorage.getItem('srmart_active_recovery_session') === 'true';
+
     if (currentPath === '/forgot-password') {
       setIsForgotPassword(true);
-    } else if ((currentPath === '/login' || isReg) && !hasIncomingRecoveryToken) {
-      if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' || safeStorage.getItem('srmart_active_recovery_session') === 'true') {
-        if (cancelPasswordRecovery) {
-          cancelPasswordRecovery().catch(() => {});
-        }
-      }
+    } else if ((currentPath === '/login' || isReg) && !hasIncomingRecoveryToken && !isRecoveryActive) {
+      safeSession.removeItem('srmart_is_forgot_password');
+      safeSession.removeItem('srmart_recovery_stage');
+      safeSession.removeItem('srmart_forgot_email');
       setIsForgotPassword(false);
       setRecoveryStage('request');
       safeSession.removeItem('isPasswordRecovery');
@@ -608,7 +641,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       };
     } else if (currentPath === '/forgot-password') {
       setIsForgotPassword(true);
-      setRecoveryStage('request');
+      setRecoveryStage((prev) => (prev === 'confirm' ? 'confirm' : 'request'));
     }
   }, [currentPath, isPasswordRecoveryMode]);
 
@@ -1010,6 +1043,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
 
       setRecoveryStage('confirm');
+      safeSession.setItem('srmart_recovery_stage', 'confirm');
+      safeSession.setItem('srmart_forgot_email', email);
+      safeStorage.setItem('srmart_latest_recovery_email', email);
       setCooldownSeconds(60);
       setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
     } catch (err) {

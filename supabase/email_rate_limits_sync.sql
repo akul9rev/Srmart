@@ -78,6 +78,34 @@ BEGIN
     RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
   END IF;
 
+  -- De-duplicate: If auth.users trigger or concurrent call already recorded within last 15s, return current count without inserting
+  IF EXISTS (
+    SELECT 1 FROM public.email_rate_limits
+    WHERE lower(trim(email)) = v_clean_email
+      AND rate_type = v_type
+      AND requested_at > now() - INTERVAL '15 seconds'
+  ) THEN
+    SELECT count(*), min(requested_at)
+    INTO v_count, v_oldest
+    FROM public.email_rate_limits
+    WHERE lower(trim(email)) = v_clean_email
+      AND rate_type = v_type
+      AND requested_at > now() - INTERVAL '1 hour';
+
+    IF v_count >= 3 THEN
+      v_minutes_left := GREATEST(1, CEIL(EXTRACT(EPOCH FROM ((v_oldest + INTERVAL '1 hour') - now())) / 60));
+    END IF;
+
+    RETURN jsonb_build_object(
+      'allowed', v_count <= 3,
+      'is_limited', v_count >= 3,
+      'count', v_count,
+      'max', 3,
+      'remaining_attempts', GREATEST(0, 3 - v_count),
+      'minutes_left', v_minutes_left
+    );
+  END IF;
+
   -- Check existing count within last 1 hour BEFORE inserting
   SELECT count(*), min(requested_at)
   INTO v_count, v_oldest
