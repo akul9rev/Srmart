@@ -1046,7 +1046,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.setItem('srmart_recovery_stage', 'confirm');
       safeSession.setItem('srmart_forgot_email', email);
       safeStorage.setItem('srmart_latest_recovery_email', email);
-      setCooldownSeconds(60);
+      setCooldownSeconds(62);
       setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
     } catch (err) {
       showError(err.message || 'Failed to send reset email. Please try again later.');
@@ -1084,13 +1084,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setErrorMessage('');
     setSuccessMessage('');
     try {
-      const rateStatus = await fetchServerRateLimit(email, 'recovery');
-      if (rateStatus.isLimited) {
-        showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
-        setRateLimitSyncTick((prev) => prev + 1);
-        return;
-      }
-
       const result = await sendPasswordResetEmail(email);
       setRateLimitSyncTick((prev) => prev + 1);
       if (!result.success) {
@@ -1098,8 +1091,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
         return;
       }
 
-      setCooldownSeconds(60);
-      setSuccessMessage(result.message || 'A fresh password reset link has been sent.');
+      setCooldownSeconds(62);
+      setSuccessMessage(result.message || 'A fresh password reset link has been dispatched to your email.');
     } catch (err) {
       showError(err.message || 'Failed to send reset email. Please try again later.');
     } finally {
@@ -1432,6 +1425,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     </div>
                   )}
 
+                  {/* Resend Success Alert */}
+                  {successMessage && (
+                    <div 
+                      role="status" 
+                      className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs text-left"
+                    >
+                      <span className="text-base flex-shrink-0">✅</span>
+                      <span>{successMessage}</span>
+                    </div>
+                  )}
+
                   <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-xl text-left space-y-1.5 shadow-xs">
                     <p className="font-semibold flex items-center gap-1.5 text-amber-900">
                       <span>💡</span> Didn't see the email yet?
@@ -1457,7 +1461,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
                               : 'text-black bg-gray-100 hover:bg-gray-200 cursor-pointer active:scale-98'
                           }`}
                         >
-                          {status.isLimited
+                          {isSubmitting
+                            ? 'Sending Reset Link...'
+                            : status.isLimited
                             ? `Hourly limit reached (3/3 sent) • Try again in ${status.minutesLeft}m`
                             : cooldownSeconds > 0
                             ? `Resend link in ${cooldownSeconds}s (${status.remainingAttempts} left)`

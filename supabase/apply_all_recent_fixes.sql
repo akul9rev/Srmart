@@ -1190,3 +1190,6 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 GRANT EXECUTE ON FUNCTION public.record_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
+
+-- Drop trigger on auth.users so GoTrue transactions are never aborted by PostgreSQL exceptions
+DROP TRIGGER IF EXISTS trg_enforce_email_rate_limit ON auth.users;
