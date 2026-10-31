@@ -348,12 +348,6 @@ export const authService = {
       throw new Error(`Hourly limit reached: 3 verification emails have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
     }
 
-    // Atomically reserve slot on server before calling GoTrue
-    const recordRes = await recordServerRateLimit(cleanEmail, 'verification');
-    if (recordRes && recordRes.allowed === false) {
-      throw new Error(`Hourly limit reached: 3 verification emails have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${recordRes.minutesLeft || 60} minute${(recordRes.minutesLeft || 60) > 1 ? 's' : ''}.`);
-    }
-
     const { error } = await supabase.auth.resend({
       type: 'signup',
       email: cleanEmail,
@@ -363,12 +357,18 @@ export const authService = {
     });
 
     if (error) {
-      try { await cancelServerRateLimit(cleanEmail, 'verification'); } catch (e) {}
       const msg = error.message || error.error_description || String(error);
-      if (msg.includes('rate limit') || msg.includes('Too many requests') || msg.includes('over_email_send_rate_limit')) {
-        throw new Error('Too many requests, try again after some time.');
+      if (msg.includes('rate limit') || msg.includes('Too many requests') || msg.includes('over_email_send_rate_limit') || msg.includes('security purposes')) {
+        throw new Error('Please wait 60 seconds before requesting another email.');
       }
       throw new Error(formatAuthError(error));
+    }
+
+    // Record rate limit attempt only after successful send
+    try {
+      await recordServerRateLimit(cleanEmail, 'verification');
+    } catch (e) {
+      console.warn('Failed to record verification rate limit:', e);
     }
 
     return {
@@ -949,12 +949,6 @@ export const authService = {
       throw new Error(`Hourly limit reached: 3 password reset links have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${status.minutesLeft} minute${status.minutesLeft > 1 ? 's' : ''}.`);
     }
 
-    // Atomically reserve slot on server before calling GoTrue
-    const recordRes = await recordServerRateLimit(cleanEmail, 'recovery');
-    if (recordRes && recordRes.allowed === false) {
-      throw new Error(`Hourly limit reached: 3 password reset links have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${recordRes.minutesLeft || 60} minute${(recordRes.minutesLeft || 60) > 1 ? 's' : ''}.`);
-    }
-
     // Determine redirect origin: prioritize current domain, defaulting to live production domain
     const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
     const origin = isLocal ? window.location.origin : (typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'https://srmart.pages.dev');
@@ -965,7 +959,6 @@ export const authService = {
     });
 
     if (error) {
-      try { await cancelServerRateLimit(cleanEmail, 'recovery'); } catch (e) {}
       const msg = error.message || error.error_description || String(error);
       const isRateLimit = error.status === 429 ||
         error.code === 'over_email_send_rate_limit' ||
@@ -975,11 +968,14 @@ export const authService = {
         msg.includes('security purposes');
 
       if (isRateLimit) {
-        throw new Error('Too many requests, try again after some time.');
+        throw new Error('Please wait 60 seconds before requesting another recovery email.');
       }
 
       // Security: never disclose whether an email address exists or not
       if (msg.includes('User not found') || msg.includes('user_not_found')) {
+        try {
+          await recordServerRateLimit(cleanEmail, 'recovery');
+        } catch (e) {}
         return {
           success: true,
           message: 'If an account exists with this email, a password recovery link has been sent to your inbox.',
@@ -987,6 +983,13 @@ export const authService = {
       }
 
       throw new Error(formatAuthError(error));
+    }
+
+    // Record server rate limit only after successful dispatch
+    try {
+      await recordServerRateLimit(cleanEmail, 'recovery');
+    } catch (e) {
+      console.warn('Failed to record recovery rate limit:', e);
     }
 
     return {

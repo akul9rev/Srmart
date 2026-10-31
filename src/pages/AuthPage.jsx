@@ -101,6 +101,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isUpdatingPasswordRef = useRef(false);
+  const isSubmittingRecoveryRef = useRef(false);
 
   // Guarantee auth page always renders at the very top scroll position (0,0) when entering the page
   useEffect(() => {
@@ -959,41 +960,51 @@ export default function AuthPage({ currentPath, onNavigate }) {
   // Password Recovery Handlers (Link-based Supabase Auth Flow)
   const handleSendRecoveryEmail = async (e) => {
     if (e) e.preventDefault();
+    if (isSubmittingRecoveryRef.current || isSubmitting) return;
+    isSubmittingRecoveryRef.current = true;
+    setIsSubmitting(true);
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       showError("You're offline. Please check your internet connection.");
+      isSubmittingRecoveryRef.current = false;
+      setIsSubmitting(false);
       return;
     }
     setErrorMessage('');
     setSuccessMessage('');
 
     if (cooldownSeconds > 0) {
-      showError('Too many requests, try again after some time.');
+      showError(`Please wait ${cooldownSeconds}s before requesting another email.`);
+      isSubmittingRecoveryRef.current = false;
+      setIsSubmitting(false);
       return;
     }
 
     const email = forgotEmail.trim().toLowerCase();
     if (!email) {
       showError('Please enter your registered email address.');
+      isSubmittingRecoveryRef.current = false;
+      setIsSubmitting(false);
       return;
     }
     if (!isValidEmail(email)) {
       showError('Please enter a valid email address.');
-      return;
-    }
-
-    const rateStatus = await fetchServerRateLimit(email, 'recovery');
-    if (rateStatus.isLimited) {
-      showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
-      setRateLimitSyncTick((prev) => prev + 1);
+      isSubmittingRecoveryRef.current = false;
+      setIsSubmitting(false);
       return;
     }
 
     try {
-      setIsSubmitting(true);
+      const rateStatus = await fetchServerRateLimit(email, 'recovery');
+      if (rateStatus.isLimited) {
+        showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
+        setRateLimitSyncTick((prev) => prev + 1);
+        return;
+      }
+
       const result = await sendPasswordResetEmail(email);
       setRateLimitSyncTick((prev) => prev + 1);
       if (!result.success) {
-        setCooldownSeconds(60);
         showError(result.error || 'Failed to send reset email. Please try again later.');
         return;
       }
@@ -1002,37 +1013,51 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setCooldownSeconds(60);
       setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
     } catch (err) {
-      setCooldownSeconds(60);
       showError(err.message || 'Failed to send reset email. Please try again later.');
     } finally {
+      isSubmittingRecoveryRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleResendRecoveryEmail = async () => {
-    const rateStatus = await fetchServerRateLimit(forgotEmail, 'recovery');
-    if (rateStatus.isLimited) {
-      showError(`Hourly limit reached: 3 password reset links have already been sent to ${forgotEmail} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
-      setRateLimitSyncTick((prev) => prev + 1);
+    if (isSubmittingRecoveryRef.current || isSubmitting) return;
+    isSubmittingRecoveryRef.current = true;
+    setIsSubmitting(true);
+
+    const email = forgotEmail.trim().toLowerCase();
+    if (!email) {
+      showError('Please enter your registered email address.');
+      isSubmittingRecoveryRef.current = false;
+      setIsSubmitting(false);
       return;
     }
+
     if (cooldownSeconds > 0) {
       showError(`Please wait ${cooldownSeconds}s before requesting another email.`);
+      isSubmittingRecoveryRef.current = false;
+      setIsSubmitting(false);
       return;
     }
-    if (isSubmitting) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       showError("You're offline. Please check your internet connection.");
+      isSubmittingRecoveryRef.current = false;
+      setIsSubmitting(false);
       return;
     }
     setErrorMessage('');
     setSuccessMessage('');
     try {
-      setIsSubmitting(true);
-      const result = await sendPasswordResetEmail(forgotEmail.trim().toLowerCase());
+      const rateStatus = await fetchServerRateLimit(email, 'recovery');
+      if (rateStatus.isLimited) {
+        showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
+        setRateLimitSyncTick((prev) => prev + 1);
+        return;
+      }
+
+      const result = await sendPasswordResetEmail(email);
       setRateLimitSyncTick((prev) => prev + 1);
       if (!result.success) {
-        setCooldownSeconds(60);
         showError(result.error || 'Failed to send reset email. Please try again later.');
         return;
       }
@@ -1040,9 +1065,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setCooldownSeconds(60);
       setSuccessMessage(result.message || 'A fresh password reset link has been sent.');
     } catch (err) {
-      setCooldownSeconds(60);
       showError(err.message || 'Failed to send reset email. Please try again later.');
     } finally {
+      isSubmittingRecoveryRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -1386,17 +1411,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     const status = getSyncedRateLimitStatus(forgotEmail, 'recovery');
                     return (
                       <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
-                        {status.isLimited && (
-                          <div className="p-3 bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl text-left space-y-1 animate-fadeIn mb-1">
-                            <p className="font-semibold flex items-center gap-1.5 text-red-900">
-                              <span>🛑</span> Hourly limit reached for this email (3 of 3 sent)
-                            </p>
-                            <p className="text-[11px] text-red-700 leading-relaxed">
-                              To prevent email spam and abuse, you can only request 3 password reset links per hour for <strong>{forgotEmail}</strong>. Please check your <strong>Spam / Junk</strong> folder, or try again in {status.minutesLeft} minute{status.minutesLeft > 1 ? 's' : ''}.
-                            </p>
-                          </div>
-                        )}
-
                         <button
                           type="button"
                           disabled={status.isLimited || cooldownSeconds > 0 || isSubmitting}

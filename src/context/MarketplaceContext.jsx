@@ -5765,7 +5765,7 @@ export function MarketplaceProvider({ children }) {
         msg.toLowerCase().includes('for security purposes');
       return {
         success: false,
-        error: isGenericSupabaseRate ? 'Too many requests, try again after some time.' : (msg || 'Mail not received, try again later.'),
+        error: isGenericSupabaseRate ? 'Please wait 60 seconds before requesting another email.' : (msg || 'Mail not received, try again later.'),
       };
     }
   };
