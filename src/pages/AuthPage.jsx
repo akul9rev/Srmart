@@ -1582,24 +1582,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         >
                           ← Back to Sign In
                         </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRecoveryStage('request');
-                            safeSession.setItem('srmart_recovery_stage', 'request');
-                            safeSession.removeItem('srmart_forgot_email');
-                            safeSession.removeItem('srmart_recovery_cooldown_start');
-                            setRecoverySendCount(0);
-                            safeSession.removeItem('srmart_session_recovery_sends');
-                            setForgotEmail('');
-                            setErrorMessage('');
-                            setSuccessMessage('');
-                          }}
-                          className="text-[11px] text-gray-400 hover:text-gray-700 cursor-pointer pt-0.5 transition-colors"
-                        >
-                          Send to a different email address
-                        </button>
                       </div>
                     );
                   })()}
