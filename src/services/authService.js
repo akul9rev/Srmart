@@ -1444,18 +1444,23 @@ export function applyServerRateLimitToLocal(email, type, data) {
   } catch (e) {}
   emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter((t) => typeof t === 'number' && now - t < 60 * 60 * 1000);
 
-  const rawServerCount = Number(data.count) || 0;
-  const count = Math.min(3, Math.max(emailHistory.length, rawServerCount));
+  const rawServerCount = typeof data.count === 'number' ? data.count : (Number(data.count) || 0);
+  const count = Math.min(3, Math.max(0, rawServerCount));
+  const remainingAttempts = data.remaining_attempts !== undefined 
+    ? Number(data.remaining_attempts) 
+    : Math.max(0, 3 - count);
+  const isLimited = Boolean(data.is_limited || count >= 3 || remainingAttempts <= 0);
   const minutesLeft = Number(data.minutes_left) || (count >= 3 ? 60 : 0);
 
-  // If server reports more attempts than local history, synthesize timestamps to match
+  // If local history has more attempts than authoritative count, trim older entries
+  if (emailHistory.length > count) {
+    emailHistory = emailHistory.slice(-count);
+  }
+  // If authoritative count is higher than local history, synthesize timestamps to match
   while (emailHistory.length < count) {
     const offsetMinutes = (count - emailHistory.length) * 2;
     emailHistory.unshift(now - (offsetMinutes * 60 * 1000));
   }
-
-  const remainingAttempts = Math.max(0, 3 - count);
-  const isLimited = Boolean(count >= 3 || remainingAttempts <= 0);
 
   try {
     localStorage.setItem(storageKey, JSON.stringify(emailHistory));
@@ -1492,9 +1497,11 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
         if (parsed && typeof parsed.count === 'number') {
           const elapsedMs = Date.now() - (parsed.updatedAt || 0);
           if (elapsedMs < 60 * 60 * 1000) {
-            const count = Math.min(3, Math.max(localStatus.count, Number(parsed.count) || 0));
-            const remainingAttempts = Math.max(0, 3 - count);
-            const isLimited = Boolean(localStatus.isLimited || count >= 3 || remainingAttempts <= 0);
+            const count = Math.min(3, Math.max(0, Number(parsed.count) || 0));
+            const remainingAttempts = parsed.remainingAttempts !== undefined
+              ? Number(parsed.remainingAttempts)
+              : Math.max(0, 3 - count);
+            const isLimited = Boolean(parsed.isLimited || count >= 3 || remainingAttempts <= 0);
             return {
               isLimited,
               count,

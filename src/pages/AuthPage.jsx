@@ -1057,7 +1057,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const nextSends = Math.min(3, currentSends + 1);
       const serverCount = result?.rateLimit?.count;
       const finalSends = typeof serverCount === 'number' && serverCount > 0
-        ? Math.max(nextSends, serverCount)
+        ? serverCount
         : nextSends;
 
       applyServerRateLimitToLocal(email, 'recovery', {
@@ -1135,7 +1135,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const nextSends = Math.min(3, currentSends + 1);
       const serverCount = result?.rateLimit?.count;
       const finalSends = typeof serverCount === 'number' && serverCount > 0
-        ? Math.max(nextSends, serverCount)
+        ? serverCount
         : nextSends;
 
       applyServerRateLimitToLocal(email, 'recovery', {
