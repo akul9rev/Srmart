@@ -46,6 +46,10 @@ const safeSession = {
   },
 };
 
+const isValidEmail = (email) => {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim());
+};
+
 export default function AuthPage({ currentPath, onNavigate }) {
   const isInitialRegister = currentPath === '/register' || currentPath === '/signup';
   const [isRegister, setIsRegister] = useState(isInitialRegister);
@@ -131,28 +135,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
-
-  // When an active hourly limit countdown hits 0s, automatically re-sync with server and reset UI
-  const wasHourlyLimitedRef = useRef(false);
-  useEffect(() => {
-    const targetEmail = (
-      (isForgotPassword ? forgotEmail : null) ||
-      unconfirmedEmailPending ||
-      (isRegister ? regEmail : loginEmail) ||
-      ''
-    ).trim().toLowerCase();
-    if (!targetEmail || !isValidEmail(targetEmail)) return;
-
-    const status = getSyncedRateLimitStatus(targetEmail, isForgotPassword ? 'recovery' : 'verification');
-    if (status.isLimited && (status.secondsLeft > 0 || status.minutesLeft > 0)) {
-      wasHourlyLimitedRef.current = true;
-    } else if (wasHourlyLimitedRef.current && (!status.isLimited || status.secondsLeft <= 0)) {
-      wasHourlyLimitedRef.current = false;
-      fetchServerRateLimit(targetEmail, isForgotPassword ? 'recovery' : 'verification').then(() => {
-        setRateLimitSyncTick((prev) => prev + 1);
-      }).catch(() => {});
-    }
-  }, [clockTick, forgotEmail, isForgotPassword, isRegister, loginEmail, regEmail, unconfirmedEmailPending]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isUpdatingPasswordRef = useRef(false);
   const isSubmittingRecoveryRef = useRef(false);
@@ -308,6 +290,28 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
     };
   }, [forgotEmail, unconfirmedEmailPending, loginEmail, regEmail, recoveryStage, isForgotPassword, isRegister]);
+
+  // When an active hourly limit countdown hits 0s, automatically re-sync with server and reset UI
+  const wasHourlyLimitedRef = useRef(false);
+  useEffect(() => {
+    const targetEmail = (
+      (isForgotPassword ? forgotEmail : null) ||
+      unconfirmedEmailPending ||
+      (isRegister ? regEmail : loginEmail) ||
+      ''
+    ).trim().toLowerCase();
+    if (!targetEmail || !isValidEmail(targetEmail)) return;
+
+    const status = getSyncedRateLimitStatus(targetEmail, isForgotPassword ? 'recovery' : 'verification');
+    if (status.isLimited && (status.secondsLeft > 0 || status.minutesLeft > 0)) {
+      wasHourlyLimitedRef.current = true;
+    } else if (wasHourlyLimitedRef.current && (!status.isLimited || status.secondsLeft <= 0)) {
+      wasHourlyLimitedRef.current = false;
+      fetchServerRateLimit(targetEmail, isForgotPassword ? 'recovery' : 'verification').then(() => {
+        setRateLimitSyncTick((prev) => prev + 1);
+      }).catch(() => {});
+    }
+  }, [clockTick, forgotEmail, isForgotPassword, isRegister, loginEmail, regEmail, unconfirmedEmailPending]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
