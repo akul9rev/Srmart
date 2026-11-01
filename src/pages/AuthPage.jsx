@@ -109,29 +109,30 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [cooldownSeconds, setCooldownSeconds] = useState(() => {
-    if (typeof window === 'undefined') return 0;
+  const getEmailCooldown = (email) => {
+    if (!email || typeof window === 'undefined') return 0;
     try {
-      const activeEmail = (
-        sessionStorage.getItem('srmart_forgot_email') ||
-        localStorage.getItem('srmart_latest_recovery_email') ||
-        ''
-      ).trim().toLowerCase();
+      const clean = email.trim().toLowerCase();
       const lastReq = Number(
-        sessionStorage.getItem('srmart_recovery_cooldown_start') ||
-        localStorage.getItem(`srmart_recovery_requested_${activeEmail}`) ||
-        localStorage.getItem('srmart_latest_recovery_request_time') ||
-        0
+        localStorage.getItem(`srmart_recovery_requested_${clean}`) || 0
       );
       if (lastReq > 0) {
         const elapsed = Math.floor((Date.now() - lastReq) / 1000);
-        if (elapsed < 62) {
-          return 62 - elapsed;
+        if (elapsed < 60) {
+          return 60 - elapsed;
         }
       }
     } catch (e) {}
     return 0;
-  });
+  };
+
+  const [, setClockTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setClockTick((t) => (t + 1) % 1000000);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isUpdatingPasswordRef = useRef(false);
   const isSubmittingRecoveryRef = useRef(false);
