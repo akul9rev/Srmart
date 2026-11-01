@@ -1520,8 +1520,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     const cleanEmail = (forgotEmail || '').trim().toLowerCase();
                     const status = getSyncedRateLimitStatus(cleanEmail, 'recovery');
                     const cooldown = getEmailCooldown(cleanEmail);
-                    const isExhausted = Boolean(status.isLimited && (status.secondsLeft > 0 || status.minutesLeft > 0));
-                    const count = isExhausted ? 3 : Math.min(3, Math.max(1, status.count || 1));
+                    const isExhausted = Boolean(status.isLimited || Number(status.count) >= 3);
+                    const count = isExhausted ? 3 : Math.min(3, Math.max(1, Number(status.count) || 1));
                     const remaining = isExhausted ? 0 : Math.max(0, 3 - count);
                     const waitTime = status.formattedTimeLeft || `${status.minutesLeft || 60}m`;
                     return (

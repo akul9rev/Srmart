@@ -1497,13 +1497,13 @@ export function applyServerRateLimitToLocal(email, type, data) {
   const minutesLeft = Number(data.minutes_left) || (count >= 3 ? 60 : 0);
 
   // If local history has more attempts than authoritative count, trim older entries
-  if (emailHistory.length > count) {
+  if (count === 0) {
+    emailHistory = [];
+  } else if (emailHistory.length > count) {
     emailHistory = emailHistory.slice(-count);
   }
-  // If authoritative count is higher than local history, synthesize timestamps to match
   while (emailHistory.length < count) {
-    const offsetMinutes = (count - emailHistory.length) * 2;
-    emailHistory.unshift(now - (offsetMinutes * 60 * 1000));
+    emailHistory.push(now);
   }
 
   try {
@@ -1533,22 +1533,6 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
     ? getVerificationRateLimitStatus(cleanEmail)
     : getRecoveryRateLimitStatus(cleanEmail);
 
-  // If local status determined that the 1-hour window expired, purge any stale synced cache
-  if (!localStatus.isLimited && (localStatus.count < 3 || localStatus.secondsLeft <= 0)) {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const raw = localStorage.getItem(`srmart_synced_status_${type}_${cleanEmail}`);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && (parsed.isLimited || Number(parsed.count) >= 3)) {
-            localStorage.removeItem(`srmart_synced_status_${type}_${cleanEmail}`);
-          }
-        }
-      } catch (e) {}
-    }
-    return localStatus;
-  }
-
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const raw = localStorage.getItem(`srmart_synced_status_${type}_${cleanEmail}`);
@@ -1557,22 +1541,40 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
         if (parsed && typeof parsed.count === 'number') {
           const elapsedMs = Date.now() - (parsed.updatedAt || 0);
           if (elapsedMs < 60 * 60 * 1000) {
-            // If parsed status claimed isLimited, but the time has expired according to localStatus
-            if (parsed.isLimited && !localStatus.isLimited && localStatus.secondsLeft <= 0) {
+            // Check if 1-hour rate limit lockout was active but has expired according to localStatus
+            if ((parsed.isLimited || Number(parsed.count) >= 3) && !localStatus.isLimited && localStatus.secondsLeft <= 0 && (localStatus.count || 0) < 3) {
               try { localStorage.removeItem(`srmart_synced_status_${type}_${cleanEmail}`); } catch (e) {}
               return localStatus;
             }
-            const isLimited = Boolean(parsed.isLimited && (localStatus.secondsLeft > 0 || localStatus.isLimited));
-            const count = isLimited ? Math.min(3, Math.max(0, Number(parsed.count) || 0)) : localStatus.count;
+
+            const rawCount = Math.min(3, Math.max(0, Number(parsed.count) || 0));
+            const isExhausted = Boolean(parsed.isLimited || rawCount >= 3);
+            
+            // Calculate accurate seconds left for hourly limit countdown
+            const serverSecondsLeft = Math.max(0, Math.ceil((60 * 60 * 1000 - elapsedMs) / 1000));
+            const effectiveSecondsLeft = localStatus.secondsLeft > 0 ? localStatus.secondsLeft : serverSecondsLeft;
+
+            if (isExhausted && effectiveSecondsLeft <= 0) {
+              // 1 hour window has expired, reset state
+              try { localStorage.removeItem(`srmart_synced_status_${type}_${cleanEmail}`); } catch (e) {}
+              return localStatus;
+            }
+
+            const isLimited = isExhausted && effectiveSecondsLeft > 0;
+            const count = isLimited ? 3 : rawCount;
             const remainingAttempts = isLimited ? 0 : Math.max(0, 3 - count);
+            const m = Math.floor(effectiveSecondsLeft / 60);
+            const s = effectiveSecondsLeft % 60;
+            const formattedTimeLeft = isLimited ? (localStatus.formattedTimeLeft || (m > 0 ? `${m}m ${s}s` : `${s}s`)) : '';
+
             return {
               isLimited,
               count,
               max: 3,
               remainingAttempts,
-              minutesLeft: isLimited ? (localStatus.minutesLeft || parsed.minutesLeft || 0) : 0,
-              secondsLeft: isLimited ? (localStatus.secondsLeft || 0) : 0,
-              formattedTimeLeft: isLimited ? (localStatus.formattedTimeLeft || `${localStatus.minutesLeft || 60}m`) : '',
+              minutesLeft: isLimited ? Math.ceil(effectiveSecondsLeft / 60) : 0,
+              secondsLeft: isLimited ? effectiveSecondsLeft : 0,
+              formattedTimeLeft,
               email: cleanEmail,
             };
           }
