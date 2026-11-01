@@ -215,13 +215,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
   };
 
-  useEffect(() => {
-    if (cooldownSeconds <= 0) return;
-    const timer = setInterval(() => {
-      setCooldownSeconds((prev) => prev - 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [cooldownSeconds]);
+
 
   const { loginUser, registerUser, resendVerificationEmail, loginWithGoogle, loginWithGoogleIdToken, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, cancelPasswordRecovery, isPasswordRecoveryMode, setIsPasswordRecoveryMode, showToast } = useMarketplace();
 
@@ -244,29 +238,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [resendNotice, setResendNotice] = useState('');
   const [rateLimitSyncTick, setRateLimitSyncTick] = useState(0);
-  const [recoverySendCount, setRecoverySendCount] = useState(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = sessionStorage?.getItem('srmart_session_recovery_sends');
-        if (saved) return Number(saved);
-        const email = (
-          sessionStorage?.getItem('srmart_forgot_email') ||
-          localStorage?.getItem('srmart_latest_recovery_email') ||
-          ''
-        ).trim().toLowerCase();
-        if (email) {
-          const synced = localStorage?.getItem(`srmart_synced_status_recovery_${email}`);
-          if (synced) {
-            const parsed = JSON.parse(synced);
-            if (typeof parsed?.count === 'number' && parsed.count > 0) {
-              return parsed.count;
-            }
-          }
-        }
-      } catch (e) {}
-    }
-    return 0;
-  });
+
 
   // Cross-device synchronization for resend / recovery limits between mobile and PC
   useEffect(() => {
@@ -286,10 +258,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
     // 1. Fetch live authoritative rate limit from server on mount / email change
     fetchServerRateLimit(activeEmail, syncType).then((res) => {
       if (isMounted && res) {
-        if (syncType === 'recovery' && typeof res.count === 'number' && res.count > 0) {
-          setRecoverySendCount((prev) => Math.max(prev, res.count));
-          safeSession.setItem('srmart_session_recovery_sends', String(res.count));
-        }
         setRateLimitSyncTick((prev) => prev + 1);
       }
     }).catch(() => {});
@@ -304,21 +272,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
           if (!isMounted) return;
           if (payload?.payload?.status) {
             applyServerRateLimitToLocal(activeEmail, syncType, payload.payload.status);
-            const count = Number(payload.payload.status.count) || 0;
-            if (syncType === 'recovery' && count > 0) {
-              setRecoverySendCount((prev) => Math.max(prev, count));
-              safeSession.setItem('srmart_session_recovery_sends', String(count));
-            }
             setRateLimitSyncTick((prev) => prev + 1);
           }
-          fetchServerRateLimit(activeEmail, syncType).then((res) => {
-            if (isMounted) {
-              if (syncType === 'recovery' && res && typeof res.count === 'number' && res.count > 0) {
-                setRecoverySendCount((prev) => Math.max(prev, res.count));
-                safeSession.setItem('srmart_session_recovery_sends', String(res.count));
-              }
-              setRateLimitSyncTick((prev) => prev + 1);
-            }
+          fetchServerRateLimit(activeEmail, syncType).then(() => {
+            if (isMounted) setRateLimitSyncTick((prev) => prev + 1);
           }).catch(() => {});
         }).subscribe();
       }
@@ -709,7 +666,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       };
     } else if (currentPath === '/forgot-password') {
       setIsForgotPassword(true);
-      setRecoveryStage((prev) => (prev === 'confirm' ? 'confirm' : 'request'));
+      const savedStage = safeSession.getItem('srmart_recovery_stage');
+      setRecoveryStage(savedStage === 'confirm' ? 'confirm' : 'request');
     }
   }, [currentPath, isPasswordRecoveryMode]);
 
@@ -1065,14 +1023,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setErrorMessage('');
     setSuccessMessage('');
 
-    if (cooldownSeconds > 0) {
-      showError(`Please wait ${cooldownSeconds}s before requesting another email.`);
-      isSubmittingRecoveryRef.current = false;
-      setIsSubmitting(false);
-      return;
-    }
-
-    const email = forgotEmail.trim().toLowerCase();
+    const email = (forgotEmail || '').trim().toLowerCase();
     if (!email) {
       showError('Please enter your registered email address.');
       isSubmittingRecoveryRef.current = false;
@@ -1086,31 +1037,32 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
 
+    const currentEmailCooldown = getEmailCooldown(email);
+    if (currentEmailCooldown > 0) {
+      showError(`Please wait ${currentEmailCooldown}s before requesting another email.`);
+      isSubmittingRecoveryRef.current = false;
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
       const rateStatus = await fetchServerRateLimit(email, 'recovery');
-      if (rateStatus.isLimited) {
-        showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
+      if (rateStatus.isLimited || rateStatus.count >= 3) {
+        showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft || 60} minute${(rateStatus.minutesLeft || 60) > 1 ? 's' : ''}.`);
         setRateLimitSyncTick((prev) => prev + 1);
         return;
       }
 
-      const existingSends = Math.max(
-        recoverySendCount || 0,
-        rateStatus?.count || 0,
-        typeof window !== 'undefined' && window.sessionStorage && sessionStorage.getItem('srmart_session_recovery_sends')
-          ? Number(sessionStorage.getItem('srmart_session_recovery_sends'))
-          : 0
-      );
-      const computedSends = Math.min(3, existingSends + 1);
+      const currentSends = rateStatus?.count || 0;
+      const nextSends = Math.min(3, currentSends + 1);
 
-      // Realtime optimistic count tracking
-      setRecoverySendCount(computedSends);
-      safeSession.setItem('srmart_session_recovery_sends', String(computedSends));
+      // Record per-email cooldown and local rate limit instantly
+      localStorage.setItem(`srmart_recovery_requested_${email}`, String(Date.now()));
       applyServerRateLimitToLocal(email, 'recovery', {
-        count: computedSends,
-        remaining_attempts: Math.max(0, 3 - computedSends),
-        allowed: computedSends <= 3,
-        is_limited: computedSends >= 3,
+        count: nextSends,
+        remaining_attempts: Math.max(0, 3 - nextSends),
+        allowed: nextSends <= 3,
+        is_limited: nextSends >= 3,
       });
 
       const result = await sendPasswordResetEmail(email);
@@ -1127,12 +1079,16 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
       const serverCount = result?.rateLimit?.count;
       const finalSends = typeof serverCount === 'number' && serverCount > 0
-        ? Math.max(computedSends, serverCount)
-        : computedSends;
-      setRecoverySendCount(finalSends);
-      safeSession.setItem('srmart_session_recovery_sends', String(finalSends));
-      setCooldownSeconds(62);
-      safeSession.setItem('srmart_recovery_cooldown_start', String(Date.now()));
+        ? Math.max(nextSends, serverCount)
+        : nextSends;
+      applyServerRateLimitToLocal(email, 'recovery', {
+        count: finalSends,
+        remaining_attempts: Math.max(0, 3 - finalSends),
+        allowed: finalSends <= 3,
+        is_limited: finalSends >= 3,
+      });
+
+      setRateLimitSyncTick((prev) => prev + 1);
       setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
     } catch (err) {
       showError(err.message || 'Failed to send reset email. Please try again later.');
@@ -1147,7 +1103,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     isSubmittingRecoveryRef.current = true;
     setIsSubmitting(true);
 
-    const email = forgotEmail.trim().toLowerCase();
+    const email = (forgotEmail || '').trim().toLowerCase();
     if (!email) {
       showError('Please enter your registered email address.');
       isSubmittingRecoveryRef.current = false;
@@ -1155,8 +1111,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
 
-    if (cooldownSeconds > 0) {
-      showError(`Please wait ${cooldownSeconds}s before requesting another email.`);
+    const currentEmailCooldown = getEmailCooldown(email);
+    if (currentEmailCooldown > 0) {
+      showError(`Please wait ${currentEmailCooldown}s before requesting another email.`);
       isSubmittingRecoveryRef.current = false;
       setIsSubmitting(false);
       return;
@@ -1167,26 +1124,26 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setIsSubmitting(false);
       return;
     }
-    // Realtime optimistic update: immediately increment send count and start cooldown with 0 latency
-    const currentSends = Math.max(
-      recoverySendCount || 0,
-      typeof window !== 'undefined' && window.sessionStorage && sessionStorage.getItem('srmart_session_recovery_sends')
-        ? Number(sessionStorage.getItem('srmart_session_recovery_sends'))
-        : 0,
-      1
-    );
-    const optimisticSends = Math.min(3, currentSends + 1);
 
-    setRecoverySendCount(optimisticSends);
-    safeSession.setItem('srmart_session_recovery_sends', String(optimisticSends));
+    const currentStatus = getSyncedRateLimitStatus(email, 'recovery');
+    if (currentStatus.isLimited || currentStatus.count >= 3) {
+      showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour.`);
+      isSubmittingRecoveryRef.current = false;
+      setIsSubmitting(false);
+      return;
+    }
+
+    const currentSends = currentStatus?.count || 1;
+    const nextSends = Math.min(3, currentSends + 1);
+
+    // Record per-email cooldown and local rate limit instantly
+    localStorage.setItem(`srmart_recovery_requested_${email}`, String(Date.now()));
     applyServerRateLimitToLocal(email, 'recovery', {
-      count: optimisticSends,
-      remaining_attempts: Math.max(0, 3 - optimisticSends),
-      allowed: optimisticSends <= 3,
-      is_limited: optimisticSends >= 3,
+      count: nextSends,
+      remaining_attempts: Math.max(0, 3 - nextSends),
+      allowed: nextSends <= 3,
+      is_limited: nextSends >= 3,
     });
-    setCooldownSeconds(62);
-    safeSession.setItem('srmart_recovery_cooldown_start', String(Date.now()));
     setErrorMessage('');
     setSuccessMessage('');
     setRateLimitSyncTick((prev) => prev + 1);
@@ -1201,10 +1158,16 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
       const serverCount = result?.rateLimit?.count;
       const finalSends = typeof serverCount === 'number' && serverCount > 0
-        ? Math.max(optimisticSends, serverCount)
-        : optimisticSends;
-      setRecoverySendCount(finalSends);
-      safeSession.setItem('srmart_session_recovery_sends', String(finalSends));
+        ? Math.max(nextSends, serverCount)
+        : nextSends;
+      applyServerRateLimitToLocal(email, 'recovery', {
+        count: finalSends,
+        remaining_attempts: Math.max(0, 3 - finalSends),
+        allowed: finalSends <= 3,
+        is_limited: finalSends >= 3,
+      });
+
+      setRateLimitSyncTick((prev) => prev + 1);
       setSuccessMessage(result.message || 'A fresh password reset link has been dispatched to your email.');
     } catch (err) {
       showError(err.message || 'Failed to send reset email. Please try again later.');
@@ -1280,56 +1243,20 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   const handleReturnToLogin = async () => {
-    if (recoveryStage === 'confirm' || isForgotPassword) {
-      setIsForgotPassword(false);
-      setRecoveryStage('request');
-      safeSession.setItem('srmart_recovery_stage', 'request');
-      safeSession.removeItem('srmart_is_forgot_password');
-      if (forgotEmail && !loginEmail) {
-        setLoginEmail(forgotEmail);
-      }
-      window.history.replaceState(null, '', '/login');
-      handleNav('/login', null, { replace: true });
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      if (cancelPasswordRecovery) {
-        await cancelPasswordRecovery();
-      } else {
-        safeSession.removeItem('isPasswordRecovery');
-        safeSession.removeItem('recoveryEmail');
-        safeStorage.removeItem('srmart_active_recovery_token');
-        safeStorage.removeItem('srmart_active_recovery_session');
-        safeStorage.removeItem('srmart_auth_session');
-        if (setIsPasswordRecoveryMode) {
-          setIsPasswordRecoveryMode(false);
-        }
-        try {
-          await supabase.auth.signOut({ scope: 'local' });
-        } catch (e) {}
-        if (logoutUser) {
-          try { await logoutUser({ scope: 'local' }); } catch (err) {}
-        }
-      }
-    } catch (e) {} finally {
-      setIsSubmitting(false);
-    }
+    const isResetStage = recoveryStage === 'reset' || isPasswordRecoveryMode;
     setIsForgotPassword(false);
     setRecoveryStage('request');
+    safeSession.setItem('srmart_recovery_stage', 'request');
+    safeSession.removeItem('srmart_is_forgot_password');
+    safeSession.removeItem('srmart_forgot_email');
+    safeStorage.removeItem('srmart_latest_recovery_email');
     setForgotEmail('');
     setNewPassword('');
     setConfirmNewPassword('');
     setErrorMessage('');
     setSuccessMessage('');
-    setIsRegister(false);
-    safeSession.removeItem('isPasswordRecovery');
-    safeSession.removeItem('recoveryEmail');
-    safeStorage.removeItem('srmart_active_recovery_token');
-    safeStorage.removeItem('srmart_active_recovery_session');
-    if (setIsPasswordRecoveryMode) {
-      setIsPasswordRecoveryMode(false);
+    if (isResetStage && cancelPasswordRecovery) {
+      try { await cancelPasswordRecovery(); } catch (e) {}
     }
     window.history.replaceState(null, '', '/login');
     handleNav('/login', null, { replace: true });
@@ -1584,26 +1511,20 @@ export default function AuthPage({ currentPath, onNavigate }) {
                   </div>
 
                   {(() => {
-                    const status = getSyncedRateLimitStatus(forgotEmail, 'recovery');
-                    const authoritativeCount = Math.min(3, Math.max(
-                      Number(recoverySendCount) || 0,
-                      Number(status.count) || 0,
-                      typeof window !== 'undefined' && window.sessionStorage && sessionStorage.getItem('srmart_session_recovery_sends')
-                        ? Number(sessionStorage.getItem('srmart_session_recovery_sends'))
-                        : 0
-                    ));
-                    const effectiveRemaining = status.isLimited || authoritativeCount >= 3
-                      ? 0
-                      : Math.max(0, 3 - Math.max(1, authoritativeCount));
-                    const isExhausted = status.isLimited || authoritativeCount >= 3 || effectiveRemaining <= 0;
+                    const cleanEmail = (forgotEmail || '').trim().toLowerCase();
+                    const status = getSyncedRateLimitStatus(cleanEmail, 'recovery');
+                    const cooldown = getEmailCooldown(cleanEmail);
+                    const count = Math.min(3, Math.max(1, status.count || 1));
+                    const remaining = status.isLimited || count >= 3 ? 0 : Math.max(0, 3 - count);
+                    const isExhausted = status.isLimited || count >= 3 || remaining <= 0;
                     return (
                       <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
                         <button
                           type="button"
-                          disabled={isExhausted || cooldownSeconds > 0 || isSubmitting}
+                          disabled={isExhausted || cooldown > 0 || isSubmitting}
                           onClick={handleResendRecoveryEmail}
                           className={`text-xs font-semibold py-2.5 px-4 rounded-xl transition-all ${
-                            isExhausted || cooldownSeconds > 0
+                            isExhausted || cooldown > 0
                               ? 'text-gray-400 bg-gray-100 cursor-not-allowed opacity-80'
                               : 'text-black bg-gray-100 hover:bg-gray-200 cursor-pointer active:scale-98'
                           }`}
@@ -1612,9 +1533,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
                             ? 'Sending Reset Link...'
                             : isExhausted
                             ? `Hourly limit reached (3/3 sent) • Try again in ${status.minutesLeft || 60}m`
-                            : cooldownSeconds > 0
-                            ? `Resend link in ${cooldownSeconds}s (${effectiveRemaining} left)`
-                            : `Didn't receive email? Resend link (${effectiveRemaining} left)`}
+                            : cooldown > 0
+                            ? `Resend link in ${cooldown}s (${remaining} left)`
+                            : `Didn't receive email? Resend link (${remaining} left)`}
                         </button>
 
                         <button
@@ -1867,6 +1788,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
                               setRecoveryStage('request');
                               safeSession.setItem('srmart_is_forgot_password', 'true');
                               safeSession.setItem('srmart_recovery_stage', 'request');
+                              const prefill = (loginEmail || '').trim().toLowerCase();
+                              setForgotEmail(prefill);
+                              safeSession.setItem('srmart_forgot_email', prefill);
                               setErrorMessage('');
                               setSuccessMessage('');
                               window.history.replaceState(null, '', '/forgot-password');

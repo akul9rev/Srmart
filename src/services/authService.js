@@ -971,25 +971,7 @@ export const authService = {
 
     const countBefore = status?.count || 0;
 
-    // Multi-target device spam guard: Prevent a single device from spamming requests across many different accounts
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      try {
-        const now = Date.now();
-        const rawTargets = sessionStorage.getItem('srmart_device_recovery_targets');
-        let targets = rawTargets ? JSON.parse(rawTargets) : [];
-        targets = (Array.isArray(targets) ? targets : []).filter((entry) => now - (entry?.time || 0) < 15 * 60 * 1000);
-        const distinctEmails = new Set(targets.map((entry) => entry.email));
-        if (!distinctEmails.has(cleanEmail) && distinctEmails.size >= 5) {
-          throw new Error('Too many password reset requests from this device across multiple accounts. Please wait 15 minutes before requesting another email.');
-        }
-        targets.push({ email: cleanEmail, time: now });
-        sessionStorage.setItem('srmart_device_recovery_targets', JSON.stringify(targets));
-      } catch (e) {
-        if (e.message && e.message.includes('Too many password reset requests from this device')) {
-          throw e;
-        }
-      }
-    }
+
 
     // Determine redirect origin: prioritize current domain, defaulting to live production domain
     const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -1472,9 +1454,7 @@ export function applyServerRateLimitToLocal(email, type, data) {
     simulatedHistory = [now - 60000];
   }
 
-  const remainingAttempts = data.remaining_attempts !== undefined 
-    ? Math.max(0, Math.min(3, Number(data.remaining_attempts))) 
-    : Math.max(0, 3 - count);
+  const remainingAttempts = Math.max(0, 3 - count);
   const isLimited = Boolean(data.is_limited || data.allowed === false || count >= 3 || remainingAttempts <= 0);
 
   try {
@@ -1495,16 +1475,7 @@ export function applyServerRateLimitToLocal(email, type, data) {
  * Synchronous accessor for the authoritative rate limit status (cache-first + real-time synced)
  */
 export function getSyncedRateLimitStatus(email, type = 'recovery') {
-  let cleanEmail = (email || '').trim().toLowerCase();
-  if (!cleanEmail && typeof window !== 'undefined') {
-    try {
-      cleanEmail = (
-        sessionStorage.getItem('srmart_forgot_email') ||
-        localStorage.getItem('srmart_latest_recovery_email') ||
-        ''
-      ).trim().toLowerCase();
-    } catch (e) {}
-  }
+  const cleanEmail = (email || '').trim().toLowerCase();
   if (!cleanEmail) {
     return { isLimited: false, count: 0, max: 3, remainingAttempts: 3, minutesLeft: 0, email: '' };
   }
@@ -1522,9 +1493,7 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
               minutesLeft = Math.max(1, Math.ceil(minutesLeft - (elapsedMs / 60000)));
             }
             const count = Math.min(3, Math.max(0, Number(parsed.count) || 0));
-            const remainingAttempts = parsed.remainingAttempts !== undefined
-              ? Math.max(0, Math.min(3, Number(parsed.remainingAttempts)))
-              : Math.max(0, 3 - count);
+            const remainingAttempts = Math.max(0, 3 - count);
             const isLimited = Boolean(parsed.isLimited || count >= 3 || remainingAttempts <= 0);
             return {
               isLimited,
