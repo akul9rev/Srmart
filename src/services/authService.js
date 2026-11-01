@@ -1028,18 +1028,8 @@ export const authService = {
     }
 
     let recordResult = null;
-    // Check if the database trigger on auth.users already recorded this dispatch
     try {
-      const liveStatus = await fetchServerRateLimit(cleanEmail, 'recovery');
-      if (liveStatus && liveStatus.count > countBefore) {
-        // Database trigger on auth.users already recorded this attempt!
-        // Do NOT call recordServerRateLimit (which would insert a duplicate row and double-decrement)
-        applyServerRateLimitToLocal(cleanEmail, 'recovery', liveStatus);
-        recordResult = liveStatus;
-      } else {
-        // No database trigger recorded it automatically, record once via RPC
-        recordResult = await recordServerRateLimit(cleanEmail, 'recovery');
-      }
+      recordResult = await recordServerRateLimit(cleanEmail, 'recovery');
     } catch (e) {
       try {
         recordResult = await recordServerRateLimit(cleanEmail, 'recovery');
@@ -1452,7 +1442,22 @@ export function applyServerRateLimitToLocal(email, type, data) {
     ? `srmart_verification_history_${cleanEmail}`
     : `srmart_recovery_history_${cleanEmail}`;
 
-  const count = Math.min(3, Math.max(0, Number(data.count) || 0));
+  let existingCount = 0;
+  try {
+    const existingRaw = localStorage.getItem(`srmart_synced_status_${type}_${cleanEmail}`);
+    if (existingRaw) {
+      const parsed = JSON.parse(existingRaw);
+      if (parsed && typeof parsed.count === 'number') {
+        const elapsed = Date.now() - (parsed.updatedAt || 0);
+        if (elapsed < 60 * 60 * 1000) {
+          existingCount = parsed.count;
+        }
+      }
+    }
+  } catch (e) {}
+
+  const rawServerCount = Number(data.count) || 0;
+  const count = Math.min(3, Math.max(existingCount, rawServerCount));
   const now = Date.now();
   const minutesLeft = Number(data.minutes_left) || 60;
   const windowMs = 60 * 60 * 1000;

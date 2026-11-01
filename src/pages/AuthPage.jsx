@@ -1105,6 +1105,25 @@ export default function AuthPage({ currentPath, onNavigate }) {
         return;
       }
 
+      const existingSends = Math.max(
+        recoverySendCount || 0,
+        rateStatus?.count || 0,
+        typeof window !== 'undefined' && window.sessionStorage && sessionStorage.getItem('srmart_session_recovery_sends')
+          ? Number(sessionStorage.getItem('srmart_session_recovery_sends'))
+          : 0
+      );
+      const computedSends = Math.min(3, existingSends + 1);
+
+      // Realtime optimistic count tracking
+      setRecoverySendCount(computedSends);
+      safeSession.setItem('srmart_session_recovery_sends', String(computedSends));
+      applyServerRateLimitToLocal(email, 'recovery', {
+        count: computedSends,
+        remaining_attempts: Math.max(0, 3 - computedSends),
+        allowed: computedSends <= 3,
+        is_limited: computedSends >= 3,
+      });
+
       const result = await sendPasswordResetEmail(email);
       setRateLimitSyncTick((prev) => prev + 1);
       if (!result.success) {
@@ -1116,12 +1135,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.setItem('srmart_recovery_stage', 'confirm');
       safeSession.setItem('srmart_forgot_email', email);
       safeStorage.setItem('srmart_latest_recovery_email', email);
+
       const serverCount = result?.rateLimit?.count;
-      const computedSends = typeof serverCount === 'number' && serverCount > 0
-        ? serverCount
-        : Math.min(3, Math.max(1, (rateStatus?.count || 0) + 1));
-      setRecoverySendCount(computedSends);
-      safeSession.setItem('srmart_session_recovery_sends', String(computedSends));
+      const finalSends = typeof serverCount === 'number' && serverCount > 0
+        ? Math.max(computedSends, serverCount)
+        : computedSends;
+      setRecoverySendCount(finalSends);
+      safeSession.setItem('srmart_session_recovery_sends', String(finalSends));
       setCooldownSeconds(62);
       safeSession.setItem('srmart_recovery_cooldown_start', String(Date.now()));
       setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
@@ -1158,8 +1178,30 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setIsSubmitting(false);
       return;
     }
+    // Realtime optimistic update: immediately increment send count and start cooldown with 0 latency
+    const currentSends = Math.max(
+      recoverySendCount || 0,
+      typeof window !== 'undefined' && window.sessionStorage && sessionStorage.getItem('srmart_session_recovery_sends')
+        ? Number(sessionStorage.getItem('srmart_session_recovery_sends'))
+        : 0,
+      1
+    );
+    const optimisticSends = Math.min(3, currentSends + 1);
+
+    setRecoverySendCount(optimisticSends);
+    safeSession.setItem('srmart_session_recovery_sends', String(optimisticSends));
+    applyServerRateLimitToLocal(email, 'recovery', {
+      count: optimisticSends,
+      remaining_attempts: Math.max(0, 3 - optimisticSends),
+      allowed: optimisticSends <= 3,
+      is_limited: optimisticSends >= 3,
+    });
+    setCooldownSeconds(62);
+    safeSession.setItem('srmart_recovery_cooldown_start', String(Date.now()));
     setErrorMessage('');
     setSuccessMessage('');
+    setRateLimitSyncTick((prev) => prev + 1);
+
     try {
       const result = await sendPasswordResetEmail(email);
       setRateLimitSyncTick((prev) => prev + 1);
@@ -1169,13 +1211,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
 
       const serverCount = result?.rateLimit?.count;
-      const nextSends = typeof serverCount === 'number' && serverCount > 0
-        ? serverCount
-        : Math.min(3, Math.max(2, (recoverySendCount || 1) + 1));
-      setRecoverySendCount(nextSends);
-      safeSession.setItem('srmart_session_recovery_sends', String(nextSends));
-      setCooldownSeconds(62);
-      safeSession.setItem('srmart_recovery_cooldown_start', String(Date.now()));
+      const finalSends = typeof serverCount === 'number' && serverCount > 0
+        ? Math.max(optimisticSends, serverCount)
+        : optimisticSends;
+      setRecoverySendCount(finalSends);
+      safeSession.setItem('srmart_session_recovery_sends', String(finalSends));
       setSuccessMessage(result.message || 'A fresh password reset link has been dispatched to your email.');
     } catch (err) {
       showError(err.message || 'Failed to send reset email. Please try again later.');
