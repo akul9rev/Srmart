@@ -456,7 +456,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (savedStage === 'confirm') {
         setRecoveryStage('confirm');
       }
-    } else if ((currentPath === '/login' || isReg) && !hasIncomingRecoveryToken && !isRecoveryActive && !hasActiveConfirmSession) {
+    } else if (currentPath === '/login' && !hasIncomingRecoveryToken && !isRecoveryActive && !hasActiveConfirmSession) {
       safeSession.removeItem('srmart_is_forgot_password');
       safeSession.removeItem('srmart_recovery_stage');
       safeSession.removeItem('srmart_forgot_email');
@@ -735,20 +735,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
     }
     setIsRegister(toRegister);
-    setRecoverySendCount(0);
-    safeSession.removeItem('srmart_session_recovery_sends');
-    setIsForgotPassword(false);
-    setRecoveryStage('request');
     setErrorMessage('');
     setSuccessMessage('');
-    safeSession.removeItem('isPasswordRecovery');
-    safeSession.removeItem('recoveryEmail');
-    safeStorage.removeItem('srmart_active_recovery_token');
-    safeStorage.removeItem('srmart_active_recovery_session');
-    if (setIsPasswordRecoveryMode) {
-      setIsPasswordRecoveryMode(false);
-    }
-    const targetPath = toRegister ? '/register' : '/login';
+    const targetPath = toRegister ? '/register' : (isForgotPassword ? '/forgot-password' : '/login');
     window.history.replaceState(null, '', targetPath);
     handleNav(targetPath, null, { replace: true });
     if (currentPath !== targetPath) {
@@ -1291,8 +1280,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   const handleReturnToLogin = async () => {
-    if (recoveryStage === 'confirm') {
+    if (recoveryStage === 'confirm' || isForgotPassword) {
       setIsForgotPassword(false);
+      setRecoveryStage('request');
+      safeSession.setItem('srmart_recovery_stage', 'request');
+      safeSession.removeItem('srmart_is_forgot_password');
       if (forgotEmail && !loginEmail) {
         setLoginEmail(forgotEmail);
       }
@@ -1446,9 +1438,19 @@ export default function AuthPage({ currentPath, onNavigate }) {
           </div>
 
 
-          {/* FORGOT PASSWORD RECOVERY FLOW (Clean Supabase Auth Flow) */}
-          {isForgotPassword ? (
-            <div className="p-2 animate-fadeIn max-w-md mx-auto">
+          {/* Overflow Container for Horizontal Sliding Pages */}
+          <div className="overflow-hidden w-full">
+            <div 
+              className={`flex w-[200%] transition-transform duration-300 ease-out will-change-transform transform-gpu ${
+                isRegister ? '-translate-x-1/2' : 'translate-x-0'
+              }`}
+            >
+              {/* PANEL 1: LOG IN / FORGOT PASSWORD / CHECK EMAIL */}
+              <div className="w-1/2 px-1 sm:px-4">
+                <div className="max-w-md mx-auto space-y-3.5">
+                  {isForgotPassword ? (
+                    <div className="p-2 animate-fadeIn max-w-md mx-auto">
+
               {recoveryStage === 'request' && (
                 <div className="space-y-5">
                   <div className="text-center mb-6">
@@ -1805,19 +1807,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
                   </button>
                 </div>
               )}
-            </div>
-          ) : (
-            /* Overflow Container for Horizontal Sliding Pages */
-            <div className="overflow-hidden w-full">
-              <div 
-                className={`flex w-[200%] transition-transform duration-300 ease-out will-change-transform transform-gpu ${
-                  isRegister ? '-translate-x-1/2' : 'translate-x-0'
-                }`}
-              >
-                {/* PANEL 1: LOG IN (COMPACT & NOTICEABLE ERRORS) */}
-                <div className="w-1/2 px-1 sm:px-4">
-                  <div className="max-w-md mx-auto space-y-3.5">
-                    
+                    </div>
+                  ) : (
+                    <>
                     <div className="text-center mb-3 sm:mb-4">
                       <h2 className="font-unica text-2xl sm:text-3xl font-bold text-black tracking-tight">Welcome back</h2>
                       <p className="text-xs sm:text-sm text-gray-500 mt-1">Sign in to manage your campus listings on SRMART</p>
@@ -1872,16 +1864,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
                             type="button"
                             onClick={() => {
                               setIsForgotPassword(true);
-                              const savedStage = safeSession.getItem('srmart_recovery_stage');
-                              const savedEmail = safeSession.getItem('srmart_forgot_email') || safeStorage.getItem('srmart_latest_recovery_email');
-                              if (savedStage === 'confirm' && savedEmail) {
-                                setRecoveryStage('confirm');
-                                setForgotEmail(savedEmail);
-                              } else {
-                                setRecoveryStage('request');
-                              }
+                              setRecoveryStage('request');
+                              safeSession.setItem('srmart_is_forgot_password', 'true');
+                              safeSession.setItem('srmart_recovery_stage', 'request');
                               setErrorMessage('');
                               setSuccessMessage('');
+                              window.history.replaceState(null, '', '/forgot-password');
                               handleNav('/forgot-password', null, { replace: true });
                             }}
                             className="text-xs font-semibold text-black hover:underline cursor-pointer"
@@ -2030,6 +2018,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       </button>
                     </form>
 
+                    </>
+                  )}
                   </div>
                 </div>
 
@@ -2293,7 +2283,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
                 </div>
               </div>
             </div>
-          )}
 
         </div>
 
