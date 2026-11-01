@@ -101,9 +101,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return 'request';
   });
   const [forgotEmail, setForgotEmail] = useState(() => {
-    return safeSession.getItem('srmart_forgot_email') ||
-      safeStorage.getItem('srmart_latest_recovery_email') ||
-      '';
+    return safeSession.getItem('srmart_forgot_email') || '';
   });
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
@@ -141,7 +139,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
   useEffect(() => {
     if (forgotEmail) {
       safeSession.setItem('srmart_forgot_email', forgotEmail);
-      safeStorage.setItem('srmart_latest_recovery_email', forgotEmail);
     }
   }, [forgotEmail]);
 
@@ -457,11 +454,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
         showError('This password reset link has already been used. Please request a new one.');
       }
 
-      const savedEmail = safeStorage.getItem('srmart_latest_recovery_email') || '';
-      if (savedEmail) {
-        setForgotEmail(savedEmail);
-      }
-
       window.history.replaceState(null, '', '/login');
       setIsForgotPassword(true);
       setRecoveryStage('request');
@@ -558,10 +550,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
                 showError('This password reset link has already been used. Please request a new one.');
               }
 
-              const savedEmail = safeStorage.getItem('srmart_latest_recovery_email') || '';
-              if (savedEmail) {
-                setForgotEmail(savedEmail);
-              }
               setIsForgotPassword(true);
               setRecoveryStage('request');
             }
@@ -1049,22 +1037,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
     try {
       const rateStatus = await fetchServerRateLimit(email, 'recovery');
       if (rateStatus.isLimited || rateStatus.count >= 3) {
-        showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft || 60} minute${(rateStatus.minutesLeft || 60) > 1 ? 's' : ''}.`);
+        const waitTime = rateStatus.formattedTimeLeft || `${rateStatus.minutesLeft || 60}m`;
+        showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please check your Spam / Junk folder or try again in ${waitTime}.`);
         setRateLimitSyncTick((prev) => prev + 1);
         return;
       }
-
-      const currentSends = rateStatus?.count || 0;
-      const nextSends = Math.min(3, currentSends + 1);
-
-      // Record per-email cooldown and local rate limit instantly
-      localStorage.setItem(`srmart_recovery_requested_${email}`, String(Date.now()));
-      applyServerRateLimitToLocal(email, 'recovery', {
-        count: nextSends,
-        remaining_attempts: Math.max(0, 3 - nextSends),
-        allowed: nextSends <= 3,
-        is_limited: nextSends >= 3,
-      });
 
       const result = await sendPasswordResetEmail(email);
       setRateLimitSyncTick((prev) => prev + 1);
@@ -1073,21 +1050,26 @@ export default function AuthPage({ currentPath, onNavigate }) {
         return;
       }
 
-      setRecoveryStage('confirm');
-      safeSession.setItem('srmart_recovery_stage', 'confirm');
-      safeSession.setItem('srmart_forgot_email', email);
-      safeStorage.setItem('srmart_latest_recovery_email', email);
-
+      // Record per-email cooldown and rate limit on SUCCESS
+      const now = Date.now();
+      localStorage.setItem(`srmart_recovery_requested_${email}`, String(now));
+      const currentSends = rateStatus?.count || 0;
+      const nextSends = Math.min(3, currentSends + 1);
       const serverCount = result?.rateLimit?.count;
       const finalSends = typeof serverCount === 'number' && serverCount > 0
         ? Math.max(nextSends, serverCount)
         : nextSends;
+
       applyServerRateLimitToLocal(email, 'recovery', {
         count: finalSends,
         remaining_attempts: Math.max(0, 3 - finalSends),
-        allowed: finalSends <= 3,
+        allowed: finalSends < 3,
         is_limited: finalSends >= 3,
       });
+
+      setRecoveryStage('confirm');
+      safeSession.setItem('srmart_recovery_stage', 'confirm');
+      safeSession.setItem('srmart_forgot_email', email);
 
       setRateLimitSyncTick((prev) => prev + 1);
       setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
@@ -1128,26 +1110,15 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
     const currentStatus = getSyncedRateLimitStatus(email, 'recovery');
     if (currentStatus.isLimited || currentStatus.count >= 3) {
-      showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour.`);
+      const waitTime = currentStatus.formattedTimeLeft || `${currentStatus.minutesLeft || 60}m`;
+      showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please try again in ${waitTime}.`);
       isSubmittingRecoveryRef.current = false;
       setIsSubmitting(false);
       return;
     }
 
-    const currentSends = currentStatus?.count || 1;
-    const nextSends = Math.min(3, currentSends + 1);
-
-    // Record per-email cooldown and local rate limit instantly
-    localStorage.setItem(`srmart_recovery_requested_${email}`, String(Date.now()));
-    applyServerRateLimitToLocal(email, 'recovery', {
-      count: nextSends,
-      remaining_attempts: Math.max(0, 3 - nextSends),
-      allowed: nextSends <= 3,
-      is_limited: nextSends >= 3,
-    });
     setErrorMessage('');
     setSuccessMessage('');
-    setRateLimitSyncTick((prev) => prev + 1);
 
     try {
       const result = await sendPasswordResetEmail(email);
@@ -1157,14 +1128,20 @@ export default function AuthPage({ currentPath, onNavigate }) {
         return;
       }
 
+      // Record per-email cooldown and rate limit on SUCCESS
+      const now = Date.now();
+      localStorage.setItem(`srmart_recovery_requested_${email}`, String(now));
+      const currentSends = currentStatus?.count || 1;
+      const nextSends = Math.min(3, currentSends + 1);
       const serverCount = result?.rateLimit?.count;
       const finalSends = typeof serverCount === 'number' && serverCount > 0
         ? Math.max(nextSends, serverCount)
         : nextSends;
+
       applyServerRateLimitToLocal(email, 'recovery', {
         count: finalSends,
         remaining_attempts: Math.max(0, 3 - finalSends),
-        allowed: finalSends <= 3,
+        allowed: finalSends < 3,
         is_limited: finalSends >= 3,
       });
 
@@ -1423,7 +1400,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       const cleanEmail = (forgotEmail || '').trim().toLowerCase();
                       const status = (cleanEmail && isValidEmail(cleanEmail))
                         ? getSyncedRateLimitStatus(cleanEmail, 'recovery')
-                        : { isLimited: false, minutesLeft: 0, count: 0, remainingAttempts: 3 };
+                        : { isLimited: false, minutesLeft: 0, secondsLeft: 0, formattedTimeLeft: '', count: 0, remainingAttempts: 3 };
+                      const waitTime = status.formattedTimeLeft || `${status.minutesLeft || 60}m`;
                       return (
                         <>
                           {status.isLimited && (
@@ -1432,7 +1410,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                                 <span>🛑</span> Hourly limit reached for this email (3 of 3 sent)
                               </p>
                               <p className="text-[11px] text-red-700 leading-relaxed">
-                                You have already requested 3 password reset links for <strong className="text-red-900">{cleanEmail}</strong> in the last hour. Please check your inbox (including Spam/Junk) or try again in {status.minutesLeft} minute{status.minutesLeft > 1 ? 's' : ''}.
+                                You have already requested 3 password reset links for <strong className="text-red-900">{cleanEmail}</strong> in the last hour. Please check your inbox (including Spam/Junk) or try again in {waitTime}.
                               </p>
                             </div>
                           )}
@@ -1447,7 +1425,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                             {isSubmitting
                               ? 'Sending Recovery Email...'
                               : status.isLimited
-                              ? `Hourly limit reached (${status.minutesLeft}m left)`
+                              ? `Hourly limit reached (${waitTime} left)`
                               : 'Send Recovery Email'}
                           </button>
                         </>
@@ -1518,6 +1496,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     const count = Math.min(3, Math.max(1, status.count || 1));
                     const remaining = status.isLimited || count >= 3 ? 0 : Math.max(0, 3 - count);
                     const isExhausted = status.isLimited || count >= 3 || remaining <= 0;
+                    const waitTime = status.formattedTimeLeft || `${status.minutesLeft || 60}m`;
                     return (
                       <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
                         <button
@@ -1533,7 +1512,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                           {isSubmitting
                             ? 'Sending Reset Link...'
                             : isExhausted
-                            ? `Hourly limit reached (3/3 sent) • Try again in ${status.minutesLeft || 60}m`
+                            ? `Hourly limit reached (3/3 sent) • Try again in ${waitTime}`
                             : cooldown > 0
                             ? `Resend link in ${cooldown}s (${remaining} left)`
                             : `Didn't receive email? Resend link (${remaining} left)`}
