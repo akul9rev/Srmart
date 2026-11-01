@@ -124,13 +124,35 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return 0;
   };
 
-  const [, setClockTick] = useState(0);
+  const [clockTick, setClockTick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => {
       setClockTick((t) => (t + 1) % 1000000);
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  // When an active hourly limit countdown hits 0s, automatically re-sync with server and reset UI
+  const wasHourlyLimitedRef = useRef(false);
+  useEffect(() => {
+    const targetEmail = (
+      (isForgotPassword ? forgotEmail : null) ||
+      unconfirmedEmailPending ||
+      (isRegister ? regEmail : loginEmail) ||
+      ''
+    ).trim().toLowerCase();
+    if (!targetEmail || !isValidEmail(targetEmail)) return;
+
+    const status = getSyncedRateLimitStatus(targetEmail, isForgotPassword ? 'recovery' : 'verification');
+    if (status.isLimited && (status.secondsLeft > 0 || status.minutesLeft > 0)) {
+      wasHourlyLimitedRef.current = true;
+    } else if (wasHourlyLimitedRef.current && (!status.isLimited || status.secondsLeft <= 0)) {
+      wasHourlyLimitedRef.current = false;
+      fetchServerRateLimit(targetEmail, isForgotPassword ? 'recovery' : 'verification').then(() => {
+        setRateLimitSyncTick((prev) => prev + 1);
+      }).catch(() => {});
+    }
+  }, [clockTick, forgotEmail, isForgotPassword, isRegister, loginEmail, regEmail, unconfirmedEmailPending]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isUpdatingPasswordRef = useRef(false);
   const isSubmittingRecoveryRef = useRef(false);
@@ -1401,10 +1423,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       const status = (cleanEmail && isValidEmail(cleanEmail))
                         ? getSyncedRateLimitStatus(cleanEmail, 'recovery')
                         : { isLimited: false, minutesLeft: 0, secondsLeft: 0, formattedTimeLeft: '', count: 0, remainingAttempts: 3 };
+                      const isLimitedActive = Boolean(status.isLimited && (status.secondsLeft > 0 || status.minutesLeft > 0));
                       const waitTime = status.formattedTimeLeft || `${status.minutesLeft || 60}m`;
                       return (
                         <>
-                          {status.isLimited && (
+                          {isLimitedActive && (
                             <div className="p-3 bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl text-left space-y-1 animate-fadeIn">
                               <p className="font-semibold flex items-center gap-1.5 text-red-900">
                                 <span>🛑</span> Hourly limit reached for this email (3 of 3 sent)
@@ -1417,14 +1440,14 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                           <button
                             type="submit"
-                            disabled={isSubmitting || status.isLimited}
+                            disabled={isSubmitting || isLimitedActive}
                             className={`w-full py-3 bg-black text-white font-bold rounded-xl text-sm transition-all shadow-md mt-1 ${
-                              isSubmitting || status.isLimited ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
+                              isSubmitting || isLimitedActive ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
                             }`}
                           >
                             {isSubmitting
                               ? 'Sending Recovery Email...'
-                              : status.isLimited
+                              : isLimitedActive
                               ? `Hourly limit reached (${waitTime} left)`
                               : 'Send Recovery Email'}
                           </button>
@@ -1493,9 +1516,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     const cleanEmail = (forgotEmail || '').trim().toLowerCase();
                     const status = getSyncedRateLimitStatus(cleanEmail, 'recovery');
                     const cooldown = getEmailCooldown(cleanEmail);
-                    const count = Math.min(3, Math.max(1, status.count || 1));
-                    const remaining = status.isLimited || count >= 3 ? 0 : Math.max(0, 3 - count);
-                    const isExhausted = status.isLimited || count >= 3 || remaining <= 0;
+                    const isExhausted = Boolean(status.isLimited && (status.secondsLeft > 0 || status.minutesLeft > 0));
+                    const count = isExhausted ? 3 : Math.min(3, Math.max(1, status.count || 1));
+                    const remaining = isExhausted ? 0 : Math.max(0, 3 - count);
                     const waitTime = status.formattedTimeLeft || `${status.minutesLeft || 60}m`;
                     return (
                       <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">

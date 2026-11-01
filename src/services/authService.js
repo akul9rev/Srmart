@@ -1286,11 +1286,30 @@ export function getRecoveryRateLimitStatus(email) {
     const oldest = Math.min(...emailHistory);
     const msLeft = Math.max(0, (oldest + RECOVERY_LIMITS.WINDOW_MS) - now);
     const totalSeconds = Math.ceil(msLeft / 1000);
+    if (totalSeconds <= 0) {
+      // 1 hour window has expired for the oldest request! Clean up and reset
+      emailHistory = emailHistory.filter((t) => now - t < RECOVERY_LIMITS.WINDOW_MS);
+      try {
+        localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(emailHistory));
+        localStorage.removeItem(`srmart_synced_status_recovery_${cleanEmail}`);
+      } catch (e) {}
+      const freshCount = Math.min(RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR, emailHistory.length);
+      return {
+        isLimited: false,
+        email: cleanEmail,
+        count: freshCount,
+        max: RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR,
+        remainingAttempts: Math.max(0, RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR - freshCount),
+        minutesLeft: 0,
+        secondsLeft: 0,
+        formattedTimeLeft: '',
+      };
+    }
     const m = Math.floor(totalSeconds / 60);
     const s = totalSeconds % 60;
     const formattedTimeLeft = m > 0 ? `${m}m ${s}s` : `${s}s`;
     return {
-      isLimited: totalSeconds > 0,
+      isLimited: true,
       email: cleanEmail,
       count,
       max: RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR,
@@ -1362,14 +1381,39 @@ export function getVerificationRateLimitStatus(email) {
 
   if (count >= VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR) {
     const oldest = Math.min(...emailHistory);
-    const minutesLeft = Math.max(1, Math.ceil((oldest + VERIFICATION_LIMITS.WINDOW_MS - now) / 60000));
+    const msLeft = Math.max(0, (oldest + VERIFICATION_LIMITS.WINDOW_MS) - now);
+    const totalSeconds = Math.ceil(msLeft / 1000);
+    if (totalSeconds <= 0) {
+      // 1 hour window has expired for the oldest request! Clean up and reset
+      emailHistory = emailHistory.filter((t) => now - t < VERIFICATION_LIMITS.WINDOW_MS);
+      try {
+        localStorage.setItem(`srmart_verification_history_${cleanEmail}`, JSON.stringify(emailHistory));
+        localStorage.removeItem(`srmart_synced_status_verification_${cleanEmail}`);
+      } catch (e) {}
+      const freshCount = Math.min(VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR, emailHistory.length);
+      return {
+        isLimited: false,
+        email: cleanEmail,
+        count: freshCount,
+        max: VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR,
+        remainingAttempts: Math.max(0, VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR - freshCount),
+        minutesLeft: 0,
+        secondsLeft: 0,
+        formattedTimeLeft: '',
+      };
+    }
+    const m = Math.floor(totalSeconds / 60);
+    const s = totalSeconds % 60;
+    const formattedTimeLeft = m > 0 ? `${m}m ${s}s` : `${s}s`;
     return {
       isLimited: true,
       email: cleanEmail,
       count,
       max: VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR,
       remainingAttempts: 0,
-      minutesLeft,
+      minutesLeft: Math.ceil(totalSeconds / 60),
+      secondsLeft: totalSeconds,
+      formattedTimeLeft,
     };
   }
 
@@ -1489,6 +1533,22 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
     ? getVerificationRateLimitStatus(cleanEmail)
     : getRecoveryRateLimitStatus(cleanEmail);
 
+  // If local status determined that the 1-hour window expired, purge any stale synced cache
+  if (!localStatus.isLimited && (localStatus.count < 3 || localStatus.secondsLeft <= 0)) {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const raw = localStorage.getItem(`srmart_synced_status_${type}_${cleanEmail}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && (parsed.isLimited || Number(parsed.count) >= 3)) {
+            localStorage.removeItem(`srmart_synced_status_${type}_${cleanEmail}`);
+          }
+        }
+      } catch (e) {}
+    }
+    return localStatus;
+  }
+
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const raw = localStorage.getItem(`srmart_synced_status_${type}_${cleanEmail}`);
@@ -1497,19 +1557,22 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
         if (parsed && typeof parsed.count === 'number') {
           const elapsedMs = Date.now() - (parsed.updatedAt || 0);
           if (elapsedMs < 60 * 60 * 1000) {
-            const count = Math.min(3, Math.max(0, Number(parsed.count) || 0));
-            const remainingAttempts = parsed.remainingAttempts !== undefined
-              ? Number(parsed.remainingAttempts)
-              : Math.max(0, 3 - count);
-            const isLimited = Boolean(parsed.isLimited || count >= 3 || remainingAttempts <= 0);
+            // If parsed status claimed isLimited, but the time has expired according to localStatus
+            if (parsed.isLimited && !localStatus.isLimited && localStatus.secondsLeft <= 0) {
+              try { localStorage.removeItem(`srmart_synced_status_${type}_${cleanEmail}`); } catch (e) {}
+              return localStatus;
+            }
+            const isLimited = Boolean(parsed.isLimited && (localStatus.secondsLeft > 0 || localStatus.isLimited));
+            const count = isLimited ? Math.min(3, Math.max(0, Number(parsed.count) || 0)) : localStatus.count;
+            const remainingAttempts = isLimited ? 0 : Math.max(0, 3 - count);
             return {
               isLimited,
               count,
               max: 3,
               remainingAttempts,
-              minutesLeft: localStatus.minutesLeft || parsed.minutesLeft || 0,
-              secondsLeft: localStatus.secondsLeft || 0,
-              formattedTimeLeft: localStatus.formattedTimeLeft || `${localStatus.minutesLeft || 60}m`,
+              minutesLeft: isLimited ? (localStatus.minutesLeft || parsed.minutesLeft || 0) : 0,
+              secondsLeft: isLimited ? (localStatus.secondsLeft || 0) : 0,
+              formattedTimeLeft: isLimited ? (localStatus.formattedTimeLeft || `${localStatus.minutesLeft || 60}m`) : '',
               email: cleanEmail,
             };
           }
