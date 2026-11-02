@@ -234,7 +234,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   const [errorMessage, setErrorMessage] = useState('');
   const [errorShakeKey, setErrorShakeKey] = useState(0);
-  const [successMessage, setSuccessMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState(() => {
+    const savedStage = safeSession.getItem('srmart_recovery_stage');
+    if (savedStage === 'confirm') {
+      return safeSession.getItem('srmart_recovery_success_msg') || 'If an account exists with this email, a password recovery link has been sent to your inbox.';
+    }
+    return '';
+  });
   const [unconfirmedEmailPending, setUnconfirmedEmailPending] = useState(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [isResendingVerification, setIsResendingVerification] = useState(false);
@@ -709,7 +715,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
     setIsRegister(toRegister);
     setErrorMessage('');
-    setSuccessMessage('');
+    if (recoveryStage !== 'confirm') {
+      setSuccessMessage('');
+    }
     const targetPath = toRegister ? '/register' : (isForgotPassword ? '/forgot-password' : '/login');
     window.history.replaceState(null, '', targetPath);
     handleNav(targetPath, null, { replace: true });
@@ -1083,7 +1091,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const nextSends = Math.min(3, currentSends + 1);
       const serverCount = result?.rateLimit?.count;
       const finalSends = typeof serverCount === 'number' && serverCount > 0
-        ? serverCount
+        ? Math.min(nextSends, serverCount)
         : nextSends;
 
       applyServerRateLimitToLocal(email, 'recovery', {
@@ -1093,12 +1101,14 @@ export default function AuthPage({ currentPath, onNavigate }) {
         is_limited: finalSends >= 3,
       });
 
+      const msg = result.message || 'If an account exists with this email, a password recovery link has been sent to your inbox.';
       setRecoveryStage('confirm');
       safeSession.setItem('srmart_recovery_stage', 'confirm');
       safeSession.setItem('srmart_forgot_email', email);
+      safeSession.setItem('srmart_recovery_success_msg', msg);
 
       setRateLimitSyncTick((prev) => prev + 1);
-      setSuccessMessage(result.message || 'A password reset link has been dispatched to your email.');
+      setSuccessMessage(msg);
     } catch (err) {
       showError(err.message || 'Failed to send reset email. Please try again later.');
     } finally {
@@ -1161,7 +1171,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const nextSends = Math.min(3, currentSends + 1);
       const serverCount = result?.rateLimit?.count;
       const finalSends = typeof serverCount === 'number' && serverCount > 0
-        ? serverCount
+        ? Math.min(nextSends, serverCount)
         : nextSends;
 
       applyServerRateLimitToLocal(email, 'recovery', {
@@ -1171,8 +1181,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
         is_limited: finalSends >= 3,
       });
 
+      const msg = result.message || 'A fresh password reset link has been dispatched to your email.';
+      safeSession.setItem('srmart_recovery_success_msg', msg);
       setRateLimitSyncTick((prev) => prev + 1);
-      setSuccessMessage(result.message || 'A fresh password reset link has been dispatched to your email.');
+      setSuccessMessage(msg);
     } catch (err) {
       showError(err.message || 'Failed to send reset email. Please try again later.');
     } finally {
@@ -1253,6 +1265,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     safeSession.setItem('srmart_recovery_stage', 'request');
     safeSession.removeItem('srmart_is_forgot_password');
     safeSession.removeItem('srmart_forgot_email');
+    safeSession.removeItem('srmart_recovery_success_msg');
     safeStorage.removeItem('srmart_latest_recovery_email');
     setForgotEmail('');
     setNewPassword('');
@@ -1495,13 +1508,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
                   )}
 
                   {/* Resend Success Alert */}
-                  {successMessage && (
+                  {(successMessage || safeSession.getItem('srmart_recovery_success_msg')) && (
                     <div 
                       role="status" 
                       className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs text-left"
                     >
                       <span className="text-base flex-shrink-0">✅</span>
-                      <span>{successMessage}</span>
+                      <span>{successMessage || safeSession.getItem('srmart_recovery_success_msg') || 'If an account exists with this email, a password recovery link has been sent to your inbox.'}</span>
                     </div>
                   )}
 

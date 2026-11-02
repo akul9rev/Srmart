@@ -1011,12 +1011,18 @@ export const authService = {
     }
 
     let recordResult = null;
-    try {
-      recordResult = await recordServerRateLimit(cleanEmail, 'recovery');
-    } catch (e) {
+    const statusAfter = await fetchServerRateLimit(cleanEmail, 'recovery');
+    if (statusAfter && typeof statusAfter.count === 'number' && statusAfter.count > countBefore) {
+      // Database trigger on auth.users already recorded this attempt on the server
+      recordResult = statusAfter;
+    } else {
       try {
         recordResult = await recordServerRateLimit(cleanEmail, 'recovery');
-      } catch (err2) {}
+      } catch (e) {
+        try {
+          recordResult = await recordServerRateLimit(cleanEmail, 'recovery');
+        } catch (err2) {}
+      }
     }
 
     return {
