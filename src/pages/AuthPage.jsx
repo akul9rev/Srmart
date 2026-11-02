@@ -330,7 +330,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
     if (!isValidEmail(targetEmail)) {
-      showError('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+      showError('Please enter a valid email address (e.g. user@gmail.com).');
       return;
     }
     if (resendCooldown > 0) {
@@ -897,7 +897,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
     if (!isValidEmail(loginEmail)) {
-      showError('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+      showError('Please enter a valid email address (e.g. user@gmail.com).');
       return;
     }
     if (!loginPassword) {
@@ -970,7 +970,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
     if (!isValidEmail(regEmail)) {
-      showError('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+      showError('Please enter a valid email address (e.g. user@gmail.com).');
       return;
     }
     if (!regDepartment.trim()) {
@@ -1052,7 +1052,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
     if (!isValidEmail(email)) {
-      showError('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+      showError('Please enter a valid email address (e.g. user@gmail.com).');
       isSubmittingRecoveryRef.current = false;
       setIsSubmitting(false);
       return;
@@ -1129,7 +1129,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
     if (!isValidEmail(email)) {
-      showError('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+      showError('Please enter a valid email address (e.g. user@gmail.com).');
       isSubmittingRecoveryRef.current = false;
       setIsSubmitting(false);
       return;

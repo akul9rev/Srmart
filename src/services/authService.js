@@ -73,7 +73,7 @@ export function formatAuthError(error) {
     msg.includes('invalid_email') ||
     msg.includes('invalid email')
   ) {
-    return 'Please enter a valid email address format (e.g. student@srmist.edu.in or user@gmail.com).';
+    return 'Please enter a valid email address format (e.g. user@gmail.com).';
   }
 
   // User Not Found
@@ -277,7 +277,7 @@ export const authService = {
       throw new Error('Please enter your email address.');
     }
     if (!isValidEmail(cleanEmail)) {
-      throw new Error('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+      throw new Error('Please enter a valid email address (e.g. user@gmail.com).');
     }
 
     // Check if email has been suspended from creating new accounts
@@ -363,7 +363,7 @@ export const authService = {
       throw new Error('Please enter your email address.');
     }
     if (!isValidEmail(cleanEmail)) {
-      throw new Error('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+      throw new Error('Please enter a valid email address (e.g. user@gmail.com).');
     }
 
     // Check server rate limit across devices
@@ -434,7 +434,7 @@ export const authService = {
       throw new Error('Please enter your email address.');
     }
     if (!isValidEmail(cleanEmail)) {
-      throw new Error('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+      throw new Error('Please enter a valid email address (e.g. user@gmail.com).');
     }
     if (!password) {
       throw new Error('Please enter your password.');
@@ -990,7 +990,7 @@ export const authService = {
       throw new Error('Please enter your registered email address.');
     }
     if (!isValidEmail(cleanEmail)) {
-      throw new Error('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+      throw new Error('Please enter a valid email address (e.g. user@gmail.com).');
     }
 
     const isSuspended = await this.isEmailSuspended(cleanEmail);
