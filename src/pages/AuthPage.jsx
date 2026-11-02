@@ -1332,27 +1332,29 @@ export default function AuthPage({ currentPath, onNavigate }) {
           </span>
         </a>
 
-        <button 
-          onClick={async () => {
-            if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' || safeStorage.getItem('srmart_active_recovery_session') === 'true') {
-              if (cancelPasswordRecovery) await cancelPasswordRecovery();
-            }
-            const returnTarget = getSafeInitialPage();
-            handleNav(returnTarget);
-          }}
-          className="text-xs font-semibold text-black bg-white/90 hover:bg-white px-4 py-2 rounded-full border border-black/10 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
-        >
-          <span>← Back to {
-            (() => {
-              const target = getSafeInitialPage();
-              if (target.startsWith('/product/')) return 'Listing';
-              if (target.startsWith('/browse')) return 'Browse';
-              if (target.startsWith('/myspace')) return 'MySpace';
-              if (target.startsWith('/publish')) return 'Sell';
-              return 'Marketplace';
-            })()
-          }</span>
-        </button>
+        {!(recoveryStage === 'reset' || isPasswordRecoveryMode) && (
+          <button 
+            onClick={async () => {
+              if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' || safeStorage.getItem('srmart_active_recovery_session') === 'true') {
+                if (cancelPasswordRecovery) await cancelPasswordRecovery();
+              }
+              const returnTarget = getSafeInitialPage();
+              handleNav(returnTarget);
+            }}
+            className="text-xs font-semibold text-black bg-white/90 hover:bg-white px-4 py-2 rounded-full border border-black/10 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+          >
+            <span>← Back to {
+              (() => {
+                const target = getSafeInitialPage();
+                if (target.startsWith('/product/')) return 'Listing';
+                if (target.startsWith('/browse')) return 'Browse';
+                if (target.startsWith('/myspace')) return 'MySpace';
+                if (target.startsWith('/publish')) return 'Sell';
+                return 'Marketplace';
+              })()
+            }</span>
+          </button>
+        )}
       </header>
 
       {/* Main Container - Spacious Glass Floating Card */}
