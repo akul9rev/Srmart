@@ -1433,6 +1433,29 @@ export function getVerificationRateLimitStatus(email) {
   };
 }
 
+export function recordRecoveryEmailSent(email) {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!cleanEmail || typeof window === 'undefined' || !window.localStorage) return;
+  const now = Date.now();
+  let emailHistory = [];
+  try {
+    const raw = localStorage.getItem(`srmart_recovery_history_${cleanEmail}`);
+    if (raw) emailHistory = JSON.parse(raw);
+  } catch (e) {}
+
+  emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter(
+    (t) => typeof t === 'number' && now - t < RECOVERY_LIMITS.WINDOW_MS
+  );
+  const latestTime = emailHistory.length > 0 ? Math.max(...emailHistory) : 0;
+  if (now - latestTime > 10000) {
+    emailHistory.push(now);
+    try {
+      localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(emailHistory));
+      localStorage.setItem(`srmart_recovery_requested_${cleanEmail}`, String(now));
+    } catch (e) {}
+  }
+}
+
 export function recordVerificationEmailSent(email) {
   const cleanEmail = (email || '').trim().toLowerCase();
   if (!cleanEmail || typeof window === 'undefined' || !window.localStorage) return;
@@ -1502,18 +1525,15 @@ export function applyServerRateLimitToLocal(email, type, data) {
   const isLimited = Boolean(data.is_limited || count >= 3 || remainingAttempts <= 0);
   const minutesLeft = Number(data.minutes_left) || (count >= 3 ? 60 : 0);
 
-  // If local history has more attempts than authoritative count, trim older entries
+  // If server indicates 0 attempts, ensure local history is cleared
   if (count === 0) {
     emailHistory = [];
-  } else if (emailHistory.length > count) {
-    emailHistory = emailHistory.slice(-count);
-  }
-  while (emailHistory.length < count) {
-    emailHistory.push(now);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(emailHistory));
+    } catch (e) {}
   }
 
   try {
-    localStorage.setItem(storageKey, JSON.stringify(emailHistory));
     // Persist exact authoritative server state for instant sync across tabs & components
     localStorage.setItem(`srmart_synced_status_${type}_${cleanEmail}`, JSON.stringify({
       count,
@@ -1538,6 +1558,11 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
   const localStatus = type === 'verification'
     ? getVerificationRateLimitStatus(cleanEmail)
     : getRecoveryRateLimitStatus(cleanEmail);
+
+  // If local history has recorded sends, local history is the exact ground truth for this device
+  if (localStatus.count > 0 || localStatus.isLimited) {
+    return localStatus;
+  }
 
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
@@ -1666,22 +1691,7 @@ export async function recordServerRateLimit(email, type = 'recovery') {
   if (type === 'verification') {
     recordVerificationEmailSent(cleanEmail);
   } else {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const now = Date.now();
-        let emailHistory = [];
-        try {
-          const raw = localStorage.getItem(`srmart_recovery_history_${cleanEmail}`);
-          if (raw) emailHistory = JSON.parse(raw);
-        } catch (e) {}
-        emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter((t) => now - t < RECOVERY_LIMITS.WINDOW_MS);
-        const latestTime = emailHistory.length > 0 ? Math.max(...emailHistory) : 0;
-        if (now - latestTime > 10000) {
-          emailHistory.push(now);
-          localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(emailHistory));
-        }
-      } catch (e) {}
-    }
+    recordRecoveryEmailSent(cleanEmail);
   }
 
   if (!isSupabaseConfigured || !supabase) {
