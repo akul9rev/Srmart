@@ -10,6 +10,21 @@ const SAFE_PROFILE_SELECT = 'id, full_name, department, year_of_study, avatar_ur
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const isUUID = (val) => typeof val === 'string' && UUID_REGEX.test(val.trim());
 
+/**
+ * Standard email validator:
+ * Validates presence of '@', valid recipient name, domain name, dot '.',
+ * and at least a 2-character top-level domain (e.g. .com, .in, .edu, .org).
+ * Prevents consecutive dots, leading/trailing dots, spaces, and length overflow (>254).
+ */
+export function isValidEmail(email) {
+  if (!email || typeof email !== 'string') return false;
+  const trimmed = email.trim().toLowerCase();
+  if (trimmed.length === 0 || trimmed.length > 254) return false;
+  if (trimmed.includes('..') || trimmed.startsWith('.') || trimmed.endsWith('.')) return false;
+  const regex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/;
+  return regex.test(trimmed);
+}
+
 export { isGoogleAvatar, sanitizeAvatar };
 
 /**
@@ -258,6 +273,12 @@ export const authService = {
     }
 
     const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      throw new Error('Please enter your email address.');
+    }
+    if (!isValidEmail(cleanEmail)) {
+      throw new Error('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+    }
 
     // Check if email has been suspended from creating new accounts
     const isSuspended = await this.isEmailSuspended(cleanEmail);
@@ -341,6 +362,9 @@ export const authService = {
     if (!cleanEmail) {
       throw new Error('Please enter your email address.');
     }
+    if (!isValidEmail(cleanEmail)) {
+      throw new Error('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+    }
 
     // Check server rate limit across devices
     const rateStatus = await fetchServerRateLimit(cleanEmail, 'verification');
@@ -408,6 +432,9 @@ export const authService = {
     const cleanEmail = (email || '').trim().toLowerCase();
     if (!cleanEmail) {
       throw new Error('Please enter your email address.');
+    }
+    if (!isValidEmail(cleanEmail)) {
+      throw new Error('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
     }
     if (!password) {
       throw new Error('Please enter your password.');
@@ -961,6 +988,14 @@ export const authService = {
     const cleanEmail = (email || '').trim().toLowerCase();
     if (!cleanEmail) {
       throw new Error('Please enter your registered email address.');
+    }
+    if (!isValidEmail(cleanEmail)) {
+      throw new Error('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
+    }
+
+    const isSuspended = await this.isEmailSuspended(cleanEmail);
+    if (isSuspended) {
+      throw new Error('Your account has been suspended for violating community guidelines. Please contact campus support.');
     }
 
     // Check strict per-email hourly limit (max 3 per email per hour across all devices)

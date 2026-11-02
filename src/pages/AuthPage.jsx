@@ -4,7 +4,7 @@ import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { supabase } from '../lib/supabaseClient';
-import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus, getSyncedRateLimitStatus, applyServerRateLimitToLocal, fetchServerRateLimit, isRecoverySession, recordRecoveryEmailSent } from '../services/authService';
+import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus, getSyncedRateLimitStatus, applyServerRateLimitToLocal, fetchServerRateLimit, isRecoverySession, recordRecoveryEmailSent, isValidEmail } from '../services/authService';
 
 const safeStorage = {
   getItem: (key) => {
@@ -44,10 +44,6 @@ const safeSession = {
       sessionStorage.removeItem(key);
     } catch {}
   },
-};
-
-const isValidEmail = (email) => {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim());
 };
 
 export default function AuthPage({ currentPath, onNavigate }) {
@@ -331,6 +327,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const targetEmail = (unconfirmedEmailPending || loginEmail || regEmail || '').trim().toLowerCase();
     if (!targetEmail) {
       showError('Please enter your email address to resend the activation link.');
+      return;
+    }
+    if (!isValidEmail(targetEmail)) {
+      showError('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
       return;
     }
     if (resendCooldown > 0) {
@@ -881,10 +881,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
   };
 
-  const isValidEmail = (email) => {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || '').trim());
-  };
-
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
@@ -1056,7 +1052,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
     if (!isValidEmail(email)) {
-      showError('Please enter a valid email address.');
+      showError('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
       isSubmittingRecoveryRef.current = false;
       setIsSubmitting(false);
       return;
@@ -1128,6 +1124,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const email = (forgotEmail || '').trim().toLowerCase();
     if (!email) {
       showError('Please enter your registered email address.');
+      isSubmittingRecoveryRef.current = false;
+      setIsSubmitting(false);
+      return;
+    }
+    if (!isValidEmail(email)) {
+      showError('Please enter a valid email address (e.g. student@srmist.edu.in or user@gmail.com).');
       isSubmittingRecoveryRef.current = false;
       setIsSubmitting(false);
       return;
