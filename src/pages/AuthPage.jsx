@@ -1525,7 +1525,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     <ul className="list-disc list-inside text-amber-800 space-y-1 text-[11px] leading-relaxed">
                       <li>Check your <strong>Spam / Junk</strong> folder (automated emails often land there).</li>
                       <li>Make sure your account was already registered with <strong className="text-amber-900">{forgotEmail}</strong>.</li>
-                      <li>Campus firewalls may take 1–2 minutes to process incoming messages.</li>
+                      <li>Mails may take 1–2 minutes to process incoming messages.</li>
                     </ul>
                   </div>
 
