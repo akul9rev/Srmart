@@ -373,6 +373,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const cleanMsg = typeof msg === 'string' ? msg : msg?.userMessage || msg?.message || String(msg);
     setErrorMessage(cleanMsg);
     setSuccessMessage('');
+    safeSession.removeItem('srmart_recovery_success_msg');
     setErrorShakeKey((prev) => prev + 1);
     if (showToast) {
       showToast({
@@ -1520,8 +1521,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     const waitTime = status.formattedTimeLeft || `${status.minutesLeft || 60}m`;
                     return (
                       <>
-                        {/* Resend Success Alert - strictly hidden when red error is active or limit is reached */}
-                        {!errorMessage && !isExhausted && (successMessage || safeSession.getItem('srmart_recovery_success_msg')) && (
+                        {/* Resend Success Alert - strictly hidden when red error is active */}
+                        {!errorMessage && (successMessage || safeSession.getItem('srmart_recovery_success_msg')) && (
                           <div 
                             role="status" 
                             className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs text-left"
