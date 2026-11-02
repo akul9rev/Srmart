@@ -1701,33 +1701,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       {isSubmitting ? 'Updating Password...' : 'Update Password'}
                     </button>
 
-                    <div className="text-center pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                    <div className="text-center pt-2">
                       <button
                         type="button"
                         onClick={handleReturnToLogin}
                         className="text-xs font-semibold text-gray-500 hover:text-black cursor-pointer"
                       >
                         ← Cancel and back to Sign In
-                      </button>
-                      <span className="hidden sm:inline text-gray-300">•</span>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (cancelPasswordRecovery) await cancelPasswordRecovery();
-                          const returnTarget = getSafeInitialPage();
-                          handleNav(returnTarget);
-                        }}
-                        className="text-xs font-semibold text-gray-500 hover:text-black cursor-pointer"
-                      >
-                        or return to {
-                          (() => {
-                            const target = getSafeInitialPage();
-                            if (target.startsWith('/product/')) return 'listing';
-                            if (target.startsWith('/browse')) return 'browse';
-                            if (target.startsWith('/myspace')) return 'myspace';
-                            return 'marketplace';
-                          })()
-                        }
                       </button>
                     </div>
                   </form>
