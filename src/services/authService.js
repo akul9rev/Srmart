@@ -1559,62 +1559,69 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
     ? getVerificationRateLimitStatus(cleanEmail)
     : getRecoveryRateLimitStatus(cleanEmail);
 
-  // If local history has recorded sends, local history is the exact ground truth for this device
-  if (localStatus.count > 0 || localStatus.isLimited) {
-    return localStatus;
-  }
-
+  let parsed = null;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const raw = localStorage.getItem(`srmart_synced_status_${type}_${cleanEmail}`);
       if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed.count === 'number') {
-          const elapsedMs = Date.now() - (parsed.updatedAt || 0);
-          if (elapsedMs < 60 * 60 * 1000) {
-            // Check if 1-hour rate limit lockout was active but has expired according to localStatus
-            if ((parsed.isLimited || Number(parsed.count) >= 3) && !localStatus.isLimited && localStatus.secondsLeft <= 0 && (localStatus.count || 0) < 3) {
-              try { localStorage.removeItem(`srmart_synced_status_${type}_${cleanEmail}`); } catch (e) {}
-              return localStatus;
-            }
-
-            const rawCount = Math.min(3, Math.max(0, Number(parsed.count) || 0));
-            const isExhausted = Boolean(parsed.isLimited || rawCount >= 3);
-            
-            // Calculate accurate seconds left for hourly limit countdown
-            const serverSecondsLeft = Math.max(0, Math.ceil((60 * 60 * 1000 - elapsedMs) / 1000));
-            const effectiveSecondsLeft = localStatus.secondsLeft > 0 ? localStatus.secondsLeft : serverSecondsLeft;
-
-            if (isExhausted && effectiveSecondsLeft <= 0) {
-              // 1 hour window has expired, reset state
-              try { localStorage.removeItem(`srmart_synced_status_${type}_${cleanEmail}`); } catch (e) {}
-              return localStatus;
-            }
-
-            const isLimited = isExhausted && effectiveSecondsLeft > 0;
-            const count = isLimited ? 3 : rawCount;
-            const remainingAttempts = isLimited ? 0 : Math.max(0, 3 - count);
-            const m = Math.floor(effectiveSecondsLeft / 60);
-            const s = effectiveSecondsLeft % 60;
-            const formattedTimeLeft = isLimited ? (localStatus.formattedTimeLeft || (m > 0 ? `${m}m ${s}s` : `${s}s`)) : '';
-
-            return {
-              isLimited,
-              count,
-              max: 3,
-              remainingAttempts,
-              minutesLeft: isLimited ? Math.ceil(effectiveSecondsLeft / 60) : 0,
-              secondsLeft: isLimited ? effectiveSecondsLeft : 0,
-              formattedTimeLeft,
-              email: cleanEmail,
-            };
-          }
-        }
+        parsed = JSON.parse(raw);
       }
     } catch (e) {}
   }
 
-  return localStatus;
+  const now = Date.now();
+  const elapsedMs = parsed && parsed.updatedAt ? now - parsed.updatedAt : Infinity;
+  const isServerFresh = elapsedMs < 60 * 60 * 1000;
+
+  const serverCount = (isServerFresh && parsed && typeof parsed.count === 'number')
+    ? Math.min(3, Math.max(0, Number(parsed.count) || 0))
+    : 0;
+  const serverIsLimited = Boolean(isServerFresh && parsed && (parsed.isLimited || serverCount >= 3));
+
+  const localCount = Math.min(3, Math.max(0, Number(localStatus.count) || 0));
+  const localIsLimited = Boolean(localStatus.isLimited || localCount >= 3);
+
+  // Calculate remaining seconds for lockout countdown
+  const serverBaseSeconds = parsed && parsed.minutesLeft ? parsed.minutesLeft * 60 : 3600;
+  const serverSecondsLeft = isServerFresh ? Math.max(0, Math.ceil(serverBaseSeconds - (elapsedMs / 1000))) : 0;
+  const effectiveSecondsLeft = localStatus.secondsLeft > 0 ? localStatus.secondsLeft : serverSecondsLeft;
+
+  // If 1-hour window expired on both server and local, clean up and reset
+  if (effectiveSecondsLeft <= 0 && (serverIsLimited || localIsLimited)) {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try { localStorage.removeItem(`srmart_synced_status_${type}_${cleanEmail}`); } catch (e) {}
+    }
+    return {
+      isLimited: false,
+      count: 0,
+      max: 3,
+      remainingAttempts: 3,
+      minutesLeft: 0,
+      secondsLeft: 0,
+      formattedTimeLeft: '',
+      email: cleanEmail,
+    };
+  }
+
+  // Effective count is the maximum of server and local counts (capped at 3)
+  const isLimited = Boolean((serverIsLimited || localIsLimited || serverCount >= 3 || localCount >= 3) && effectiveSecondsLeft > 0);
+  const effectiveCount = isLimited ? 3 : Math.min(3, Math.max(serverCount, localCount));
+  const remainingAttempts = isLimited ? 0 : Math.max(0, 3 - effectiveCount);
+
+  const m = Math.floor(effectiveSecondsLeft / 60);
+  const s = effectiveSecondsLeft % 60;
+  const formattedTimeLeft = isLimited ? (localStatus.formattedTimeLeft || (m > 0 ? `${m}m ${s}s` : `${s}s`)) : '';
+
+  return {
+    isLimited,
+    count: effectiveCount,
+    max: 3,
+    remainingAttempts,
+    minutesLeft: isLimited ? Math.ceil(effectiveSecondsLeft / 60) : 0,
+    secondsLeft: isLimited ? effectiveSecondsLeft : 0,
+    formattedTimeLeft,
+    email: cleanEmail,
+  };
 }
 
 /**

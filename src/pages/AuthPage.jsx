@@ -4,7 +4,7 @@ import { useSEO } from '../hooks/useSEO';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { supabase } from '../lib/supabaseClient';
-import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus, getSyncedRateLimitStatus, applyServerRateLimitToLocal, fetchServerRateLimit, isRecoverySession } from '../services/authService';
+import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus, getSyncedRateLimitStatus, applyServerRateLimitToLocal, fetchServerRateLimit, isRecoverySession, recordRecoveryEmailSent } from '../services/authService';
 
 const safeStorage = {
   getItem: (key) => {
@@ -372,6 +372,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (!msg) return;
     const cleanMsg = typeof msg === 'string' ? msg : msg?.userMessage || msg?.message || String(msg);
     setErrorMessage(cleanMsg);
+    setSuccessMessage('');
     setErrorShakeKey((prev) => prev + 1);
     if (showToast) {
       showToast({
@@ -1087,11 +1088,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
       // Record per-email cooldown and rate limit on SUCCESS
       const now = Date.now();
       localStorage.setItem(`srmart_recovery_requested_${email}`, String(now));
+      recordRecoveryEmailSent(email);
       const currentSends = rateStatus?.count || 0;
       const nextSends = Math.min(3, currentSends + 1);
       const serverCount = result?.rateLimit?.count;
       const finalSends = typeof serverCount === 'number' && serverCount > 0
-        ? Math.min(nextSends, serverCount)
+        ? Math.min(3, Math.max(nextSends, serverCount))
         : nextSends;
 
       applyServerRateLimitToLocal(email, 'recovery', {
@@ -1167,11 +1169,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
       // Record per-email cooldown and rate limit on SUCCESS
       const now = Date.now();
       localStorage.setItem(`srmart_recovery_requested_${email}`, String(now));
+      recordRecoveryEmailSent(email);
       const currentSends = currentStatus?.count || 1;
       const nextSends = Math.min(3, currentSends + 1);
       const serverCount = result?.rateLimit?.count;
       const finalSends = typeof serverCount === 'number' && serverCount > 0
-        ? Math.min(nextSends, serverCount)
+        ? Math.min(3, Math.max(nextSends, serverCount))
         : nextSends;
 
       applyServerRateLimitToLocal(email, 'recovery', {
@@ -1507,65 +1510,67 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     </div>
                   )}
 
-                  {/* Resend Success Alert */}
-                  {(successMessage || safeSession.getItem('srmart_recovery_success_msg')) && (
-                    <div 
-                      role="status" 
-                      className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs text-left"
-                    >
-                      <span className="text-base flex-shrink-0">✅</span>
-                      <span>{successMessage || safeSession.getItem('srmart_recovery_success_msg') || 'If an account exists with this email, a password recovery link has been sent to your inbox.'}</span>
-                    </div>
-                  )}
-
-                  <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-xl text-left space-y-1.5 shadow-xs">
-                    <p className="font-semibold flex items-center gap-1.5 text-amber-900">
-                      <span>💡</span> Didn't see the email yet?
-                    </p>
-                    <ul className="list-disc list-inside text-amber-800 space-y-1 text-[11px] leading-relaxed">
-                      <li>Check your <strong>Spam / Junk</strong> folder (automated emails often land there).</li>
-                      <li>Make sure your account was already registered with <strong className="text-amber-900">{forgotEmail}</strong>.</li>
-                      <li>Mails may take 1–2 minutes to process incoming messages.</li>
-                    </ul>
-                  </div>
-
                   {(() => {
                     const cleanEmail = (forgotEmail || '').trim().toLowerCase();
                     const status = getSyncedRateLimitStatus(cleanEmail, 'recovery');
                     const cooldown = getEmailCooldown(cleanEmail);
-                    const isExhausted = Boolean(status.isLimited || Number(status.count) >= 3);
+                    const isExhausted = Boolean(status.isLimited || Number(status.count) >= 3 || status.remainingAttempts <= 0);
                     const count = isExhausted ? 3 : Math.min(3, Math.max(1, Number(status.count) || 1));
-                    const remaining = isExhausted ? 0 : Math.max(0, 3 - count);
+                    const remaining = isExhausted ? 0 : (status.remainingAttempts !== undefined ? status.remainingAttempts : Math.max(0, 3 - count));
                     const waitTime = status.formattedTimeLeft || `${status.minutesLeft || 60}m`;
                     return (
-                      <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
-                        <button
-                          type="button"
-                          disabled={isExhausted || cooldown > 0 || isSubmitting}
-                          onClick={handleResendRecoveryEmail}
-                          className={`text-xs font-semibold py-2.5 px-4 rounded-xl transition-all ${
-                            isExhausted || cooldown > 0
-                              ? 'text-gray-400 bg-gray-100 cursor-not-allowed opacity-80'
-                              : 'text-black bg-gray-100 hover:bg-gray-200 cursor-pointer active:scale-98'
-                          }`}
-                        >
-                          {isSubmitting
-                            ? 'Sending Reset Link...'
-                            : isExhausted
-                            ? `Hourly limit reached (3/3 sent) • Try again in ${waitTime}`
-                            : cooldown > 0
-                            ? `Resend link in ${cooldown}s (${remaining} left)`
-                            : `Didn't receive email? Resend link (${remaining} left)`}
-                        </button>
+                      <>
+                        {/* Resend Success Alert - strictly hidden when red error is active or limit is reached */}
+                        {!errorMessage && !isExhausted && (successMessage || safeSession.getItem('srmart_recovery_success_msg')) && (
+                          <div 
+                            role="status" 
+                            className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs text-left"
+                          >
+                            <span className="text-base flex-shrink-0">✅</span>
+                            <span>{successMessage || safeSession.getItem('srmart_recovery_success_msg') || 'If an account exists with this email, a password recovery link has been sent to your inbox.'}</span>
+                          </div>
+                        )}
 
-                        <button
-                          type="button"
-                          onClick={handleReturnToLogin}
-                          className="text-xs text-gray-500 hover:text-black cursor-pointer pt-1"
-                        >
-                          ← Back to Sign In
-                        </button>
-                      </div>
+                        <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-xl text-left space-y-1.5 shadow-xs">
+                          <p className="font-semibold flex items-center gap-1.5 text-amber-900">
+                            <span>💡</span> Didn't see the email yet?
+                          </p>
+                          <ul className="list-disc list-inside text-amber-800 space-y-1 text-[11px] leading-relaxed">
+                            <li>Check your <strong>Spam / Junk</strong> folder (automated emails often land there).</li>
+                            <li>Make sure your account was already registered with <strong className="text-amber-900">{forgotEmail}</strong>.</li>
+                            <li>Mails may take 1–2 minutes to process incoming messages.</li>
+                          </ul>
+                        </div>
+
+                        <div className="flex flex-col gap-2 pt-3 border-t border-gray-100">
+                          <button
+                            type="button"
+                            disabled={isExhausted || cooldown > 0 || isSubmitting}
+                            onClick={handleResendRecoveryEmail}
+                            className={`text-xs font-semibold py-2.5 px-4 rounded-xl transition-all ${
+                              isExhausted || cooldown > 0
+                                ? 'text-gray-400 bg-gray-100 cursor-not-allowed opacity-80'
+                                : 'text-black bg-gray-100 hover:bg-gray-200 cursor-pointer active:scale-98'
+                            }`}
+                          >
+                            {isSubmitting
+                              ? 'Sending Reset Link...'
+                              : isExhausted
+                              ? `Hourly limit reached (3/3 sent) • Try again in ${waitTime}`
+                              : cooldown > 0
+                              ? `Resend link in ${cooldown}s (${remaining} left)`
+                              : `Didn't receive email? Resend link (${remaining} left)`}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleReturnToLogin}
+                            className="text-xs text-gray-500 hover:text-black cursor-pointer pt-1"
+                          >
+                            ← Back to Sign In
+                          </button>
+                        </div>
+                      </>
                     );
                   })()}
                 </div>
