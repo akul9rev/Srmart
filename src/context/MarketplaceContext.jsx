@@ -2164,6 +2164,10 @@ export function MarketplaceProvider({ children }) {
               setIsPasswordRecoveryMode(true);
             } else {
               setIsPasswordRecoveryMode(false);
+              // CRITICAL SECURITY HARDENING: A recovery session MUST NOT be usable as a backdoor login in other tabs or without updating password!
+              try {
+                await supabase.auth.signOut({ scope: 'local' });
+              } catch (e) {}
             }
             // In all tabs, currentUser MUST stay null during recovery so it cannot be used as a backdoor login!
             setCurrentUser(null);
