@@ -28,15 +28,16 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   const cleanPath = (currentPath || '/').split('?')[0];
   const isAuthRoute = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
   const isForgotPasswordPage = cleanPath === '/forgot-password';
-  const isRecovery =
+  const isRecovery = isAuthRoute && (
     isPasswordRecoveryMode ||
     isForgotPasswordPage ||
     (typeof window !== 'undefined' && (
       window.location.search.includes('type=recovery') ||
       window.location.hash.includes('type=recovery') ||
       window.location.hash.includes('access_token') ||
-      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') 
-    ));
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true')
+    ))
+  );
 
   const getSafeReturnPath = () => {
     try {
@@ -228,7 +229,7 @@ export default function App() {
       const hasRecoveryToken = hash.includes('access_token') || search.includes('access_token');
       const isTabInRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
 
-      if (isRecoveryRequested) {
+      if (isRecoveryRequested && isAuth) {
         if (hasRecoveryToken || isTabInRecovery) {
           return '/login?type=recovery';
         }
@@ -266,7 +267,7 @@ export default function App() {
     const currentClean = (window.location.pathname || '/').split('?')[0];
     const isAuthRouteNow = currentClean === '/login' || currentClean === '/register' || currentClean === '/signup' || currentClean === '/auth' || currentClean === '/forgot-password';
 
-    if (!isAuthRouteNow && !isRecoveryIncoming) {
+    if (!isAuthRouteNow) {
       const activeRecovery =
         (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ;
       if (activeRecovery) {
@@ -289,10 +290,13 @@ export default function App() {
       const cleanNext = nextPath.split('?')[0];
 
       // CRITICAL SECURITY HARDENING: If popping back into type=recovery without valid token/session
+      const isAuthTarget = cleanNext === '/login' || cleanNext === '/register' || cleanNext === '/signup' || cleanNext === '/auth' || cleanNext === '/forgot-password';
       const isPoppedRecovery =
-        window.location.search.includes('type=recovery') ||
-        window.location.hash.includes('type=recovery') ||
-        nextPath.includes('type=recovery');
+        isAuthTarget && (
+          window.location.search.includes('type=recovery') ||
+          window.location.hash.includes('type=recovery') ||
+          nextPath.includes('type=recovery')
+        );
       const hasActiveRecovery =
         typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
       const hasFreshToken =
@@ -305,7 +309,7 @@ export default function App() {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         return;
       }
-      const isAuthTarget = cleanNext === '/login' || cleanNext === '/register' || cleanNext === '/signup' || cleanNext === '/auth' || cleanNext === '/forgot-password';
+      // isAuthTarget already declared above
       if (isAuthTarget) {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         if (document.documentElement) document.documentElement.scrollTop = 0;
@@ -351,6 +355,13 @@ export default function App() {
     const targetClean = path.split('?')[0];
     const isCurrentAuth = currentClean === '/login' || currentClean === '/register' || currentClean === '/signup' || currentClean === '/auth' || currentClean === '/forgot-password';
     const isTargetAuth = targetClean === '/login' || targetClean === '/register' || targetClean === '/signup' || targetClean === '/auth' || targetClean === '/forgot-password';
+
+    if (!isTargetAuth) {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('isPasswordRecovery');
+        sessionStorage.removeItem('recoveryEmail');
+      }
+    }
     const isNavigatingToItem = targetClean.startsWith('/product/') || targetClean.startsWith('/publish');
     const isReturningToPreserved = (currentClean.startsWith('/product/') || currentClean.startsWith('/publish')) && (
       targetClean === '/browse' || targetClean === '/' || targetClean === '/myspace'

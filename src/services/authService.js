@@ -1257,6 +1257,22 @@ export function clearRecoveryInProgress() {
 export function isRecoverySession(session) {
   if (!session || !session.access_token) return false;
   try {
+    // 1. Strict consumed check: If this recovery token was already used, it is NOT an active recovery session
+    const tokenSig = getTokenSignature(session.access_token);
+    const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
+    const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(usedTokenKey)) {
+      return false;
+    }
+    const userId = session.user?.id;
+    if (userId && typeof localStorage !== 'undefined') {
+      const lastReset = localStorage.getItem(`srmart_last_password_reset_${userId}`);
+      const jwt = decodeJwtPayload(session.access_token);
+      if (lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000)) {
+        return false;
+      }
+    }
+
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') {
       return true;
     }
@@ -1267,7 +1283,6 @@ export function isRecoverySession(session) {
         return true;
       }
     }
-    const tokenSig = getTokenSignature(session.access_token);
     const recoveryProgress = getRecoveryInProgress();
     if (recoveryProgress) {
       if (recoveryProgress.tokenSig && tokenSig && recoveryProgress.tokenSig === tokenSig) {

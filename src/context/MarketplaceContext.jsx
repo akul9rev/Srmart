@@ -2129,6 +2129,10 @@ export function MarketplaceProvider({ children }) {
               localStorage.removeItem('srmart_active_recovery_session');
               sessionStorage.removeItem('isPasswordRecovery');
               sessionStorage.removeItem('recoveryEmail');
+              sessionStorage.setItem('srmart_login_flash_error', 'This password reset link has already been used. Please request a new one.');
+              if (typeof window !== 'undefined' && window.history?.replaceState) {
+                window.history.replaceState(null, '', '/login');
+              }
               setIsPasswordRecoveryMode(false);
               setLoading(false);
               setIsAppInitializing(false);
@@ -2410,7 +2414,7 @@ export function MarketplaceProvider({ children }) {
               } catch (e) {}
             } catch (e) {}
             setIsPasswordRecoveryMode(true);
-            if (window.location.pathname !== '/login' || window.location.search.includes('type=recovery') || window.location.hash.includes('type=recovery')) {
+            if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
               const preservedHash = window.location.hash || '';
               window.history.replaceState({}, '', `/login?type=recovery${preservedHash}`);
               window.dispatchEvent(new Event('popstate'));
@@ -2425,6 +2429,7 @@ export function MarketplaceProvider({ children }) {
           try {
             sessionStorage.removeItem('isPasswordRecovery');
             sessionStorage.removeItem('recoveryEmail');
+            sessionStorage.setItem('srmart_login_flash_error', 'This password reset link has already been used. Please request a new one.');
             localStorage.removeItem('srmart_active_recovery_token');
             localStorage.removeItem('srmart_active_recovery_session');
             localStorage.removeItem('srmart_auth_session');
@@ -2432,6 +2437,9 @@ export function MarketplaceProvider({ children }) {
           setIsPasswordRecoveryMode(false);
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
+          if (typeof window !== 'undefined' && window.history?.replaceState) {
+            window.history.replaceState(null, '', '/login');
+          }
           try {
             await supabase.auth.signOut({ scope: 'local' });
           } catch (e) {

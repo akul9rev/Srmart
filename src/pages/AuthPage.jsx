@@ -99,11 +99,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
   })();
 
   const [isForgotPassword, setIsForgotPassword] = useState(() => {
+    if (isTokenAlreadyUsedSync) return false;
     if (currentPath === '/forgot-password') return true;
     if (currentPath === '/login' || currentPath === '/register' || currentPath === '/signup') {
       return Boolean(isRecoveryIncoming);
     }
-    if (isTokenAlreadyUsedSync) return false;
     return Boolean(isRecoveryIncoming);
   });
   const [recoveryStage, setRecoveryStage] = useState(() => {
@@ -245,7 +245,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
 
-  const [errorMessage, setErrorMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState(() => {
+    const flash = safeSession.getItem('srmart_login_flash_error');
+    if (flash) {
+      safeSession.removeItem('srmart_login_flash_error');
+      return flash;
+    }
+    if (isTokenAlreadyUsedSync) {
+      return 'This password reset link has already been used or is no longer valid. Please sign in or request a new one.';
+    }
+    return '';
+  });
   const [errorShakeKey, setErrorShakeKey] = useState(0);
   const [successMessage, setSuccessMessage] = useState(() => {
     const flash = safeSession.getItem('srmart_login_flash_success');
