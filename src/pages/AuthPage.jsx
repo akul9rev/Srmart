@@ -217,7 +217,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const { loginUser, registerUser, resendVerificationEmail, loginWithGoogle, loginWithGoogleIdToken, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, cancelPasswordRecovery, isPasswordRecoveryMode, setIsPasswordRecoveryMode, showToast } = useMarketplace();
 
   // Form states
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginEmail, setLoginEmail] = useState(() => {
+    return safeSession.getItem('srmart_last_recovery_email') || '';
+  });
   const [loginPassword, setLoginPassword] = useState('');
 
   const [regName, setRegName] = useState('');
@@ -230,6 +232,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [errorMessage, setErrorMessage] = useState('');
   const [errorShakeKey, setErrorShakeKey] = useState(0);
   const [successMessage, setSuccessMessage] = useState(() => {
+    const flash = safeSession.getItem('srmart_login_flash_success');
+    if (flash) {
+      safeSession.removeItem('srmart_login_flash_success');
+      return flash;
+    }
     const savedStage = safeSession.getItem('srmart_recovery_stage');
     if (savedStage === 'confirm') {
       return safeSession.getItem('srmart_recovery_success_msg') || 'If an account exists with this email, a password recovery link has been sent to your inbox.';
@@ -455,9 +462,15 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (setIsPasswordRecoveryMode) {
         setIsPasswordRecoveryMode(false);
       }
-      setSuccessMessage((prev) =>
-        prev && (prev.includes('recovery') || prev.includes('password below')) ? '' : prev
-      );
+      const flash = safeSession.getItem('srmart_login_flash_success');
+      if (flash) {
+        safeSession.removeItem('srmart_login_flash_success');
+        setSuccessMessage(flash);
+      } else {
+        setSuccessMessage((prev) =>
+          prev && (prev.includes('recovery') || prev.includes('password below')) ? '' : prev
+        );
+      }
     }
 
     if (isUpdatingPasswordRef.current || recoveryStage === 'success') {
@@ -1238,19 +1251,34 @@ export default function AuthPage({ currentPath, onNavigate }) {
         setLoginEmail(userEmail);
       }
 
-      setRecoveryStage('success');
-      setSuccessMessage('Password updated successfully! Redirecting to login...');
+      const userEmailTarget = userEmail || forgotEmail.trim() || loginEmail.trim() || safeSession.getItem('recoveryEmail') || '';
+      if (userEmailTarget) {
+        setLoginEmail(userEmailTarget);
+        safeSession.setItem('srmart_last_recovery_email', userEmailTarget);
+      }
 
-      // Smooth auto-redirect to login after short delay so user sees confirmation
-      setTimeout(() => {
-        setIsForgotPassword(false);
-        setRecoveryStage('request');
-        setIsRegister(false);
-        setNewPassword('');
-        setConfirmNewPassword('');
-        setSuccessMessage('Password updated successfully! Please sign in with your new password.');
-        handleNav('/login');
-      }, 1500);
+      safeSession.removeItem('srmart_is_forgot_password');
+      safeSession.removeItem('srmart_recovery_stage');
+      safeSession.removeItem('srmart_forgot_email');
+
+      const updateNotice = 'Password updated successfully! Kindly login with your new one.';
+      safeSession.setItem('srmart_login_flash_success', updateNotice);
+      setSuccessMessage(updateNotice);
+      setErrorMessage('');
+      setIsForgotPassword(false);
+      setRecoveryStage('request');
+      setIsRegister(false);
+      setNewPassword('');
+      setConfirmNewPassword('');
+
+      showToast({
+        type: 'success',
+        title: 'Password Updated',
+        message: updateNotice,
+      });
+
+      window.history.replaceState(null, '', '/login');
+      handleNav('/login', null, { replace: true });
     } catch (err) {
       showError(normalizeError(err, 'auth').userMessage || 'Failed to update password. Your recovery link may have expired.');
     } finally {
