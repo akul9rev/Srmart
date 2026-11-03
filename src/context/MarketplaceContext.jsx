@@ -2014,51 +2014,28 @@ export function MarketplaceProvider({ children }) {
 
   const handleBystanderRecoveryDisruption = useCallback((targetUserId, targetEmail) => {
     const isTabInRecovery =
-      typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
-    if (isTabInRecovery) return; // Tab 4 is the recovery owner, don't disrupt it!
-
-    const prevLoggedInUserId = lastSyncedUserRef.current || currentUserRef.current?.id;
-    const prevLoggedInEmail = currentUserRef.current?.email;
+      typeof sessionStorage !== 'undefined' && (
+        sessionStorage.getItem('isRecoveryTabOwner') === 'true' ||
+        sessionStorage.getItem('isPasswordRecovery') === 'true'
+      );
+    if (isTabInRecovery) return; // Tab is the recovery owner, don't disrupt it!
 
     setIsPasswordRecoveryMode(false);
-    setCurrentUser(null);
-    lastSyncedUserRef.current = null;
+    try {
+      sessionStorage.removeItem('isPasswordRecovery');
+      sessionStorage.removeItem('isRecoveryTabOwner');
+    } catch (e) {}
 
-    if (!prevLoggedInUserId) {
-      // CASE 1: Tab was Unlogged (Guest)
-      // Keep on current screen as Guest without auto-logging in at all!
-      return;
-    }
-
-    const isSameUser =
-      (targetUserId && prevLoggedInUserId === targetUserId) ||
-      (targetEmail && prevLoggedInEmail && targetEmail.toLowerCase() === prevLoggedInEmail.toLowerCase());
-
-    setConversations([]);
-    setActiveConversationId(null);
-    setActiveChatProduct(null);
-    setSavedProductIds([]);
-    setNotifications([]);
-
-    if (window.location.pathname !== '/login') {
-      window.history.pushState({}, '', '/login');
-      window.dispatchEvent(new Event('popstate'));
-    }
-
-    if (isSameUser) {
-      // CASE 2: Same user logged in
-      showToast({
-        type: 'info',
-        title: 'Password Reset',
-        message: 'A password reset was initiated for your account. Please sign in with your new password once completed.',
-      });
-    } else {
-      // CASE 3: Another user logged in
-      showToast({
-        type: 'warning',
-        title: 'Session Changed',
-        message: 'Session changed. You have been safely signed out.',
-      });
+    // Bystander tabs must NOT be redirected to /login or show update password!
+    const prevLoggedInUserId = lastSyncedUserRef.current || currentUserRef.current?.id;
+    if (prevLoggedInUserId) {
+      setCurrentUser(null);
+      lastSyncedUserRef.current = null;
+      setConversations([]);
+      setActiveConversationId(null);
+      setActiveChatProduct(null);
+      setSavedProductIds([]);
+      setNotifications([]);
     }
   }, []);
 
@@ -2094,7 +2071,7 @@ export function MarketplaceProvider({ children }) {
           hashParams.get('type') === 'recovery' ||
           (hash.includes('access_token') && (hash.includes('type=recovery') || search.includes('type=recovery'))) ||
           Boolean(urlParams.get('error') || hashParams.get('error')) ||
-          (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true');
+          (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true');
 
         // Fetch auth session
         const session = await authService.getSession();
@@ -2144,6 +2121,7 @@ export function MarketplaceProvider({ children }) {
             // Bystander tabs keep browsing without being hijacked.
             if (hasTabRecoveryIntent) {
               try {
+                sessionStorage.setItem('isRecoveryTabOwner', 'true');
                 sessionStorage.setItem('isPasswordRecovery', 'true');
                 if (session.user.email) {
                   sessionStorage.setItem('recoveryEmail', session.user.email);
@@ -2349,19 +2327,19 @@ export function MarketplaceProvider({ children }) {
       const urlParams = new URLSearchParams(search);
       const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
 
-      const isRecoveryUrlOrEvent =
-        event === 'PASSWORD_RECOVERY' ||
+      const hasUrlRecovery =
         hash.includes('type=recovery') ||
         search.includes('type=recovery') ||
         urlParams.get('type') === 'recovery' ||
         hashParams.get('type') === 'recovery' ||
         (hash.includes('access_token') && (hash.includes('type=recovery') || search.includes('type=recovery')));
 
-      const isTabInRecovery =
-        typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
+      const isTabRecoveryOwner =
+        typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true';
 
-      const isThisTabRecovery = isRecoveryUrlOrEvent || isTabInRecovery;
-      const isRecovery = isRecoverySession(session) || isRecoveryUrlOrEvent;
+      // CRITICAL: A tab is ONLY the recovery tab if ITS OWN URL has recovery tokens or its own tab was marked owner!
+      const isThisTabRecovery = hasUrlRecovery || isTabRecoveryOwner;
+      const isRecovery = (isRecoverySession(session) && isThisTabRecovery) || hasUrlRecovery;
 
       if (isRecovery) {
         // Verify token validity before enabling recovery mode
@@ -2399,6 +2377,7 @@ export function MarketplaceProvider({ children }) {
           // Other tabs (e.g. browsing the store) are NOT hijacked or redirected.
           if (isThisTabRecovery) {
             try {
+              sessionStorage.setItem('isRecoveryTabOwner', 'true');
               sessionStorage.setItem('isPasswordRecovery', 'true');
               if (session?.user?.email) {
                 sessionStorage.setItem('recoveryEmail', session.user.email);
@@ -5922,6 +5901,7 @@ export function MarketplaceProvider({ children }) {
 
   const cancelPasswordRecovery = async () => {
     try {
+      sessionStorage.removeItem('isRecoveryTabOwner');
       sessionStorage.removeItem('isPasswordRecovery');
       sessionStorage.removeItem('recoveryEmail');
       clearRecoveryInProgress();
@@ -5961,6 +5941,7 @@ export function MarketplaceProvider({ children }) {
     lastSyncedUserRef.current = null;
     const user = await authService.updatePassword(newPassword);
     // Cleanly clear recovery state and sign out temporary recovery session
+    sessionStorage.removeItem('isRecoveryTabOwner');
     sessionStorage.removeItem('isPasswordRecovery');
     sessionStorage.removeItem('recoveryEmail');
     clearRecoveryInProgress();

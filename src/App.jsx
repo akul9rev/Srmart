@@ -29,13 +29,13 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   const isAuthRoute = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
   const isForgotPasswordPage = cleanPath === '/forgot-password';
   const isRecovery = isAuthRoute && (
-    isPasswordRecoveryMode ||
+    (isPasswordRecoveryMode && typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true') ||
     isForgotPasswordPage ||
     (typeof window !== 'undefined' && (
       window.location.search.includes('type=recovery') ||
       window.location.hash.includes('type=recovery') ||
-      window.location.hash.includes('access_token') ||
-      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true')
+      (window.location.hash.includes('access_token') && (window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery'))) ||
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true')
     ))
   );
 

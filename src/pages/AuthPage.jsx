@@ -59,10 +59,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   // Password Recovery States (Clean Supabase Auth Recovery Flow)
   const isRecoveryIncoming = typeof window !== 'undefined' && (
-    (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ||
+    (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true') ||
     window.location.search.includes('type=recovery') ||
     window.location.hash.includes('type=recovery') ||
-    window.location.hash.includes('access_token')
+    (window.location.hash.includes('access_token') && (window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery')))
   );
 
   const isTokenAlreadyUsedSync = (() => {
@@ -593,11 +593,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
 
     const hasRecoveryIntent =
-      isPasswordRecoveryMode ||
-      safeSession.getItem('isPasswordRecovery') === 'true' ||
-            hash.includes('type=recovery') ||
+      (isPasswordRecoveryMode && safeSession.getItem('isRecoveryTabOwner') === 'true') ||
+      safeSession.getItem('isRecoveryTabOwner') === 'true' ||
+      hash.includes('type=recovery') ||
       search.includes('type=recovery') ||
-      hash.includes('access_token');
+      (hash.includes('access_token') && (hash.includes('type=recovery') || search.includes('type=recovery')));
 
     if (hasRecoveryIntent) {
       let isCancelled = false;
@@ -732,6 +732,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
           // 3. Valid unconsumed recovery session
           const recEmail = session.user.email || safeSession.getItem('recoveryEmail') || '';
           if (recEmail) setForgotEmail(recEmail);
+          safeSession.setItem('isRecoveryTabOwner', 'true');
+          safeSession.setItem('isPasswordRecovery', 'true');
           setIsForgotPassword(true);
           setRecoveryStage('reset');
           setSuccessMessage('Secure recovery session established. Please set your new password below.');
@@ -1303,6 +1305,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       await updateUserPassword(newPassword);
 
       // Clean recovery state
+      safeSession.removeItem('isRecoveryTabOwner');
       safeSession.removeItem('isPasswordRecovery');
       safeSession.removeItem('recoveryEmail');
       safeStorage.removeItem('srmart_active_recovery_token');
@@ -1362,6 +1365,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     safeSession.removeItem('srmart_is_forgot_password');
     safeSession.removeItem('srmart_forgot_email');
     safeSession.removeItem('srmart_recovery_success_msg');
+    safeSession.removeItem('isRecoveryTabOwner');
     safeSession.removeItem('isPasswordRecovery');
     safeSession.removeItem('recoveryEmail');
     safeStorage.removeItem('srmart_latest_recovery_email');
