@@ -252,6 +252,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return flash;
     }
     if (isTokenAlreadyUsedSync) {
+      const hash = typeof window !== 'undefined' ? window.location.hash || '' : '';
+      const search = typeof window !== 'undefined' ? window.location.search || '' : '';
+      const urlParams = new URLSearchParams(search);
+      const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
+      const isOtpExp =
+        hashParams.get('error_code') === 'otp_expired' ||
+        urlParams.get('error_code') === 'otp_expired' ||
+        (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('expired');
+      if (isOtpExp) {
+        return 'Your password reset link has expired (valid for 1 hour only). Please request a new one.';
+      }
       return 'This password reset link has already been used or is no longer valid. Please sign in or request a new one.';
     }
     return '';
@@ -490,6 +501,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setIsForgotPassword(false);
       setRecoveryStage('request');
       setIsRegister(false);
+      const flashErr = safeSession.getItem('srmart_login_flash_error');
+      if (flashErr) {
+        safeSession.removeItem('srmart_login_flash_error');
+        showError(flashErr);
+      }
       const flash = safeSession.getItem('srmart_login_flash_success');
       if (flash) {
         safeSession.removeItem('srmart_login_flash_success');
@@ -639,12 +655,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
             const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
             const reqTime = Number(reqParam || safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
             const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
+            const isExpired =
+              hashParams.get('error_code') === 'otp_expired' ||
+              urlParams.get('error_code') === 'otp_expired' ||
+              (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('expired') ||
+              isExpiredByTime;
 
-            if (isExpiredByTime) {
-              showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
-            } else {
-              showError('This password reset link has already been used or is expired. Please sign in or request a new one.');
-            }
+            const errorText = isExpired
+              ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
+              : 'This password reset link has already been used or is expired. Please sign in or request a new one.';
+            safeSession.setItem('srmart_login_flash_error', errorText);
+            showError(errorText);
             return;
           }
 
@@ -695,7 +716,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
               try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
               if (logoutUser) logoutUser();
             }
-            showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
+            const expMsg = 'Your password reset link has expired (valid for 1 hour only). Please request a new one.';
+            safeSession.setItem('srmart_login_flash_error', expMsg);
+            showError(expMsg);
             setIsForgotPassword(false);
             setRecoveryStage('request');
             return;
@@ -1350,7 +1373,28 @@ export default function AuthPage({ currentPath, onNavigate }) {
       window.history.replaceState(null, '', '/login');
       handleNav('/login', null, { replace: true });
     } catch (err) {
-      showError(normalizeError(err, 'auth').userMessage || 'Failed to update password. Your recovery link may have expired.');
+      safeSession.removeItem('srmart_login_flash_success');
+      const errLower = (err?.message || '').toLowerCase();
+      const isExp = errLower.includes('expired') || errLower.includes('session') || errLower.includes('jwt') || errLower.includes('claim');
+      const expMsg = isExp
+        ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
+        : (normalizeError(err, 'auth').userMessage || 'Failed to update password. Your recovery link may have expired.');
+
+      safeSession.setItem('srmart_login_flash_error', expMsg);
+      if (cancelPasswordRecovery) await cancelPasswordRecovery().catch(() => {});
+      safeSession.removeItem('isRecoveryTabOwner');
+      safeSession.removeItem('isPasswordRecovery');
+      safeSession.removeItem('recoveryEmail');
+      safeStorage.removeItem('srmart_active_recovery_token');
+      safeStorage.removeItem('srmart_active_recovery_session');
+      safeStorage.removeItem('srmart_auth_session');
+      if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+      setIsForgotPassword(false);
+      setRecoveryStage('request');
+      setIsRegister(false);
+      window.history.replaceState(null, '', '/login');
+      showError(expMsg);
+      handleNav('/login', null, { replace: true });
     } finally {
       setIsSubmitting(false);
       isUpdatingPasswordRef.current = false;

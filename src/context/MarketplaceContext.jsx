@@ -2070,13 +2070,48 @@ export function MarketplaceProvider({ children }) {
         const search = (typeof window !== 'undefined' ? window.location.search : '') || '';
         const urlParams = new URLSearchParams(search);
         const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
+        const hasUrlError = Boolean(
+          urlParams.get('error') || hashParams.get('error') ||
+          urlParams.get('error_code') || hashParams.get('error_code')
+        );
+        const isUrlOtpExpired =
+          hashParams.get('error_code') === 'otp_expired' ||
+          urlParams.get('error_code') === 'otp_expired' ||
+          (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('expired');
+
+        if (hasUrlError) {
+          const expMsg = isUrlOtpExpired
+            ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
+            : 'This password reset link has already been used or is expired. Please sign in or request a new one.';
+          sessionStorage.setItem('srmart_login_flash_error', expMsg);
+          clearRecoveryInProgress();
+          sessionStorage.removeItem('isPasswordRecovery');
+          sessionStorage.removeItem('recoveryEmail');
+          localStorage.removeItem('srmart_active_recovery_token');
+          localStorage.removeItem('srmart_active_recovery_session');
+          setIsPasswordRecoveryMode(false);
+          setCurrentUser(null);
+          lastSyncedUserRef.current = null;
+          showToast({
+            type: 'error',
+            title: isUrlOtpExpired ? 'Reset Link Expired' : 'Link Already Used',
+            message: expMsg,
+          });
+          if (typeof window !== 'undefined' && window.history?.replaceState) {
+            window.history.replaceState(null, '', '/login');
+            window.dispatchEvent(new Event('popstate'));
+          }
+          setLoading(false);
+          setIsAppInitializing(false);
+          return;
+        }
+
         const hasTabRecoveryIntent =
           hash.includes('type=recovery') ||
           search.includes('type=recovery') ||
           urlParams.get('type') === 'recovery' ||
           hashParams.get('type') === 'recovery' ||
           (hash.includes('access_token') && (hash.includes('type=recovery') || search.includes('type=recovery'))) ||
-          Boolean(urlParams.get('error') || hashParams.get('error')) ||
           (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true');
 
         // Fetch auth session
@@ -2092,12 +2127,15 @@ export function MarketplaceProvider({ children }) {
             const userId = session.user?.id;
             const lastReset = userId ? localStorage.getItem(`srmart_last_password_reset_${userId}`) : null;
             const jwt = decodeJwtPayload(session.access_token);
-            const isExpired = session.expires_at && nowSec > session.expires_at;
+            const isExpired = (session.expires_at && nowSec > session.expires_at) || (jwt?.iat && (nowSec - jwt.iat > 3600));
             const isAlreadyConsumed =
               Boolean(localStorage.getItem(usedTokenKey)) ||
               Boolean(lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000));
 
             if (isAlreadyConsumed || isExpired) {
+              const expMsg = isExpired
+                ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
+                : 'This password reset link has already been used. Please request a new one.';
               clearRecoveryInProgress();
               try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) {}
               try {
@@ -2112,9 +2150,15 @@ export function MarketplaceProvider({ children }) {
               localStorage.removeItem('srmart_active_recovery_session');
               sessionStorage.removeItem('isPasswordRecovery');
               sessionStorage.removeItem('recoveryEmail');
-              sessionStorage.setItem('srmart_login_flash_error', 'This password reset link has already been used. Please request a new one.');
+              sessionStorage.setItem('srmart_login_flash_error', expMsg);
+              showToast({
+                type: 'error',
+                title: isExpired ? 'Reset Link Expired' : 'Link Already Used',
+                message: expMsg,
+              });
               if (typeof window !== 'undefined' && window.history?.replaceState) {
                 window.history.replaceState(null, '', '/login');
+                window.dispatchEvent(new Event('popstate'));
               }
               setIsPasswordRecoveryMode(false);
               setLoading(false);
@@ -2413,12 +2457,16 @@ export function MarketplaceProvider({ children }) {
             handleBystanderRecoveryDisruption(session?.user?.id, session?.user?.email);
           }
         } else {
+          const isExpired = (session?.expires_at && nowSec > session.expires_at) || (jwt?.iat && (nowSec - jwt.iat > 3600));
+          const expMsg = isExpired
+            ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
+            : 'This password reset link has already been used. Please request a new one.';
           clearRecoveryInProgress();
           try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) {}
           try {
             sessionStorage.removeItem('isPasswordRecovery');
             sessionStorage.removeItem('recoveryEmail');
-            sessionStorage.setItem('srmart_login_flash_error', 'This password reset link has already been used. Please request a new one.');
+            sessionStorage.setItem('srmart_login_flash_error', expMsg);
             localStorage.removeItem('srmart_active_recovery_token');
             localStorage.removeItem('srmart_active_recovery_session');
             localStorage.removeItem('srmart_auth_session');
@@ -2426,8 +2474,14 @@ export function MarketplaceProvider({ children }) {
           setIsPasswordRecoveryMode(false);
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
+          showToast({
+            type: 'error',
+            title: isExpired ? 'Reset Link Expired' : 'Link Already Used',
+            message: expMsg,
+          });
           if (typeof window !== 'undefined' && window.history?.replaceState) {
             window.history.replaceState(null, '', '/login');
+            window.dispatchEvent(new Event('popstate'));
           }
           try {
             await supabase.auth.signOut({ scope: 'local' });
@@ -5959,12 +6013,12 @@ export function MarketplaceProvider({ children }) {
     if (!isSupabaseConfigured) {
       throw new Error('Supabase is not configured.');
     }
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem('srmart_login_flash_success', 'Password updated successfully! Kindly login with your new one.');
-    }
     setCurrentUser(null);
     lastSyncedUserRef.current = null;
     const user = await authService.updatePassword(newPassword);
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem('srmart_login_flash_success', 'Password updated successfully! Kindly login with your new one.');
+    }
     // Cleanly clear recovery state and sign out temporary recovery session
     sessionStorage.removeItem('isRecoveryTabOwner');
     sessionStorage.removeItem('isPasswordRecovery');

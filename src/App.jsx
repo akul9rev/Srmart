@@ -225,9 +225,32 @@ export default function App() {
           sessionStorage.setItem('srmart_auth_entry_path', full);
         } catch {}
       }
+      const urlParams = new URLSearchParams(search);
+      const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
+      const hasAuthError = Boolean(
+        urlParams.get('error') || hashParams.get('error') ||
+        urlParams.get('error_code') || hashParams.get('error_code')
+      );
       const isRecoveryRequested = search.includes('type=recovery') || hash.includes('type=recovery');
       const hasRecoveryToken = hash.includes('access_token') || search.includes('access_token');
       const isTabInRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
+
+      if (hasAuthError) {
+        const isOtpExp =
+          hashParams.get('error_code') === 'otp_expired' ||
+          urlParams.get('error_code') === 'otp_expired' ||
+          (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('expired');
+        const expMsg = isOtpExp
+          ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
+          : 'This password reset link has already been used or is expired. Please sign in or request a new one.';
+        try {
+          sessionStorage.setItem('srmart_login_flash_error', expMsg);
+        } catch (e) {}
+        if (typeof window !== 'undefined' && window.history?.replaceState) {
+          window.history.replaceState(null, '', '/login');
+        }
+        return '/login';
+      }
 
       if (isRecoveryRequested && isAuth) {
         if (hasRecoveryToken || isTabInRecovery) {
