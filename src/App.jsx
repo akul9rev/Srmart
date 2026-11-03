@@ -224,8 +224,18 @@ export default function App() {
           sessionStorage.setItem('srmart_auth_entry_path', full);
         } catch {}
       }
-      if (search.includes('type=recovery') || hash.includes('type=recovery')) {
-        return '/login?type=recovery';
+      const isRecoveryRequested = search.includes('type=recovery') || hash.includes('type=recovery');
+      const hasRecoveryToken = hash.includes('access_token') || search.includes('access_token');
+      const isTabInRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
+
+      if (isRecoveryRequested) {
+        if (hasRecoveryToken || isTabInRecovery) {
+          return '/login?type=recovery';
+        }
+        if (typeof window !== 'undefined' && window.history?.replaceState) {
+          window.history.replaceState(null, '', '/login');
+        }
+        return '/login';
       }
       return full;
     }
@@ -277,6 +287,24 @@ export default function App() {
       } catch {}
       const nextPath = (window.location.pathname + window.location.search) || '/';
       const cleanNext = nextPath.split('?')[0];
+
+      // CRITICAL SECURITY HARDENING: If popping back into type=recovery without valid token/session
+      const isPoppedRecovery =
+        window.location.search.includes('type=recovery') ||
+        window.location.hash.includes('type=recovery') ||
+        nextPath.includes('type=recovery');
+      const hasActiveRecovery =
+        typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
+      const hasFreshToken =
+        window.location.hash.includes('access_token') ||
+        window.location.search.includes('access_token');
+
+      if (isPoppedRecovery && !hasActiveRecovery && !hasFreshToken) {
+        window.history.replaceState(null, '', '/login');
+        setCurrentPath('/login');
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        return;
+      }
       const isAuthTarget = cleanNext === '/login' || cleanNext === '/register' || cleanNext === '/signup' || cleanNext === '/auth' || cleanNext === '/forgot-password';
       if (isAuthTarget) {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });

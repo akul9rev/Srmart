@@ -2410,9 +2410,9 @@ export function MarketplaceProvider({ children }) {
               } catch (e) {}
             } catch (e) {}
             setIsPasswordRecoveryMode(true);
-            if (window.location.pathname !== '/login') {
+            if (window.location.pathname !== '/login' || window.location.search.includes('type=recovery') || window.location.hash.includes('type=recovery')) {
               const preservedHash = window.location.hash || '';
-              window.history.pushState({}, '', `/login?type=recovery${preservedHash}`);
+              window.history.replaceState({}, '', `/login?type=recovery${preservedHash}`);
               window.dispatchEvent(new Event('popstate'));
             }
           } else {
@@ -5805,6 +5805,14 @@ export function MarketplaceProvider({ children }) {
   };
 
   const logoutUser = async (options = { scope: 'local' }) => {
+    sessionStorage.removeItem('isPasswordRecovery');
+    sessionStorage.removeItem('recoveryEmail');
+    clearRecoveryInProgress();
+    if (typeof window !== 'undefined' && (window.location.search.includes('type=recovery') || window.location.hash.includes('type=recovery'))) {
+      try {
+        window.history.replaceState(null, '', '/login');
+      } catch (e) {}
+    }
     if (isSupabaseConfigured) {
       try {
         await authService.signOut(options);
