@@ -1489,7 +1489,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
               {recoveryStage === 'request' && (
                 <div className="space-y-5">
                   <div className="text-center mb-6">
-                    <h2 className="font-unica text-3xl sm:text-4xl font-bold text-black tracking-tight">Forgot Password</h2>
+                    <h2 className="font-supreme text-2xl sm:text-3xl font-bold text-black tracking-tight">Forgot Password</h2>
                     <p className="text-sm text-gray-500 mt-1.5">Enter your registered email address to receive password reset instructions.</p>
                   </div>
 
@@ -1578,7 +1578,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
               {recoveryStage === 'confirm' && (
                 <div className="space-y-4 text-center">
-                  <h2 className="font-unica text-3xl font-bold text-black tracking-tight">Check your email</h2>
+                  <h2 className="font-supreme text-2xl sm:text-3xl font-bold text-black tracking-tight">Check your email</h2>
                   <p className="text-sm text-gray-600 mt-1 leading-relaxed">
                     We've sent a password reset link to <span className="font-semibold text-black">{forgotEmail}</span>.
                   </p>
@@ -1667,7 +1667,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
               {recoveryStage === 'reset' && (
                 <div className="space-y-5">
                   <div className="text-center mb-6">
-                    <h2 className="font-unica text-3xl sm:text-4xl font-bold text-black tracking-tight">Set New Password</h2>
+                    <h2 className="font-supreme text-2xl sm:text-3xl font-bold text-black tracking-tight">Set New Password</h2>
                     <p className="text-sm text-gray-500 mt-1.5">Please choose a new password of at least 6 characters.</p>
                   </div>
 
@@ -1806,7 +1806,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                   </div>
 
                   <div>
-                    <h2 className="font-unica text-3xl font-bold text-black tracking-tight">Password Updated!</h2>
+                    <h2 className="font-supreme text-2xl sm:text-3xl font-bold text-black tracking-tight">Password Updated!</h2>
                     <p className="text-sm text-gray-600 mt-2 max-w-sm mx-auto leading-relaxed">
                       Your password has been changed successfully. Redirecting you to login...
                     </p>
@@ -1825,7 +1825,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                   ) : (
                     <>
                     <div className="text-center mb-3 sm:mb-4">
-                      <h2 className="font-unica text-2xl sm:text-3xl font-bold text-black tracking-tight">Welcome back</h2>
+                      <h2 className="font-supreme text-2xl sm:text-3xl font-bold text-black tracking-tight">Welcome back</h2>
                       <p className="text-xs sm:text-sm text-gray-500 mt-1">Sign in to manage your campus listings on SRMART</p>
                     </div>
 
@@ -2043,7 +2043,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                   
                   {/* Top Header Row with Title & Google OAuth */}
                   <div className="text-center mb-5">
-                    <h2 className="font-unica text-3xl font-bold text-black tracking-tight">Create an account</h2>
+                    <h2 className="font-supreme text-2xl sm:text-3xl font-bold text-black tracking-tight">Create an account</h2>
                     <p className="text-sm text-gray-500 mt-1">Join the student marketplace at SRM</p>
                   </div>
 
