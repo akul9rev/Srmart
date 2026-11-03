@@ -1185,14 +1185,25 @@ export const authService = {
       localStorage.removeItem('srmart_active_recovery_session');
     } catch (e) {}
 
-    // 6. Global session revocation: terminate the recovery session globally on Supabase
+    // 6. Global session revocation: terminate the recovery session globally and locally on Supabase
     try {
       await supabase.auth.signOut({ scope: 'global' });
     } catch (e) {
       try {
-        await supabase.auth.signOut();
-      } catch (err) {}
+        await supabase.auth.signOut({ scope: 'local' });
+      } catch (err) {
+        try { await supabase.auth.signOut(); } catch (err2) {}
+      }
     }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        Object.keys(localStorage).forEach((key) => {
+          if (key.startsWith('sb-') && key.endsWith('-auth-token')) {
+            localStorage.removeItem(key);
+          }
+        });
+      }
+    } catch (e) {}
 
     return data.user;
   },

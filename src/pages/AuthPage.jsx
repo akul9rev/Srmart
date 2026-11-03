@@ -401,7 +401,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       ((search.includes('type=recovery') || hash.includes('type=recovery') || hash.includes('access_token')) && !isTokenAlreadyUsedSync) ||
       safeSession.getItem('isPasswordRecovery') === 'true' ;
 
-    if (currentUser && !isRecoveryFlow) {
+    const isLoginFlash = safeSession.getItem('srmart_login_flash_success');
+    if (currentUser && !isRecoveryFlow && !isLoginFlash) {
       const isGoogleAuth =
         safeSession.getItem('srmart_pending_google_auth') === 'true' ||
         currentUser.app_metadata?.provider === 'google' ||
@@ -898,6 +899,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
     setErrorMessage('');
     setSuccessMessage('');
+    safeSession.removeItem('srmart_login_flash_success');
 
     // Basic validation
     if (!loginEmail.trim()) {

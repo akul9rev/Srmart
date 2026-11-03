@@ -2443,6 +2443,12 @@ export function MarketplaceProvider({ children }) {
         sessionStorage.getItem('isPasswordRecovery') !== 'true' &&
         !isRecoverySession(session)
       ) {
+        if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_login_flash_success')) {
+          setCurrentUser(null);
+          lastSyncedUserRef.current = null;
+          try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
+          return;
+        }
         chatService.ensureRealtimeAuth();
         const isInitialDuplicate = (event === 'INITIAL_SESSION' || !isInitialBootDoneRef.current) && lastSyncedUserRef.current === session.user.id;
         const isTokenRefresh = event === 'TOKEN_REFRESHED';
@@ -5926,6 +5932,11 @@ export function MarketplaceProvider({ children }) {
     if (!isSupabaseConfigured) {
       throw new Error('Supabase is not configured.');
     }
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem('srmart_login_flash_success', 'Password updated successfully! Kindly login with your new one.');
+    }
+    setCurrentUser(null);
+    lastSyncedUserRef.current = null;
     const user = await authService.updatePassword(newPassword);
     // Cleanly clear recovery state and sign out temporary recovery session
     sessionStorage.removeItem('isPasswordRecovery');
@@ -5935,7 +5946,18 @@ export function MarketplaceProvider({ children }) {
     localStorage.removeItem('srmart_active_recovery_token');
     localStorage.removeItem('srmart_active_recovery_session');
     localStorage.removeItem('srmart_auth_session');
+    try {
+      if (typeof localStorage !== 'undefined') {
+        Object.keys(localStorage).forEach((key) => {
+          if (key.startsWith('sb-') && key.endsWith('-auth-token')) {
+            localStorage.removeItem(key);
+          }
+        });
+      }
+    } catch (e) {}
     setIsPasswordRecoveryMode(false);
+    setCurrentUser(null);
+    lastSyncedUserRef.current = null;
     if (typeof window !== 'undefined' && window.history?.replaceState) {
       try {
         window.history.replaceState(null, '', '/login');
@@ -5943,6 +5965,9 @@ export function MarketplaceProvider({ children }) {
     }
     try {
       await logoutUser({ scope: 'global' });
+    } catch (e) {}
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
     } catch (e) {}
     setCurrentUser(null);
     lastSyncedUserRef.current = null;
