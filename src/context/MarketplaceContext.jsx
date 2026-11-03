@@ -2036,8 +2036,14 @@ export function MarketplaceProvider({ children }) {
       setActiveChatProduct(null);
       setSavedProductIds([]);
       setNotifications([]);
+
+      showToast({
+        type: 'warning',
+        title: 'Session Expired',
+        message: 'Your previous session has expired. You have been safely signed out.',
+      });
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -2049,7 +2055,7 @@ export function MarketplaceProvider({ children }) {
       if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
         authRecoveryChannelRef.current = new BroadcastChannel('srmart_auth_recovery_channel');
         authRecoveryChannelRef.current.onmessage = (msg) => {
-          if (msg.data?.type === 'PASSWORD_RECOVERY_STARTED') {
+          if (msg.data?.type === 'PASSWORD_RECOVERY_STARTED' || msg.data?.type === 'PASSWORD_RECOVERY_ENDED') {
             handleBystanderRecoveryDisruption(msg.data.userId, msg.data.email);
           }
         };
@@ -2475,6 +2481,17 @@ export function MarketplaceProvider({ children }) {
             localStorage.removeItem(`srmart_conversations_${prevUserId}`);
           }
         } catch (e) {}
+
+        const isIntentional = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_intentional_signout') === 'true';
+        if (isIntentional) {
+          try { sessionStorage.removeItem('srmart_intentional_signout'); } catch (e) {}
+        } else if (prevUserId) {
+          showToast({
+            type: 'warning',
+            title: 'Session Expired',
+            message: 'Your previous session has expired. You have been safely signed out.',
+          });
+        }
       }
     });
 
@@ -2505,6 +2522,11 @@ export function MarketplaceProvider({ children }) {
             lastSyncedUserRef.current = null;
             localStorage.removeItem('srmart_auth_session');
             sessionStorage.clear();
+            showToast({
+              type: 'warning',
+              title: 'Session Expired',
+              message: 'Your previous session has expired. Please sign in again.',
+            });
           }
         }
       } catch (e) {}
@@ -5798,6 +5820,9 @@ export function MarketplaceProvider({ children }) {
   };
 
   const logoutUser = async (options = { scope: 'local' }) => {
+    try {
+      sessionStorage.setItem('srmart_intentional_signout', 'true');
+    } catch (e) {}
     sessionStorage.removeItem('isPasswordRecovery');
     sessionStorage.removeItem('recoveryEmail');
     clearRecoveryInProgress();
