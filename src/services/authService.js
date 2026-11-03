@@ -1211,13 +1211,6 @@ export function isRecoverySession(session) {
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') {
       return true;
     }
-    if (typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_session') === 'true') {
-      return true;
-    }
-    const tokenSig = getTokenSignature(session.access_token);
-    if (tokenSig && typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_token') === tokenSig) {
-      return true;
-    }
     const jwt = decodeJwtPayload(session.access_token);
     if (jwt?.amr && Array.isArray(jwt.amr)) {
       if (jwt.amr.some((entry) => (typeof entry === 'object' && entry?.method === 'recovery') || entry === 'recovery')) {

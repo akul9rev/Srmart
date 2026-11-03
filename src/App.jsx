@@ -35,8 +35,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       window.location.search.includes('type=recovery') ||
       window.location.hash.includes('type=recovery') ||
       window.location.hash.includes('access_token') ||
-      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ||
-      (typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_session') === 'true')
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') 
     ));
 
   const getSafeReturnPath = () => {
@@ -259,8 +258,7 @@ export default function App() {
 
     if (!isAuthRouteNow && !isRecoveryIncoming) {
       const activeRecovery =
-        (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ||
-        (typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_session') === 'true');
+        (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ;
       if (activeRecovery) {
         sessionStorage.removeItem('isPasswordRecovery');
         sessionStorage.removeItem('recoveryEmail');

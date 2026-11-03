@@ -61,8 +61,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const isRecoveryIncoming = typeof window !== 'undefined' && (
     window.location.search.includes('type=recovery') ||
     window.location.hash.includes('type=recovery') ||
-    (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ||
-    (typeof localStorage !== 'undefined' && localStorage.getItem('srmart_active_recovery_session') === 'true')
+    (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') 
   );
 
   const isTokenAlreadyUsedSync = (() => {
@@ -393,8 +392,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       recoveryStage === 'reset' ||
       currentPath === '/forgot-password' ||
       ((search.includes('type=recovery') || hash.includes('type=recovery') || hash.includes('access_token')) && !isTokenAlreadyUsedSync) ||
-      safeSession.getItem('isPasswordRecovery') === 'true' ||
-      safeStorage.getItem('srmart_active_recovery_session') === 'true';
+      safeSession.getItem('isPasswordRecovery') === 'true' ;
 
     if (currentUser && !isRecoveryFlow) {
       const isGoogleAuth =
@@ -432,8 +430,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const isRecoveryActive =
       isPasswordRecoveryMode ||
       recoveryStage === 'reset' ||
-      safeSession.getItem('isPasswordRecovery') === 'true' ||
-      safeStorage.getItem('srmart_active_recovery_session') === 'true';
+      safeSession.getItem('isPasswordRecovery') === 'true' ;
 
     const hasActiveConfirmSession =
       recoveryStage === 'confirm' ||
@@ -543,8 +540,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const hasRecoveryIntent =
       isPasswordRecoveryMode ||
       safeSession.getItem('isPasswordRecovery') === 'true' ||
-      safeStorage.getItem('srmart_active_recovery_session') === 'true' ||
-      hash.includes('type=recovery') ||
+            hash.includes('type=recovery') ||
       search.includes('type=recovery') ||
       hash.includes('access_token');
 
@@ -698,8 +694,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const isRecoveryActive =
       isPasswordRecoveryMode ||
       recoveryStage === 'reset' ||
-      safeSession.getItem('isPasswordRecovery') === 'true' ||
-      safeStorage.getItem('srmart_active_recovery_session') === 'true';
+      safeSession.getItem('isPasswordRecovery') === 'true' ;
 
     if (isRecoveryActive) {
       if (cancelPasswordRecovery) {
@@ -1301,8 +1296,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             const isRecoveryActive =
               isPasswordRecoveryMode ||
               recoveryStage === 'reset' ||
-              safeSession.getItem('isPasswordRecovery') === 'true' ||
-              safeStorage.getItem('srmart_active_recovery_session') === 'true';
+              safeSession.getItem('isPasswordRecovery') === 'true' ;
 
             if (isRecoveryActive) {
               if (cancelPasswordRecovery) {
@@ -1335,7 +1329,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         {!(recoveryStage === 'reset' || isPasswordRecoveryMode) && (
           <button 
             onClick={async () => {
-              if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' || safeStorage.getItem('srmart_active_recovery_session') === 'true') {
+              if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' ) {
                 if (cancelPasswordRecovery) await cancelPasswordRecovery();
               }
               const returnTarget = getSafeInitialPage();

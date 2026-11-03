@@ -2025,20 +2025,19 @@ export function MarketplaceProvider({ children }) {
         const search = (typeof window !== 'undefined' ? window.location.search : '') || '';
         const urlParams = new URLSearchParams(search);
         const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
-        const hasRecoveryParams =
+        const hasTabRecoveryIntent =
           hash.includes('type=recovery') ||
           search.includes('type=recovery') ||
-          hash.includes('access_token') ||
-          Boolean(urlParams.get('error') || hashParams.get('error'));
+          urlParams.get('type') === 'recovery' ||
+          hashParams.get('type') === 'recovery' ||
+          (hash.includes('access_token') && (hash.includes('type=recovery') || search.includes('type=recovery'))) ||
+          Boolean(urlParams.get('error') || hashParams.get('error')) ||
+          (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true');
 
         // Fetch auth session
         const session = await authService.getSession();
         if (session?.user) {
-          const isRecovery =
-            hasRecoveryParams ||
-            sessionStorage.getItem('isPasswordRecovery') === 'true' ||
-            localStorage.getItem('srmart_active_recovery_session') === 'true' ||
-            isRecoverySession(session);
+          const isRecovery = isRecoverySession(session);
 
           if (isRecovery) {
             const nowSec = Math.floor(Date.now() / 1000);
@@ -2072,28 +2071,33 @@ export function MarketplaceProvider({ children }) {
               return;
             }
 
-            // CRITICAL SECURITY FIX: A recovery session is quarantined strictly for password reset.
-            // currentUser MUST stay null so that the recovery session cannot serve as a backdoor login!
-            try {
-              sessionStorage.setItem('isPasswordRecovery', 'true');
-              localStorage.setItem('srmart_active_recovery_session', 'true');
-              if (tokenSig) {
-                localStorage.setItem('srmart_active_recovery_token', tokenSig);
-              }
-              if (session.user.email) {
-                sessionStorage.setItem('recoveryEmail', session.user.email);
-              }
-            } catch (e) {}
-            setIsPasswordRecoveryMode(true);
+            // CRITICAL TAB ISOLATION (Industry Standard Architecture):
+            // Only tabs with explicit recovery intent enter recovery UI mode.
+            // Bystander tabs keep browsing without being hijacked.
+            if (hasTabRecoveryIntent) {
+              try {
+                sessionStorage.setItem('isPasswordRecovery', 'true');
+                if (session.user.email) {
+                  sessionStorage.setItem('recoveryEmail', session.user.email);
+                }
+              } catch (e) {}
+              setIsPasswordRecoveryMode(true);
+            } else {
+              setIsPasswordRecoveryMode(false);
+            }
+            // In all tabs, currentUser MUST stay null during recovery so it cannot be used as a backdoor login!
             setCurrentUser(null);
             lastSyncedUserRef.current = null;
             setLoading(false);
             setIsAppInitializing(false);
-            return;
-          }
 
-          lastSyncedUserRef.current = session.user.id;
-          await syncUserData(session.user);
+            if (hasTabRecoveryIntent) {
+              return;
+            }
+          } else {
+            lastSyncedUserRef.current = session.user.id;
+            await syncUserData(session.user);
+          }
         } else {
           // If no active cloud session, clear stale cached session so deleted users cannot access the site
           localStorage.removeItem('srmart_auth_session');
@@ -2258,11 +2262,22 @@ export function MarketplaceProvider({ children }) {
     const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
       const hash = (typeof window !== 'undefined' ? window.location.hash : '') || '';
       const search = (typeof window !== 'undefined' ? window.location.search : '') || '';
-      const isRecovery =
+      const urlParams = new URLSearchParams(search);
+      const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
+
+      const isRecoveryUrlOrEvent =
         event === 'PASSWORD_RECOVERY' ||
         hash.includes('type=recovery') ||
         search.includes('type=recovery') ||
-        isRecoverySession(session);
+        urlParams.get('type') === 'recovery' ||
+        hashParams.get('type') === 'recovery' ||
+        (hash.includes('access_token') && (hash.includes('type=recovery') || search.includes('type=recovery')));
+
+      const isTabInRecovery =
+        typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
+
+      const isThisTabRecovery = isRecoveryUrlOrEvent || isTabInRecovery;
+      const isRecovery = isRecoverySession(session);
 
       if (isRecovery) {
         // Verify token validity before enabling recovery mode
@@ -2291,25 +2306,28 @@ export function MarketplaceProvider({ children }) {
         }
 
         if (isValidRecovery) {
-          try {
-            sessionStorage.setItem('isPasswordRecovery', 'true');
-            localStorage.setItem('srmart_active_recovery_session', 'true');
-            const tokenSig = session?.access_token ? getTokenSignature(session.access_token) : null;
-            if (tokenSig) {
-              localStorage.setItem('srmart_active_recovery_token', tokenSig);
-            }
-            if (session?.user?.email) {
-              sessionStorage.setItem('recoveryEmail', session.user.email);
-            }
-          } catch (e) {}
-          setIsPasswordRecoveryMode(true);
-          // CRITICAL: Ensure currentUser is NEVER populated during recovery mode!
+          // CRITICAL: Ensure currentUser is NEVER populated during recovery mode across any tab!
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
-          if (window.location.pathname !== '/login') {
-            const preservedHash = window.location.hash || '';
-            window.history.pushState({}, '', `/login?type=recovery${preservedHash}`);
-            window.dispatchEvent(new Event('popstate'));
+
+          // INDUSTRY STANDARD TAB ISOLATION (Google, GitHub, Apple, Stripe):
+          // Only the tab that received or opened the recovery URL enters recovery mode and redirects!
+          // Other tabs (e.g. browsing the store) are NOT hijacked or redirected.
+          if (isThisTabRecovery) {
+            try {
+              sessionStorage.setItem('isPasswordRecovery', 'true');
+              if (session?.user?.email) {
+                sessionStorage.setItem('recoveryEmail', session.user.email);
+              }
+            } catch (e) {}
+            setIsPasswordRecoveryMode(true);
+            if (window.location.pathname !== '/login') {
+              const preservedHash = window.location.hash || '';
+              window.history.pushState({}, '', `/login?type=recovery${preservedHash}`);
+              window.dispatchEvent(new Event('popstate'));
+            }
+          } else {
+            setIsPasswordRecoveryMode(false);
           }
         } else {
           try {
@@ -2331,7 +2349,6 @@ export function MarketplaceProvider({ children }) {
       } else if (
         session?.user &&
         sessionStorage.getItem('isPasswordRecovery') !== 'true' &&
-        localStorage.getItem('srmart_active_recovery_session') !== 'true' &&
         !isRecoverySession(session)
       ) {
         chatService.ensureRealtimeAuth();
