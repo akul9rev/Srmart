@@ -1260,6 +1260,13 @@ export function isRecoverySession(session) {
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') {
       return true;
     }
+    if (typeof window !== 'undefined') {
+      const hash = window.location.hash || '';
+      const search = window.location.search || '';
+      if (hash.includes('type=recovery') || search.includes('type=recovery')) {
+        return true;
+      }
+    }
     const tokenSig = getTokenSignature(session.access_token);
     const recoveryProgress = getRecoveryInProgress();
     if (recoveryProgress) {

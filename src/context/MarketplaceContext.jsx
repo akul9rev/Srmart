@@ -2099,7 +2099,7 @@ export function MarketplaceProvider({ children }) {
         // Fetch auth session
         const session = await authService.getSession();
         if (session?.user) {
-          const isRecovery = isRecoverySession(session);
+          const isRecovery = isRecoverySession(session) || hasTabRecoveryIntent;
 
           if (isRecovery) {
             const nowSec = Math.floor(Date.now() / 1000);
@@ -2353,7 +2353,7 @@ export function MarketplaceProvider({ children }) {
         typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
 
       const isThisTabRecovery = isRecoveryUrlOrEvent || isTabInRecovery;
-      const isRecovery = isRecoverySession(session);
+      const isRecovery = isRecoverySession(session) || isRecoveryUrlOrEvent;
 
       if (isRecovery) {
         // Verify token validity before enabling recovery mode
@@ -2441,7 +2441,9 @@ export function MarketplaceProvider({ children }) {
       } else if (
         session?.user &&
         sessionStorage.getItem('isPasswordRecovery') !== 'true' &&
-        !isRecoverySession(session)
+        !isRecoverySession(session) &&
+        !isPasswordRecoveryMode &&
+        !isRecoveryUrlOrEvent
       ) {
         if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_login_flash_success')) {
           setCurrentUser(null);

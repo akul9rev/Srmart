@@ -60,8 +60,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
   // Password Recovery States (Clean Supabase Auth Recovery Flow)
   const isRecoveryIncoming = typeof window !== 'undefined' && (
     (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ||
-    ((window.location.search.includes('type=recovery') || window.location.hash.includes('type=recovery')) &&
-     (window.location.hash.includes('access_token') || window.location.search.includes('access_token')))
+    window.location.search.includes('type=recovery') ||
+    window.location.hash.includes('type=recovery') ||
+    window.location.hash.includes('access_token')
   );
 
   const isTokenAlreadyUsedSync = (() => {
@@ -86,7 +87,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
       // If URL has type=recovery, but there is NO access token and this tab is NOT in active recovery, it is a stale/back-button recovery link!
       if ((search.includes('type=recovery') || hash.includes('type=recovery')) && !rawToken) {
-        const isTabActiveRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
+        const isTabActiveRecovery =
+          (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ||
+          (typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('srmart_recovery_in_progress')));
         if (!isTabActiveRecovery) {
           return true;
         }
@@ -463,7 +466,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (savedStage === 'confirm') {
         setRecoveryStage('confirm');
       }
-    } else if (currentPath === '/login' && !hasIncomingRecoveryToken) {
+    } else if (currentPath === '/login' && !hasIncomingRecoveryToken && !isRecoveryActive) {
       safeSession.removeItem('srmart_is_forgot_password');
       safeSession.removeItem('srmart_recovery_stage');
       safeSession.removeItem('srmart_forgot_email');
