@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { INITIAL_PRODUCTS } from '../data/products';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
-import { authService, decodeJwtPayload, getTokenSignature, isRecoverySession } from '../services/authService';
+import { authService, decodeJwtPayload, getTokenSignature, isRecoverySession, getRecoveryInProgress, setRecoveryInProgress, clearRecoveryInProgress } from '../services/authService';
 import { listingService } from '../services/listingService';
 import { savedService } from '../services/savedService';
 import { chatService } from '../services/chatService';
@@ -2010,12 +2010,74 @@ export function MarketplaceProvider({ children }) {
   const isInitialBootDoneRef = useRef(false);
   const lastSyncedUserRef = useRef(null);
   const lastSyncTimeRef = useRef(Date.now());
+  const authRecoveryChannelRef = useRef(null);
+
+  const handleBystanderRecoveryDisruption = useCallback((targetUserId, targetEmail) => {
+    const isTabInRecovery =
+      typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
+    if (isTabInRecovery) return; // Tab 4 is the recovery owner, don't disrupt it!
+
+    const prevLoggedInUserId = lastSyncedUserRef.current || currentUserRef.current?.id;
+    const prevLoggedInEmail = currentUserRef.current?.email;
+
+    setIsPasswordRecoveryMode(false);
+    setCurrentUser(null);
+    lastSyncedUserRef.current = null;
+
+    if (!prevLoggedInUserId) {
+      // CASE 1: Tab was Unlogged (Guest)
+      // Keep on current screen as Guest without auto-logging in at all!
+      return;
+    }
+
+    const isSameUser =
+      (targetUserId && prevLoggedInUserId === targetUserId) ||
+      (targetEmail && prevLoggedInEmail && targetEmail.toLowerCase() === prevLoggedInEmail.toLowerCase());
+
+    setConversations([]);
+    setActiveConversationId(null);
+    setActiveChatProduct(null);
+    setSavedProductIds([]);
+    setNotifications([]);
+
+    if (window.location.pathname !== '/login') {
+      window.history.pushState({}, '', '/login');
+      window.dispatchEvent(new Event('popstate'));
+    }
+
+    if (isSameUser) {
+      // CASE 2: Same user logged in
+      showToast({
+        type: 'info',
+        title: 'Password Reset',
+        message: 'A password reset was initiated for your account. Please sign in with your new password once completed.',
+      });
+    } else {
+      // CASE 3: Another user logged in
+      showToast({
+        type: 'warning',
+        title: 'Session Changed',
+        message: 'Session changed. You have been safely signed out.',
+      });
+    }
+  }, []);
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
       setIsAppInitializing(false);
       return;
     }
+
+    try {
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        authRecoveryChannelRef.current = new BroadcastChannel('srmart_auth_recovery_channel');
+        authRecoveryChannelRef.current.onmessage = (msg) => {
+          if (msg.data?.type === 'PASSWORD_RECOVERY_STARTED') {
+            handleBystanderRecoveryDisruption(msg.data.userId, msg.data.email);
+          }
+        };
+      }
+    } catch (e) {}
 
     const initAuthAndData = async () => {
       try {
@@ -2053,6 +2115,8 @@ export function MarketplaceProvider({ children }) {
               Boolean(lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000));
 
             if (isAlreadyConsumed || isExpired) {
+              clearRecoveryInProgress();
+              try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) {}
               try {
                 await supabase.auth.signOut({ scope: 'local' });
               } catch (e) {
@@ -2080,6 +2144,18 @@ export function MarketplaceProvider({ children }) {
                 if (session.user.email) {
                   sessionStorage.setItem('recoveryEmail', session.user.email);
                 }
+                setRecoveryInProgress({
+                  userId: session?.user?.id,
+                  email: session?.user?.email,
+                  tokenSig,
+                });
+                try {
+                  authRecoveryChannelRef.current?.postMessage({
+                    type: 'PASSWORD_RECOVERY_STARTED',
+                    userId: session?.user?.id,
+                    email: session?.user?.email,
+                  });
+                } catch (e) {}
               } catch (e) {}
               setIsPasswordRecoveryMode(true);
             } else {
@@ -2319,6 +2395,19 @@ export function MarketplaceProvider({ children }) {
               if (session?.user?.email) {
                 sessionStorage.setItem('recoveryEmail', session.user.email);
               }
+              const tokenSig = session?.access_token ? getTokenSignature(session.access_token) : null;
+              setRecoveryInProgress({
+                userId: session?.user?.id,
+                email: session?.user?.email,
+                tokenSig,
+              });
+              try {
+                authRecoveryChannelRef.current?.postMessage({
+                  type: 'PASSWORD_RECOVERY_STARTED',
+                  userId: session?.user?.id,
+                  email: session?.user?.email,
+                });
+              } catch (e) {}
             } catch (e) {}
             setIsPasswordRecoveryMode(true);
             if (window.location.pathname !== '/login') {
@@ -2327,9 +2416,12 @@ export function MarketplaceProvider({ children }) {
               window.dispatchEvent(new Event('popstate'));
             }
           } else {
-            setIsPasswordRecoveryMode(false);
+            // BYSTANDER TABS: Enforce the 3-case isolation
+            handleBystanderRecoveryDisruption(session?.user?.id, session?.user?.email);
           }
         } else {
+          clearRecoveryInProgress();
+          try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) {}
           try {
             sessionStorage.removeItem('isPasswordRecovery');
             sessionStorage.removeItem('recoveryEmail');
@@ -2423,6 +2515,7 @@ export function MarketplaceProvider({ children }) {
 
     return () => {
       authListener?.subscription?.unsubscribe();
+      authRecoveryChannelRef.current?.close();
       window.removeEventListener('focus', handleFocusCheck);
     };
   }, []);
@@ -5803,6 +5896,8 @@ export function MarketplaceProvider({ children }) {
     try {
       sessionStorage.removeItem('isPasswordRecovery');
       sessionStorage.removeItem('recoveryEmail');
+      clearRecoveryInProgress();
+      try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) {}
       localStorage.removeItem('srmart_active_recovery_token');
       localStorage.removeItem('srmart_active_recovery_session');
       localStorage.removeItem('srmart_auth_session');
@@ -5835,6 +5930,8 @@ export function MarketplaceProvider({ children }) {
     // Cleanly clear recovery state and sign out temporary recovery session
     sessionStorage.removeItem('isPasswordRecovery');
     sessionStorage.removeItem('recoveryEmail');
+    clearRecoveryInProgress();
+    try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) {}
     localStorage.removeItem('srmart_active_recovery_token');
     localStorage.removeItem('srmart_active_recovery_session');
     localStorage.removeItem('srmart_auth_session');

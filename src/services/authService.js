@@ -1203,13 +1203,64 @@ export const authService = {
   isRecoverySession(session) {
     return isRecoverySession(session);
   },
+  getRecoveryInProgress,
+  setRecoveryInProgress,
+  clearRecoveryInProgress,
 };
+
+export function getRecoveryInProgress() {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem('srmart_recovery_in_progress');
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (data?.timestamp && (Date.now() - data.timestamp > 3600000)) {
+      localStorage.removeItem('srmart_recovery_in_progress');
+      return null;
+    }
+    return data;
+  } catch (e) {
+    return null;
+  }
+}
+
+export function setRecoveryInProgress(data) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('srmart_recovery_in_progress', JSON.stringify({
+        ...data,
+        timestamp: Date.now(),
+      }));
+    }
+  } catch (e) {}
+}
+
+export function clearRecoveryInProgress() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('srmart_recovery_in_progress');
+    }
+  } catch (e) {}
+}
 
 export function isRecoverySession(session) {
   if (!session || !session.access_token) return false;
   try {
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') {
       return true;
+    }
+    const tokenSig = getTokenSignature(session.access_token);
+    const recoveryProgress = getRecoveryInProgress();
+    if (recoveryProgress) {
+      if (recoveryProgress.tokenSig && tokenSig && recoveryProgress.tokenSig === tokenSig) {
+        return true;
+      }
+      if (session.user?.id && recoveryProgress.userId && recoveryProgress.userId === session.user.id) {
+        return true;
+      }
+      if (session.user?.email && recoveryProgress.email && recoveryProgress.email.toLowerCase() === session.user.email.toLowerCase()) {
+        return true;
+      }
     }
     const jwt = decodeJwtPayload(session.access_token);
     if (jwt?.amr && Array.isArray(jwt.amr)) {
