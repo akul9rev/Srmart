@@ -283,11 +283,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
 
   const [errorMessage, setErrorMessage] = useState(() => {
-    const flash = safeSession.getItem('srmart_login_flash_error');
-    if (flash) {
-      safeSession.removeItem('srmart_login_flash_error');
-      return flash;
-    }
     const hash = typeof window !== 'undefined' ? window.location.hash || '' : '';
     const search = typeof window !== 'undefined' ? window.location.search || '' : '';
     const hasRecoveryInUrl =
@@ -296,6 +291,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
       hash.includes('type=recovery') ||
       search.includes('access_token') ||
       hash.includes('access_token');
+
+    // If an incoming recovery URL is detected and it is not already used/invalid:
+    // Any prior login flash error from previous attempts is stale and must be discarded!
+    if (hasRecoveryInUrl && !isTokenAlreadyUsedSync) {
+      safeSession.removeItem('srmart_login_flash_error');
+      return '';
+    }
 
     if (hasRecoveryInUrl && isTokenAlreadyUsedSync) {
       const urlParams = new URLSearchParams(search);
@@ -308,6 +310,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
         return 'Your password reset link has expired (valid for 1 hour only). Please request a new one.';
       }
       return 'This password reset link has already been used or is no longer valid. Please sign in or request a new one.';
+    }
+
+    const flash = safeSession.getItem('srmart_login_flash_error');
+    if (flash) {
+      safeSession.removeItem('srmart_login_flash_error');
+      return flash;
     }
     return '';
   });
@@ -543,6 +551,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
         if (setIsPasswordRecoveryMode) {
           setIsPasswordRecoveryMode(true);
         }
+        setErrorMessage('');
+        safeSession.removeItem('srmart_login_flash_error');
         setSuccessMessage('Secure recovery session established. Please set your new password below.');
       }
     } else if (currentPath === '/forgot-password') {
@@ -622,7 +632,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (isRecoveryContext) {
         const now = Date.now();
         const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
-        const reqTime = Number(reqParam || safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
+        const reqTime = Number(reqParam || 0);
 
         // If requested over 1 hour ago, it expired. Otherwise inside 1 hour, it was already clicked/used.
         const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
@@ -743,7 +753,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
           if (sessionErr || !session || !session.user) {
             const now = Date.now();
             const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
-            const reqTime = Number(reqParam || safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
+            const reqTime = Number(reqParam || 0);
             const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
             const isExplicitOtpExpired =
               hashParams.get('error_code') === 'otp_expired' ||
@@ -878,6 +888,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
           if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(true);
           setIsForgotPassword(true);
           setRecoveryStage('reset');
+          setErrorMessage('');
+          safeSession.removeItem('srmart_login_flash_error');
           const establishedMsg = 'Secure recovery session established. Please set your new password below.';
           setSuccessMessage(establishedMsg);
           safeSession.setItem('srmart_recovery_success_msg', establishedMsg);
@@ -1773,7 +1785,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     </div>
 
                     {/* High-Visibility Error/Success Banner directly above Send Recovery Button */}
-                    {errorMessage && isForgotPassword && (
+                    {errorMessage && isForgotPassword ? (
                       <div 
                         key={errorShakeKey}
                         role="alert" 
@@ -1782,13 +1794,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         <span className="text-base flex-shrink-0">⚠️</span>
                         <span>{errorMessage}</span>
                       </div>
-                    )}
-                    {successMessage && isForgotPassword && recoveryStage === 'request' && !successMessage.includes('recovery session established') && !successMessage.includes('password below') && (
+                    ) : successMessage && isForgotPassword && recoveryStage === 'request' && !successMessage.includes('recovery session established') && !successMessage.includes('password below') ? (
                       <div role="status" className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs">
                         <span className="text-base flex-shrink-0">✓</span>
                         <span>{successMessage}</span>
                       </div>
-                    )}
+                    ) : null}
 
                     {(() => {
                       const cleanEmail = (forgotEmail || '').trim().toLowerCase();
@@ -2007,7 +2018,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     </div>
 
                     {/* High-Visibility Error/Success Banner directly above Update Password Button */}
-                    {errorMessage && isForgotPassword && (
+                    {errorMessage && isForgotPassword ? (
                       <div 
                         key={errorShakeKey}
                         role="alert" 
@@ -2016,13 +2027,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         <span className="text-base flex-shrink-0">⚠️</span>
                         <span>{errorMessage}</span>
                       </div>
-                    )}
-                    {successMessage && isForgotPassword && (
+                    ) : successMessage && isForgotPassword ? (
                       <div role="status" className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs">
                         <span className="text-base flex-shrink-0">✓</span>
                         <span>{successMessage}</span>
                       </div>
-                    )}
+                    ) : null}
 
                     <button
                       type="submit"
