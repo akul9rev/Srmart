@@ -73,10 +73,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
   });
   const [showPassword, setShowPassword] = useState(false);
 
-  const hasLeftRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_recovery_consumed_or_left') === 'true';
-
   // Password Recovery States (Clean Supabase Auth Recovery Flow)
-  const isRecoveryIncoming = typeof window !== 'undefined' && !hasLeftRecovery && (
+  const isRecoveryIncoming = typeof window !== 'undefined' && (
     (currentPath && currentPath.includes('type=recovery')) ||
     window.location.search.includes('type=recovery') ||
     window.location.hash.includes('type=recovery') ||
@@ -130,7 +128,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
   })();
 
   const [isForgotPassword, setIsForgotPassword] = useState(() => {
-    if (hasLeftRecovery) return false;
     if (isTokenAlreadyUsedSync) return false;
     const savedStage = safeSession.getItem('srmart_recovery_stage');
     if (savedStage === 'confirm' && safeSession.getItem('srmart_forgot_email')) {
@@ -143,7 +140,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return Boolean(isRecoveryIncoming);
   });
   const [recoveryStage, setRecoveryStage] = useState(() => {
-    if (hasLeftRecovery) return 'request';
     if (isTokenAlreadyUsedSync) return 'request';
     if (isRecoveryIncoming) return 'reset';
     const savedStage = safeSession.getItem('srmart_recovery_stage');
@@ -697,8 +693,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       hash.includes('access_token');
 
     const hasRecoveryIntent =
-      !isCancellingRecoveryRef.current &&
-      !hasLeftRecovery && (
+      !isCancellingRecoveryRef.current && (
         hash.includes('type=recovery') ||
         search.includes('type=recovery') ||
         (currentPath && currentPath.includes('type=recovery')) ||
@@ -930,7 +925,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
   useEffect(() => {
     return () => {
       if (recoveryStage === 'reset' || isPasswordRecoveryMode) {
-        safeSession.setItem('srmart_recovery_consumed_or_left', 'true');
         safeSession.removeItem('srmart_initial_recovery_token');
         safeSession.removeItem('isPasswordRecovery');
         safeSession.removeItem('isRecoveryTabOwner');
@@ -948,7 +942,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.getItem('isPasswordRecovery') === 'true' ;
 
     if (isRecoveryActive) {
-      safeSession.setItem('srmart_recovery_consumed_or_left', 'true');
       safeSession.removeItem('srmart_initial_recovery_token');
       safeSession.removeItem('isPasswordRecovery');
       safeSession.removeItem('isRecoveryTabOwner');
@@ -1499,7 +1492,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
       await updateUserPassword(newPassword);
 
       // Clean recovery state
-      safeSession.setItem('srmart_recovery_consumed_or_left', 'true');
       safeSession.removeItem('srmart_initial_recovery_token');
       safeSession.removeItem('isRecoveryTabOwner');
       safeSession.removeItem('isPasswordRecovery');
@@ -1604,7 +1596,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
     hasShownSessionEstablishedToastRef.current = false;
 
     // 1. Synchronously purge all recovery flags immediately
-    safeSession.setItem('srmart_recovery_consumed_or_left', 'true');
     safeSession.removeItem('srmart_initial_recovery_token');
     safeSession.removeItem('srmart_recovery_stage');
     safeSession.removeItem('srmart_is_forgot_password');

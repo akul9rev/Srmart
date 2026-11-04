@@ -1258,10 +1258,6 @@ export function clearRecoveryInProgress() {
 export function isRecoverySession(session) {
   if (!session || !session.access_token) return false;
   try {
-    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_recovery_consumed_or_left') === 'true') {
-      return false;
-    }
-
     // 0. Strict Exclusion: Google / OAuth sessions are NEVER recovery sessions!
     const provider = session.user?.app_metadata?.provider;
     if (provider === 'google' || provider === 'oauth') return false;

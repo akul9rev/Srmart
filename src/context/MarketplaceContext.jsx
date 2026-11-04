@@ -2121,16 +2121,12 @@ export function MarketplaceProvider({ children }) {
           return;
         }
 
-        const hasLeftRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_recovery_consumed_or_left') === 'true';
-
         const hasTabRecoveryIntent =
-          !hasLeftRecovery && (
-            hash.includes('type=recovery') ||
-            search.includes('type=recovery') ||
-            urlParams.get('type') === 'recovery' ||
-            hashParams.get('type') === 'recovery' ||
-            (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true'))
-          );
+          hash.includes('type=recovery') ||
+          search.includes('type=recovery') ||
+          urlParams.get('type') === 'recovery' ||
+          hashParams.get('type') === 'recovery' ||
+          (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true'));
 
         // Fetch auth session
         const session = await authService.getSession();
@@ -2143,7 +2139,7 @@ export function MarketplaceProvider({ children }) {
             cleanRecoveryFlagsForNormalLogin();
           }
 
-          const isRecovery = !isGoogleUser && !hasLeftRecovery && (isRecoverySession(session) || hasTabRecoveryIntent);
+          const isRecovery = !isGoogleUser && (isRecoverySession(session) || hasTabRecoveryIntent);
 
           if (isRecovery) {
             const nowSec = Math.floor(Date.now() / 1000);
@@ -2423,17 +2419,14 @@ export function MarketplaceProvider({ children }) {
         cleanRecoveryFlagsForNormalLogin();
       }
 
-      const hasLeftRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_recovery_consumed_or_left') === 'true';
-
       const isTabRecoveryOwner =
         !isGoogleUser &&
-        !hasLeftRecovery &&
         typeof sessionStorage !== 'undefined' &&
         (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true');
 
       // CRITICAL: A tab is ONLY the recovery tab if ITS OWN URL has recovery tokens or its own tab was marked owner!
       const isThisTabRecovery = !isGoogleUser && (hasUrlRecovery || isTabRecoveryOwner);
-      const isRecovery = !isGoogleUser && !hasLeftRecovery && ((isRecoverySession(session) && isThisTabRecovery) || hasUrlRecovery);
+      const isRecovery = !isGoogleUser && ((isRecoverySession(session) && isThisTabRecovery) || hasUrlRecovery);
 
       if (isRecovery) {
         // Verify token validity before enabling recovery mode

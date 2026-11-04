@@ -22,27 +22,13 @@ if (typeof window !== 'undefined') {
     const isRecoveryInUrl = hash.includes('type=recovery') || search.includes('type=recovery');
 
     if (isRecoveryInUrl) {
+      sessionStorage.setItem('isRecoveryTabOwner', 'true');
+      sessionStorage.setItem('isPasswordRecovery', 'true');
       const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
       const urlParams = new URLSearchParams(search);
       const rawToken = hashParams.get('access_token') || urlParams.get('access_token');
-      let isFreshToken = false;
       if (rawToken) {
-        const parts = rawToken.split('.');
-        const sig = parts.length >= 3 && parts[2] ? parts[2] : rawToken.slice(-32);
-        const isUsed = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem(`srmart_used_recovery_${sig}`));
-        if (!isUsed) {
-          isFreshToken = true;
-          sessionStorage.removeItem('srmart_recovery_consumed_or_left');
-        }
-      }
-
-      const hasLeftRecovery = sessionStorage.getItem('srmart_recovery_consumed_or_left') === 'true';
-      if (!hasLeftRecovery || isFreshToken) {
-        sessionStorage.setItem('isRecoveryTabOwner', 'true');
-        sessionStorage.setItem('isPasswordRecovery', 'true');
-        if (rawToken) {
-          sessionStorage.setItem('srmart_initial_recovery_token', rawToken);
-        }
+        sessionStorage.setItem('srmart_initial_recovery_token', rawToken);
       }
     }
   } catch (e) {}

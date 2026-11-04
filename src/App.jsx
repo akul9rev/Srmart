@@ -234,20 +234,6 @@ export default function App() {
       const hasRecoveryToken = hash.includes('access_token') || search.includes('access_token');
       const isTabInRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
 
-      if (hasRecoveryToken && isRecoveryRequested) {
-        const rawTok = hashParams.get('access_token') || urlParams.get('access_token');
-        if (rawTok) {
-          const parts = rawTok.split('.');
-          const sig = parts.length >= 3 && parts[2] ? parts[2] : rawTok.slice(-32);
-          const used = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem(`srmart_used_recovery_${sig}`));
-          if (!used) {
-            try { sessionStorage.removeItem('srmart_recovery_consumed_or_left'); } catch (e) {}
-          }
-        }
-      }
-
-      const hasLeftRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_recovery_consumed_or_left') === 'true';
-
       if (hasAuthError) {
         const isOtpExp =
           hashParams.get('error_code') === 'otp_expired' ||
@@ -265,21 +251,6 @@ export default function App() {
           : (hashParams.get('error_description') || urlParams.get('error_description') || 'Authentication was cancelled or failed. Please try again.');
         try {
           sessionStorage.setItem('srmart_login_flash_error', expMsg);
-        } catch (e) {}
-        if (typeof window !== 'undefined' && window.history?.replaceState) {
-          window.history.replaceState(null, '', '/login');
-        }
-        return '/login';
-      }
-
-      if (hasLeftRecovery && isRecoveryRequested) {
-        try {
-          sessionStorage.removeItem('srmart_initial_recovery_token');
-          sessionStorage.removeItem('isPasswordRecovery');
-          sessionStorage.removeItem('isRecoveryTabOwner');
-          sessionStorage.removeItem('recoveryEmail');
-          sessionStorage.removeItem('srmart_recovery_stage');
-          sessionStorage.removeItem('srmart_login_flash_error');
         } catch (e) {}
         if (typeof window !== 'undefined' && window.history?.replaceState) {
           window.history.replaceState(null, '', '/login');
@@ -327,7 +298,6 @@ export default function App() {
         sessionStorage.removeItem('isRecoveryTabOwner');
         sessionStorage.removeItem('recoveryEmail');
         sessionStorage.removeItem('srmart_initial_recovery_token');
-        sessionStorage.setItem('srmart_recovery_consumed_or_left', 'true');
         localStorage.removeItem('srmart_active_recovery_token');
         localStorage.removeItem('srmart_active_recovery_session');
         localStorage.removeItem('srmart_auth_session');
@@ -352,18 +322,9 @@ export default function App() {
           window.location.hash.includes('type=recovery') ||
           nextPath.includes('type=recovery')
         );
-      const hasActiveRecovery =
-        typeof sessionStorage !== 'undefined' && (
-          sessionStorage.getItem('isPasswordRecovery') === 'true' ||
-          sessionStorage.getItem('isRecoveryTabOwner') === 'true'
-        );
-      const hasLeftRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_recovery_consumed_or_left') === 'true';
-      const hasFreshToken =
-        window.location.hash.includes('access_token') ||
-        window.location.search.includes('access_token');
 
       // Once user leaves set password page, never let popstate restore recovery! Throw them directly at login page!
-      if (isPoppedRecovery && (hasLeftRecovery || !hasActiveRecovery || !hasFreshToken)) {
+      if (isPoppedRecovery) {
         try {
           sessionStorage.removeItem('srmart_initial_recovery_token');
           sessionStorage.removeItem('isPasswordRecovery');
