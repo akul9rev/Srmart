@@ -2461,6 +2461,7 @@ export function MarketplaceProvider({ children }) {
             try {
               sessionStorage.setItem('isRecoveryTabOwner', 'true');
               sessionStorage.setItem('isPasswordRecovery', 'true');
+              sessionStorage.removeItem('srmart_has_exited_set_password');
               if (session?.user?.email) {
                 sessionStorage.setItem('recoveryEmail', session.user.email);
               }

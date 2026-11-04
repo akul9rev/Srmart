@@ -259,6 +259,9 @@ export default function App() {
       }
 
       if (isRecoveryRequested) {
+        try {
+          sessionStorage.removeItem('srmart_has_exited_set_password');
+        } catch (e) {}
         return '/login?type=recovery';
       }
       return full;
@@ -292,8 +295,11 @@ export default function App() {
 
     if (!isAuthRouteNow) {
       const activeRecovery =
-        (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ;
+        (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true');
       if (activeRecovery) {
+        try {
+          sessionStorage.setItem('srmart_has_exited_set_password', 'true');
+        } catch (e) {}
         sessionStorage.removeItem('isPasswordRecovery');
         sessionStorage.removeItem('isRecoveryTabOwner');
         sessionStorage.removeItem('recoveryEmail');
@@ -322,9 +328,10 @@ export default function App() {
           window.location.hash.includes('type=recovery') ||
           nextPath.includes('type=recovery')
         );
+      const hasExitedSetPassword = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_has_exited_set_password') === 'true';
 
       // Once user leaves set password page, never let popstate restore recovery! Throw them directly at login page!
-      if (isPoppedRecovery) {
+      if (hasExitedSetPassword && isPoppedRecovery) {
         try {
           sessionStorage.removeItem('srmart_initial_recovery_token');
           sessionStorage.removeItem('isPasswordRecovery');
@@ -332,6 +339,10 @@ export default function App() {
           sessionStorage.removeItem('recoveryEmail');
           sessionStorage.removeItem('srmart_recovery_stage');
           sessionStorage.removeItem('srmart_login_flash_error');
+          localStorage.removeItem('srmart_active_recovery_token');
+          localStorage.removeItem('srmart_active_recovery_session');
+          localStorage.removeItem('srmart_auth_session');
+          try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
         } catch (e) {}
         window.history.replaceState(null, '', '/login');
         setCurrentPath('/login');
@@ -387,6 +398,9 @@ export default function App() {
 
     if (!isTargetAuth) {
       if (typeof sessionStorage !== 'undefined') {
+        if (sessionStorage.getItem('isPasswordRecovery') === 'true' || fullCurrent.includes('type=recovery')) {
+          sessionStorage.setItem('srmart_has_exited_set_password', 'true');
+        }
         sessionStorage.removeItem('isPasswordRecovery');
         sessionStorage.removeItem('recoveryEmail');
       }

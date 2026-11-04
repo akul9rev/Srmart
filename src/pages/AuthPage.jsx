@@ -296,6 +296,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     // Any prior login flash error from previous attempts is stale and must be discarded!
     if (hasRecoveryInUrl && !isTokenAlreadyUsedSync) {
       safeSession.removeItem('srmart_login_flash_error');
+      safeSession.removeItem('srmart_has_exited_set_password');
       return '';
     }
 
@@ -548,6 +549,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         setRecoveryStage('reset');
         safeSession.setItem('isPasswordRecovery', 'true');
         safeSession.setItem('isRecoveryTabOwner', 'true');
+        safeSession.removeItem('srmart_has_exited_set_password');
         if (setIsPasswordRecoveryMode) {
           setIsPasswordRecoveryMode(true);
         }
@@ -565,6 +567,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.removeItem('srmart_is_forgot_password');
       safeSession.removeItem('srmart_recovery_stage');
       safeSession.removeItem('srmart_forgot_email');
+      safeSession.setItem('srmart_has_exited_set_password', 'true');
       safeSession.removeItem('isPasswordRecovery');
       safeSession.removeItem('recoveryEmail');
       safeStorage.removeItem('srmart_active_recovery_token');
@@ -804,6 +807,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             setIsForgotPassword(false);
             setRecoveryStage('request');
             if (hasRecoveryInUrl) {
+              try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
               showError('No active password recovery session found. Please sign in or request a new reset link.');
             }
             return;
@@ -976,6 +980,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.removeItem('srmart_is_forgot_password');
       safeSession.removeItem('srmart_recovery_stage');
       safeSession.removeItem('srmart_forgot_email');
+      safeSession.setItem('srmart_has_exited_set_password', 'true');
       setIsForgotPassword(false);
       setRecoveryStage('request');
     }
@@ -1530,6 +1535,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.removeItem('srmart_is_forgot_password');
       safeSession.removeItem('srmart_recovery_stage');
       safeSession.removeItem('srmart_forgot_email');
+      safeSession.setItem('srmart_has_exited_set_password', 'true');
 
       const updateNotice = 'Password updated successfully! Kindly login with your new one.';
       safeSession.setItem('srmart_login_flash_success', updateNotice);
@@ -1608,6 +1614,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     hasShownSessionEstablishedToastRef.current = false;
 
     // 1. Synchronously purge all recovery flags immediately
+    safeSession.setItem('srmart_has_exited_set_password', 'true');
     safeSession.removeItem('srmart_initial_recovery_token');
     safeSession.removeItem('srmart_recovery_stage');
     safeSession.removeItem('srmart_is_forgot_password');

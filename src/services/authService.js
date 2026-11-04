@@ -1272,7 +1272,10 @@ export function isRecoverySession(session) {
       if (hasOAuth) {
         return false;
       }
-      const hasRecovery = jwt.amr.some((entry) => (typeof entry === 'object' && entry?.method === 'recovery') || entry === 'recovery');
+      const hasRecovery = jwt.amr.some((entry) => {
+        const method = typeof entry === 'object' ? entry?.method : entry;
+        return method === 'recovery' || method === 'otp' || method === 'magiclink';
+      });
       if (hasRecovery) {
         const tokenSig = getTokenSignature(session.access_token);
         const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
