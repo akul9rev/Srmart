@@ -2121,12 +2121,16 @@ export function MarketplaceProvider({ children }) {
           return;
         }
 
+        const hasLeftRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_recovery_consumed_or_left') === 'true';
+
         const hasTabRecoveryIntent =
-          hash.includes('type=recovery') ||
-          search.includes('type=recovery') ||
-          urlParams.get('type') === 'recovery' ||
-          hashParams.get('type') === 'recovery' ||
-          (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true'));
+          !hasLeftRecovery && (
+            hash.includes('type=recovery') ||
+            search.includes('type=recovery') ||
+            urlParams.get('type') === 'recovery' ||
+            hashParams.get('type') === 'recovery' ||
+            (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true'))
+          );
 
         // Fetch auth session
         const session = await authService.getSession();
@@ -2139,7 +2143,7 @@ export function MarketplaceProvider({ children }) {
             cleanRecoveryFlagsForNormalLogin();
           }
 
-          const isRecovery = !isGoogleUser && (isRecoverySession(session) || hasTabRecoveryIntent);
+          const isRecovery = !isGoogleUser && !hasLeftRecovery && (isRecoverySession(session) || hasTabRecoveryIntent);
 
           if (isRecovery) {
             const nowSec = Math.floor(Date.now() / 1000);
@@ -2168,12 +2172,20 @@ export function MarketplaceProvider({ children }) {
               localStorage.removeItem('srmart_active_recovery_session');
               sessionStorage.removeItem('isPasswordRecovery');
               sessionStorage.removeItem('recoveryEmail');
-              sessionStorage.setItem('srmart_login_flash_error', expMsg);
-              showToast({
-                type: 'error',
-                title: isExpired ? 'Reset Link Expired' : 'Link Already Used',
-                message: expMsg,
-              });
+              const hasUrlRecovery =
+                hash.includes('type=recovery') ||
+                search.includes('type=recovery') ||
+                urlParams.get('type') === 'recovery' ||
+                hashParams.get('type') === 'recovery';
+
+              if (hasUrlRecovery) {
+                sessionStorage.setItem('srmart_login_flash_error', expMsg);
+                showToast({
+                  type: 'error',
+                  title: isExpired ? 'Reset Link Expired' : 'Link Already Used',
+                  message: expMsg,
+                });
+              }
               if (typeof window !== 'undefined' && window.history?.replaceState) {
                 window.history.replaceState(null, '', '/login');
                 window.dispatchEvent(new Event('popstate'));
@@ -2411,14 +2423,17 @@ export function MarketplaceProvider({ children }) {
         cleanRecoveryFlagsForNormalLogin();
       }
 
+      const hasLeftRecovery = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_recovery_consumed_or_left') === 'true';
+
       const isTabRecoveryOwner =
         !isGoogleUser &&
+        !hasLeftRecovery &&
         typeof sessionStorage !== 'undefined' &&
         (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true');
 
       // CRITICAL: A tab is ONLY the recovery tab if ITS OWN URL has recovery tokens or its own tab was marked owner!
       const isThisTabRecovery = !isGoogleUser && (hasUrlRecovery || isTabRecoveryOwner);
-      const isRecovery = !isGoogleUser && ((isRecoverySession(session) && isThisTabRecovery) || hasUrlRecovery);
+      const isRecovery = !isGoogleUser && !hasLeftRecovery && ((isRecoverySession(session) && isThisTabRecovery) || hasUrlRecovery);
 
       if (isRecovery) {
         // Verify token validity before enabling recovery mode
@@ -2490,7 +2505,9 @@ export function MarketplaceProvider({ children }) {
           try {
             sessionStorage.removeItem('isPasswordRecovery');
             sessionStorage.removeItem('recoveryEmail');
-            sessionStorage.setItem('srmart_login_flash_error', expMsg);
+            if (hasUrlRecovery) {
+              sessionStorage.setItem('srmart_login_flash_error', expMsg);
+            }
             localStorage.removeItem('srmart_active_recovery_token');
             localStorage.removeItem('srmart_active_recovery_session');
             localStorage.removeItem('srmart_auth_session');
@@ -2498,11 +2515,13 @@ export function MarketplaceProvider({ children }) {
           setIsPasswordRecoveryMode(false);
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
-          showToast({
-            type: 'error',
-            title: isExpired ? 'Reset Link Expired' : 'Link Already Used',
-            message: expMsg,
-          });
+          if (hasUrlRecovery) {
+            showToast({
+              type: 'error',
+              title: isExpired ? 'Reset Link Expired' : 'Link Already Used',
+              message: expMsg,
+            });
+          }
           if (typeof window !== 'undefined' && window.history?.replaceState) {
             window.history.replaceState(null, '', '/login');
             window.dispatchEvent(new Event('popstate'));
