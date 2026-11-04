@@ -1257,7 +1257,34 @@ export function clearRecoveryInProgress() {
 export function isRecoverySession(session) {
   if (!session || !session.access_token) return false;
   try {
-    // 1. Strict consumed check: If this recovery token was already used, it is NOT an active recovery session
+    const jwt = decodeJwtPayload(session.access_token);
+
+    // 1. Strict Exclusion: OAuth (Google, etc.) or regular authentication is NEVER a recovery session!
+    if (jwt?.amr && Array.isArray(jwt.amr)) {
+      const hasOAuth = jwt.amr.some((entry) => (typeof entry === 'object' && entry?.method === 'oauth') || entry === 'oauth');
+      if (hasOAuth) {
+        return false;
+      }
+      const hasRecovery = jwt.amr.some((entry) => (typeof entry === 'object' && entry?.method === 'recovery') || entry === 'recovery');
+      if (hasRecovery) {
+        const tokenSig = getTokenSignature(session.access_token);
+        const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
+        const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
+        if (typeof localStorage !== 'undefined' && localStorage.getItem(usedTokenKey)) {
+          return false;
+        }
+        const userId = session.user?.id;
+        if (userId && typeof localStorage !== 'undefined') {
+          const lastReset = localStorage.getItem(`srmart_last_password_reset_${userId}`);
+          if (lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000)) {
+            return false;
+          }
+        }
+        return true;
+      }
+    }
+
+    // 2. Strict consumed check: If this recovery token was already used, it is NOT an active recovery session
     const tokenSig = getTokenSignature(session.access_token);
     const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
     const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
@@ -1267,7 +1294,6 @@ export function isRecoverySession(session) {
     const userId = session.user?.id;
     if (userId && typeof localStorage !== 'undefined') {
       const lastReset = localStorage.getItem(`srmart_last_password_reset_${userId}`);
-      const jwt = decodeJwtPayload(session.access_token);
       if (lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000)) {
         return false;
       }
@@ -1286,18 +1312,6 @@ export function isRecoverySession(session) {
     const recoveryProgress = getRecoveryInProgress();
     if (recoveryProgress) {
       if (recoveryProgress.tokenSig && tokenSig && recoveryProgress.tokenSig === tokenSig) {
-        return true;
-      }
-      if (session.user?.id && recoveryProgress.userId && recoveryProgress.userId === session.user.id) {
-        return true;
-      }
-      if (session.user?.email && recoveryProgress.email && recoveryProgress.email.toLowerCase() === session.user.email.toLowerCase()) {
-        return true;
-      }
-    }
-    const jwt = decodeJwtPayload(session.access_token);
-    if (jwt?.amr && Array.isArray(jwt.amr)) {
-      if (jwt.amr.some((entry) => (typeof entry === 'object' && entry?.method === 'recovery') || entry === 'recovery')) {
         return true;
       }
     }

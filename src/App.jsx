@@ -240,9 +240,16 @@ export default function App() {
           hashParams.get('error_code') === 'otp_expired' ||
           urlParams.get('error_code') === 'otp_expired' ||
           (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('expired');
-        const expMsg = isOtpExp
-          ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
-          : 'This password reset link has already been used or is expired. Please sign in or request a new one.';
+        const isRecoveryContext =
+          search.includes('type=recovery') || hash.includes('type=recovery') ||
+          urlParams.get('error_code') === 'otp_expired' || hashParams.get('error_code') === 'otp_expired' ||
+          (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('otp');
+
+        const expMsg = isRecoveryContext
+          ? (isOtpExp
+              ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
+              : 'This password reset link has already been used or is expired. Please sign in or request a new one.')
+          : (hashParams.get('error_description') || urlParams.get('error_description') || 'Authentication was cancelled or failed. Please try again.');
         try {
           sessionStorage.setItem('srmart_login_flash_error', expMsg);
         } catch (e) {}

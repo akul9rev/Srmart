@@ -2079,7 +2079,12 @@ export function MarketplaceProvider({ children }) {
           urlParams.get('error_code') === 'otp_expired' ||
           (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('expired');
 
-        if (hasUrlError) {
+        const isRecoveryContext =
+          search.includes('type=recovery') || hash.includes('type=recovery') ||
+          urlParams.get('error_code') === 'otp_expired' || hashParams.get('error_code') === 'otp_expired' ||
+          (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('otp');
+
+        if (hasUrlError && isRecoveryContext) {
           const expMsg = isUrlOtpExpired
             ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
             : 'This password reset link has already been used or is expired. Please sign in or request a new one.';
@@ -2097,6 +2102,16 @@ export function MarketplaceProvider({ children }) {
             title: isUrlOtpExpired ? 'Reset Link Expired' : 'Link Already Used',
             message: expMsg,
           });
+          if (typeof window !== 'undefined' && window.history?.replaceState) {
+            window.history.replaceState(null, '', '/login');
+            window.dispatchEvent(new Event('popstate'));
+          }
+          setLoading(false);
+          setIsAppInitializing(false);
+          return;
+        } else if (hasUrlError) {
+          const oauthErr = hashParams.get('error_description') || urlParams.get('error_description') || 'Google sign-in was cancelled or could not be completed. Please try again.';
+          sessionStorage.setItem('srmart_login_flash_error', oauthErr);
           if (typeof window !== 'undefined' && window.history?.replaceState) {
             window.history.replaceState(null, '', '/login');
             window.dispatchEvent(new Event('popstate'));
@@ -2496,7 +2511,8 @@ export function MarketplaceProvider({ children }) {
         !isPasswordRecoveryMode &&
         !isRecoveryUrlOrEvent
       ) {
-        if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_login_flash_success')) {
+        if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_prevent_auto_login_after_reset') === 'true') {
+          sessionStorage.removeItem('srmart_prevent_auto_login_after_reset');
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
           try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
@@ -2537,7 +2553,8 @@ export function MarketplaceProvider({ children }) {
         } catch (e) {}
 
         const isIntentional = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_intentional_signout') === 'true';
-        if (isIntentional) {
+        const isPendingGoogle = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_pending_google_auth') === 'true';
+        if (isIntentional || isPendingGoogle) {
           try { sessionStorage.removeItem('srmart_intentional_signout'); } catch (e) {}
         } else if (prevUserId) {
           showToast({
@@ -5794,15 +5811,45 @@ export function MarketplaceProvider({ children }) {
     return await authService.resendVerificationEmail(email);
   };
 
+  const cleanRecoveryFlagsForNormalLogin = () => {
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('isRecoveryTabOwner');
+        sessionStorage.removeItem('isPasswordRecovery');
+        sessionStorage.removeItem('recoveryEmail');
+        sessionStorage.removeItem('srmart_login_flash_success');
+        sessionStorage.removeItem('srmart_login_flash_error');
+        sessionStorage.removeItem('srmart_recovery_stage');
+        sessionStorage.removeItem('srmart_is_forgot_password');
+        sessionStorage.removeItem('srmart_forgot_email');
+        sessionStorage.removeItem('srmart_unconfirmed_email');
+        sessionStorage.removeItem('srmart_prevent_auto_login_after_reset');
+      }
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('srmart_active_recovery_token');
+        localStorage.removeItem('srmart_active_recovery_session');
+        localStorage.removeItem('srmart_recovery_in_progress');
+      }
+      setIsPasswordRecoveryMode(false);
+    } catch (e) {}
+  };
+
   const loginWithGoogle = async () => {
     if (!isSupabaseConfigured) {
       return { user: null, error: 'Google sign-in is currently unavailable.' };
     }
 
     try {
+      cleanRecoveryFlagsForNormalLogin();
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem('srmart_pending_google_auth', 'true');
+      }
       const data = await authService.signInWithGoogle();
       return { data, error: null };
     } catch (err) {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('srmart_pending_google_auth');
+      }
       console.error('Google Sign-In Error:', err);
       return { user: null, error: err.message || 'Google sign-in could not be completed.' };
     }
@@ -5814,6 +5861,10 @@ export function MarketplaceProvider({ children }) {
     }
 
     try {
+      cleanRecoveryFlagsForNormalLogin();
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem('srmart_pending_google_auth', 'true');
+      }
       const data = await authService.signInWithGoogleIdToken(idToken);
       const sessionUser = data?.session?.user || data?.user;
       let syncedUser = null;
@@ -5824,8 +5875,14 @@ export function MarketplaceProvider({ children }) {
         syncedUser = await syncUserData(sessionUser);
         await refreshListings(true);
       }
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('srmart_pending_google_auth');
+      }
       return { data, user: syncedUser, error: null };
     } catch (err) {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('srmart_pending_google_auth');
+      }
       console.error('Google ID Token Sign-In Error:', err);
       return { user: null, error: err.message || 'Google sign-in could not be completed.' };
     }
@@ -6015,6 +6072,9 @@ export function MarketplaceProvider({ children }) {
     }
     setCurrentUser(null);
     lastSyncedUserRef.current = null;
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem('srmart_prevent_auto_login_after_reset', 'true');
+    }
     const user = await authService.updatePassword(newPassword);
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.setItem('srmart_login_flash_success', 'Password updated successfully! Kindly login with your new one.');

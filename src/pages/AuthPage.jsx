@@ -889,6 +889,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
               setIsSubmitting(true);
               setErrorMessage('');
               setSuccessMessage('');
+              safeSession.removeItem('srmart_login_flash_success');
+              safeSession.removeItem('srmart_login_flash_error');
+              safeSession.removeItem('isPasswordRecovery');
+              safeSession.removeItem('isRecoveryTabOwner');
+              safeSession.removeItem('recoveryEmail');
+              safeSession.setItem('srmart_pending_google_auth', 'true');
               try {
                 const res = await loginWithGoogleIdToken(response.credential);
                 if (res?.error) {
@@ -979,6 +985,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
     setErrorMessage('');
     setSuccessMessage('');
+    safeSession.removeItem('srmart_login_flash_success');
+    safeSession.removeItem('srmart_login_flash_error');
+    safeSession.removeItem('isPasswordRecovery');
+    safeSession.removeItem('isRecoveryTabOwner');
+    safeSession.removeItem('recoveryEmail');
     try {
       setIsSubmitting(true);
       safeSession.setItem('srmart_pending_google_auth', 'true');
