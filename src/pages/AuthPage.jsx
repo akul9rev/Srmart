@@ -1410,9 +1410,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setIsSubmitting(true);
       isUpdatingPasswordRef.current = true;
 
-      // Clean recovery URL immediately before update so background re-renders don't trigger error popups
-      window.history.replaceState(null, '', '/login');
-
       await updateUserPassword(newPassword);
 
       // Clean recovery state
@@ -1463,26 +1460,50 @@ export default function AuthPage({ currentPath, onNavigate }) {
     } catch (err) {
       safeSession.removeItem('srmart_login_flash_success');
       const errLower = (err?.message || '').toLowerCase();
-      const isExp = errLower.includes('expired') || errLower.includes('session') || errLower.includes('jwt') || errLower.includes('claim');
-      const expMsg = isExp
-        ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
-        : (normalizeError(err, 'auth').userMessage || 'Failed to update password. Your recovery link may have expired.');
 
-      safeSession.setItem('srmart_login_flash_error', expMsg);
-      if (cancelPasswordRecovery) await cancelPasswordRecovery().catch(() => {});
-      safeSession.removeItem('isRecoveryTabOwner');
-      safeSession.removeItem('isPasswordRecovery');
-      safeSession.removeItem('recoveryEmail');
-      safeStorage.removeItem('srmart_active_recovery_token');
-      safeStorage.removeItem('srmart_active_recovery_session');
-      safeStorage.removeItem('srmart_auth_session');
-      if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
-      setIsForgotPassword(false);
-      setRecoveryStage('request');
-      setIsRegister(false);
-      window.history.replaceState(null, '', '/login');
-      showError(expMsg);
-      handleNav('/login', null, { replace: true });
+      const isDifferentPasswordErr =
+        errLower.includes('different') ||
+        errLower.includes('same_password') ||
+        errLower.includes('same as old') ||
+        errLower.includes('should be different') ||
+        errLower.includes('new password should');
+
+      const isWeakPasswordErr =
+        errLower.includes('weak') ||
+        errLower.includes('least 6') ||
+        errLower.includes('characters') ||
+        errLower.includes('pwned');
+
+      const isTokenExpired =
+        !isDifferentPasswordErr &&
+        !isWeakPasswordErr &&
+        (errLower.includes('expired') ||
+          errLower.includes('otp') ||
+          errLower.includes('already been used') ||
+          errLower.includes('no longer valid') ||
+          errLower.includes('claim'));
+
+      let displayErr = 'Failed to update password. Please try again.';
+      if (isDifferentPasswordErr) {
+        displayErr = 'New password must be different from your old password.';
+      } else if (isWeakPasswordErr) {
+        displayErr = 'Password is too weak. Please use at least 6 characters.';
+      } else if (isTokenExpired) {
+        displayErr = 'Your password reset link has expired (valid for 1 hour only). Please request a new one.';
+      } else if (err?.message && !err.message.includes('object Object')) {
+        displayErr = err.message;
+      }
+
+      // DO NOT kick the user out to /login! Keep the user right on the Update Password form!
+      showError(displayErr);
+
+      // Only if the token itself is expired do we clean the recovery tab flags
+      if (isTokenExpired) {
+        safeSession.removeItem('isRecoveryTabOwner');
+        safeSession.removeItem('isPasswordRecovery');
+        safeSession.removeItem('recoveryEmail');
+        if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+      }
     } finally {
       setIsSubmitting(false);
       isUpdatingPasswordRef.current = false;
@@ -1898,26 +1919,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       <div 
                         key={errorShakeKey}
                         role="alert" 
-                        className="p-3 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex flex-col gap-1.5 shadow-xs text-left"
+                        className="p-3 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex items-center gap-2 shadow-xs text-left"
                       >
-                        <div className="flex items-center gap-2">
-                          <span className="text-base flex-shrink-0">⚠️</span>
-                          <span>{errorMessage}</span>
-                        </div>
-                        {(errorMessage.toLowerCase().includes('expired') || errorMessage.toLowerCase().includes('session') || errorMessage.toLowerCase().includes('invalid')) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRecoveryStage('request');
-                              setErrorMessage('');
-                              setNewPassword('');
-                              setConfirmNewPassword('');
-                            }}
-                            className="mt-1 text-xs font-bold text-red-800 underline hover:text-black text-left cursor-pointer"
-                          >
-                            → Send a fresh password reset email
-                          </button>
-                        )}
+                        <span className="text-base flex-shrink-0">⚠️</span>
+                        <span>{errorMessage}</span>
                       </div>
                     )}
                     {successMessage && isForgotPassword && (

@@ -115,6 +115,20 @@ function resolveNormalizedError(error, context = 'general') {
         isNetwork: false,
       };
     }
+    if (
+      msgLower.includes('different') ||
+      msgLower.includes('same_password') ||
+      msgLower.includes('same as old') ||
+      msgLower.includes('should be different') ||
+      msgLower.includes('new password should')
+    ) {
+      return {
+        title: 'New Password Required',
+        message: 'New password must be different from your old password.',
+        category: ERROR_CATEGORIES.VALIDATION,
+        isNetwork: false,
+      };
+    }
     if (msgLower.includes('weak_password') || msgLower.includes('password should be at least')) {
       return {
         title: 'Weak password',

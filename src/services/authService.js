@@ -60,6 +60,15 @@ export function formatAuthError(error) {
   }
 
   // Password Requirements
+  if (
+    msg.includes('different') ||
+    msg.includes('same_password') ||
+    msg.includes('same as old') ||
+    msg.includes('should be different') ||
+    msg.includes('new password should')
+  ) {
+    return 'New password must be different from your old password.';
+  }
   if (msg.includes('Password should be at least')) {
     return 'Password must be at least 6 characters long.';
   }
