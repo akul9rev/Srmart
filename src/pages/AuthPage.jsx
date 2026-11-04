@@ -171,6 +171,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isUpdatingPasswordRef = useRef(false);
   const isSubmittingRecoveryRef = useRef(false);
+  const isCancellingRecoveryRef = useRef(false);
+  const hasShownSessionEstablishedToastRef = useRef(false);
 
   // Synchronize recovery input state with sessionStorage so reloads & tab switching keep current view
   useEffect(() => {
@@ -296,6 +298,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const savedStage = safeSession.getItem('srmart_recovery_stage');
     if (savedStage === 'confirm') {
       return safeSession.getItem('srmart_recovery_success_msg') || 'If an account exists with this email, a password recovery link has been sent to your inbox.';
+    }
+    if (isRecoveryIncoming || safeSession.getItem('isPasswordRecovery') === 'true') {
+      return 'Secure recovery session established. Please set your new password below.';
     }
     return '';
   });
@@ -507,7 +512,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       (safeSession.getItem('srmart_recovery_stage') === 'confirm' && Boolean(safeSession.getItem('srmart_forgot_email')));
 
     if (currentPath && currentPath.includes('type=recovery')) {
-      if (!isTokenAlreadyUsedSync) {
+      if (!isTokenAlreadyUsedSync && !isCancellingRecoveryRef.current) {
         setIsForgotPassword(true);
         setRecoveryStage('reset');
         safeSession.setItem('isPasswordRecovery', 'true');
@@ -515,6 +520,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         if (setIsPasswordRecoveryMode) {
           setIsPasswordRecoveryMode(true);
         }
+        setSuccessMessage('Secure recovery session established. Please set your new password below.');
       }
     } else if (currentPath === '/forgot-password') {
       setIsForgotPassword(true);
@@ -657,12 +663,14 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
 
     const hasRecoveryIntent =
-      hash.includes('type=recovery') ||
-      search.includes('type=recovery') ||
-      (currentPath && currentPath.includes('type=recovery')) ||
-      isPasswordRecoveryMode ||
-      safeSession.getItem('isRecoveryTabOwner') === 'true' ||
-      safeSession.getItem('isPasswordRecovery') === 'true';
+      !isCancellingRecoveryRef.current && (
+        hash.includes('type=recovery') ||
+        search.includes('type=recovery') ||
+        (currentPath && currentPath.includes('type=recovery')) ||
+        isPasswordRecoveryMode ||
+        safeSession.getItem('isRecoveryTabOwner') === 'true' ||
+        safeSession.getItem('isPasswordRecovery') === 'true'
+      );
 
     if (hasRecoveryIntent) {
       let isCancelled = false;
@@ -830,7 +838,19 @@ export default function AuthPage({ currentPath, onNavigate }) {
           if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(true);
           setIsForgotPassword(true);
           setRecoveryStage('reset');
-          setSuccessMessage('Secure recovery session established. Please set your new password below.');
+          const establishedMsg = 'Secure recovery session established. Please set your new password below.';
+          setSuccessMessage(establishedMsg);
+          safeSession.setItem('srmart_recovery_success_msg', establishedMsg);
+          if (!hasShownSessionEstablishedToastRef.current) {
+            hasShownSessionEstablishedToastRef.current = true;
+            if (showToast) {
+              showToast({
+                type: 'success',
+                title: 'Security Session Established',
+                message: establishedMsg,
+              });
+            }
+          }
         } catch (e) {
           if (!isCancelled && !isUpdatingPasswordRef.current) {
             window.history.replaceState(null, '', '/login');
@@ -862,24 +882,26 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
   }, [currentPath, isPasswordRecoveryMode]);
 
-  const handleTabSwitch = async (toRegister) => {
+  const handleTabSwitch = (toRegister) => {
+    isCancellingRecoveryRef.current = true;
+    hasShownSessionEstablishedToastRef.current = false;
     const isRecoveryActive =
       isPasswordRecoveryMode ||
       recoveryStage === 'reset' ||
       safeSession.getItem('isPasswordRecovery') === 'true' ;
 
     if (isRecoveryActive) {
+      safeSession.removeItem('isPasswordRecovery');
+      safeSession.removeItem('isRecoveryTabOwner');
+      safeSession.removeItem('recoveryEmail');
+      safeStorage.removeItem('srmart_active_recovery_token');
+      safeStorage.removeItem('srmart_active_recovery_session');
+      safeStorage.removeItem('srmart_auth_session');
+      if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
       if (cancelPasswordRecovery) {
-        await cancelPasswordRecovery();
+        cancelPasswordRecovery().catch(() => {});
       } else {
-        safeSession.removeItem('isPasswordRecovery');
-        safeSession.removeItem('recoveryEmail');
-        safeStorage.removeItem('srmart_active_recovery_token');
-        safeStorage.removeItem('srmart_active_recovery_session');
-        safeStorage.removeItem('srmart_auth_session');
-        if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
-        try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
-        if (logoutUser) await logoutUser({ scope: 'local' });
+        try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
       }
     }
     const isConfirmActive =
@@ -897,7 +919,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setErrorMessage('');
     setSuccessMessage('');
     const targetPath = toRegister ? '/register' : (isConfirmActive ? '/forgot-password' : '/login');
+    window.history.replaceState(null, '', targetPath);
     handleNav(targetPath, null, { replace: true });
+
+    setTimeout(() => {
+      isCancellingRecoveryRef.current = false;
+    }, 1000);
   };
 
   const finishAuthAndRedirect = () => {
@@ -1510,10 +1537,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
   };
 
-  const handleReturnToLogin = async () => {
-    const isResetStage = recoveryStage === 'reset' || isPasswordRecoveryMode;
-    setIsForgotPassword(false);
-    setRecoveryStage('request');
+  const handleReturnToLogin = (e) => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    isCancellingRecoveryRef.current = true;
+    hasShownSessionEstablishedToastRef.current = false;
+
+    // 1. Synchronously purge all recovery flags immediately
     safeSession.removeItem('srmart_recovery_stage');
     safeSession.removeItem('srmart_is_forgot_password');
     safeSession.removeItem('srmart_forgot_email');
@@ -1524,6 +1553,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
     safeStorage.removeItem('srmart_latest_recovery_email');
     safeStorage.removeItem('srmart_active_recovery_token');
     safeStorage.removeItem('srmart_active_recovery_session');
+
+    // 2. Synchronously clear form states
+    setIsForgotPassword(false);
+    setRecoveryStage('request');
+    setIsRegister(false);
     if (setIsPasswordRecoveryMode) {
       setIsPasswordRecoveryMode(false);
     }
@@ -1532,11 +1566,21 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setConfirmNewPassword('');
     setErrorMessage('');
     setSuccessMessage('');
-    if (isResetStage && cancelPasswordRecovery) {
-      try { await cancelPasswordRecovery(); } catch (e) {}
-    }
+
+    // 3. Synchronously update URL and navigate so currentPath updates instantly with zero glitch
     window.history.replaceState(null, '', '/login');
     handleNav('/login', null, { replace: true });
+
+    // 4. Background sign-out and channel notification (non-blocking)
+    if (cancelPasswordRecovery) {
+      cancelPasswordRecovery().catch(() => {});
+    } else {
+      try { supabase.auth.signOut({ scope: 'local' }); } catch (err) {}
+    }
+
+    setTimeout(() => {
+      isCancellingRecoveryRef.current = false;
+    }, 1000);
   };
 
   if (currentUser && !isForgotPassword && recoveryStage !== 'reset') {
