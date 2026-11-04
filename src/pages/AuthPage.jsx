@@ -1592,42 +1592,36 @@ export default function AuthPage({ currentPath, onNavigate }) {
       
       {/* Top Header Bar (Exact Homepage Logo & Styling) */}
       <header className="w-full max-w-6xl px-6 sm:px-10 py-6 pt-safe-top flex items-center justify-between">
-        <a 
-          href="/" 
-          onClick={async (e) => {
-            if (e) e.preventDefault();
-            const isRecoveryActive =
-              isPasswordRecoveryMode ||
-              recoveryStage === 'reset' ||
-              safeSession.getItem('isPasswordRecovery') === 'true' ;
-
-            if (isRecoveryActive) {
-              if (cancelPasswordRecovery) {
-                await cancelPasswordRecovery();
-              } else {
-                safeSession.removeItem('isPasswordRecovery');
-                safeSession.removeItem('recoveryEmail');
-                safeStorage.removeItem('srmart_active_recovery_token');
-                safeStorage.removeItem('srmart_active_recovery_session');
-                safeStorage.removeItem('srmart_auth_session');
-                if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
-                try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) {}
-              }
-              window.history.replaceState(null, '', '/');
-            }
-            handleNav('/');
-          }} 
-          className="flex items-center gap-2.5 group cursor-pointer"
-        >
-          <img 
-            src="/images/logo-icon.png?v=restore-2" 
-            alt="SRMART Logo" 
-            className="w-8 h-8 object-contain transition-transform group-hover:scale-105" 
-          />
-          <span className="font-unica text-2xl sm:text-[26px] leading-none text-black tracking-wider uppercase font-normal">
-            SR<span className="text-[#70D100]">MART</span>
-          </span>
-        </a>
+        {recoveryStage === 'reset' || isPasswordRecoveryMode ? (
+          <div className="flex items-center gap-2.5 select-none cursor-default" title="SRMART">
+            <img 
+              src="/images/logo-icon.png?v=restore-2" 
+              alt="SRMART Logo" 
+              className="w-8 h-8 object-contain select-none" 
+            />
+            <span className="font-unica text-2xl sm:text-[26px] leading-none text-black tracking-wider uppercase font-normal select-none">
+              SR<span className="text-[#70D100]">MART</span>
+            </span>
+          </div>
+        ) : (
+          <a 
+            href="/" 
+            onClick={(e) => {
+              if (e) e.preventDefault();
+              handleNav('/');
+            }} 
+            className="flex items-center gap-2.5 group cursor-pointer"
+          >
+            <img 
+              src="/images/logo-icon.png?v=restore-2" 
+              alt="SRMART Logo" 
+              className="w-8 h-8 object-contain transition-transform group-hover:scale-105" 
+            />
+            <span className="font-unica text-2xl sm:text-[26px] leading-none text-black tracking-wider uppercase font-normal">
+              SR<span className="text-[#70D100]">MART</span>
+            </span>
+          </a>
+        )}
 
         {!(recoveryStage === 'reset' || isPasswordRecoveryMode) && (
           <button 
