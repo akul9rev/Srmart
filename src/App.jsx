@@ -258,7 +258,7 @@ export default function App() {
         return '/login';
       }
 
-      if (isRecoveryRequested && isAuth) {
+      if (isRecoveryRequested) {
         return '/login?type=recovery';
       }
       return full;
@@ -321,12 +321,16 @@ export default function App() {
           nextPath.includes('type=recovery')
         );
       const hasActiveRecovery =
-        typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true';
+        typeof sessionStorage !== 'undefined' && (
+          sessionStorage.getItem('isPasswordRecovery') === 'true' ||
+          sessionStorage.getItem('isRecoveryTabOwner') === 'true'
+        );
       const hasFreshToken =
         window.location.hash.includes('access_token') ||
-        window.location.search.includes('access_token');
+        window.location.search.includes('access_token') ||
+        (typeof sessionStorage !== 'undefined' && Boolean(sessionStorage.getItem('srmart_initial_recovery_token')));
 
-      if (isPoppedRecovery && !hasActiveRecovery && !hasFreshToken) {
+      if (isPoppedRecovery && !hasActiveRecovery && !hasFreshToken && !nextPath.includes('type=recovery')) {
         window.history.replaceState(null, '', '/login');
         setCurrentPath('/login');
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -502,7 +506,7 @@ export default function App() {
       case '/signup':
       case '/auth':
       case '/forgot-password':
-        return <AuthPage currentPath={cleanPath} onNavigate={navigate} />;
+        return <AuthPage currentPath={currentPath} onNavigate={navigate} />;
       case '/publish':
       case '/sell':
       case '/post':

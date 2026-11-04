@@ -2146,13 +2146,9 @@ export function MarketplaceProvider({ children }) {
             const tokenSig = getTokenSignature(session.access_token);
             const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
             const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
-            const userId = session.user?.id;
-            const lastReset = userId ? localStorage.getItem(`srmart_last_password_reset_${userId}`) : null;
             const jwt = decodeJwtPayload(session.access_token);
             const isExpired = (session.expires_at && nowSec > session.expires_at) || (jwt?.iat && (nowSec - jwt.iat > 3600));
-            const isAlreadyConsumed =
-              Boolean(localStorage.getItem(usedTokenKey)) ||
-              Boolean(lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000));
+            const isAlreadyConsumed = Boolean(localStorage.getItem(usedTokenKey));
 
             if (isAlreadyConsumed || isExpired) {
               const expMsg = isExpired
@@ -2440,12 +2436,7 @@ export function MarketplaceProvider({ children }) {
           const tokenSig = getTokenSignature(session.access_token);
           const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
           const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
-          const userId = session.user?.id;
-          const lastReset = userId ? localStorage.getItem(`srmart_last_password_reset_${userId}`) : null;
-          if (
-            localStorage.getItem(usedTokenKey) ||
-            (lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000))
-          ) {
+          if (localStorage.getItem(usedTokenKey)) {
             isValidRecovery = false;
           }
         }

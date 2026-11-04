@@ -74,6 +74,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   // Password Recovery States (Clean Supabase Auth Recovery Flow)
   const isRecoveryIncoming = typeof window !== 'undefined' && (
+    (currentPath && currentPath.includes('type=recovery')) ||
     window.location.search.includes('type=recovery') ||
     window.location.hash.includes('type=recovery') ||
     (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isPasswordRecovery') === 'true' || sessionStorage.getItem('isRecoveryTabOwner') === 'true'))
@@ -90,9 +91,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (rawToken) {
         const tokenSig = getTokenSignature(rawToken);
         const usedKey = `srmart_used_recovery_${tokenSig}`;
-        const lastResetTime = Number(localStorage.getItem('srmart_last_password_reset_time') || 0);
-        const jwt = decodeJwtPayload(rawToken);
-        if (localStorage.getItem(usedKey) || (lastResetTime > 0 && jwt?.iat && (jwt.iat * 1000 < lastResetTime - 5000))) {
+        if (localStorage.getItem(usedKey)) {
           return true;
         }
       }
@@ -103,20 +102,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const isRecoveryContext =
         search.includes('type=recovery') || hash.includes('type=recovery') ||
         urlParams.get('error_code') === 'otp_expired' || hashParams.get('error_code') === 'otp_expired' ||
-        (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('otp') ||
-        Boolean(rawToken);
+        (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('otp');
 
       if (hasUrlError && isRecoveryContext) {
         return true;
-      }
-      // If URL has type=recovery, but there is NO access token and this tab is NOT in active recovery, it is a stale/back-button recovery link!
-      if ((search.includes('type=recovery') || hash.includes('type=recovery')) && !rawToken) {
-        const isTabActiveRecovery =
-          (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isPasswordRecovery') === 'true' || sessionStorage.getItem('isRecoveryTabOwner') === 'true')) ||
-          (typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('srmart_recovery_in_progress')));
-        if (!isTabActiveRecovery) {
-          return true;
-        }
       }
     } catch (e) {}
     return false;
@@ -129,7 +118,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return true;
     }
     if (currentPath === '/forgot-password') return true;
-    if (currentPath === '/login' || currentPath === '/register' || currentPath === '/signup') {
+    if (currentPath.includes('type=recovery') || currentPath === '/login' || currentPath === '/register' || currentPath === '/signup') {
       return Boolean(isRecoveryIncoming);
     }
     return Boolean(isRecoveryIncoming);
@@ -144,8 +133,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (currentPath === '/forgot-password') {
       return savedStage === 'confirm' ? 'confirm' : 'request';
     }
+    if (currentPath.includes('type=recovery')) return isRecoveryIncoming ? 'reset' : 'request';
     if ((currentPath === '/login' || currentPath === '/register') && !isRecoveryIncoming) return 'request';
-    return 'request';
+    return isRecoveryIncoming ? 'reset' : 'request';
   });
   const [forgotEmail, setForgotEmail] = useState(() => {
     return safeSession.getItem('srmart_forgot_email') || '';
@@ -462,13 +452,14 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const hash = typeof window !== 'undefined' ? window.location.hash || '' : '';
     const search = typeof window !== 'undefined' ? window.location.search || '' : '';
     const isRecoveryFlow =
-      (isPasswordRecoveryMode && !isTokenAlreadyUsedSync) ||
-      isForgotPassword ||
+      Boolean(isPasswordRecoveryMode && !isTokenAlreadyUsedSync) ||
+      Boolean(isForgotPassword) ||
       recoveryStage === 'reset' ||
-      currentPath === '/forgot-password' ||
-      ((search.includes('type=recovery') || hash.includes('type=recovery')) && !isTokenAlreadyUsedSync) ||
+      recoveryStage === 'confirm' ||
+      Boolean(currentPath && (currentPath === '/forgot-password' || currentPath.includes('type=recovery'))) ||
+      Boolean((search.includes('type=recovery') || hash.includes('type=recovery')) && !isTokenAlreadyUsedSync) ||
       safeSession.getItem('isPasswordRecovery') === 'true' ||
-      safeSession.getItem('isRecoveryTabOwner') === 'true' ;
+      safeSession.getItem('isRecoveryTabOwner') === 'true';
 
     const isLoginFlash = safeSession.getItem('srmart_login_flash_success');
     const isGoogleAuth =
@@ -476,7 +467,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       currentUser?.app_metadata?.provider === 'google' ||
       currentUser?.identities?.some((id) => id.provider === 'google');
 
-    if (currentUser && (isGoogleAuth || (!isRecoveryFlow && !isLoginFlash))) {
+    if (currentUser && !isRecoveryFlow && !isLoginFlash) {
       const isProfileIncomplete =
         !currentUser.department ||
         currentUser.department === 'Engineering' ||
@@ -502,19 +493,30 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const hash = window.location.hash || '';
     const search = window.location.search || '';
     const hasIncomingRecoveryToken =
-      (hash.includes('type=recovery') || search.includes('type=recovery')) &&
+      (hash.includes('type=recovery') || search.includes('type=recovery') || (currentPath && currentPath.includes('type=recovery')) || safeSession.getItem('isRecoveryTabOwner') === 'true') &&
       !isTokenAlreadyUsedSync;
 
     const isRecoveryActive =
       isPasswordRecoveryMode ||
-      (recoveryStage === 'reset' && safeSession.getItem('isPasswordRecovery') === 'true') ||
-      safeSession.getItem('isPasswordRecovery') === 'true' ;
+      recoveryStage === 'reset' ||
+      safeSession.getItem('isPasswordRecovery') === 'true' ||
+      safeSession.getItem('isRecoveryTabOwner') === 'true';
 
     const hasActiveConfirmSession =
       recoveryStage === 'confirm' ||
       (safeSession.getItem('srmart_recovery_stage') === 'confirm' && Boolean(safeSession.getItem('srmart_forgot_email')));
 
-    if (currentPath === '/forgot-password') {
+    if (currentPath && currentPath.includes('type=recovery')) {
+      if (!isTokenAlreadyUsedSync) {
+        setIsForgotPassword(true);
+        setRecoveryStage('reset');
+        safeSession.setItem('isPasswordRecovery', 'true');
+        safeSession.setItem('isRecoveryTabOwner', 'true');
+        if (setIsPasswordRecoveryMode) {
+          setIsPasswordRecoveryMode(true);
+        }
+      }
+    } else if (currentPath === '/forgot-password') {
       setIsForgotPassword(true);
       const savedStage = safeSession.getItem('srmart_recovery_stage');
       if (savedStage === 'confirm') {
@@ -553,7 +555,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setRecoveryStage('confirm');
       setIsRegister(false);
     } else if (isReg) {
-      if (!hasActiveConfirmSession) {
+      if (!hasActiveConfirmSession && !hasIncomingRecoveryToken && !isRecoveryActive) {
         safeSession.removeItem('srmart_is_forgot_password');
         safeSession.removeItem('srmart_recovery_stage');
         safeSession.removeItem('srmart_forgot_email');
@@ -632,13 +634,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (rawToken) {
       const tokenSig = getTokenSignature(rawToken);
       const usedKey = `srmart_used_recovery_${tokenSig}`;
-      const lastResetTime = Number(safeStorage.getItem('srmart_last_password_reset_time') || 0);
       const isTokenUsed = safeStorage.getItem(usedKey);
-      const jwt = decodeJwtPayload(rawToken);
-      const wasResetAfterToken = lastResetTime > 0 && jwt?.iat && (jwt.iat * 1000 < lastResetTime - 5000);
 
-      if (isTokenUsed || wasResetAfterToken) {
-        const nowSec = Math.floor(Date.now() / 1000);
+      if (isTokenUsed) {
         window.history.replaceState(null, '', '/login');
         safeSession.removeItem('isPasswordRecovery');
         safeSession.removeItem('recoveryEmail');
@@ -653,11 +651,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         }
         setIsForgotPassword(false);
         setRecoveryStage('request');
-        if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
-          showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
-        } else {
-          showError('This password reset link has already been used. Please request a new one.');
-        }
+        showError('This password reset link has already been used. Please request a new one.');
         return;
       }
     }
@@ -665,6 +659,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const hasRecoveryIntent =
       hash.includes('type=recovery') ||
       search.includes('type=recovery') ||
+      (currentPath && currentPath.includes('type=recovery')) ||
       isPasswordRecoveryMode ||
       safeSession.getItem('isRecoveryTabOwner') === 'true' ||
       safeSession.getItem('isPasswordRecovery') === 'true';
@@ -674,8 +669,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
       const verifySession = async () => {
         try {
-          // If token was already used or stale back-button recovery navigation:
-          if (isTokenAlreadyUsedSync || (!isPasswordRecoveryMode && safeSession.getItem('isPasswordRecovery') !== 'true' && !hash.includes('access_token') && !search.includes('access_token'))) {
+          // If token was already used:
+          if (isTokenAlreadyUsedSync) {
             window.history.replaceState(null, '', '/login');
             safeSession.removeItem('isPasswordRecovery');
             safeSession.removeItem('recoveryEmail');
@@ -684,9 +679,20 @@ export default function AuthPage({ currentPath, onNavigate }) {
             showError('This password reset link has already been used or is no longer valid. Please sign in or request a new one.');
             return;
           }
-          let { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+
+          // Poll up to 6 times (300ms intervals = 1.8 seconds max) to allow Supabase GoTrue to complete session setup from URL hash
+          let session = null;
+          let sessionErr = null;
+          for (let attempt = 0; attempt < 6; attempt++) {
+            if (isCancelled || isUpdatingPasswordRef.current) return;
+            const { data: sessionData, error: err } = await supabase.auth.getSession();
+            session = sessionData?.session;
+            sessionErr = err;
+            if (session?.user) break;
+            await new Promise((r) => setTimeout(r, 300));
+          }
+
           if (isCancelled || isUpdatingPasswordRef.current) return;
-          let session = sessionData?.session;
 
           // Google / OAuth users must NEVER be processed as recovery sessions
           if (
@@ -696,43 +702,47 @@ export default function AuthPage({ currentPath, onNavigate }) {
             return;
           }
 
-          if (!session && (hash.includes('access_token') || search.includes('type=recovery') || hash.includes('type=recovery'))) {
-            // Give Supabase hash-processing a brief moment before concluding no session
-            await new Promise((r) => setTimeout(r, 350));
-            if (isCancelled || isUpdatingPasswordRef.current) return;
-            const { data: retryData, error: retryErr } = await supabase.auth.getSession();
-            session = retryData?.session;
-            sessionErr = retryErr || sessionErr;
-          }
-
           if (sessionErr || !session || !session.user) {
+            const now = Date.now();
+            const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+            const reqTime = Number(reqParam || safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
+            const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
+            const isExplicitOtpExpired =
+              hashParams.get('error_code') === 'otp_expired' ||
+              urlParams.get('error_code') === 'otp_expired' ||
+              (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('expired');
+
+            if (isExplicitOtpExpired || isExpiredByTime) {
+              window.history.replaceState(null, '', '/login');
+              safeSession.removeItem('isPasswordRecovery');
+              safeSession.removeItem('recoveryEmail');
+              if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
+              setIsForgotPassword(false);
+              setRecoveryStage('request');
+              const errorText = 'Your password reset link has expired (valid for 1 hour only). Please request a new one.';
+              safeSession.setItem('srmart_login_flash_error', errorText);
+              showError(errorText);
+              return;
+            }
+
+            // If there's active recovery intent, DO NOT immediately kick user to /login
+            if (safeSession.getItem('isRecoveryTabOwner') === 'true' || (currentPath && currentPath.includes('type=recovery'))) {
+              setIsForgotPassword(true);
+              setRecoveryStage('reset');
+              return;
+            }
+
             window.history.replaceState(null, '', '/login');
             safeSession.removeItem('isPasswordRecovery');
             safeSession.removeItem('recoveryEmail');
             if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
             setIsForgotPassword(false);
             setRecoveryStage('request');
-
-            const now = Date.now();
-            const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
-            const reqTime = Number(reqParam || safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
-            const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
-            const isExpired =
-              hashParams.get('error_code') === 'otp_expired' ||
-              urlParams.get('error_code') === 'otp_expired' ||
-              (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('expired') ||
-              isExpiredByTime;
-
-            const errorText = isExpired
-              ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
-              : 'This password reset link has already been used or is expired. Please sign in or request a new one.';
-            safeSession.setItem('srmart_login_flash_error', errorText);
-            showError(errorText);
+            showError('This password reset link has already been used or is no longer valid. Please sign in or request a new one.');
             return;
           }
 
           // CRITICAL SECURITY CHECK: The active session MUST be a genuine recovery session!
-          // A regular user login session (e.g. after signing in or OAuth) CANNOT reset password via this route!
           const isGenuineRecovery = isRecoverySession(session);
           if (!isGenuineRecovery) {
             window.history.replaceState(null, '', '/login');
@@ -769,8 +779,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
             window.history.replaceState(null, '', '/login');
             safeSession.removeItem('isPasswordRecovery');
             safeSession.removeItem('recoveryEmail');
-            safeStorage.removeItem('srmart_active_recovery_token');
-            safeStorage.removeItem('srmart_active_recovery_session');
             if (cancelPasswordRecovery) {
               cancelPasswordRecovery().catch(() => {});
             } else {
@@ -790,10 +798,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
           const tokenSig = getTokenSignature(session.access_token);
           const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
           const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
-          const lastReset = safeStorage.getItem(`srmart_last_password_reset_${userId}`);
-          const isConsumed =
-            safeStorage.getItem(usedTokenKey) ||
-            (lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000));
+          const isConsumed = Boolean(safeStorage.getItem(usedTokenKey));
 
           if (isConsumed) {
             window.history.replaceState(null, '', '/login');
@@ -816,9 +821,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
           // 3. Valid unconsumed recovery session
           const recEmail = session.user.email || safeSession.getItem('recoveryEmail') || '';
-          if (recEmail) setForgotEmail(recEmail);
+          if (recEmail) {
+            setForgotEmail(recEmail);
+            setLoginEmail(recEmail);
+          }
           safeSession.setItem('isRecoveryTabOwner', 'true');
           safeSession.setItem('isPasswordRecovery', 'true');
+          if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(true);
           setIsForgotPassword(true);
           setRecoveryStage('reset');
           setSuccessMessage('Secure recovery session established. Please set your new password below.');

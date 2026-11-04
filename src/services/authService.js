@@ -1154,11 +1154,6 @@ export const authService = {
       throw new Error('This password reset link has already been used. Please request a new one.');
     }
 
-    const lastReset = localStorage.getItem(`srmart_last_password_reset_${userId}`);
-    if (lastReset && jwtPayload?.iat && (jwtPayload.iat * 1000 < Number(lastReset) - 5000)) {
-      throw new Error('This password reset link has already been used. Please request a new one.');
-    }
-
     // 4. Update the password
     const { data, error } = await supabase.auth.updateUser({
       password: newPassword,
@@ -1276,13 +1271,6 @@ export function isRecoverySession(session) {
         if (typeof localStorage !== 'undefined' && localStorage.getItem(usedTokenKey)) {
           return false;
         }
-        const userId = session.user?.id;
-        if (userId && typeof localStorage !== 'undefined') {
-          const lastReset = localStorage.getItem(`srmart_last_password_reset_${userId}`);
-          if (lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000)) {
-            return false;
-          }
-        }
         return true;
       }
     }
@@ -1293,13 +1281,6 @@ export function isRecoverySession(session) {
     const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
     if (typeof localStorage !== 'undefined' && localStorage.getItem(usedTokenKey)) {
       return false;
-    }
-    const userId = session.user?.id;
-    if (userId && typeof localStorage !== 'undefined') {
-      const lastReset = localStorage.getItem(`srmart_last_password_reset_${userId}`);
-      if (lastReset && jwt?.iat && (jwt.iat * 1000 < Number(lastReset) - 5000)) {
-        return false;
-      }
     }
 
     if (typeof sessionStorage !== 'undefined' && (
