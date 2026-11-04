@@ -567,7 +567,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.removeItem('srmart_is_forgot_password');
       safeSession.removeItem('srmart_recovery_stage');
       safeSession.removeItem('srmart_forgot_email');
-      safeSession.setItem('srmart_has_exited_set_password', 'true');
       safeSession.removeItem('isPasswordRecovery');
       safeSession.removeItem('recoveryEmail');
       safeStorage.removeItem('srmart_active_recovery_token');
@@ -615,6 +614,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
 
     if (isUpdatingPasswordRef.current || recoveryStage === 'success') {
+      return;
+    }
+
+    // A normally authenticated logged-in user must NEVER have their session wiped by recovery error checks!
+    if (currentUser && !isPasswordRecoveryMode && safeSession.getItem('isPasswordRecovery') !== 'true') {
       return;
     }
 
@@ -980,7 +984,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.removeItem('srmart_is_forgot_password');
       safeSession.removeItem('srmart_recovery_stage');
       safeSession.removeItem('srmart_forgot_email');
-      safeSession.setItem('srmart_has_exited_set_password', 'true');
       setIsForgotPassword(false);
       setRecoveryStage('request');
     }

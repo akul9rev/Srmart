@@ -320,8 +320,30 @@ export default function App() {
       const nextPath = (window.location.pathname + window.location.search) || '/';
       const cleanNext = nextPath.split('?')[0];
 
-      // CRITICAL SECURITY HARDENING: If popping back into type=recovery
+      // Check if user is currently authenticated
+      const hasAuthSession = typeof localStorage !== 'undefined' && Boolean(
+        localStorage.getItem('srmart_auth_session')
+      );
+      const isTabInActiveRecovery = typeof sessionStorage !== 'undefined' && (
+        sessionStorage.getItem('isPasswordRecovery') === 'true' ||
+        sessionStorage.getItem('isRecoveryTabOwner') === 'true'
+      );
+      const isUserAuthenticated = hasAuthSession && !isTabInActiveRecovery;
+
       const isAuthTarget = cleanNext === '/login' || cleanNext === '/register' || cleanNext === '/signup' || cleanNext === '/auth' || cleanNext === '/forgot-password';
+
+      // IF USER IS ALREADY LOGGED IN:
+      // Pressing back button into /login, /register, or recovery MUST NEVER LOG THEM OUT!
+      if (isUserAuthenticated && isAuthTarget) {
+        const safeReturn = exited && !exited.startsWith('/login') && !exited.startsWith('/register') && !exited.startsWith('/forgot-password')
+          ? exited
+          : '/browse';
+        window.history.pushState(null, '', safeReturn);
+        setCurrentPath(safeReturn);
+        return;
+      }
+
+      // CRITICAL SECURITY HARDENING: If popping back into type=recovery
       const isPoppedRecovery =
         isAuthTarget && (
           window.location.search.includes('type=recovery') ||
@@ -331,7 +353,7 @@ export default function App() {
       const hasExitedSetPassword = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_has_exited_set_password') === 'true';
 
       // Once user leaves set password page, never let popstate restore recovery! Throw them directly at login page!
-      if (hasExitedSetPassword && isPoppedRecovery) {
+      if (!isUserAuthenticated && hasExitedSetPassword && isPoppedRecovery) {
         try {
           sessionStorage.removeItem('srmart_initial_recovery_token');
           sessionStorage.removeItem('isPasswordRecovery');
@@ -341,8 +363,6 @@ export default function App() {
           sessionStorage.removeItem('srmart_login_flash_error');
           localStorage.removeItem('srmart_active_recovery_token');
           localStorage.removeItem('srmart_active_recovery_session');
-          localStorage.removeItem('srmart_auth_session');
-          try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
         } catch (e) {}
         window.history.replaceState(null, '', '/login');
         setCurrentPath('/login');
