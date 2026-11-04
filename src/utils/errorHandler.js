@@ -138,12 +138,22 @@ function resolveNormalizedError(error, context = 'general') {
       };
     }
     if (
-      (msgLower.includes('otp') || msgLower.includes('recovery') || msgLower.includes('reset link') || msgLower.includes('reset password')) ||
-      (msgLower.includes('token') && (msgLower.includes('expired') || msgLower.includes('invalid') || msgLower.includes('used')) && !msgLower.includes('google') && !msgLower.includes('id_token') && !msgLower.includes('oauth'))
+      msgLower.includes('recovery') ||
+      msgLower.includes('reset link') ||
+      msgLower.includes('reset password') ||
+      (context === 'recovery' && (msgLower.includes('otp') || msgLower.includes('expired') || msgLower.includes('token') || msgLower.includes('used')))
     ) {
       return {
         title: 'Link expired',
         message: 'Your reset link has expired. Please request a new one.',
+        category: ERROR_CATEGORIES.AUTH,
+        isNetwork: false,
+      };
+    }
+    if (msgLower.includes('token') || msgLower.includes('session missing') || msgLower.includes('auth session')) {
+      return {
+        title: 'Session Notice',
+        message: 'Your session has expired or is invalid. Please sign in again.',
         category: ERROR_CATEGORIES.AUTH,
         isNetwork: false,
       };

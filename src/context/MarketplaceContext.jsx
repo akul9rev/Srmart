@@ -2523,7 +2523,7 @@ export function MarketplaceProvider({ children }) {
         sessionStorage.getItem('isPasswordRecovery') !== 'true' &&
         !isRecoverySession(session) &&
         !isPasswordRecoveryMode &&
-        !isRecoveryUrlOrEvent
+        !hasUrlRecovery
       ) {
         if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_prevent_auto_login_after_reset') === 'true') {
           sessionStorage.removeItem('srmart_prevent_auto_login_after_reset');
@@ -5888,13 +5888,21 @@ export function MarketplaceProvider({ children }) {
         lastSyncedUserRef.current = sessionUser.id;
         setSelectedCategory('All');
         setSearchQuery('');
-        syncedUser = await syncUserData(sessionUser);
-        await refreshListings(true);
+        try {
+          syncedUser = await syncUserData(sessionUser);
+        } catch (syncErr) {
+          console.warn('syncUserData background error on Google sign-in:', syncErr);
+        }
+        try {
+          await refreshListings(true);
+        } catch (listingErr) {
+          console.warn('refreshListings background error on Google sign-in:', listingErr);
+        }
       }
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.removeItem('srmart_pending_google_auth');
       }
-      return { data, user: syncedUser, error: null };
+      return { data, user: syncedUser || sessionUser, error: null };
     } catch (err) {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.removeItem('srmart_pending_google_auth');

@@ -101,21 +101,25 @@ export function formatAuthError(error) {
 
   // Token / OTP / Recovery Link Expiration (strictly for password recovery)
   if (
-    (msg.includes('otp') || msg.includes('recovery') || msg.includes('reset link')) ||
-    (
-      (msg.includes('otp_expired') ||
-       msg.includes('Token has expired') ||
-       msg.includes('token is expired') ||
-       msg.includes('invalid_token') ||
-       msg.includes('bad_jwt') ||
-       msg.includes('token is invalid') ||
-       msg.includes('Auth session missing') ||
-       msg.includes('session missing')) &&
-      !msg.includes('id_token') &&
-      !msg.includes('google')
-    )
+    msg.includes('otp') ||
+    msg.includes('recovery') ||
+    msg.includes('reset link') ||
+    msg.includes('reset password')
   ) {
     return 'Your password reset link has expired or is invalid. Please request a new one.';
+  }
+
+  // General session / auth token expiration
+  if (
+    msg.includes('Token has expired') ||
+    msg.includes('token is expired') ||
+    msg.includes('invalid_token') ||
+    msg.includes('bad_jwt') ||
+    msg.includes('token is invalid') ||
+    msg.includes('Auth session missing') ||
+    msg.includes('session missing')
+  ) {
+    return 'Your session has expired. Please sign in again.';
   }
 
   // Sanitize raw database / SQL / schema / token leaks

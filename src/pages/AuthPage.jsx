@@ -465,7 +465,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       isForgotPassword ||
       recoveryStage === 'reset' ||
       currentPath === '/forgot-password' ||
-      ((search.includes('type=recovery') || hash.includes('type=recovery') || hash.includes('access_token')) && !isTokenAlreadyUsedSync) ||
+      ((search.includes('type=recovery') || hash.includes('type=recovery')) && !isTokenAlreadyUsedSync) ||
       safeSession.getItem('isPasswordRecovery') === 'true' ;
 
     const isLoginFlash = safeSession.getItem('srmart_login_flash_success');
@@ -500,7 +500,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const hash = window.location.hash || '';
     const search = window.location.search || '';
     const hasIncomingRecoveryToken =
-      (hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token')) &&
+      (hash.includes('type=recovery') || search.includes('type=recovery')) &&
       !isTokenAlreadyUsedSync;
 
     const isRecoveryActive =
@@ -936,12 +936,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
               safeSession.setItem('srmart_pending_google_auth', 'true');
               try {
                 const res = await loginWithGoogleIdToken(response.credential);
-                if (res?.error) {
-                  const norm = normalizeError(res.error, 'auth');
-                  showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
-                } else {
+                const userObj = res?.user || res?.data?.session?.user || currentUser;
+                if (userObj) {
                   setSuccessMessage('Successfully signed in with Google!');
-                  const userObj = res?.user || currentUser;
                   const isProfileIncomplete =
                     !userObj?.department ||
                     userObj?.department === 'Engineering' ||
@@ -956,8 +953,21 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       finishAuthAndRedirect();
                     }
                   }, 600);
+                } else if (res?.error) {
+                  const norm = normalizeError(res.error, 'auth');
+                  showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
                 }
               } catch (err) {
+                try {
+                  const { data: curSess } = await supabase.auth.getSession();
+                  if (curSess?.session?.user) {
+                    setSuccessMessage('Successfully signed in with Google!');
+                    setTimeout(() => {
+                      finishAuthAndRedirect();
+                    }, 600);
+                    return;
+                  }
+                } catch (e) {}
                 const norm = normalizeError(err, 'auth');
                 showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
               } finally {
@@ -1014,7 +1024,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return () => {
       if (checkInterval) clearInterval(checkInterval);
     };
-  }, [googleClientId, loginWithGoogleIdToken, onNavigate]);
+  }, [googleClientId, isRegister, loginWithGoogleIdToken, onNavigate]);
 
   const handleGoogleSignIn = async () => {
     if (isSubmitting) return;
@@ -1026,36 +1036,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setSuccessMessage('');
     purgeAllRecoveryFlags();
 
-    // Prefer native Google Identity Services (GSI) so it stays on SRMART and does not redirect to supabase.co
+    // Trigger Google Identity Services (GSI) native in-page prompt
     if (typeof window !== 'undefined' && window.google?.accounts?.id) {
       try {
         window.google.accounts.id.prompt();
-        return;
-      } catch (e) {}
+      } catch (e) {
+        console.warn('Google GSI prompt notice:', e);
+      }
+      return;
     }
 
-    try {
-      setIsSubmitting(true);
-      safeSession.setItem('srmart_pending_google_auth', 'true');
-      const res = await loginWithGoogle();
-      if (res && res.error) {
-        safeSession.removeItem('srmart_pending_google_auth');
-        const norm = normalizeError(res.error, 'auth');
-        showError(norm.userMessage || norm.message || String(res.error));
-        return;
-      }
-      if (res?.fallback || !isSupabaseConfigured) {
-        setSuccessMessage('Successfully signed in with Google!');
-        setTimeout(() => {
-          handleNav('/');
-        }, 900);
-      }
-    } catch (err) {
-      const norm = normalizeError(err, 'auth');
-      showError(norm.userMessage || norm.message || String(err?.message || err));
-    } finally {
-      setIsSubmitting(false);
-    }
+    showError('Google Sign-In is initializing. Please wait a moment and try again.');
   };
 
   const handleLoginSubmit = async (e) => {

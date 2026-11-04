@@ -293,7 +293,7 @@ export default function App() {
     // Only clean up recovery flags if navigating to a non-auth route (e.g. user abandoned auth flow)
     const hash = window.location.hash || '';
     const search = window.location.search || '';
-    const isRecoveryIncoming = hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('access_token');
+    const isRecoveryIncoming = (hash.includes('type=recovery') || search.includes('type=recovery')) && (hash.includes('access_token') || search.includes('access_token'));
     const currentClean = (window.location.pathname || '/').split('?')[0];
     const isAuthRouteNow = currentClean === '/login' || currentClean === '/register' || currentClean === '/signup' || currentClean === '/auth' || currentClean === '/forgot-password';
 
