@@ -100,6 +100,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   const [isForgotPassword, setIsForgotPassword] = useState(() => {
     if (isTokenAlreadyUsedSync) return false;
+    const savedStage = safeSession.getItem('srmart_recovery_stage');
+    if (savedStage === 'confirm' && safeSession.getItem('srmart_forgot_email')) {
+      return true;
+    }
     if (currentPath === '/forgot-password') return true;
     if (currentPath === '/login' || currentPath === '/register' || currentPath === '/signup') {
       return Boolean(isRecoveryIncoming);
@@ -107,13 +111,16 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return Boolean(isRecoveryIncoming);
   });
   const [recoveryStage, setRecoveryStage] = useState(() => {
-    if ((currentPath === '/login' || currentPath === '/register') && !isRecoveryIncoming) return 'request';
     if (isTokenAlreadyUsedSync) return 'request';
     if (isRecoveryIncoming) return 'reset';
-    if (currentPath === '/forgot-password') {
-      const saved = safeSession.getItem('srmart_recovery_stage');
-      if (saved === 'confirm') return 'confirm';
+    const savedStage = safeSession.getItem('srmart_recovery_stage');
+    if (savedStage === 'confirm' && safeSession.getItem('srmart_forgot_email')) {
+      return 'confirm';
     }
+    if (currentPath === '/forgot-password') {
+      return savedStage === 'confirm' ? 'confirm' : 'request';
+    }
+    if ((currentPath === '/login' || currentPath === '/register') && !isRecoveryIncoming) return 'request';
     return 'request';
   });
   const [forgotEmail, setForgotEmail] = useState(() => {
@@ -159,13 +166,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
   }, [forgotEmail]);
 
   useEffect(() => {
-    if (recoveryStage === 'confirm' && currentPath === '/forgot-password') {
+    if (recoveryStage === 'confirm') {
       safeSession.setItem('srmart_recovery_stage', 'confirm');
-    } else if (currentPath === '/login' || currentPath === '/register') {
-      safeSession.removeItem('srmart_recovery_stage');
-      safeSession.removeItem('srmart_is_forgot_password');
+      safeSession.setItem('srmart_is_forgot_password', 'true');
     }
-  }, [recoveryStage, currentPath]);
+  }, [recoveryStage]);
 
   // Guarantee auth page always renders at the very top scroll position (0,0) when entering the page
   useEffect(() => {
@@ -280,7 +285,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
     return '';
   });
-  const [unconfirmedEmailPending, setUnconfirmedEmailPending] = useState(null);
+  const [unconfirmedEmailPending, setUnconfirmedEmailPending] = useState(() => {
+    return safeSession.getItem('srmart_unconfirmed_email') || null;
+  });
   const [resendCooldown, setResendCooldown] = useState(0);
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [resendNotice, setResendNotice] = useState('');
@@ -479,7 +486,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
     const hasActiveConfirmSession =
       recoveryStage === 'confirm' ||
-      safeSession.getItem('srmart_recovery_stage') === 'confirm';
+      (safeSession.getItem('srmart_recovery_stage') === 'confirm' && Boolean(safeSession.getItem('srmart_forgot_email')));
 
     if (currentPath === '/forgot-password') {
       setIsForgotPassword(true);
@@ -487,7 +494,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (savedStage === 'confirm') {
         setRecoveryStage('confirm');
       }
-    } else if (currentPath === '/login' && !hasIncomingRecoveryToken && !isRecoveryActive) {
+    } else if (currentPath === '/login' && !hasIncomingRecoveryToken && !isRecoveryActive && !hasActiveConfirmSession) {
       safeSession.removeItem('srmart_is_forgot_password');
       safeSession.removeItem('srmart_recovery_stage');
       safeSession.removeItem('srmart_forgot_email');
@@ -515,19 +522,25 @@ export default function AuthPage({ currentPath, onNavigate }) {
           prev && (prev.includes('recovery') || prev.includes('password below')) ? '' : prev
         );
       }
+    } else if (currentPath === '/login' && hasActiveConfirmSession) {
+      setIsForgotPassword(true);
+      setRecoveryStage('confirm');
+      setIsRegister(false);
     } else if (isReg) {
-      safeSession.removeItem('srmart_is_forgot_password');
-      safeSession.removeItem('srmart_recovery_stage');
-      safeSession.removeItem('srmart_forgot_email');
-      safeSession.removeItem('isPasswordRecovery');
-      safeSession.removeItem('recoveryEmail');
-      safeStorage.removeItem('srmart_active_recovery_token');
-      safeStorage.removeItem('srmart_active_recovery_session');
-      if (setIsPasswordRecoveryMode) {
-        setIsPasswordRecoveryMode(false);
+      if (!hasActiveConfirmSession) {
+        safeSession.removeItem('srmart_is_forgot_password');
+        safeSession.removeItem('srmart_recovery_stage');
+        safeSession.removeItem('srmart_forgot_email');
+        safeSession.removeItem('isPasswordRecovery');
+        safeSession.removeItem('recoveryEmail');
+        safeStorage.removeItem('srmart_active_recovery_token');
+        safeStorage.removeItem('srmart_active_recovery_session');
+        if (setIsPasswordRecoveryMode) {
+          setIsPasswordRecoveryMode(false);
+        }
+        setIsForgotPassword(false);
+        setRecoveryStage('request');
       }
-      setIsForgotPassword(false);
-      setRecoveryStage('request');
       setIsRegister(true);
     }
 
@@ -811,15 +824,21 @@ export default function AuthPage({ currentPath, onNavigate }) {
         if (logoutUser) await logoutUser({ scope: 'local' });
       }
     }
-    safeSession.removeItem('srmart_is_forgot_password');
-    safeSession.removeItem('srmart_recovery_stage');
-    safeSession.removeItem('srmart_forgot_email');
-    setIsForgotPassword(false);
-    setRecoveryStage('request');
+    const isConfirmActive =
+      recoveryStage === 'confirm' ||
+      (safeSession.getItem('srmart_recovery_stage') === 'confirm' && Boolean(safeSession.getItem('srmart_forgot_email')));
+
+    if (!isConfirmActive) {
+      safeSession.removeItem('srmart_is_forgot_password');
+      safeSession.removeItem('srmart_recovery_stage');
+      safeSession.removeItem('srmart_forgot_email');
+      setIsForgotPassword(false);
+      setRecoveryStage('request');
+    }
     setIsRegister(toRegister);
     setErrorMessage('');
     setSuccessMessage('');
-    const targetPath = toRegister ? '/register' : '/login';
+    const targetPath = toRegister ? '/register' : (isConfirmActive ? '/forgot-password' : '/login');
     window.history.replaceState(null, '', targetPath);
     handleNav(targetPath, null, { replace: true });
     if (currentPath !== targetPath) {
@@ -828,6 +847,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   const finishAuthAndRedirect = () => {
+    safeSession.removeItem('srmart_unconfirmed_email');
+    safeSession.removeItem('srmart_recovery_stage');
+    safeSession.removeItem('srmart_is_forgot_password');
+    safeSession.removeItem('srmart_forgot_email');
     let redirectUrl = '/';
     const stored = safeSession.getItem('authRedirectUrl') || safeSession.getItem('srmart_auth_entry_path') || safeSession.getItem('srmart_prev_path') || safeSession.getItem('srmart_initial_open_page');
     if (stored && typeof stored === 'string') {
@@ -1109,6 +1132,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (res?.requiresConfirmation) {
         const confirmedEmail = cleanRegEmail;
         setUnconfirmedEmailPending(confirmedEmail);
+        safeSession.setItem('srmart_unconfirmed_email', confirmedEmail);
         setLoginEmail(confirmedEmail);
         setErrorMessage('');
         setSuccessMessage('');
@@ -1204,7 +1228,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setRecoveryStage('confirm');
       safeSession.setItem('srmart_recovery_stage', 'confirm');
       safeSession.setItem('srmart_forgot_email', email);
+      safeSession.setItem('srmart_is_forgot_password', 'true');
       safeSession.setItem('srmart_recovery_success_msg', msg);
+
+      window.history.replaceState(null, '', '/forgot-password');
+      if (typeof onNavigate === 'function') {
+        onNavigate('/forgot-password', { replace: true });
+      }
 
       setRateLimitSyncTick((prev) => prev + 1);
       setSuccessMessage(msg);
@@ -2031,6 +2061,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                               type="button"
                               onClick={() => {
                                 setUnconfirmedEmailPending(null);
+                                safeSession.removeItem('srmart_unconfirmed_email');
                                 setResendNotice('');
                               }}
                               className="text-amber-400 hover:text-amber-700 p-0.5 rounded cursor-pointer transition-colors"
@@ -2293,6 +2324,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                               type="button"
                               onClick={() => {
                                 setUnconfirmedEmailPending(null);
+                                safeSession.removeItem('srmart_unconfirmed_email');
                                 setResendNotice('');
                               }}
                               className="text-amber-400 hover:text-amber-700 p-0.5 rounded cursor-pointer transition-colors"
