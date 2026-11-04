@@ -2151,7 +2151,12 @@ export function MarketplaceProvider({ children }) {
             ))
           );
 
-          if (!hasTabRecoveryIntent && (isRecoverySession(session) || isGlobalRecoveryActive)) {
+          const hasAuthSession = Boolean(
+            typeof localStorage !== 'undefined' &&
+            localStorage.getItem('srmart_auth_session')
+          );
+
+          if (!hasTabRecoveryIntent && !isGoogleUser && (!hasAuthSession || isRecoverySession(session) || isGlobalRecoveryActive)) {
             // Bystander tab: DO NOT log in! Keep guest state clean!
             setCurrentUser(null);
             lastSyncedUserRef.current = null;
@@ -2169,7 +2174,18 @@ export function MarketplaceProvider({ children }) {
             const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
             const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
             const jwt = decodeJwtPayload(session.access_token);
-            const isExpired = (session.expires_at && nowSec > session.expires_at) || (jwt?.iat && (nowSec - jwt.iat > 3600));
+            const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+            const userEmail = (session?.user?.email || '').toLowerCase();
+            const latestReqTime = Number(
+              (userEmail && localStorage.getItem(`srmart_recovery_requested_${userEmail}`)) ||
+              localStorage.getItem('srmart_latest_recovery_request_time') ||
+              0
+            );
+            const linkTime = Number(reqParam || 0) || (jwt?.iat ? jwt.iat * 1000 : 0);
+            const isSuperseded = Boolean(latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 5000);
+            const isExpired = (session.expires_at && nowSec > session.expires_at) ||
+              (jwt?.iat && (nowSec - jwt.iat > 3600)) ||
+              isSuperseded;
             const isAlreadyConsumed = Boolean(localStorage.getItem(usedTokenKey));
 
             if (isAlreadyConsumed || isExpired) {
@@ -2459,8 +2475,16 @@ export function MarketplaceProvider({ children }) {
         ))
       );
 
-      // CRITICAL TAB ISOLATION: If this tab is NOT the recovery tab, but a recovery session exists, NEVER auto-login!
-      if (!isThisTabRecovery && (isRecoverySession(session) || isGlobalRecoveryActive)) {
+      const hasAuthSession = Boolean(
+        typeof localStorage !== 'undefined' &&
+        localStorage.getItem('srmart_auth_session')
+      );
+
+      // CRITICAL TAB ISOLATION:
+      // If this tab is NOT the recovery tab:
+      // 1) If recovery is globally active or session is recovery, DO NOT auto-login!
+      // 2) If tab has NO established auth session and is NOT Google, DO NOT auto-login!
+      if (!isThisTabRecovery && !isGoogleUser && (!hasAuthSession || isRecoverySession(session) || isGlobalRecoveryActive)) {
         setCurrentUser(null);
         lastSyncedUserRef.current = null;
         setIsPasswordRecoveryMode(false);
@@ -2474,14 +2498,30 @@ export function MarketplaceProvider({ children }) {
         // Verify token validity before enabling recovery mode
         const nowSec = Math.floor(Date.now() / 1000);
         let isValidRecovery = true;
+        let isExpired = false;
+
+        const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+        const userEmail = (session?.user?.email || '').toLowerCase();
+        const latestReqTime = Number(
+          (userEmail && localStorage.getItem(`srmart_recovery_requested_${userEmail}`)) ||
+          localStorage.getItem('srmart_latest_recovery_request_time') ||
+          0
+        );
 
         if (session) {
           if (session.expires_at && nowSec > session.expires_at) {
             isValidRecovery = false;
+            isExpired = true;
           }
           const jwt = decodeJwtPayload(session.access_token);
           if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
             isValidRecovery = false;
+            isExpired = true;
+          }
+          const linkTime = Number(reqParam || 0) || (jwt?.iat ? jwt.iat * 1000 : 0);
+          if (latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 5000) {
+            isValidRecovery = false;
+            isExpired = true;
           }
           const tokenSig = getTokenSignature(session.access_token);
           const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
@@ -2532,8 +2572,18 @@ export function MarketplaceProvider({ children }) {
             handleBystanderRecoveryDisruption(session?.user?.id, session?.user?.email);
           }
         } else {
-          const isExpired = (session?.expires_at && nowSec > session.expires_at) || (jwt?.iat && (nowSec - jwt.iat > 3600));
-          const expMsg = isExpired
+          const jwt = session?.access_token ? decodeJwtPayload(session.access_token) : null;
+          const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+          const userEmail = (session?.user?.email || '').toLowerCase();
+          const latestReqTime = Number(
+            (userEmail && localStorage.getItem(`srmart_recovery_requested_${userEmail}`)) ||
+            localStorage.getItem('srmart_latest_recovery_request_time') ||
+            0
+          );
+          const linkTime = Number(reqParam || 0) || (jwt?.iat ? jwt.iat * 1000 : 0);
+          const isSuperseded = Boolean(latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 5000);
+          const isExpiredCalc = isExpired || (session?.expires_at && nowSec > session.expires_at) || (jwt?.iat && (nowSec - jwt.iat > 3600)) || isSuperseded;
+          const expMsg = isExpiredCalc
             ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
             : 'This password reset link has already been used. Please request a new one.';
           clearRecoveryInProgress();

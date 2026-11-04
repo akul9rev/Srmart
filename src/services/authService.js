@@ -1024,6 +1024,15 @@ export const authService = {
       redirectTo: `${origin}/login?type=recovery&req_t=${reqTimestamp}`,
     });
 
+    if (!error) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(`srmart_recovery_requested_${cleanEmail}`, String(reqTimestamp));
+          localStorage.setItem('srmart_latest_recovery_request_time', String(reqTimestamp));
+        }
+      } catch (e) {}
+    }
+
     if (error) {
       const msg = error.message || error.error_description || String(error);
       const isRateLimit = error.status === 429 ||
@@ -1272,6 +1281,10 @@ export function isRecoverySession(session) {
       if (hasOAuth) {
         return false;
       }
+      const hasPassword = jwt.amr.some((entry) => (typeof entry === 'object' && entry?.method === 'password') || entry === 'password');
+      if (hasPassword) {
+        return false;
+      }
       const hasRecovery = jwt.amr.some((entry) => {
         const method = typeof entry === 'object' ? entry?.method : entry;
         return method === 'recovery' || method === 'otp' || method === 'magiclink';
@@ -1320,6 +1333,13 @@ export function isRecoverySession(session) {
       if (recoveryProgress.email && session?.user?.email && recoveryProgress.email.toLowerCase() === (session.user.email || '').toLowerCase()) {
         return true;
       }
+      return true;
+    }
+    if (typeof localStorage !== 'undefined' && (
+      localStorage.getItem('srmart_active_recovery_token') ||
+      localStorage.getItem('srmart_active_recovery_session')
+    )) {
+      return true;
     }
   } catch (e) {}
   return false;

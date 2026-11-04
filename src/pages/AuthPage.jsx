@@ -111,6 +111,33 @@ export default function AuthPage({ currentPath, onNavigate }) {
           return true;
         }
       }
+
+      // Check if this recovery link was superseded by a newer recovery request
+      const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+      const latestReqTime = Number(localStorage.getItem('srmart_latest_recovery_request_time') || 0);
+      if (reqParam && latestReqTime > 0) {
+        const linkReqTime = Number(reqParam);
+        if (linkReqTime > 0 && linkReqTime < latestReqTime - 5000) {
+          return true;
+        }
+      }
+
+      if (rawToken) {
+        const jwt = decodeJwtPayload(rawToken);
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (jwt?.exp && nowSec > jwt.exp) {
+          return true;
+        }
+        if (jwt?.iat) {
+          if (nowSec - jwt.iat > 3600) {
+            return true;
+          }
+          if (latestReqTime > 0 && (jwt.iat * 1000) < latestReqTime - 5000) {
+            return true;
+          }
+        }
+      }
+
       const hasUrlError = Boolean(
         urlParams.get('error') || hashParams.get('error') ||
         urlParams.get('error_code') || hashParams.get('error_code')
@@ -303,7 +330,22 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (hasRecoveryInUrl && isTokenAlreadyUsedSync) {
       const urlParams = new URLSearchParams(search);
       const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
+      const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+      const latestReqTime = Number(localStorage.getItem('srmart_latest_recovery_request_time') || 0);
+      const rawToken = hashParams.get('access_token') || urlParams.get('access_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_initial_recovery_token') : null);
+      let isSupersededOrExpired = false;
+      if (reqParam && latestReqTime > 0 && Number(reqParam) < latestReqTime - 5000) {
+        isSupersededOrExpired = true;
+      }
+      if (rawToken) {
+        const jwt = decodeJwtPayload(rawToken);
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (jwt?.iat && (nowSec - jwt.iat > 3600 || (latestReqTime > 0 && jwt.iat * 1000 < latestReqTime - 5000))) {
+          isSupersededOrExpired = true;
+        }
+      }
       const isOtpExp =
+        isSupersededOrExpired ||
         hashParams.get('error_code') === 'otp_expired' ||
         urlParams.get('error_code') === 'otp_expired' ||
         (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('expired');
@@ -322,6 +364,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   });
   const [errorShakeKey, setErrorShakeKey] = useState(0);
   const [successMessage, setSuccessMessage] = useState(() => {
+    if (isTokenAlreadyUsedSync) return '';
     const flash = safeSession.getItem('srmart_login_flash_success');
     if (flash) {
       safeSession.removeItem('srmart_login_flash_success');
@@ -331,7 +374,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (savedStage === 'confirm') {
       return safeSession.getItem('srmart_recovery_success_msg') || 'If an account exists with this email, a password recovery link has been sent to your inbox.';
     }
-    if (isRecoveryIncoming || safeSession.getItem('isPasswordRecovery') === 'true') {
+    if ((isRecoveryIncoming || safeSession.getItem('isPasswordRecovery') === 'true') && !isTokenAlreadyUsedSync) {
       return 'Secure recovery session established. Please set your new password below.';
     }
     return '';
@@ -640,13 +683,16 @@ export default function AuthPage({ currentPath, onNavigate }) {
         const now = Date.now();
         const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
         const reqTime = Number(reqParam || 0);
+        const latestReqTime = Number(safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
 
-        // If requested over 1 hour ago, it expired. Otherwise inside 1 hour, it was already clicked/used.
+        // If requested over 1 hour ago or superseded by a newer request, it is expired.
         const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
+        const isSuperseded = Boolean(latestReqTime > 0 && reqTime > 0 && reqTime < latestReqTime - 5000);
         const isOtpExp =
           errorCode === 'otp_expired' ||
           (errorDesc || '').toLowerCase().includes('expired') ||
-          isExpiredByTime;
+          isExpiredByTime ||
+          isSuperseded;
 
         if (isOtpExp) {
           showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
@@ -761,19 +807,22 @@ export default function AuthPage({ currentPath, onNavigate }) {
             const now = Date.now();
             const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
             const reqTime = Number(reqParam || 0);
+            const latestReqTime = Number(safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
             const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
+            const isSuperseded = Boolean(latestReqTime > 0 && reqTime > 0 && reqTime < latestReqTime - 5000);
             const isExplicitOtpExpired =
               hashParams.get('error_code') === 'otp_expired' ||
               urlParams.get('error_code') === 'otp_expired' ||
               (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('expired');
 
-            if (isExplicitOtpExpired || isExpiredByTime) {
+            if (isExplicitOtpExpired || isExpiredByTime || isSuperseded) {
               window.history.replaceState(null, '', '/login');
               safeSession.removeItem('isPasswordRecovery');
               safeSession.removeItem('recoveryEmail');
               if (setIsPasswordRecoveryMode) setIsPasswordRecoveryMode(false);
               setIsForgotPassword(false);
               setRecoveryStage('request');
+              setSuccessMessage('');
               const errorText = 'Your password reset link has expired (valid for 1 hour only). Please request a new one.';
               if (hasRecoveryInUrl) {
                 safeSession.setItem('srmart_login_flash_error', errorText);
@@ -821,7 +870,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
           const userEmail = (session.user.email || '').toLowerCase();
           const nowSec = Math.floor(Date.now() / 1000);
 
-          // 1. Strict 1-hour expiration check (3600 seconds)
+          // 1. Strict 1-hour expiration check (3600 seconds) & superseded check
           let isExpired = false;
           if (session.expires_at && nowSec > session.expires_at) {
             isExpired = true;
@@ -830,17 +879,31 @@ export default function AuthPage({ currentPath, onNavigate }) {
           if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
             isExpired = true;
           }
+          const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+          const linkReqTime = Number(reqParam || 0);
+          const latestReqTime = Number(
+            (userEmail && safeStorage.getItem(`srmart_recovery_requested_${userEmail}`)) ||
+            safeStorage.getItem('srmart_latest_recovery_request_time') ||
+            0
+          );
           if (userEmail) {
             const reqTime = safeStorage.getItem(`srmart_recovery_requested_${userEmail}`);
             if (reqTime && Date.now() - Number(reqTime) > 60 * 60 * 1000) {
               isExpired = true;
             }
           }
+          // If this link was requested before the latest request, it has been superseded and is expired!
+          const tokenTime = linkReqTime || (jwt?.iat ? jwt.iat * 1000 : 0);
+          if (latestReqTime > 0 && tokenTime > 0 && tokenTime < latestReqTime - 5000) {
+            isExpired = true;
+          }
 
           if (isExpired) {
             window.history.replaceState(null, '', '/login');
             safeSession.removeItem('isPasswordRecovery');
             safeSession.removeItem('recoveryEmail');
+            safeStorage.removeItem('srmart_active_recovery_token');
+            safeStorage.removeItem('srmart_active_recovery_session');
             if (cancelPasswordRecovery) {
               cancelPasswordRecovery().catch(() => {});
             } else {
@@ -853,6 +916,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
               safeSession.setItem('srmart_login_flash_error', expMsg);
               showError(expMsg);
             }
+            setSuccessMessage('');
             setIsForgotPassword(false);
             setRecoveryStage('request');
             return;

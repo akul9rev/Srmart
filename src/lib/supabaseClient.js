@@ -26,10 +26,18 @@ if (typeof window !== 'undefined') {
       sessionStorage.setItem('isPasswordRecovery', 'true');
       const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
       const urlParams = new URLSearchParams(search);
-      const rawToken = hashParams.get('access_token') || urlParams.get('access_token');
+      const rawToken = hashParams.get('access_token') || urlParams.get('access_token') || hashParams.get('token') || urlParams.get('token');
       if (rawToken) {
         sessionStorage.setItem('srmart_initial_recovery_token', rawToken);
       }
+      // CRITICAL FOR CROSS-TAB ISOLATION:
+      // Synchronously mark recovery in localStorage BEFORE Supabase createClient writes tokens to localStorage.
+      // This guarantees that any already open bystander tab sees srmart_recovery_in_progress IMMEDIATELY when Supabase fires storage event!
+      localStorage.setItem('srmart_recovery_in_progress', JSON.stringify({
+        timestamp: Date.now(),
+        rawToken: rawToken || 'incoming'
+      }));
+      localStorage.setItem('srmart_active_recovery_token', rawToken || 'incoming');
     }
   } catch (e) {}
 }
