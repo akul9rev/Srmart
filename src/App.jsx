@@ -374,7 +374,7 @@ export default function App() {
     const shouldReplace = Boolean(options && options.replace);
     document.body.style.overflow = '';
     const fullCurrent = window.location.pathname + window.location.search;
-    if (fullCurrent === path) {
+    if (fullCurrent === path && currentPath === path) {
       if (path === '/publish') {
         window.dispatchEvent(new CustomEvent('srmart_reset_publish'));
       }

@@ -82,7 +82,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
           return true;
         }
       }
-      if (urlParams.get('error') || hashParams.get('error') || urlParams.get('error_code') || hashParams.get('error_code')) {
+      const hasUrlError = Boolean(
+        urlParams.get('error') || hashParams.get('error') ||
+        urlParams.get('error_code') || hashParams.get('error_code')
+      );
+      const isRecoveryContext =
+        search.includes('type=recovery') || hash.includes('type=recovery') ||
+        urlParams.get('error_code') === 'otp_expired' || hashParams.get('error_code') === 'otp_expired' ||
+        (hashParams.get('error_description') || urlParams.get('error_description') || '').toLowerCase().includes('otp') ||
+        Boolean(rawToken);
+
+      if (hasUrlError && isRecoveryContext) {
         return true;
       }
       // If URL has type=recovery, but there is NO access token and this tab is NOT in active recovery, it is a stale/back-button recovery link!
@@ -556,17 +566,32 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const errorDesc = urlParams.get('error_description') || hashParams.get('error_description');
 
     if (errorParam || errorCode || errorDesc) {
-      const now = Date.now();
-      const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
-      const reqTime = Number(reqParam || safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
+      const isRecoveryContext =
+        search.includes('type=recovery') || hash.includes('type=recovery') ||
+        errorCode === 'otp_expired' ||
+        (errorDesc || '').toLowerCase().includes('otp') ||
+        (errorDesc || '').toLowerCase().includes('recovery');
 
-      // If requested over 1 hour ago, it expired. Otherwise inside 1 hour, it was already clicked/used.
-      const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
+      if (isRecoveryContext) {
+        const now = Date.now();
+        const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+        const reqTime = Number(reqParam || safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
 
-      if (isExpiredByTime) {
-        showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
+        // If requested over 1 hour ago, it expired. Otherwise inside 1 hour, it was already clicked/used.
+        const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
+        const isOtpExp =
+          errorCode === 'otp_expired' ||
+          (errorDesc || '').toLowerCase().includes('expired') ||
+          isExpiredByTime;
+
+        if (isOtpExp) {
+          showError('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
+        } else {
+          showError('This password reset link has already been used. Please request a new one.');
+        }
       } else {
-        showError('This password reset link has already been used. Please request a new one.');
+        const cleanOauthMsg = errorDesc || errorParam || 'Authentication was cancelled or could not be completed. Please try again.';
+        showError(cleanOauthMsg);
       }
 
       window.history.replaceState(null, '', '/login');
@@ -839,11 +864,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setErrorMessage('');
     setSuccessMessage('');
     const targetPath = toRegister ? '/register' : (isConfirmActive ? '/forgot-password' : '/login');
-    window.history.replaceState(null, '', targetPath);
     handleNav(targetPath, null, { replace: true });
-    if (currentPath !== targetPath) {
-      handleNav(targetPath);
-    }
   };
 
   const finishAuthAndRedirect = () => {
@@ -1047,6 +1068,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         if (res?.requiresEmailConfirmation) {
           const email = res.unconfirmedEmail || loginEmail.trim().toLowerCase();
           setUnconfirmedEmailPending(email);
+          safeSession.setItem('srmart_unconfirmed_email', email);
           setSuccessMessage('');
           setResendNotice('');
           showError('Your email address has not been confirmed yet. Please verify your email before signing in.');
@@ -1065,6 +1087,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (err?.requiresEmailConfirmation || err?.message?.toLowerCase()?.includes('email not confirmed')) {
         const email = err?.unconfirmedEmail || loginEmail.trim().toLowerCase();
         setUnconfirmedEmailPending(email);
+        safeSession.setItem('srmart_unconfirmed_email', email);
         setSuccessMessage('');
         setResendNotice('');
         showError('Your email address has not been confirmed yet. Please verify your email before signing in.');
@@ -1149,6 +1172,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         setSuccessMessage('');
         setResendNotice('');
         setIsRegister(false);
+        handleNav('/login', null, { replace: true });
       } else {
         setSuccessMessage(`Account created for ${regName} (${regYear} · ${regDepartment})! Welcome to SRMART.`);
         setTimeout(() => {
@@ -1242,10 +1266,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.setItem('srmart_is_forgot_password', 'true');
       safeSession.setItem('srmart_recovery_success_msg', msg);
 
-      window.history.replaceState(null, '', '/forgot-password');
-      if (typeof onNavigate === 'function') {
-        onNavigate('/forgot-password', { replace: true });
-      }
+      setIsForgotPassword(true);
+      handleNav('/forgot-password', null, { replace: true });
 
       setRateLimitSyncTick((prev) => prev + 1);
       setSuccessMessage(msg);

@@ -5688,7 +5688,31 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
+  const cleanRecoveryFlagsForNormalLogin = () => {
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('isRecoveryTabOwner');
+        sessionStorage.removeItem('isPasswordRecovery');
+        sessionStorage.removeItem('recoveryEmail');
+        sessionStorage.removeItem('srmart_login_flash_success');
+        sessionStorage.removeItem('srmart_login_flash_error');
+        sessionStorage.removeItem('srmart_recovery_stage');
+        sessionStorage.removeItem('srmart_is_forgot_password');
+        sessionStorage.removeItem('srmart_forgot_email');
+        sessionStorage.removeItem('srmart_unconfirmed_email');
+        sessionStorage.removeItem('srmart_prevent_auto_login_after_reset');
+      }
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('srmart_active_recovery_token');
+        localStorage.removeItem('srmart_active_recovery_session');
+        localStorage.removeItem('srmart_recovery_in_progress');
+      }
+      setIsPasswordRecoveryMode(false);
+    } catch (e) {}
+  };
+
   const loginUser = async (email, password) => {
+    cleanRecoveryFlagsForNormalLogin();
     const cleanEmail = (email || '').trim().toLowerCase();
     if (!cleanEmail) {
       return { user: null, error: 'Please enter your email address.' };
@@ -5737,6 +5761,7 @@ export function MarketplaceProvider({ children }) {
   };
 
   const registerUser = async (name, email, departmentOrPassword, yearOfStudyOrPhone, password, phone) => {
+    cleanRecoveryFlagsForNormalLogin();
     let dept = 'Engineering';
     let year = 'Student';
     let pwd = password;
@@ -5809,29 +5834,6 @@ export function MarketplaceProvider({ children }) {
 
   const resendVerificationEmail = async (email) => {
     return await authService.resendVerificationEmail(email);
-  };
-
-  const cleanRecoveryFlagsForNormalLogin = () => {
-    try {
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.removeItem('isRecoveryTabOwner');
-        sessionStorage.removeItem('isPasswordRecovery');
-        sessionStorage.removeItem('recoveryEmail');
-        sessionStorage.removeItem('srmart_login_flash_success');
-        sessionStorage.removeItem('srmart_login_flash_error');
-        sessionStorage.removeItem('srmart_recovery_stage');
-        sessionStorage.removeItem('srmart_is_forgot_password');
-        sessionStorage.removeItem('srmart_forgot_email');
-        sessionStorage.removeItem('srmart_unconfirmed_email');
-        sessionStorage.removeItem('srmart_prevent_auto_login_after_reset');
-      }
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('srmart_active_recovery_token');
-        localStorage.removeItem('srmart_active_recovery_session');
-        localStorage.removeItem('srmart_recovery_in_progress');
-      }
-      setIsPasswordRecoveryMode(false);
-    } catch (e) {}
   };
 
   const loginWithGoogle = async () => {
