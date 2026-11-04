@@ -86,43 +86,36 @@ export function formatAuthError(error) {
     return 'Email address is not confirmed. Please check your inbox for the confirmation email.';
   }
 
-  // Token / OTP / Recovery Link Expiration
+  // OAuth / Google Providers (Must be checked BEFORE recovery token checks)
   if (
-    msg.includes('otp_expired') ||
-    msg.includes('Token has expired') ||
-    msg.includes('token is expired') ||
-    msg.includes('invalid_token') ||
-    msg.includes('bad_jwt') ||
-    msg.includes('token is invalid') ||
-    msg.includes('Auth session missing') ||
-    msg.includes('session missing')
+    msg.includes('google') ||
+    msg.includes('id_token') ||
+    msg.includes('audience') ||
+    msg.includes('provider') ||
+    msg.includes('Unsupported provider') ||
+    msg.includes('provider_not_enabled') ||
+    msg.includes('OAuth')
+  ) {
+    return 'Google Sign-In could not be completed. Please try signing in again.';
+  }
+
+  // Token / OTP / Recovery Link Expiration (strictly for password recovery)
+  if (
+    (msg.includes('otp') || msg.includes('recovery') || msg.includes('reset link')) ||
+    (
+      (msg.includes('otp_expired') ||
+       msg.includes('Token has expired') ||
+       msg.includes('token is expired') ||
+       msg.includes('invalid_token') ||
+       msg.includes('bad_jwt') ||
+       msg.includes('token is invalid') ||
+       msg.includes('Auth session missing') ||
+       msg.includes('session missing')) &&
+      !msg.includes('id_token') &&
+      !msg.includes('google')
+    )
   ) {
     return 'Your password reset link has expired or is invalid. Please request a new one.';
-  }
-
-  // Network / Offline Errors
-  if (
-    msg.includes('Failed to fetch') ||
-    msg.includes('NetworkError') ||
-    msg.includes('network') ||
-    msg.includes('fetch failed')
-  ) {
-    return 'Network connection error. Please check your internet connection and try again.';
-  }
-
-  // Database / Account setup errors
-  if (
-    msg.includes('Database error saving new user') ||
-    msg.includes('database error saving new user') ||
-    msg.includes('permission denied for table') ||
-    msg.includes('permission denied')
-  ) {
-    return 'Unable to complete account setup right now. Please try again or contact campus support.';
-  }
-
-  // OAuth Providers
-  if (msg.includes('provider') || msg.includes('Unsupported provider') || msg.includes('provider_not_enabled') || msg.includes('OAuth')) {
-    return 'Google Sign-In is currently not available. Please sign in using your email and password.';
   }
 
   // Sanitize raw database / SQL / schema / token leaks

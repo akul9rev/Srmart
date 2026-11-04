@@ -919,8 +919,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
               try {
                 const res = await loginWithGoogleIdToken(response.credential);
                 if (res?.error) {
-                  const norm = normalizeError(res.error, 'auth');
-                  showError(norm.userMessage || norm.message || String(res.error));
+                  console.warn('Google ID token sign-in unsuccessful, attempting OAuth fallback:', res.error);
+                  const oauthRes = await loginWithGoogle();
+                  if (oauthRes?.error) {
+                    const norm = normalizeError(oauthRes.error, 'auth');
+                    showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
+                  }
                 } else {
                   setSuccessMessage('Successfully signed in with Google!');
                   const userObj = res?.user || currentUser;
@@ -940,8 +944,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
                   }, 600);
                 }
               } catch (err) {
-                const norm = normalizeError(err, 'auth');
-                showError(norm.userMessage || norm.message || String(err?.message || err));
+                console.warn('Google ID token sign-in exception, attempting OAuth fallback:', err);
+                try {
+                  const oauthRes = await loginWithGoogle();
+                  if (oauthRes?.error) {
+                    const norm = normalizeError(oauthRes.error, 'auth');
+                    showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
+                  }
+                } catch (fallbackErr) {
+                  const norm = normalizeError(fallbackErr, 'auth');
+                  showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
+                }
               } finally {
                 setIsSubmitting(false);
               }

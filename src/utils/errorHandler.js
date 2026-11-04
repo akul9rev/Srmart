@@ -123,18 +123,27 @@ function resolveNormalizedError(error, context = 'general') {
         isNetwork: false,
       };
     }
-    if (msgLower.includes('token') || msgLower.includes('otp') || msgLower.includes('recovery')) {
+    if (
+      msgLower.includes('google') ||
+      msgLower.includes('oauth') ||
+      msgLower.includes('popup') ||
+      msgLower.includes('id_token') ||
+      msgLower.includes('audience')
+    ) {
       return {
-        title: 'Link expired',
-        message: 'Your reset link has expired. Please request a new one.',
+        title: 'Google Sign-In Notice',
+        message: 'Could not complete Google sign-in. Please try again.',
         category: ERROR_CATEGORIES.AUTH,
         isNetwork: false,
       };
     }
-    if (msgLower.includes('google') || msgLower.includes('oauth') || msgLower.includes('popup')) {
+    if (
+      (msgLower.includes('otp') || msgLower.includes('recovery') || msgLower.includes('reset link') || msgLower.includes('reset password')) ||
+      (msgLower.includes('token') && (msgLower.includes('expired') || msgLower.includes('invalid') || msgLower.includes('used')) && !msgLower.includes('google') && !msgLower.includes('id_token') && !msgLower.includes('oauth'))
+    ) {
       return {
-        title: 'Sign in cancelled',
-        message: 'Could not complete Google sign-in. Please try again.',
+        title: 'Link expired',
+        message: 'Your reset link has expired. Please request a new one.',
         category: ERROR_CATEGORIES.AUTH,
         isNetwork: false,
       };
