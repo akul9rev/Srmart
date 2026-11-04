@@ -2122,12 +2122,8 @@ export function MarketplaceProvider({ children }) {
         }
 
         const hasTabRecoveryIntent =
-          hash.includes('type=recovery') ||
-          search.includes('type=recovery') ||
-          urlParams.get('type') === 'recovery' ||
-          hashParams.get('type') === 'recovery' ||
-          (hash.includes('access_token') && (hash.includes('type=recovery') || search.includes('type=recovery'))) ||
-          (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true');
+          (hash.includes('type=recovery') || search.includes('type=recovery') || urlParams.get('type') === 'recovery' || hashParams.get('type') === 'recovery') &&
+          (hash.includes('access_token') || search.includes('access_token') || (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true'));
 
         // Fetch auth session
         const session = await authService.getSession();

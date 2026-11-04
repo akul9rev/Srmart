@@ -74,10 +74,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   // Password Recovery States (Clean Supabase Auth Recovery Flow)
   const isRecoveryIncoming = typeof window !== 'undefined' && (
-    (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true') ||
-    window.location.search.includes('type=recovery') ||
-    window.location.hash.includes('type=recovery') ||
-    (window.location.hash.includes('access_token') && (window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery')))
+    (window.location.search.includes('type=recovery') || window.location.hash.includes('type=recovery')) &&
+    (window.location.hash.includes('access_token') || window.location.search.includes('access_token') || (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true'))
   );
 
   const isTokenAlreadyUsedSync = (() => {
@@ -471,11 +469,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.getItem('isPasswordRecovery') === 'true' ;
 
     const isLoginFlash = safeSession.getItem('srmart_login_flash_success');
-    if (currentUser && !isRecoveryFlow && !isLoginFlash) {
-      const isGoogleAuth =
-        safeSession.getItem('srmart_pending_google_auth') === 'true' ||
-        currentUser.app_metadata?.provider === 'google' ||
-        currentUser.identities?.some((id) => id.provider === 'google');
+    const isGoogleAuth =
+      safeSession.getItem('srmart_pending_google_auth') === 'true' ||
+      currentUser?.app_metadata?.provider === 'google' ||
+      currentUser?.identities?.some((id) => id.provider === 'google');
+
+    if (currentUser && (isGoogleAuth || (!isRecoveryFlow && !isLoginFlash))) {
       const isProfileIncomplete =
         !currentUser.department ||
         currentUser.department === 'Engineering' ||
@@ -662,11 +661,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
 
     const hasRecoveryIntent =
-      (isPasswordRecoveryMode && safeSession.getItem('isRecoveryTabOwner') === 'true') ||
-      safeSession.getItem('isRecoveryTabOwner') === 'true' ||
-      hash.includes('type=recovery') ||
-      search.includes('type=recovery') ||
-      (hash.includes('access_token') && (hash.includes('type=recovery') || search.includes('type=recovery')));
+      (hash.includes('type=recovery') || search.includes('type=recovery')) &&
+      ((isPasswordRecoveryMode && safeSession.getItem('isRecoveryTabOwner') === 'true') ||
+       safeSession.getItem('isRecoveryTabOwner') === 'true' ||
+       hash.includes('access_token') ||
+       search.includes('access_token'));
 
     if (hasRecoveryIntent) {
       let isCancelled = false;
@@ -686,6 +685,14 @@ export default function AuthPage({ currentPath, onNavigate }) {
           let { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
           if (isCancelled || isUpdatingPasswordRef.current) return;
           let session = sessionData?.session;
+
+          // Google / OAuth users must NEVER be processed as recovery sessions
+          if (
+            session?.user?.app_metadata?.provider === 'google' ||
+            session?.user?.identities?.some((id) => id.provider === 'google')
+          ) {
+            return;
+          }
 
           if (!session && (hash.includes('access_token') || search.includes('type=recovery') || hash.includes('type=recovery'))) {
             // Give Supabase hash-processing a brief moment before concluding no session
