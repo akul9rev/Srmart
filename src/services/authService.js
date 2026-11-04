@@ -1314,6 +1314,12 @@ export function isRecoverySession(session) {
       if (recoveryProgress.tokenSig && tokenSig && recoveryProgress.tokenSig === tokenSig) {
         return true;
       }
+      if (recoveryProgress.userId && session?.user?.id && recoveryProgress.userId === session.user.id) {
+        return true;
+      }
+      if (recoveryProgress.email && session?.user?.email && recoveryProgress.email.toLowerCase() === (session.user.email || '').toLowerCase()) {
+        return true;
+      }
     }
   } catch (e) {}
   return false;

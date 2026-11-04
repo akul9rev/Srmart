@@ -2026,11 +2026,13 @@ export function MarketplaceProvider({ children }) {
       sessionStorage.removeItem('isRecoveryTabOwner');
     } catch (e) {}
 
+    // In bystander tabs, ALWAYS ensure currentUser is null so it never auto-logs in!
+    setCurrentUser(null);
+    lastSyncedUserRef.current = null;
+
     // Bystander tabs must NOT be redirected to /login or show update password!
     const prevLoggedInUserId = lastSyncedUserRef.current || currentUserRef.current?.id;
     if (prevLoggedInUserId) {
-      setCurrentUser(null);
-      lastSyncedUserRef.current = null;
       setConversations([]);
       setActiveConversationId(null);
       setActiveChatProduct(null);
@@ -2137,6 +2139,26 @@ export function MarketplaceProvider({ children }) {
 
           if (isGoogleUser) {
             cleanRecoveryFlagsForNormalLogin();
+          }
+
+          const recoveryProgress = getRecoveryInProgress();
+          const isGlobalRecoveryActive = Boolean(
+            recoveryProgress ||
+            (typeof localStorage !== 'undefined' && (
+              localStorage.getItem('srmart_active_recovery_token') ||
+              localStorage.getItem('srmart_active_recovery_session') ||
+              localStorage.getItem('srmart_recovery_in_progress')
+            ))
+          );
+
+          if (!hasTabRecoveryIntent && (isRecoverySession(session) || isGlobalRecoveryActive)) {
+            // Bystander tab: DO NOT log in! Keep guest state clean!
+            setCurrentUser(null);
+            lastSyncedUserRef.current = null;
+            setIsPasswordRecoveryMode(false);
+            setLoading(false);
+            setIsAppInitializing(false);
+            return;
           }
 
           const isRecovery = !isGoogleUser && (isRecoverySession(session) || hasTabRecoveryIntent);
@@ -2426,6 +2448,26 @@ export function MarketplaceProvider({ children }) {
 
       // CRITICAL: A tab is ONLY the recovery tab if ITS OWN URL has recovery tokens or its own tab was marked owner!
       const isThisTabRecovery = !isGoogleUser && (hasUrlRecovery || isTabRecoveryOwner);
+
+      const recoveryProgress = getRecoveryInProgress();
+      const isGlobalRecoveryActive = Boolean(
+        recoveryProgress ||
+        (typeof localStorage !== 'undefined' && (
+          localStorage.getItem('srmart_active_recovery_token') ||
+          localStorage.getItem('srmart_active_recovery_session') ||
+          localStorage.getItem('srmart_recovery_in_progress')
+        ))
+      );
+
+      // CRITICAL TAB ISOLATION: If this tab is NOT the recovery tab, but a recovery session exists, NEVER auto-login!
+      if (!isThisTabRecovery && (isRecoverySession(session) || isGlobalRecoveryActive)) {
+        setCurrentUser(null);
+        lastSyncedUserRef.current = null;
+        setIsPasswordRecoveryMode(false);
+        handleBystanderRecoveryDisruption(session?.user?.id, session?.user?.email);
+        return;
+      }
+
       const isRecovery = !isGoogleUser && ((isRecoverySession(session) && isThisTabRecovery) || hasUrlRecovery);
 
       if (isRecovery) {
@@ -2531,7 +2573,8 @@ export function MarketplaceProvider({ children }) {
         sessionStorage.getItem('isPasswordRecovery') !== 'true' &&
         !isRecoverySession(session) &&
         !isPasswordRecoveryMode &&
-        !hasUrlRecovery
+        !hasUrlRecovery &&
+        !isGlobalRecoveryActive
       ) {
         if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_prevent_auto_login_after_reset') === 'true') {
           sessionStorage.removeItem('srmart_prevent_auto_login_after_reset');
