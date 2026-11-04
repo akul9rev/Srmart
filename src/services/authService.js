@@ -1250,6 +1250,12 @@ export function clearRecoveryInProgress() {
 export function isRecoverySession(session) {
   if (!session || !session.access_token) return false;
   try {
+    // 0. Strict Exclusion: Google / OAuth sessions are NEVER recovery sessions!
+    const provider = session.user?.app_metadata?.provider;
+    if (provider === 'google' || provider === 'oauth') return false;
+    const hasGoogleIdentity = session.user?.identities?.some((id) => id.provider === 'google');
+    if (hasGoogleIdentity && provider !== 'email') return false;
+
     const jwt = decodeJwtPayload(session.access_token);
 
     // 1. Strict Exclusion: OAuth (Google, etc.) or regular authentication is NEVER a recovery session!
@@ -1292,9 +1298,6 @@ export function isRecoverySession(session) {
       }
     }
 
-    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') {
-      return true;
-    }
     if (typeof window !== 'undefined') {
       const hash = window.location.hash || '';
       const search = window.location.search || '';

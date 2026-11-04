@@ -46,6 +46,21 @@ const safeSession = {
   },
 };
 
+const purgeAllRecoveryFlags = () => {
+  safeSession.removeItem('isRecoveryTabOwner');
+  safeSession.removeItem('isPasswordRecovery');
+  safeSession.removeItem('recoveryEmail');
+  safeSession.removeItem('srmart_login_flash_success');
+  safeSession.removeItem('srmart_login_flash_error');
+  safeSession.removeItem('srmart_recovery_stage');
+  safeSession.removeItem('srmart_is_forgot_password');
+  safeSession.removeItem('srmart_forgot_email');
+  safeSession.removeItem('srmart_prevent_auto_login_after_reset');
+  safeStorage.removeItem('srmart_active_recovery_token');
+  safeStorage.removeItem('srmart_active_recovery_session');
+  safeStorage.removeItem('srmart_recovery_in_progress');
+};
+
 export default function AuthPage({ currentPath, onNavigate }) {
   const isInitialRegister = currentPath === '/register' || currentPath === '/signup';
   const [isRegister, setIsRegister] = useState(isInitialRegister);
@@ -910,21 +925,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
               setIsSubmitting(true);
               setErrorMessage('');
               setSuccessMessage('');
-              safeSession.removeItem('srmart_login_flash_success');
-              safeSession.removeItem('srmart_login_flash_error');
-              safeSession.removeItem('isPasswordRecovery');
-              safeSession.removeItem('isRecoveryTabOwner');
-              safeSession.removeItem('recoveryEmail');
+              purgeAllRecoveryFlags();
               safeSession.setItem('srmart_pending_google_auth', 'true');
               try {
                 const res = await loginWithGoogleIdToken(response.credential);
                 if (res?.error) {
-                  console.warn('Google ID token sign-in unsuccessful, attempting OAuth fallback:', res.error);
-                  const oauthRes = await loginWithGoogle();
-                  if (oauthRes?.error) {
-                    const norm = normalizeError(oauthRes.error, 'auth');
-                    showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
-                  }
+                  const norm = normalizeError(res.error, 'auth');
+                  showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
                 } else {
                   setSuccessMessage('Successfully signed in with Google!');
                   const userObj = res?.user || currentUser;
@@ -944,17 +951,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
                   }, 600);
                 }
               } catch (err) {
-                console.warn('Google ID token sign-in exception, attempting OAuth fallback:', err);
-                try {
-                  const oauthRes = await loginWithGoogle();
-                  if (oauthRes?.error) {
-                    const norm = normalizeError(oauthRes.error, 'auth');
-                    showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
-                  }
-                } catch (fallbackErr) {
-                  const norm = normalizeError(fallbackErr, 'auth');
-                  showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
-                }
+                const norm = normalizeError(err, 'auth');
+                showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
               } finally {
                 setIsSubmitting(false);
               }
@@ -1019,11 +1017,16 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
     setErrorMessage('');
     setSuccessMessage('');
-    safeSession.removeItem('srmart_login_flash_success');
-    safeSession.removeItem('srmart_login_flash_error');
-    safeSession.removeItem('isPasswordRecovery');
-    safeSession.removeItem('isRecoveryTabOwner');
-    safeSession.removeItem('recoveryEmail');
+    purgeAllRecoveryFlags();
+
+    // Prefer native Google Identity Services (GSI) so it stays on SRMART and does not redirect to supabase.co
+    if (typeof window !== 'undefined' && window.google?.accounts?.id) {
+      try {
+        window.google.accounts.id.prompt();
+        return;
+      } catch (e) {}
+    }
+
     try {
       setIsSubmitting(true);
       safeSession.setItem('srmart_pending_google_auth', 'true');

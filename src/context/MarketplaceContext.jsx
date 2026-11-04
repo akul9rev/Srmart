@@ -2132,7 +2132,15 @@ export function MarketplaceProvider({ children }) {
         // Fetch auth session
         const session = await authService.getSession();
         if (session?.user) {
-          const isRecovery = isRecoverySession(session) || hasTabRecoveryIntent;
+          const isGoogleUser =
+            session.user.app_metadata?.provider === 'google' ||
+            session.user.identities?.some((id) => id.provider === 'google');
+
+          if (isGoogleUser) {
+            cleanRecoveryFlagsForNormalLogin();
+          }
+
+          const isRecovery = !isGoogleUser && (isRecoverySession(session) || hasTabRecoveryIntent);
 
           if (isRecovery) {
             const nowSec = Math.floor(Date.now() / 1000);
@@ -2399,12 +2407,22 @@ export function MarketplaceProvider({ children }) {
         hashParams.get('type') === 'recovery' ||
         (hash.includes('access_token') && (hash.includes('type=recovery') || search.includes('type=recovery')));
 
+      const isGoogleUser =
+        session?.user?.app_metadata?.provider === 'google' ||
+        session?.user?.identities?.some((id) => id.provider === 'google');
+
+      if (isGoogleUser) {
+        cleanRecoveryFlagsForNormalLogin();
+      }
+
       const isTabRecoveryOwner =
-        typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true';
+        !isGoogleUser &&
+        typeof sessionStorage !== 'undefined' &&
+        sessionStorage.getItem('isRecoveryTabOwner') === 'true';
 
       // CRITICAL: A tab is ONLY the recovery tab if ITS OWN URL has recovery tokens or its own tab was marked owner!
-      const isThisTabRecovery = hasUrlRecovery || isTabRecoveryOwner;
-      const isRecovery = (isRecoverySession(session) && isThisTabRecovery) || hasUrlRecovery;
+      const isThisTabRecovery = !isGoogleUser && (hasUrlRecovery || isTabRecoveryOwner);
+      const isRecovery = !isGoogleUser && ((isRecoverySession(session) && isThisTabRecovery) || hasUrlRecovery);
 
       if (isRecovery) {
         // Verify token validity before enabling recovery mode
