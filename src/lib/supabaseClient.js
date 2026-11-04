@@ -14,6 +14,26 @@ export const isSupabaseConfigured = Boolean(
   supabaseUrl && supabaseAnonKey && !supabaseUrl.includes('YOUR_SUPABASE')
 );
 
+// Synchronously capture recovery parameters from URL before Supabase client strips the hash
+if (typeof window !== 'undefined') {
+  try {
+    const hash = window.location.hash || '';
+    const search = window.location.search || '';
+    const isRecoveryInUrl = hash.includes('type=recovery') || search.includes('type=recovery');
+
+    if (isRecoveryInUrl) {
+      sessionStorage.setItem('isRecoveryTabOwner', 'true');
+      sessionStorage.setItem('isPasswordRecovery', 'true');
+      const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
+      const urlParams = new URLSearchParams(search);
+      const rawToken = hashParams.get('access_token') || urlParams.get('access_token');
+      if (rawToken) {
+        sessionStorage.setItem('srmart_initial_recovery_token', rawToken);
+      }
+    }
+  } catch (e) {}
+}
+
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {

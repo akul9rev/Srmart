@@ -74,8 +74,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   // Password Recovery States (Clean Supabase Auth Recovery Flow)
   const isRecoveryIncoming = typeof window !== 'undefined' && (
-    (window.location.search.includes('type=recovery') || window.location.hash.includes('type=recovery')) &&
-    (window.location.hash.includes('access_token') || window.location.search.includes('access_token') || (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true'))
+    window.location.search.includes('type=recovery') ||
+    window.location.hash.includes('type=recovery') ||
+    (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isPasswordRecovery') === 'true' || sessionStorage.getItem('isRecoveryTabOwner') === 'true'))
   );
 
   const isTokenAlreadyUsedSync = (() => {
@@ -85,7 +86,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const search = window.location.search || '';
       const urlParams = new URLSearchParams(search);
       const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
-      const rawToken = hashParams.get('access_token') || urlParams.get('access_token');
+      const rawToken = hashParams.get('access_token') || urlParams.get('access_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_initial_recovery_token') : null);
       if (rawToken) {
         const tokenSig = getTokenSignature(rawToken);
         const usedKey = `srmart_used_recovery_${tokenSig}`;
@@ -111,7 +112,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       // If URL has type=recovery, but there is NO access token and this tab is NOT in active recovery, it is a stale/back-button recovery link!
       if ((search.includes('type=recovery') || hash.includes('type=recovery')) && !rawToken) {
         const isTabActiveRecovery =
-          (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isPasswordRecovery') === 'true') ||
+          (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isPasswordRecovery') === 'true' || sessionStorage.getItem('isRecoveryTabOwner') === 'true')) ||
           (typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('srmart_recovery_in_progress')));
         if (!isTabActiveRecovery) {
           return true;
@@ -466,7 +467,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       recoveryStage === 'reset' ||
       currentPath === '/forgot-password' ||
       ((search.includes('type=recovery') || hash.includes('type=recovery')) && !isTokenAlreadyUsedSync) ||
-      safeSession.getItem('isPasswordRecovery') === 'true' ;
+      safeSession.getItem('isPasswordRecovery') === 'true' ||
+      safeSession.getItem('isRecoveryTabOwner') === 'true' ;
 
     const isLoginFlash = safeSession.getItem('srmart_login_flash_success');
     const isGoogleAuth =
@@ -661,11 +663,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
 
     const hasRecoveryIntent =
-      (hash.includes('type=recovery') || search.includes('type=recovery')) &&
-      ((isPasswordRecoveryMode && safeSession.getItem('isRecoveryTabOwner') === 'true') ||
-       safeSession.getItem('isRecoveryTabOwner') === 'true' ||
-       hash.includes('access_token') ||
-       search.includes('access_token'));
+      hash.includes('type=recovery') ||
+      search.includes('type=recovery') ||
+      isPasswordRecoveryMode ||
+      safeSession.getItem('isRecoveryTabOwner') === 'true' ||
+      safeSession.getItem('isPasswordRecovery') === 'true';
 
     if (hasRecoveryIntent) {
       let isCancelled = false;

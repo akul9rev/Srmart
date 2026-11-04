@@ -29,13 +29,12 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   const isAuthRoute = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
   const isForgotPasswordPage = cleanPath === '/forgot-password';
   const isRecovery = isAuthRoute && (
-    (isPasswordRecoveryMode && typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true') ||
+    (isPasswordRecoveryMode && typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true')) ||
     isForgotPasswordPage ||
     (typeof window !== 'undefined' && (
       window.location.search.includes('type=recovery') ||
       window.location.hash.includes('type=recovery') ||
-      (window.location.hash.includes('access_token') && (window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery'))) ||
-      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isRecoveryTabOwner') === 'true')
+      (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true'))
     ))
   );
 
@@ -260,13 +259,7 @@ export default function App() {
       }
 
       if (isRecoveryRequested && isAuth) {
-        if (hasRecoveryToken || isTabInRecovery) {
-          return '/login?type=recovery';
-        }
-        if (typeof window !== 'undefined' && window.history?.replaceState) {
-          window.history.replaceState(null, '', '/login');
-        }
-        return '/login';
+        return '/login?type=recovery';
       }
       return full;
     }
