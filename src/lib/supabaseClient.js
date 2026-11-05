@@ -30,6 +30,10 @@ if (typeof window !== 'undefined') {
       if (rawToken) {
         sessionStorage.setItem('srmart_initial_recovery_token', rawToken);
       }
+      const reqT = urlParams.get('req_t') || hashParams.get('req_t');
+      if (reqT) {
+        sessionStorage.setItem('srmart_recovery_link_timestamp', reqT);
+      }
       // CRITICAL FOR CROSS-TAB ISOLATION:
       // Synchronously mark recovery in localStorage BEFORE Supabase createClient writes tokens to localStorage.
       // This guarantees that any already open bystander tab sees srmart_recovery_in_progress IMMEDIATELY when Supabase fires storage event!

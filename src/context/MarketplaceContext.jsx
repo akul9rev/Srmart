@@ -2174,15 +2174,15 @@ export function MarketplaceProvider({ children }) {
             const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
             const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
             const jwt = decodeJwtPayload(session.access_token);
-            const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+            const reqParam = urlParams.get('req_t') || hashParams.get('req_t') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_recovery_link_timestamp') : null);
             const userEmail = (session?.user?.email || '').toLowerCase();
             const latestReqTime = Number(
               (userEmail && localStorage.getItem(`srmart_recovery_requested_${userEmail}`)) ||
               localStorage.getItem('srmart_latest_recovery_request_time') ||
               0
             );
-            const linkTime = Number(reqParam || 0) || (jwt?.iat ? jwt.iat * 1000 : 0);
-            const isSuperseded = Boolean(latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 5000);
+            const linkTime = Number(reqParam || 0);
+            const isSuperseded = Boolean(latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 45000);
             const isExpired = (session.expires_at && nowSec > session.expires_at) ||
               (jwt?.iat && (nowSec - jwt.iat > 3600)) ||
               isSuperseded;
@@ -2500,7 +2500,7 @@ export function MarketplaceProvider({ children }) {
         let isValidRecovery = true;
         let isExpired = false;
 
-        const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+        const reqParam = urlParams.get('req_t') || hashParams.get('req_t') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_recovery_link_timestamp') : null);
         const userEmail = (session?.user?.email || '').toLowerCase();
         const latestReqTime = Number(
           (userEmail && localStorage.getItem(`srmart_recovery_requested_${userEmail}`)) ||
@@ -2518,8 +2518,8 @@ export function MarketplaceProvider({ children }) {
             isValidRecovery = false;
             isExpired = true;
           }
-          const linkTime = Number(reqParam || 0) || (jwt?.iat ? jwt.iat * 1000 : 0);
-          if (latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 5000) {
+          const linkTime = Number(reqParam || 0);
+          if (latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 45000) {
             isValidRecovery = false;
             isExpired = true;
           }
@@ -2573,15 +2573,15 @@ export function MarketplaceProvider({ children }) {
           }
         } else {
           const jwt = session?.access_token ? decodeJwtPayload(session.access_token) : null;
-          const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+          const reqParam = urlParams.get('req_t') || hashParams.get('req_t') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_recovery_link_timestamp') : null);
           const userEmail = (session?.user?.email || '').toLowerCase();
           const latestReqTime = Number(
             (userEmail && localStorage.getItem(`srmart_recovery_requested_${userEmail}`)) ||
             localStorage.getItem('srmart_latest_recovery_request_time') ||
             0
           );
-          const linkTime = Number(reqParam || 0) || (jwt?.iat ? jwt.iat * 1000 : 0);
-          const isSuperseded = Boolean(latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 5000);
+          const linkTime = Number(reqParam || 0);
+          const isSuperseded = Boolean(latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 45000);
           const isExpiredCalc = isExpired || (session?.expires_at && nowSec > session.expires_at) || (jwt?.iat && (nowSec - jwt.iat > 3600)) || isSuperseded;
           const expMsg = isExpiredCalc
             ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'

@@ -113,11 +113,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
 
       // Check if this recovery link was superseded by a newer recovery request
-      const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+      const reqParam = urlParams.get('req_t') || hashParams.get('req_t') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_recovery_link_timestamp') : null);
       const latestReqTime = Number(localStorage.getItem('srmart_latest_recovery_request_time') || 0);
       if (reqParam && latestReqTime > 0) {
         const linkReqTime = Number(reqParam);
-        if (linkReqTime > 0 && linkReqTime < latestReqTime - 5000) {
+        if (linkReqTime > 0 && linkReqTime < latestReqTime - 45000) {
           return true;
         }
       }
@@ -130,9 +130,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
         }
         if (jwt?.iat) {
           if (nowSec - jwt.iat > 3600) {
-            return true;
-          }
-          if (latestReqTime > 0 && (jwt.iat * 1000) < latestReqTime - 5000) {
             return true;
           }
         }
@@ -330,17 +327,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (hasRecoveryInUrl && isTokenAlreadyUsedSync) {
       const urlParams = new URLSearchParams(search);
       const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
-      const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+      const reqParam = urlParams.get('req_t') || hashParams.get('req_t') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_recovery_link_timestamp') : null);
       const latestReqTime = Number(localStorage.getItem('srmart_latest_recovery_request_time') || 0);
       const rawToken = hashParams.get('access_token') || urlParams.get('access_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_initial_recovery_token') : null);
       let isSupersededOrExpired = false;
-      if (reqParam && latestReqTime > 0 && Number(reqParam) < latestReqTime - 5000) {
+      if (reqParam && latestReqTime > 0 && Number(reqParam) < latestReqTime - 45000) {
         isSupersededOrExpired = true;
       }
       if (rawToken) {
         const jwt = decodeJwtPayload(rawToken);
         const nowSec = Math.floor(Date.now() / 1000);
-        if (jwt?.iat && (nowSec - jwt.iat > 3600 || (latestReqTime > 0 && jwt.iat * 1000 < latestReqTime - 5000))) {
+        if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
           isSupersededOrExpired = true;
         }
       }
@@ -681,13 +678,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
       if (isRecoveryContext) {
         const now = Date.now();
-        const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+        const reqParam = urlParams.get('req_t') || hashParams.get('req_t') || safeSession.getItem('srmart_recovery_link_timestamp');
         const reqTime = Number(reqParam || 0);
         const latestReqTime = Number(safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
 
         // If requested over 1 hour ago or superseded by a newer request, it is expired.
         const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
-        const isSuperseded = Boolean(latestReqTime > 0 && reqTime > 0 && reqTime < latestReqTime - 5000);
+        const isSuperseded = Boolean(latestReqTime > 0 && reqTime > 0 && reqTime < latestReqTime - 45000);
         const isOtpExp =
           errorCode === 'otp_expired' ||
           (errorDesc || '').toLowerCase().includes('expired') ||
@@ -805,11 +802,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
           if (sessionErr || !session || !session.user) {
             const now = Date.now();
-            const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+            const reqParam = urlParams.get('req_t') || hashParams.get('req_t') || safeSession.getItem('srmart_recovery_link_timestamp');
             const reqTime = Number(reqParam || 0);
             const latestReqTime = Number(safeStorage.getItem('srmart_latest_recovery_request_time') || 0);
             const isExpiredByTime = reqTime > 0 && (now - reqTime > 3600 * 1000);
-            const isSuperseded = Boolean(latestReqTime > 0 && reqTime > 0 && reqTime < latestReqTime - 5000);
+            const isSuperseded = Boolean(latestReqTime > 0 && reqTime > 0 && reqTime < latestReqTime - 45000);
             const isExplicitOtpExpired =
               hashParams.get('error_code') === 'otp_expired' ||
               urlParams.get('error_code') === 'otp_expired' ||
@@ -879,7 +876,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
           if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
             isExpired = true;
           }
-          const reqParam = urlParams.get('req_t') || hashParams.get('req_t');
+          const reqParam = urlParams.get('req_t') || hashParams.get('req_t') || safeSession.getItem('srmart_recovery_link_timestamp');
           const linkReqTime = Number(reqParam || 0);
           const latestReqTime = Number(
             (userEmail && safeStorage.getItem(`srmart_recovery_requested_${userEmail}`)) ||
@@ -893,8 +890,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             }
           }
           // If this link was requested before the latest request, it has been superseded and is expired!
-          const tokenTime = linkReqTime || (jwt?.iat ? jwt.iat * 1000 : 0);
-          if (latestReqTime > 0 && tokenTime > 0 && tokenTime < latestReqTime - 5000) {
+          if (latestReqTime > 0 && linkReqTime > 0 && linkReqTime < latestReqTime - 45000) {
             isExpired = true;
           }
 
@@ -1054,6 +1050,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setIsRegister(toRegister);
     setErrorMessage('');
     setSuccessMessage('');
+    safeSession.removeItem('srmart_recovery_success_msg');
     const targetPath = toRegister ? '/register' : (isConfirmActive ? '/forgot-password' : '/login');
     window.history.replaceState(null, '', targetPath);
     handleNav(targetPath, null, { replace: true });
@@ -1208,6 +1205,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
     setErrorMessage('');
     setSuccessMessage('');
+    safeSession.removeItem('srmart_recovery_success_msg');
     purgeAllRecoveryFlags();
 
     // Trigger Google Identity Services (GSI) native in-page prompt
@@ -1232,6 +1230,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
     setErrorMessage('');
     setSuccessMessage('');
+    safeSession.removeItem('srmart_recovery_success_msg');
     safeSession.removeItem('srmart_login_flash_success');
 
     // Basic validation
@@ -1297,6 +1296,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
     setErrorMessage('');
     setSuccessMessage('');
+    safeSession.removeItem('srmart_recovery_success_msg');
 
     if (!regName.trim()) {
       showError('Please enter your full name.');
@@ -1390,6 +1390,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
     setErrorMessage('');
     setSuccessMessage('');
+    safeSession.removeItem('srmart_recovery_success_msg');
 
     const email = (forgotEmail || '').trim().toLowerCase();
     if (!email) {
@@ -1511,6 +1512,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
     setErrorMessage('');
     setSuccessMessage('');
+    safeSession.removeItem('srmart_recovery_success_msg');
 
     try {
       const result = await sendPasswordResetEmail(email);
@@ -1559,6 +1561,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
     setErrorMessage('');
     setSuccessMessage('');
+    safeSession.removeItem('srmart_recovery_success_msg');
 
     if (!newPassword || newPassword.length < 6) {
       showError('New password must be at least 6 characters long.');
@@ -1706,6 +1709,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setConfirmNewPassword('');
     setErrorMessage('');
     setSuccessMessage('');
+    safeSession.removeItem('srmart_recovery_success_msg');
 
     // 3. Synchronously update URL and navigate so currentPath updates instantly with zero glitch
     window.history.replaceState(null, '', '/login');
@@ -2033,6 +2037,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                           placeholder="••••••••"
                           required
                           maxLength={72}
+                          autoComplete="new-password"
                           className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3.5 pr-12 text-sm font-medium text-black placeholder:text-gray-400 outline-none transition-all"
                         />
                         <button
@@ -2068,6 +2073,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                           placeholder="••••••••"
                           required
                           maxLength={72}
+                          autoComplete="new-password"
                           className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3.5 pr-12 text-sm font-medium text-black placeholder:text-gray-400 outline-none transition-all"
                         />
                         <button
@@ -2092,7 +2098,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     </div>
 
                     {/* High-Visibility Error/Success Banner directly above Update Password Button */}
-                    {errorMessage && isForgotPassword ? (
+                    {errorMessage ? (
                       <div 
                         key={errorShakeKey}
                         role="alert" 
@@ -2101,8 +2107,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         <span className="text-base flex-shrink-0">⚠️</span>
                         <span>{errorMessage}</span>
                       </div>
-                    ) : successMessage && isForgotPassword ? (
-                      <div role="status" className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs">
+                    ) : successMessage ? (
+                      <div role="status" className="p-2.5 bg-[#70D100]/15 border border-[#70D100]/60 text-emerald-800 rounded-xl text-xs sm:text-sm font-semibold animate-fadeIn flex items-center gap-2 shadow-xs text-left">
                         <span className="text-base flex-shrink-0">✓</span>
                         <span>{successMessage}</span>
                       </div>
