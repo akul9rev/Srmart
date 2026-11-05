@@ -211,7 +211,7 @@ function ProductCardComponent({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onToggleSaveRef.current?.(product?.id || product?.slug);
+              onToggleSaveRef.current?.(product?.id || product?.slug, product);
             }}
             className={`absolute top-2 right-2 md:top-3 md:right-3 p-1.5 md:p-2.5 rounded-full backdrop-blur-md border transition-all duration-200 z-20 cursor-pointer ${
               isSaved

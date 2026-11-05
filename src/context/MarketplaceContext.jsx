@@ -4272,9 +4272,27 @@ export function MarketplaceProvider({ children }) {
           if (payload.eventType === 'INSERT') {
             const id = payload.new?.listing_id;
             if (id) {
-              setSavedProductIds((prev) => Array.from(new Set([...prev, id])));
+              setSavedProductIds((prev) => {
+                const next = Array.from(new Set([...prev, id]));
+                try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
+                return next;
+              });
+              savedService.clearCache(currentUser.id);
+              listingService.getListingById(id).then((freshListing) => {
+                if (freshListing && freshListing.id) {
+                  setProducts((prev) => {
+                    const map = new Map();
+                    (prev || []).forEach((p) => { if (p?.id) map.set(String(p.id), p); });
+                    map.set(String(freshListing.id), freshListing);
+                    const next = Array.from(map.values());
+                    saveProductsToLocalStorage(next);
+                    return next;
+                  });
+                }
+              }).catch(() => {});
             }
           } else if (payload.eventType === 'DELETE') {
+            savedService.clearCache(currentUser.id);
             const id = payload.old?.listing_id;
             if (id) {
               const idStr = String(id).toLowerCase();
@@ -5425,14 +5443,14 @@ export function MarketplaceProvider({ children }) {
     return inFlightRefreshPromiseRef.current;
   };
 
-  const toggleSaveProduct = async (productId) => {
+  const toggleSaveProduct = async (productId, explicitProductObj = null) => {
     if (!currentUser) {
       openAuthModal();
       return;
     }
 
     const strTargetId = String(productId);
-    const targetProd = products.find((p) => p && (String(p.id) === strTargetId || String(p.slug) === strTargetId));
+    const targetProd = explicitProductObj || products.find((p) => p && (String(p.id) === strTargetId || String(p.slug) === strTargetId));
     const resolvedId = targetProd?.id || productId;
     const strResolvedId = String(resolvedId);
 
@@ -5456,9 +5474,34 @@ export function MarketplaceProvider({ children }) {
       }
     }
     const isSaved = (savedProductIds || []).some((id) => String(id) === strResolvedId || String(id) === strTargetId);
-    setSavedProductIds((prev) =>
-      isSaved ? prev.filter((id) => String(id) !== strResolvedId && String(id) !== strTargetId) : [...prev, resolvedId]
-    );
+    const nextSavedIds = isSaved
+      ? (savedProductIds || []).filter((id) => String(id) !== strResolvedId && String(id) !== strTargetId)
+      : Array.from(new Set([...(savedProductIds || []), resolvedId]));
+
+    setSavedProductIds(nextSavedIds);
+    try {
+      localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSavedIds));
+    } catch (e) {}
+
+    // When newly saving, guarantee full product object is in products state and localStorage
+    if (!isSaved && targetProd) {
+      setProducts((prev) => {
+        const exists = (prev || []).some((p) => p && (String(p.id) === strResolvedId || String(p.slug) === strResolvedId));
+        if (!exists) {
+          const next = [targetProd, ...(prev || [])];
+          saveProductsToLocalStorage(next);
+          return next;
+        }
+        return prev;
+      });
+    }
+
+    // Immediately bust saved cache so any sync sees fresh state
+    savedService.clearCache(currentUser.id);
+
+    try {
+      window.dispatchEvent(new CustomEvent('srmart_saved_changed', { detail: { id: resolvedId, isSaved: !isSaved } }));
+    } catch (e) {}
 
     if (isSupabaseConfigured && currentUser?.id) {
       try {
@@ -5469,6 +5512,12 @@ export function MarketplaceProvider({ children }) {
         setSavedProductIds((prev) =>
           isSaved ? [...prev, resolvedId] : prev.filter((id) => String(id) !== strResolvedId && String(id) !== strTargetId)
         );
+        try {
+          const rollbackIds = isSaved
+            ? [...(savedProductIds || []), resolvedId]
+            : (savedProductIds || []).filter((id) => String(id) !== strResolvedId && String(id) !== strTargetId);
+          localStorage.setItem('srmart_saved_product_ids', JSON.stringify(rollbackIds));
+        } catch (e) {}
         showToast({
           type: 'error',
           title: "Couldn't save item",

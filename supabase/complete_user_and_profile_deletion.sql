@@ -120,6 +120,16 @@ BEGIN
     DELETE FROM public.notifications WHERE user_id = v_user_id;
     DELETE FROM public.saved_items WHERE user_id = v_user_id;
     DELETE FROM public.reports WHERE reporter_id = v_user_id;
+    BEGIN
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_schema = 'public' AND table_name = 'reports' AND column_name = 'reported_user_id'
+      ) THEN
+        EXECUTE 'DELETE FROM public.reports WHERE reported_user_id = $1' USING v_user_id;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
 
     -- 5. Delete profile
     DELETE FROM public.profiles WHERE id = v_user_id;
@@ -146,7 +156,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth, pg_temp;
 
 -- Revoke public access, only allow postgres/service_role to execute
 REVOKE ALL ON FUNCTION public.delete_user_completely(TEXT) FROM anon, authenticated, public;
-GRANT EXECUTE ON FUNCTION public.delete_user_completely(TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.delete_user_completely(TEXT) TO service_role, postgres;
 
 -- Step 3: Trigger to auto-wipe user if someone clicks "Delete row" on public.profiles in Table Editor or deletes auth.users
 CREATE OR REPLACE FUNCTION public.handle_profile_deleted()
@@ -170,6 +180,16 @@ BEGIN
     DELETE FROM public.notifications WHERE user_id = OLD.id;
     DELETE FROM public.saved_items WHERE user_id = OLD.id;
     DELETE FROM public.reports WHERE reporter_id = OLD.id;
+    BEGIN
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_schema = 'public' AND table_name = 'reports' AND column_name = 'reported_user_id'
+      ) THEN
+        EXECUTE 'DELETE FROM public.reports WHERE reported_user_id = $1' USING OLD.id;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
 
     -- Delete rate limits
     IF OLD.email IS NOT NULL THEN

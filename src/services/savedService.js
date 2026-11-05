@@ -12,11 +12,11 @@ function setBoundedCache(map, key, value, maxSize = 50) {
 
 const savedIdsCache = new Map();
 const inFlightSavedIdsReq = new Map();
-const SAVED_IDS_CACHE_TTL_MS = 120000;
+const SAVED_IDS_CACHE_TTL_MS = 30000;
 
 const savedListingsCache = new Map();
 const inFlightSavedListingsReq = new Map();
-const SAVED_LISTINGS_CACHE_TTL_MS = 120000;
+const SAVED_LISTINGS_CACHE_TTL_MS = 30000;
 
 export const savedService = {
   /**
@@ -27,9 +27,31 @@ export const savedService = {
       const key = String(userId);
       savedIdsCache.delete(key);
       savedListingsCache.delete(key);
+      inFlightSavedIdsReq.delete(key);
+      inFlightSavedListingsReq.delete(key);
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(`srmart_saved_ids_${key}`);
+          sessionStorage.removeItem(`srmart_saved_items_${key}`);
+        }
+      } catch (e) {}
     } else {
       savedIdsCache.clear();
       savedListingsCache.clear();
+      inFlightSavedIdsReq.clear();
+      inFlightSavedListingsReq.clear();
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          const keysToRemove = [];
+          for (let i = 0; i < sessionStorage.length; i++) {
+            const k = sessionStorage.key(i);
+            if (k && (k.startsWith('srmart_saved_ids_') || k.startsWith('srmart_saved_items_'))) {
+              keysToRemove.push(k);
+            }
+          }
+          keysToRemove.forEach((k) => sessionStorage.removeItem(k));
+        }
+      } catch (e) {}
     }
   },
 
@@ -268,17 +290,7 @@ export const savedService = {
     if (!effectiveUserId || !isUUID(String(effectiveUserId))) return !isCurrentlySaved;
 
     const userKey = String(effectiveUserId);
-    // Optimistically update in-memory savedIdsCache to prevent redundant queries
-    const cachedEntry = savedIdsCache.get(userKey);
-    if (cachedEntry && Array.isArray(cachedEntry.data)) {
-      const nextIds = isCurrentlySaved
-        ? cachedEntry.data.filter((id) => String(id) !== String(listingId))
-        : [...new Set([...cachedEntry.data, listingId])];
-      savedIdsCache.set(userKey, { timestamp: Date.now(), data: nextIds });
-    } else {
-      savedIdsCache.delete(userKey);
-    }
-    savedListingsCache.delete(userKey);
+    this.clearCache(effectiveUserId);
 
     // Validate if listingId is a valid UUID format for PostgreSQL foreign key
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId);
@@ -294,8 +306,8 @@ export const savedService = {
         .eq('user_id', effectiveUserId)
         .eq('listing_id', listingId);
 
+      this.clearCache(effectiveUserId);
       if (error) {
-        savedIdsCache.delete(userKey);
         console.warn('Supabase unsave notice:', error.message);
         throw error;
       }
@@ -308,6 +320,7 @@ export const savedService = {
           { onConflict: 'user_id, listing_id' }
         );
 
+      this.clearCache(effectiveUserId);
       if (error) {
         console.warn('Supabase save notice:', error.message);
         // If error is foreign key constraint (listing not in DB), keep local save active
@@ -315,7 +328,6 @@ export const savedService = {
         if (error.code === '23503' || msg.includes('foreign key constraint') || msg.includes('invalid input syntax')) {
           return true;
         }
-        savedIdsCache.delete(userKey);
         throw error;
       }
       return true;

@@ -206,7 +206,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       if (typeof fetchMyListings === 'function') {
         fetchMyListings(currentUser.id).catch(() => {});
       }
-      syncSavedItems();
       const sessionKey = `srmart_myspace_cleaned_${currentUser.id}`;
       const alreadyCleaned = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(sessionKey);
       if (!alreadyCleaned) {
@@ -229,14 +228,17 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   // When visiting My Space or switching tabs, strictly verify and sync saved items
   // Guarded with in-flight lock, cooldown for auto-sync, and force override for tab switches
   const syncSavedItems = useCallback((force = false, bypassCache = false) => {
-    if (!currentUser?.id || inFlightSyncRef.current) return;
+    if (!currentUser?.id) return;
+    if (inFlightSyncRef.current && !force) return;
     const now = Date.now();
     if (!force && now - lastSavedSyncTimeRef.current < 15000) {
       return;
     }
     inFlightSyncRef.current = true;
     lastSavedSyncTimeRef.current = now;
-    setIsSyncingSaved(true);
+    if (!savedProductIdsRef.current || savedProductIdsRef.current.length === 0) {
+      setIsSyncingSaved(true);
+    }
 
     savedService.getSavedListings(currentUser.id, bypassCache).then((validSaved) => {
       if (!Array.isArray(validSaved)) return;
@@ -310,11 +312,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     window.addEventListener('focus', handleFocusSync);
     document.addEventListener('visibilitychange', handleFocusSync);
     window.addEventListener('srmart_listing_sync', handleFocusSync);
+    window.addEventListener('srmart_saved_changed', handleFocusSync);
 
     return () => {
       window.removeEventListener('focus', handleFocusSync);
       document.removeEventListener('visibilitychange', handleFocusSync);
       window.removeEventListener('srmart_listing_sync', handleFocusSync);
+      window.removeEventListener('srmart_saved_changed', handleFocusSync);
     };
   }, [currentUser?.id, syncSavedItems, fetchMyListings]);
 

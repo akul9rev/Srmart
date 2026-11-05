@@ -1701,7 +1701,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     )}
 
                     <button
-                      onClick={() => toggleSaveProduct(product.id)}
+                      onClick={() => toggleSaveProduct(product.id, product)}
                       className={`py-2.5 sm:py-3 px-3.5 sm:px-4 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1.5 shrink-0 active:scale-[0.98] ${
                         isSaved
                           ? 'bg-white text-black border-white shadow-md'
@@ -1790,7 +1790,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 ) : (
                   <div className="flex gap-3">
                     <button
-                      onClick={() => toggleSaveProduct(product.id)}
+                      onClick={() => toggleSaveProduct(product.id, product)}
                       className={`w-full py-3 rounded-[39px] text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-2 ${
                         isSaved
                           ? 'bg-white text-black border-white'
@@ -2015,7 +2015,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
         <div className="flex items-center gap-2 flex-shrink-0">
           <button
-            onClick={() => toggleSaveProduct(product?.id || product?.slug)}
+            onClick={() => toggleSaveProduct(product?.id || product?.slug, product)}
             className={`p-3 rounded-full border transition-all cursor-pointer ${
               isSaved
                 ? 'bg-[#70D100] text-black border-[#70D100] shadow-[0_0_12px_rgba(112,209,0,0.4)]'
