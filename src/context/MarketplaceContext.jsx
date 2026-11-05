@@ -1936,7 +1936,7 @@ export function MarketplaceProvider({ children }) {
         }).catch(() => null),
         notificationService.getNotifications(sessionUser.id, 20),
         includeMyListings ? listingService.getMyListings(sessionUser.id).catch(() => []) : Promise.resolve(null),
-        Array.isArray(cachedSavedIds) ? Promise.resolve(cachedSavedIds) : savedService.getSavedListingIds(sessionUser.id).then((ids) => {
+        Array.isArray(cachedSavedIds) ? Promise.resolve(cachedSavedIds) : savedService.getSavedListingIds(sessionUser.id, true).then((ids) => {
           try { localStorage.setItem(`srmart_saved_synced_${sessionUser.id}`, String(Date.now())); } catch (e) {}
           return ids;
         }).catch(() => []),
@@ -5896,7 +5896,7 @@ export function MarketplaceProvider({ children }) {
       if (user) {
         lastSyncedUserRef.current = user.id;
         logger.debug('Context: Syncing authenticated user data');
-        await syncUserData(user);
+        await syncUserData(user, true);
         setSelectedCategory('All');
         setSearchQuery('');
         if (!products || products.length === 0) {

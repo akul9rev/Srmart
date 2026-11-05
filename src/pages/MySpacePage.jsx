@@ -287,11 +287,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }, [currentUser?.id, setSavedProductIds, setProducts]);
 
   useEffect(() => {
-    if (activeTab === 'saved' && currentUser?.id) {
-      syncSavedItems(true, true);
-    } else if (activeTab === 'my-items' && currentUser?.id) {
+    if (currentUser?.id) {
+      if (activeTab === 'saved') {
+        syncSavedItems(true, true);
+      } else {
+        syncSavedItems(false, false);
+      }
       if (typeof fetchMyListings === 'function') {
-        fetchMyListings(currentUser.id, true).catch(() => {});
+        fetchMyListings(currentUser.id, activeTab === 'my-items').catch(() => {});
       }
     }
   }, [currentUser?.id, activeTab, currentPath, syncSavedItems, fetchMyListings]);
@@ -700,8 +703,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }, [products, savedProductIds, liveClock]);
 
   const savedCount = useMemo(() => {
-    return savedProducts.length;
-  }, [savedProducts.length]);
+    const rawIdsCount = Array.isArray(savedProductIds) ? savedProductIds.length : 0;
+    return Math.max(savedProducts.length, rawIdsCount);
+  }, [savedProducts.length, savedProductIds]);
 
   // Proactively auto-clean expired sold items (> 7 days) from user's saved IDs safely without recursive re-render freeze
   useEffect(() => {
@@ -1168,6 +1172,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           <button
             onClick={() => {
               setActiveTab('saved');
+              syncSavedItems(true, true);
             }}
             className={`flex-1 py-3.5 rounded-xl font-bold text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 ${
               activeTab === 'saved'
@@ -1228,7 +1233,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   ))}
                 </div>
               </div>
-            ) : isSyncingSaved && savedCount > 0 ? (
+            ) : isSyncingSaved || (savedCount > 0 && savedProducts.length === 0) ? (
               <div className="text-center py-20 bg-black rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 animate-fadeIn">
                 <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
                 <h3 className="font-unica text-2xl text-white uppercase tracking-wider">Loading Saved Items...</h3>
