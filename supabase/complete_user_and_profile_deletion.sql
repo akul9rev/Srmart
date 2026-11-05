@@ -5,10 +5,9 @@
 -- 1. All listings & listing images
 -- 2. All conversations & messages (both as buyer and seller)
 -- 3. All saved items, notifications, and reports
--- 4. All physical photos in Supabase Storage (listing-images bucket)
--- 5. All email rate limits
--- 6. The public.profiles row
--- 7. The auth.users login account & tokens
+-- 4. All email rate limits
+-- 5. The public.profiles row
+-- 6. The auth.users login account & tokens
 -- =========================================================================
 
 -- Step 1: Ensure Foreign Keys cascade on profile/user deletion
@@ -68,7 +67,6 @@ DECLARE
   v_email TEXT;
   v_deleted_listings INT := 0;
   v_deleted_convs INT := 0;
-  v_deleted_files INT := 0;
 BEGIN
   -- 1. Resolve target user ID and email
   IF target_identifier ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
@@ -123,23 +121,14 @@ BEGIN
     DELETE FROM public.saved_items WHERE user_id = v_user_id;
     DELETE FROM public.reports WHERE reporter_id = v_user_id OR reported_user_id = v_user_id;
 
-    -- 5. Delete physical photos from Supabase Storage
-    WITH del_s AS (
-      DELETE FROM storage.objects
-      WHERE bucket_id = 'listing-images'
-        AND (name LIKE v_user_id::text || '/%' OR name LIKE '%/' || v_user_id::text || '/%')
-      RETURNING id
-    )
-    SELECT count(*) INTO v_deleted_files FROM del_s;
-
-    -- 6. Delete profile
+    -- 5. Delete profile
     DELETE FROM public.profiles WHERE id = v_user_id;
 
-    -- 7. Delete auth.users account (revoking sessions and logins)
+    -- 6. Delete auth.users account (revoking sessions and logins)
     DELETE FROM auth.users WHERE id = v_user_id;
   END IF;
 
-  -- 8. Delete rate limit history if email is known
+  -- 7. Delete rate limit history if email is known
   IF v_email IS NOT NULL THEN
     DELETE FROM public.email_rate_limits WHERE lower(trim(email)) = lower(trim(v_email));
     DELETE FROM public.auth_rate_limits WHERE lower(trim(email)) = lower(trim(v_email));
@@ -150,27 +139,21 @@ BEGIN
     'user_id', v_user_id,
     'email', v_email,
     'deleted_listings', v_deleted_listings,
-    'deleted_conversations', v_deleted_convs,
-    'deleted_files', v_deleted_files
+    'deleted_conversations', v_deleted_convs
   );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth, storage, pg_temp;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth, pg_temp;
 
 -- Revoke public access, only allow postgres/service_role to execute
 REVOKE ALL ON FUNCTION public.delete_user_completely(TEXT) FROM anon, authenticated, public;
 GRANT EXECUTE ON FUNCTION public.delete_user_completely(TEXT) TO service_role;
 
--- Step 3: Trigger to auto-wipe user if someone clicks "Delete row" on public.profiles in Table Editor
+-- Step 3: Trigger to auto-wipe user if someone clicks "Delete row" on public.profiles in Table Editor or deletes auth.users
 CREATE OR REPLACE FUNCTION public.handle_profile_deleted()
 RETURNS TRIGGER AS $$
 BEGIN
   -- Only execute if not already in an active cascade
   IF pg_trigger_depth() <= 1 THEN
-    -- Delete physical photos from storage
-    DELETE FROM storage.objects
-    WHERE bucket_id = 'listing-images'
-      AND (name LIKE OLD.id::text || '/%' OR name LIKE '%/' || OLD.id::text || '/%');
-
     -- Delete all user conversations & messages
     DELETE FROM public.messages 
     WHERE sender_id = OLD.id 
@@ -179,26 +162,30 @@ BEGIN
        );
     DELETE FROM public.conversations WHERE buyer_id = OLD.id OR seller_id = OLD.id;
 
-    -- Delete listings
+    -- Delete listings & listing images
     DELETE FROM public.listing_images WHERE listing_id IN (SELECT id FROM public.listings WHERE seller_id = OLD.id);
     DELETE FROM public.listings WHERE seller_id = OLD.id;
 
-    -- Delete saved items, notifications
+    -- Delete saved items, notifications, reports
     DELETE FROM public.notifications WHERE user_id = OLD.id;
     DELETE FROM public.saved_items WHERE user_id = OLD.id;
+    DELETE FROM public.reports WHERE reporter_id = OLD.id OR reported_user_id = OLD.id;
 
     -- Delete rate limits
     IF OLD.email IS NOT NULL THEN
       DELETE FROM public.email_rate_limits WHERE lower(trim(email)) = lower(trim(OLD.email));
+      DELETE FROM public.auth_rate_limits WHERE lower(trim(email)) = lower(trim(OLD.email));
     END IF;
 
-    -- Delete the user in auth.users (so account is deleted from Supabase Auth)
-    DELETE FROM auth.users WHERE id = OLD.id;
+    -- Delete the user in auth.users if it still exists
+    IF EXISTS (SELECT 1 FROM auth.users WHERE id = OLD.id) THEN
+      DELETE FROM auth.users WHERE id = OLD.id;
+    END IF;
   END IF;
 
   RETURN OLD;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth, storage, pg_temp;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth, pg_temp;
 
 DROP TRIGGER IF EXISTS trg_profile_deleted ON public.profiles;
 CREATE TRIGGER trg_profile_deleted
