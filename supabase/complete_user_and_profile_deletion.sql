@@ -119,7 +119,7 @@ BEGIN
     -- 4. Delete notifications, saved items, reports
     DELETE FROM public.notifications WHERE user_id = v_user_id;
     DELETE FROM public.saved_items WHERE user_id = v_user_id;
-    DELETE FROM public.reports WHERE reporter_id = v_user_id OR reported_user_id = v_user_id;
+    DELETE FROM public.reports WHERE reporter_id = v_user_id;
 
     -- 5. Delete profile
     DELETE FROM public.profiles WHERE id = v_user_id;
@@ -169,7 +169,7 @@ BEGIN
     -- Delete saved items, notifications, reports
     DELETE FROM public.notifications WHERE user_id = OLD.id;
     DELETE FROM public.saved_items WHERE user_id = OLD.id;
-    DELETE FROM public.reports WHERE reporter_id = OLD.id OR reported_user_id = OLD.id;
+    DELETE FROM public.reports WHERE reporter_id = OLD.id;
 
     -- Delete rate limits
     IF OLD.email IS NOT NULL THEN
