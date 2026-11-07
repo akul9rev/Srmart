@@ -126,8 +126,7 @@ export const savedService = {
         const isPastGrace = isSold && Boolean(
           l.specifications?.photos_purged ||
           (l.auto_delete_at && new Date(l.auto_delete_at).getTime() <= nowMs) ||
-          (l.sold_at && (nowMs - new Date(l.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
-          (!l.sold_at && l.created_at && (nowMs - new Date(l.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+          (l.sold_at && (nowMs - new Date(l.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
         );
 
         if (isPastGrace || l.status === 'deleted' || l.status === 'hidden') {
@@ -247,8 +246,7 @@ export const savedService = {
             p.photos_purged ||
             p.specifications?.photos_purged ||
             (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
-            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
-            (!p.sold_at && p.created_at && (nowMs - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
           );
           if (isPastGrace || p.status === 'deleted' || p.status === 'hidden') {
             expiredListingIds.push(item.listing_id);

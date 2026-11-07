@@ -132,8 +132,7 @@ const loadInitialProducts = () => {
             itemCleaned.photos_purged ||
             itemCleaned.specifications?.photos_purged ||
             (itemCleaned.auto_delete_at && new Date(itemCleaned.auto_delete_at).getTime() <= nowMs) ||
-            (itemCleaned.sold_at && (nowMs - new Date(itemCleaned.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
-            (!itemCleaned.sold_at && itemCleaned.created_at && (nowMs - new Date(itemCleaned.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+            (itemCleaned.sold_at && (nowMs - new Date(itemCleaned.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
           );
           if (isPastGrace) {
             return {
@@ -1528,10 +1527,17 @@ export function MarketplaceProvider({ children }) {
         } else if (data.status === 'available') {
           updateTotalListingsCount((prev) => prev + 1);
         }
+        const nowIso = new Date().toISOString();
+        const autoDeleteIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
         setProducts((prev) => {
           const next = prev.map((p) =>
             p.id === data.listingId || p.slug === data.listingId
-              ? { ...p, status: data.status }
+              ? {
+                  ...p,
+                  status: data.status,
+                  sold_at: data.sold_at !== undefined ? data.sold_at : (data.status === 'sold' ? (p.sold_at || nowIso) : null),
+                  auto_delete_at: data.auto_delete_at !== undefined ? data.auto_delete_at : (data.status === 'sold' ? (p.auto_delete_at || autoDeleteIso) : null),
+                }
               : p
           );
           saveProductsToLocalStorage(next);
@@ -2883,8 +2889,7 @@ export function MarketplaceProvider({ children }) {
                 newRow.specifications?.photos_purged === true ||
                 newRow.specifications?.photos_purged === 'true' ||
                 (newRow.auto_delete_at && new Date(newRow.auto_delete_at).getTime() <= Date.now()) ||
-                (newRow.sold_at && (Date.now() - new Date(newRow.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
-                (!newRow.sold_at && newRow.created_at && (Date.now() - new Date(newRow.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+                (newRow.sold_at && (Date.now() - new Date(newRow.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
               );
 
               const isOwner = Boolean(
@@ -3385,8 +3390,7 @@ export function MarketplaceProvider({ children }) {
           p.photos_purged ||
           p.specifications?.photos_purged ||
           (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
-          (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
-          (!p.sold_at && p.created_at && (nowMs - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+          (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
         );
 
         if (isPast) {
@@ -5456,8 +5460,7 @@ export function MarketplaceProvider({ children }) {
           targetProd.photos_purged ||
           targetProd.specifications?.photos_purged ||
           (targetProd.auto_delete_at && new Date(targetProd.auto_delete_at).getTime() <= nowMs) ||
-          (targetProd.sold_at && (nowMs - new Date(targetProd.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
-          (!targetProd.sold_at && targetProd.created_at && (nowMs - new Date(targetProd.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+          (targetProd.sold_at && (nowMs - new Date(targetProd.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
         );
         if (isPastGrace) {
           showToast({
@@ -5555,8 +5558,7 @@ export function MarketplaceProvider({ children }) {
         target.photos_purged ||
         target.specifications?.photos_purged ||
         (target.auto_delete_at && new Date(target.auto_delete_at).getTime() <= now) ||
-        (target.sold_at && (now - new Date(target.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
-        (!target.sold_at && target.created_at && (now - new Date(target.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+        (target.sold_at && (now - new Date(target.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
       );
       if (pastGrace) {
         throw new Error('This listing has expired after 7 days and photos were deleted. Please upload a new listing.');

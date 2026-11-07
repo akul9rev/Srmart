@@ -440,19 +440,20 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     const now = Date.now();
     if (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= now) return true;
     if (p.sold_at && (now - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
-    if (!p.sold_at && p.created_at && (now - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000) return true;
 
     const firstImg = Array.isArray(p.images) && p.images.length > 0
       ? (typeof p.images[0] === 'string' ? p.images[0] : (p.images[0]?.image_url || ''))
       : '';
     const cover = typeof p.coverImage === 'string' ? p.coverImage : (typeof p.cover_image_url === 'string' ? p.cover_image_url : '');
+    const specCover = typeof p.specifications?.coverImage === 'string' ? p.specifications.coverImage : (typeof p.specifications?.cover_image === 'string' ? p.specifications.cover_image : '');
     const singleImg = typeof p.image === 'string' ? p.image : '';
 
     const hasPhotos = (firstImg && !firstImg.includes('placeholder')) ||
       (cover && !cover.includes('placeholder')) ||
+      (specCover && !specCover.includes('placeholder')) ||
       (singleImg && !singleImg.includes('placeholder'));
 
-    if (!hasPhotos) return true;
+    if (!hasPhotos && Boolean(p.sold_at) && (now - new Date(p.sold_at).getTime()) > 60000) return true;
     return false;
   };
 
