@@ -72,6 +72,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
     noindex: true,
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [showRegConfirmPassword, setShowRegConfirmPassword] = useState(false);
 
   // Password Recovery States (Clean Supabase Auth Recovery Flow)
   const isRecoveryIncoming = typeof window !== 'undefined' && (
@@ -632,8 +634,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
         );
       }
     } else if (currentPath === '/login' && hasActiveConfirmSession) {
-      setIsForgotPassword(true);
-      setRecoveryStage('confirm');
+      safeSession.removeItem('srmart_is_forgot_password');
+      safeSession.removeItem('srmart_recovery_stage');
+      safeSession.removeItem('srmart_forgot_email');
+      setIsForgotPassword(false);
+      setRecoveryStage('request');
       setIsRegister(false);
     } else if (isReg) {
       if (!hasActiveConfirmSession && !hasIncomingRecoveryToken && !isRecoveryActive) {
@@ -1036,22 +1041,16 @@ export default function AuthPage({ currentPath, onNavigate }) {
         try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
       }
     }
-    const isConfirmActive =
-      recoveryStage === 'confirm' ||
-      (safeSession.getItem('srmart_recovery_stage') === 'confirm' && Boolean(safeSession.getItem('srmart_forgot_email')));
-
-    if (!isConfirmActive) {
-      safeSession.removeItem('srmart_is_forgot_password');
-      safeSession.removeItem('srmart_recovery_stage');
-      safeSession.removeItem('srmart_forgot_email');
-      setIsForgotPassword(false);
-      setRecoveryStage('request');
-    }
+    safeSession.removeItem('srmart_is_forgot_password');
+    safeSession.removeItem('srmart_recovery_stage');
+    safeSession.removeItem('srmart_forgot_email');
+    setIsForgotPassword(false);
+    setRecoveryStage('request');
     setIsRegister(toRegister);
     setErrorMessage('');
     setSuccessMessage('');
     safeSession.removeItem('srmart_recovery_success_msg');
-    const targetPath = toRegister ? '/register' : (isConfirmActive ? '/forgot-password' : '/login');
+    const targetPath = toRegister ? '/register' : '/login';
     window.history.replaceState(null, '', targetPath);
     handleNav(targetPath, null, { replace: true });
 
@@ -1359,6 +1358,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         setErrorMessage('');
         setSuccessMessage('');
         setResendNotice('');
+        setResendCooldown(60);
         setIsRegister(false);
         handleNav('/login', null, { replace: true });
       } else {
@@ -2495,15 +2495,33 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       <label className="block text-xs font-semibold text-gray-800 mb-1">
                         Password
                       </label>
-                      <input
-                        type="password"
-                        value={regPassword}
-                        onChange={(e) => setRegPassword(e.target.value)}
-                        placeholder="••••••••"
-                        required
-                        maxLength={72}
-                        className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black placeholder:text-gray-400 outline-none transition-all"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showRegPassword ? 'text' : 'password'}
+                          value={regPassword}
+                          onChange={(e) => setRegPassword(e.target.value)}
+                          placeholder="••••••••"
+                          required
+                          maxLength={72}
+                          className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl pl-4 pr-10 py-3 text-xs font-medium text-black placeholder:text-gray-400 outline-none transition-all"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowRegPassword(!showRegPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                        >
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            {showRegPassword ? (
+                              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22" />
+                            ) : (
+                              <>
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                              </>
+                            )}
+                          </svg>
+                        </button>
+                      </div>
                     </div>
 
                     {/* 6. Confirm Password */}
@@ -2511,15 +2529,33 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       <label className="block text-xs font-semibold text-gray-800 mb-1">
                         Confirm Password
                       </label>
-                      <input
-                        type="password"
-                        value={regConfirmPassword}
-                        onChange={(e) => setRegConfirmPassword(e.target.value)}
-                        placeholder="re-enter password"
-                        required
-                        maxLength={72}
-                        className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black placeholder:text-gray-400 outline-none transition-all"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showRegConfirmPassword ? 'text' : 'password'}
+                          value={regConfirmPassword}
+                          onChange={(e) => setRegConfirmPassword(e.target.value)}
+                          placeholder="re-enter password"
+                          required
+                          maxLength={72}
+                          className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl pl-4 pr-10 py-3 text-xs font-medium text-black placeholder:text-gray-400 outline-none transition-all"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowRegConfirmPassword(!showRegConfirmPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                        >
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            {showRegConfirmPassword ? (
+                              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22" />
+                            ) : (
+                              <>
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                              </>
+                            )}
+                          </svg>
+                        </button>
+                      </div>
                     </div>
 
                     {/* Action Button Spanning Both Columns */}

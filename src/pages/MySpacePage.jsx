@@ -728,8 +728,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const savedCount = useMemo(() => {
     const rawIdsCount = Array.isArray(savedProductIds) ? savedProductIds.length : 0;
-    return Math.max(savedProducts.length, rawIdsCount);
-  }, [savedProducts.length, savedProductIds]);
+    return isSyncingSaved ? Math.max(savedProducts.length, rawIdsCount) : savedProducts.length;
+  }, [isSyncingSaved, savedProducts.length, savedProductIds]);
 
   // Proactively auto-clean expired sold items (> 7 days) from user's saved IDs safely without recursive re-render freeze
   useEffect(() => {
@@ -1175,8 +1175,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 <button
                   onClick={async () => {
                     await logoutUser();
-                    window.history.pushState({}, '', '/login');
-                    handleNav('/login');
+                    handleNav('/login', null, { replace: true });
                   }}
                   className="w-full sm:w-auto px-5 py-3 bg-white/10 text-white border border-white/20 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-400 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
                   title="Sign Out"
@@ -1291,7 +1290,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   ))}
                 </div>
               </div>
-            ) : isSyncingSaved || (savedCount > 0 && savedProducts.length === 0) ? (
+            ) : isSyncingSaved ? (
               <div className="text-center py-20 bg-black rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 animate-fadeIn">
                 <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
                 <h3 className="font-unica text-2xl text-white uppercase tracking-wider">Loading Saved Items...</h3>
@@ -1330,9 +1329,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 <h2 className="font-unica text-2xl text-black uppercase tracking-wider">
                   My Items ({myListedItems.length})
                 </h2>
-                {soldItemsCount > 0 && activeItemsCount > 0 && (
+                {soldItemsCount > 0 && (
                   <p className="text-[11px] text-black/60 font-medium">
-                    {activeItemsCount} Active • {soldItemsCount} Sold
+                    {activeItemsCount > 0 ? `${activeItemsCount} Active • ` : ''}${soldItemsCount} Sold{activeItemsCount === 0 ? ' (All listings sold)' : ''}
                   </p>
                 )}
               </div>
@@ -1348,7 +1347,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               myListedItems.map((item, itemIndex) => {
                 const isItemSold = checkIsSold(item);
                 const isItemPastGrace = isPastGracePeriod(item);
-                const isFirstSoldItem = isItemSold && itemIndex > 0 && !checkIsSold(myListedItems[itemIndex - 1]);
+                const isFirstSoldItem = isItemSold && (
+                  (itemIndex === 0 && activeItemsCount === 0) ||
+                  (itemIndex > 0 && !checkIsSold(myListedItems[itemIndex - 1]))
+                );
 
                 return (
                   <React.Fragment key={item.id}>
@@ -1461,7 +1463,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           <div className="flex items-center gap-3">
                             <span className="font-unica text-2xl text-[#70D100]">₹{(Number.isFinite(Number(item.price)) ? Number(item.price) : 0).toLocaleString('en-IN')}</span>
                             <span className="text-xs text-white/50 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
-                              {item.pickupLocation}
+                              {item.pickupLocation || item.pickup_location || 'Campus'}
                             </span>
                           </div>
                         </div>
