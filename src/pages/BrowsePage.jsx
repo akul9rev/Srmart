@@ -250,7 +250,7 @@ export default function BrowsePage({ onNavigate }) {
       currentUserId: currentUser?.id,
       isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
     });
-  }, [filteredProducts, sortBy, savedProductIds, products, currentUser?.id, searchQuery]);
+  }, [filteredProducts, sortBy, savedProductIds, products, currentUser?.id, searchQuery, conversations]);
 
   // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
@@ -493,6 +493,8 @@ export default function BrowsePage({ onNavigate }) {
           const slugStr = String(item.slug || '').toLowerCase();
           const isDeletedOrSold =
             item.isDeleted ||
+            item.photos_purged === true ||
+            item.specifications?.photos_purged === true ||
             deletedIds.has(idStr) ||
             (slugStr && deletedIds.has(slugStr)) ||
             item.status === 'deleted' ||
@@ -783,7 +785,7 @@ export default function BrowsePage({ onNavigate }) {
               <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start md:items-stretch">
                 {visibleProducts.map((product, index) => (
                   <ProductCard
-                    key={product.id}
+                    key={product.id || product.slug || index}
                     product={product}
                     isSaved={Boolean(
                       (product.id && savedSet.has(String(product.id).toLowerCase())) ||
