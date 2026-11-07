@@ -140,6 +140,7 @@ export default function BrowsePage({ onNavigate }) {
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortRef = useRef(null);
   const searchBarRef = useRef(null);
+  const isInitialSortMountRef = useRef(true);
 
   useEffect(() => {
     try {
@@ -158,7 +159,14 @@ export default function BrowsePage({ onNavigate }) {
           window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
         }
       }
-      if (typeof fetchSortedListings === 'function' && (sortBy === 'price-asc' || sortBy === 'price-desc')) {
+      if (isInitialSortMountRef.current) {
+        isInitialSortMountRef.current = false;
+        if (sortBy !== 'recommended' && typeof fetchSortedListings === 'function') {
+          fetchSortedListings(sortBy, selectedCategory);
+        }
+        return;
+      }
+      if (typeof fetchSortedListings === 'function') {
         fetchSortedListings(sortBy, selectedCategory);
       }
     } catch (e) {}

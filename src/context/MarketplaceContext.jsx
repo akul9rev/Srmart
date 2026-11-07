@@ -6847,33 +6847,36 @@ export function MarketplaceProvider({ children }) {
   }, [searchQuery, selectedCategory, isSupabaseConfigured]);
 
   const fetchSortedListings = async (sortByValue, categoryValue) => {
-    if (!isSupabaseConfigured || (sortByValue !== 'price-asc' && sortByValue !== 'price-desc')) return;
+    if (!isSupabaseConfigured) return;
     try {
       currentPageRef.current = 1;
-      setHasMoreListings(true);
       const activeSearch = (searchQuery || '').trim();
-      const { data: sortedData } = await listingService.getListings({
-        sortBy: sortByValue,
-        category: categoryValue || selectedCategory,
+      const activeCategory = categoryValue || selectedCategory;
+      const activeSort = sortByValue || 'recommended';
+      const isSmallCatalog = Array.isArray(products) && products.length <= 100 && totalListingsCount <= 100;
+      const fetchLimit = isSmallCatalog ? Math.max(18, totalListingsCount || products.length || 18) : 18;
+
+      const { data: sortedData, count } = await listingService.getListings({
+        page: 1,
+        sortBy: activeSort,
+        category: activeCategory,
         searchQuery: activeSearch,
         status: 'available',
-        limit: 18,
+        limit: fetchLimit,
       });
 
       if (Array.isArray(sortedData)) {
-        if (sortedData.length < 18) {
-          setHasMoreListings(false);
+        if (typeof count === 'number' && count >= 0) {
+          updateTotalListingsCount(count);
+          setHasMoreListings(count > sortedData.length);
+        } else {
+          setHasMoreListings(sortedData.length >= fetchLimit);
         }
-        if (sortedData.length > 0) {
-          setProducts((prev) => {
-            const existingIds = new Set(prev.map((p) => String(p.id)));
-            const newItems = sortedData.filter((item) => item && item.id && !existingIds.has(String(item.id)));
-            if (newItems.length === 0) return prev;
-            const updated = [...prev, ...newItems];
-            saveProductsToLocalStorage(updated);
-            return updated;
-          });
-        }
+
+        const activeUserId = session?.user?.id || lastSyncedUserRef.current || currentUser?.id;
+        const merged = mergeWithUserOwnListings(sortedData, [], activeUserId);
+        setProducts(merged);
+        saveProductsToLocalStorage(merged);
       }
     } catch (err) {
       console.warn('Error fetching server sorted listings:', err);
