@@ -36,6 +36,7 @@ function areItemsIdentical(a, b) {
 }
 
 const PAGE_SIZE = 18;
+const INITIAL_VISIBLE_COUNT = 36;
 
 export default function BrowsePage({ onNavigate }) {
   const {
@@ -76,7 +77,7 @@ export default function BrowsePage({ onNavigate }) {
         sessionStorage.removeItem('srmart_browse_visible_count');
       }
     } catch (e) {}
-    return PAGE_SIZE;
+    return INITIAL_VISIBLE_COUNT;
   });
 
   const categoryLabel = selectedCategory && selectedCategory !== 'All' ? selectedCategory : null;

@@ -69,37 +69,18 @@ export const setCachedProfile = (id, profileData) => {
   return merged;
 };
 
-export const getDeletedListingIds = () => {
-  try {
-    const raw = localStorage.getItem('srmart_deleted_listing_ids');
-    if (!raw) return new Set();
-    const arr = JSON.parse(raw);
-    return new Set(Array.isArray(arr) ? arr.map((id) => String(id).toLowerCase()) : []);
-  } catch {
-    return new Set();
+// Clean legacy deleted listings storage on load so stale client flags never suppress active server items
+try {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('srmart_deleted_listing_ids');
   }
-};
+} catch (e) {}
 
-export const markListingAsDeletedLocal = (idOrSlug) => {
-  if (!idOrSlug) return;
-  try {
-    const set = getDeletedListingIds();
-    set.add(String(idOrSlug).toLowerCase());
-    localStorage.setItem('srmart_deleted_listing_ids', JSON.stringify([...set]));
-  } catch {}
-};
+export const getDeletedListingIds = () => new Set();
 
-export const unmarkListingAsDeletedLocal = (idOrSlug) => {
-  if (!idOrSlug) return;
-  try {
-    const set = getDeletedListingIds();
-    const key = String(idOrSlug).toLowerCase();
-    if (set.has(key)) {
-      set.delete(key);
-      localStorage.setItem('srmart_deleted_listing_ids', JSON.stringify([...set]));
-    }
-  } catch {}
-};
+export const markListingAsDeletedLocal = () => {};
+
+export const unmarkListingAsDeletedLocal = () => {};
 
 const loadInitialProducts = () => {
   try {
@@ -2356,11 +2337,13 @@ export function MarketplaceProvider({ children }) {
 
           if (!hasCachedProducts || !Array.isArray(deltaResult) || isMissingActiveItems) {
             // Cold start, delta sync unavailable, or local cache missing active server items: perform initial sync
-            const fetchLimit = 18;
+            const fetchLimit = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.length <= 60
+              ? Math.max(18, activeIds.length)
+              : 18;
             const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
               limit: fetchLimit,
               status: 'available',
-              bypassCache: false
+              bypassCache: isMissingActiveItems ? true : false
             });
             if (fetchErr) throw fetchErr;
 
@@ -5517,7 +5500,9 @@ export function MarketplaceProvider({ children }) {
         }
 
         // Initial, manual, or full sync when cache is empty (uses Cloudflare Edge cache for zero PostgREST egress)
-        const fetchLimit = 18;
+        const fetchLimit = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.length <= 60
+          ? Math.max(18, activeIds.length)
+          : 18;
         const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
           limit: fetchLimit,
           status: 'available',
