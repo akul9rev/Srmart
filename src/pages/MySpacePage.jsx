@@ -1785,7 +1785,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           return;
                         }
                         const wasSold = isCurrentlySold;
-                        toggleSoldStatus(soldModalItem.id);
+                        const itemId = soldModalItem.id || soldModalItem.slug;
+                        toggleSoldStatus(itemId);
                         setSoldModalItem(null);
                         if (!wasSold) {
                           setToastMessage({

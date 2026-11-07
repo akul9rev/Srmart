@@ -149,8 +149,26 @@ BEGIN
 
   -- 7. Delete rate limit history if email is known
   IF v_email IS NOT NULL THEN
-    DELETE FROM public.email_rate_limits WHERE lower(trim(email)) = lower(trim(v_email));
-    DELETE FROM public.auth_rate_limits WHERE lower(trim(email)) = lower(trim(v_email));
+    BEGIN
+      IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'email_rate_limits') THEN
+        DELETE FROM public.email_rate_limits WHERE lower(trim(email)) = lower(trim(v_email));
+      END IF;
+    EXCEPTION WHEN OTHERS THEN NULL;
+    END;
+
+    BEGIN
+      IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'auth_rate_limits') THEN
+        DELETE FROM public.auth_rate_limits WHERE lower(trim(email)) = lower(trim(v_email));
+      END IF;
+    EXCEPTION WHEN OTHERS THEN NULL;
+    END;
+
+    BEGIN
+      IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'password_recovery_rate_limits') THEN
+        DELETE FROM public.password_recovery_rate_limits WHERE lower(trim(email)) = lower(trim(v_email));
+      END IF;
+    EXCEPTION WHEN OTHERS THEN NULL;
+    END;
   END IF;
 
   RETURN jsonb_build_object(
@@ -203,8 +221,26 @@ BEGIN
 
     -- Delete rate limits
     IF OLD.email IS NOT NULL THEN
-      DELETE FROM public.email_rate_limits WHERE lower(trim(email)) = lower(trim(OLD.email));
-      DELETE FROM public.auth_rate_limits WHERE lower(trim(email)) = lower(trim(OLD.email));
+      BEGIN
+        IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'email_rate_limits') THEN
+          DELETE FROM public.email_rate_limits WHERE lower(trim(email)) = lower(trim(OLD.email));
+        END IF;
+      EXCEPTION WHEN OTHERS THEN NULL;
+      END;
+
+      BEGIN
+        IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'auth_rate_limits') THEN
+          DELETE FROM public.auth_rate_limits WHERE lower(trim(email)) = lower(trim(OLD.email));
+        END IF;
+      EXCEPTION WHEN OTHERS THEN NULL;
+      END;
+
+      BEGIN
+        IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'password_recovery_rate_limits') THEN
+          DELETE FROM public.password_recovery_rate_limits WHERE lower(trim(email)) = lower(trim(OLD.email));
+        END IF;
+      EXCEPTION WHEN OTHERS THEN NULL;
+      END;
     END IF;
 
     -- Delete the user in auth.users if it still exists (safely ignored if auth.users triggered this)

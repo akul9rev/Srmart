@@ -5514,13 +5514,18 @@ export function MarketplaceProvider({ children }) {
   };
 
   const toggleSoldStatus = async (productId) => {
-    const target = products.find((p) => p.id === productId || p.slug === productId);
+    const strProductId = String(productId || '').toLowerCase().trim();
+    const target = products.find(
+      (p) => p && (String(p.id).toLowerCase() === strProductId || (p.slug && String(p.slug).toLowerCase() === strProductId))
+    );
     const targetId = target?.id || productId;
+    const targetIdLower = String(targetId).toLowerCase().trim();
+    const targetSlugLower = target?.slug ? String(target.slug).toLowerCase().trim() : '';
     const previousStatus = target?.status || 'available';
     const isTargetSold = previousStatus === 'sold';
 
     // Upfront ownership verification
-    if (target?.seller_id && currentUser?.id && String(target.seller_id) !== String(currentUser.id)) {
+    if (target?.seller_id && currentUser?.id && String(target.seller_id).toLowerCase() !== String(currentUser.id).toLowerCase()) {
       throw new Error('Unauthorized: You can only modify your own listings.');
     }
 
@@ -5550,19 +5555,27 @@ export function MarketplaceProvider({ children }) {
       updateTotalListingsCount((prev) => prev + 1);
     }
 
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === targetId || p.slug === targetId
-          ? {
-              ...p,
-              status: newStatus,
-              sold_at: newStatus === 'sold' ? now.toISOString() : null,
-              auto_delete_at: newStatus === 'sold' ? autoDelete.toISOString() : null,
-              lastUpdated: todayStr,
-            }
-          : p
-      )
-    );
+    setProducts((prev) => {
+      const next = prev.map((p) => {
+        const pId = String(p?.id || '').toLowerCase().trim();
+        const pSlug = String(p?.slug || '').toLowerCase().trim();
+        const isMatch = (pId && pId === targetIdLower) ||
+          (targetSlugLower && (pSlug === targetSlugLower || pId === targetSlugLower)) ||
+          (strProductId && (pId === strProductId || pSlug === strProductId));
+        if (isMatch) {
+          return {
+            ...p,
+            status: newStatus,
+            sold_at: newStatus === 'sold' ? now.toISOString() : null,
+            auto_delete_at: newStatus === 'sold' ? autoDelete.toISOString() : null,
+            lastUpdated: todayStr,
+          };
+        }
+        return p;
+      });
+      saveProductsToLocalStorage(next);
+      return next;
+    });
 
     if (newStatus === 'available') {
       unmarkListingAsDeletedLocal(targetId);
@@ -5571,9 +5584,9 @@ export function MarketplaceProvider({ children }) {
       setConversations((prev) =>
         prev.map((c) => {
           if (!c) return c;
-          const match = String(c.productId) === String(targetId) ||
-            (target?.slug && String(c.productId) === String(target.slug)) ||
-            (target?.id && String(c.productId) === String(target.id));
+          const match = String(c.productId).toLowerCase() === targetIdLower ||
+            (targetSlugLower && String(c.productId).toLowerCase() === targetSlugLower) ||
+            (target?.id && String(c.productId).toLowerCase() === String(target.id).toLowerCase());
           if (match) {
             return {
               ...c,
@@ -5596,6 +5609,7 @@ export function MarketplaceProvider({ children }) {
     });
     listingService.invalidateListingCache(targetId);
     if (target?.slug) listingService.invalidateListingCache(target.slug);
+    if (currentUser?.id) listingService.clearMyListingsCache?.(currentUser.id);
 
     if (isSupabaseConfigured) {
       try {
@@ -5607,16 +5621,24 @@ export function MarketplaceProvider({ children }) {
         } else if (newStatus === 'available') {
           updateTotalListingsCount((prev) => Math.max(0, prev - 1));
         }
-        setProducts((prev) =>
-          prev.map((p) =>
-            p.id === targetId || p.slug === targetId
-              ? {
-                  ...p,
-                  status: previousStatus,
-                }
-              : p
-          )
-        );
+        setProducts((prev) => {
+          const rolledBack = prev.map((p) => {
+            const pId = String(p?.id || '').toLowerCase().trim();
+            const pSlug = String(p?.slug || '').toLowerCase().trim();
+            const isMatch = (pId && pId === targetIdLower) ||
+              (targetSlugLower && (pSlug === targetSlugLower || pId === targetSlugLower)) ||
+              (strProductId && (pId === strProductId || pSlug === strProductId));
+            if (isMatch) {
+              return {
+                ...p,
+                status: previousStatus,
+              };
+            }
+            return p;
+          });
+          saveProductsToLocalStorage(rolledBack);
+          return rolledBack;
+        });
         showToast({
           type: 'error',
           title: 'Update failed',

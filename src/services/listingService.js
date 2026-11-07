@@ -73,7 +73,7 @@ function clearSessionQueryCache(slugOrId = null) {
       const keysToRemove = [];
       for (let i = 0; i < sessionStorage.length; i++) {
         const k = sessionStorage.key(i);
-        if (k && k.startsWith('srmart_sc_')) keysToRemove.push(k);
+        if (k && (k.startsWith('srmart_sc_') || k.startsWith('srmart_my_listings_'))) keysToRemove.push(k);
       }
       keysToRemove.forEach((k) => sessionStorage.removeItem(k));
       return;
@@ -82,7 +82,7 @@ function clearSessionQueryCache(slugOrId = null) {
     const keysToRemove = [];
     for (let i = 0; i < sessionStorage.length; i++) {
       const k = sessionStorage.key(i);
-      if (k && k.startsWith('srmart_sc_') && k.toLowerCase().includes(clean)) {
+      if (k && ((k.startsWith('srmart_sc_') && k.toLowerCase().includes(clean)) || k.startsWith('srmart_my_listings_'))) {
         keysToRemove.push(k);
       }
     }
@@ -92,6 +92,35 @@ function clearSessionQueryCache(slugOrId = null) {
 
 export const listingService = {
   /**
+   * Explicitly purge cached listings for a specific seller or all sellers
+   */
+  clearMyListingsCache(sellerId = null) {
+    if (sellerId) {
+      const sellerKey = String(sellerId);
+      myListingsCache.delete(sellerKey);
+      inFlightMyListingsReq.delete(sellerKey);
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(`srmart_my_listings_${sellerKey}`);
+        }
+      } catch (e) {}
+    } else {
+      myListingsCache.clear();
+      inFlightMyListingsReq.clear();
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          const keysToRemove = [];
+          for (let i = 0; i < sessionStorage.length; i++) {
+            const k = sessionStorage.key(i);
+            if (k && k.startsWith('srmart_my_listings_')) keysToRemove.push(k);
+          }
+          keysToRemove.forEach((k) => sessionStorage.removeItem(k));
+        }
+      } catch (e) {}
+    }
+  },
+
+  /**
    * Invalidate local in-memory listing cache for a specific slug or ID (or clear all if omitted)
    */
   invalidateListingCache(slugOrId = null) {
@@ -100,6 +129,7 @@ export const listingService = {
     relatedListingsCache.clear();
     feedPulseCache = null;
     feedPulseCacheTime = 0;
+    this.clearMyListingsCache();
     clearSessionQueryCache(slugOrId);
     clearSessionQueryCache();
     if (!slugOrId) {
