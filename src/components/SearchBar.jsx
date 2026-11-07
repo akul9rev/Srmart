@@ -3,7 +3,7 @@ import { useMarketplace } from '../context/MarketplaceContext';
 import { CATEGORIES } from '../data/products';
 
 export default function SearchBar({ placeholder, showCount = true }) {
-  const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, filteredProducts, totalListingsCount } = useMarketplace();
+  const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, filteredProducts, totalListingsCount, hasMoreListings } = useMarketplace();
   const pillsRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
@@ -190,7 +190,7 @@ export default function SearchBar({ placeholder, showCount = true }) {
           <span>
             Showing{' '}
             <strong className="text-black font-semibold">
-              {searchQuery || selectedCategory !== 'All'
+              {searchQuery || selectedCategory !== 'All' || !hasMoreListings
                 ? (Array.isArray(filteredProducts) ? filteredProducts.length : 0)
                 : Math.max(totalListingsCount || 0, Array.isArray(filteredProducts) ? filteredProducts.length : 0)}
             </strong>{' '}

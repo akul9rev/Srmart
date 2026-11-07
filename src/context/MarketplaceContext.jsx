@@ -6891,20 +6891,36 @@ export function MarketplaceProvider({ children }) {
 
       if (Array.isArray(moreListings) && moreListings.length > 0) {
         currentPageRef.current = nextPage;
+        let totalMergedCount = 0;
         setProducts((prev) => {
           const existingIds = new Set(prev.map((p) => String(p.id)));
           const newItems = moreListings.filter((m) => m && m.id && !existingIds.has(String(m.id)));
-          if (newItems.length === 0) return prev;
+          if (newItems.length === 0) {
+            totalMergedCount = prev.length;
+            return prev;
+          }
           const merged = [...prev, ...newItems];
+          totalMergedCount = merged.length;
           saveProductsToLocalStorage(merged);
           updateFeedPulseBaseline(merged, count);
           return merged;
         });
         if (moreListings.length < 18 || (typeof count === 'number' && nextPage * 18 >= count)) {
           setHasMoreListings(false);
+          if (isMainFeed && totalMergedCount > 0) {
+            updateTotalListingsCount(totalMergedCount);
+          }
         }
       } else {
         setHasMoreListings(false);
+        if (isMainFeed) {
+          setProducts((prev) => {
+            if (prev.length > 0) {
+              updateTotalListingsCount(prev.length);
+            }
+            return prev;
+          });
+        }
       }
     } catch (err) {
       console.warn('Error loading more listings:', err);

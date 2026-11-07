@@ -433,7 +433,7 @@ export default function BrowsePage({ onNavigate }) {
     };
   }, []);
 
-  const totalCount = (selectedCategory === 'All' && !searchQuery)
+  const totalCount = (selectedCategory === 'All' && !searchQuery && hasMoreListings)
     ? Math.max(totalListingsCount || 0, browseProducts.length)
     : browseProducts.length;
 
