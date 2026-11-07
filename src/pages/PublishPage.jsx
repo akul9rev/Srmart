@@ -2256,7 +2256,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   <button
                     type="button"
                     onClick={editingItem ? handleDiscardEditDraft : handleDiscardNewDraft}
-                    className="px-3.5 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-200 hover:text-white text-[11px] sm:text-xs font-semibold rounded-full border border-red-500/40 hover:border-red-500/60 whitespace-nowrap active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
+                    className="px-3.5 py-2 bg-red-600/60 hover:bg-red-600/80 text-white text-[11px] sm:text-xs font-semibold rounded-full border border-red-500/60 whitespace-nowrap active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M3 6h18" />
@@ -2903,7 +2903,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 <button
                   type="button"
                   onClick={editingItem ? handleDiscardEditDraft : handleDiscardNewDraft}
-                  className="order-last sm:order-first flex-1 w-full py-4 px-3 sm:px-4 bg-red-500/20 hover:bg-red-500/30 text-red-200 hover:text-white border border-red-500/40 hover:border-red-500/60 rounded-[39px] text-xs sm:text-sm font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 shadow-lg hover:scale-[1.01] active:scale-[0.99]"
+                  className="order-last sm:order-first flex-1 w-full py-4 px-3 sm:px-4 bg-red-600/60 hover:bg-red-600/80 text-white border border-red-500/60 rounded-[39px] text-xs sm:text-sm font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 shadow-lg hover:scale-[1.01] active:scale-[0.99]"
                 >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M3 6h18" />
