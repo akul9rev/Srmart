@@ -81,6 +81,15 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
   const [toastMessage, setToastMessage] = useState(null);
+  const toastTimeoutRef = useRef(null);
+
+  const showToastNotice = (msg, duration = 5000) => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    setToastMessage(msg);
+    toastTimeoutRef.current = setTimeout(() => {
+      setToastMessage(null);
+    }, duration);
+  };
   const fileInputRef = useRef(null);
 
   const handleNav = (path, e) => {
@@ -555,35 +564,32 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     if (!file) return;
 
     if (!file.type || !file.type.startsWith('image/')) {
-      setToastMessage({
+      showToastNotice({
         type: 'error',
         title: 'Invalid File',
         text: 'Please select a valid image file (JPEG, PNG, or WebP).',
-      });
-      setTimeout(() => setToastMessage(null), 5000);
+      }, 5000);
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
     const MAX_FILE_SIZE = 15 * 1024 * 1024;
     if (file.size > MAX_FILE_SIZE) {
-      setToastMessage({
+      showToastNotice({
         type: 'error',
         title: 'File Too Large',
         text: 'Image size exceeds the 15 MB limit. Please select a smaller photo.',
-      });
-      setTimeout(() => setToastMessage(null), 5000);
+      }, 5000);
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setToastMessage({
+      showToastNotice({
         type: 'error',
         title: 'Offline',
         text: "You're offline. Please check your connection and try again.",
-      });
-      setTimeout(() => setToastMessage(null), 5000);
+      }, 5000);
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -639,12 +645,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       }
     } catch (err) {
       console.error('Failed to update avatar photo:', err);
-      setToastMessage({
+      showToastNotice({
         type: 'error',
         title: 'Upload Failed',
         text: 'Could not update profile photo. Please try again.',
-      });
-      setTimeout(() => setToastMessage(null), 5000);
+      }, 5000);
     } finally {
       setIsUploadingAvatar(false);
       if (fileInputRef.current) {
@@ -691,12 +696,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       }
     } catch (err) {
       console.error('Failed to remove avatar photo:', err);
-      setToastMessage({
+      showToastNotice({
         type: 'error',
         title: 'Removal Failed',
         text: 'Could not remove profile photo. Please try again.',
-      });
-      setTimeout(() => setToastMessage(null), 5000);
+      }, 5000);
     } finally {
       setIsRemovingPhoto(false);
       if (fileInputRef.current) {
@@ -1487,7 +1491,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           <div className="flex items-center gap-3">
                             <span className="font-unica text-2xl text-[#70D100]">₹{(Number.isFinite(Number(item.price)) ? Number(item.price) : 0).toLocaleString('en-IN')}</span>
                             <span className="text-xs text-white/50 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
-                              {item.pickupLocation || item.pickup_location || 'Campus'}
+                              {item.pickupLocation || item.pickup_location || (item.category === 'Flat Deals' ? 'Flat Location' : 'Campus')}
                             </span>
                           </div>
                         </div>
@@ -1648,6 +1652,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
                     placeholder="Enter your full name"
+                    maxLength={100}
                     className="w-full bg-[#171914] border border-white/15 rounded-xl px-3.5 py-2.5 sm:py-3 text-sm text-white placeholder-white/40 focus:outline-none focus:border-[#70D100] transition-colors"
                   />
                 </div>
@@ -1857,8 +1862,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         const isCurrentlySold = checkIsSold(soldModalItem);
 
         return (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
-            <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
+          <div 
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn cursor-pointer"
+            onClick={() => setSoldModalItem(null)}
+          >
+            <div 
+              className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4 cursor-default"
+              onClick={(e) => e.stopPropagation()}
+            >
               {/* Header */}
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 <h3 className="font-unica text-xl text-white uppercase tracking-wider">
@@ -1913,12 +1924,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       onClick={() => {
                         if (isCurrentlySold && isPastGracePeriod(soldModalItem)) {
                           setSoldModalItem(null);
-                          setToastMessage({
+                          showToastNotice({
                             type: 'error',
                             title: 'Cannot Relist Item',
                             text: 'This item is sold. Please upload a new listing to sell it again.',
-                          });
-                          setTimeout(() => setToastMessage(null), 5000);
+                          }, 5000);
                           return;
                         }
                         const wasSold = isCurrentlySold;
@@ -1926,19 +1936,17 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         toggleSoldStatus(soldModalItem, targetNewStatus);
                         setSoldModalItem(null);
                         if (!wasSold) {
-                          setToastMessage({
+                          showToastNotice({
                             type: 'success',
                             title: 'Item Marked as Sold',
                             text: 'Listing marked as sold.',
-                          });
-                          setTimeout(() => setToastMessage(null), 6000);
+                          }, 6000);
                         } else {
-                          setToastMessage({
+                          showToastNotice({
                             type: 'success',
                             title: 'Item Relisted',
                             text: 'Listing re-marked as Available!',
-                          });
-                          setTimeout(() => setToastMessage(null), 4000);
+                          }, 4000);
                         }
                       }}
                       className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
@@ -1959,8 +1967,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
       {/* Standardized Delete Confirmation Modal */}
       {deleteModalItem && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
+        <div 
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn cursor-pointer"
+          onClick={() => setDeleteModalItem(null)}
+        >
+          <div 
+            className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4 cursor-default"
+            onClick={(e) => e.stopPropagation()}
+          >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h3 className="font-unica text-xl text-red-400 uppercase tracking-wider">
@@ -2011,22 +2025,20 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       await deleteListing(itemId);
                       setDeleteModalItem(null);
                       setIsDeleting(false);
-                      setToastMessage({
+                      showToastNotice({
                         type: 'success',
                         title: 'Listing Deleted',
                         text: `"${itemTitle}" was successfully removed from your listings.`,
                         tab: 'my-items',
-                      });
-                      setTimeout(() => setToastMessage(null), 5000);
+                      }, 5000);
                     } catch (err) {
                       console.error('Error deleting listing:', err);
                       setIsDeleting(false);
-                      setToastMessage({
+                      showToastNotice({
                         type: 'error',
                         title: 'Delete Failed',
                         text: `Could not delete "${itemTitle}". Please try again.`,
-                      });
-                      setTimeout(() => setToastMessage(null), 5000);
+                      }, 5000);
                     }
                   }}
                   className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md disabled:opacity-50 disabled:cursor-not-allowed"

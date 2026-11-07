@@ -304,7 +304,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regDepartment, setRegDepartment] = useState('CTech Department');
-  const [regYear, setRegYear] = useState('3rd Year');
+  const [regYear, setRegYear] = useState('1st Year');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
 
@@ -387,7 +387,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [rateLimitSyncTick, setRateLimitSyncTick] = useState(0);
 
 
-  // Cross-device synchronization for resend / recovery limits between mobile and PC
+  // Cross-device synchronization for resend / recovery limits between mobile and PC (debounced to avoid egress spam while typing)
   useEffect(() => {
     const activeEmail = (
       (isForgotPassword ? forgotEmail : null) ||
@@ -400,36 +400,40 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (!activeEmail || !isValidEmail(activeEmail)) return;
 
     let isMounted = true;
-    const syncType = isForgotPassword ? 'recovery' : 'verification';
-
-    // 1. Fetch live authoritative rate limit from server on mount / email change
-    fetchServerRateLimit(activeEmail, syncType).then((res) => {
-      if (isMounted && res) {
-        setRateLimitSyncTick((prev) => prev + 1);
-      }
-    }).catch(() => {});
-
-    // 2. Real-time multi-device sync: if another device sends a link, update immediately
     let channel = null;
-    try {
-      if (supabase && typeof supabase.channel === 'function') {
-        const cleanChanName = `rate_sync_${activeEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
-        channel = supabase.channel(cleanChanName, { config: { broadcast: { self: false } } });
-        channel.on('broadcast', { event: 'email_sent' }, (payload) => {
-          if (!isMounted) return;
-          if (payload?.payload?.status) {
-            applyServerRateLimitToLocal(activeEmail, syncType, payload.payload.status);
-            setRateLimitSyncTick((prev) => prev + 1);
-          }
-          fetchServerRateLimit(activeEmail, syncType).then(() => {
-            if (isMounted) setRateLimitSyncTick((prev) => prev + 1);
-          }).catch(() => {});
-        }).subscribe();
-      }
-    } catch (e) {}
+
+    const timer = setTimeout(() => {
+      const syncType = isForgotPassword ? 'recovery' : 'verification';
+
+      // 1. Fetch live authoritative rate limit from server
+      fetchServerRateLimit(activeEmail, syncType).then((res) => {
+        if (isMounted && res) {
+          setRateLimitSyncTick((prev) => prev + 1);
+        }
+      }).catch(() => {});
+
+      // 2. Real-time multi-device sync: if another device sends a link, update immediately
+      try {
+        if (supabase && typeof supabase.channel === 'function') {
+          const cleanChanName = `rate_sync_${activeEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
+          channel = supabase.channel(cleanChanName, { config: { broadcast: { self: false } } });
+          channel.on('broadcast', { event: 'email_sent' }, (payload) => {
+            if (!isMounted) return;
+            if (payload?.payload?.status) {
+              applyServerRateLimitToLocal(activeEmail, syncType, payload.payload.status);
+              setRateLimitSyncTick((prev) => prev + 1);
+            }
+            fetchServerRateLimit(activeEmail, syncType).then(() => {
+              if (isMounted) setRateLimitSyncTick((prev) => prev + 1);
+            }).catch(() => {});
+          }).subscribe();
+        }
+      } catch (e) {}
+    }, 400);
 
     return () => {
       isMounted = false;
+      clearTimeout(timer);
       if (channel) {
         try { channel.unsubscribe(); } catch (e) {}
       }
@@ -1068,6 +1072,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const stored = safeSession.getItem('authRedirectUrl') || safeSession.getItem('srmart_auth_entry_path') || safeSession.getItem('srmart_prev_path') || safeSession.getItem('srmart_initial_open_page');
     if (stored && typeof stored === 'string') {
       safeSession.removeItem('authRedirectUrl');
+      safeSession.removeItem('srmart_auth_entry_path');
+      safeSession.removeItem('srmart_prev_path');
       const cleanStored = stored.split('?')[0];
       const isStoredAuth = cleanStored === '/login' || cleanStored === '/register' || cleanStored === '/signup' || cleanStored === '/auth' || cleanStored === '/forgot-password';
       // Anti-Open-Redirect: only allow safe internal non-auth paths starting with '/'
@@ -1854,6 +1860,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       </label>
                       <input
                         type="email"
+                        autoComplete="email"
                         value={forgotEmail}
                         onChange={(e) => setForgotEmail(e.target.value)}
                         placeholder="your@email.com"
@@ -2199,6 +2206,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         </label>
                         <input
                           type="email"
+                          autoComplete="email"
                           value={loginEmail}
                           onChange={(e) => setLoginEmail(e.target.value)}
                           placeholder="your@email.com"
@@ -2233,6 +2241,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         <div className="relative">
                           <input
                             type={showPassword ? 'text' : 'password'}
+                            autoComplete="current-password"
                             value={loginPassword}
                             onChange={(e) => setLoginPassword(e.target.value)}
                             placeholder="••••••••"
@@ -2421,6 +2430,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       </label>
                       <input
                         type="text"
+                        autoComplete="name"
                         value={regName}
                         onChange={(e) => setRegName(e.target.value)}
                         placeholder="e.g. Rahul Sharma"
@@ -2436,6 +2446,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       </label>
                       <input
                         type="email"
+                        autoComplete="email"
                         value={regEmail}
                         onChange={(e) => setRegEmail(e.target.value)}
                         placeholder="your@email.com"
