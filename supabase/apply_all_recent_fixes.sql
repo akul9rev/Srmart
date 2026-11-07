@@ -773,9 +773,16 @@ AS $$
       FROM public.listing_images li
       JOIN public.listings l ON l.id = li.listing_id
       WHERE l.status = 'available'
+         OR (
+           l.status IN ('sold', 'archived')
+           AND COALESCE(l.specifications->>'photos_purged', 'false') <> 'true'
+           AND (l.auto_delete_at IS NULL OR l.auto_delete_at > NOW())
+           AND (l.sold_at IS NULL OR l.sold_at > NOW() - INTERVAL '7 days')
+         )
 
       UNION
 
+      -- Active profile avatars
       SELECT DISTINCT
         split_part(substring(p.avatar_url from position('/listing-images/' in p.avatar_url) + 16), '?', 1)
       FROM public.profiles p
@@ -784,18 +791,36 @@ AS $$
 
       UNION
 
+      -- Active or unexpired sold cover images in cover_image_url column
       SELECT DISTINCT
         split_part(substring(l.cover_image_url from position('/listing-images/' in l.cover_image_url) + 16), '?', 1)
       FROM public.listings l
-      WHERE l.status = 'available' 
+      WHERE (
+        l.status = 'available'
+        OR (
+          l.status IN ('sold', 'archived')
+          AND COALESCE(l.specifications->>'photos_purged', 'false') <> 'true'
+          AND (l.auto_delete_at IS NULL OR l.auto_delete_at > NOW())
+          AND (l.sold_at IS NULL OR l.sold_at > NOW() - INTERVAL '7 days')
+        )
+      ) 
         AND l.cover_image_url LIKE '%/listing-images/%'
 
       UNION
 
+      -- Active or unexpired sold cover images in specifications
       SELECT DISTINCT
         split_part(substring((l.specifications->>'coverImage') from position('/listing-images/' in (l.specifications->>'coverImage')) + 16), '?', 1)
       FROM public.listings l
-      WHERE l.status = 'available' 
+      WHERE (
+        l.status = 'available'
+        OR (
+          l.status IN ('sold', 'archived')
+          AND COALESCE(l.specifications->>'photos_purged', 'false') <> 'true'
+          AND (l.auto_delete_at IS NULL OR l.auto_delete_at > NOW())
+          AND (l.sold_at IS NULL OR l.sold_at > NOW() - INTERVAL '7 days')
+        )
+      ) 
         AND l.specifications->>'coverImage' LIKE '%/listing-images/%'
     )
   LIMIT 50;
