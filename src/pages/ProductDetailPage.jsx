@@ -51,6 +51,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [isPortrait, setIsPortrait] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
+  const [isDescExpanded, setIsDescExpanded] = useState(false);
   const touchStartXRef = useRef(null);
   const touchStartYRef = useRef(null);
 
@@ -184,6 +185,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       prevSlugRef.current = slug;
       window.scrollTo({ top: 0, behavior: 'instant' });
       setSelectedImageIndex(0);
+      setIsDescExpanded(false);
       setAsyncProduct(null);
       setFetchError(null);
       setFetchAttempted(false);
@@ -1596,11 +1598,47 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             {/* Description */}
             <div className="pt-2 border-t border-white/10 min-w-0 max-w-full">
               <h4 className="text-[10px] lg:text-xs uppercase tracking-wider text-white/40 lg:text-white/50 mb-1 lg:mb-2 font-mono lg:font-sans font-medium">Description</h4>
-              <div className="max-h-72 sm:max-h-96 overflow-y-auto pr-1">
-                <p className="text-xs sm:text-sm lg:text-sm text-white/80 leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:break-word] max-w-full">
-                  {product.description || 'No description provided.'}
-                </p>
-              </div>
+              {(() => {
+                const descText = product.description || '';
+                const isLong = descText.length > 220 || descText.split('\n').length > 4;
+                if (!isLong) {
+                  return (
+                    <p className="text-xs sm:text-sm lg:text-sm text-white/80 leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:break-word] max-w-full">
+                      {descText || 'No description provided.'}
+                    </p>
+                  );
+                }
+                return (
+                  <div>
+                    <div className={`relative transition-all duration-300 ${isDescExpanded ? 'max-h-none overflow-visible' : 'max-h-24 sm:max-h-32 overflow-hidden'}`}>
+                      <p className="text-xs sm:text-sm lg:text-sm text-white/80 leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:break-word] max-w-full">
+                        {descText}
+                      </p>
+                      {!isDescExpanded && (
+                        <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#0f110d] via-[#0f110d]/90 to-transparent pointer-events-none" />
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsDescExpanded(!isDescExpanded)}
+                      className="mt-2 text-xs font-semibold text-[#70D100] hover:text-[#70D100]/80 transition-colors inline-flex items-center gap-1 cursor-pointer py-0.5 select-none"
+                    >
+                      <span>{isDescExpanded ? 'Show less' : 'Read full description'}</span>
+                      <svg
+                        width="11"
+                        height="11"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        className={`transition-transform duration-200 ${isDescExpanded ? 'rotate-180' : ''}`}
+                      >
+                        <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Seller Info Card */}

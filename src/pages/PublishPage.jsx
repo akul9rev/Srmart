@@ -2044,7 +2044,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 {/* Description */}
                 <div className="pt-2 border-t border-white/10 min-w-0 max-w-full">
                   <h4 className="text-[10px] lg:text-xs uppercase tracking-wider text-white/40 lg:text-white/50 mb-1 lg:mb-2 font-mono lg:font-sans font-medium">Description</h4>
-                  <div className="max-h-72 sm:max-h-96 overflow-y-auto pr-1">
+                  <div className="max-h-72 sm:max-h-96 overflow-y-auto pr-1 custom-scrollbar">
                     <p className="text-xs sm:text-sm lg:text-sm text-white/80 leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:break-word] max-w-full">
                       {description || 'No description provided.'}
                     </p>
@@ -2877,7 +2877,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     ? "Describe your flat deal (e.g. room amenities, AC/WiFi, kitchen setup, balcony, flatmates, nearby landmarks like Abode/Estancia, rules)."
                     : "Describe your item (usage duration, semester details, included accessories, reason for selling)."
                 }
-                className={`w-full bg-[#171914] border rounded-xl p-4 text-sm text-white placeholder:text-white/30 outline-none transition-colors resize-none ${errors.description ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
+                className={`w-full bg-[#171914] border rounded-xl p-4 text-sm text-white placeholder:text-white/30 outline-none transition-colors resize-none custom-scrollbar min-h-[115px] ${errors.description ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
                   }`}
               />
               {errors.description && <p className="text-red-400 text-xs mt-1">⚠️ {errors.description}</p>}
