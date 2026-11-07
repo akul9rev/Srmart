@@ -42,7 +42,16 @@ function ProductCardComponent({
     });
   };
 
+  const isSaved = Boolean(propIsSaved);
+  const isOwner = Boolean(propIsOwner);
+  const isSold = product?.status === 'sold';
+  const isUnavailable = product?.status === 'deleted' || product?.status === 'hidden' || Boolean(product?.isDeleted);
+  const isInactive = isSold || isUnavailable;
+
   const handleClick = () => {
+    if (isUnavailable) {
+      return;
+    }
     if (!product.slug && !product.id) return;
     try {
       const currentY = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
@@ -69,10 +78,6 @@ function ProductCardComponent({
       window.dispatchEvent(new Event('popstate'));
     }
   };
-
-  const isSaved = Boolean(propIsSaved);
-  const isOwner = Boolean(propIsOwner);
-  const isSold = product?.status === 'sold';
 
   // Pure derived image URL: zero double-rendering and zero state lag
   const rawImage =
@@ -171,7 +176,7 @@ function ProductCardComponent({
         if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
       }}
       onClick={handleClick}
-      className="group relative rounded-[16px] md:rounded-[22px] bg-[#171914] border border-white/10 p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 md:hover:border-[#70D100]/60 md:hover:-translate-y-1 shadow-lg md:hover:shadow-2xl cursor-pointer h-full overflow-hidden will-change-[transform,border-color]"
+      className={`group relative rounded-[16px] md:rounded-[22px] bg-[#171914] border border-white/10 p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${isUnavailable ? "cursor-default opacity-75" : "md:hover:border-[#70D100]/60 md:hover:-translate-y-1 shadow-lg md:hover:shadow-2xl cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`}
     >
       {/* Radial Ambient Glow on Hover */}
       <div 
@@ -191,7 +196,7 @@ function ProductCardComponent({
               setImgError(true);
             }}
             className={`w-full h-full object-cover transition-transform duration-300 md:group-hover:scale-105 ${
-              isSold ? 'opacity-40 grayscale' : 'opacity-100'
+              isInactive ? 'opacity-40 grayscale' : 'opacity-100'
             }`}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
@@ -201,10 +206,10 @@ function ProductCardComponent({
           />
 
           {/* Sold Overlay Banner */}
-          {isSold && (
+          {isInactive && (
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 backdrop-blur-xs pointer-events-none">
-              <span className="px-2.5 py-0.5 sm:px-3.5 sm:py-1 bg-red-500/90 text-white font-unica text-xs sm:text-sm uppercase tracking-widest rounded border border-red-400/40">
-                Sold Out
+              <span className={`px-2.5 py-0.5 sm:px-3.5 sm:py-1 font-unica text-xs sm:text-sm uppercase tracking-widest rounded border ${isSold ? "bg-red-500/90 text-white border-red-400/40" : "bg-zinc-700/90 text-white/90 border-white/20"}`}>
+                {isSold ? 'Sold Out' : 'Unavailable'}
               </span>
             </div>
           )}

@@ -266,6 +266,7 @@ export default function BrowsePage({ onNavigate }) {
 
   // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
+  const [pendingNewItems, setPendingNewItems] = useState([]);
   const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
@@ -460,6 +461,17 @@ export default function BrowsePage({ onNavigate }) {
     }
   };
 
+  const handleApplyPendingNewItems = () => {
+    if (pendingNewItems.length === 0) return;
+    setDisplayedProducts((prev) => {
+      const existingIds = new Set((prev || []).filter((p) => p && p.id).map((p) => String(p.id)));
+      const uniqueNew = pendingNewItems.filter((item) => item && item.id && !existingIds.has(String(item.id)));
+      return [...uniqueNew, ...(prev || [])];
+    });
+    setPendingNewItems([]);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   useEffect(() => {
     const isFilterChange = prevFilterKeyRef.current !== filterKey;
     prevFilterKeyRef.current = filterKey;
@@ -469,6 +481,7 @@ export default function BrowsePage({ onNavigate }) {
       sessionStorage.removeItem('srmart_browse_scroll_pos');
       sessionStorage.removeItem('srmart_scroll_/browse');
       setVisibleCount(PAGE_SIZE);
+      setPendingNewItems([]);
       setDisplayedProducts(freshSorted);
       return;
     }
@@ -484,22 +497,52 @@ export default function BrowsePage({ onNavigate }) {
     setDisplayedProducts((prev) => {
       if (!prev || prev.length === 0) return freshSorted;
 
-      // Keep exact sorted order from freshSorted, while reusing previous object references if identical
-      const prevMap = new Map((prev || []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
-      let hasAnyChange = prev.length !== freshSorted.length;
+      const freshMap = new Map((freshSorted || []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
+      const prevIds = new Set(prev.filter((p) => p && p.id).map((p) => String(p.id)));
 
-      const ordered = freshSorted.map((freshItem) => {
-        const oldItem = prevMap.get(String(freshItem.id));
-        if (oldItem && areItemsIdentical(oldItem, freshItem)) {
-          return oldItem; // Exact same reference - zero re-render!
+      let hasChanges = false;
+
+      // 1. Maintain locked card order & in-place updates. If an item was marked sold/deleted in background, do not remove it from grid! Mark it unavailable/sold in-place to prevent layout shifts.
+      const updatedPrev = prev.map((oldItem) => {
+        if (!oldItem || !oldItem.id) return oldItem;
+        const freshItem = freshMap.get(String(oldItem.id));
+        if (freshItem) {
+          if (areItemsIdentical(oldItem, freshItem)) {
+            return oldItem;
+          }
+          hasChanges = true;
+          return { ...oldItem, ...freshItem };
+        } else {
+          // Item was removed, deleted or marked sold in background: keep slot rock-solid with unavailable state
+          if (oldItem.status !== 'sold' && oldItem.status !== 'deleted' && !oldItem.isDeleted) {
+            hasChanges = true;
+            return { ...oldItem, status: 'unavailable', isDeleted: true };
+          }
+          return oldItem;
         }
-        hasAnyChange = true;
-        return freshItem;
       });
 
-      return hasAnyChange ? ordered : prev;
+      // 2. Identify newly fetched pagination items vs top-of-feed new items
+      const trulyNew = (freshSorted || []).filter((f) => f && f.id && !prevIds.has(String(f.id)));
+      if (trulyNew.length > 0) {
+        // If user is paginating (visibleCount > prev.length or isLoadingMore), append to the bottom
+        if (visibleCount > prev.length || isLoadingMore) {
+          hasChanges = true;
+          return [...updatedPrev, ...trulyNew];
+        } else {
+          // If newly published items arrived at the top of the catalog: buffer into pendingNewItems
+          setPendingNewItems((pending) => {
+            const pendingIds = new Set(pending.map((p) => String(p.id)));
+            const itemsToBuffer = trulyNew.filter((item) => !pendingIds.has(String(item.id)));
+            if (itemsToBuffer.length === 0) return pending;
+            return [...itemsToBuffer, ...pending];
+          });
+        }
+      }
+
+      return hasChanges ? updatedPrev : prev;
     });
-  }, [freshSorted, filterKey, currentUser?.id]);
+  }, [freshSorted, filterKey, currentUser?.id, visibleCount, isLoadingMore]);
 
   // Live Instant Marketplace Synchronization: Reflect real-time additions, updates, status changes, and deletions across all open tabs/apps
   useEffect(() => {
@@ -509,51 +552,83 @@ export default function BrowsePage({ onNavigate }) {
 
       if (data.action === 'INSERT' && data.listing) {
         const item = data.listing;
-        const isOwn = isItemOwnedBy(item, currentUser?.id);
         const cat = String(selectedCategory || 'All').trim().toLowerCase();
         const matchesCat = cat === 'all' || (item.category && String(item.category).trim().toLowerCase() === cat);
         const search = (searchQuery || '').trim().toLowerCase();
         const matchesSearch = !search || (item.title && String(item.title).toLowerCase().includes(search));
 
         if (matchesCat && matchesSearch) {
+          let inGrid = false;
+          // In-Place Update if item is already in displayedProducts
           setDisplayedProducts((prev) => {
             const cleanPrev = (prev || []).filter((p) => p && p.id);
             if (cleanPrev.some((p) => String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) {
-              return cleanPrev.map((p) => (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)) ? { ...p, ...item } : p);
+              inGrid = true;
+              return cleanPrev.map((p) =>
+                (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)) ? { ...p, ...item } : p
+              );
             }
-            // For seller's own listings or price-sorted feeds, append so they don't hijack the top
-            const isPriceSorted = sortBy === 'price-asc' || sortBy === 'price-desc';
-            if (isOwn || isPriceSorted) {
-              return [...cleanPrev, item];
-            }
-            return [item, ...cleanPrev];
+            return prev;
           });
+
+          // Zero-Jiggle Feed UX: Buffer newly created items into pending list so user browsing is not jarred
+          if (!inGrid) {
+            setPendingNewItems((prevPending) => {
+              if (prevPending.some((p) => String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) {
+                return prevPending.map((p) =>
+                  (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)) ? { ...p, ...item } : p
+                );
+              }
+              return [item, ...prevPending];
+            });
+          }
         }
       } else if (data.action === 'UPDATE' && data.listing) {
         const item = data.listing;
         const isSoldOrDeleted = item.status === 'sold' || item.status === 'deleted' || item.status === 'hidden' || item.isDeleted;
+        // In-Place Live Update: Preserve card slot and update fields without moving position
         setDisplayedProducts((prev) => {
-          if (isSoldOrDeleted) {
-            return (prev || []).filter((p) => p && String(p.id) !== String(item.id) && p.slug !== item.slug);
-          }
-          return (prev || []).map((p) =>
-            (p && (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)))
-              ? { ...p, ...item }
-              : p
-          );
+          return (prev || []).map((p) => {
+            if (p && (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) {
+              if (isSoldOrDeleted) {
+                const targetStatus = item.status === 'sold' ? 'sold' : 'deleted';
+                return { ...p, ...item, status: targetStatus, isDeleted: targetStatus === 'deleted' };
+              }
+              return { ...p, ...item };
+            }
+            return p;
+          });
         });
       } else if (data.action === 'STATUS' && data.listingId) {
+        const idStr = String(data.listingId).toLowerCase();
+        // In-Place Status Change: Display "Sold Out" or "Unavailable" overlay badge without shifting surrounding cards
         setDisplayedProducts((prev) => {
-          if (data.status === 'sold' || data.status === 'deleted' || data.status === 'hidden') {
-            const idStr = String(data.listingId).toLowerCase();
-            return (prev || []).filter((p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr);
-          }
-          return prev;
+          return (prev || []).map((p) => {
+            if (p && (String(p.id).toLowerCase() === idStr || String(p.slug || '').toLowerCase() === idStr)) {
+              const targetStatus = data.status || 'sold';
+              return {
+                ...p,
+                status: targetStatus,
+                isDeleted: targetStatus === 'deleted' || targetStatus === 'hidden',
+              };
+            }
+            return p;
+          });
         });
       } else if (data.action === 'DELETE' && data.listingId) {
+        const idStr = String(data.listingId).toLowerCase();
+        // In-Place Deletion Badge: Keep the card slot intact and mark as unavailable so layout does not collapse
         setDisplayedProducts((prev) => {
-          const idStr = String(data.listingId).toLowerCase();
-          return (prev || []).filter((p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr);
+          return (prev || []).map((p) => {
+            if (p && (String(p.id).toLowerCase() === idStr || String(p.slug || '').toLowerCase() === idStr)) {
+              return {
+                ...p,
+                status: 'deleted',
+                isDeleted: true,
+              };
+            }
+            return p;
+          });
         });
       }
     };
@@ -599,6 +674,25 @@ export default function BrowsePage({ onNavigate }) {
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6">
+        {/* Zero-Jiggle Floating Action Pill for Real-time New Listings */}
+        {pendingNewItems.length > 0 && (
+          <div className="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-50 animate-bounce">
+            <button
+              type="button"
+              onClick={handleApplyPendingNewItems}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#161813]/95 backdrop-blur-md border border-[#70D100]/60 text-white rounded-full shadow-[0_10px_30px_rgba(0,0,0,0.6)] text-xs sm:text-sm font-semibold hover:border-[#70D100] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+            >
+              <span className="w-2 h-2 rounded-full bg-[#70D100] animate-ping" />
+              <span>
+                {pendingNewItems.length} new {pendingNewItems.length === 1 ? 'item' : 'items'} available • View
+              </span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-[#70D100]">
+                <path d="M18 15l-6-6-6 6" />
+              </svg>
+            </button>
+          </div>
+        )}
+
         {/* Header */}
         <div className="text-center mb-10 max-w-2xl mx-auto">
           <span className="text-[#3F7700] text-xs font-semibold uppercase tracking-widest bg-[#70D100]/15 border border-[#70D100]/30 px-3.5 py-1 rounded-full inline-block mb-3 shadow-sm">
