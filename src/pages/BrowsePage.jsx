@@ -22,7 +22,8 @@ function areItemsIdentical(a, b) {
     a.specifications?.coverImage === b.specifications?.coverImage &&
     a.description === b.description &&
     a.condition === b.condition &&
-    a.pickupLocation === b.pickupLocation &&
+    (a.pickupLocation || a.pickup_location) === (b.pickupLocation || b.pickup_location) &&
+    (a.brokerage ?? a.specifications?.brokerage) === (b.brokerage ?? b.specifications?.brokerage) &&
     a.negotiable === b.negotiable &&
     a.updated_at === b.updated_at &&
     a.photos_purged === b.photos_purged &&
@@ -164,29 +165,50 @@ export default function BrowsePage({ onNavigate }) {
   }, [sortBy, selectedCategory, fetchSortedListings]);
 
   useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const hasCatParam = params.has('category');
-      const catParam = params.get('category');
-      const qParam = params.get('q') || params.get('search');
+    const syncFromUrl = () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const hasCatParam = params.has('category');
+        const catParam = params.get('category');
+        const qParam = params.get('q') || params.get('search');
 
-      if (hasCatParam) {
-        if (catParam && catParam !== 'All') {
-          setSelectedCategory(catParam);
+        if (hasCatParam) {
+          if (catParam && catParam !== 'All') {
+            setSelectedCategory(catParam);
+          } else {
+            setSelectedCategory('All');
+            sessionStorage.removeItem('srmart_selected_category');
+          }
         } else {
+          // Pure /browse navigation without category param resets to 'All'
           setSelectedCategory('All');
           sessionStorage.removeItem('srmart_selected_category');
         }
-      } else {
-        // Pure /browse navigation without category param resets to 'All'
-        setSelectedCategory('All');
-        sessionStorage.removeItem('srmart_selected_category');
-      }
 
-      if (qParam && qParam.trim()) {
-        setSearchQuery(qParam.trim());
-      }
-    } catch (e) {}
+        const hasQParam = params.has('q') || params.has('search');
+        if (hasQParam) {
+          if (qParam && qParam.trim()) {
+            setSearchQuery(qParam.trim());
+          } else {
+            setSearchQuery('');
+            sessionStorage.removeItem('srmart_search_query');
+          }
+        } else {
+          // Pure /browse navigation without query param resets search
+          setSearchQuery('');
+          sessionStorage.removeItem('srmart_search_query');
+        }
+
+        const sParam = params.get('sort');
+        if (sParam && ['recommended', 'recent', 'price-asc', 'price-desc'].includes(sParam)) {
+          setSortBy(sParam);
+        }
+      } catch (e) {}
+    };
+
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
   }, [setSelectedCategory, setSearchQuery]);
 
   // Smoothly scroll to the category and items section on mobile when opening a category from HomePage
@@ -359,10 +381,12 @@ export default function BrowsePage({ onNavigate }) {
 
     window.addEventListener('wheel', cancelRestoration, { passive: true });
     window.addEventListener('touchmove', cancelRestoration, { passive: true });
+    window.addEventListener('keydown', cancelRestoration);
     return () => {
       if (timer) clearTimeout(timer);
       window.removeEventListener('wheel', cancelRestoration);
       window.removeEventListener('touchmove', cancelRestoration);
+      window.removeEventListener('keydown', cancelRestoration);
     };
   }, []);
 
@@ -387,17 +411,26 @@ export default function BrowsePage({ onNavigate }) {
         setIsSortOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsSortOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('touchstart', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('touchstart', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
   const totalCount = (selectedCategory === 'All' && !searchQuery)
     ? Math.max(totalListingsCount || 0, browseProducts.length)
     : browseProducts.length;
+
+  const canLoadMore = Boolean(visibleProducts.length < browseProducts.length || hasMoreListings);
 
   const handleLoadMore = async () => {
     if (isLoadingMore) return;
@@ -455,6 +488,7 @@ export default function BrowsePage({ onNavigate }) {
           const idStr = String(item.id).toLowerCase();
           const slugStr = String(item.slug || '').toLowerCase();
           const isDeletedOrSold =
+            item.isDeleted ||
             deletedIds.has(idStr) ||
             (slugStr && deletedIds.has(slugStr)) ||
             item.status === 'deleted' ||
@@ -532,7 +566,11 @@ export default function BrowsePage({ onNavigate }) {
         }
       } else if (data.action === 'UPDATE' && data.listing) {
         const item = data.listing;
+        const isSoldOrDeleted = item.status === 'sold' || item.status === 'deleted' || item.status === 'hidden' || item.isDeleted;
         setDisplayedProducts((prev) => {
+          if (isSoldOrDeleted) {
+            return (prev || []).filter((p) => p && String(p.id) !== String(item.id) && p.slug !== item.slug);
+          }
           return (prev || []).map((p) =>
             (p && (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)))
               ? { ...p, ...item }
@@ -541,21 +579,23 @@ export default function BrowsePage({ onNavigate }) {
         });
       } else if (data.action === 'STATUS' && data.listingId) {
         setDisplayedProducts((prev) => {
-          if (data.status === 'sold') {
-            return (prev || []).filter((p) => p && String(p.id) !== String(data.listingId) && p.slug !== data.listingId);
+          if (data.status === 'sold' || data.status === 'deleted' || data.status === 'hidden') {
+            const idStr = String(data.listingId).toLowerCase();
+            return (prev || []).filter((p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr);
           }
           return prev;
         });
       } else if (data.action === 'DELETE' && data.listingId) {
         setDisplayedProducts((prev) => {
-          return (prev || []).filter((p) => p && String(p.id) !== String(data.listingId) && p.slug !== data.listingId);
+          const idStr = String(data.listingId).toLowerCase();
+          return (prev || []).filter((p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr);
         });
       }
     };
 
     window.addEventListener('srmart_listing_sync', handleLiveSync);
     return () => window.removeEventListener('srmart_listing_sync', handleLiveSync);
-  }, [selectedCategory, searchQuery]);
+  }, [selectedCategory, searchQuery, currentUser?.id]);
 
   const savedSet = useMemo(() => {
     const set = new Set();
@@ -622,7 +662,7 @@ export default function BrowsePage({ onNavigate }) {
         <div className="mt-5 flex items-center justify-between gap-2 border-b border-black/10 pb-3 font-medium">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-black/75 truncate text-[11px] min-[360px]:text-xs sm:text-sm">
-              Showing <strong className="text-black font-semibold">{visibleProducts.length}</strong> {totalCount > visibleProducts.length ? <>of <strong className="text-black font-semibold">{totalCount}</strong> </> : ''}items {selectedCategory !== 'All' ? <>in <strong className="text-[#3F7700]">{selectedCategory}</strong></> : 'listed on campus'}
+              Showing <strong className="text-black font-semibold">{visibleProducts.length}</strong> {totalCount > visibleProducts.length ? <>of <strong className="text-black font-semibold">{totalCount}</strong> </> : ''}{visibleProducts.length === 1 && totalCount <= 1 ? 'item' : 'items'} {selectedCategory !== 'All' ? <>in <strong className="text-[#3F7700]">{selectedCategory}</strong></> : 'listed on campus'}
             </span>
             {(searchQuery || selectedCategory !== 'All') && (
               <button
@@ -638,6 +678,9 @@ export default function BrowsePage({ onNavigate }) {
           <div className="relative md:hidden" ref={sortRef}>
             <button
               type="button"
+              aria-label="Sort listings"
+              aria-haspopup="listbox"
+              aria-expanded={isSortOpen}
               onClick={() => setIsSortOpen(prev => !prev)}
               className={`inline-flex items-center gap-2 bg-white hover:bg-black/[0.03] border ${
                 isSortOpen ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-black/20'
@@ -724,7 +767,7 @@ export default function BrowsePage({ onNavigate }) {
               <div className="pt-2">
                 <button
                   type="button"
-                  onClick={refreshListings}
+                  onClick={() => refreshListings(false, true)}
                   className="px-7 py-3 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-lg"
                 >
                   Try Again
@@ -753,7 +796,7 @@ export default function BrowsePage({ onNavigate }) {
               </div>
 
               {/* Load More Pagination Button */}
-              {((totalCount > 0 && visibleProducts.length >= totalCount) ? false : (visibleProducts.length < totalCount || visibleCount < browseProducts.length || (hasMoreListings && browseProducts.length >= PAGE_SIZE))) && (
+              {canLoadMore && (
                 <div className="text-center mt-10 mb-4 min-h-[52px] flex items-center justify-center">
                   <button
                     type="button"
