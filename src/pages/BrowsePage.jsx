@@ -266,7 +266,6 @@ export default function BrowsePage({ onNavigate }) {
 
   // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
-  const [pendingNewItems, setPendingNewItems] = useState([]);
   const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
@@ -461,17 +460,6 @@ export default function BrowsePage({ onNavigate }) {
     }
   };
 
-  const handleApplyPendingNewItems = () => {
-    if (pendingNewItems.length === 0) return;
-    setDisplayedProducts((prev) => {
-      const existingIds = new Set((prev || []).filter((p) => p && p.id).map((p) => String(p.id)));
-      const uniqueNew = pendingNewItems.filter((item) => item && item.id && !existingIds.has(String(item.id)));
-      return [...uniqueNew, ...(prev || [])];
-    });
-    setPendingNewItems([]);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   useEffect(() => {
     const isFilterChange = prevFilterKeyRef.current !== filterKey;
     prevFilterKeyRef.current = filterKey;
@@ -481,7 +469,6 @@ export default function BrowsePage({ onNavigate }) {
       sessionStorage.removeItem('srmart_browse_scroll_pos');
       sessionStorage.removeItem('srmart_scroll_/browse');
       setVisibleCount(PAGE_SIZE);
-      setPendingNewItems([]);
       setDisplayedProducts(freshSorted);
       return;
     }
@@ -522,22 +509,15 @@ export default function BrowsePage({ onNavigate }) {
         }
       });
 
-      // 2. Identify newly fetched pagination items vs top-of-feed new items
+      // 2. Identify newly fetched pagination items
       const trulyNew = (freshSorted || []).filter((f) => f && f.id && !prevIds.has(String(f.id)));
       if (trulyNew.length > 0) {
         // If user is paginating (visibleCount > prev.length or isLoadingMore), append to the bottom
         if (visibleCount > prev.length || isLoadingMore) {
           hasChanges = true;
           return [...updatedPrev, ...trulyNew];
-        } else {
-          // If newly published items arrived at the top of the catalog: buffer into pendingNewItems
-          setPendingNewItems((pending) => {
-            const pendingIds = new Set(pending.map((p) => String(p.id)));
-            const itemsToBuffer = trulyNew.filter((item) => !pendingIds.has(String(item.id)));
-            if (itemsToBuffer.length === 0) return pending;
-            return [...itemsToBuffer, ...pending];
-          });
         }
+        // Newly created items at the top are quietly deferred until next reload, filter change, or navigation
       }
 
       return hasChanges ? updatedPrev : prev;
@@ -558,30 +538,18 @@ export default function BrowsePage({ onNavigate }) {
         const matchesSearch = !search || (item.title && String(item.title).toLowerCase().includes(search));
 
         if (matchesCat && matchesSearch) {
-          let inGrid = false;
-          // In-Place Update if item is already in displayedProducts
+          // In-Place Update if item is already in displayedProducts (e.g. re-listed or re-activated)
           setDisplayedProducts((prev) => {
             const cleanPrev = (prev || []).filter((p) => p && p.id);
             if (cleanPrev.some((p) => String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) {
-              inGrid = true;
               return cleanPrev.map((p) =>
                 (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)) ? { ...p, ...item } : p
               );
             }
+            // Quiet Discovery: Do not inject into active feed to prevent layout shifts.
+            // New listings will quietly appear on reload, filter change, or navigation.
             return prev;
           });
-
-          // Zero-Jiggle Feed UX: Buffer newly created items into pending list so user browsing is not jarred
-          if (!inGrid) {
-            setPendingNewItems((prevPending) => {
-              if (prevPending.some((p) => String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) {
-                return prevPending.map((p) =>
-                  (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)) ? { ...p, ...item } : p
-                );
-              }
-              return [item, ...prevPending];
-            });
-          }
         }
       } else if (data.action === 'UPDATE' && data.listing) {
         const item = data.listing;
@@ -674,25 +642,6 @@ export default function BrowsePage({ onNavigate }) {
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6">
-        {/* Zero-Jiggle Floating Action Pill for Real-time New Listings */}
-        {pendingNewItems.length > 0 && (
-          <div className="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-50 animate-bounce">
-            <button
-              type="button"
-              onClick={handleApplyPendingNewItems}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#161813]/95 backdrop-blur-md border border-[#70D100]/60 text-white rounded-full shadow-[0_10px_30px_rgba(0,0,0,0.6)] text-xs sm:text-sm font-semibold hover:border-[#70D100] hover:scale-105 active:scale-95 transition-all cursor-pointer"
-            >
-              <span className="w-2 h-2 rounded-full bg-[#70D100] animate-ping" />
-              <span>
-                {pendingNewItems.length} new {pendingNewItems.length === 1 ? 'item' : 'items'} available • View
-              </span>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-[#70D100]">
-                <path d="M18 15l-6-6-6 6" />
-              </svg>
-            </button>
-          </div>
-        )}
-
         {/* Header */}
         <div className="text-center mb-10 max-w-2xl mx-auto">
           <span className="text-[#3F7700] text-xs font-semibold uppercase tracking-widest bg-[#70D100]/15 border border-[#70D100]/30 px-3.5 py-1 rounded-full inline-block mb-3 shadow-sm">
