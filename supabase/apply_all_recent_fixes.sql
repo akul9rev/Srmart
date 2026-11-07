@@ -1050,6 +1050,11 @@ CREATE TABLE IF NOT EXISTS public.email_rate_limits (
 CREATE INDEX IF NOT EXISTS idx_email_rate_limits_lookup 
   ON public.email_rate_limits (lower(trim(email)), rate_type, requested_at);
 
+ALTER TABLE public.email_rate_limits ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON public.email_rate_limits FROM anon, authenticated, public;
+GRANT ALL ON public.email_rate_limits TO service_role;
+
 -- RPC: Check rate limit for any email & type (max 3 per hour) with burst deduplication
 CREATE OR REPLACE FUNCTION public.check_email_rate_limit(p_email TEXT, p_type TEXT DEFAULT 'recovery')
 RETURNS jsonb AS $
