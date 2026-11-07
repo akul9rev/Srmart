@@ -354,7 +354,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (!found) return null;
     const specs = found.specifications || {};
     const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
-    let pickupLocation = '';
+    let pickupLocation = 'Arch Gate';
     if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
       pickupLocation = found.pickupLocation;
     } else if (found.pickupLocation) {
@@ -394,17 +394,21 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       previewFitMode: found.fitMode || found.fit_mode || specs.fitMode || 'cover',
       projectCourse: (found.projectCourse || specs.projectCourse || found.projectType || specs.projectType || '').trim(),
       components: (found.components || specs.components || '').trim(),
-      projectStatus: found.projectStatus || specs.projectStatus || 'Working',
+      projectStatus: found.projectStatus || specs.projectStatus || 'Tested & Working',
       images: loadedImgs,
     };
   }, []);
 
   const applyDatabaseItemToForm = (found) => {
+    if (!found) return;
+    const specs = found.specifications || {};
+
     setTitle(found.title || '');
     setCategory(found.category || '');
     setPrice(found.price ? String(found.price) : '');
     setCondition(found.condition || 'Good');
     setDescription(found.description || found.short_description || '');
+
     const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
     if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
       setLocationSelect(found.pickupLocation);
@@ -412,45 +416,44 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     } else if (found.pickupLocation) {
       setLocationSelect('Custom');
       setCustomLocation(found.pickupLocation);
+    } else {
+      setLocationSelect('Arch Gate');
+      setCustomLocation('');
     }
+
     setIsNegotiable(found.negotiable ?? true);
-    const specs = found.specifications || {};
-    if (found.brand || specs.brand) setBrand(found.brand || specs.brand);
-    if (found.model || specs.model) setModel(found.model || specs.model);
-    if (found.gearCount || specs.gearCount || found.engine || specs.engine) {
-      setGearCount(found.gearCount || specs.gearCount || '');
-      setEngine(found.engine || specs.engine || '');
-    }
-    if (found.age || specs.age) setAge(found.age || specs.age);
-    if (found.usageDuration || specs.usageDuration) setUsageDuration(found.usageDuration || specs.usageDuration);
-    if (found.accessories || specs.accessories) setAccessories(found.accessories || specs.accessories);
-    if (found.material || specs.material) setMaterial(found.material || specs.material);
-    if (found.dimensions || specs.dimensions) setDimensions(found.dimensions || specs.dimensions);
-    if (found.size || specs.size) setSize(found.size || specs.size);
-    if (found.departmentSpec || specs.departmentSpec || found.department || specs.department) {
-      setDepartmentSpec(found.departmentSpec || specs.departmentSpec || found.department || specs.department);
-    }
-    if (found.author || specs.author) setAuthor(found.author || specs.author);
-    if (found.edition || specs.edition) setEdition(found.edition || specs.edition);
-    if (found.subject || specs.subject) setSubject(found.subject || specs.subject);
-    if (found.notesIncluded || specs.notesIncluded) setNotesIncluded(found.notesIncluded || specs.notesIncluded);
 
-    const effectiveBrokerage = found.brokerage !== undefined ? found.brokerage : specs.brokerage;
-    if (effectiveBrokerage !== undefined && effectiveBrokerage !== null) {
-      setBrokerage(String(effectiveBrokerage));
-    }
-    const effectiveDeposit = found.securityDeposit !== undefined ? found.securityDeposit : specs.securityDeposit;
-    if (effectiveDeposit !== undefined && effectiveDeposit !== null) {
-      setSecurityDeposit(String(effectiveDeposit));
-    }
+    // Reset ALL specifications unconditionally (clearing any edited values if not in original item)
+    setBrand(found.brand || specs.brand || '');
+    setModel(found.model || specs.model || '');
+    setGearCount(found.gearCount || specs.gearCount || '');
+    setEngine(found.engine || specs.engine || '');
+    setAge(found.age || specs.age || '');
+    setUsageDuration(found.usageDuration || specs.usageDuration || '');
+    setAccessories(found.accessories || specs.accessories || '');
+    setMaterial(found.material || specs.material || '');
+    setDimensions(found.dimensions || specs.dimensions || '');
+    setSize(found.size || specs.size || 'L');
+    setDepartmentSpec(found.departmentSpec || specs.departmentSpec || found.department || specs.department || '');
+    setAuthor(found.author || specs.author || '');
+    setEdition(found.edition || specs.edition || '');
+    setSubject(found.subject || specs.subject || '');
+    setNotesIncluded(found.notesIncluded || specs.notesIncluded || '');
+
+    const effectiveBrokerage = found.brokerage !== undefined && found.brokerage !== null ? found.brokerage : specs.brokerage;
+    setBrokerage(String(effectiveBrokerage ?? '0'));
+
+    const effectiveDeposit = found.securityDeposit !== undefined && found.securityDeposit !== null ? found.securityDeposit : specs.securityDeposit;
+    setSecurityDeposit(String(effectiveDeposit ?? ''));
+
     const effectivePeople = found.peopleCount || specs.peopleCount;
-    if (effectivePeople) setPeopleCount(effectivePeople);
+    setPeopleCount(effectivePeople || '1 BHK (2 Members)');
 
-    if (found.projectCourse || specs.projectCourse || found.projectType || specs.projectType) {
-      setProjectCourse(found.projectCourse || specs.projectCourse || found.projectType || specs.projectType);
-    }
-    if (found.components || specs.components) setComponents(found.components || specs.components);
-    if (found.projectStatus || specs.projectStatus) setProjectStatus(found.projectStatus || specs.projectStatus);
+    setProjectCourse(found.projectCourse || specs.projectCourse || found.projectType || specs.projectType || '');
+    setComponents(found.components || specs.components || '');
+    setProjectStatus(found.projectStatus || specs.projectStatus || 'Tested & Working');
+
+    // Images and visual modes
     const rawFoundImgs = (Array.isArray(found.images) ? found.images : (found.image ? [found.image] : []))
       .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
       .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
@@ -497,12 +500,12 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       setCoverViewImages({});
       setCoverViewConfigs({});
       setSavedCropConfigs({});
-      setCoverIndex(0);
     }
-    if (found.fitMode || found.fit_mode || found.specifications?.fitMode) {
-      setPreviewFitMode(found.fitMode || found.fit_mode || found.specifications?.fitMode);
-    }
+
+    setPreviewFitMode(found.fitMode || found.fit_mode || specs.fitMode || 'cover');
     setCoverIndex(0);
+    setCropTargetIndex(null);
+    setErrors({});
 
     // Synchronize initial baseline snapshot
     initialEditSnapshotRef.current = buildItemSnapshot(found);
@@ -775,6 +778,12 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       sessionStorage.setItem(discardKey, 'true');
       const eId = editingItem.id || editId || 'new';
       sessionStorage.removeItem(`srmart_publish_preview_${eId}`);
+      sessionStorage.removeItem(`srmart_publish_draft_edit_${editingItem.id}`);
+      sessionStorage.removeItem(`srmart_publish_draft_edit_${editId}`);
+      if (editingItem.slug) sessionStorage.removeItem(`srmart_publish_draft_edit_${editingItem.slug}`);
+      localStorage.removeItem(`srmart_publish_draft_edit_${editingItem.id}`);
+      localStorage.removeItem(`srmart_publish_draft_edit_${editId}`);
+      if (editingItem.slug) localStorage.removeItem(`srmart_publish_draft_edit_${editingItem.slug}`);
       const currentUrl = new URL(window.location.href);
       currentUrl.searchParams.delete('preview');
       window.history.replaceState({}, '', currentUrl.toString());
@@ -784,6 +793,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (editingItem.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.slug}`);
     if (editId) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editId}`);
     setHasRestoredDraft(false);
+    setErrors({});
     applyDatabaseItemToForm(editingItem);
   };
 
