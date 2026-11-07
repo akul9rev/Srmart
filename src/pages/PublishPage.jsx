@@ -2017,9 +2017,33 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
             {/* General Error Notice in Preview Mode */}
             {errors.general && (
-              <div id="field-general" className="p-4 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-center gap-2.5 mt-6">
-                <span className="text-base">⚠️</span>
-                <span>{errors.general}</span>
+              <div
+                id="field-general"
+                className="p-3.5 sm:p-4 rounded-2xl bg-[#181111] border border-red-500/40 text-white shadow-[0_10px_30px_rgba(239,68,68,0.15)] flex items-center justify-between gap-3 mt-6 animate-fadeIn"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 flex items-center justify-center shrink-0">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                  </div>
+                  <p className="text-xs sm:text-sm font-medium text-white/95 leading-snug">
+                    {errors.general}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setErrors((prev) => ({ ...prev, general: null }))}
+                  className="text-white/40 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+                  aria-label="Dismiss error"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
               </div>
             )}
 
@@ -2092,9 +2116,33 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
             {/* General Error Notice in Form Mode */}
             {errors.general && (
-              <div id="field-general" className="p-4 rounded-2xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-center gap-2.5">
-                <span className="text-base">⚠️</span>
-                <span>{errors.general}</span>
+              <div
+                id="field-general"
+                className="p-3.5 sm:p-4 rounded-2xl bg-[#181111] border border-red-500/40 text-white shadow-[0_10px_30px_rgba(239,68,68,0.15)] flex items-center justify-between gap-3 animate-fadeIn"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 flex items-center justify-center shrink-0">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                  </div>
+                  <p className="text-xs sm:text-sm font-medium text-white/95 leading-snug">
+                    {errors.general}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setErrors((prev) => ({ ...prev, general: null }))}
+                  className="text-white/40 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+                  aria-label="Dismiss error"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
               </div>
             )}
 
