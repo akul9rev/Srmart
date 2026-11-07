@@ -64,7 +64,6 @@ export default function BrowsePage({ onNavigate }) {
   const [visibleCount, setVisibleCount] = useState(() => {
     try {
       const isReturning = sessionStorage.getItem('srmart_returning_from_product') === 'true';
-      sessionStorage.removeItem('srmart_returning_from_product');
       if (isReturning) {
         const savedCount = sessionStorage.getItem('srmart_browse_visible_count');
         if (savedCount) {
@@ -305,7 +304,9 @@ export default function BrowsePage({ onNavigate }) {
     try {
       const prevPath = sessionStorage.getItem('srmart_prev_path') || '';
       const lastExited = sessionStorage.getItem('srmart_last_exited_path') || '';
+      const isReturningFlag = sessionStorage.getItem('srmart_returning_from_product') === 'true';
       const isReturningFromItem = (
+        isReturningFlag ||
         prevPath.startsWith('/product/') ||
         prevPath.startsWith('/publish') ||
         lastExited.startsWith('/product/') ||
@@ -316,6 +317,7 @@ export default function BrowsePage({ onNavigate }) {
         hasRestoredScrollRef.current = true;
         sessionStorage.removeItem('srmart_browse_scroll_pos');
         sessionStorage.removeItem('srmart_scroll_/browse');
+        sessionStorage.removeItem('srmart_returning_from_product');
         return;
       }
 
@@ -344,12 +346,14 @@ export default function BrowsePage({ onNavigate }) {
               applyScroll(targetY);
               hasRestoredScrollRef.current = true;
               sessionStorage.removeItem('srmart_browse_scroll_pos');
+              sessionStorage.removeItem('srmart_returning_from_product');
             } else if (attempts >= 180) {
               if (maxScroll > 0) {
                 applyScroll(Math.min(targetY, maxScroll));
               }
               hasRestoredScrollRef.current = true;
               sessionStorage.removeItem('srmart_browse_scroll_pos');
+              sessionStorage.removeItem('srmart_returning_from_product');
             } else {
               rafId = requestAnimationFrame(restoreScroll);
             }

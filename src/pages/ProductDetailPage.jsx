@@ -168,6 +168,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const prevSlugRef = useRef(slug);
 
   useEffect(() => {
+    return () => {
+      try {
+        sessionStorage.setItem('srmart_last_exited_path', window.location.pathname);
+      } catch (e) {}
+    };
+  }, []);
+
+  useEffect(() => {
     const isNewSlug = prevSlugRef.current !== slug;
     if (isNewSlug) {
       prevSlugRef.current = slug;
