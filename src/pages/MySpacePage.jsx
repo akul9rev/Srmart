@@ -90,6 +90,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       setToastMessage(null);
     }, duration);
   };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    };
+  }, []);
   const fileInputRef = useRef(null);
 
   const handleNav = (path, e) => {
@@ -180,8 +186,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           setActiveTab(parsed.tab);
         }
         if (parsed) {
-          setToastMessage(parsed);
-          setTimeout(() => setToastMessage(null), 5000);
+          showToastNotice(parsed, 5000);
         }
       }
     } catch (e) {}
@@ -445,10 +450,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
       const handleKeyDown = (e) => {
         if (e.key === 'Escape') {
-          setIsEditModalOpen(false);
-          setIsPhotoModalOpen(false);
-          setSoldModalItem(null);
-          setDeleteModalItem(null);
+          if (!isSavingProfile && !isUploadingAvatar && !isDeleting) {
+            setIsEditModalOpen(false);
+            setIsPhotoModalOpen(false);
+            setSoldModalItem(null);
+            setDeleteModalItem(null);
+          }
         }
       };
       window.addEventListener('keydown', handleKeyDown);
@@ -668,12 +675,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const handleRemovePhoto = async () => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setToastMessage({
+      showToastNotice({
         type: 'error',
         title: 'Offline',
         text: "You're offline. Please check your connection and try again.",
-      });
-      setTimeout(() => setToastMessage(null), 5000);
+      }, 5000);
       return;
     }
 
@@ -1196,6 +1202,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
                 <button
                   onClick={async () => {
+                    try {
+                      sessionStorage.removeItem('srmart_myspace_active_tab');
+                      sessionStorage.removeItem('srmart_myspace_scroll_pos');
+                    } catch (e) {}
                     await logoutUser();
                     handleNav('/login', null, { replace: true });
                   }}
@@ -1478,7 +1488,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           </h3>
                           
                           <div className="flex items-center gap-3">
-                            <span className="font-unica text-2xl text-[#70D100]">₹{(Number.isFinite(Number(item.price)) ? Number(item.price) : 0).toLocaleString('en-IN')}</span>
+                            <span className="font-unica text-2xl text-[#70D100]">₹{(Number.isFinite(Number(item.price)) ? Number(item.price) : 0).toLocaleString('en-IN')}{item.category === 'Flat Deals' && <span className="text-xs text-white/60 font-sans tracking-normal font-normal"> / mo</span>}</span>
                             <span className="text-xs text-white/50 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
                               {item.pickupLocation || item.pickup_location || (item.category === 'Flat Deals' ? 'Flat Location' : 'Campus')}
                             </span>
@@ -1922,7 +1932,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         }
                         const wasSold = isCurrentlySold;
                         const targetNewStatus = wasSold ? 'available' : 'sold';
-                        toggleSoldStatus(soldModalItem, targetNewStatus);
+                        toggleSoldStatus(soldModalItem, targetNewStatus).catch((err) => {
+                          showToastNotice({
+                            type: 'error',
+                            title: 'Status Update Failed',
+                            text: err?.message || 'Could not update listing status.',
+                          }, 5000);
+                        });
                         setSoldModalItem(null);
                         if (!wasSold) {
                           showToastNotice({
@@ -1999,11 +2015,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     if (!deleteModalItem || isDeleting) return;
                     const itemSellerId = deleteModalItem.seller_id || deleteModalItem.seller?.id;
                     if (currentUser?.id && itemSellerId && String(itemSellerId) !== String(currentUser.id)) {
-                      setToastMessage({
+                      showToastNotice({
                         type: 'error',
                         title: 'Unauthorized',
                         text: 'You can only delete your own listings.',
-                      });
+                      }, 5000);
                       setDeleteModalItem(null);
                       return;
                     }

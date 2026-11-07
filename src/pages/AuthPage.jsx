@@ -1074,6 +1074,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       safeSession.removeItem('authRedirectUrl');
       safeSession.removeItem('srmart_auth_entry_path');
       safeSession.removeItem('srmart_prev_path');
+      safeSession.removeItem('srmart_initial_open_page');
       const cleanStored = stored.split('?')[0];
       const isStoredAuth = cleanStored === '/login' || cleanStored === '/register' || cleanStored === '/signup' || cleanStored === '/auth' || cleanStored === '/forgot-password';
       // Anti-Open-Redirect: only allow safe internal non-auth paths starting with '/'
@@ -1349,7 +1350,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
     try {
       setIsSubmitting(true);
-      const res = await registerUser(regName, regEmail, regDepartment, regYear, regPassword);
+      const res = await registerUser(regName.trim(), cleanRegEmail, regDepartment, regYear, regPassword);
       if (res && res.error) {
         const norm = normalizeError(res.error, 'auth');
         showError(norm.userMessage || norm.message || String(res.error));
@@ -1368,7 +1369,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         setIsRegister(false);
         handleNav('/login', null, { replace: true });
       } else {
-        setSuccessMessage(`Account created for ${regName} (${regYear} · ${regDepartment})! Welcome to SRMART.`);
+        setSuccessMessage(`Account created for ${regName.trim()} (${regYear} · ${regDepartment})! Welcome to SRMART.`);
         setTimeout(() => {
           finishAuthAndRedirect();
         }, 900);
@@ -1597,12 +1598,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
 
       // Preserve email for easy sign-in
-      const userEmail = forgotEmail.trim() || loginEmail.trim();
+      const userEmail = (forgotEmail || '').trim() || (loginEmail || '').trim();
       if (userEmail) {
         setLoginEmail(userEmail);
       }
 
-      const userEmailTarget = userEmail || forgotEmail.trim() || loginEmail.trim() || safeSession.getItem('recoveryEmail') || '';
+      const userEmailTarget = userEmail || (forgotEmail || '').trim() || (loginEmail || '').trim() || safeSession.getItem('recoveryEmail') || '';
       if (userEmailTarget) {
         setLoginEmail(userEmailTarget);
         safeSession.setItem('srmart_last_recovery_email', userEmailTarget);
