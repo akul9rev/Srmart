@@ -735,11 +735,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   // My listed items (excluding deleted items)
   const myListedItems = useMemo(() => {
     if (!currentUser?.id) return [];
+    const myIdLower = String(currentUser.id).toLowerCase();
     return (products || []).filter((p) => {
       if (!p) return false;
       if (p.status === 'deleted' || p.status === 'hidden' || p.isDeleted) return false;
-      const sellerId = p.seller?.id || p.seller_id;
-      return Boolean(sellerId && String(sellerId) === String(currentUser.id));
+      const sellerId = p.seller_id || (typeof p.seller === 'string' ? p.seller : p.seller?.id);
+      return Boolean(sellerId && String(sellerId).toLowerCase() === myIdLower);
     });
   }, [products, currentUser?.id]);
 

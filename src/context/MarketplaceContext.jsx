@@ -2290,18 +2290,15 @@ export function MarketplaceProvider({ children }) {
 
           if (hasCachedProducts && lastSyncIso) {
             deltaResult = await listingService.getDeltaListings(lastSyncIso);
-            // Only fetch activeIds if changes were found or total count is unknown
-            if ((Array.isArray(deltaResult) && deltaResult.length > 0) || !totalListingsCount) {
-              activeIds = await listingService.getActiveListingIds();
-            }
+            activeIds = await listingService.getActiveListingIds();
           } else {
             activeIds = await listingService.getActiveListingIds();
           }
 
-          const totalActiveCount = Array.isArray(activeIds) ? activeIds.length : 0;
-          if (totalActiveCount >= 0) {
-            updateTotalListingsCount(totalActiveCount);
-            setHasMoreListings(totalActiveCount > Math.max(18, (products || []).length));
+          if (Array.isArray(activeIds) && activeIds.length > 0) {
+            updateTotalListingsCount(activeIds.length);
+            setHasMoreListings(activeIds.length > Math.max(18, (products || []).length));
+            activeIds.forEach((id) => unmarkListingAsDeletedLocal(id));
           }
 
           const localIdSet = new Set((products || []).map((p) => String(p.id)));

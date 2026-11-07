@@ -3,7 +3,7 @@ import { useMarketplace } from '../context/MarketplaceContext';
 import { CATEGORIES } from '../data/products';
 
 export default function SearchBar({ placeholder, showCount = true }) {
-  const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, filteredProducts } = useMarketplace();
+  const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, filteredProducts, totalListingsCount } = useMarketplace();
   const pillsRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
@@ -188,7 +188,13 @@ export default function SearchBar({ placeholder, showCount = true }) {
       {showCount && (
         <div className="flex items-center justify-between text-xs sm:text-sm text-dark-grey px-2 font-medium">
           <span>
-            Showing <strong className="text-black font-semibold">{Array.isArray(filteredProducts) ? filteredProducts.length : 0}</strong> items listed on campus
+            Showing{' '}
+            <strong className="text-black font-semibold">
+              {searchQuery || selectedCategory !== 'All'
+                ? (Array.isArray(filteredProducts) ? filteredProducts.length : 0)
+                : Math.max(totalListingsCount || 0, Array.isArray(filteredProducts) ? filteredProducts.length : 0)}
+            </strong>{' '}
+            items listed on campus
           </span>
           {(searchQuery || selectedCategory !== 'All') && (
             <button
