@@ -375,7 +375,7 @@ export function MarketplaceProvider({ children }) {
   const imageUpdateDebounceRef = useRef(new Map());
   const inFlightListingOpsRef = useRef(new Set());
   const inFlightRefreshPromiseRef = useRef(null);
-  const inFlightSaveOpsRef = useRef(new Set());
+  const inFlightSaveOpsRef = useRef(new Map());
   const recentlyToggledSoldRef = useRef(new Map());
 
   useEffect(() => {
@@ -5576,10 +5576,12 @@ export function MarketplaceProvider({ children }) {
     if (explicitProductObj?.slug) idSet.add(String(explicitProductObj.slug).toLowerCase());
 
     const opKey = strResolvedId.toLowerCase();
-    if (inFlightSaveOpsRef.current.has(opKey)) {
-      return;
+    const lastOpTime = inFlightSaveOpsRef.current.get(opKey) || 0;
+    const nowTime = Date.now();
+    if (nowTime - lastOpTime < 350) {
+      return; // Debounce rapid accidental double-clicks within 350ms
     }
-    inFlightSaveOpsRef.current.add(opKey);
+    inFlightSaveOpsRef.current.set(opKey, nowTime);
 
     try {
       if (targetProd) {
@@ -5671,7 +5673,7 @@ export function MarketplaceProvider({ children }) {
         }
       }
     } finally {
-      inFlightSaveOpsRef.current.delete(opKey);
+      // Cooldown timer automatically releases key after 350ms without holding locks across network lag
     }
   };
 

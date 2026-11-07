@@ -199,7 +199,7 @@ function ProductCardComponent({
 
           {/* Sold Overlay Banner */}
           {isSold && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 backdrop-blur-xs">
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 backdrop-blur-xs pointer-events-none">
               <span className="px-2.5 py-0.5 sm:px-3.5 sm:py-1 bg-red-500/90 text-white font-unica text-xs sm:text-sm uppercase tracking-widest rounded border border-red-400/40">
                 Sold Out
               </span>
@@ -213,7 +213,7 @@ function ProductCardComponent({
               e.stopPropagation();
               onToggleSaveRef.current?.(product?.id || product?.slug, product);
             }}
-            className={`absolute top-2 right-2 md:top-3 md:right-3 p-1.5 md:p-2.5 rounded-full backdrop-blur-md border transition-all duration-200 z-20 cursor-pointer ${
+            className={`absolute top-2 right-2 md:top-3 md:right-3 p-1.5 md:p-2.5 rounded-full backdrop-blur-md border transition-all duration-200 z-30 cursor-pointer ${
               isSaved
                 ? 'bg-[#70D100] text-black border-[#70D100] scale-105 shadow-[0_0_12px_rgba(112,209,0,0.4)]'
                 : 'bg-black/50 text-white/80 hover:text-white border-white/15 hover:bg-black/70 hover:scale-105'

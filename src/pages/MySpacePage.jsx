@@ -315,8 +315,32 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       }
     };
 
-    const handleSavedSync = () => {
-      syncSavedItems(true, true);
+    const handleSavedSync = (e) => {
+      const action = e?.detail?.action;
+      const listingId = e?.detail?.listingId;
+      if (action === 'UNSAVE' && listingId) {
+        // Instant local eviction - NEVER re-query server while Supabase DELETE is in flight
+        const idLower = String(listingId).toLowerCase();
+        setSavedProductIds((prev) => {
+          const next = (prev || []).filter((id) => String(id).toLowerCase() !== idLower);
+          savedProductIdsRef.current = next;
+          try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (err) {}
+          return next;
+        });
+        return;
+      }
+      if (action === 'SAVE') {
+        if (listingId) {
+          setSavedProductIds((prev) => {
+            const next = Array.from(new Set([String(listingId), ...(prev || [])]));
+            savedProductIdsRef.current = next;
+            try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (err) {}
+            return next;
+          });
+        }
+        return;
+      }
+      syncSavedItems(false, false);
     };
 
     window.addEventListener('focus', handleFocusSync);
