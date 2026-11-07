@@ -6853,8 +6853,19 @@ export function MarketplaceProvider({ children }) {
       const activeSearch = (searchQuery || '').trim();
       const activeCategory = categoryValue || selectedCategory;
       const activeSort = sortByValue || 'recommended';
-      const isSmallCatalog = Array.isArray(products) && products.length <= 100 && totalListingsCount <= 100;
-      const fetchLimit = isSmallCatalog ? Math.max(18, totalListingsCount || products.length || 18) : 18;
+
+      // MAXIMUM EGRESS CONSERVATION: If all catalog items are already loaded in memory (e.g. <= 100 items),
+      // client-side sort handles it instantly in 0ms with 0 bytes of network egress!
+      const isEntireCatalogInMemory = Array.isArray(products) &&
+        totalListingsCount > 0 &&
+        totalListingsCount <= 100 &&
+        products.length >= totalListingsCount &&
+        !activeSearch &&
+        (!activeCategory || activeCategory === 'All');
+
+      if (isEntireCatalogInMemory) {
+        return;
+      }
 
       const { data: sortedData, count } = await listingService.getListings({
         page: 1,
@@ -6862,7 +6873,7 @@ export function MarketplaceProvider({ children }) {
         category: activeCategory,
         searchQuery: activeSearch,
         status: 'available',
-        limit: fetchLimit,
+        limit: 18,
       });
 
       if (Array.isArray(sortedData)) {
@@ -6870,7 +6881,7 @@ export function MarketplaceProvider({ children }) {
           updateTotalListingsCount(count);
           setHasMoreListings(count > sortedData.length);
         } else {
-          setHasMoreListings(sortedData.length >= fetchLimit);
+          setHasMoreListings(sortedData.length >= 18);
         }
 
         const activeUserId = session?.user?.id || lastSyncedUserRef.current || currentUser?.id;
