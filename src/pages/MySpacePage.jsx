@@ -1357,11 +1357,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 <h2 className="font-unica text-2xl text-black uppercase tracking-wider">
                   My Items ({myListedItems.length})
                 </h2>
-                {soldItemsCount > 0 && (
-                  <p className="text-[11px] text-black/60 font-medium">
-                    {activeItemsCount > 0 ? `${activeItemsCount} Active • ` : ''}${soldItemsCount} Sold{activeItemsCount === 0 ? ' (All listings sold)' : ''}
-                  </p>
-                )}
               </div>
               <button 
                 onClick={() => handleNav('/publish')}
