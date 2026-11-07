@@ -824,7 +824,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       const soldAtIso = nextStatus === 'sold' ? now.toISOString() : null;
       const autoDeleteIso = nextStatus === 'sold' ? autoDelete.toISOString() : null;
 
-      await toggleSoldStatus(product.id);
+      await toggleSoldStatus(product, nextStatus);
       setAsyncProduct((prev) => (prev ? {
         ...prev,
         status: nextStatus,

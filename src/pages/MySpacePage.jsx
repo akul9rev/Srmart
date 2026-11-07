@@ -317,12 +317,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
     window.addEventListener('focus', handleFocusSync);
     document.addEventListener('visibilitychange', handleFocusSync);
-    window.addEventListener('srmart_listing_sync', handleFocusSync);
 
     return () => {
       window.removeEventListener('focus', handleFocusSync);
       document.removeEventListener('visibilitychange', handleFocusSync);
-      window.removeEventListener('srmart_listing_sync', handleFocusSync);
     };
   }, [currentUser?.id, syncSavedItems, fetchMyListings]);
 
@@ -1804,8 +1802,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           return;
                         }
                         const wasSold = isCurrentlySold;
-                        const itemId = soldModalItem.id || soldModalItem.slug;
-                        toggleSoldStatus(itemId);
+                        const targetNewStatus = wasSold ? 'available' : 'sold';
+                        toggleSoldStatus(soldModalItem, targetNewStatus);
                         setSoldModalItem(null);
                         if (!wasSold) {
                           setToastMessage({

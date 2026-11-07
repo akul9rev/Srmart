@@ -379,6 +379,7 @@ export function MarketplaceProvider({ children }) {
   const inFlightListingOpsRef = useRef(new Set());
   const inFlightRefreshPromiseRef = useRef(null);
   const inFlightSaveOpsRef = useRef(new Set());
+  const recentlyToggledSoldRef = useRef(new Map());
 
   useEffect(() => {
     saveProductsToLocalStorage(products);
@@ -5527,23 +5528,30 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
-  const toggleSoldStatus = async (productId) => {
-    const strProductId = String(productId || '').toLowerCase().trim();
-    const target = products.find(
+  const toggleSoldStatus = async (productIdOrItem, explicitNewStatus = null) => {
+    const itemObj = (typeof productIdOrItem === 'object' && productIdOrItem !== null) ? productIdOrItem : null;
+    const rawId = itemObj ? (itemObj.id || itemObj.slug) : productIdOrItem;
+    const strProductId = String(rawId || '').toLowerCase().trim();
+
+    const target = itemObj || products.find(
       (p) => p && (String(p.id).toLowerCase() === strProductId || (p.slug && String(p.slug).toLowerCase() === strProductId))
     );
-    const targetId = target?.id || productId;
+    const targetId = target?.id || rawId;
     const targetIdLower = String(targetId).toLowerCase().trim();
     const targetSlugLower = target?.slug ? String(target.slug).toLowerCase().trim() : '';
-    const previousStatus = target?.status || 'available';
+    const previousStatus = target?.status || itemObj?.status || 'available';
     const isTargetSold = previousStatus === 'sold';
+    const newStatus = explicitNewStatus 
+      ? explicitNewStatus 
+      : (isTargetSold ? 'available' : 'sold');
 
     // Upfront ownership verification
-    if (target?.seller_id && currentUser?.id && String(target.seller_id).toLowerCase() !== String(currentUser.id).toLowerCase()) {
+    const sellerId = target?.seller_id || target?.seller?.id || itemObj?.seller_id || itemObj?.seller?.id;
+    if (sellerId && currentUser?.id && String(sellerId).toLowerCase() !== String(currentUser.id).toLowerCase()) {
       throw new Error('Unauthorized: You can only modify your own listings.');
     }
 
-    if (isTargetSold && target) {
+    if (isTargetSold && newStatus === 'available' && target) {
       const now = Date.now();
       const pastGrace = Boolean(
         target.photos_purged ||
@@ -5557,10 +5565,14 @@ export function MarketplaceProvider({ children }) {
       }
     }
 
-    const newStatus = isTargetSold ? 'available' : 'sold';
-    const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const now = new Date();
     const autoDelete = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+    // Track recently toggled status to protect from premature network re-fetch overwrites
+    recentlyToggledSoldRef.current.set(targetIdLower, { status: newStatus, timestamp: Date.now() });
+    if (targetSlugLower) {
+      recentlyToggledSoldRef.current.set(targetSlugLower, { status: newStatus, timestamp: Date.now() });
+    }
 
     // Instantly update listed item count (decrement if sold, increment if restored)
     if (newStatus === 'sold') {
@@ -5626,8 +5638,11 @@ export function MarketplaceProvider({ children }) {
 
     if (isSupabaseConfigured) {
       try {
-        await listingService.toggleSoldStatus(targetId, target?.status);
+        await listingService.toggleSoldStatus(targetId, previousStatus);
       } catch (err) {
+        recentlyToggledSoldRef.current.delete(targetIdLower);
+        if (targetSlugLower) recentlyToggledSoldRef.current.delete(targetSlugLower);
+
         // Rollback optimistic state and count if DB write fails
         if (newStatus === 'sold') {
           updateTotalListingsCount((prev) => prev + 1);
@@ -5657,6 +5672,11 @@ export function MarketplaceProvider({ children }) {
           title: 'Update failed',
           message: 'Failed to update listing status. Please try again.',
         });
+      } finally {
+        setTimeout(() => {
+          recentlyToggledSoldRef.current.delete(targetIdLower);
+          if (targetSlugLower) recentlyToggledSoldRef.current.delete(targetSlugLower);
+        }, 10000);
       }
     }
   };
@@ -6112,8 +6132,15 @@ export function MarketplaceProvider({ children }) {
           myListings.forEach((p) => {
             if (p?.id) {
               const key = String(p.id);
+              const pIdLower = String(p.id).toLowerCase();
+              const pSlugLower = p.slug ? String(p.slug).toLowerCase() : '';
+              const recentToggle = recentlyToggledSoldRef.current.get(pIdLower) ||
+                (pSlugLower ? recentlyToggledSoldRef.current.get(pSlugLower) : null);
               const prevItem = map.get(key) || {};
-              map.set(key, { ...prevItem, ...p });
+              const effectiveStatus = (recentToggle && Date.now() - recentToggle.timestamp < 10000)
+                ? recentToggle.status
+                : p.status;
+              map.set(key, { ...prevItem, ...p, status: effectiveStatus });
               unmarkListingAsDeletedLocal(p.id);
               if (p.slug) unmarkListingAsDeletedLocal(p.slug);
             }

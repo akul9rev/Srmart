@@ -575,17 +575,6 @@ export const listingService = {
   },
 
   /**
-   * Clears seller listings cache
-   */
-  clearMyListingsCache(sellerId = null) {
-    if (sellerId) {
-      myListingsCache.delete(String(sellerId));
-    } else {
-      myListingsCache.clear();
-    }
-  },
-
-  /**
    * Fetch listings belonging to a specific seller ID
    */
   async getMyListings(sellerId, bypassCache = false) {
