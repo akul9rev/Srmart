@@ -788,18 +788,17 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
   }, [products, savedProductIds, liveClock]);
   
-  // My listed items (Active items first sorted by recently listed, then Sold items sorted by recently sold)
-  const myListedItems = useMemo(() => {
-    if (!currentUser?.id) return [];
-    const myIdLower = String(currentUser.id).toLowerCase();
-    const filtered = (products || []).filter((p) => {
-      if (!p) return false;
-      if (p.status === 'deleted' || p.status === 'hidden' || p.isDeleted) return false;
-      const sellerId = p.seller_id || (typeof p.seller === 'string' ? p.seller : p.seller?.id);
-      return Boolean(sellerId && String(sellerId).toLowerCase() === myIdLower);
-    });
+  // My listed items (excluding deleted items)
+  const myListedItems = products.filter((p) => {
+    if (!p || !currentUser?.id) return false;
+    if (p.status === 'deleted' || p.status === 'hidden' || p.isDeleted) return false;
+    const sellerId = p.seller_id || (typeof p.seller === 'string' ? p.seller : p.seller?.id);
+    return Boolean(sellerId && String(sellerId) === String(currentUser.id));
+  });
 
-    return filtered.slice().sort((a, b) => {
+  // Active items first sorted by recently listed, then Sold items sorted by recently sold
+  const sortedMyListings = useMemo(() => {
+    return myListedItems.slice().sort((a, b) => {
       const aSold = checkIsSold(a);
       const bSold = checkIsSold(b);
 
@@ -829,7 +828,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       if (timeSoldA !== timeSoldB) return timeSoldB - timeSoldA;
       return String(b.id || '').localeCompare(String(a.id || ''));
     });
-  }, [products, currentUser?.id]);
+  }, [myListedItems]);
 
   // Active items (only available, strictly excluding sold, archived and deleted items)
   const activeItemsCount = myListedItems.filter(
@@ -1370,13 +1369,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               </button>
             </div>
 
-            {myListedItems.length > 0 ? (
-              myListedItems.map((item, itemIndex) => {
+            {sortedMyListings.length > 0 ? (
+              sortedMyListings.map((item, itemIndex) => {
                 const isItemSold = checkIsSold(item);
                 const isItemPastGrace = isPastGracePeriod(item);
                 const isFirstSoldItem = isItemSold && (
                   (itemIndex === 0 && activeItemsCount === 0) ||
-                  (itemIndex > 0 && !checkIsSold(myListedItems[itemIndex - 1]))
+                  (itemIndex > 0 && !checkIsSold(sortedMyListings[itemIndex - 1]))
                 );
 
                 return (
