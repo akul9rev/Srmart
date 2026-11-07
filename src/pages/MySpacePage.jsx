@@ -747,15 +747,26 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
   }, [products, savedProductIds, liveClock]);
   
-  // My listed items (excluding deleted items)
+  // My listed items (excluding deleted items, strictly ordered by recently listed: newest first)
   const myListedItems = useMemo(() => {
     if (!currentUser?.id) return [];
     const myIdLower = String(currentUser.id).toLowerCase();
-    return (products || []).filter((p) => {
+    const filtered = (products || []).filter((p) => {
       if (!p) return false;
       if (p.status === 'deleted' || p.status === 'hidden' || p.isDeleted) return false;
       const sellerId = p.seller_id || (typeof p.seller === 'string' ? p.seller : p.seller?.id);
       return Boolean(sellerId && String(sellerId).toLowerCase() === myIdLower);
+    });
+
+    return filtered.slice().sort((a, b) => {
+      const rawA = a.created_at || a.createdAt || a.timestamp || 0;
+      const rawB = b.created_at || b.createdAt || b.timestamp || 0;
+      const parsedA = new Date(rawA).getTime();
+      const parsedB = new Date(rawB).getTime();
+      const timeA = Number.isFinite(parsedA) ? parsedA : 0;
+      const timeB = Number.isFinite(parsedB) ? parsedB : 0;
+      if (timeA !== timeB) return timeB - timeA; // Newest first (recently listed)
+      return String(b.id || '').localeCompare(String(a.id || ''));
     });
   }, [products, currentUser?.id]);
 
