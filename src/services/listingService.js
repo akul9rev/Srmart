@@ -2158,18 +2158,18 @@ export const listingService = {
         row.specifications?.user_edited === true ||
         row.specifications?.user_edited_at ||
         row.specifications?.is_edited === true ||
-        (
-          row.status !== 'sold' &&
-          row.status !== 'archived' &&
-          !row.sold_at &&
-          row.updated_at &&
-          row.created_at &&
-          !isNaN(new Date(row.updated_at).getTime()) &&
-          !isNaN(new Date(row.created_at).getTime()) &&
-          new Date(row.updated_at).getTime() - new Date(row.created_at).getTime() > 60000
-        )
+        row.user_edited === true
       ),
       lastUpdated: (() => {
+        const isUserEdited = Boolean(
+          row.specifications?.user_edited === true ||
+          row.specifications?.user_edited_at ||
+          row.specifications?.is_edited === true ||
+          row.user_edited === true
+        );
+        if (!isUserEdited || row.status === 'sold' || row.status === 'archived' || row.sold_at) {
+          return null;
+        }
         const userEditedDate = row.specifications?.user_edited_at || row.specifications?.edited_at;
         if (userEditedDate) {
           const d = new Date(userEditedDate);
@@ -2177,16 +2177,7 @@ export const listingService = {
             return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
           }
         }
-        if (row.status === 'sold' || row.status === 'archived' || row.sold_at) {
-          return null;
-        }
-        if (!row.updated_at || !row.created_at) return null;
-        const dUpdated = new Date(row.updated_at);
-        const dCreated = new Date(row.created_at);
-        if (isNaN(dUpdated.getTime()) || isNaN(dCreated.getTime())) return null;
-        return dUpdated.getTime() - dCreated.getTime() > 60000
-          ? dUpdated.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-          : null;
+        return null;
       })(),
       created_at: row.created_at,
       updated_at: row.updated_at,

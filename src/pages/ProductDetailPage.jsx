@@ -230,13 +230,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     const isExplicitUserEdited = Boolean(
       prod.user_edited === true ||
       prod.specifications?.user_edited === true ||
-      prod.specifications?.user_edited_at
+      prod.specifications?.user_edited_at ||
+      prod.specifications?.is_edited === true
     );
-    return Boolean(
-      isExplicitUserEdited ||
-      prod.isEdited ||
-      (prod.lastUpdated && prod.lastUpdated !== prod.listedDate)
-    );
+    // ONLY display Updated if the user has explicitly saved an edit
+    return isExplicitUserEdited && Boolean(prod.lastUpdated);
   };
 
 

@@ -25,8 +25,8 @@ export const saveProductsToLocalStorage = (productsList) => {
     const cleaned = productsList.map((p) => {
       if (!p) return p;
       const isSold = p.status === 'sold' || p.status === 'archived' || Boolean(p.sold_at);
-      const isUserEdited = Boolean(p.user_edited === true || p.specifications?.user_edited === true || p.specifications?.user_edited_at);
-      if (isSold && !isUserEdited && p.lastUpdated) {
+      const isUserEdited = Boolean(p.user_edited === true || p.specifications?.user_edited === true || p.specifications?.user_edited_at || p.specifications?.is_edited === true);
+      if ((isSold || !isUserEdited) && p.lastUpdated) {
         const { lastUpdated, isEdited, ...rest } = p;
         return { ...rest, isEdited: false, lastUpdated: null };
       }
@@ -126,8 +126,8 @@ const loadInitialProducts = () => {
         const sanitized = realItemsOnly.map((p) => {
           if (!p) return p;
           const isSold = p.status === 'sold' || p.status === 'archived' || Boolean(p.sold_at);
-          const isUserEdited = Boolean(p.user_edited === true || p.specifications?.user_edited === true || p.specifications?.user_edited_at);
-          const itemCleaned = (isSold && !isUserEdited && p.lastUpdated)
+          const isUserEdited = Boolean(p.user_edited === true || p.specifications?.user_edited === true || p.specifications?.user_edited_at || p.specifications?.is_edited === true);
+          const itemCleaned = ((isSold || !isUserEdited) && p.lastUpdated)
             ? { ...p, isEdited: false, lastUpdated: null }
             : p;
           const isPastGrace = isSold && Boolean(

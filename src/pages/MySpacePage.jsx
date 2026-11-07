@@ -336,13 +336,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     const isExplicitUserEdited = Boolean(
       item.user_edited === true ||
       item.specifications?.user_edited === true ||
-      item.specifications?.user_edited_at
+      item.specifications?.user_edited_at ||
+      item.specifications?.is_edited === true
     );
-    return Boolean(
-      isExplicitUserEdited ||
-      item.isEdited ||
-      (item.lastUpdated && item.lastUpdated !== item.listedDate)
-    );
+    // ONLY display Updated if the user has explicitly saved an edit
+    return isExplicitUserEdited && Boolean(item.lastUpdated);
   };
 
   const [liveClock, setLiveClock] = useState(() => Date.now());

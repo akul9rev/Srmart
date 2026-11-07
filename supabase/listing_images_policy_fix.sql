@@ -60,3 +60,4 @@ CREATE POLICY "Listing owners can manage listing images"
       AND l.seller_id = auth.uid()
     )
   );
+
