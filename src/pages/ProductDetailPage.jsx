@@ -296,22 +296,27 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     const handleLiveSync = (e) => {
       const data = e.detail;
       if (data?.action === 'DELETE') {
-        const deletedId = String(data.listingId || '');
+        const deletedId = String(data.listingId || '').toLowerCase();
         const matchesThis =
-          deletedId === String(product?.id || '') ||
-          deletedId === String(product?.slug || '') ||
-          deletedId === String(slug || '');
+          deletedId === String(product?.id || '').toLowerCase() ||
+          deletedId === String(product?.slug || '').toLowerCase() ||
+          deletedId === String(slug || '').toLowerCase();
         if (matchesThis) {
           setAsyncProduct(null);
           setFetchError('This listing has been removed by the seller or campus moderation.');
         }
+        // Purge immediately from related products ("More like this")
+        setAsyncRelatedProducts((prev) =>
+          (prev || []).filter((p) => p && String(p.id).toLowerCase() !== deletedId && String(p.slug || '').toLowerCase() !== deletedId)
+        );
         return;
       }
       if (data?.action === 'STATUS' && data.listingId) {
+        const idStr = String(data.listingId).toLowerCase();
         const matchesThis =
-          String(data.listingId) === String(product?.id) ||
-          String(data.listingId) === String(product?.slug) ||
-          String(data.listingId) === String(slug);
+          idStr === String(product?.id || '').toLowerCase() ||
+          idStr === String(product?.slug || '').toLowerCase() ||
+          idStr === String(slug || '').toLowerCase();
         if (matchesThis) {
           setAsyncProduct((prev) => (prev ? {
             ...prev,
@@ -332,34 +337,52 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             );
           }
         }
+        // If status changed to sold, deleted, or hidden, purge immediately from "More like this"
+        if (data.status === 'sold' || data.status === 'deleted' || data.status === 'hidden' || data.status === 'archived') {
+          setAsyncRelatedProducts((prev) =>
+            (prev || []).filter((p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr)
+          );
+        }
         return;
       }
       if (data?.action === 'UPDATE' && data.listing) {
+        const item = data.listing;
         const matchesThis =
-          data.listing.id === product?.id ||
-          data.listing.slug === product?.slug ||
-          data.listing.slug === slug ||
-          data.listing.id === slug;
+          String(item.id).toLowerCase() === String(product?.id || '').toLowerCase() ||
+          String(item.slug || '').toLowerCase() === String(product?.slug || '').toLowerCase() ||
+          String(item.slug || '').toLowerCase() === String(slug || '').toLowerCase() ||
+          String(item.id).toLowerCase() === String(slug || '').toLowerCase();
         if (matchesThis) {
           setAsyncProduct((prev) => {
-            if (!prev) return data.listing;
-            const rawFirst = Array.isArray(data.listing.images) && data.listing.images[0];
+            if (!prev) return item;
+            const rawFirst = Array.isArray(item.images) && item.images[0];
             const firstImg = typeof rawFirst === 'string' ? rawFirst : (rawFirst?.image_url || '');
             const hasNewImgs =
-              Array.isArray(data.listing.images) &&
-              data.listing.images.length > 0 &&
+              Array.isArray(item.images) &&
+              item.images.length > 0 &&
               firstImg &&
               !firstImg.includes('placeholder');
-            const rawListingImg = data.listing.image;
+            const rawListingImg = item.image;
             const safeListingImg = typeof rawListingImg === 'string' ? rawListingImg : (rawListingImg?.image_url || firstImg || '');
             const safePrevImg = typeof prev.image === 'string' ? prev.image : (prev.image?.image_url || '');
             return {
               ...prev,
-              ...data.listing,
-              images: hasNewImgs ? data.listing.images : (prev.images || data.listing.images),
+              ...item,
+              images: hasNewImgs ? item.images : (prev.images || item.images),
               image: hasNewImgs ? (safeListingImg || firstImg) : (safePrevImg || safeListingImg),
             };
           });
+        }
+        // If the updated item is sold, deleted, or hidden, purge immediately from "More like this"
+        const isSoldOrDeleted = item.status === 'sold' || item.status === 'deleted' || item.status === 'hidden' || item.status === 'archived' || Boolean(item.isDeleted) || Boolean(item.sold_at);
+        if (isSoldOrDeleted) {
+          setAsyncRelatedProducts((prev) =>
+            (prev || []).filter((p) => p && String(p.id).toLowerCase() !== String(item.id).toLowerCase() && String(p.slug || '').toLowerCase() !== String(item.slug || '').toLowerCase())
+          );
+        } else {
+          setAsyncRelatedProducts((prev) =>
+            (prev || []).map((p) => (p && (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) ? { ...p, ...item } : p)
+          );
         }
       }
     };
@@ -622,9 +645,22 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       return;
     }
 
-    const localCategoryMatches = (Array.isArray(products) ? products : []).filter(
-      (p) => p && p.category === product.category && p.id !== product.id && p.status === 'available' && !p.isDeleted
-    );
+    const targetCat = String(product.category || '').trim().toLowerCase();
+    const currentId = String(product.id || '').toLowerCase();
+    const currentSlug = String(product.slug || '').toLowerCase();
+
+    const localCategoryMatches = (Array.isArray(products) ? products : []).filter((p) => {
+      if (!p || !p.id) return false;
+      const pId = String(p.id).toLowerCase();
+      const pSlug = String(p.slug || '').toLowerCase();
+      if (pId === currentId || (currentSlug && (pId === currentSlug || pSlug === currentSlug))) return false;
+      if (String(p.category || '').trim().toLowerCase() !== targetCat) return false;
+      const s = String(p.status || '').toLowerCase().trim();
+      const isSold = s === 'sold' || s === 'archived' || Boolean(p.isSold) || Boolean(p.sold_at);
+      const isDeleted = s === 'deleted' || s === 'hidden' || Boolean(p.isDeleted);
+      return s === 'available' && !isSold && !isDeleted;
+    });
+
     if (localCategoryMatches.length >= 3) {
       setAsyncRelatedProducts([]);
       return;
@@ -645,43 +681,73 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     };
   }, [product?.category, product?.id, product?.slug, products, isSupabaseConfigured]);
 
-  // Related products from same category (strictly active, available items - never sold, archived, or deleted)
+  // Related products from same category (strictly active, available items - NEVER sold, archived, or deleted)
   const relatedProducts = useMemo(() => {
     if (!product) return [];
-    const deletedIds = getDeletedListingIds();
-    const sourceList = asyncRelatedProducts.length > 0
-      ? asyncRelatedProducts
-      : (Array.isArray(products) ? products : []);
+    const currentId = String(product.id || '').toLowerCase();
+    const currentSlug = String(product.slug || '').toLowerCase();
+    const targetCat = String(product.category || '').trim().toLowerCase();
 
-    return sourceList
-      .filter((p) => {
-        if (!p || !p.id) return false;
-        if (
-          String(p.id) === String(product.id) ||
-          (product.slug && String(p.slug) === String(product.slug)) ||
-          (product.slug && String(p.id) === String(product.slug)) ||
-          (p.slug && String(p.slug) === String(product.id))
-        ) {
-          return false;
-        }
-        if (p.category !== product.category) return false;
-        if (p.isDeleted) return false;
+    // Map live store state from context to cross-reference latest real-time status
+    const liveProductMap = new Map();
+    (Array.isArray(products) ? products : []).forEach((p) => {
+      if (p && p.id) liveProductMap.set(String(p.id).toLowerCase(), p);
+      if (p && p.slug) liveProductMap.set(String(p.slug).toLowerCase(), p);
+    });
 
-        const s = String(p.status || '').toLowerCase().trim();
-        // Strictly available: reject any item that is not 'available', or has sold_at, or is marked sold/archived
-        if (s !== 'available' || s === 'sold' || s === 'archived' || p.isSold || p.sold_at) {
-          return false;
-        }
+    // Merge candidates: asyncRelatedProducts + products in context
+    const candidateList = [
+      ...(Array.isArray(asyncRelatedProducts) ? asyncRelatedProducts : []),
+      ...(Array.isArray(products) ? products : []),
+    ];
 
-        const idStr = String(p.id).toLowerCase();
-        const slugStr = String(p.slug || '').toLowerCase();
-        if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) {
-          return false;
-        }
+    const seenIds = new Set();
+    const result = [];
 
-        return true;
-      })
-      .slice(0, 4);
+    for (const rawItem of candidateList) {
+      if (!rawItem || !rawItem.id) continue;
+      const itemId = String(rawItem.id).toLowerCase();
+      const itemSlug = String(rawItem.slug || '').toLowerCase();
+
+      // Exclude current product
+      if (
+        itemId === currentId ||
+        (currentSlug && (itemId === currentSlug || itemSlug === currentSlug)) ||
+        (currentId && itemSlug === currentId)
+      ) {
+        continue;
+      }
+
+      // Avoid duplicates
+      if (seenIds.has(itemId) || (itemSlug && seenIds.has(itemSlug))) {
+        continue;
+      }
+
+      // Check live status from products context map if present (overrides stale async data)
+      const liveItem = liveProductMap.get(itemId) || (itemSlug ? liveProductMap.get(itemSlug) : null) || rawItem;
+
+      // Category match
+      if (String(liveItem.category || '').trim().toLowerCase() !== targetCat) {
+        continue;
+      }
+
+      // Strictly verify availability: reject sold, archived, deleted, or hidden items
+      const s = String(liveItem.status || '').toLowerCase().trim();
+      const isSold = s === 'sold' || s === 'archived' || Boolean(liveItem.isSold) || Boolean(liveItem.sold_at);
+      const isDeleted = s === 'deleted' || s === 'hidden' || Boolean(liveItem.isDeleted);
+
+      if (isSold || isDeleted || s !== 'available') {
+        continue;
+      }
+
+      seenIds.add(itemId);
+      if (itemSlug) seenIds.add(itemSlug);
+      result.push(liveItem);
+
+      if (result.length >= 4) break;
+    }
+
+    return result;
   }, [product, products, asyncRelatedProducts]);
 
   const handleConfirmDelete = async () => {

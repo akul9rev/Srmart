@@ -838,16 +838,20 @@ export const listingService = {
         // ⚡ Try Cloudflare Edge Cached API first (0 Supabase PostgREST bytes!)
         if (typeof window !== 'undefined' && typeof fetch === 'function') {
           try {
-            const edgeRes = await fetch(`/api/listings?category=${encodeURIComponent(category)}&limit=${limit + 2}`);
+            const edgeRes = await fetch(`/api/listings?category=${encodeURIComponent(category)}&limit=${limit + 4}&status=available`);
             if (edgeRes.ok) {
               const edgeJson = await edgeRes.json();
               if (edgeJson && Array.isArray(edgeJson.data)) {
                 const cleanExclude = String(excludeId || '').trim().toLowerCase();
                 const filtered = edgeJson.data
                   .filter((item) => {
-                    if (!item) return false;
+                    if (!item || !item.id) return false;
                     const itemId = String(item.id || '').toLowerCase();
                     const itemSlug = String(item.slug || '').toLowerCase();
+                    const itemStatus = String(item.status || '').toLowerCase().trim();
+                    const isSold = itemStatus === 'sold' || itemStatus === 'archived' || Boolean(item.isSold) || Boolean(item.sold_at);
+                    const isDeleted = itemStatus === 'deleted' || itemStatus === 'hidden' || Boolean(item.isDeleted);
+                    if (isSold || isDeleted || itemStatus !== 'available') return false;
                     return itemId !== cleanExclude && itemSlug !== cleanExclude;
                   })
                   .slice(0, limit);
@@ -884,7 +888,7 @@ export const listingService = {
           .eq('category', category)
           .eq('status', 'available')
           .order('created_at', { ascending: false })
-          .limit(limit + 2);
+          .limit(limit + 4);
 
         if (excludeId) {
           const cleanExclude = String(excludeId).trim();
@@ -903,7 +907,17 @@ export const listingService = {
 
         const transformed = (data || [])
           .map((row) => listingService.transformListing(row))
-          .filter((item) => item && item.status === 'available' && !item.isDeleted && item.id !== excludeId && item.slug !== excludeId)
+          .filter((item) => {
+            if (!item || !item.id) return false;
+            const cleanExclude = String(excludeId || '').trim().toLowerCase();
+            const itemId = String(item.id || '').toLowerCase();
+            const itemSlug = String(item.slug || '').toLowerCase();
+            const itemStatus = String(item.status || '').toLowerCase().trim();
+            const isSold = itemStatus === 'sold' || itemStatus === 'archived' || Boolean(item.isSold) || Boolean(item.sold_at);
+            const isDeleted = itemStatus === 'deleted' || itemStatus === 'hidden' || Boolean(item.isDeleted);
+            if (isSold || isDeleted || itemStatus !== 'available') return false;
+            return itemId !== cleanExclude && itemSlug !== cleanExclude;
+          })
           .slice(0, limit);
 
         setBoundedCache(relatedListingsCache, cacheKey, { timestamp: Date.now(), data: transformed }, 50);
