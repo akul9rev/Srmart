@@ -227,14 +227,17 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     if (!prod) return false;
     const isSold = prod.status === 'sold' || prod.status === 'archived' || Boolean(prod.sold_at);
     if (isSold) return false; // Sold items always display listed date, never updated
-    const isExplicitUserEdited = Boolean(
+    if (!prod.lastUpdated) return false;
+    // Don't show updated if it's the exact same formatted date string as listedDate
+    if (prod.lastUpdated === prod.listedDate) return false;
+    return Boolean(
+      prod.isEdited ||
       prod.user_edited === true ||
       prod.specifications?.user_edited === true ||
       prod.specifications?.user_edited_at ||
-      prod.specifications?.is_edited === true
+      prod.specifications?.is_edited === true ||
+      prod.lastUpdated
     );
-    // ONLY display Updated if the user has explicitly saved an edit
-    return isExplicitUserEdited && Boolean(prod.lastUpdated);
   };
 
 

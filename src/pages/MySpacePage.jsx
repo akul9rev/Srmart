@@ -333,14 +333,17 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const shouldShowUpdated = (item) => {
     if (!item) return false;
     if (checkIsSold(item)) return false; // Sold items always display listed date, never updated
-    const isExplicitUserEdited = Boolean(
+    if (!item.lastUpdated) return false;
+    // Don't show updated if it's the exact same formatted date string as listedDate
+    if (item.lastUpdated === item.listedDate) return false;
+    return Boolean(
+      item.isEdited ||
       item.user_edited === true ||
       item.specifications?.user_edited === true ||
       item.specifications?.user_edited_at ||
-      item.specifications?.is_edited === true
+      item.specifications?.is_edited === true ||
+      item.lastUpdated
     );
-    // ONLY display Updated if the user has explicitly saved an edit
-    return isExplicitUserEdited && Boolean(item.lastUpdated);
   };
 
   const [liveClock, setLiveClock] = useState(() => Date.now());
