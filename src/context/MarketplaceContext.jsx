@@ -6940,7 +6940,7 @@ export function MarketplaceProvider({ children }) {
           const specs = product.specifications || {};
           return (
             (product.title && String(product.title).toLowerCase().includes(token)) ||
-            (product.description && String(product.description).toLowerCase().includes(token)) ||
+            ((product.description || product.short_description) && String(product.description || product.short_description).toLowerCase().includes(token)) ||
             (product.category && String(product.category).toLowerCase().includes(token)) ||
             (product.brand && String(product.brand).toLowerCase().includes(token)) ||
             (product.model && String(product.model).toLowerCase().includes(token)) ||
@@ -6951,7 +6951,7 @@ export function MarketplaceProvider({ children }) {
             (specs.projectCourse && String(specs.projectCourse).toLowerCase().includes(token)) ||
             (product.seller?.name && String(product.seller.name).toLowerCase().includes(token)) ||
             (product.seller?.department && String(product.seller.department).toLowerCase().includes(token)) ||
-            (product.pickupLocation && String(product.pickupLocation).toLowerCase().includes(token))
+            ((product.pickupLocation || product.pickup_location) && String(product.pickupLocation || product.pickup_location).toLowerCase().includes(token))
           );
         });
 
