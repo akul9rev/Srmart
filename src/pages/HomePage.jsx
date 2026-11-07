@@ -25,7 +25,9 @@ function areItemsIdentical(a, b) {
     a.specifications?.coverImage === b.specifications?.coverImage &&
     a.description === b.description &&
     a.condition === b.condition &&
-    a.pickupLocation === b.pickupLocation &&
+    (a.pickupLocation || a.pickup_location) === (b.pickupLocation || b.pickup_location) &&
+    (a.brokerage ?? a.specifications?.brokerage) === (b.brokerage ?? b.specifications?.brokerage) &&
+    a.category === b.category &&
     a.negotiable === b.negotiable &&
     a.updated_at === b.updated_at &&
     a.photos_purged === b.photos_purged &&
@@ -81,6 +83,8 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         p.id &&
         p.status === 'available' &&
         !p.isDeleted &&
+        p.photos_purged !== true &&
+        p.specifications?.photos_purged !== true &&
         p.status !== 'deleted' &&
         p.status !== 'hidden' &&
         !deletedIds.has(String(p.id).toLowerCase()) &&
@@ -93,7 +97,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       currentUserId: currentUser?.id,
       isSearchActive: false,
     }).slice(0, 2);
-  }, [products, savedProductIds, currentUser?.id]);
+  }, [products, savedProductIds, currentUser?.id, conversations]);
 
   // Stabilized campus deals: maintain rock-solid card positions during app boot to eliminate flickering
   const [dealsItems, setDealsItems] = useState(freshDeals);
@@ -107,6 +111,8 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         p.id &&
         p.status === 'available' &&
         !p.isDeleted &&
+        p.photos_purged !== true &&
+        p.specifications?.photos_purged !== true &&
         p.status !== 'deleted' &&
         p.status !== 'hidden' &&
         !deletedIds.has(String(p.id).toLowerCase()) &&
@@ -172,7 +178,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       currentUserId: currentUser?.id,
       isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
     }).slice(0, 6);
-  }, [filteredProducts, savedProductIds, products, currentUser?.id, searchQuery]);
+  }, [filteredProducts, savedProductIds, products, currentUser?.id, searchQuery, conversations]);
 
   // Stabilized campus browse items: maintain rock-solid card positions during app boot to eliminate flickering
   const [displayedHomeProducts, setDisplayedHomeProducts] = useState(freshTop6);
@@ -221,6 +227,9 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           const idStr = String(item.id).toLowerCase();
           const slugStr = String(item.slug || '').toLowerCase();
           const isDeleted =
+            item.isDeleted ||
+            item.photos_purged === true ||
+            item.specifications?.photos_purged === true ||
             deletedIds.has(idStr) ||
             (slugStr && deletedIds.has(slugStr)) ||
             item.status === 'deleted' ||
@@ -251,6 +260,80 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       return [...updatedInPlace, ...fillers].slice(0, 6);
     });
   }, [freshTop6, filterKey, products]);
+
+  // Live Instant Marketplace Synchronization: Reflect real-time additions, updates, status changes, and deletions across all open tabs/apps
+  useEffect(() => {
+    const handleLiveSync = (e) => {
+      const data = e.detail;
+      if (!data || !data.action) return;
+
+      if (data.action === 'INSERT' && data.listing) {
+        const item = data.listing;
+        const isOwn = isItemOwnedBy(item, currentUser?.id);
+        const cat = String(selectedCategory || 'All').trim().toLowerCase();
+        const matchesCat = cat === 'all' || (item.category && String(item.category).trim().toLowerCase() === cat);
+        const search = (searchQuery || '').trim().toLowerCase();
+        const matchesSearch = !search || (item.title && String(item.title).toLowerCase().includes(search));
+
+        if (matchesCat && matchesSearch) {
+          setDisplayedHomeProducts((prev) => {
+            const cleanPrev = (prev || []).filter((p) => p && p.id);
+            if (cleanPrev.some((p) => String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) {
+              return cleanPrev.map((p) => (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)) ? { ...p, ...item } : p);
+            }
+            if (isOwn) {
+              return [...cleanPrev, item].slice(0, 6);
+            }
+            return [item, ...cleanPrev].slice(0, 6);
+          });
+        }
+      } else if (data.action === 'UPDATE' && data.listing) {
+        const item = data.listing;
+        const isSoldOrDeleted = item.status === 'sold' || item.status === 'deleted' || item.status === 'hidden' || item.isDeleted;
+        setDisplayedHomeProducts((prev) => {
+          if (isSoldOrDeleted) {
+            return (prev || []).filter((p) => p && String(p.id) !== String(item.id) && p.slug !== item.slug);
+          }
+          return (prev || []).map((p) =>
+            (p && (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)))
+              ? { ...p, ...item }
+              : p
+          );
+        });
+        setDealsItems((prev) => {
+          if (isSoldOrDeleted) {
+            return (prev || []).filter((p) => p && String(p.id) !== String(item.id) && p.slug !== item.slug);
+          }
+          return (prev || []).map((p) =>
+            (p && (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)))
+              ? { ...p, ...item }
+              : p
+          );
+        });
+      } else if (data.action === 'STATUS' && data.listingId) {
+        const idStr = String(data.listingId).toLowerCase();
+        if (data.status === 'sold' || data.status === 'deleted' || data.status === 'hidden') {
+          setDisplayedHomeProducts((prev) =>
+            (prev || []).filter((p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr)
+          );
+          setDealsItems((prev) =>
+            (prev || []).filter((p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr)
+          );
+        }
+      } else if (data.action === 'DELETE' && data.listingId) {
+        const idStr = String(data.listingId).toLowerCase();
+        setDisplayedHomeProducts((prev) =>
+          (prev || []).filter((p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr)
+        );
+        setDealsItems((prev) =>
+          (prev || []).filter((p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr)
+        );
+      }
+    };
+
+    window.addEventListener('srmart_listing_sync', handleLiveSync);
+    return () => window.removeEventListener('srmart_listing_sync', handleLiveSync);
+  }, [selectedCategory, searchQuery, currentUser?.id]);
 
   useEffect(() => {
     if (scrollToSection === 'how-it-works' || window.location.hash === '#how-it-works' || window.location.pathname === '/process') {
@@ -302,7 +385,9 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     try {
       const prevPath = sessionStorage.getItem('srmart_prev_path') || '';
       const lastExited = sessionStorage.getItem('srmart_last_exited_path') || '';
+      const isReturningFlag = sessionStorage.getItem('srmart_returning_from_product') === 'true';
       const isReturningFromItem = (
+        isReturningFlag ||
         prevPath.startsWith('/product/') ||
         prevPath.startsWith('/publish') ||
         lastExited.startsWith('/product/') ||
@@ -313,6 +398,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         hasRestoredScrollRef.current = true;
         sessionStorage.removeItem('srmart_home_scroll_pos');
         sessionStorage.removeItem('srmart_scroll_/');
+        sessionStorage.removeItem('srmart_returning_from_product');
         return;
       }
 
@@ -341,12 +427,14 @@ export default function HomePage({ onNavigate, scrollToSection }) {
               applyScroll(targetY);
               hasRestoredScrollRef.current = true;
               sessionStorage.removeItem('srmart_home_scroll_pos');
+              sessionStorage.removeItem('srmart_returning_from_product');
             } else if (attempts >= 180) {
               if (maxScroll > 0) {
                 applyScroll(Math.min(targetY, maxScroll));
               }
               hasRestoredScrollRef.current = true;
               sessionStorage.removeItem('srmart_home_scroll_pos');
+              sessionStorage.removeItem('srmart_returning_from_product');
             } else {
               rafId = requestAnimationFrame(restoreScroll);
             }
@@ -393,6 +481,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         sessionStorage.setItem('srmart_home_scroll_pos', currentY);
         sessionStorage.setItem('srmart_scroll_/', currentY);
         sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
+        sessionStorage.setItem('srmart_returning_from_product', 'true');
       } catch (err) {}
     }
     if (path === '/browse' || (typeof path === 'string' && path.startsWith('/browse?'))) {
@@ -648,7 +737,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
               <div className="grid grid-cols-2 gap-3.5">
                 {activeDeals.map((product) => (
                   <ProductCard
-                    key={product.id}
+                    key={product.id || product.slug || 'deal'}
                     product={product}
                     isSaved={Boolean(
                       (product.id && savedSet.has(String(product.id).toLowerCase())) ||
@@ -798,7 +887,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                 <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start">
                   {homeProducts.map((product, index) => (
                     <ProductCard
-                      key={product.id}
+                      key={product.id || product.slug || index}
                       product={product}
                       isSaved={Boolean(
                       (product.id && savedSet.has(String(product.id).toLowerCase())) ||

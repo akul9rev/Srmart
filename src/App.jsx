@@ -84,7 +84,9 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     try {
       const prev = sessionStorage.getItem('srmart_prev_path') || '';
       const lastExited = sessionStorage.getItem('srmart_last_exited_path') || '';
+      const isReturningFlag = sessionStorage.getItem('srmart_returning_from_product') === 'true';
       const isFromItem = (
+        isReturningFlag ||
         prev.startsWith('/product/') ||
         prev.startsWith('/publish') ||
         lastExited.startsWith('/product/') ||

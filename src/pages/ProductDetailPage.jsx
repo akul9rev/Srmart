@@ -67,6 +67,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     e?.preventDefault?.();
     e?.stopPropagation?.();
     try {
+      sessionStorage.setItem('srmart_returning_from_product', 'true');
+      sessionStorage.setItem('srmart_last_exited_path', window.location.pathname);
       const prev = sessionStorage.getItem('srmart_prev_path');
       if (prev && !prev.startsWith('/product/')) {
         handleNav(prev);
@@ -171,6 +173,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     return () => {
       try {
         sessionStorage.setItem('srmart_last_exited_path', window.location.pathname);
+        sessionStorage.setItem('srmart_returning_from_product', 'true');
       } catch (e) {}
     };
   }, []);
@@ -202,9 +205,19 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const liveProduct = getProductBySlug(slug);
   const isNotFoundInDb = Boolean(isSupabaseConfigured && fetchAttempted && !asyncProduct && !fetchError);
+  const decodedSlug = slug ? decodeURIComponent(String(slug)).toLowerCase() : '';
+  const slugLower = String(slug || '').toLowerCase();
+  const matchesAsyncProduct = Boolean(
+    asyncProduct && (
+      String(asyncProduct.slug || '').toLowerCase() === slugLower ||
+      String(asyncProduct.slug || '').toLowerCase() === decodedSlug ||
+      String(asyncProduct.id || '').toLowerCase() === slugLower
+    )
+  );
+
   const rawProduct = isNotFoundInDb
     ? null
-    : (asyncProduct && (String(asyncProduct.slug || '') === String(slug || '') || String(asyncProduct.id || '') === String(slug || '')))
+    : matchesAsyncProduct
       ? {
           ...asyncProduct,
           ...(liveProduct?.isEdited && liveProduct.images && liveProduct.images.length > 0
@@ -527,12 +540,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
     let imgs = realImages.length > 0
       ? realImages
-      : (product?.image || product?.cover_image_url || product?.coverImage
-          ? [typeof product.image === 'string' ? product.image : (product.image?.image_url || product?.cover_image_url || product?.coverImage || '/images/placeholder.svg')]
+      : (product?.image || product?.cover_image_url || product?.coverImage || product?.cover_image || product?.specifications?.coverImage || product?.specifications?.cover_image
+          ? [typeof product.image === 'string' ? product.image : (product.image?.image_url || product?.cover_image_url || product?.coverImage || product?.cover_image || product?.specifications?.coverImage || product?.specifications?.cover_image || '/images/placeholder.svg')]
           : ['/images/placeholder.svg']);
 
     return imgs.map((u) => (typeof u === 'string' ? getOptimizedImageUrl(u) : u));
-  }, [product?.images, product?.image, product?.coverImage, product?.cover_image_url, expiredSold]);
+  }, [product?.images, product?.image, product?.coverImage, product?.cover_image, product?.cover_image_url, product?.specifications?.coverImage, product?.specifications?.cover_image, expiredSold]);
 
   const hasRealIncomingImages = useMemo(() => {
     if (expiredSold) return false;
@@ -1637,7 +1650,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 <span className="text-[10px] lg:text-xs text-white/40 block uppercase tracking-wider lg:normal-case lg:tracking-normal">
                   {product.category === 'Flat Deals' ? 'Flat Location' : 'Pickup Location'}
                 </span>
-                <span className="font-medium lg:font-semibold text-xs sm:text-sm text-white truncate block mt-0.5">{product.pickupLocation || (product.category === 'Flat Deals' ? 'Flat Location' : 'Main Campus')}</span>
+                <span className="font-medium lg:font-semibold text-xs sm:text-sm text-white truncate block mt-0.5">{product.pickupLocation || product.pickup_location || (product.category === 'Flat Deals' ? 'Flat Location' : 'Main Campus')}</span>
               </div>
               
               {/* Only show Listed Date, or show Last Updated if listing was edited */}
@@ -1973,7 +1986,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               <span className="text-dark-grey/60 text-xs block uppercase font-medium">
                 {product.category === 'Flat Deals' ? 'Flat Location' : 'Pickup Spot'}
               </span>
-              <span className="font-semibold text-black">{product.pickupLocation || (product.category === 'Flat Deals' ? 'Flat Location' : 'Main Campus')}</span>
+              <span className="font-semibold text-black">{product.pickupLocation || product.pickup_location || (product.category === 'Flat Deals' ? 'Flat Location' : 'Main Campus')}</span>
             </div>
 
             <div>
@@ -2006,7 +2019,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
               {relatedProducts.map((relProd, idx) => (
                 <ProductCard
-                  key={relProd.id}
+                  key={relProd.id || relProd.slug || idx}
                   product={relProd}
                   isSaved={(savedProductIds || []).some((id) => {
                     const s = String(id).toLowerCase();

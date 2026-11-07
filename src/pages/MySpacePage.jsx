@@ -109,6 +109,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         sessionStorage.setItem('srmart_myspace_scroll_pos', currentY);
         sessionStorage.setItem('srmart_scroll_/myspace', currentY);
       }
+      if (path && (path.startsWith('/product/') || path.startsWith('/publish'))) {
+        sessionStorage.setItem('srmart_returning_from_product', 'true');
+      }
     } catch {}
     if (typeof onNavigate === 'function') {
       onNavigate(path);
@@ -846,13 +849,18 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     try {
       const prevPath = sessionStorage.getItem('srmart_prev_path') || '';
       const lastExited = sessionStorage.getItem('srmart_last_exited_path') || '';
+      const isReturningFlag = sessionStorage.getItem('srmart_returning_from_product') === 'true';
       const isReturningFromItem = (
+        isReturningFlag ||
         prevPath.startsWith('/product/') ||
         prevPath.startsWith('/publish') ||
         lastExited.startsWith('/product/') ||
         lastExited.startsWith('/publish')
       );
-      if (!isReturningFromItem) return;
+      if (!isReturningFromItem) {
+        sessionStorage.removeItem('srmart_returning_from_product');
+        return;
+      }
 
       const savedScroll = sessionStorage.getItem('srmart_myspace_scroll_pos') || sessionStorage.getItem('srmart_scroll_/myspace');
       if (savedScroll !== null && savedScroll !== undefined) {
@@ -879,12 +887,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               applyScroll(targetY);
               hasRestoredScrollRef.current = true;
               sessionStorage.removeItem('srmart_myspace_scroll_pos');
+              sessionStorage.removeItem('srmart_returning_from_product');
             } else if (attempts >= 180) {
               if (maxScroll > 0) {
                 applyScroll(Math.min(targetY, maxScroll));
               }
               hasRestoredScrollRef.current = true;
               sessionStorage.removeItem('srmart_myspace_scroll_pos');
+              sessionStorage.removeItem('srmart_returning_from_product');
             } else {
               rafId = requestAnimationFrame(restoreScroll);
             }
@@ -1204,6 +1214,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     try {
                       sessionStorage.removeItem('srmart_myspace_active_tab');
                       sessionStorage.removeItem('srmart_myspace_scroll_pos');
+              sessionStorage.removeItem('srmart_returning_from_product');
                     } catch (e) {}
                     await logoutUser();
                     handleNav('/login', null, { replace: true });
@@ -1305,7 +1316,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6">
                   {savedProducts.map((product, index) => (
                     <ProductCard
-                      key={product.id}
+                      key={product.id || product.slug || index}
                       product={product}
                       isSaved={(savedProductIds || []).some((id) => {
                         const s = String(id).toLowerCase();

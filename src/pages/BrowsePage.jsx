@@ -201,6 +201,9 @@ export default function BrowsePage({ onNavigate }) {
         const sParam = params.get('sort');
         if (sParam && ['recommended', 'recent', 'price-asc', 'price-desc'].includes(sParam)) {
           setSortBy(sParam);
+        } else {
+          setSortBy('recommended');
+          sessionStorage.removeItem('srmart_sort_by');
         }
       } catch (e) {}
     };
@@ -529,10 +532,17 @@ export default function BrowsePage({ onNavigate }) {
         const freshIdx = freshSorted.findIndex((f) => f && String(f.id) === String(item.id));
         const itemDate = item.created_at || item.createdAt || item.listedDate;
         const itemTime = itemDate ? new Date(itemDate).getTime() : 0;
-        const isRecentPost = !itemTime || (Date.now() - itemTime < 24 * 60 * 60 * 1000);
+        const isRecentPost = itemTime > 0 && (Date.now() - itemTime < 24 * 60 * 60 * 1000);
 
         // Never prepend seller's own listings to the top of their own feed
-        if (!isOwn && (isRecentPost || (firstExistingIndexInFresh !== -1 && freshIdx !== -1 && freshIdx < firstExistingIndexInFresh))) {
+        // When sorting by price, maintain strict price progression
+        const isPriceSorted = sortBy === 'price-asc' || sortBy === 'price-desc';
+        const shouldPrepend = !isOwn && !isPriceSorted && (
+          (firstExistingIndexInFresh !== -1 && freshIdx !== -1 && freshIdx < firstExistingIndexInFresh) ||
+          (firstExistingIndexInFresh === -1 && isRecentPost)
+        );
+
+        if (shouldPrepend) {
           prepended.push(item);
         } else {
           appended.push(item);
@@ -563,8 +573,9 @@ export default function BrowsePage({ onNavigate }) {
             if (cleanPrev.some((p) => String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) {
               return cleanPrev.map((p) => (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)) ? { ...p, ...item } : p);
             }
-            // For seller's own listings, append after other campus listings so they don't hijack the top of their own feed
-            if (isOwn) {
+            // For seller's own listings or price-sorted feeds, append so they don't hijack the top
+            const isPriceSorted = sortBy === 'price-asc' || sortBy === 'price-desc';
+            if (isOwn || isPriceSorted) {
               return [...cleanPrev, item];
             }
             return [item, ...cleanPrev];

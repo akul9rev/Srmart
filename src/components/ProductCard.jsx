@@ -57,7 +57,10 @@ function ProductCardComponent({
         sessionStorage.setItem('srmart_myspace_scroll_pos', currentY);
         sessionStorage.setItem('srmart_scroll_/myspace', currentY);
       }
-      sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
+      if (!pathname.startsWith('/product/')) {
+        sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
+      }
+      sessionStorage.setItem('srmart_returning_from_product', 'true');
     } catch (e) {}
     if (typeof onNavigateRef.current === 'function') {
       onNavigateRef.current(`/product/${product.slug || product.id}`);
@@ -396,7 +399,11 @@ function ProductCardComponent({
             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
             <circle cx="12" cy="10" r="3" />
           </svg>
-          <span className="truncate max-w-[70px] sm:max-w-[120px]">{product.pickupLocation ? String(product.pickupLocation).split('/')[0].trim() : 'Campus'}</span>
+          <span className="truncate max-w-[70px] sm:max-w-[120px]">
+            {(product.pickupLocation || product.pickup_location)
+              ? String(product.pickupLocation || product.pickup_location).split('/')[0].trim()
+              : (product.category === 'Flat Deals' ? 'Flat Location' : 'Campus')}
+          </span>
         </div>
       </div>
     </div>
@@ -430,10 +437,13 @@ function areCardsEqual(prevProps, nextProps) {
     pA.specifications?.coverImage === pB.specifications?.coverImage &&
     pA.short_description === pB.short_description &&
     pA.description === pB.description &&
-    pA.pickupLocation === pB.pickupLocation &&
+    pA.condition === pB.condition &&
+    (pA.pickupLocation || pA.pickup_location) === (pB.pickupLocation || pB.pickup_location) &&
     pA.negotiable === pB.negotiable &&
     pA.category === pB.category &&
-    pA.brokerage === pB.brokerage &&
+    (pA.brokerage ?? pA.specifications?.brokerage) === (pB.brokerage ?? pB.specifications?.brokerage) &&
+    (pA.peopleCount ?? pA.specifications?.peopleCount) === (pB.peopleCount ?? pB.specifications?.peopleCount) &&
+    pA.brand === pB.brand &&
     pA.photos_purged === pB.photos_purged &&
     pA.specifications?.photos_purged === pB.specifications?.photos_purged &&
     pA.seller?.name === pB.seller?.name &&
