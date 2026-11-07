@@ -4347,6 +4347,62 @@ export function MarketplaceProvider({ children }) {
         }
       )
       .on(
+        'broadcast',
+        { event: 'saved_items_changed' },
+        (payload) => {
+          const p = payload?.payload || payload;
+          const listingId = p?.listingId ? String(p.listingId) : null;
+          const action = p?.action;
+          if (!listingId) return;
+
+          savedService.clearCache(currentUser.id);
+
+          if (action === 'SAVE') {
+            setSavedProductIds((prev) => {
+              const next = Array.from(new Set([listingId, ...prev]));
+              try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
+              return next;
+            });
+            if (p.product && p.product.id) {
+              setProducts((prev) => {
+                const map = new Map();
+                (prev || []).forEach((item) => { if (item?.id) map.set(String(item.id), item); });
+                map.set(String(p.product.id), p.product);
+                const next = Array.from(map.values());
+                saveProductsToLocalStorage(next);
+                return next;
+              });
+            } else {
+              listingService.getListingById(listingId).then((freshListing) => {
+                if (freshListing && freshListing.id) {
+                  setProducts((prev) => {
+                    const map = new Map();
+                    (prev || []).forEach((item) => { if (item?.id) map.set(String(item.id), item); });
+                    map.set(String(freshListing.id), freshListing);
+                    const next = Array.from(map.values());
+                    saveProductsToLocalStorage(next);
+                    return next;
+                  });
+                }
+              }).catch(() => {});
+            }
+          } else if (action === 'UNSAVE') {
+            const idLower = listingId.toLowerCase();
+            setSavedProductIds((prev) => {
+              const next = (prev || []).filter((id) => String(id).toLowerCase() !== idLower);
+              try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
+              return next;
+            });
+          }
+
+          try {
+            window.dispatchEvent(
+              new CustomEvent('srmart_saved_sync', { detail: { action, listingId } })
+            );
+          } catch (e) {}
+        }
+      )
+      .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'saved_items', filter: `user_id=eq.${currentUser.id}` },
         (payload) => {
@@ -5573,6 +5629,23 @@ export function MarketplaceProvider({ children }) {
 
       // Immediately bust saved cache so any sync sees fresh state
       savedService.clearCache(currentUser.id);
+
+      // Multi-device instant WebSocket broadcast directly to user's other devices (e.g. PC / phone)
+      try {
+        const userChannel = chatService.getOrCreateUserChannel(currentUser.id);
+        if (userChannel) {
+          chatService.sendBroadcast(userChannel, 'saved_items_changed', {
+            action: isSaved ? 'UNSAVE' : 'SAVE',
+            listingId: strResolvedId,
+            product: targetProd || null,
+          });
+        }
+        window.dispatchEvent(
+          new CustomEvent('srmart_saved_sync', {
+            detail: { action: isSaved ? 'UNSAVE' : 'SAVE', listingId: strResolvedId },
+          })
+        );
+      } catch (e) {}
 
       if (isSupabaseConfigured && currentUser?.id) {
         try {

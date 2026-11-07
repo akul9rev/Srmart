@@ -315,12 +315,18 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       }
     };
 
+    const handleSavedSync = () => {
+      syncSavedItems(true, true);
+    };
+
     window.addEventListener('focus', handleFocusSync);
     document.addEventListener('visibilitychange', handleFocusSync);
+    window.addEventListener('srmart_saved_sync', handleSavedSync);
 
     return () => {
       window.removeEventListener('focus', handleFocusSync);
       document.removeEventListener('visibilitychange', handleFocusSync);
+      window.removeEventListener('srmart_saved_sync', handleSavedSync);
     };
   }, [currentUser?.id, syncSavedItems, fetchMyListings]);
 
