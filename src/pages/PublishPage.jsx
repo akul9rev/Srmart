@@ -2252,6 +2252,21 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               </div>
 
               <div className="flex items-center gap-2.5 w-full sm:w-auto justify-center sm:justify-end shrink-0">
+                {showDiscardButton && (
+                  <button
+                    type="button"
+                    onClick={editingItem ? handleDiscardEditDraft : handleDiscardNewDraft}
+                    className="px-3.5 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-200 hover:text-white text-[11px] sm:text-xs font-semibold rounded-full border border-red-500/25 hover:border-red-500/40 whitespace-nowrap active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm group"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400 group-hover:text-red-300">
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                    </svg>
+                    <span>{editingItem ? 'Discard edits' : 'Discard'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={handleBackToEdit}
@@ -2285,24 +2300,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         ) : (
           /* FORM STATE */
           <form onSubmit={handleSubmit} className="bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-10 text-white shadow-2xl space-y-6 sm:space-y-8">
-
-            {/* Top Discard Edits Action inside Black Box */}
-            {showDiscardButton && (
-              <div className="flex items-center justify-end -mt-1 sm:-mt-2 -mb-2 sm:-mb-3 animate-fadeIn">
-                <button
-                  type="button"
-                  onClick={editingItem ? handleDiscardEditDraft : handleDiscardNewDraft}
-                  className="px-4 py-1.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md flex items-center gap-1.5 border border-red-500/40"
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M3 6h18" />
-                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                  </svg>
-                  <span>{editingItem ? 'Discard edits' : 'Discard'}</span>
-                </button>
-              </div>
-            )}
 
             {/* General Error Notice in Form Mode */}
             {errors.general && (
@@ -2901,12 +2898,27 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             </div>
 
             {/* Submit & Preview CTAs */}
-            <div className="pt-4 flex flex-col sm:flex-row gap-3 sm:gap-4">
+            <div className="pt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4">
+              {showDiscardButton && (
+                <button
+                  type="button"
+                  onClick={editingItem ? handleDiscardEditDraft : handleDiscardNewDraft}
+                  className="order-last sm:order-first py-3.5 sm:py-4 px-5 sm:px-6 bg-red-500/10 hover:bg-red-500/20 text-red-200 hover:text-white border border-red-500/25 hover:border-red-500/40 rounded-[39px] text-xs sm:text-sm font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95 shrink-0 group shadow-sm hover:shadow-[0_0_15px_rgba(239,68,68,0.15)]"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400 group-hover:text-red-300 transition-colors">
+                    <path d="M3 6h18" />
+                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                  </svg>
+                  <span>{editingItem ? 'Discard edits' : 'Discard'}</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleOpenPreview}
                 disabled={isCompressing || isSubmitting}
-                className="flex-1 py-4 bg-white/10 hover:bg-white/20 text-white font-semibold text-base rounded-[39px] uppercase tracking-wider transition-all cursor-pointer border border-white/20 flex items-center justify-center gap-2 shadow-lg hover:border-white/40 group"
+                className="flex-1 py-4 bg-white/10 hover:bg-white/20 text-white font-semibold text-base rounded-[39px] uppercase tracking-wider transition-all cursor-pointer border border-white/20 flex items-center justify-center gap-2 shadow-lg hover:border-white/40 group active:scale-[0.99]"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="group-hover:scale-110 transition-transform">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
@@ -2918,7 +2930,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               <button
                 type="submit"
                 disabled={isCompressing || isSubmitting}
-                className="flex-1 py-4 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-semibold text-base rounded-[39px] uppercase tracking-wider transition-all cursor-pointer shadow-xl flex items-center justify-center gap-2 hover:scale-[1.01] disabled:opacity-50"
+                className="flex-1 py-4 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-semibold text-base rounded-[39px] uppercase tracking-wider transition-all cursor-pointer shadow-xl flex items-center justify-center gap-2 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <span>Publishing...</span>
