@@ -747,7 +747,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
   }, [products, savedProductIds, liveClock]);
   
-  // My listed items (excluding deleted items, strictly ordered by recently listed: newest first)
+  // My listed items (Active items first sorted by recently listed, then Sold items sorted by recently sold)
   const myListedItems = useMemo(() => {
     if (!currentUser?.id) return [];
     const myIdLower = String(currentUser.id).toLowerCase();
@@ -759,13 +759,33 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     });
 
     return filtered.slice().sort((a, b) => {
-      const rawA = a.created_at || a.createdAt || a.timestamp || 0;
-      const rawB = b.created_at || b.createdAt || b.timestamp || 0;
-      const parsedA = new Date(rawA).getTime();
-      const parsedB = new Date(rawB).getTime();
-      const timeA = Number.isFinite(parsedA) ? parsedA : 0;
-      const timeB = Number.isFinite(parsedB) ? parsedB : 0;
-      if (timeA !== timeB) return timeB - timeA; // Newest first (recently listed)
+      const aSold = checkIsSold(a);
+      const bSold = checkIsSold(b);
+
+      // 1. Status Priority: Active listings come before Sold/Archived listings
+      if (!aSold && bSold) return -1;
+      if (aSold && !bSold) return 1;
+
+      // 2. Both Active: sort by Recently Listed (created_at DESC)
+      if (!aSold && !bSold) {
+        const rawA = a.created_at || a.createdAt || a.timestamp || 0;
+        const rawB = b.created_at || b.createdAt || b.timestamp || 0;
+        const parsedA = new Date(rawA).getTime();
+        const parsedB = new Date(rawB).getTime();
+        const timeA = Number.isFinite(parsedA) ? parsedA : 0;
+        const timeB = Number.isFinite(parsedB) ? parsedB : 0;
+        if (timeA !== timeB) return timeB - timeA;
+        return String(b.id || '').localeCompare(String(a.id || ''));
+      }
+
+      // 3. Both Sold: sort by Recently Sold (sold_at DESC, fallback to updated_at / created_at)
+      const rawSoldA = a.sold_at || a.soldAt || a.specifications?.sold_at || a.updated_at || a.created_at || 0;
+      const rawSoldB = b.sold_at || b.soldAt || b.specifications?.sold_at || b.updated_at || b.created_at || 0;
+      const parsedSoldA = new Date(rawSoldA).getTime();
+      const parsedSoldB = new Date(rawSoldB).getTime();
+      const timeSoldA = Number.isFinite(parsedSoldA) ? parsedSoldA : 0;
+      const timeSoldB = Number.isFinite(parsedSoldB) ? parsedSoldB : 0;
+      if (timeSoldA !== timeSoldB) return timeSoldB - timeSoldA;
       return String(b.id || '').localeCompare(String(a.id || ''));
     });
   }, [products, currentUser?.id]);
@@ -1293,9 +1313,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         {activeTab === 'my-items' && (
           <div className="space-y-4 animate-fadeIn">
             <div className="flex items-center justify-between mb-4 px-1">
-              <h2 className="font-unica text-2xl text-black uppercase tracking-wider">
-                My Items ({myListedItems.length})
-              </h2>
+              <div>
+                <h2 className="font-unica text-2xl text-black uppercase tracking-wider">
+                  My Items ({myListedItems.length})
+                </h2>
+                {soldItemsCount > 0 && activeItemsCount > 0 && (
+                  <p className="text-[11px] text-black/60 font-medium">
+                    {activeItemsCount} Active • {soldItemsCount} Sold
+                  </p>
+                )}
+              </div>
               <button 
                 onClick={() => handleNav('/publish')}
                 className="text-xs font-bold text-[#3F7700] hover:underline uppercase tracking-wider"
@@ -1305,145 +1332,190 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             </div>
 
             {myListedItems.length > 0 ? (
-              myListedItems.map((item) => (
-              <div
-                key={item.id}
-                onClick={() => handleNav(`/product/${item.slug || item.id}`)}
-                onMouseMove={handleMouseMove}
-                className="group relative overflow-hidden bg-black border border-white/15 rounded-2xl p-5 text-white flex flex-col sm:flex-row items-center justify-between gap-5 hover:border-[#70D100]/60 transition-all shadow-xl cursor-pointer"
-              >
-                <div 
-                  className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
-                  style={{
-                    background: 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.16) 0%, transparent 65%)'
-                  }}
-                />
+              myListedItems.map((item, itemIndex) => {
+                const isItemSold = checkIsSold(item);
+                const isItemPastGrace = isPastGracePeriod(item);
+                const isFirstSoldItem = isItemSold && itemIndex > 0 && !checkIsSold(myListedItems[itemIndex - 1]);
 
-                <div className="flex items-center gap-5 relative z-10 w-full sm:w-auto">
-                  <div 
-                    className="relative flex-shrink-0 cursor-pointer group/img"
-                    title={`View ${item.title}`}
-                  >
-                  {(() => {
-                    const isItemSold = checkIsSold(item);
-                    const isItemPastGrace = isPastGracePeriod(item);
-
-                    return (
-                      <>
-                        <img
-                          src={
-                            isItemPastGrace
-                              ? '/images/placeholder.svg'
-                              : (() => {
-                                  const raw = item.coverImage || item.cover_image_url || item.specifications?.coverImage || item.image || item.images?.[0];
-                                  const resolved = typeof raw === 'string' ? raw : (raw?.image_url || '/images/placeholder.svg');
-                                  return getOptimizedImageUrl(resolved);
-                                })()
-                          }
-                          alt={item.title}
-                          onError={(e) => {
-                            e.target.onerror = null;
-                            e.target.src = '/images/placeholder.svg';
-                          }}
-                          className="w-24 h-24 rounded-2xl object-cover border border-white/10 shadow-md group-hover/img:scale-105 transition-transform duration-300"
-                        />
-                        <span className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shadow-md ${
-                          isItemSold
-                            ? 'bg-amber-500 text-black'
-                            : 'bg-[#70D100] text-black'
-                        }`}>
-                          {isItemSold ? 'Sold' : 'Active'}
+                return (
+                  <React.Fragment key={item.id}>
+                    {isFirstSoldItem && (
+                      <div className="pt-4 pb-1 flex items-center gap-3">
+                        <div className="h-px bg-black/10 flex-1" />
+                        <span className="text-xs uppercase tracking-wider font-bold text-black/50 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
+                          Sold Items ({soldItemsCount})
                         </span>
-                      </>
-                    );
-                  })()}
-                  </div>
-
-                  <div className="space-y-1 truncate">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-[#70D100] font-mono">
-                        {shouldShowUpdated(item)
-                          ? `Updated ${item.lastUpdated}`
-                          : `Listed ${item.listedDate || 'Recently'}`}
-                      </span>
-                    </div>
-                    
-                    <h3 
-                      className="font-medium text-lg text-white truncate max-w-xs sm:max-w-md cursor-pointer group-hover:text-[#70D100] transition-colors"
-                      title={item.title}
+                        <div className="h-px bg-black/10 flex-1" />
+                      </div>
+                    )}
+                    <div
+                      onClick={() => handleNav(`/product/${item.slug || item.id}`)}
+                      onMouseMove={handleMouseMove}
+                      className={`group relative overflow-hidden bg-black border ${
+                        isItemSold
+                          ? 'border-white/10 opacity-90 hover:opacity-100 hover:border-amber-500/50'
+                          : 'border-white/15 hover:border-[#70D100]/60'
+                      } rounded-2xl p-5 text-white flex flex-col sm:flex-row items-center justify-between gap-5 transition-all shadow-xl cursor-pointer`}
                     >
-                      {item.title}
-                    </h3>
-                    
-                    <div className="flex items-center gap-3">
-                      <span className="font-unica text-2xl text-[#70D100]">₹{(Number.isFinite(Number(item.price)) ? Number(item.price) : 0).toLocaleString('en-IN')}</span>
-                      <span className="text-xs text-white/50 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
-                        {item.pickupLocation}
-                      </span>
+                      <div 
+                        className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
+                        style={{
+                          background: isItemSold
+                            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(245, 158, 11, 0.14) 0%, transparent 65%)'
+                            : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.16) 0%, transparent 65%)'
+                        }}
+                      />
+
+                      <div className="flex items-center gap-5 relative z-10 w-full sm:w-auto">
+                        <div 
+                          className="relative flex-shrink-0 cursor-pointer group/img"
+                          title={`View ${item.title}`}
+                        >
+                          <img
+                            src={
+                              isItemPastGrace
+                                ? '/images/placeholder.svg'
+                                : (() => {
+                                    const raw = item.coverImage || item.cover_image_url || item.specifications?.coverImage || item.image || item.images?.[0];
+                                    const resolved = typeof raw === 'string' ? raw : (raw?.image_url || '/images/placeholder.svg');
+                                    return getOptimizedImageUrl(resolved);
+                                  })()
+                            }
+                            alt={item.title}
+                            onError={(e) => {
+                              e.target.onerror = null;
+                              e.target.src = '/images/placeholder.svg';
+                            }}
+                            className="w-24 h-24 rounded-2xl object-cover border border-white/10 shadow-md group-hover/img:scale-105 transition-transform duration-300"
+                          />
+                          <span className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shadow-md ${
+                            isItemSold
+                              ? 'bg-amber-500 text-black'
+                              : 'bg-[#70D100] text-black'
+                          }`}>
+                            {isItemSold ? 'Sold' : 'Active'}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1 truncate">
+                          <div className="flex items-center gap-2">
+                            {isItemSold ? (
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-[11px] text-amber-400 font-mono">
+                                  {item.sold_at
+                                    ? `Sold ${new Date(item.sold_at).toLocaleDateString('en-IN', {
+                                        day: 'numeric',
+                                        month: 'short'
+                                      })}`
+                                    : 'Sold'}
+                                </span>
+                                {!isItemPastGrace && (
+                                  <span className="text-[10px] text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30 font-mono">
+                                    {(() => {
+                                      const targetTime = item.auto_delete_at
+                                        ? new Date(item.auto_delete_at).getTime()
+                                        : (item.sold_at ? new Date(item.sold_at).getTime() + 7 * 24 * 60 * 60 * 1000 : null);
+                                      if (!targetTime) return 'Auto-deletes in 7d';
+                                      const diffHours = Math.max(0, Math.floor((targetTime - Date.now()) / (1000 * 60 * 60)));
+                                      if (diffHours > 24) {
+                                        const days = Math.ceil(diffHours / 24);
+                                        return `Auto-deletes in ${days}d`;
+                                      }
+                                      return diffHours > 0 ? `Auto-deletes in ${diffHours}h` : 'Auto-deletes soon';
+                                    })()}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-[#70D100] font-mono">
+                                {shouldShowUpdated(item)
+                                  ? `Updated ${item.lastUpdated}`
+                                  : `Listed ${item.listedDate || 'Recently'}`}
+                              </span>
+                            )}
+                          </div>
+                          
+                          <h3 
+                            className={`font-medium text-lg text-white truncate max-w-xs sm:max-w-md cursor-pointer ${
+                              isItemSold ? 'group-hover:text-amber-400' : 'group-hover:text-[#70D100]'
+                            } transition-colors`}
+                            title={item.title}
+                          >
+                            {item.title}
+                          </h3>
+                          
+                          <div className="flex items-center gap-3">
+                            <span className="font-unica text-2xl text-[#70D100]">₹{(Number.isFinite(Number(item.price)) ? Number(item.price) : 0).toLocaleString('en-IN')}</span>
+                            <span className="text-xs text-white/50 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
+                              {item.pickupLocation}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div 
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex items-center gap-2 sm:gap-2.5 relative z-10 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10 flex-wrap"
+                      >
+                        {!(isItemSold && isItemPastGrace) && (
+                          <>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSoldModalItem(item);
+                              }}
+                              className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                                isItemSold
+                                  ? 'bg-white/10 text-white hover:bg-white/20 border border-white/20'
+                                  : 'bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/40'
+                              }`}
+                            >
+                              {isItemSold ? 'Re-List' : 'Mark as Sold'}
+                            </button>
+
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleNav(`/publish?edit=${item.id || item.slug}`);
+                              }}
+                              className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                          </>
+                        )}
+
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteModalItem(item);
+                          }}
+                          className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
+                          title="Delete listing permanently"
+                        >
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                          </svg>
+                          <span>Delete</span>
+                        </button>
+
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleNav(`/product/${item.slug || item.id}`);
+                          }}
+                          className="hidden sm:inline-flex items-center px-4 sm:px-5 py-2 sm:py-2.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
+                        >
+                          View →
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                </div>
-
-                <div 
-                  onClick={(e) => e.stopPropagation()}
-                  className="flex items-center gap-2 sm:gap-2.5 relative z-10 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10 flex-wrap"
-                >
-                  {!(checkIsSold(item) && isPastGracePeriod(item)) && (
-                    <>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSoldModalItem(item);
-                        }}
-                        className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                          checkIsSold(item)
-                            ? 'bg-white/10 text-white hover:bg-white/20 border border-white/20'
-                            : 'bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/40'
-                        }`}
-                      >
-                        {checkIsSold(item) ? 'Re-List' : 'Mark as Sold'}
-                      </button>
-
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleNav(`/publish?edit=${item.id || item.slug}`);
-                        }}
-                        className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
-                      >
-                        Edit
-                      </button>
-                    </>
-                  )}
-
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDeleteModalItem(item);
-                    }}
-                    className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
-                    title="Delete listing permanently"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    </svg>
-                    <span>Delete</span>
-                  </button>
-
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleNav(`/product/${item.slug || item.id}`);
-                    }}
-                    className="hidden sm:inline-flex items-center px-4 sm:px-5 py-2 sm:py-2.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
-                  >
-                    View →
-                  </button>
-                </div>
-              </div>
-            ))
-          ) : (
+                  </React.Fragment>
+                );
+              })
+            ) : (
             <div className="text-center py-20 bg-black rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4">
               <div className="w-16 h-16 rounded-2xl bg-[#70D100]/10 text-[#70D100] flex items-center justify-center mx-auto mb-2 text-3xl font-bold border border-[#70D100]/30 shadow-[0_0_15px_rgba(112,209,0,0.2)]">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
