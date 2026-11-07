@@ -318,13 +318,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     window.addEventListener('focus', handleFocusSync);
     document.addEventListener('visibilitychange', handleFocusSync);
     window.addEventListener('srmart_listing_sync', handleFocusSync);
-    window.addEventListener('srmart_saved_changed', handleFocusSync);
 
     return () => {
       window.removeEventListener('focus', handleFocusSync);
       document.removeEventListener('visibilitychange', handleFocusSync);
       window.removeEventListener('srmart_listing_sync', handleFocusSync);
-      window.removeEventListener('srmart_saved_changed', handleFocusSync);
     };
   }, [currentUser?.id, syncSavedItems, fetchMyListings]);
 
@@ -1219,7 +1217,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     <ProductCard
                       key={product.id}
                       product={product}
-                      isSaved={true}
+                      isSaved={(savedProductIds || []).some((id) => {
+                        const s = String(id).toLowerCase();
+                        return s === String(product.id).toLowerCase() || (product.slug && s === String(product.slug).toLowerCase());
+                      })}
                       isOwner={Boolean(currentUser?.id && String(product.seller_id || product.seller?.id) === String(currentUser.id))}
                       ownerProfile={Boolean(currentUser?.id && String(product.seller_id || product.seller?.id) === String(currentUser.id)) ? currentUser : null}
                       onToggleSave={toggleSaveProduct}

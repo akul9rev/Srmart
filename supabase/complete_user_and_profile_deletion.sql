@@ -67,6 +67,7 @@ DECLARE
   v_email TEXT;
   v_deleted_listings INT := 0;
   v_deleted_convs INT := 0;
+  v_deleted_messages INT := 0;
 BEGIN
   -- 1. Resolve target user ID and email
   IF target_identifier ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
@@ -92,11 +93,15 @@ BEGIN
 
   -- 2. Delete conversations and messages involving the user
   IF v_user_id IS NOT NULL THEN
-    DELETE FROM public.messages 
-    WHERE sender_id = v_user_id 
-       OR conversation_id IN (
-         SELECT id FROM public.conversations WHERE buyer_id = v_user_id OR seller_id = v_user_id
-       );
+    WITH del_m AS (
+      DELETE FROM public.messages 
+      WHERE sender_id = v_user_id 
+         OR conversation_id IN (
+           SELECT id FROM public.conversations WHERE buyer_id = v_user_id OR seller_id = v_user_id
+         )
+      RETURNING id
+    )
+    SELECT count(*) INTO v_deleted_messages FROM del_m;
 
     WITH del_c AS (
       DELETE FROM public.conversations 
@@ -131,11 +136,15 @@ BEGIN
       NULL;
     END;
 
-    -- 5. Delete profile
+    -- 5. Delete profile (cascades or fires trigger)
     DELETE FROM public.profiles WHERE id = v_user_id;
 
     -- 6. Delete auth.users account (revoking sessions and logins)
-    DELETE FROM auth.users WHERE id = v_user_id;
+    BEGIN
+      DELETE FROM auth.users WHERE id = v_user_id;
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
   END IF;
 
   -- 7. Delete rate limit history if email is known
@@ -149,7 +158,8 @@ BEGIN
     'user_id', v_user_id,
     'email', v_email,
     'deleted_listings', v_deleted_listings,
-    'deleted_conversations', v_deleted_convs
+    'deleted_conversations', v_deleted_convs,
+    'deleted_messages', v_deleted_messages
   );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth, pg_temp;
@@ -197,10 +207,14 @@ BEGIN
       DELETE FROM public.auth_rate_limits WHERE lower(trim(email)) = lower(trim(OLD.email));
     END IF;
 
-    -- Delete the user in auth.users if it still exists
-    IF EXISTS (SELECT 1 FROM auth.users WHERE id = OLD.id) THEN
-      DELETE FROM auth.users WHERE id = OLD.id;
-    END IF;
+    -- Delete the user in auth.users if it still exists (safely ignored if auth.users triggered this)
+    BEGIN
+      IF EXISTS (SELECT 1 FROM auth.users WHERE id = OLD.id) THEN
+        DELETE FROM auth.users WHERE id = OLD.id;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
   END IF;
 
   RETURN OLD;

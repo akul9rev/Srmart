@@ -364,6 +364,7 @@ export function MarketplaceProvider({ children }) {
   const imageUpdateDebounceRef = useRef(new Map());
   const inFlightListingOpsRef = useRef(new Set());
   const inFlightRefreshPromiseRef = useRef(null);
+  const inFlightSaveOpsRef = useRef(new Set());
 
   useEffect(() => {
     saveProductsToLocalStorage(products);
@@ -5447,76 +5448,99 @@ export function MarketplaceProvider({ children }) {
     const resolvedId = targetProd?.id || productId;
     const strResolvedId = String(resolvedId);
 
-    if (targetProd) {
-      const nowMs = Date.now();
-      const isSold = targetProd.status === 'sold' || targetProd.status === 'archived';
-      const isPastGrace = isSold && Boolean(
-        targetProd.photos_purged ||
-        targetProd.specifications?.photos_purged ||
-        (targetProd.auto_delete_at && new Date(targetProd.auto_delete_at).getTime() <= nowMs) ||
-        (targetProd.sold_at && (nowMs - new Date(targetProd.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
-        (!targetProd.sold_at && targetProd.created_at && (nowMs - new Date(targetProd.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
-      );
-      if (isPastGrace) {
-        showToast({
-          type: 'info',
-          title: 'Item Expired',
-          message: 'This item was sold more than 7 days ago and can no longer be saved.',
-        });
-        return;
-      }
+    const opKey = strResolvedId.toLowerCase();
+    if (inFlightSaveOpsRef.current.has(opKey)) {
+      return;
     }
-    const isSaved = (savedProductIds || []).some((id) => String(id) === strResolvedId || String(id) === strTargetId);
-    const nextSavedIds = isSaved
-      ? (savedProductIds || []).filter((id) => String(id) !== strResolvedId && String(id) !== strTargetId)
-      : Array.from(new Set([...(savedProductIds || []), resolvedId]));
-
-    setSavedProductIds(nextSavedIds);
-    try {
-      localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSavedIds));
-    } catch (e) {}
-
-    // When newly saving, guarantee full product object is in products state and localStorage
-    if (!isSaved && targetProd) {
-      setProducts((prev) => {
-        const exists = (prev || []).some((p) => p && (String(p.id) === strResolvedId || String(p.slug) === strResolvedId));
-        if (!exists) {
-          const next = [targetProd, ...(prev || [])];
-          saveProductsToLocalStorage(next);
-          return next;
-        }
-        return prev;
-      });
-    }
-
-    // Immediately bust saved cache so any sync sees fresh state
-    savedService.clearCache(currentUser.id);
+    inFlightSaveOpsRef.current.add(opKey);
 
     try {
-      window.dispatchEvent(new CustomEvent('srmart_saved_changed', { detail: { id: resolvedId, isSaved: !isSaved } }));
-    } catch (e) {}
-
-    if (isSupabaseConfigured && currentUser?.id) {
-      try {
-        await savedService.toggleSaveListing(currentUser.id, resolvedId, isSaved);
-      } catch (err) {
-        console.error('Error toggling save in Supabase:', err);
-        // Rollback state if DB write fails
-        setSavedProductIds((prev) =>
-          isSaved ? [...prev, resolvedId] : prev.filter((id) => String(id) !== strResolvedId && String(id) !== strTargetId)
+      if (targetProd) {
+        const nowMs = Date.now();
+        const isSold = targetProd.status === 'sold' || targetProd.status === 'archived';
+        const isPastGrace = isSold && Boolean(
+          targetProd.photos_purged ||
+          targetProd.specifications?.photos_purged ||
+          (targetProd.auto_delete_at && new Date(targetProd.auto_delete_at).getTime() <= nowMs) ||
+          (targetProd.sold_at && (nowMs - new Date(targetProd.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
+          (!targetProd.sold_at && targetProd.created_at && (nowMs - new Date(targetProd.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
         );
-        try {
-          const rollbackIds = isSaved
-            ? [...(savedProductIds || []), resolvedId]
-            : (savedProductIds || []).filter((id) => String(id) !== strResolvedId && String(id) !== strTargetId);
-          localStorage.setItem('srmart_saved_product_ids', JSON.stringify(rollbackIds));
-        } catch (e) {}
-        showToast({
-          type: 'error',
-          title: "Couldn't save item",
-          message: 'Please check your connection and try again.',
+        if (isPastGrace) {
+          showToast({
+            type: 'info',
+            title: 'Item Expired',
+            message: 'This item was sold more than 7 days ago and can no longer be saved.',
+          });
+          return;
+        }
+      }
+
+      const resolvedIdLower = strResolvedId.toLowerCase();
+      const targetIdLower = strTargetId.toLowerCase();
+
+      const isSaved = (savedProductIds || []).some((id) => {
+        const s = String(id).toLowerCase();
+        return s === resolvedIdLower || s === targetIdLower;
+      });
+
+      const nextSavedIds = isSaved
+        ? (savedProductIds || []).filter((id) => {
+            const s = String(id).toLowerCase();
+            return s !== resolvedIdLower && s !== targetIdLower;
+          })
+        : Array.from(new Set([...(savedProductIds || []), resolvedId]));
+
+      setSavedProductIds(nextSavedIds);
+      try {
+        localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSavedIds));
+      } catch (e) {}
+
+      // When newly saving, guarantee full product object is in products state and localStorage
+      if (!isSaved && targetProd) {
+        setProducts((prev) => {
+          const exists = (prev || []).some((p) => p && (String(p.id).toLowerCase() === resolvedIdLower || (p.slug && String(p.slug).toLowerCase() === resolvedIdLower)));
+          if (!exists) {
+            const next = [targetProd, ...(prev || [])];
+            saveProductsToLocalStorage(next);
+            return next;
+          }
+          return prev;
         });
       }
+
+      // Immediately bust saved cache so any sync sees fresh state
+      savedService.clearCache(currentUser.id);
+
+      if (isSupabaseConfigured && currentUser?.id) {
+        try {
+          await savedService.toggleSaveListing(currentUser.id, resolvedId, isSaved);
+        } catch (err) {
+          console.error('Error toggling save in Supabase:', err);
+          // Rollback state if DB write fails
+          setSavedProductIds((prev) =>
+            isSaved ? [...prev, resolvedId] : prev.filter((id) => {
+              const s = String(id).toLowerCase();
+              return s !== resolvedIdLower && s !== targetIdLower;
+            })
+          );
+          try {
+            const rollbackIds = isSaved
+              ? [...(savedProductIds || []), resolvedId]
+              : (savedProductIds || []).filter((id) => {
+                  const s = String(id).toLowerCase();
+                  return s !== resolvedIdLower && s !== targetIdLower;
+                });
+            localStorage.setItem('srmart_saved_product_ids', JSON.stringify(rollbackIds));
+          } catch (e) {}
+          showToast({
+            type: 'error',
+            title: "Couldn't update saved item",
+            message: 'Please check your connection and try again.',
+          });
+        }
+      }
+    } finally {
+      inFlightSaveOpsRef.current.delete(opKey);
     }
   };
 
