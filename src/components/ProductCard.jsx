@@ -313,13 +313,13 @@ function ProductCardComponent({
             </div>
           ) : (product.short_description || product.description) ? (
             <p
-              className="text-[11px] text-white/60 truncate leading-relaxed h-[19px] flex items-center"
+              className="text-[11px] text-white/60 truncate block leading-[19px] h-[19px]"
               title={product.short_description || product.description}
             >
               {product.short_description || product.description}
             </p>
           ) : (
-            <p className="text-[11px] text-white/40 italic truncate h-[19px] flex items-center">
+            <p className="text-[11px] text-white/40 italic truncate block leading-[19px] h-[19px]">
               Verified campus listing
             </p>
           )}
