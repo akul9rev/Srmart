@@ -332,16 +332,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const shouldShowUpdated = (item) => {
     if (!item) return false;
-    const isSold = checkIsSold(item);
+    if (checkIsSold(item)) return false; // Sold items always display listed date, never updated
     const isExplicitUserEdited = Boolean(
       item.user_edited === true ||
       item.specifications?.user_edited === true ||
       item.specifications?.user_edited_at
     );
-    if (isSold) {
-      // Sold items only show updated if user explicitly edited them
-      return isExplicitUserEdited && Boolean(item.lastUpdated);
-    }
     return Boolean(
       isExplicitUserEdited ||
       item.isEdited ||

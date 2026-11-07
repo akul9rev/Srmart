@@ -226,14 +226,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const shouldShowUpdated = (prod) => {
     if (!prod) return false;
     const isSold = prod.status === 'sold' || prod.status === 'archived' || Boolean(prod.sold_at);
+    if (isSold) return false; // Sold items always display listed date, never updated
     const isExplicitUserEdited = Boolean(
       prod.user_edited === true ||
       prod.specifications?.user_edited === true ||
       prod.specifications?.user_edited_at
     );
-    if (isSold) {
-      return isExplicitUserEdited && Boolean(prod.lastUpdated);
-    }
     return Boolean(
       isExplicitUserEdited ||
       prod.isEdited ||

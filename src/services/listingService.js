@@ -1289,8 +1289,16 @@ export const listingService = {
   async updateListing(listingId, updatedFields) {
     if (!isSupabaseConfigured || !listingId) return null;
 
+    let targetUuid = listingId;
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId);
-    if (!isUuid) return null;
+    if (!isUuid) {
+      const resolved = await this.getListingBySlug(listingId, true);
+      if (resolved?.id) {
+        targetUuid = resolved.id;
+      } else {
+        return null;
+      }
+    }
 
     // Security check: caller must be authenticated and own the listing
     const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
@@ -1302,8 +1310,8 @@ export const listingService = {
 
     const { data: existingListing } = await supabase
       .from('listings')
-      .select('id, seller_id')
-      .eq('id', listingId)
+      .select('id, seller_id, specifications, cover_image_url')
+      .eq('id', targetUuid)
       .maybeSingle();
 
     if (!existingListing || String(existingListing.seller_id) !== String(activeUser.id)) {
@@ -1324,7 +1332,7 @@ export const listingService = {
           const { data: existingImgRows } = await supabase
             .from('listing_images')
             .select('id, image_url, sort_order')
-            .eq('listing_id', listingId)
+            .eq('listing_id', targetUuid)
             .order('sort_order', { ascending: true })
             .limit(10);
 
@@ -1345,42 +1353,60 @@ export const listingService = {
             const targetUrls = Array.from(new Set(finalUrls)).slice(0, 5);
             const existingRows = Array.isArray(existingImgRows) ? existingImgRows : [];
 
-            // Delete existing rows for this listing first to guarantee zero unique constraint collisions on sort_order and image_url
-            const { error: delErr } = await supabase
-              .from('listing_images')
-              .delete()
-              .eq('listing_id', listingId);
-            if (delErr) throw delErr;
+            // Compare existing database rows with targetUrls
+            const existingUrls = existingRows.map((r) => r.image_url);
+            const isIdentical = existingUrls.length === targetUrls.length &&
+              existingUrls.every((u, idx) => u === targetUrls[idx]);
 
-            const insertRecords = targetUrls.map((url, index) => ({
-              listing_id: listingId,
-              image_url: url,
-              sort_order: index,
-            }));
+            // Only perform mutations on listing_images if photos actually changed!
+            if (!isIdentical) {
+              try {
+                const { error: delErr } = await supabase
+                  .from('listing_images')
+                  .delete()
+                  .eq('listing_id', targetUuid);
+                if (delErr) {
+                  console.warn('Notice deleting old listing_images:', delErr.message);
+                }
+              } catch (dErr) {
+                console.warn('Notice in delete listing_images:', dErr);
+              }
 
-            if (insertRecords.length > 0) {
-              const { error: insErr } = await supabase
-                .from('listing_images')
-                .insert(insertRecords);
-              if (insErr) throw insErr;
-            }
+              const insertRecords = targetUrls.map((url, index) => ({
+                listing_id: targetUuid,
+                image_url: url,
+                sort_order: index,
+              }));
 
-            // Safely clean up old physical storage files that are no longer part of this listing
-            if (Array.isArray(existingImgRows) && existingImgRows.length > 0) {
-              const targetUrlsSet = new Set(targetUrls);
-              const urlsToRemove = existingImgRows
-                .map((row) => row?.image_url)
-                .filter((url) => url && typeof url === 'string' && !targetUrlsSet.has(url));
+              if (insertRecords.length > 0) {
+                const { error: insErr } = await supabase
+                  .from('listing_images')
+                  .insert(insertRecords);
+                if (insErr) {
+                  console.warn('Notice inserting listing_images, attempting upsert fallback:', insErr.message);
+                  await supabase
+                    .from('listing_images')
+                    .upsert(insertRecords, { onConflict: 'listing_id, image_url' })
+                    .catch((e) => console.warn('listing_images upsert notice:', e));
+                }
+              }
 
-              if (urlsToRemove.length > 0) {
-                await deleteStorageFiles(urlsToRemove, 'listing-images');
+              // Safely clean up old physical storage files that are no longer part of this listing
+              if (Array.isArray(existingImgRows) && existingImgRows.length > 0) {
+                const targetUrlsSet = new Set(targetUrls);
+                const urlsToRemove = existingImgRows
+                  .map((row) => row?.image_url)
+                  .filter((url) => url && typeof url === 'string' && !targetUrlsSet.has(url));
+
+                if (urlsToRemove.length > 0) {
+                  deleteStorageFiles(urlsToRemove, 'listing-images').catch(() => {});
+                }
               }
             }
           }
         }
       } catch (imgErr) {
-        console.error('Listing images update notice:', imgErr);
-        throw imgErr;
+        console.warn('Listing images update notice:', imgErr);
       }
     }
 
@@ -1508,15 +1534,16 @@ export const listingService = {
     const { error } = await supabase
       .from('listings')
       .update(dbPayload)
-      .eq('id', listingId);
+      .eq('id', targetUuid);
 
     if (error) {
       console.error('Supabase updateListing error:', error);
       throw error;
     }
 
-    this.invalidateListingCache(listingId);
-    return this.getListingBySlug(listingId, true);
+    this.invalidateListingCache(targetUuid);
+    if (listingId && listingId !== targetUuid) this.invalidateListingCache(listingId);
+    return this.getListingBySlug(targetUuid, true);
   },
 
   async deleteListing(listingId) {

@@ -96,7 +96,16 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   };
   const [coverViewConfigs, setCoverViewConfigs] = useState({});
   const [coverViewImages, setCoverViewImages] = useState({});
-  const [showPreview, setShowPreview] = useState(false);
+  const [showPreview, setShowPreview] = useState(() => {
+    try {
+      const sp = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+      if (sp.get('preview') === 'true' || sp.get('preview') === '1') return true;
+      const eId = sp.get('edit') || 'new';
+      return sessionStorage.getItem(`srmart_publish_preview_${eId}`) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [previewActiveImageIndex, setPreviewActiveImageIndex] = useState(0);
   const [previewCardAspectRatio, setPreviewCardAspectRatio] = useState(null);
   const [errors, setErrors] = useState({});
@@ -444,12 +453,27 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setCoverIndex(0);
   };
 
-  // Restore from storage on mount (for new listings when not in edit mode)
+  // Restore from storage on mount (immediately populates drafts, ensuring reload in preview keeps full details)
   useEffect(() => {
-    if (editId) return; // Edit mode handled separately when item loads
     if (!currentUser) {
       resetForm();
       setHasRestoredDraft(false);
+      return;
+    }
+    if (editId) {
+      const cleanEdit = decodeURIComponent(String(editId)).trim();
+      const discardKey = `discarded_draft_${cleanEdit}`;
+      let isPermanentlyDiscarded = false;
+      try {
+        isPermanentlyDiscarded = localStorage.getItem(discardKey) === 'true' || sessionStorage.getItem(discardKey) === 'true';
+      } catch (e) {}
+      if (!isPermanentlyDiscarded) {
+        const savedEditDraft = loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
+        if (savedEditDraft && (savedEditDraft.title || savedEditDraft.category || savedEditDraft.price || (savedEditDraft.images && savedEditDraft.images.length > 0))) {
+          applyDraftToForm(savedEditDraft);
+          setHasRestoredDraft(true);
+        }
+      }
       return;
     }
     const saved = loadFromStorage(DRAFT_KEY_NEW) || loadFromStorage(LEGACY_STORAGE_KEY);
@@ -622,6 +646,14 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setCoverViewImages({});
     setPreviewFitMode('cover');
     setShowPreview(false);
+    try {
+      const eId = editId || 'new';
+      sessionStorage.removeItem(`srmart_publish_preview_${eId}`);
+      sessionStorage.removeItem('srmart_publish_preview_new');
+      const currentUrl = new URL(window.location.href);
+      currentUrl.searchParams.delete('preview');
+      window.history.replaceState({}, '', currentUrl.toString());
+    } catch (e) {}
     setPreviewActiveImageIndex(0);
     setErrors({});
     setPublishedItem(null);
@@ -637,6 +669,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     }
     resetForm();
     setShowPreview(false);
+    try {
+      sessionStorage.removeItem('srmart_publish_preview_new');
+      if (editId) sessionStorage.removeItem(`srmart_publish_preview_${editId}`);
+    } catch (e) {}
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -655,7 +691,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     try {
       localStorage.setItem(discardKey, 'true');
       sessionStorage.setItem(discardKey, 'true');
+      const eId = editingItem.id || editId || 'new';
+      sessionStorage.removeItem(`srmart_publish_preview_${eId}`);
+      const currentUrl = new URL(window.location.href);
+      currentUrl.searchParams.delete('preview');
+      window.history.replaceState({}, '', currentUrl.toString());
     } catch (e) { }
+    setShowPreview(false);
     removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.id}`);
     if (editingItem.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.slug}`);
     if (editId) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editId}`);
@@ -671,7 +713,12 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       localStorage.removeItem('srmart_publish_draft_new');
       sessionStorage.removeItem('srmart_publish_draft_new');
       localStorage.removeItem(LEGACY_STORAGE_KEY);
+      sessionStorage.removeItem('srmart_publish_preview_new');
+      const currentUrl = new URL(window.location.href);
+      currentUrl.searchParams.delete('preview');
+      window.history.replaceState({}, '', currentUrl.toString());
     } catch (e) { }
+    setShowPreview(false);
     resetForm();
   };
 
@@ -1383,7 +1430,15 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         ...categorySpecs,
       };
 
-      if (editingItem) {
+      let targetEditing = editingItem;
+      if (!targetEditing && editId) {
+        try {
+          targetEditing = await listingService.getListingBySlug(editId, true);
+          if (targetEditing) setEditingItem(targetEditing);
+        } catch (e) {}
+      }
+
+      if (targetEditing) {
         payload.user_edited = true;
         payload.user_edited_at = new Date().toISOString();
         if (payload.specifications) {
@@ -1391,7 +1446,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           payload.specifications.user_edited_at = payload.user_edited_at;
         }
 
-        const sellerId = editingItem.seller?.id || editingItem.seller_id;
+        const sellerId = targetEditing.seller?.id || targetEditing.seller_id;
         const isOwner = Boolean(
           currentUser?.id &&
           sellerId &&
@@ -1406,22 +1461,29 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         }
 
         // When re-listing an item marked sold, restore status to available and clear auto-delete timers.
-        if (editingItem.status === 'sold' || editingItem.status === 'hidden') {
+        if (targetEditing.status === 'sold' || targetEditing.status === 'hidden') {
           payload.status = 'available';
           payload.sold_at = null;
           payload.auto_delete_at = null;
         }
 
-        const savedRes = await updateProduct(editingItem.id, payload);
-        unmarkListingAsDeletedLocal(editingItem.id);
-        if (editingItem.slug) unmarkListingAsDeletedLocal(editingItem.slug);
-        const resolvedItem = savedRes || { ...editingItem, ...payload };
+        const savedRes = await updateProduct(targetEditing.id, payload);
+        unmarkListingAsDeletedLocal(targetEditing.id);
+        if (targetEditing.slug) unmarkListingAsDeletedLocal(targetEditing.slug);
+        const resolvedItem = savedRes || { ...targetEditing, ...payload };
         setPublishedItem(resolvedItem);
       } else {
         const newItem = await addProduct(payload);
         setPublishedItem(newItem);
       }
       setShowPreview(false);
+      try {
+        const eId = editId || 'new';
+        sessionStorage.removeItem(`srmart_publish_preview_${eId}`);
+        const currentUrl = new URL(window.location.href);
+        currentUrl.searchParams.delete('preview');
+        window.history.replaceState({}, '', currentUrl.toString());
+      } catch (e) {}
       // Clear draft from storage after successful publish / update
       if (editingItem) {
         removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.id}`);
@@ -1467,6 +1529,25 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     }
     setPreviewActiveImageIndex(0);
     setShowPreview(true);
+    try {
+      const eId = editId || 'new';
+      sessionStorage.setItem(`srmart_publish_preview_${eId}`, 'true');
+      const currentUrl = new URL(window.location.href);
+      currentUrl.searchParams.set('preview', 'true');
+      window.history.replaceState({}, '', currentUrl.toString());
+    } catch (e) {}
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleBackToEdit = () => {
+    setShowPreview(false);
+    try {
+      const eId = editId || 'new';
+      sessionStorage.removeItem(`srmart_publish_preview_${eId}`);
+      const currentUrl = new URL(window.location.href);
+      currentUrl.searchParams.delete('preview');
+      window.history.replaceState({}, '', currentUrl.toString());
+    } catch (e) {}
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1677,10 +1758,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             <div className="flex items-center justify-between pb-1">
               <button
                 type="button"
-                onClick={() => {
-                  setShowPreview(false);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={handleBackToEdit}
                 className="inline-flex items-center gap-1.5 text-xs text-black/60 hover:text-black font-medium transition-colors cursor-pointer"
               >
                 ← Back to edit form
@@ -2061,10 +2139,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               <div className="flex items-center gap-2.5 w-full sm:w-auto justify-center sm:justify-end shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowPreview(false);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
+                  onClick={handleBackToEdit}
                   className="px-4 py-2 bg-white/10 hover:bg-white/15 text-white/90 text-[11px] sm:text-xs font-medium rounded-full border border-white/15 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
                 >
                   ← Back to Edit
