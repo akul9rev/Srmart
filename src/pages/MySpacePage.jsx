@@ -710,7 +710,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       }
     });
 
-    return result;
+    // 3. Status Priority for Saved Items: Active saved items first, followed by Sold saved items
+    return result.slice().sort((a, b) => {
+      const aSold = checkIsSold(a);
+      const bSold = checkIsSold(b);
+      if (!aSold && bSold) return -1;
+      if (aSold && !bSold) return 1;
+      return 0; // Stable preservation of user's saved chronological sequence
+    });
   }, [products, savedProductIds, liveClock]);
 
   const savedCount = useMemo(() => {

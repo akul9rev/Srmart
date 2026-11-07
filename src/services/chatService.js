@@ -2489,11 +2489,15 @@ export const chatService = {
       const convChannel = this.getOrCreateChannel(conversationId);
       this.sendBroadcast(convChannel, 'messages_read', payload);
 
-      // 2. Broadcast on the recipient's private user channel (if known)
-      if (otherUserId && String(otherUserId) !== String(readerId)) {
-        const userChannel = this.getOrCreateUserChannel(otherUserId);
+      // 2. Broadcast on the recipient's private user channel AND reader's own user channel (for multi-device sync across PC & mobile)
+      const targetUserIds = new Set();
+      if (otherUserId) targetUserIds.add(String(otherUserId));
+      if (readerId) targetUserIds.add(String(readerId));
+
+      targetUserIds.forEach((uid) => {
+        const userChannel = this.getOrCreateUserChannel(uid);
         this.sendBroadcast(userChannel, 'messages_read', payload);
-      }
+      });
     } catch (err) {
       console.warn('Realtime messages_read broadcast notice:', err);
     }

@@ -1801,15 +1801,51 @@ export default function ChatDrawer({ onNavigate }) {
         }
       } else if (data.type === 'MESSAGES_READ') {
         const incomingConvId = String(data.conversationId || '');
-        if (String(currentConvId) === incomingConvId || String(activeConversationId) === incomingConvId) {
-          const readerId = data.readerId ? String(data.readerId) : null;
-          const myId = currentUser?.id ? String(currentUser.id) : null;
-          // "Seen" must strictly only trigger when the OTHER participant is the confirmed reader
-          if (!readerId || (myId && readerId.toLowerCase() === myId.toLowerCase())) {
-            return;
+        const readerId = data.readerId ? String(data.readerId) : null;
+        const myId = currentUser?.id ? String(currentUser.id) : null;
+        const isOwnDevice = data.isOwnDevice || Boolean(myId && readerId && readerId.toLowerCase() === myId.toLowerCase());
+        const upToTimestamp = data.upToTimestamp;
+        const upToTsNum = upToTimestamp ? new Date(upToTimestamp).getTime() : Infinity;
+
+        if (isOwnDevice) {
+          // Multi-device sync: I read this conversation on my PC/phone!
+          // Zero out unread count for this conversation in the drawer
+          setConversations((prev) =>
+            prev.map((c) =>
+              String(c.id) === incomingConvId
+                ? {
+                    ...c,
+                    unread: false,
+                    unreadCount: 0,
+                    messages: (c.messages || []).map((m) => {
+                      const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                      if (mTime <= upToTsNum + 2000) {
+                        return { ...m, read: true };
+                      }
+                      return m;
+                    }),
+                  }
+                : c
+            )
+          );
+
+          if (String(currentConvId) === incomingConvId || String(activeConversationId) === incomingConvId) {
+            initialUnreadCountRef.current = 0;
+            setActiveMessages((prev) =>
+              prev.map((m) => {
+                const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                if (mTime <= upToTsNum + 2000) {
+                  return { ...m, read: true };
+                }
+                return m;
+              })
+            );
           }
-          const upToTimestamp = data.upToTimestamp;
-          const upToTsNum = upToTimestamp ? new Date(upToTimestamp).getTime() : Infinity;
+          return;
+        }
+
+        if (String(currentConvId) === incomingConvId || String(activeConversationId) === incomingConvId) {
+          if (!readerId) return;
           setActiveMessages((prev) =>
             prev.map((m) => {
               if (!checkIsMe(m)) return m;

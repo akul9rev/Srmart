@@ -1655,12 +1655,36 @@ export function MarketplaceProvider({ children }) {
           const convId = event.data.conversationId;
           const readerId = event.data.readerId ? String(event.data.readerId) : null;
           const myId = currentUser?.id ? String(currentUser.id) : null;
-          if (!readerId || (myId && readerId.toLowerCase() === myId.toLowerCase())) {
-            // Only confirmed OTHER participant reading our messages can mark our sent messages as seen
-            return;
-          }
+          if (!readerId) return;
+
           const upToTimestamp = event.data.upToTimestamp;
           const upToTsNum = upToTimestamp ? new Date(upToTimestamp).getTime() : Infinity;
+          const isOwnDevice = event.data.isOwnDevice || Boolean(myId && readerId.toLowerCase() === myId.toLowerCase());
+
+          if (isOwnDevice) {
+            if (convId) {
+              setConversations((prev) =>
+                prev.map((c) =>
+                  String(c.id) === String(convId)
+                    ? {
+                        ...c,
+                        unread: false,
+                        unreadCount: 0,
+                        messages: (c.messages || []).map((m) => {
+                          const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                          if (mTime <= upToTsNum + 2000) {
+                            return { ...m, read: true };
+                          }
+                          return m;
+                        }),
+                      }
+                    : c
+                )
+              );
+            }
+            return;
+          }
+
           if (convId) {
             setConversations((prev) =>
               prev.map((c) =>
@@ -3604,6 +3628,12 @@ export function MarketplaceProvider({ children }) {
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
             if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
           }).catch(() => {});
+          savedService.getSavedListingIds(currentUser.id, true).then((freshIds) => {
+            if (Array.isArray(freshIds)) {
+              setSavedProductIds(freshIds);
+              try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(freshIds)); } catch (e) {}
+            }
+          }).catch(() => {});
         }
       };
 
@@ -4208,12 +4238,48 @@ export function MarketplaceProvider({ children }) {
           const targetConvId = String(p?.conversationId || '');
           const readerId = p?.readerId ? String(p.readerId) : null;
           const myId = currentUser?.id ? String(currentUser.id) : null;
-          if (!readerId || (myId && readerId.toLowerCase() === myId.toLowerCase())) {
-            // Only confirmed OTHER participant reading our messages can mark our sent messages as seen
-            return;
-          }
+          if (!readerId) return;
+
           const upToTimestamp = p?.upToTimestamp;
           const upToTsNum = upToTimestamp ? new Date(upToTimestamp).getTime() : Infinity;
+          const isOwnDevice = Boolean(myId && readerId.toLowerCase() === myId.toLowerCase());
+
+          if (isOwnDevice) {
+            // Multi-device sync: I read this conversation on my PC/phone!
+            if (targetConvId) {
+              chatService.setLastReadTimestamp(targetConvId, Date.now(), myId);
+              setConversations((prev) =>
+                prev.map((c) => {
+                  if (String(c.id) === targetConvId) {
+                    return {
+                      ...c,
+                      unread: false,
+                      unreadCount: 0,
+                      messages: (c.messages || []).map((m) => {
+                        const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                        if (mTime <= upToTsNum + 2000) {
+                          return { ...m, read: true };
+                        }
+                        return m;
+                      }),
+                    };
+                  }
+                  return c;
+                })
+              );
+
+              chatService.broadcastSync({
+                type: 'MESSAGES_READ',
+                conversationId: targetConvId,
+                readerId,
+                upToTimestamp,
+                upToMessageId: p?.upToMessageId || null,
+                isOwnDevice: true,
+              });
+            }
+            return;
+          }
+
           if (targetConvId) {
             setConversations((prev) =>
               prev.map((c) => {
@@ -4235,7 +4301,14 @@ export function MarketplaceProvider({ children }) {
               })
             );
 
-            chatService.broadcastSync({ type: 'MESSAGES_READ', conversationId: targetConvId, readerId: readerId || null, upToTimestamp, upToMessageId: p?.upToMessageId || null });
+            chatService.broadcastSync({
+              type: 'MESSAGES_READ',
+              conversationId: targetConvId,
+              readerId: readerId || null,
+              upToTimestamp,
+              upToMessageId: p?.upToMessageId || null,
+              isOwnDevice: false,
+            });
           }
         }
       )
@@ -4281,7 +4354,7 @@ export function MarketplaceProvider({ children }) {
             const id = payload.new?.listing_id;
             if (id) {
               setSavedProductIds((prev) => {
-                const next = Array.from(new Set([...prev, id]));
+                const next = Array.from(new Set([id, ...prev]));
                 try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
                 return next;
               });
@@ -5477,7 +5550,7 @@ export function MarketplaceProvider({ children }) {
 
       const nextSavedIds = isSaved
         ? currentSaved.filter((id) => !idSet.has(String(id).toLowerCase()))
-        : Array.from(new Set([...currentSaved, resolvedId]));
+        : Array.from(new Set([resolvedId, ...currentSaved]));
 
       setSavedProductIds(nextSavedIds);
       savedProductIdsRef.current = nextSavedIds;
