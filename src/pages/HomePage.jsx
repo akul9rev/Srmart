@@ -155,7 +155,13 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     });
   }, [freshDeals, products]);
 
-  const savedSet = useMemo(() => new Set((savedProductIds || []).map(String)), [savedProductIds]);
+  const savedSet = useMemo(() => {
+    const set = new Set();
+    (savedProductIds || []).forEach((id) => {
+      if (id) set.add(String(id).toLowerCase());
+    });
+    return set;
+  }, [savedProductIds]);
   const currentUserId = currentUser?.id;
 
   const freshTop6 = useMemo(() => {
@@ -644,7 +650,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                   <ProductCard
                     key={product.id}
                     product={product}
-                    isSaved={savedSet.has(String(product.id))}
+                    isSaved={Boolean(
+                      (product.id && savedSet.has(String(product.id).toLowerCase())) ||
+                      (product.slug && savedSet.has(String(product.slug).toLowerCase()))
+                    )}
                     isOwner={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId))}
                     ownerProfile={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId)) ? currentUser : null}
                     onToggleSave={toggleSaveProduct}
@@ -791,7 +800,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                     <ProductCard
                       key={product.id}
                       product={product}
-                      isSaved={savedSet.has(String(product.id))}
+                      isSaved={Boolean(
+                      (product.id && savedSet.has(String(product.id).toLowerCase())) ||
+                      (product.slug && savedSet.has(String(product.slug).toLowerCase()))
+                    )}
                       isOwner={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId))}
                       ownerProfile={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId)) ? currentUser : null}
                       onToggleSave={toggleSaveProduct}

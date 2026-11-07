@@ -4288,40 +4288,15 @@ export function MarketplaceProvider({ children }) {
             if (id) {
               const idStr = String(id).toLowerCase();
               setSavedProductIds((prev) => {
-                const next = prev.filter((x) => String(x).toLowerCase() !== idStr);
+                const next = (prev || []).filter((x) => String(x).toLowerCase() !== idStr);
                 try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
                 return next;
               });
-              setProducts((prev) => {
-                const next = prev.filter((p) => {
-                  const pId = String(p?.id || '').toLowerCase();
-                  const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
-                  const isUserOwned = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
-                  if (isUserOwned) return true;
-                  return pId !== idStr;
-                });
-                saveProductsToLocalStorage(next);
-                return next;
-              });
             } else {
-              savedService.getSavedListingIds(currentUser.id).then((freshIds) => {
+              savedService.getSavedListingIds(currentUser.id, true).then((freshIds) => {
                 if (!Array.isArray(freshIds)) return;
-                const freshSet = new Set(freshIds.map((x) => String(x).toLowerCase()));
                 setSavedProductIds(freshIds);
                 try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(freshIds)); } catch (e) {}
-                setProducts((prev) => {
-                  const next = prev.filter((p) => {
-                    const pId = String(p?.id || '').toLowerCase();
-                    const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
-                    const isUserOwned = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
-                    if (isUserOwned) return true;
-                    const wasSaved = (savedProductIdsRef.current || []).some((sid) => String(sid).toLowerCase() === pId);
-                    if (wasSaved && !freshSet.has(pId)) return false;
-                    return true;
-                  });
-                  saveProductsToLocalStorage(next);
-                  return next;
-                });
               }).catch(() => {});
             }
           }
@@ -5440,10 +5415,19 @@ export function MarketplaceProvider({ children }) {
       return;
     }
 
-    const strTargetId = String(productId);
-    const targetProd = explicitProductObj || products.find((p) => p && (String(p.id) === strTargetId || String(p.slug) === strTargetId));
+    const strTargetId = String(productId || '');
+    const targetProd = explicitProductObj || products.find((p) => p && (String(p.id).toLowerCase() === strTargetId.toLowerCase() || (p.slug && String(p.slug).toLowerCase() === strTargetId.toLowerCase())));
     const resolvedId = targetProd?.id || productId;
-    const strResolvedId = String(resolvedId);
+    const strResolvedId = String(resolvedId || '');
+
+    // Collect ALL matching keys (UUID, slug, target ID) in lowercase
+    const idSet = new Set();
+    if (strTargetId) idSet.add(strTargetId.toLowerCase());
+    if (strResolvedId) idSet.add(strResolvedId.toLowerCase());
+    if (targetProd?.id) idSet.add(String(targetProd.id).toLowerCase());
+    if (targetProd?.slug) idSet.add(String(targetProd.slug).toLowerCase());
+    if (explicitProductObj?.id) idSet.add(String(explicitProductObj.id).toLowerCase());
+    if (explicitProductObj?.slug) idSet.add(String(explicitProductObj.slug).toLowerCase());
 
     const opKey = strResolvedId.toLowerCase();
     if (inFlightSaveOpsRef.current.has(opKey)) {
@@ -5472,22 +5456,15 @@ export function MarketplaceProvider({ children }) {
         }
       }
 
-      const resolvedIdLower = strResolvedId.toLowerCase();
-      const targetIdLower = strTargetId.toLowerCase();
-
-      const isSaved = (savedProductIds || []).some((id) => {
-        const s = String(id).toLowerCase();
-        return s === resolvedIdLower || s === targetIdLower;
-      });
+      const currentSaved = savedProductIdsRef.current || savedProductIds || [];
+      const isSaved = currentSaved.some((id) => idSet.has(String(id).toLowerCase()));
 
       const nextSavedIds = isSaved
-        ? (savedProductIds || []).filter((id) => {
-            const s = String(id).toLowerCase();
-            return s !== resolvedIdLower && s !== targetIdLower;
-          })
-        : Array.from(new Set([...(savedProductIds || []), resolvedId]));
+        ? currentSaved.filter((id) => !idSet.has(String(id).toLowerCase()))
+        : Array.from(new Set([...currentSaved, resolvedId]));
 
       setSavedProductIds(nextSavedIds);
+      savedProductIdsRef.current = nextSavedIds;
       try {
         localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSavedIds));
       } catch (e) {}
@@ -5495,7 +5472,7 @@ export function MarketplaceProvider({ children }) {
       // When newly saving, guarantee full product object is in products state and localStorage
       if (!isSaved && targetProd) {
         setProducts((prev) => {
-          const exists = (prev || []).some((p) => p && (String(p.id).toLowerCase() === resolvedIdLower || (p.slug && String(p.slug).toLowerCase() === resolvedIdLower)));
+          const exists = (prev || []).some((p) => p && idSet.has(String(p.id).toLowerCase()));
           if (!exists) {
             const next = [targetProd, ...(prev || [])];
             saveProductsToLocalStorage(next);
@@ -5515,19 +5492,14 @@ export function MarketplaceProvider({ children }) {
           console.error('Error toggling save in Supabase:', err);
           // Rollback state if DB write fails
           setSavedProductIds((prev) =>
-            isSaved ? [...prev, resolvedId] : prev.filter((id) => {
-              const s = String(id).toLowerCase();
-              return s !== resolvedIdLower && s !== targetIdLower;
-            })
+            isSaved ? Array.from(new Set([...prev, resolvedId])) : prev.filter((id) => !idSet.has(String(id).toLowerCase()))
           );
           try {
             const rollbackIds = isSaved
-              ? [...(savedProductIds || []), resolvedId]
-              : (savedProductIds || []).filter((id) => {
-                  const s = String(id).toLowerCase();
-                  return s !== resolvedIdLower && s !== targetIdLower;
-                });
+              ? Array.from(new Set([...currentSaved, resolvedId]))
+              : currentSaved.filter((id) => !idSet.has(String(id).toLowerCase()));
             localStorage.setItem('srmart_saved_product_ids', JSON.stringify(rollbackIds));
+            savedProductIdsRef.current = rollbackIds;
           } catch (e) {}
           showToast({
             type: 'error',

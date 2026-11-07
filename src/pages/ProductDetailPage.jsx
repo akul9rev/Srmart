@@ -443,8 +443,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     product &&
     !isPastGracePeriod(product) &&
     (
-      (product.id && (savedProductIds || []).some((id) => String(id) === String(product.id))) ||
-      (product.slug && (savedProductIds || []).some((id) => String(id) === String(product.slug)))
+      (product.id && (savedProductIds || []).some((id) => String(id).toLowerCase() === String(product.id).toLowerCase())) ||
+      (product.slug && (savedProductIds || []).some((id) => String(id).toLowerCase() === String(product.slug).toLowerCase()))
     )
   );
 
@@ -1982,7 +1982,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 <ProductCard
                   key={relProd.id}
                   product={relProd}
-                  isSaved={(savedProductIds || []).some((id) => String(id) === String(relProd.id) || (relProd.slug && String(id) === String(relProd.slug)))}
+                  isSaved={(savedProductIds || []).some((id) => {
+                    const s = String(id).toLowerCase();
+                    return (relProd.id && s === String(relProd.id).toLowerCase()) || (relProd.slug && s === String(relProd.slug).toLowerCase());
+                  })}
                   isOwner={Boolean(currentUser?.id && String(relProd.seller_id || relProd.seller?.id) === String(currentUser.id))}
                   onToggleSave={toggleSaveProduct}
                   onOpenProfile={openUserProfileModal}
