@@ -36,7 +36,7 @@ function areItemsIdentical(a, b) {
 }
 
 const PAGE_SIZE = 18;
-const INITIAL_VISIBLE_COUNT = 36;
+const INITIAL_VISIBLE_COUNT = PAGE_SIZE;
 
 export default function BrowsePage({ onNavigate }) {
   const {
