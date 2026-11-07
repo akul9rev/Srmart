@@ -2342,13 +2342,20 @@ export function MarketplaceProvider({ children }) {
             updateTotalListingsCount(activeIds.length);
             setHasMoreListings(activeIds.length > Math.max(18, (products || []).length));
             activeIds.forEach((id) => unmarkListingAsDeletedLocal(id));
+            (products || []).forEach((p) => {
+              if (p && activeIds.includes(p.id)) {
+                if (p.id) unmarkListingAsDeletedLocal(p.id);
+                if (p.slug) unmarkListingAsDeletedLocal(p.slug);
+              }
+            });
           }
 
           const localIdSet = new Set((products || []).map((p) => String(p.id)));
           const activeIdSet = new Set(Array.isArray(activeIds) ? activeIds.map(String) : []);
+          const isMissingActiveItems = Array.isArray(activeIds) && activeIds.length > (products || []).length;
 
-          if (!hasCachedProducts || !Array.isArray(deltaResult)) {
-            // Cold start or delta sync unavailable: perform initial sync via Cloudflare Edge cache
+          if (!hasCachedProducts || !Array.isArray(deltaResult) || isMissingActiveItems) {
+            // Cold start, delta sync unavailable, or local cache missing active server items: perform initial sync
             const fetchLimit = 18;
             const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
               limit: fetchLimit,
@@ -2365,6 +2372,10 @@ export function MarketplaceProvider({ children }) {
             }
 
             if (Array.isArray(dbListings)) {
+              dbListings.forEach((p) => {
+                if (p?.id) unmarkListingAsDeletedLocal(p.id);
+                if (p?.slug) unmarkListingAsDeletedLocal(p.slug);
+              });
               setProducts((prev) => {
     
                 const activeUserId = session?.user?.id || lastSyncedUserRef.current;
@@ -5527,6 +5538,10 @@ export function MarketplaceProvider({ children }) {
           setHasMoreListings(false);
         }
         if (Array.isArray(dbListings)) {
+          dbListings.forEach((p) => {
+            if (p?.id) unmarkListingAsDeletedLocal(p.id);
+            if (p?.slug) unmarkListingAsDeletedLocal(p.slug);
+          });
           setProducts((prev) => {
             const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
             const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
