@@ -105,7 +105,7 @@ WHERE specifications::text LIKE '%data:image%'
 CREATE OR REPLACE FUNCTION public.fn_prevent_base64_in_listings()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
   IF NEW.specifications IS NOT NULL AND NEW.specifications::text LIKE '%data:image%' THEN
     NEW.specifications := ((NEW.specifications - 'coverViewImages') - 'coverImage') - 'originalImages';
@@ -113,7 +113,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS trg_prevent_base64_in_listings ON public.listings;
 CREATE TRIGGER trg_prevent_base64_in_listings
@@ -1057,7 +1057,7 @@ GRANT ALL ON public.email_rate_limits TO service_role;
 
 -- RPC: Check rate limit for any email & type (max 3 per hour) with burst deduplication
 CREATE OR REPLACE FUNCTION public.check_email_rate_limit(p_email TEXT, p_type TEXT DEFAULT 'recovery')
-RETURNS jsonb AS $
+RETURNS jsonb AS $$
 DECLARE
   v_clean_email TEXT := lower(trim(p_email));
   v_type TEXT := COALESCE(NULLIF(trim(p_type), ''), 'recovery');
@@ -1107,7 +1107,7 @@ BEGIN
     'minutes_left', 0
   );
 END;
-$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 GRANT EXECUTE ON FUNCTION public.check_email_rate_limit(TEXT, TEXT) TO anon, authenticated;
 
