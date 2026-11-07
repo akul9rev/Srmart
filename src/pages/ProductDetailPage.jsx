@@ -223,6 +223,24 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   );
   const product = isDeletedLocally ? null : rawProduct;
 
+  const shouldShowUpdated = (prod) => {
+    if (!prod) return false;
+    const isSold = prod.status === 'sold' || prod.status === 'archived' || Boolean(prod.sold_at);
+    const isExplicitUserEdited = Boolean(
+      prod.user_edited === true ||
+      prod.specifications?.user_edited === true ||
+      prod.specifications?.user_edited_at
+    );
+    if (isSold) {
+      return isExplicitUserEdited && Boolean(prod.lastUpdated);
+    }
+    return Boolean(
+      isExplicitUserEdited ||
+      prod.isEdited ||
+      (prod.lastUpdated && prod.lastUpdated !== prod.listedDate)
+    );
+  };
+
 
   // Tab visibility revalidation: re-sync latest status whenever tab becomes active (throttled with 2-min cooldown)
   const lastVisibilityFetchRef = useRef(Date.now());
@@ -1617,10 +1635,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               {/* Only show Listed Date, or show Last Updated if listing was edited */}
               <div className="bg-[#171914] p-2.5 lg:p-3 rounded-xl border border-white/10">
                 <span className="text-[10px] lg:text-xs text-white/40 block uppercase tracking-wider lg:normal-case lg:tracking-normal">
-                  {product.isEdited || (product.lastUpdated && product.lastUpdated !== product.listedDate) ? 'Last Updated' : 'Listed Date'}
+                  {shouldShowUpdated(product) ? 'Last Updated' : 'Listed Date'}
                 </span>
-                <span className={`font-medium lg:font-semibold text-xs sm:text-sm block mt-0.5 ${product.isEdited || (product.lastUpdated && product.lastUpdated !== product.listedDate) ? 'text-[#70D100]' : 'text-white'}`}>
-                  {product.isEdited || (product.lastUpdated && product.lastUpdated !== product.listedDate) ? product.lastUpdated : (product.listedDate || 'Recently')}
+                <span className={`font-medium lg:font-semibold text-xs sm:text-sm block mt-0.5 ${shouldShowUpdated(product) ? 'text-[#70D100]' : 'text-white'}`}>
+                  {shouldShowUpdated(product) ? product.lastUpdated : (product.listedDate || 'Recently')}
                 </span>
               </div>
             </div>
@@ -1952,10 +1970,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
             <div>
               <span className="text-dark-grey/60 text-xs block uppercase font-medium">
-                {product.isEdited || (product.lastUpdated && product.lastUpdated !== product.listedDate) ? 'Last Updated' : 'Listed Date'}
+                {shouldShowUpdated(product) ? 'Last Updated' : 'Listed Date'}
               </span>
-              <span className={`font-semibold ${product.isEdited || (product.lastUpdated && product.lastUpdated !== product.listedDate) ? 'text-[#3F7700]' : 'text-black'}`}>
-                {product.isEdited || (product.lastUpdated && product.lastUpdated !== product.listedDate) ? product.lastUpdated : (product.listedDate || 'Recently')}
+              <span className={`font-semibold ${shouldShowUpdated(product) ? 'text-[#3F7700]' : 'text-black'}`}>
+                {shouldShowUpdated(product) ? product.lastUpdated : (product.listedDate || 'Recently')}
               </span>
             </div>
             <div>

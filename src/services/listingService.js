@@ -1493,6 +1493,13 @@ export const listingService = {
     }
     if (updatedFields.sold_at !== undefined) dbPayload.sold_at = updatedFields.sold_at;
     if (updatedFields.auto_delete_at !== undefined) dbPayload.auto_delete_at = updatedFields.auto_delete_at;
+    if (updatedFields.user_edited || updatedFields.specifications?.user_edited) {
+      if (!finalSpecifications) {
+        finalSpecifications = existingListing?.specifications || {};
+      }
+      finalSpecifications.user_edited = true;
+      finalSpecifications.user_edited_at = updatedFields.user_edited_at || new Date().toISOString();
+    }
     if (finalSpecifications) {
       dbPayload.specifications = this.sanitizeSpecifications(finalSpecifications);
     }
@@ -1505,7 +1512,9 @@ export const listingService = {
     } else if (finalUrls && finalUrls[0]) {
       dbPayload.cover_image_url = finalUrls[0];
     }
-    dbPayload.updated_at = new Date().toISOString();
+    if (!updatedFields.is_status_toggle_only) {
+      dbPayload.updated_at = new Date().toISOString();
+    }
 
     const { error } = await supabase
       .from('listings')
@@ -1862,6 +1871,7 @@ export const listingService = {
       status: newStatus,
       sold_at: newStatus === 'sold' ? now.toISOString() : null,
       auto_delete_at: newStatus === 'sold' ? autoDelete.toISOString() : null,
+      is_status_toggle_only: true,
     });
   },
 
@@ -2129,13 +2139,31 @@ export const listingService = {
           : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
       })(),
       isEdited: Boolean(
-        row.updated_at &&
-        row.created_at &&
-        !isNaN(new Date(row.updated_at).getTime()) &&
-        !isNaN(new Date(row.created_at).getTime()) &&
-        new Date(row.updated_at).getTime() - new Date(row.created_at).getTime() > 60000
+        row.specifications?.user_edited === true ||
+        row.specifications?.user_edited_at ||
+        row.specifications?.is_edited === true ||
+        (
+          row.status !== 'sold' &&
+          row.status !== 'archived' &&
+          !row.sold_at &&
+          row.updated_at &&
+          row.created_at &&
+          !isNaN(new Date(row.updated_at).getTime()) &&
+          !isNaN(new Date(row.created_at).getTime()) &&
+          new Date(row.updated_at).getTime() - new Date(row.created_at).getTime() > 60000
+        )
       ),
       lastUpdated: (() => {
+        const userEditedDate = row.specifications?.user_edited_at || row.specifications?.edited_at;
+        if (userEditedDate) {
+          const d = new Date(userEditedDate);
+          if (!isNaN(d.getTime())) {
+            return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+          }
+        }
+        if (row.status === 'sold' || row.status === 'archived' || row.sold_at) {
+          return null;
+        }
         if (!row.updated_at || !row.created_at) return null;
         const dUpdated = new Date(row.updated_at);
         const dCreated = new Date(row.created_at);

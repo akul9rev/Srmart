@@ -22,9 +22,19 @@ const listingCache = new Map();
 export const saveProductsToLocalStorage = (productsList) => {
   if (!Array.isArray(productsList)) return;
   try {
+    const cleaned = productsList.map((p) => {
+      if (!p) return p;
+      const isSold = p.status === 'sold' || p.status === 'archived' || Boolean(p.sold_at);
+      const isUserEdited = Boolean(p.user_edited === true || p.specifications?.user_edited === true || p.specifications?.user_edited_at);
+      if (isSold && !isUserEdited && p.lastUpdated) {
+        const { lastUpdated, isEdited, ...rest } = p;
+        return { ...rest, isEdited: false, lastUpdated: null };
+      }
+      return p;
+    });
     // Only cache the first 80 items in localStorage to stay strictly < 200 KB (well within 5MB limit)
     // and prevent any QuotaExceededError in large catalogs
-    const safeSubset = productsList.slice(0, 80);
+    const safeSubset = cleaned.slice(0, 80);
     localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(safeSubset));
   } catch (err) {
     console.warn('LocalStorage save skipped (quota protected):', err);
@@ -115,24 +125,28 @@ const loadInitialProducts = () => {
         const nowMs = Date.now();
         const sanitized = realItemsOnly.map((p) => {
           if (!p) return p;
-          const isSold = p.status === 'sold' || p.status === 'archived';
+          const isSold = p.status === 'sold' || p.status === 'archived' || Boolean(p.sold_at);
+          const isUserEdited = Boolean(p.user_edited === true || p.specifications?.user_edited === true || p.specifications?.user_edited_at);
+          const itemCleaned = (isSold && !isUserEdited && p.lastUpdated)
+            ? { ...p, isEdited: false, lastUpdated: null }
+            : p;
           const isPastGrace = isSold && Boolean(
-            p.photos_purged ||
-            p.specifications?.photos_purged ||
-            (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
-            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
-            (!p.sold_at && p.created_at && (nowMs - new Date(p.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+            itemCleaned.photos_purged ||
+            itemCleaned.specifications?.photos_purged ||
+            (itemCleaned.auto_delete_at && new Date(itemCleaned.auto_delete_at).getTime() <= nowMs) ||
+            (itemCleaned.sold_at && (nowMs - new Date(itemCleaned.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000) ||
+            (!itemCleaned.sold_at && itemCleaned.created_at && (nowMs - new Date(itemCleaned.created_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
           );
           if (isPastGrace) {
             return {
-              ...p,
+              ...itemCleaned,
               photos_purged: true,
               coverImage: '/images/placeholder.svg',
               image: '/images/placeholder.svg',
               images: ['/images/placeholder.svg'],
             };
           }
-          return p;
+          return itemCleaned;
         });
         if (realItemsOnly.length !== parsed.length) {
           saveProductsToLocalStorage(sanitized);
@@ -5568,7 +5582,6 @@ export function MarketplaceProvider({ children }) {
             status: newStatus,
             sold_at: newStatus === 'sold' ? now.toISOString() : null,
             auto_delete_at: newStatus === 'sold' ? autoDelete.toISOString() : null,
-            lastUpdated: todayStr,
           };
         }
         return p;
@@ -5656,7 +5669,21 @@ export function MarketplaceProvider({ children }) {
     inFlightListingOpsRef.current.add(opKey);
 
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const nowIso = new Date().toISOString();
     const previousProducts = products;
+    const updatedSpecs = {
+      ...(updatedFields.specifications || {}),
+      user_edited: true,
+      user_edited_at: updatedFields.user_edited_at || nowIso,
+    };
+    const fieldsToSave = {
+      ...updatedFields,
+      isEdited: true,
+      lastUpdated: todayStr,
+      user_edited: true,
+      user_edited_at: updatedFields.user_edited_at || nowIso,
+      specifications: updatedSpecs,
+    };
 
     if (updatedFields.status === 'available') {
       unmarkListingAsDeletedLocal(productId);
@@ -5688,9 +5715,11 @@ export function MarketplaceProvider({ children }) {
           if (p.id === productId || p.slug === productId) {
             const updated = {
               ...p,
-              ...updatedFields,
+              ...fieldsToSave,
               isEdited: true,
               lastUpdated: todayStr,
+              user_edited: true,
+              user_edited_at: fieldsToSave.user_edited_at,
             };
             if (updatedFields.images && updatedFields.images.length > 0) {
               updated.images = updatedFields.images;
@@ -5704,7 +5733,7 @@ export function MarketplaceProvider({ children }) {
         })
       );
 
-      const sanitizedOptimistic = { id: productId, ...updatedFields };
+      const sanitizedOptimistic = { id: productId, ...fieldsToSave };
       if (sanitizedOptimistic.images && sanitizedOptimistic.images.some((img) => typeof img === 'string' && img.startsWith('data:'))) {
         delete sanitizedOptimistic.images;
         delete sanitizedOptimistic.image;
@@ -5713,7 +5742,7 @@ export function MarketplaceProvider({ children }) {
 
       if (isSupabaseConfigured) {
         try {
-          const savedListing = await listingService.updateListing(productId, updatedFields);
+          const savedListing = await listingService.updateListing(productId, fieldsToSave);
           if (savedListing) {
             setProducts((prev) =>
               prev.map((p) => {

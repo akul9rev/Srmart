@@ -332,6 +332,25 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     return s === 'sold' || s === 'archived';
   };
 
+  const shouldShowUpdated = (item) => {
+    if (!item) return false;
+    const isSold = checkIsSold(item);
+    const isExplicitUserEdited = Boolean(
+      item.user_edited === true ||
+      item.specifications?.user_edited === true ||
+      item.specifications?.user_edited_at
+    );
+    if (isSold) {
+      // Sold items only show updated if user explicitly edited them
+      return isExplicitUserEdited && Boolean(item.lastUpdated);
+    }
+    return Boolean(
+      isExplicitUserEdited ||
+      item.isEdited ||
+      (item.lastUpdated && item.lastUpdated !== item.listedDate)
+    );
+  };
+
   const [liveClock, setLiveClock] = useState(() => Date.now());
   useEffect(() => {
     // In-memory 1-second tick: guarantees expired sold cards vanish instantly in realtime without refresh
@@ -1336,7 +1355,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   <div className="space-y-1 truncate">
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] text-[#70D100] font-mono">
-                        {item.isEdited || (item.lastUpdated && item.lastUpdated !== item.listedDate)
+                        {shouldShowUpdated(item)
                           ? `Updated ${item.lastUpdated}`
                           : `Listed ${item.listedDate || 'Recently'}`}
                       </span>

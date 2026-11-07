@@ -1384,6 +1384,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       };
 
       if (editingItem) {
+        payload.user_edited = true;
+        payload.user_edited_at = new Date().toISOString();
+        if (payload.specifications) {
+          payload.specifications.user_edited = true;
+          payload.specifications.user_edited_at = payload.user_edited_at;
+        }
+
         const sellerId = editingItem.seller?.id || editingItem.seller_id;
         const isOwner = Boolean(
           currentUser?.id &&
