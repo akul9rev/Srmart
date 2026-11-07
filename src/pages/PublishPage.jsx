@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useMarketplace, unmarkListingAsDeletedLocal } from '../context/MarketplaceContext';
 import { CATEGORIES } from '../data/products';
@@ -113,8 +113,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const [copiedLink, setCopiedLink] = useState(false);
   const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
   const loadedEditIdRef = React.useRef(null);
+  const initialEditSnapshotRef = React.useRef(null);
+  const isInitialEditLoadedRef = React.useRef(false);
   const isDiscardedRef = React.useRef(false);
   const pendingNavigationRef = React.useRef(null);
+  const hasUnsavedEditsRef = React.useRef(false);
 
   const handleSaveCrop = (croppedDataUrl, targetIdx, cropConfig) => {
     if (targetIdx === null || targetIdx === undefined) return;
@@ -347,6 +350,55 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     }
   };
 
+  const buildItemSnapshot = useCallback((found) => {
+    if (!found) return null;
+    const specs = found.specifications || {};
+    const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
+    let pickupLocation = '';
+    if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
+      pickupLocation = found.pickupLocation;
+    } else if (found.pickupLocation) {
+      pickupLocation = found.pickupLocation;
+    }
+    const rawFoundImgs = (Array.isArray(found.images) ? found.images : (found.image ? [found.image] : []))
+      .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+      .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+    const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
+
+    return {
+      title: (found.title || '').trim(),
+      category: found.category || '',
+      price: found.price ? String(found.price).trim() : '',
+      condition: found.condition || 'Good',
+      description: (found.description || found.short_description || '').trim(),
+      pickupLocation: pickupLocation.trim(),
+      isNegotiable: Boolean(found.negotiable ?? true),
+      brand: (found.brand || specs.brand || '').trim(),
+      model: (found.model || specs.model || '').trim(),
+      usageDuration: (found.usageDuration || specs.usageDuration || '').trim(),
+      accessories: (found.accessories || specs.accessories || '').trim(),
+      gearCount: (found.gearCount || specs.gearCount || '').trim(),
+      engine: (found.engine || specs.engine || '').trim(),
+      age: (found.age || specs.age || '').trim(),
+      material: (found.material || specs.material || '').trim(),
+      dimensions: (found.dimensions || specs.dimensions || '').trim(),
+      size: found.size || specs.size || 'L',
+      departmentSpec: (found.departmentSpec || specs.departmentSpec || found.department || specs.department || '').trim(),
+      author: (found.author || specs.author || '').trim(),
+      edition: (found.edition || specs.edition || '').trim(),
+      subject: (found.subject || specs.subject || '').trim(),
+      notesIncluded: (found.notesIncluded || specs.notesIncluded || '').trim(),
+      brokerage: String(found.brokerage !== undefined && found.brokerage !== null ? found.brokerage : (specs.brokerage ?? '0')),
+      securityDeposit: String(found.securityDeposit !== undefined && found.securityDeposit !== null ? found.securityDeposit : (specs.securityDeposit ?? '')),
+      peopleCount: found.peopleCount || specs.peopleCount || '1 BHK (2 Members)',
+      previewFitMode: found.fitMode || found.fit_mode || specs.fitMode || 'cover',
+      projectCourse: (found.projectCourse || specs.projectCourse || found.projectType || specs.projectType || '').trim(),
+      components: (found.components || specs.components || '').trim(),
+      projectStatus: found.projectStatus || specs.projectStatus || 'Working',
+      images: loadedImgs,
+    };
+  }, []);
+
   const applyDatabaseItemToForm = (found) => {
     setTitle(found.title || '');
     setCategory(found.category || '');
@@ -451,6 +503,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       setPreviewFitMode(found.fitMode || found.fit_mode || found.specifications?.fitMode);
     }
     setCoverIndex(0);
+
+    // Synchronize initial baseline snapshot
+    initialEditSnapshotRef.current = buildItemSnapshot(found);
+    isInitialEditLoadedRef.current = true;
   };
 
   // Restore from storage on mount (immediately populates drafts, ensuring reload in preview keeps full details)
@@ -471,7 +527,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         const savedEditDraft = loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
         if (savedEditDraft && (savedEditDraft.title || savedEditDraft.category || savedEditDraft.price || (savedEditDraft.images && savedEditDraft.images.length > 0))) {
           applyDraftToForm(savedEditDraft);
-          setHasRestoredDraft(true);
         }
       }
       return;
@@ -486,37 +541,60 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     }
   }, [editId, DRAFT_KEY_NEW, currentUser?.id]);
 
-  const hasUnsavedEdits = Boolean(
-    editingItem && (
-      hasRestoredDraft ||
-      title !== (editingItem.title || '') ||
-      category !== (editingItem.category || '') ||
-      price !== String(editingItem.price || '') ||
-      condition !== (editingItem.condition || 'Good') ||
-      description !== (editingItem.description || '') ||
-      brand !== (editingItem.brand || '') ||
-      model !== (editingItem.model || '') ||
-      usageDuration !== (editingItem.usageDuration || '') ||
-      accessories !== (editingItem.accessories || '') ||
-      gearCount !== (editingItem.gearCount || '') ||
-      engine !== (editingItem.engine || '') ||
-      material !== (editingItem.material || '') ||
-      dimensions !== (editingItem.dimensions || '') ||
-      size !== (editingItem.size || 'L') ||
-      departmentSpec !== (editingItem.departmentSpec || '') ||
-      author !== (editingItem.author || '') ||
-      edition !== (editingItem.edition || '') ||
-      subject !== (editingItem.subject || '') ||
-      notesIncluded !== (editingItem.notesIncluded || '') ||
-      brokerage !== String(editingItem.brokerage ?? '0') ||
-      securityDeposit !== String(editingItem.securityDeposit ?? '') ||
-      peopleCount !== (editingItem.peopleCount || '1 BHK (2 Members)') ||
-      previewFitMode !== (editingItem.fitMode || editingItem.fit_mode || editingItem.specifications?.fitMode || 'cover') ||
-      Object.keys(savedCropConfigs).length > 0 ||
-      images.length !== (editingItem.images?.length || (editingItem.image ? 1 : 0)) ||
-      images.some((img, idx) => img !== (editingItem.images?.[idx] || (idx === 0 ? editingItem.image : null)))
-    )
-  );
+  const hasUnsavedEdits = useMemo(() => {
+    // If not in edit mode or item is still loading, never treat as unsaved edits
+    if (!editId || !editingItem || !isInitialEditLoadedRef.current || !initialEditSnapshotRef.current) {
+      return false;
+    }
+    const snap = initialEditSnapshotRef.current;
+    const currentLoc = (locationSelect === 'Custom' ? customLocation : locationSelect).trim();
+
+    if (title.trim() !== snap.title) return true;
+    if (category !== snap.category) return true;
+    if (price.trim() !== snap.price) return true;
+    if (condition !== snap.condition) return true;
+    if (description.trim() !== snap.description) return true;
+    if (currentLoc !== snap.pickupLocation) return true;
+    if (Boolean(isNegotiable) !== snap.isNegotiable) return true;
+    if (brand.trim() !== snap.brand) return true;
+    if (model.trim() !== snap.model) return true;
+    if (usageDuration.trim() !== snap.usageDuration) return true;
+    if (accessories.trim() !== snap.accessories) return true;
+    if (gearCount.trim() !== snap.gearCount) return true;
+    if (engine.trim() !== snap.engine) return true;
+    if (age.trim() !== snap.age) return true;
+    if (material.trim() !== snap.material) return true;
+    if (dimensions.trim() !== snap.dimensions) return true;
+    if (size !== snap.size) return true;
+    if (departmentSpec.trim() !== snap.departmentSpec) return true;
+    if (author.trim() !== snap.author) return true;
+    if (edition.trim() !== snap.edition) return true;
+    if (subject.trim() !== snap.subject) return true;
+    if (notesIncluded.trim() !== snap.notesIncluded) return true;
+    if (brokerage.trim() !== snap.brokerage) return true;
+    if (securityDeposit.trim() !== snap.securityDeposit) return true;
+    if (peopleCount !== snap.peopleCount) return true;
+    if (previewFitMode !== snap.previewFitMode) return true;
+    if (projectCourse.trim() !== snap.projectCourse) return true;
+    if (components.trim() !== snap.components) return true;
+    if (projectStatus !== snap.projectStatus) return true;
+    if (Object.keys(savedCropConfigs).length > 0) return true;
+
+    // Images comparison (clean non-placeholder URLs)
+    const cleanCurrentImgs = (images || []).filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+    if (cleanCurrentImgs.length !== snap.images.length) return true;
+    if (cleanCurrentImgs.some((img, idx) => img !== snap.images[idx])) return true;
+
+    return false;
+  }, [
+    editId, editingItem, title, category, price, condition, description,
+    locationSelect, customLocation, isNegotiable, brand, model, usageDuration,
+    accessories, gearCount, engine, age, material, dimensions, size, departmentSpec,
+    author, edition, subject, notesIncluded, brokerage, securityDeposit,
+    peopleCount, previewFitMode, projectCourse, components, projectStatus,
+    savedCropConfigs, images,
+  ]);
+  hasUnsavedEditsRef.current = hasUnsavedEdits;
 
   const hasFormContent = Boolean(
     hasRestoredDraft ||
@@ -546,14 +624,14 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     (images && images.length > 0)
   );
 
-  const hasUnsavedChanges = editingItem ? hasUnsavedEdits : hasFormContent;
+  const hasUnsavedChanges = Boolean(editId ? hasUnsavedEdits : hasFormContent);
 
   const showDiscardButton = hasUnsavedChanges;
 
   // Auto-save form data to storage whenever user inputs or updates details
   useEffect(() => {
     if (publishedItem) return; // Don't persist once published/updated
-    if (editId && !editingItem) return; // Wait until editingItem loads before saving edit draft
+    if (editId && (!editingItem || !hasUnsavedEdits || !isInitialEditLoadedRef.current)) return; // Wait until editingItem loads & user actually modifies details
 
     // In edit mode: only auto-save if user actually has unsaved edits
     if (editId) {
@@ -658,12 +736,16 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setErrors({});
     setPublishedItem(null);
     setHasRestoredDraft(false);
+    initialEditSnapshotRef.current = null;
+    isInitialEditLoadedRef.current = false;
   };
 
   const handleSellAnotherItem = () => {
     setPublishedItem(null);
     setEditingItem(null);
     loadedEditIdRef.current = null;
+    initialEditSnapshotRef.current = null;
+    isInitialEditLoadedRef.current = false;
     if (typeof window !== 'undefined' && window.location.search) {
       window.history.replaceState({}, '', '/publish');
     }
@@ -751,8 +833,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   useEffect(() => {
     if (!registerNavGuard) return;
 
-    if (hasUnsavedChanges && !isSubmitting && !publishedItem) {
+    if (hasUnsavedChanges && !isSubmitting && !publishedItem && !(editId && (!editingItem || !isInitialEditLoadedRef.current))) {
       return registerNavGuard((onConfirmLeave, targetPath) => {
+        // If navigating to the same edit page or another publish edit target, allow directly without discard prompt
+        if (targetPath && (targetPath.startsWith('/publish') || targetPath.includes('edit='))) {
+          if (typeof onConfirmLeave === 'function') onConfirmLeave();
+          return true;
+        }
         pendingNavigationRef.current = onConfirmLeave;
         setShowDiscardConfirmModal(true);
         return false;
@@ -760,7 +847,15 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     } else {
       return registerNavGuard(null);
     }
-  }, [registerNavGuard, hasUnsavedChanges, isSubmitting, publishedItem]);
+  }, [registerNavGuard, hasUnsavedChanges, isSubmitting, publishedItem, editId, editingItem]);
+
+  // If editId changes or initial edit is loading, dismiss any accidental discard modal
+  useEffect(() => {
+    if (showDiscardConfirmModal && editId && (!editingItem || !isInitialEditLoadedRef.current)) {
+      setShowDiscardConfirmModal(false);
+      pendingNavigationRef.current = null;
+    }
+  }, [showDiscardConfirmModal, editId, editingItem]);
 
   // Prevent accidental tab close or page reload when there are unsaved edits
   useEffect(() => {
@@ -907,10 +1002,18 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             if (!editDraft.description && (item.description || item.short_description)) {
               setDescription(item.description || item.short_description || '');
             }
+            initialEditSnapshotRef.current = buildItemSnapshot(item);
+            isInitialEditLoadedRef.current = true;
             setHasRestoredDraft(true);
           } else {
             applyDatabaseItemToForm(item);
             setHasRestoredDraft(false);
+          }
+        } else {
+          // If already loaded (e.g. found from products was loaded, and now dbItem arrives from getListingBySlug)
+          // and user hasn't made unsaved edits yet, smoothly update to authoritative dbItem
+          if (!hasUnsavedEditsRef.current) {
+            applyDatabaseItemToForm(item);
           }
         }
       };
@@ -927,8 +1030,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     } else if (!editId) {
       setEditingItem(null);
       loadedEditIdRef.current = null;
+      initialEditSnapshotRef.current = null;
+      isInitialEditLoadedRef.current = false;
     }
-  }, [editId, products, currentUser]);
+  }, [editId, products, currentUser, buildItemSnapshot]);
 
   const handleImageFiles = async (files) => {
     if (!files || files.length === 0) return;
