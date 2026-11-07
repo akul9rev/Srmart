@@ -461,9 +461,11 @@ export default function BrowsePage({ onNavigate }) {
       sessionStorage.removeItem('srmart_browse_scroll_pos');
       sessionStorage.removeItem('srmart_scroll_/browse');
       setVisibleCount(PAGE_SIZE);
+      setDisplayedProducts(freshSorted);
+      return;
     }
 
-    if (isFilterChange || !hasLoadedInitialSnapshotRef.current) {
+    if (!hasLoadedInitialSnapshotRef.current) {
       setDisplayedProducts(freshSorted);
       if (freshSorted.length > 0) {
         hasLoadedInitialSnapshotRef.current = true;
@@ -474,83 +476,20 @@ export default function BrowsePage({ onNavigate }) {
     setDisplayedProducts((prev) => {
       if (!prev || prev.length === 0) return freshSorted;
 
-      const cleanPrev = prev.filter((p) => p && p.id);
-      const deletedIds = getDeletedListingIds();
-      const displayedIdSet = new Set(cleanPrev.map((p) => String(p.id)));
+      // Keep exact sorted order from freshSorted, while reusing previous object references if identical
+      const prevMap = new Map((prev || []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
+      let hasAnyChange = prev.length !== freshSorted.length;
 
-      let hasAnyChange = false;
-
-      // 1. Preserve existing cards IN-PLACE preserving identical object references and positions (zero flicker)
-      const updatedInPlace = cleanPrev
-        .map((oldItem) => {
-          const fresh = freshSorted.find((f) => f && String(f.id) === String(oldItem.id));
-          if (!fresh) return oldItem;
-          if (areItemsIdentical(oldItem, fresh)) {
-            return oldItem; // Exact same reference - zero re-render!
-          }
-          hasAnyChange = true;
-          return { ...oldItem, ...fresh };
-        })
-        .filter((item) => {
-          if (!item || !item.id) return false;
-          const idStr = String(item.id).toLowerCase();
-          const slugStr = String(item.slug || '').toLowerCase();
-          const isDeletedOrSold =
-            item.isDeleted ||
-            item.photos_purged === true ||
-            item.specifications?.photos_purged === true ||
-            deletedIds.has(idStr) ||
-            (slugStr && deletedIds.has(slugStr)) ||
-            item.status === 'deleted' ||
-            item.status === 'hidden' ||
-            item.status === 'sold' ||
-            (item.status && item.status !== 'available');
-          if (isDeletedOrSold) hasAnyChange = true;
-          return !isDeletedOrSold;
-        });
-
-      // 2. Incoming items: partition into prepended (new/higher-ranked) and appended (paginated older)
-      const newItems = freshSorted.filter((f) => {
-        if (!f || !f.id) return false;
-        return !displayedIdSet.has(String(f.id));
-      });
-
-      if (newItems.length > 0) hasAnyChange = true;
-
-      if (!hasAnyChange) return prev; // Identical: skip re-rendering entirely!
-
-      if (newItems.length === 0) return updatedInPlace;
-      if (updatedInPlace.length === 0) return freshSorted;
-
-      const firstExistingId = String(updatedInPlace[0].id);
-      const firstExistingIndexInFresh = freshSorted.findIndex((f) => f && String(f.id) === firstExistingId);
-
-      const prepended = [];
-      const appended = [];
-
-      newItems.forEach((item) => {
-        const isOwn = isItemOwnedBy(item, currentUser?.id);
-        const freshIdx = freshSorted.findIndex((f) => f && String(f.id) === String(item.id));
-        const itemDate = item.created_at || item.createdAt || item.listedDate;
-        const itemTime = itemDate ? new Date(itemDate).getTime() : 0;
-        const isRecentPost = itemTime > 0 && (Date.now() - itemTime < 24 * 60 * 60 * 1000);
-
-        // Never prepend seller's own listings to the top of their own feed
-        // When sorting by price, maintain strict price progression
-        const isPriceSorted = sortBy === 'price-asc' || sortBy === 'price-desc';
-        const shouldPrepend = !isOwn && !isPriceSorted && (
-          (firstExistingIndexInFresh !== -1 && freshIdx !== -1 && freshIdx < firstExistingIndexInFresh) ||
-          (firstExistingIndexInFresh === -1 && isRecentPost)
-        );
-
-        if (shouldPrepend) {
-          prepended.push(item);
-        } else {
-          appended.push(item);
+      const ordered = freshSorted.map((freshItem) => {
+        const oldItem = prevMap.get(String(freshItem.id));
+        if (oldItem && areItemsIdentical(oldItem, freshItem)) {
+          return oldItem; // Exact same reference - zero re-render!
         }
+        hasAnyChange = true;
+        return freshItem;
       });
 
-      return [...prepended, ...updatedInPlace, ...appended];
+      return hasAnyChange ? ordered : prev;
     });
   }, [freshSorted, filterKey, currentUser?.id]);
 

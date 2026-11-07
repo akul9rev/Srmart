@@ -2343,8 +2343,10 @@ export function MarketplaceProvider({ children }) {
           const isMissingActiveItems = !hasCachedProducts || !Array.isArray(deltaResult);
 
           if (isMissingActiveItems) {
-            // Cold start or delta sync unavailable: perform paginated initial sync (strictly 18 items to conserve egress)
-            const fetchLimit = 18;
+            // Cold start or delta sync unavailable: fetch active campus listings (up to 100 items) so all 4 sort options have full catalog ordered upfront
+            const fetchLimit = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.length <= 100
+              ? Math.max(18, activeIds.length)
+              : 18;
             const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
               page: 1,
               limit: fetchLimit,
@@ -5508,8 +5510,10 @@ export function MarketplaceProvider({ children }) {
           }
         }
 
-        // Initial, manual, or full sync when cache is empty (strictly 18 items per page to conserve egress)
-        const fetchLimit = 18;
+        // Initial, manual, or full sync when cache is empty (up to 100 items so all 4 sort options have full catalog ordered upfront)
+        const fetchLimit = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.length <= 100
+          ? Math.max(18, activeIds.length)
+          : 18;
         const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
           page: 1,
           limit: fetchLimit,
