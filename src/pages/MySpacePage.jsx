@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { useMarketplace, getDeletedListingIds, saveProductsToLocalStorage } from '../context/MarketplaceContext';
+import { useMarketplace, getDeletedListingIds, unmarkListingAsDeletedLocal, saveProductsToLocalStorage } from '../context/MarketplaceContext';
 import { supabase } from '../lib/supabaseClient';
 import { listingService } from '../services/listingService';
 import { savedService } from '../services/savedService';
@@ -227,11 +227,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   // When visiting My Space or switching tabs, strictly verify and sync saved items
   // Guarded with in-flight lock, cooldown for auto-sync, and force override for tab switches
-  const syncSavedItems = useCallback((force = false, bypassCache = false) => {
+  const syncSavedItems = useCallback((force = false, bypassCache = true) => {
     if (!currentUser?.id) return;
     if (inFlightSyncRef.current && !force) return;
     const now = Date.now();
-    if (!force && now - lastSavedSyncTimeRef.current < 15000) {
+    if (!force && now - lastSavedSyncTimeRef.current < 5000) {
       return;
     }
     inFlightSyncRef.current = true;
@@ -244,6 +244,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       if (!Array.isArray(validSaved)) return;
       const validIds = validSaved.map((item) => String(item?.id)).filter(Boolean);
       const validSet = new Set(validIds.map((id) => id.toLowerCase()));
+
+      validSaved.forEach((p) => {
+        if (p?.id) {
+          unmarkListingAsDeletedLocal(p.id);
+          if (p.slug) unmarkListingAsDeletedLocal(p.slug);
+        }
+      });
 
       const prevIds = savedProductIdsRef.current || [];
       const idsChanged = prevIds.length !== validIds.length || prevIds.some((id, idx) => id !== validIds[idx]);
@@ -288,13 +295,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   useEffect(() => {
     if (currentUser?.id) {
-      if (activeTab === 'saved') {
-        syncSavedItems(true, true);
-      } else {
-        syncSavedItems(false, false);
-      }
+      syncSavedItems(true, true);
       if (typeof fetchMyListings === 'function') {
-        fetchMyListings(currentUser.id, activeTab === 'my-items').catch(() => {});
+        fetchMyListings(currentUser.id, true).catch(() => {});
       }
     }
   }, [currentUser?.id, activeTab, currentPath, syncSavedItems, fetchMyListings]);
@@ -660,7 +663,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   };
 
   const savedProducts = useMemo(() => {
-    const deletedIds = getDeletedListingIds();
     const productMap = new Map();
     (products || []).forEach((p) => {
       if (p && p.id) {
@@ -676,9 +678,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       const p = productMap.get(key);
       if (!p || !p.id) return;
       if (p.isDeleted || p.status === 'deleted' || p.status === 'hidden') return;
-      const idStr = String(p.id).toLowerCase();
-      const slugStr = String(p.slug || '').toLowerCase();
-      if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) return;
       if (isPastGracePeriod(p)) return;
       if (!result.some((existing) => String(existing.id) === String(p.id))) {
         result.push(p);
@@ -690,7 +689,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       if (!p || !p.id) return;
       const idStr = String(p.id).toLowerCase();
       const slugStr = String(p.slug || '').toLowerCase();
-      if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) return;
       if (p.isDeleted || p.status === 'deleted' || p.status === 'hidden') return;
       if (isPastGracePeriod(p)) return;
       const isSaved = (savedProductIds || []).some((id) => String(id).toLowerCase() === idStr || String(id).toLowerCase() === slugStr);
@@ -737,16 +735,15 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }, [products, savedProductIds, liveClock]);
   
   // My listed items (excluding deleted items)
-  const myListedItems = products.filter((p) => {
-    if (!p || !currentUser?.id) return false;
-    if (p.status === 'deleted' || p.status === 'hidden' || p.isDeleted) return false;
-    const deletedIds = getDeletedListingIds();
-    const idStr = String(p.id).toLowerCase();
-    const slugStr = String(p.slug || '').toLowerCase();
-    if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) return false;
-    const sellerId = p.seller?.id || p.seller_id;
-    return Boolean(sellerId && String(sellerId) === String(currentUser.id));
-  });
+  const myListedItems = useMemo(() => {
+    if (!currentUser?.id) return [];
+    return (products || []).filter((p) => {
+      if (!p) return false;
+      if (p.status === 'deleted' || p.status === 'hidden' || p.isDeleted) return false;
+      const sellerId = p.seller?.id || p.seller_id;
+      return Boolean(sellerId && String(sellerId) === String(currentUser.id));
+    });
+  }, [products, currentUser?.id]);
 
   // Active items (only available, strictly excluding sold, archived and deleted items)
   const activeItemsCount = myListedItems.filter(

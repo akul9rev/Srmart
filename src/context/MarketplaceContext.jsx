@@ -1918,13 +1918,6 @@ export function MarketplaceProvider({ children }) {
     }
 
     try {
-      const lastSavedSync = Number(localStorage.getItem(`srmart_saved_synced_${sessionUser.id}`) || '0');
-      const cachedSavedRaw = localStorage.getItem('srmart_saved_product_ids');
-      let cachedSavedIds = null;
-      if (cachedSavedRaw && (Date.now() - lastSavedSync < 6 * 60 * 60 * 1000)) {
-        try { cachedSavedIds = JSON.parse(cachedSavedRaw); } catch (e) {}
-      }
-
       const lastConvsSync = Number(localStorage.getItem(`srmart_convs_synced_${sessionUser.id}`) || '0');
       const cachedConvsRaw = localStorage.getItem(`srmart_conversations_${sessionUser.id}`);
       const hasFreshConvs = Boolean(cachedConvsRaw && (Date.now() - lastConvsSync < 5 * 60 * 1000));
@@ -1935,8 +1928,8 @@ export function MarketplaceProvider({ children }) {
           return convs;
         }).catch(() => null),
         notificationService.getNotifications(sessionUser.id, 20),
-        includeMyListings ? listingService.getMyListings(sessionUser.id).catch(() => []) : Promise.resolve(null),
-        Array.isArray(cachedSavedIds) ? Promise.resolve(cachedSavedIds) : savedService.getSavedListingIds(sessionUser.id, true).then((ids) => {
+        includeMyListings ? listingService.getMyListings(sessionUser.id, true).catch(() => []) : Promise.resolve(null),
+        savedService.getSavedListingIds(sessionUser.id, true).then((ids) => {
           try { localStorage.setItem(`srmart_saved_synced_${sessionUser.id}`, String(Date.now())); } catch (e) {}
           return ids;
         }).catch(() => []),
@@ -6067,7 +6060,8 @@ export function MarketplaceProvider({ children }) {
     if (!targetUserId || !isSupabaseConfigured) return [];
     try {
       const myListings = await listingService.getMyListings(targetUserId, bypassCache);
-      if (Array.isArray(myListings) && myListings.length > 0) {
+      if (Array.isArray(myListings)) {
+        const serverOwnedIds = new Set(myListings.map((p) => String(p.id).toLowerCase()));
         setProducts((prev) => {
           const map = new Map();
           (prev || []).forEach((p) => { if (p?.id) map.set(String(p.id), p); });
@@ -6076,9 +6070,19 @@ export function MarketplaceProvider({ children }) {
               const key = String(p.id);
               const prevItem = map.get(key) || {};
               map.set(key, { ...prevItem, ...p });
+              unmarkListingAsDeletedLocal(p.id);
+              if (p.slug) unmarkListingAsDeletedLocal(p.slug);
             }
           });
-          const merged = Array.from(map.values());
+          const merged = Array.from(map.values()).filter((p) => {
+            const pId = String(p?.id || '').toLowerCase();
+            const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
+            const isOwner = Boolean(targetUserId && sId === String(targetUserId).toLowerCase());
+            if (isOwner && !serverOwnedIds.has(pId)) {
+              return false;
+            }
+            return true;
+          });
           if (areProductListsEqual(prev, merged)) return prev;
           saveProductsToLocalStorage(merged);
           return merged;

@@ -22,7 +22,7 @@ const inFlightListingsRequests = new Map();
 const LISTINGS_QUERY_CACHE_TTL_MS = 90000;
 const myListingsCache = new Map();
 const inFlightMyListingsReq = new Map();
-const MY_LISTINGS_CACHE_TTL_MS = 120000;
+const MY_LISTINGS_CACHE_TTL_MS = 10000;
 const relatedListingsCache = new Map();
 const inFlightRelatedReq = new Map();
 const RELATED_LISTINGS_CACHE_TTL_MS = 90000;
@@ -580,6 +580,14 @@ export const listingService = {
       if (inFlightMyListingsReq.has(sellerKey)) {
         return inFlightMyListingsReq.get(sellerKey);
       }
+    } else {
+      myListingsCache.delete(sellerKey);
+      inFlightMyListingsReq.delete(sellerKey);
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(`srmart_my_listings_${sellerKey}`);
+        }
+      } catch (e) {}
     }
 
     const fetchPromise = (async () => {

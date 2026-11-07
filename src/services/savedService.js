@@ -12,11 +12,11 @@ function setBoundedCache(map, key, value, maxSize = 50) {
 
 const savedIdsCache = new Map();
 const inFlightSavedIdsReq = new Map();
-const SAVED_IDS_CACHE_TTL_MS = 30000;
+const SAVED_IDS_CACHE_TTL_MS = 10000;
 
 const savedListingsCache = new Map();
 const inFlightSavedListingsReq = new Map();
-const SAVED_LISTINGS_CACHE_TTL_MS = 30000;
+const SAVED_LISTINGS_CACHE_TTL_MS = 10000;
 
 export const savedService = {
   /**
@@ -80,6 +80,14 @@ export const savedService = {
       if (inFlightSavedIdsReq.has(userKey)) {
         return inFlightSavedIdsReq.get(userKey);
       }
+    } else {
+      savedIdsCache.delete(userKey);
+      inFlightSavedIdsReq.delete(userKey);
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(`srmart_saved_ids_${userKey}`);
+        }
+      } catch (e) {}
     }
 
     const fetchPromise = (async () => {
@@ -178,6 +186,14 @@ export const savedService = {
       if (inFlightSavedListingsReq.has(userKey)) {
         return inFlightSavedListingsReq.get(userKey);
       }
+    } else {
+      savedListingsCache.delete(userKey);
+      inFlightSavedListingsReq.delete(userKey);
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(`srmart_saved_items_${userKey}`);
+        }
+      } catch (e) {}
     }
 
     const fetchPromise = (async () => {
