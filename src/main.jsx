@@ -124,8 +124,14 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
         }
 
         if (recordedVersion !== newVersion) {
-          // New deployment detected: record new version and reload immediately
-          try { sessionStorage.setItem('srmart_sw_active_version', newVersion); } catch (e) {}
+          // New deployment detected: purge stale catalog and session caches then reload immediately
+          try {
+            sessionStorage.clear();
+            localStorage.removeItem('srmart_local_published_products');
+            localStorage.removeItem('srmart_last_sync_iso');
+            localStorage.removeItem('srmart_listings_last_fetch');
+            sessionStorage.setItem('srmart_sw_active_version', newVersion);
+          } catch (e) {}
           performAutoUpgradeReload();
         }
       }

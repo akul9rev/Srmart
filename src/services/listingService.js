@@ -28,7 +28,7 @@ const inFlightRelatedReq = new Map();
 const RELATED_LISTINGS_CACHE_TTL_MS = 90000;
 let activeIdsCache = null;
 let activeIdsCacheTime = 0;
-const ACTIVE_IDS_CACHE_TTL_MS = 300000;
+const ACTIVE_IDS_CACHE_TTL_MS = 15000;
 let feedPulseCache = null;
 let feedPulseCacheTime = 0;
 let inFlightPulsePromise = null;
@@ -516,6 +516,26 @@ export const listingService = {
   invalidateActiveIdsCache() {
     activeIdsCache = null;
     activeIdsCacheTime = 0;
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('srmart_sc_active_ids');
+      }
+    } catch (e) {}
+  },
+
+  /**
+   * Invalidate all in-memory and session-storage caches across listings, active IDs, and feed pulse
+   */
+  clearAllCaches() {
+    listingsQueryCache.clear();
+    listingSlugCache.clear();
+    myListingsCache.clear();
+    relatedListingsCache.clear();
+    activeIdsCache = null;
+    activeIdsCacheTime = 0;
+    feedPulseCache = null;
+    feedPulseCacheTime = 0;
+    clearSessionQueryCache();
   },
 
   /**
@@ -525,6 +545,15 @@ export const listingService = {
   async getActiveListingIds(bypassCache = false) {
     if (!isSupabaseConfigured) return [];
     const now = Date.now();
+    if (bypassCache) {
+      activeIdsCache = null;
+      activeIdsCacheTime = 0;
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem('srmart_sc_active_ids');
+        }
+      } catch (e) {}
+    }
     if (!bypassCache && activeIdsCache && (now - activeIdsCacheTime < ACTIVE_IDS_CACHE_TTL_MS)) {
       return activeIdsCache;
     }

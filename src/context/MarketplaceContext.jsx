@@ -70,9 +70,16 @@ export const setCachedProfile = (id, profileData) => {
 };
 
 // Clean legacy deleted listings storage on load so stale client flags never suppress active server items
+const CATALOG_SYNC_VERSION = 'v25_catalog_sync_v3';
 try {
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem('srmart_deleted_listing_ids');
+    if (localStorage.getItem('srmart_catalog_version') !== CATALOG_SYNC_VERSION) {
+      localStorage.removeItem(PRODUCTS_STORAGE_KEY);
+      localStorage.removeItem('srmart_last_sync_iso');
+      localStorage.removeItem('srmart_listings_last_fetch');
+      localStorage.setItem('srmart_catalog_version', CATALOG_SYNC_VERSION);
+    }
   }
 } catch (e) {}
 
@@ -2314,9 +2321,9 @@ export function MarketplaceProvider({ children }) {
 
           if (hasCachedProducts && lastSyncIso) {
             deltaResult = await listingService.getDeltaListings(lastSyncIso);
-            activeIds = await listingService.getActiveListingIds();
+            activeIds = await listingService.getActiveListingIds(true);
           } else {
-            activeIds = await listingService.getActiveListingIds();
+            activeIds = await listingService.getActiveListingIds(true);
           }
 
           if (Array.isArray(activeIds) && activeIds.length > 0) {
@@ -2333,9 +2340,11 @@ export function MarketplaceProvider({ children }) {
 
           const localIdSet = new Set((products || []).map((p) => String(p.id)));
           const activeIdSet = new Set(Array.isArray(activeIds) ? activeIds.map(String) : []);
-          const isMissingActiveItems = Array.isArray(activeIds) && activeIds.length > (products || []).length;
+          const isMissingActiveItems = !hasCachedProducts ||
+            !Array.isArray(deltaResult) ||
+            (Array.isArray(activeIds) && activeIds.length !== (products || []).length);
 
-          if (!hasCachedProducts || !Array.isArray(deltaResult) || isMissingActiveItems) {
+          if (isMissingActiveItems) {
             // Cold start, delta sync unavailable, or local cache missing active server items: perform initial sync
             const fetchLimit = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.length <= 60
               ? Math.max(18, activeIds.length)
@@ -2343,7 +2352,7 @@ export function MarketplaceProvider({ children }) {
             const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
               limit: fetchLimit,
               status: 'available',
-              bypassCache: isMissingActiveItems ? true : false
+              bypassCache: true
             });
             if (fetchErr) throw fetchErr;
 
