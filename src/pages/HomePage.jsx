@@ -62,6 +62,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     openUserProfileModal,
     listingsError,
     refreshListings,
+    checkFeedPulseAndSync,
   } = useMarketplace();
   const marketplaceRef = useRef(null);
 
@@ -260,6 +261,18 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       return [...updatedInPlace, ...fillers].slice(0, 6);
     });
   }, [freshTop6, filterKey, products]);
+
+  // Responsive Refresh on Navigation & Click: Instantly scrolls to top and adopts fresh listings
+  useEffect(() => {
+    const handleRefreshHome = () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setDisplayedHomeProducts(freshTop6);
+      checkFeedPulseAndSync?.(true);
+    };
+
+    window.addEventListener('srmart_refresh_home', handleRefreshHome);
+    return () => window.removeEventListener('srmart_refresh_home', handleRefreshHome);
+  }, [freshTop6, checkFeedPulseAndSync]);
 
   // Live Instant Marketplace Synchronization: Reflect real-time additions, updates, status changes, and deletions across all open tabs/apps
   useEffect(() => {

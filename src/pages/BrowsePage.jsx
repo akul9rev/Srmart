@@ -55,6 +55,7 @@ export default function BrowsePage({ onNavigate }) {
     loading,
     listingsError,
     refreshListings,
+    checkFeedPulseAndSync,
     fetchSortedListings,
     isDeepSearching,
     isLoadingMore,
@@ -460,6 +461,45 @@ export default function BrowsePage({ onNavigate }) {
     }
   };
 
+  // Responsive Refresh on Navigation & Click: Instantly scrolls to top and adopts fresh listings
+  useEffect(() => {
+    const handleRefreshBrowse = () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setDisplayedProducts(freshSorted);
+      checkFeedPulseAndSync?.(true);
+    };
+
+    window.addEventListener('srmart_refresh_browse', handleRefreshBrowse);
+    return () => window.removeEventListener('srmart_refresh_browse', handleRefreshBrowse);
+  }, [freshSorted, checkFeedPulseAndSync]);
+
+  // Quietly adopt deferred fresh listings whenever the user scrolls back to the top of the page
+  useEffect(() => {
+    let ticking = false;
+    const handleScrollTop = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const y = window.scrollY || window.pageYOffset || 0;
+        if (y < 80) {
+          setDisplayedProducts((prev) => {
+            if (!prev || prev.length === 0) return freshSorted;
+            const prevIds = new Set(prev.filter((p) => p && p.id).map((p) => String(p.id)));
+            const hasNew = (freshSorted || []).some((f) => f && f.id && !prevIds.has(String(f.id)));
+            if (hasNew) {
+              return freshSorted;
+            }
+            return prev;
+          });
+        }
+      });
+    };
+
+    window.addEventListener('scroll', handleScrollTop, { passive: true });
+    return () => window.removeEventListener('scroll', handleScrollTop);
+  }, [freshSorted]);
+
   useEffect(() => {
     const isFilterChange = prevFilterKeyRef.current !== filterKey;
     prevFilterKeyRef.current = filterKey;
@@ -509,7 +549,7 @@ export default function BrowsePage({ onNavigate }) {
         }
       });
 
-      // 2. Identify newly fetched pagination items
+      // 2. Identify newly fetched pagination items vs top-of-feed new items
       const trulyNew = (freshSorted || []).filter((f) => f && f.id && !prevIds.has(String(f.id)));
       if (trulyNew.length > 0) {
         // If user is paginating (visibleCount > prev.length or isLoadingMore), append to the bottom
@@ -517,7 +557,13 @@ export default function BrowsePage({ onNavigate }) {
           hasChanges = true;
           return [...updatedPrev, ...trulyNew];
         }
-        // Newly created items at the top are quietly deferred until next reload, filter change, or navigation
+        // If user is at or near the top of the feed (or just arrived/navigated), adopt new items immediately
+        const isNearTop = typeof window === 'undefined' || (window.scrollY || window.pageYOffset || 0) < 140;
+        if (isNearTop) {
+          hasChanges = true;
+          return [...trulyNew, ...updatedPrev];
+        }
+        // If user is scrolled down deep reading cards, quietly defer until user scrolls up or clicks navigation
       }
 
       return hasChanges ? updatedPrev : prev;
@@ -538,6 +584,7 @@ export default function BrowsePage({ onNavigate }) {
         const matchesSearch = !search || (item.title && String(item.title).toLowerCase().includes(search));
 
         if (matchesCat && matchesSearch) {
+          const isNearTop = typeof window === 'undefined' || (window.scrollY || window.pageYOffset || 0) < 140;
           // In-Place Update if item is already in displayedProducts (e.g. re-listed or re-activated)
           setDisplayedProducts((prev) => {
             const cleanPrev = (prev || []).filter((p) => p && p.id);
@@ -546,8 +593,11 @@ export default function BrowsePage({ onNavigate }) {
                 (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug)) ? { ...p, ...item } : p
               );
             }
-            // Quiet Discovery: Do not inject into active feed to prevent layout shifts.
-            // New listings will quietly appear on reload, filter change, or navigation.
+            // If near top of feed or newly navigated, quietly inject at the top
+            if (isNearTop) {
+              return [item, ...cleanPrev];
+            }
+            // If scrolled down deep: quietly defer until user scrolls up or clicks navigation
             return prev;
           });
         }

@@ -5567,6 +5567,70 @@ export function MarketplaceProvider({ children }) {
     return inFlightRefreshPromiseRef.current;
   };
 
+  /**
+   * Fast, 0-egress Edge Pulse Checker on Navigation & Click.
+   * Hits Cloudflare Edge /api/feed-pulse (~65 bytes). If campus feed has updated,
+   * performs a precision delta sync so new posts arrive on navigation and clicks without F5 reload.
+   */
+  const checkFeedPulseAndSync = useCallback(async (force = false) => {
+    if (!isSupabaseConfigured) return;
+    try {
+      const pulse = await listingService.getFeedPulse(force);
+      if (!pulse) return;
+      const currentLocal = feedPulseRef.current;
+      const hasChanged = force ||
+        (!currentLocal.v && !currentLocal.head) ||
+        (pulse.v && pulse.v !== currentLocal.v) ||
+        (pulse.c !== undefined && currentLocal.c !== undefined && pulse.c !== currentLocal.c) ||
+        (pulse.head && pulse.head !== currentLocal.head);
+
+      if (hasChanged) {
+        feedPulseRef.current = pulse;
+        const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
+        if (lastSyncIso) {
+          const delta = await listingService.getDeltaListings(lastSyncIso);
+          if (Array.isArray(delta) && delta.length > 0) {
+            const nextSyncIso = new Date().toISOString();
+            try {
+              localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
+              localStorage.setItem('srmart_listings_last_fetch', String(Date.now()));
+              sessionStorage.setItem('srmart_listings_last_fetch', String(Date.now()));
+            } catch (e) {}
+
+            setProducts((prev) => {
+              const map = new Map((prev || []).map((p) => [String(p.id), p]));
+              delta.forEach((d) => {
+                if (d && d.id) {
+                  if (d.status === 'available') {
+                    const existing = map.get(String(d.id)) || {};
+                    const mergedItem = { ...existing, ...d };
+                    map.set(String(d.id), mergedItem);
+                    try {
+                      window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'INSERT', listing: mergedItem } }));
+                    } catch (e) {}
+                  } else {
+                    const isOwner = Boolean(currentUser?.id && String(d.seller_id) === String(currentUser.id));
+                    if (!isOwner) {
+                      map.delete(String(d.id));
+                    }
+                  }
+                }
+              });
+              const merged = Array.from(map.values());
+              updateFeedPulseBaseline(merged);
+              saveProductsToLocalStorage(merged);
+              return merged;
+            });
+            return;
+          }
+        }
+        refreshListings(true).catch(() => {});
+      }
+    } catch (e) {
+      console.warn('checkFeedPulseAndSync error:', e);
+    }
+  }, [currentUser?.id]);
+
   const toggleSaveProduct = async (productId, explicitProductObj = null) => {
     if (!currentUser) {
       openAuthModal();
@@ -7096,6 +7160,7 @@ export function MarketplaceProvider({ children }) {
         isOnline,
         listingsError,
         refreshListings,
+        checkFeedPulseAndSync,
         refreshUserData,
         fetchMyListings,
       }}

@@ -22,10 +22,17 @@ import ErrorBoundary from './components/ErrorBoundary';
 export const preloadRoute = () => {};
 
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage }) {
-  const { toast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode } = useMarketplace();
+  const { toast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, checkFeedPulseAndSync } = useMarketplace();
   useScrollRestoration(currentPath, isAppInitializing);
 
   const cleanPath = (currentPath || '/').split('?')[0];
+
+  // Quietly check for new campus posts on route navigation
+  useEffect(() => {
+    if (cleanPath === '/' || cleanPath === '/browse') {
+      checkFeedPulseAndSync?.();
+    }
+  }, [cleanPath, checkFeedPulseAndSync]);
   const isAuthRoute = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
   const isForgotPasswordPage = cleanPath === '/forgot-password';
   const isRecovery = isAuthRoute && (
@@ -409,6 +416,10 @@ export default function App() {
     if (fullCurrent === path && currentPath === path) {
       if (path === '/publish') {
         window.dispatchEvent(new CustomEvent('srmart_reset_publish'));
+      } else if (path === '/browse') {
+        window.dispatchEvent(new CustomEvent('srmart_refresh_browse'));
+      } else if (path === '/' || path === '') {
+        window.dispatchEvent(new CustomEvent('srmart_refresh_home'));
       }
       return;
     }

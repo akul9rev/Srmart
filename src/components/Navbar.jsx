@@ -25,6 +25,9 @@ export default function Navbar({ currentPath, onNavigate }) {
         sessionStorage.removeItem('srmart_browse_scroll_pos');
         sessionStorage.removeItem('srmart_scroll_/browse');
       } catch {}
+      window.dispatchEvent(new CustomEvent('srmart_refresh_browse'));
+    } else if (path === '/' || path === '') {
+      window.dispatchEvent(new CustomEvent('srmart_refresh_home'));
     }
     if (typeof onNavigate === 'function') {
       onNavigate(path);
