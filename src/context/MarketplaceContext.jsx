@@ -420,18 +420,33 @@ export function MarketplaceProvider({ children }) {
       const next = prev.map((sessionItem) => {
         if (!sessionItem || !sessionItem.id) return sessionItem;
         const latest = productsMap.get(String(sessionItem.id));
-        if (!latest) return sessionItem;
+        if (!latest) {
+          // Item was deleted or removed from products: maintain card slot with unavailable state during active session
+          if (sessionItem.status !== 'unavailable' || !sessionItem.isDeleted) {
+            hasAnyChanges = true;
+            return { ...sessionItem, status: 'unavailable', isDeleted: true };
+          }
+          return sessionItem;
+        }
+
+        const isDeletedNow = Boolean(latest.isDeleted || latest.status === 'deleted' || latest.status === 'hidden' || latest.status === 'unavailable');
+        const targetStatus = isDeletedNow ? 'unavailable' : latest.status;
 
         if (
-          sessionItem.status !== latest.status ||
-          sessionItem.isDeleted !== latest.isDeleted ||
+          sessionItem.status !== targetStatus ||
+          sessionItem.isDeleted !== isDeletedNow ||
           sessionItem.price !== latest.price ||
           sessionItem.title !== latest.title ||
           sessionItem.sold_at !== latest.sold_at ||
           sessionItem.photos_purged !== latest.photos_purged
         ) {
           hasAnyChanges = true;
-          return { ...sessionItem, ...latest };
+          return {
+            ...sessionItem,
+            ...latest,
+            status: targetStatus,
+            isDeleted: isDeletedNow,
+          };
         }
         return sessionItem;
       });
@@ -7118,16 +7133,7 @@ export function MarketplaceProvider({ children }) {
           : (Array.isArray(products) ? products.filter((p) => p && !p.isDeleted && String(p.status || '').toLowerCase().trim() === 'available') : []));
 
     return sourceList.filter((product) => {
-      if (!product || product.isDeleted) return false;
-      const idStr = String(product.id).toLowerCase();
-      const slugStr = String(product.slug || '').toLowerCase();
-      if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) {
-        return false;
-      }
-
-      const s = String(product.status || '').toLowerCase().trim();
-      // Keep available items and items marked sold in this session feed
-      if (s !== 'available' && s !== 'sold') return false;
+      if (!product) return false;
 
       const cat = String(selectedCategory || 'All').trim().toLowerCase();
       const matchesCategory =
