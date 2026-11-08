@@ -35,23 +35,6 @@ function areItemsIdentical(a, b) {
   );
 }
 
-const isItemUnavailableOrSold = (item, deletedIds = null) => {
-  if (!item || !item.id) return true;
-  const idStr = String(item.id).toLowerCase();
-  const slugStr = String(item.slug || '').toLowerCase();
-  if (deletedIds && (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr)))) {
-    return true;
-  }
-  const s = String(item.status || '').toLowerCase().trim();
-  if (s === 'sold' || s === 'deleted' || s === 'hidden' || s === 'unavailable') {
-    return true;
-  }
-  if (item.isDeleted || item.photos_purged === true || item.specifications?.photos_purged === true) {
-    return true;
-  }
-  return false;
-};
-
 const PAGE_SIZE = 18;
 const INITIAL_VISIBLE_COUNT = PAGE_SIZE;
 
@@ -519,36 +502,33 @@ export default function BrowsePage({ onNavigate }) {
       const prevIds = new Set(prev.filter((p) => p && p.id).map((p) => String(p.id)));
 
       let hasChanges = false;
-      const deletedIds = getDeletedListingIds();
 
-      // 1. Maintain locked card order & in-place updates. If an item was marked sold, deleted, or removed, filter it out immediately!
-      const updatedPrev = [];
-      for (const oldItem of prev) {
-        if (!oldItem || !oldItem.id) {
-          hasChanges = true;
-          continue;
-        }
-        if (isItemUnavailableOrSold(oldItem, deletedIds)) {
-          hasChanges = true;
-          continue;
-        }
+      // 1. Maintain locked card order & in-place updates.
+      // Zero Layout Shift: While browsing, keep the card slot in-place with "Sold Out" or "Unavailable" overlay badge
+      // so there are no sudden layout shifts. The item will quietly disappear when the page is reloaded or navigated.
+      const updatedPrev = prev.map((oldItem) => {
+        if (!oldItem || !oldItem.id) return oldItem;
         const freshItem = freshMap.get(String(oldItem.id));
         if (freshItem) {
-          if (isItemUnavailableOrSold(freshItem, deletedIds)) {
-            hasChanges = true;
-            continue;
-          }
           if (areItemsIdentical(oldItem, freshItem)) {
-            updatedPrev.push(oldItem);
-          } else {
-            hasChanges = true;
-            updatedPrev.push({ ...oldItem, ...freshItem });
+            return oldItem;
           }
-        } else {
-          // Item was removed, deleted, or marked sold in background: drop from feed immediately
           hasChanges = true;
+          return { ...oldItem, ...freshItem };
+        } else {
+          // Item was removed, deleted or marked sold in background: keep slot rock-solid with sold/unavailable state
+          const targetStatus = oldItem.status === 'sold' ? 'sold' : 'unavailable';
+          if (oldItem.status !== targetStatus || (targetStatus === 'unavailable' && !oldItem.isDeleted)) {
+            hasChanges = true;
+            return {
+              ...oldItem,
+              status: targetStatus,
+              isDeleted: targetStatus === 'unavailable',
+            };
+          }
+          return oldItem;
         }
-      }
+      });
 
       // 2. Identify newly fetched pagination items
       const trulyNew = (freshSorted || []).filter((f) => f && f.id && !prevIds.has(String(f.id)));
@@ -603,14 +583,19 @@ export default function BrowsePage({ onNavigate }) {
           item.photos_purged === true ||
           item.specifications?.photos_purged === true;
 
+        // In-Place Live Update: Preserve card slot with "Sold Out" or "Unavailable" badge without layout shifts
         setDisplayedProducts((prev) => {
-          if (isSoldOrDeleted) {
-            return (prev || []).filter(
-              (p) => p && String(p.id) !== String(item.id) && String(p.slug || '') !== String(item.slug || '')
-            );
-          }
           return (prev || []).map((p) => {
             if (p && (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) {
+              if (isSoldOrDeleted) {
+                const targetStatus = item.status === 'sold' ? 'sold' : 'deleted';
+                return {
+                  ...p,
+                  ...item,
+                  status: targetStatus,
+                  isDeleted: targetStatus === 'deleted' || targetStatus === 'hidden' || targetStatus === 'unavailable',
+                };
+              }
               return { ...p, ...item };
             }
             return p;
@@ -618,41 +603,50 @@ export default function BrowsePage({ onNavigate }) {
         });
       } else if (data.action === 'STATUS' && data.listingId) {
         const idStr = String(data.listingId).toLowerCase();
-        const s = String(data.status || '').toLowerCase().trim();
-        if (s === 'sold' || s === 'deleted' || s === 'hidden' || s === 'unavailable') {
-          // Immediately purge sold/deleted item from browse feed
-          setDisplayedProducts((prev) =>
-            (prev || []).filter(
-              (p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr
-            )
-          );
-        } else if (s === 'available') {
-          setDisplayedProducts((prev) =>
-            (prev || []).map((p) => {
-              if (p && (String(p.id).toLowerCase() === idStr || String(p.slug || '').toLowerCase() === idStr)) {
-                return { ...p, status: 'available', isDeleted: false };
-              }
-              return p;
-            })
-          );
-        }
+        // In-Place Status Change: Display "Sold Out" or "Unavailable" overlay badge without shifting surrounding cards
+        setDisplayedProducts((prev) => {
+          return (prev || []).map((p) => {
+            if (p && (String(p.id).toLowerCase() === idStr || String(p.slug || '').toLowerCase() === idStr)) {
+              const targetStatus = data.status || 'sold';
+              const isUnavailable = targetStatus === 'deleted' || targetStatus === 'hidden' || targetStatus === 'unavailable';
+              return {
+                ...p,
+                status: targetStatus,
+                isDeleted: isUnavailable,
+              };
+            }
+            return p;
+          });
+        });
       } else if (data.action === 'DELETE' && data.listingId) {
         const idStr = String(data.listingId).toLowerCase();
-        // Immediately purge deleted item from browse feed
-        setDisplayedProducts((prev) =>
-          (prev || []).filter(
-            (p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr
-          )
-        );
+        // In-Place Deletion Badge: Keep the card slot intact and mark as unavailable so layout does not collapse
+        setDisplayedProducts((prev) => {
+          return (prev || []).map((p) => {
+            if (p && (String(p.id).toLowerCase() === idStr || String(p.slug || '').toLowerCase() === idStr)) {
+              return {
+                ...p,
+                status: 'deleted',
+                isDeleted: true,
+              };
+            }
+            return p;
+          });
+        });
       } else if (data.action === 'EXPIRE_SOLD' && Array.isArray(data.expiredIds)) {
         const expiredSet = new Set(data.expiredIds.map((id) => String(id).toLowerCase()));
         setDisplayedProducts((prev) =>
-          (prev || []).filter(
-            (p) =>
-              p &&
-              !expiredSet.has(String(p.id).toLowerCase()) &&
-              !expiredSet.has(String(p.slug || '').toLowerCase())
-          )
+          (prev || []).map((p) => {
+            if (p && (expiredSet.has(String(p.id).toLowerCase()) || expiredSet.has(String(p.slug || '').toLowerCase()))) {
+              return {
+                ...p,
+                status: 'unavailable',
+                isDeleted: true,
+                photos_purged: true,
+              };
+            }
+            return p;
+          })
         );
       }
     };
