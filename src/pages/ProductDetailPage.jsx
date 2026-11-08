@@ -557,14 +557,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       return ['/images/placeholder.svg'];
     }
 
-    const realImages = product?.images && product.images.length > 0
-      ? product.images.map((img) => {
-          return typeof img === 'string' ? img : (img?.image_url || '/images/placeholder.svg');
-        })
-      : [];
+    const rawList = Array.isArray(product?.images) ? product.images : [];
+    const validGalleryImages = rawList
+      .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+      .filter((u) => typeof u === 'string' && u.trim() && !u.includes('placeholder.svg') && !u.includes('placeholder'));
 
-    let imgs = realImages.length > 0
-      ? realImages
+    let imgs = validGalleryImages.length > 0
+      ? validGalleryImages
       : (() => {
           const candidates = [
             product?.cover_image_url,

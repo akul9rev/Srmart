@@ -149,6 +149,28 @@ export const listingService = {
   },
 
   /**
+   * Helper: Normalize any CDN, Edge proxy, or custom domain URL back to canonical Supabase Storage URL
+   * to guarantee deterministic 1:1 database row comparisons and zero duplicate/deleted images
+   */
+  normalizeStorageUrl(url) {
+    if (!url || typeof url !== 'string') return url;
+    const trimmed = url.trim();
+    if (trimmed.startsWith('data:') || trimmed.startsWith('blob:') || trimmed.startsWith('/images/')) {
+      return trimmed;
+    }
+    try {
+      const parsed = new URL(trimmed);
+      const pathname = parsed.pathname;
+      if (pathname.includes('/storage/v1/object/public/') || pathname.includes('/storage/v1/render/image/public/')) {
+        const supabaseHost = (typeof supabaseUrl !== 'undefined' && supabaseUrl) ? new URL(supabaseUrl).host : 'rnqdoziuhzkwfekkodll.supabase.co';
+        const cleanPath = pathname.replace('/storage/v1/render/image/public/', '/storage/v1/object/public/');
+        return `https://${supabaseHost}${cleanPath}`;
+      }
+    } catch (e) {}
+    return trimmed;
+  },
+
+  /**
    * Helper: Strip any raw base64 or oversized binary payloads from specifications
    * to guarantee zero base64 bytes enter Postgres
    */
@@ -962,8 +984,9 @@ export const listingService = {
       // If already a public HTTP URL, verify it is hosted on trusted storage
       if (typeof item === 'string' && item.startsWith('http')) {
         if (this.isTrustedImageUrl(item)) {
-          uploadedUrls.push(item);
-          cache.set(item, item);
+          const canonical = this.normalizeStorageUrl(item);
+          uploadedUrls.push(canonical);
+          cache.set(item, canonical);
         }
         continue;
       }
@@ -1049,15 +1072,19 @@ export const listingService = {
     for (const [key, val] of Object.entries(coverViewImagesMap)) {
       if (!val) continue;
       if (cache.has(val)) {
-        result[key] = cache.get(val);
+        result[key] = this.normalizeStorageUrl(cache.get(val));
       } else if (typeof val === 'string' && val.startsWith('data:image/')) {
         try {
           const uploaded = await this.uploadImages(userId, [val], cache);
           if (uploaded && uploaded.length > 0) {
-            result[key] = uploaded[0];
+            result[key] = this.normalizeStorageUrl(uploaded[0]);
           }
         } catch (e) {
           console.warn('Cover view images map upload notice:', e);
+        }
+      } else if (typeof val === 'string' && val.startsWith('http')) {
+        if (this.isTrustedImageUrl(val)) {
+          result[key] = this.normalizeStorageUrl(val);
         }
       }
     }
@@ -1212,25 +1239,25 @@ export const listingService = {
       const targetCoverImage = listingData.specifications?.coverImage || listingData.coverImage;
       if (targetCoverImage) {
         if (uploadCache.has(targetCoverImage)) {
-          uploadedCoverUrl = uploadCache.get(targetCoverImage);
+          uploadedCoverUrl = this.normalizeStorageUrl(uploadCache.get(targetCoverImage));
         } else if (typeof targetCoverImage === 'string' && targetCoverImage.startsWith('data:image/')) {
           // If matches any sourceImage that was already uploaded, reuse its URL
           const matchIdx = sourceImages.findIndex((si) => si === targetCoverImage);
           if (matchIdx !== -1 && finalUrls[matchIdx]) {
-            uploadedCoverUrl = finalUrls[matchIdx];
+            uploadedCoverUrl = this.normalizeStorageUrl(finalUrls[matchIdx]);
             uploadCache.set(targetCoverImage, uploadedCoverUrl);
           } else {
             try {
               const coverUploads = await this.uploadImages(effectiveSellerId, [targetCoverImage], uploadCache);
               if (coverUploads && coverUploads.length > 0) {
-                uploadedCoverUrl = coverUploads[0];
+                uploadedCoverUrl = this.normalizeStorageUrl(coverUploads[0]);
               }
             } catch (coverErr) {
               console.warn('Cover view image storage upload notice:', coverErr);
             }
           }
         } else if (this.isTrustedImageUrl(targetCoverImage)) {
-          uploadedCoverUrl = targetCoverImage;
+          uploadedCoverUrl = this.normalizeStorageUrl(targetCoverImage);
         }
       }
 
@@ -1243,12 +1270,13 @@ export const listingService = {
           const o = origs[i];
           if (!o) continue;
           if (uploadCache.has(o)) {
-            resolvedOrigs[i] = uploadCache.get(o);
+            resolvedOrigs[i] = this.normalizeStorageUrl(uploadCache.get(o));
           } else if (sourceImages[i] && o === sourceImages[i] && finalUrls[i]) {
-            resolvedOrigs[i] = finalUrls[i];
-            uploadCache.set(o, finalUrls[i]);
+            const canonical = this.normalizeStorageUrl(finalUrls[i]);
+            resolvedOrigs[i] = canonical;
+            uploadCache.set(o, canonical);
           } else if (typeof o === 'string' && this.isTrustedImageUrl(o)) {
-            resolvedOrigs[i] = o;
+            resolvedOrigs[i] = this.normalizeStorageUrl(o);
           } else if (typeof o === 'string' && o.startsWith('data:image/')) {
             neededUploads.push({ index: i, item: o });
           }
@@ -1263,7 +1291,7 @@ export const listingService = {
             );
             neededUploads.forEach((nu, idx) => {
               if (newlyUploaded[idx]) {
-                resolvedOrigs[nu.index] = newlyUploaded[idx];
+                resolvedOrigs[nu.index] = this.normalizeStorageUrl(newlyUploaded[idx]);
               }
             });
           } catch (origErr) {
@@ -1379,25 +1407,29 @@ export const listingService = {
             .order('sort_order', { ascending: true })
             .limit(10);
 
-          // Deduplicate incoming images array
+          // Deduplicate incoming images array with normalized canonical URLs
           const rawIncoming = updatedFields.images;
           const dedupedIncoming = [];
           const seenIncoming = new Set();
           for (const img of rawIncoming) {
-            if (img && !seenIncoming.has(img)) {
-              seenIncoming.add(img);
-              dedupedIncoming.push(img);
+            if (img) {
+              const norm = typeof img === 'string' && img.startsWith('http') ? this.normalizeStorageUrl(img) : img;
+              if (!seenIncoming.has(norm)) {
+                seenIncoming.add(norm);
+                dedupedIncoming.push(norm);
+              }
             }
           }
 
           finalUrls = await this.uploadImages(activeUser.id, dedupedIncoming, uploadCache);
           if (finalUrls && finalUrls.length > 0) {
-            // Strictly unique URLs to avoid duplicate rows in listing_images
-            const targetUrls = Array.from(new Set(finalUrls)).slice(0, 5);
+            // Strictly unique canonical URLs to avoid duplicate rows in listing_images
+            const canonicalFinalUrls = finalUrls.map((u) => this.normalizeStorageUrl(u));
+            const targetUrls = Array.from(new Set(canonicalFinalUrls)).slice(0, 5);
             const existingRows = Array.isArray(existingImgRows) ? existingImgRows : [];
 
-            // Compare existing database rows with targetUrls
-            const existingUrls = existingRows.map((r) => r.image_url);
+            // Compare existing database rows with targetUrls using canonical storage URLs
+            const existingUrls = existingRows.map((r) => this.normalizeStorageUrl(r.image_url));
             const isIdentical = existingUrls.length === targetUrls.length &&
               existingUrls.every((u, idx) => u === targetUrls[idx]);
 
@@ -1405,13 +1437,17 @@ export const listingService = {
             if (!isIdentical) {
               const existingByUrl = new Map();
               existingRows.forEach((r) => {
-                if (r?.image_url && !existingByUrl.has(r.image_url)) {
-                  existingByUrl.set(r.image_url, r);
+                const normUrl = this.normalizeStorageUrl(r?.image_url);
+                if (normUrl && !existingByUrl.has(normUrl)) {
+                  existingByUrl.set(normUrl, r);
                 }
               });
 
               const targetUrlsSet = new Set(targetUrls);
-              const rowsToRemove = existingRows.filter((r) => r?.image_url && !targetUrlsSet.has(r.image_url));
+              const rowsToRemove = existingRows.filter((r) => {
+                const normUrl = this.normalizeStorageUrl(r?.image_url);
+                return normUrl && !targetUrlsSet.has(normUrl);
+              });
               const rowsToUpdate = [];
               const recordsToInsert = [];
 
@@ -1431,40 +1467,41 @@ export const listingService = {
               });
 
               // 1. Two-pass sort_order update on existing image rows to eliminate unique index collisions:
-              // Pass 1: Temporarily shift changing rows to a high offset (1000+) so they vacate low sort orders (0..9)
-              for (const item of rowsToUpdate) {
-                await supabase
+              // Pass 1: Temporarily shift changing rows to a high offset (1000 + i) so they vacate low sort orders (0..9)
+              for (let i = 0; i < rowsToUpdate.length; i++) {
+                const item = rowsToUpdate[i];
+                const { error: tempErr } = await supabase
                   .from('listing_images')
-                  .update({ sort_order: item.sort_order + 1000 })
-                  .eq('id', item.id)
-                  .catch((e) => console.warn('listing_images temp sort_order notice:', e));
+                  .update({ sort_order: 1000 + i })
+                  .eq('id', item.id);
+                if (tempErr) console.warn('listing_images temp sort_order notice:', tempErr);
               }
 
               // Pass 2: Set final target sort_order (0, 1, 2...)
               for (const item of rowsToUpdate) {
-                await supabase
+                const { error: finalErr } = await supabase
                   .from('listing_images')
                   .update({ sort_order: item.sort_order })
-                  .eq('id', item.id)
-                  .catch((e) => console.warn('listing_images sort_order update notice:', e));
+                  .eq('id', item.id);
+                if (finalErr) console.warn('listing_images sort_order update notice:', finalErr);
               }
 
               // 2. Insert any newly added image rows
               if (recordsToInsert.length > 0) {
-                await supabase
+                const { error: insErr } = await supabase
                   .from('listing_images')
-                  .insert(recordsToInsert)
-                  .catch((e) => console.warn('listing_images insert notice:', e));
+                  .insert(recordsToInsert);
+                if (insErr) console.warn('listing_images insert notice:', insErr);
               }
 
               // 3. Remove only rows explicitly deleted by the user from this listing (never blind delete all)
               if (rowsToRemove.length > 0) {
                 const idsToRemove = rowsToRemove.map((r) => r.id);
-                await supabase
+                const { error: delErr } = await supabase
                   .from('listing_images')
                   .delete()
-                  .in('id', idsToRemove)
-                  .catch((e) => console.warn('listing_images remove notice:', e));
+                  .in('id', idsToRemove);
+                if (delErr) console.warn('listing_images remove notice:', delErr);
               }
             }
           }
@@ -1498,18 +1535,18 @@ export const listingService = {
           const targetCover = finalSpecifications.coverImage || updatedFields.coverImage;
           if (targetCover) {
             if (uploadCache.has(targetCover)) {
-              finalSpecifications.coverImage = uploadCache.get(targetCover);
+              finalSpecifications.coverImage = this.normalizeStorageUrl(uploadCache.get(targetCover));
             } else if (typeof targetCover === 'string' && targetCover.startsWith('data:image/')) {
               const coverUploads = await this.uploadImages(activeUser.id, [targetCover], uploadCache);
               if (coverUploads && coverUploads.length > 0) {
-                finalSpecifications.coverImage = coverUploads[0];
+                finalSpecifications.coverImage = this.normalizeStorageUrl(coverUploads[0]);
               }
             } else if (typeof targetCover === 'string' && this.isTrustedImageUrl(targetCover)) {
-              finalSpecifications.coverImage = targetCover;
+              finalSpecifications.coverImage = this.normalizeStorageUrl(targetCover);
             }
           }
           if (!finalSpecifications.coverImage && finalUrls[0]) {
-            finalSpecifications.coverImage = finalUrls[0];
+            finalSpecifications.coverImage = this.normalizeStorageUrl(finalUrls[0]);
           }
           if (finalSpecifications.originalImages && Array.isArray(finalSpecifications.originalImages)) {
             const origs = finalSpecifications.originalImages;
@@ -1519,12 +1556,13 @@ export const listingService = {
               const o = origs[i];
               if (!o) continue;
               if (uploadCache.has(o)) {
-                resolvedOrigs[i] = uploadCache.get(o);
+                resolvedOrigs[i] = this.normalizeStorageUrl(uploadCache.get(o));
               } else if (updatedFields.images && updatedFields.images[i] && o === updatedFields.images[i] && finalUrls[i]) {
-                resolvedOrigs[i] = finalUrls[i];
-                uploadCache.set(o, finalUrls[i]);
+                const can = this.normalizeStorageUrl(finalUrls[i]);
+                resolvedOrigs[i] = can;
+                uploadCache.set(o, can);
               } else if (typeof o === 'string' && this.isTrustedImageUrl(o)) {
-                resolvedOrigs[i] = o;
+                resolvedOrigs[i] = this.normalizeStorageUrl(o);
               } else if (typeof o === 'string' && o.startsWith('data:image/')) {
                 neededOrigUploads.push({ index: i, item: o });
               }
@@ -1536,7 +1574,7 @@ export const listingService = {
                 uploadCache
               );
               neededOrigUploads.forEach((nu, idx) => {
-                if (newlyUp[idx]) resolvedOrigs[nu.index] = newlyUp[idx];
+                if (newlyUp[idx]) resolvedOrigs[nu.index] = this.normalizeStorageUrl(newlyUp[idx]);
               });
             }
             finalSpecifications.originalImages = resolvedOrigs.filter(Boolean);

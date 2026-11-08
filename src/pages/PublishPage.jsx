@@ -477,9 +477,12 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       const savedOriginals = (found.specifications?.originalImages || found.originalImages || found.original_images || [])
         .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
         .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
-      const cleanOriginals = Array.isArray(savedOriginals) && savedOriginals.length > 0
-        ? savedOriginals.slice(0, MAX_IMAGES)
-        : loadedImgs;
+      const cleanOriginals = loadedImgs.map((img, i) => {
+        if (savedOriginals && savedOriginals[i] && !savedOriginals[i].includes('placeholder')) {
+          return savedOriginals[i];
+        }
+        return img;
+      });
 
       setImages(loadedImgs);
       setOriginalImages(cleanOriginals);
@@ -501,11 +504,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             cleanCoverViews[k] = v;
           }
         });
-      }
-      const rawCoverVal = found.coverImage || found.cover_image_url || found.specifications?.coverImage;
-      const coverVal = typeof rawCoverVal === 'string' ? rawCoverVal : (rawCoverVal?.image_url || null);
-      if (!cleanCoverViews[0] && coverVal && typeof coverVal === 'string' && !coverVal.includes('placeholder')) {
-        cleanCoverViews[0] = coverVal;
       }
       setCoverViewImages(cleanCoverViews);
     } else {
@@ -1072,7 +1070,34 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             if (!hasUnsavedEditsRef.current) {
               applyDatabaseItemToForm(item);
             } else {
-              // User already started editing before dbItem arrived: update baseline snapshot so diffs are accurate
+              // User already started editing before dbItem arrived:
+              // Reconcile photos: If preliminary state only had 1 photo or missing gallery photos,
+              // restore the complete photo set from the authoritative DB item so photos are never lost!
+              setImages((currentImgs) => {
+                const hasLocalUploads = (currentImgs || []).some(
+                  (img) => typeof img === 'string' && (img.startsWith('data:') || img.startsWith('blob:'))
+                );
+                if (!hasLocalUploads && (!currentImgs || currentImgs.length <= 1) && Array.isArray(item.images) && item.images.length > 1) {
+                  const rawFoundImgs = item.images
+                    .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+                    .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+                  if (rawFoundImgs.length > 1) {
+                    const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
+                    const savedOriginals = (item.specifications?.originalImages || item.originalImages || [])
+                      .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+                      .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+                    const cleanOriginals = loadedImgs.map((img, i) => {
+                      return (savedOriginals && savedOriginals[i] && !savedOriginals[i].includes('placeholder')) ? savedOriginals[i] : img;
+                    });
+                    setOriginalImages(cleanOriginals);
+                    if (item.specifications?.coverViewConfigs) setCoverViewConfigs(item.specifications.coverViewConfigs);
+                    if (item.specifications?.savedCropConfigs) setSavedCropConfigs(item.specifications.savedCropConfigs);
+                    if (item.specifications?.coverViewImages) setCoverViewImages(item.specifications.coverViewImages);
+                    return loadedImgs;
+                  }
+                }
+                return currentImgs;
+              });
               initialEditSnapshotRef.current = buildItemSnapshot(item);
             }
           }
@@ -1487,17 +1512,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       });
 
       const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
-      const rawActiveCoverImage = 
-        coverViewImages[safeCoverIndex] || 
-        (safeCoverIndex === 0 ? (editingItem?.coverImage || editingItem?.cover_image_url || editingItem?.specifications?.coverImage) : null) ||
-        images[safeCoverIndex] ||
-        reorderedImages[0] ||
-        null;
-      const activeCoverImage = rawActiveCoverImage && typeof rawActiveCoverImage === 'string' && !rawActiveCoverImage.includes('placeholder')
-        ? rawActiveCoverImage
-        : null;
-
-      const cleanCoverImage = activeCoverImage || (reorderedImages.length > 0 ? reorderedImages[0] : '/images/placeholder.svg');
+      const cleanCoverImage = (reorderedImages.length > 0 ? reorderedImages[0] : '/images/placeholder.svg');
       const defaultImage = cleanCoverImage;
 
       // Remap Cover View configs & images to new reordered indices so cover view stays strictly pinned to its photo
@@ -1511,8 +1526,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           reorderedCoverViewImages[newIdx] = coverViewImages[origIdx];
         }
       });
-      if (activeCoverImage) {
-        reorderedCoverViewImages[0] = activeCoverImage;
+      const customCoverViewForActive = coverViewImages[safeCoverIndex];
+      if (customCoverViewForActive && typeof customCoverViewForActive === 'string' && !customCoverViewForActive.includes('placeholder')) {
+        reorderedCoverViewImages[0] = customCoverViewForActive;
       }
 
       const finalPickupLocation = locationSelect === 'Custom'
@@ -2496,7 +2512,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                       const hasCustomCoverView = Boolean(coverViewImages[index]);
                       return (
                         <div
-                          key={index}
+                          key={typeof imgSrc === 'string' && imgSrc ? `${imgSrc.slice(-30)}_${index}` : `img_${index}`}
                           className={`relative aspect-square rounded-2xl overflow-hidden group transition-all bg-[#0b0d09] ${isCover
                               ? 'border-2 border-[#70D100] shadow-[0_0_15px_rgba(112,209,0,0.3)] scale-[1.02]'
                               : 'border border-white/15 hover:border-white/40'
