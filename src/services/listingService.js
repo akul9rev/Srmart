@@ -1403,47 +1403,58 @@ export const listingService = {
 
             // Only perform mutations on listing_images if photos actually changed!
             if (!isIdentical) {
-              try {
-                const { error: delErr } = await supabase
+              const existingByUrl = new Map();
+              existingRows.forEach((r) => {
+                if (r?.image_url && !existingByUrl.has(r.image_url)) {
+                  existingByUrl.set(r.image_url, r);
+                }
+              });
+
+              const targetUrlsSet = new Set(targetUrls);
+              const rowsToRemove = existingRows.filter((r) => r?.image_url && !targetUrlsSet.has(r.image_url));
+              const rowsToUpdate = [];
+              const recordsToInsert = [];
+
+              targetUrls.forEach((url, newSortOrder) => {
+                const existingRow = existingByUrl.get(url);
+                if (existingRow) {
+                  if (existingRow.sort_order !== newSortOrder) {
+                    rowsToUpdate.push({ id: existingRow.id, sort_order: newSortOrder });
+                  }
+                } else {
+                  recordsToInsert.push({
+                    listing_id: targetUuid,
+                    image_url: url,
+                    sort_order: newSortOrder,
+                  });
+                }
+              });
+
+              // 1. Update sort_orders on existing image rows in-place (atomic and trigger-safe)
+              for (const item of rowsToUpdate) {
+                await supabase
+                  .from('listing_images')
+                  .update({ sort_order: item.sort_order })
+                  .eq('id', item.id)
+                  .catch((e) => console.warn('listing_images sort_order update notice:', e));
+              }
+
+              // 2. Insert any newly added image rows
+              if (recordsToInsert.length > 0) {
+                await supabase
+                  .from('listing_images')
+                  .insert(recordsToInsert)
+                  .catch((e) => console.warn('listing_images insert notice:', e));
+              }
+
+              // 3. Remove only rows explicitly deleted by the user from this listing (never blind delete all)
+              if (rowsToRemove.length > 0) {
+                const idsToRemove = rowsToRemove.map((r) => r.id);
+                await supabase
                   .from('listing_images')
                   .delete()
-                  .eq('listing_id', targetUuid);
-                if (delErr) {
-                  console.warn('Notice deleting old listing_images:', delErr.message);
-                }
-              } catch (dErr) {
-                console.warn('Notice in delete listing_images:', dErr);
-              }
-
-              const insertRecords = targetUrls.map((url, index) => ({
-                listing_id: targetUuid,
-                image_url: url,
-                sort_order: index,
-              }));
-
-              if (insertRecords.length > 0) {
-                const { error: insErr } = await supabase
-                  .from('listing_images')
-                  .insert(insertRecords);
-                if (insErr) {
-                  console.warn('Notice inserting listing_images, attempting upsert fallback:', insErr.message);
-                  await supabase
-                    .from('listing_images')
-                    .upsert(insertRecords, { onConflict: 'listing_id, image_url' })
-                    .catch((e) => console.warn('listing_images upsert notice:', e));
-                }
-              }
-
-              // Safely clean up old physical storage files that are no longer part of this listing
-              if (Array.isArray(existingImgRows) && existingImgRows.length > 0) {
-                const targetUrlsSet = new Set(targetUrls);
-                const urlsToRemove = existingImgRows
-                  .map((row) => row?.image_url)
-                  .filter((url) => url && typeof url === 'string' && !targetUrlsSet.has(url));
-
-                if (urlsToRemove.length > 0) {
-                  deleteStorageFiles(urlsToRemove, 'listing-images').catch(() => {});
-                }
+                  .in('id', idsToRemove)
+                  .catch((e) => console.warn('listing_images remove notice:', e));
               }
             }
           }

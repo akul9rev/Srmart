@@ -113,6 +113,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const [copiedLink, setCopiedLink] = useState(false);
   const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
   const loadedEditIdRef = React.useRef(null);
+  const isAuthoritativeLoadedRef = React.useRef(false);
+  const productsRef = React.useRef(products);
+  productsRef.current = products;
   const initialEditSnapshotRef = React.useRef(null);
   const isInitialEditLoadedRef = React.useRef(false);
   const isDiscardedRef = React.useRef(false);
@@ -364,6 +367,14 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
       .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
     const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
+    const cleanCoverViews = {};
+    if (specs.coverViewImages && typeof specs.coverViewImages === 'object') {
+      Object.entries(specs.coverViewImages).forEach(([k, v]) => {
+        if (v && typeof v === 'string' && !v.includes('placeholder')) {
+          cleanCoverViews[k] = v;
+        }
+      });
+    }
 
     return {
       title: (found.title || '').trim(),
@@ -396,6 +407,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       components: (found.components || specs.components || '').trim(),
       projectStatus: found.projectStatus || specs.projectStatus || 'Tested & Working',
       images: loadedImgs,
+      coverIndex: 0,
+      coverViewImages: cleanCoverViews,
+      coverViewConfigs: (specs.coverViewConfigs && typeof specs.coverViewConfigs === 'object') ? specs.coverViewConfigs : {},
     };
   }, []);
 
@@ -495,11 +509,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       }
       setCoverViewImages(cleanCoverViews);
     } else {
-      setImages([]);
-      setOriginalImages([]);
-      setCoverViewImages({});
-      setCoverViewConfigs({});
-      setSavedCropConfigs({});
+      // Never wipe already loaded gallery photos if an incomplete item snapshot is passed
+      setImages((prev) => (prev && prev.length > 0 ? prev : []));
+      setOriginalImages((prev) => (prev && prev.length > 0 ? prev : []));
     }
 
     setPreviewFitMode(found.fitMode || found.fit_mode || specs.fitMode || 'cover');
@@ -583,6 +595,25 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (projectStatus !== snap.projectStatus) return true;
     if (Object.keys(savedCropConfigs).length > 0) return true;
 
+    // Cover selection comparison
+    if (coverIndex !== (snap.coverIndex ?? 0)) return true;
+
+    // Cover View images comparison
+    const currentCoverViews = coverViewImages || {};
+    const snapCoverViews = snap.coverViewImages || {};
+    const currentCvKeys = Object.keys(currentCoverViews).filter((k) => Boolean(currentCoverViews[k]));
+    const snapCvKeys = Object.keys(snapCoverViews).filter((k) => Boolean(snapCoverViews[k]));
+    if (currentCvKeys.length !== snapCvKeys.length) return true;
+    if (currentCvKeys.some((k) => currentCoverViews[k] !== snapCoverViews[k])) return true;
+
+    // Cover View configs comparison
+    const currentCvConfigs = coverViewConfigs || {};
+    const snapCvConfigs = snap.coverViewConfigs || {};
+    const currentCfgKeys = Object.keys(currentCvConfigs).filter((k) => Boolean(currentCvConfigs[k]));
+    const snapCfgKeys = Object.keys(snapCvConfigs).filter((k) => Boolean(snapCvConfigs[k]));
+    if (currentCfgKeys.length !== snapCfgKeys.length) return true;
+    if (currentCfgKeys.some((k) => JSON.stringify(currentCvConfigs[k]) !== JSON.stringify(snapCvConfigs[k]))) return true;
+
     // Images comparison (clean non-placeholder URLs)
     const cleanCurrentImgs = (images || []).filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
     if (cleanCurrentImgs.length !== snap.images.length) return true;
@@ -595,7 +626,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     accessories, gearCount, engine, age, material, dimensions, size, departmentSpec,
     author, edition, subject, notesIncluded, brokerage, securityDeposit,
     peopleCount, previewFitMode, projectCourse, components, projectStatus,
-    savedCropConfigs, images,
+    savedCropConfigs, images, coverIndex, coverViewImages, coverViewConfigs,
   ]);
   hasUnsavedEditsRef.current = hasUnsavedEdits;
 
@@ -924,9 +955,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   useEffect(() => {
     if (editId) {
       const cleanEdit = decodeURIComponent(String(editId)).trim().toLowerCase();
-      let found = null;
-      if (products && products.length > 0) {
-        found = products.find(
+      let initialFound = null;
+      if (productsRef.current && productsRef.current.length > 0) {
+        initialFound = productsRef.current.find(
           (p) =>
             p &&
             (String(p.id).toLowerCase() === cleanEdit ||
@@ -934,7 +965,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         );
       }
 
-      const applyLoadedItem = (item) => {
+      const applyLoadedItem = (item, isAuthoritative = false) => {
         if (!item) return;
         const sellerId = item.seller?.id || item.seller_id;
         const isOwner = Boolean(
@@ -984,6 +1015,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         // Only populate if this editId has not been loaded yet in this session
         if (loadedEditIdRef.current !== item.id) {
           loadedEditIdRef.current = item.id;
+          if (isAuthoritative) {
+            isAuthoritativeLoadedRef.current = true;
+          }
 
           const discardKey = `discarded_draft_${item.id}`;
           const isPermanentlyDiscarded = (() => {
@@ -1009,6 +1043,17 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
           if (editDraft) {
             applyDraftToForm(editDraft);
+            // If draft had no photos (e.g. textOnly draft saved to avoid quota), preserve photos from DB item!
+            if (!editDraft.images || !Array.isArray(editDraft.images) || editDraft.images.length === 0) {
+              const rawFoundImgs = (Array.isArray(item.images) ? item.images : (item.image ? [item.image] : []))
+                .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+                .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+              if (rawFoundImgs.length > 0) {
+                const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
+                setImages(loadedImgs);
+                setOriginalImages(loadedImgs);
+              }
+            }
             if (!editDraft.description && (item.description || item.short_description)) {
               setDescription(item.description || item.short_description || '');
             }
@@ -1020,30 +1065,38 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             setHasRestoredDraft(false);
           }
         } else {
-          // If already loaded (e.g. found from products was loaded, and now dbItem arrives from getListingBySlug)
-          // and user hasn't made unsaved edits yet, smoothly update to authoritative dbItem
-          if (!hasUnsavedEditsRef.current) {
-            applyDatabaseItemToForm(item);
+          // If already loaded (e.g. initial preview from products was loaded, and now dbItem arrives from getListingBySlug)
+          // only apply authoritative database item if the user hasn't made unsaved edits yet
+          if (isAuthoritative && !isAuthoritativeLoadedRef.current) {
+            isAuthoritativeLoadedRef.current = true;
+            if (!hasUnsavedEditsRef.current) {
+              applyDatabaseItemToForm(item);
+            } else {
+              // User already started editing before dbItem arrived: update baseline snapshot so diffs are accurate
+              initialEditSnapshotRef.current = buildItemSnapshot(item);
+            }
           }
         }
       };
 
-      if (found) {
-        applyLoadedItem(found);
+      // Check in-memory products as quick preliminary display while authoritative DB record fetches
+      if (initialFound && !loadedEditIdRef.current) {
+        applyLoadedItem(initialFound, false);
       }
-      // Always fetch the complete listing by slug/ID from the database to guarantee the full description is loaded
+      // Always fetch the complete authoritative listing by slug/ID from the database
       listingService.getListingBySlug(cleanEdit, true).then((dbItem) => {
         if (dbItem) {
-          applyLoadedItem(dbItem);
+          applyLoadedItem(dbItem, true);
         }
       }).catch(() => {});
     } else if (!editId) {
       setEditingItem(null);
       loadedEditIdRef.current = null;
+      isAuthoritativeLoadedRef.current = false;
       initialEditSnapshotRef.current = null;
       isInitialEditLoadedRef.current = false;
     }
-  }, [editId, products, currentUser, buildItemSnapshot]);
+  }, [editId, currentUser, buildItemSnapshot]);
 
   const handleImageFiles = async (files) => {
     if (!files || files.length === 0) return;
@@ -1436,10 +1489,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
       const rawActiveCoverImage = 
         coverViewImages[safeCoverIndex] || 
-        coverViewImages[0] ||
-        (editingItem?.coverImage && !editingItem.coverImage.includes('placeholder') ? editingItem.coverImage : null) ||
-        (editingItem?.cover_image_url && !editingItem.cover_image_url.includes('placeholder') ? editingItem.cover_image_url : null) ||
-        (editingItem?.specifications?.coverImage && !editingItem.specifications.coverImage.includes('placeholder') ? editingItem.specifications.coverImage : null) ||
+        (safeCoverIndex === 0 ? (editingItem?.coverImage || editingItem?.cover_image_url || editingItem?.specifications?.coverImage) : null) ||
+        images[safeCoverIndex] ||
+        reorderedImages[0] ||
         null;
       const activeCoverImage = rawActiveCoverImage && typeof rawActiveCoverImage === 'string' && !rawActiveCoverImage.includes('placeholder')
         ? rawActiveCoverImage
@@ -1448,14 +1500,19 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       const cleanCoverImage = activeCoverImage || (reorderedImages.length > 0 ? reorderedImages[0] : '/images/placeholder.svg');
       const defaultImage = cleanCoverImage;
 
-      const cleanCoverViewImages = {};
-      Object.entries(coverViewImages || {}).forEach(([k, v]) => {
-        if (v && typeof v === 'string' && !v.includes('placeholder')) {
-          cleanCoverViewImages[k] = v;
+      // Remap Cover View configs & images to new reordered indices so cover view stays strictly pinned to its photo
+      const reorderedCoverViewConfigs = {};
+      const reorderedCoverViewImages = {};
+      reorderedIndices.forEach((origIdx, newIdx) => {
+        if (coverViewConfigs[origIdx]) {
+          reorderedCoverViewConfigs[newIdx] = coverViewConfigs[origIdx];
+        }
+        if (coverViewImages[origIdx] && typeof coverViewImages[origIdx] === 'string' && !coverViewImages[origIdx].includes('placeholder')) {
+          reorderedCoverViewImages[newIdx] = coverViewImages[origIdx];
         }
       });
       if (activeCoverImage) {
-        cleanCoverViewImages[safeCoverIndex] = activeCoverImage;
+        reorderedCoverViewImages[0] = activeCoverImage;
       }
 
       const finalPickupLocation = locationSelect === 'Custom'
@@ -1535,9 +1592,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           fitMode: previewFitMode,
           originalImages: (reorderedOriginalImages || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length <= 2048),
           savedCropConfigs: reorderedCropConfigs,
-          coverViewConfigs,
+          coverViewConfigs: reorderedCoverViewConfigs,
           coverViewImages: Object.fromEntries(
-            Object.entries(cleanCoverViewImages || {}).filter(([_, v]) => typeof v === 'string' && !v.startsWith('data:image/') && v.length <= 2048)
+            Object.entries(reorderedCoverViewImages || {}).filter(([_, v]) => typeof v === 'string' && !v.startsWith('data:image/') && v.length <= 2048)
           ),
           coverImage: cleanCoverImage,
           ...categorySpecs,
