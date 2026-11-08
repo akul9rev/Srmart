@@ -1,12 +1,12 @@
 /**
  * High-Definition Balanced Client-Side HTML5 Canvas Image Compressor
- * - Resizes images to max 1280px and converts to visually lossless WebP (~80-140 KB).
- * - Multi-pass ceiling: if initial output exceeds 220 KB, gently tightens quality while maintaining >= 0.70.
+ * - Resizes images to max 1600px and converts to visually lossless WebP (~100-180 KB).
+ * - Multi-pass ceiling: if initial output exceeds 300 KB, gently tightens quality while maintaining >= 0.76.
  * - Delivers crisp, retina-ready display across mobile and desktop without compression artifacts.
  * - Drastically conserves Supabase Storage while preventing image degradation.
  * - Automatically falls back to JPEG on legacy browsers without WebP support.
  */
-export async function compressImage(file, maxWidth = 1280, quality = 0.82, maxSizeBytes = 220000) {
+export async function compressImage(file, maxWidth = 1600, quality = 0.85, maxSizeBytes = 300000) {
   if (!file || typeof file !== 'object' || !(file instanceof Blob) || (typeof file.type === 'string' && !file.type.startsWith('image/'))) {
     return file;
   }
@@ -61,9 +61,9 @@ export async function compressImage(file, maxWidth = 1280, quality = 0.82, maxSi
           canvas.toBlob(
             (blob) => {
               if (blob && blob.size > 0) {
-                // If the compressed output exceeds maxSizeBytes (e.g. 220KB), gently tighten without dropping below crisp 0.70 floor
-                if (blob.size > maxSizeBytes && q > 0.72) {
-                  tryExport(format, ext, Math.max(0.70, q - 0.08));
+                // If the compressed output exceeds maxSizeBytes (e.g. 300KB), gently tighten without dropping below crisp 0.76 floor
+                if (blob.size > maxSizeBytes && q > 0.78) {
+                  tryExport(format, ext, Math.max(0.76, q - 0.06));
                   return;
                 }
 

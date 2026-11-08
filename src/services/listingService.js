@@ -1000,7 +1000,7 @@ export const listingService = {
       let fileToUpload;
 
       if (item instanceof File) {
-        fileToUpload = await compressImage(item, 1280, 0.82);
+        fileToUpload = await compressImage(item, 1600, 0.85);
       } else if (typeof item === 'string' && item.startsWith('data:image')) {
         // Convert Base64 dataUrl directly to File blob without re-compressing (eliminates multi-pass quality loss!)
         try {
