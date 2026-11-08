@@ -8,6 +8,9 @@ export default function MobileNav({ currentPath, onNavigate }) {
   const { unreadUsersCount, unreadConversationsCount, toggleChatDrawer, currentUser, setSelectedCategory } = useMarketplace();
   const unreadCount = (unreadUsersCount !== undefined ? unreadUsersCount : unreadConversationsCount) || 0;
 
+  const navPath = currentPath || (typeof window !== 'undefined' ? (window.location.pathname + window.location.search) : '/');
+  const cleanPath = (navPath.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/').toLowerCase();
+
   const navItems = [
     {
       id: 'home',
