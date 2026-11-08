@@ -21,6 +21,7 @@ export default function CoverViewModal({
   initialConfig = null,
   onClose,
   onSave,
+  onOpenCrop = null,
 }) {
   const [imageLoaded, setImageLoaded] = useState(false);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
@@ -447,14 +448,14 @@ export default function CoverViewModal({
         className="w-full max-w-xl bg-[#0c0e09] border border-white/15 rounded-[22px] shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header: Clean, refined title without extraneous buttons */}
+        {/* Header: Clean, clear purpose */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-bold text-white tracking-wide">
-              Cover View
+              Frame Cover Photo
             </h3>
-            <span className="text-[11px] sm:text-xs text-white/50 font-normal">
-              (this will be your thumbnail)
+            <span className="text-[10px] sm:text-xs text-[#70D100] font-medium bg-[#70D100]/15 px-2 py-0.5 rounded-full border border-[#70D100]/30 select-none">
+              Feed Card Preview
             </span>
           </div>
 
@@ -587,15 +588,30 @@ export default function CoverViewModal({
           )}
         </div>
 
-        {/* Footer: Reset, Cancel, Set Cover */}
+        {/* Footer: Reset, Optional Fine Crop, Cancel, Save */}
         <div className="flex items-center justify-between px-5 py-3 border-t border-white/10 bg-[#090b07]">
-          <button
-            type="button"
-            onClick={handleReset}
-            className="text-white/60 hover:text-white text-xs font-medium px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            Reset
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleReset}
+              className="text-white/60 hover:text-white text-xs font-medium px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              Reset
+            </button>
+            {typeof onOpenCrop === 'function' && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof onClose === 'function') onClose();
+                  onOpenCrop();
+                }}
+                className="text-white/60 hover:text-[#70D100] text-xs font-medium px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer"
+                title="Crop photo dimensions"
+              >
+                Fine Crop
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
             <button
@@ -610,7 +626,7 @@ export default function CoverViewModal({
               onClick={handleSave}
               className="px-5 py-1.5 bg-[#70D100] hover:bg-[#5eb000] text-black text-xs font-bold rounded-lg transition-all cursor-pointer shadow active:scale-95"
             >
-              Set Cover
+              Save Framing
             </button>
           </div>
         </div>
