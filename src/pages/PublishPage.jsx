@@ -69,6 +69,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const [originalImages, setOriginalImages] = useState([]);
   const [coverIndex, setCoverIndex] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [draggedThumbIdx, setDraggedThumbIdx] = useState(null);
+  const [dragOverThumbIdx, setDragOverThumbIdx] = useState(null);
   const [isCompressing, setIsCompressing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = React.useRef(false);
@@ -177,6 +179,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setCropSuccessToast(true);
     setTimeout(() => setCropSuccessToast(false), 2800);
   };
+
+  const handleCloseCoverModal = useCallback(() => {
+    setIsCoverModalOpen(false);
+  }, []);
 
   useEffect(() => {
     const reordered = getReorderedImages();
@@ -1305,6 +1311,83 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   const handleSetCover = (index) => {
     setCoverIndex(index);
+    setPreviewActiveImageIndex(0);
+  };
+
+  const handleThumbDragStart = (e, index) => {
+    setDraggedThumbIdx(index);
+    try {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(index));
+    } catch (err) {}
+  };
+
+  const handleThumbDragOver = (e, index) => {
+    e.preventDefault();
+    try {
+      e.dataTransfer.dropEffect = 'move';
+    } catch (err) {}
+    if (dragOverThumbIdx !== index) {
+      setDragOverThumbIdx(index);
+    }
+  };
+
+  const handleThumbDragLeave = () => {
+    setDragOverThumbIdx(null);
+  };
+
+  const handleThumbDragEnd = () => {
+    setDraggedThumbIdx(null);
+    setDragOverThumbIdx(null);
+  };
+
+  const handleThumbDrop = (e, targetIndex) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const sourceIndex = draggedThumbIdx;
+    setDraggedThumbIdx(null);
+    setDragOverThumbIdx(null);
+
+    if (sourceIndex === null || sourceIndex === undefined || sourceIndex === targetIndex) return;
+    if (sourceIndex < 0 || targetIndex < 0 || sourceIndex >= images.length || targetIndex >= images.length) return;
+
+    const reorderArr = (arr) => {
+      const copy = [...arr];
+      const [moved] = copy.splice(sourceIndex, 1);
+      copy.splice(targetIndex, 0, moved);
+      return copy;
+    };
+
+    const remapObj = (obj) => {
+      const arr = [];
+      for (let i = 0; i < images.length; i++) {
+        arr.push(obj[i] ?? null);
+      }
+      const [moved] = arr.splice(sourceIndex, 1);
+      arr.splice(targetIndex, 0, moved);
+      const next = {};
+      arr.forEach((v, idx) => {
+        if (v !== null && v !== undefined) next[idx] = v;
+      });
+      return next;
+    };
+
+    setImages((prev) => reorderArr(prev));
+    setOriginalImages((prev) => reorderArr(prev));
+    setSavedCropConfigs((prev) => remapObj(prev));
+    setCoverViewImages((prev) => remapObj(prev));
+    setCoverViewConfigs((prev) => remapObj(prev));
+
+    // If source item was the cover, coverIndex moves to targetIndex.
+    // If dragged into slot 0, it becomes the new cover!
+    setCoverIndex((prev) => {
+      if (prev === sourceIndex) return targetIndex;
+      if (targetIndex === 0) return 0;
+      if (sourceIndex < prev && targetIndex >= prev) return prev - 1;
+      if (sourceIndex > prev && targetIndex <= prev) return prev + 1;
+      return prev;
+    });
+    setPreviewActiveImageIndex(0);
   };
 
   const getFullPhoto = (targetIdx) => {
@@ -1979,7 +2062,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     }`}
                 >
                   <img
-                    src={getReorderedImages()[previewActiveImageIndex] || getReorderedImages()[0] || '/images/placeholder.svg'}
+                    src={
+                      (previewActiveImageIndex === 0 && coverViewImages[(coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0])
+                        ? coverViewImages[(coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0]
+                        : (getReorderedImages()[previewActiveImageIndex] || getReorderedImages()[0] || '/images/placeholder.svg')
+                    }
                     alt={title || 'Product'}
                     onLoad={(e) => {
                       const { naturalWidth, naturalHeight } = e.target;
@@ -2514,10 +2601,22 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                       const isCover = index === coverIndex;
                       const displaySrc = coverViewImages[index] || imgSrc;
                       const hasCustomCoverView = Boolean(coverViewImages[index]);
+                      const isDraggedOver = dragOverThumbIdx === index;
+                      const isCurrentlyDragged = draggedThumbIdx === index;
                       return (
                         <div
                           key={typeof imgSrc === 'string' && imgSrc ? `${imgSrc.slice(-30)}_${index}` : `img_${index}`}
-                          className={`relative aspect-square rounded-2xl overflow-hidden group transition-all bg-[#0b0d09] ${isCover
+                          draggable={true}
+                          onDragStart={(e) => handleThumbDragStart(e, index)}
+                          onDragOver={(e) => handleThumbDragOver(e, index)}
+                          onDragLeave={handleThumbDragLeave}
+                          onDrop={(e) => handleThumbDrop(e, index)}
+                          onDragEnd={handleThumbDragEnd}
+                          className={`relative aspect-square rounded-2xl overflow-hidden group transition-all bg-[#0b0d09] cursor-grab active:cursor-grabbing ${
+                            isCurrentlyDragged ? 'opacity-40 scale-95 border-dashed border-white/50' : ''
+                          } ${
+                            isDraggedOver ? 'ring-2 ring-[#70D100] scale-105 shadow-lg' : ''
+                          } ${isCover
                               ? 'border-2 border-[#70D100] shadow-[0_0_15px_rgba(112,209,0,0.3)] scale-[1.02]'
                               : 'border border-white/15 hover:border-white/40'
                             }`}
@@ -2525,9 +2624,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                           <img
                             src={displaySrc}
                             alt={`Photo ${index + 1}`}
+                            draggable={false}
                             onClick={() => setCropTargetIndex(index)}
                             className="w-full h-full object-cover select-none transition-all duration-300 group-hover:scale-105 cursor-pointer"
-                            title="Click to crop photo"
+                            title="Click to crop photo (drag card to reorder/set cover)"
                           />
 
                           {/* Top Gradient for contrast (visible on mobile web app, hover-only on desktop website) */}
@@ -3055,7 +3155,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
             initialConfig={
               coverViewConfigs[safeCoverIndex] || null
             }
-            onClose={() => setIsCoverModalOpen(false)}
+            onClose={handleCloseCoverModal}
             onSave={handleSaveCoverView}
           />
         );

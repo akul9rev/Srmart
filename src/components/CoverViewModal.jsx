@@ -31,6 +31,8 @@ export default function CoverViewModal({
   const imgRef = useRef(null);
   const dragStateRef = useRef(null);
   const handlePointerMoveRef = useRef(null);
+  const prevIsOpenRef = useRef(false);
+  const prevImageUrlRef = useRef(null);
 
   // Compute default centered 1:1 square crop (cannot exceed photo's min dimension)
   const getDefaultCrop = useCallback((nw, nh) => {
@@ -46,74 +48,90 @@ export default function CoverViewModal({
     return { x: normX, y: normY, width: normW, height: normH };
   }, []);
 
-  // Initialize on open: restore saved preference if exists, otherwise show default centered crop
+  // Initialize ONLY on opening or when imageUrl changes.
+  // CRITICAL: Must NEVER re-run while modal is actively open, preventing crop from dragging/resetting back to default!
   useEffect(() => {
-    if (isOpen && imageUrl) {
-      setImageLoaded(false);
-      const optimizedUrl = getOptimizedImageUrl(imageUrl);
-      const img = new Image();
-      if (typeof optimizedUrl === 'string' && !optimizedUrl.startsWith('data:')) {
-        img.crossOrigin = 'anonymous';
-      }
-      img.onload = () => {
-        const nw = img.naturalWidth;
-        const nh = img.naturalHeight;
-        setNaturalSize({ width: nw, height: nh });
-
-        const savedCrop = initialConfig?.crop || initialConfig;
-        if (
-          savedCrop &&
-          typeof savedCrop.x === 'number' &&
-          typeof savedCrop.y === 'number' &&
-          typeof savedCrop.width === 'number' &&
-          typeof savedCrop.height === 'number' &&
-          savedCrop.width > 0 &&
-          savedCrop.height > 0
-        ) {
-          const maxSquarePx = Math.min(nw, nh);
-          const minSquarePx = Math.max(60, Math.round(maxSquarePx * 0.2));
-          const currentSizePx = Math.max(minSquarePx, Math.min(maxSquarePx, Math.round(savedCrop.width * nw)));
-          const safeW = currentSizePx / nw;
-          const safeH = currentSizePx / nh;
-          const safeX = Math.max(0, Math.min(1 - safeW, savedCrop.x));
-          const safeY = Math.max(0, Math.min(1 - safeH, savedCrop.y));
-          setCrop({
-            x: safeX,
-            y: safeY,
-            width: safeW,
-            height: safeH,
-          });
-        } else {
-          setCrop(getDefaultCrop(nw, nh));
-        }
-
-        setImageLoaded(true);
-      };
-      img.onerror = () => {
-        setImageLoaded(true);
-      };
-      img.src = optimizedUrl;
-      document.body.style.overflow = 'hidden';
-
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          onClose();
-        }
-      };
-      window.addEventListener('keydown', handleKeyDown);
-
-      return () => {
-        document.body.style.overflow = '';
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    } else {
+    if (!isOpen || !imageUrl) {
       document.body.style.overflow = '';
       setCrop(null);
+      setImageLoaded(false);
+      prevIsOpenRef.current = false;
+      prevImageUrlRef.current = null;
+      return;
     }
+
+    const isNewlyOpened = !prevIsOpenRef.current;
+    const isUrlChanged = imageUrl !== prevImageUrlRef.current;
+    prevIsOpenRef.current = true;
+    prevImageUrlRef.current = imageUrl;
+
+    // If modal is already open and displaying the same image, keep user's active crop locked!
+    if (!isNewlyOpened && !isUrlChanged) {
+      return;
+    }
+
+    document.body.style.overflow = 'hidden';
+    setImageLoaded(false);
+    const optimizedUrl = getOptimizedImageUrl(imageUrl);
+    const img = new Image();
+    if (typeof optimizedUrl === 'string' && !optimizedUrl.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => {
+      const nw = img.naturalWidth;
+      const nh = img.naturalHeight;
+      setNaturalSize({ width: nw, height: nh });
+
+      const savedCrop = initialConfig?.crop || initialConfig;
+      if (
+        savedCrop &&
+        typeof savedCrop.x === 'number' &&
+        typeof savedCrop.y === 'number' &&
+        typeof savedCrop.width === 'number' &&
+        typeof savedCrop.height === 'number' &&
+        savedCrop.width > 0 &&
+        savedCrop.height > 0
+      ) {
+        const maxSquarePx = Math.min(nw, nh);
+        const minSquarePx = Math.max(60, Math.round(maxSquarePx * 0.2));
+        const currentSizePx = Math.max(minSquarePx, Math.min(maxSquarePx, Math.round(savedCrop.width * nw)));
+        const safeW = currentSizePx / nw;
+        const safeH = currentSizePx / nh;
+        const safeX = Math.max(0, Math.min(1 - safeW, savedCrop.x));
+        const safeY = Math.max(0, Math.min(1 - safeH, savedCrop.y));
+        setCrop({
+          x: safeX,
+          y: safeY,
+          width: safeW,
+          height: safeH,
+        });
+      } else {
+        setCrop(getDefaultCrop(nw, nh));
+      }
+
+      setImageLoaded(true);
+    };
+    img.onerror = () => {
+      setImageLoaded(true);
+    };
+    img.src = optimizedUrl;
+
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isOpen, imageUrl, initialConfig, getDefaultCrop, onClose]);
+  }, [isOpen, imageUrl, initialConfig, getDefaultCrop]);
+
+  // Dedicated Escape key handler isolated from crop lifecycle
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && typeof onClose === 'function') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   // Pointer drag initiation: supports moving AND 4 corner handles
   const startDrag = (handleType, clientX, clientY) => {
@@ -369,25 +387,19 @@ export default function CoverViewModal({
     const ctx = canvas.getContext('2d');
 
     const finishExport = (imgSource) => {
-      try {
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
-        // Pure edge-to-edge square crop: zero borders, zero letterboxing, zero distortion
-        ctx.drawImage(imgSource, sx, sy, cropPx, cropPx, 0, 0, outSize, outSize);
+      // Pure edge-to-edge square crop: zero borders, zero letterboxing, zero distortion
+      ctx.drawImage(imgSource, sx, sy, cropPx, cropPx, 0, 0, outSize, outSize);
 
-        let dataUrl = canvas.toDataURL('image/webp', 0.70);
-        if (!dataUrl.startsWith('data:image/webp')) {
-          dataUrl = canvas.toDataURL('image/jpeg', 0.70);
-        }
-
-        if (typeof onSave === 'function') onSave(dataUrl, { crop });
-        if (typeof onClose === 'function') onClose();
-      } catch (canvasErr) {
-        console.warn('Cover view canvas export failed:', canvasErr);
-        if (typeof onSave === 'function') onSave(imageUrl, { crop });
-        if (typeof onClose === 'function') onClose();
+      let dataUrl = canvas.toDataURL('image/webp', 0.70);
+      if (!dataUrl.startsWith('data:image/webp')) {
+        dataUrl = canvas.toDataURL('image/jpeg', 0.70);
       }
+
+      if (typeof onSave === 'function') onSave(dataUrl, { crop });
+      if (typeof onClose === 'function') onClose();
     };
 
     // First try synchronous export using the already rendered imgRef.current
@@ -400,13 +412,21 @@ export default function CoverViewModal({
       }
     }
 
-    // Fallback: asynchronous offscreen Image
+    // Fallback: asynchronous offscreen Image with explicit crossOrigin
     const optimizedExportUrl = getOptimizedImageUrl(imageUrl);
     const img = new Image();
     if (typeof optimizedExportUrl === 'string' && !optimizedExportUrl.startsWith('data:')) {
       img.crossOrigin = 'anonymous';
     }
-    img.onload = () => finishExport(img);
+    img.onload = () => {
+      try {
+        finishExport(img);
+      } catch (exportErr) {
+        console.warn('Offscreen export failed, falling back to full image:', exportErr);
+        if (typeof onSave === 'function') onSave(imageUrl, { crop });
+        if (typeof onClose === 'function') onClose();
+      }
+    };
     img.onerror = () => {
       if (typeof onSave === 'function') onSave(imageUrl, { crop });
       if (typeof onClose === 'function') onClose();
