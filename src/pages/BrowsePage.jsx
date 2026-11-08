@@ -38,15 +38,6 @@ function areItemsIdentical(a, b) {
 const PAGE_SIZE = 18;
 const INITIAL_VISIBLE_COUNT = PAGE_SIZE;
 
-// Persistent module-level session snapshot across SPA route transitions (MySpace <-> Browse <-> Product)
-let sessionBrowseFeedSnapshot = null;
-let sessionBrowseFilterKey = null;
-
-export const clearBrowseFeedSessionSnapshot = () => {
-  sessionBrowseFeedSnapshot = null;
-  sessionBrowseFilterKey = null;
-};
-
 export default function BrowsePage({ onNavigate }) {
   const {
     products,
@@ -274,33 +265,12 @@ export default function BrowsePage({ onNavigate }) {
     });
   }, [filteredProducts, sortBy, savedProductIds, products, currentUser?.id, searchQuery, conversations]);
 
+  // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
+  const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
   const prevFilterKeyRef = useRef(filterKey);
-
-  // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing.
-  // When returning from internal route navigation (e.g. MySpace or Product), reuse the preserved session snapshot
-  // so cards never shift under the user's feet and scroll position is preserved!
-  const [displayedProducts, setDisplayedProducts] = useState(() => {
-    if (
-      sessionBrowseFeedSnapshot &&
-      sessionBrowseFilterKey === filterKey &&
-      sessionBrowseFeedSnapshot.length > 0
-    ) {
-      const freshMap = new Map((freshSorted || []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
-      const allMap = new Map((products || []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
-      return sessionBrowseFeedSnapshot.map((oldItem) => {
-        const fresh = freshMap.get(String(oldItem.id)) || allMap.get(String(oldItem.id));
-        return fresh ? { ...oldItem, ...fresh } : oldItem;
-      });
-    }
-    return freshSorted;
-  });
-
   const hasLoadedInitialSnapshotRef = useRef(
-    Boolean(
-      (sessionBrowseFeedSnapshot && sessionBrowseFilterKey === filterKey && sessionBrowseFeedSnapshot.length > 0) ||
-      (Array.isArray(freshSorted) && freshSorted.length > 0)
-    )
+    Array.isArray(freshSorted) && freshSorted.length > 0
   );
   const browseProducts = hasLoadedInitialSnapshotRef.current
     ? displayedProducts
@@ -492,12 +462,10 @@ export default function BrowsePage({ onNavigate }) {
     }
   };
 
-  // Responsive Refresh on Click: Instantly scrolls to top and adopts fresh listings
+  // Responsive Refresh on Navigation & Click: Instantly scrolls to top and adopts fresh listings
   useEffect(() => {
     const handleRefreshBrowse = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      sessionBrowseFeedSnapshot = null;
-      sessionBrowseFilterKey = null;
       setDisplayedProducts(freshSorted);
       checkFeedPulseAndSync?.(true);
     };
@@ -506,21 +474,11 @@ export default function BrowsePage({ onNavigate }) {
     return () => window.removeEventListener('srmart_refresh_browse', handleRefreshBrowse);
   }, [freshSorted, checkFeedPulseAndSync]);
 
-  // Keep module-level session snapshot synchronized with active displayed products
-  useEffect(() => {
-    if (Array.isArray(displayedProducts) && displayedProducts.length > 0) {
-      sessionBrowseFeedSnapshot = displayedProducts;
-      sessionBrowseFilterKey = filterKey;
-    }
-  }, [displayedProducts, filterKey]);
-
   useEffect(() => {
     const isFilterChange = prevFilterKeyRef.current !== filterKey;
     prevFilterKeyRef.current = filterKey;
 
     if (isFilterChange) {
-      sessionBrowseFeedSnapshot = null;
-      sessionBrowseFilterKey = null;
       sessionStorage.removeItem('srmart_browse_visible_count');
       sessionStorage.removeItem('srmart_browse_scroll_pos');
       sessionStorage.removeItem('srmart_scroll_/browse');
@@ -530,10 +488,6 @@ export default function BrowsePage({ onNavigate }) {
     }
 
     if (!hasLoadedInitialSnapshotRef.current) {
-      if (sessionBrowseFeedSnapshot && sessionBrowseFilterKey === filterKey && sessionBrowseFeedSnapshot.length > 0) {
-        hasLoadedInitialSnapshotRef.current = true;
-        return;
-      }
       setDisplayedProducts(freshSorted);
       if (freshSorted.length > 0) {
         hasLoadedInitialSnapshotRef.current = true;
@@ -545,7 +499,6 @@ export default function BrowsePage({ onNavigate }) {
       if (!prev || prev.length === 0) return freshSorted;
 
       const freshMap = new Map((freshSorted || []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
-      const allMap = new Map((products || []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
       const prevIds = new Set(prev.filter((p) => p && p.id).map((p) => String(p.id)));
 
       let hasChanges = false;
@@ -564,13 +517,11 @@ export default function BrowsePage({ onNavigate }) {
           return { ...oldItem, ...freshItem };
         } else {
           // Item was removed, deleted or marked sold in background: keep slot rock-solid with sold/unavailable state
-          const contextItem = allMap.get(String(oldItem.id));
-          const targetStatus = contextItem?.status === 'sold' || oldItem.status === 'sold' ? 'sold' : 'unavailable';
+          const targetStatus = oldItem.status === 'sold' ? 'sold' : 'unavailable';
           if (oldItem.status !== targetStatus || (targetStatus === 'unavailable' && !oldItem.isDeleted)) {
             hasChanges = true;
             return {
               ...oldItem,
-              ...(contextItem || {}),
               status: targetStatus,
               isDeleted: targetStatus === 'unavailable',
             };
