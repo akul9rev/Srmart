@@ -734,20 +734,33 @@ export default function BrowsePage({ onNavigate }) {
             )}
           </div>
 
-          {/* Desktop Website (100% Original & Locked: hidden md:flex) */}
-          <div className="hidden md:flex items-center gap-2">
-            <label className="text-dark-grey/70 text-xs sm:text-sm">Sort by:</label>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="bg-white border border-black/15 rounded-full px-4 py-1.5 text-xs sm:text-sm text-black font-medium outline-none focus:border-[#70D100] cursor-pointer shadow-sm"
+          {/* Desktop Website Sort Selector */}
+          <div className="hidden md:flex items-center gap-2.5">
+            <label
+              htmlFor="browse-desktop-sort"
+              className="text-dark-grey/75 text-xs sm:text-sm font-medium select-none shrink-0 inline-flex items-center leading-none cursor-pointer"
             >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              Sort by:
+            </label>
+            <div className="relative inline-flex items-center">
+              <select
+                id="browse-desktop-sort"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="bg-white hover:bg-black/[0.02] border border-black/15 hover:border-black/30 focus:border-[#70D100] focus:ring-2 focus:ring-[#70D100]/20 rounded-full pl-3.5 pr-8 py-1.5 text-xs sm:text-sm text-black font-medium outline-none cursor-pointer shadow-xs transition-all appearance-none leading-normal"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 flex items-center text-black/60">
+                <svg width="10" height="6" viewBox="0 0 12 8" fill="none">
+                  <path d="M1.5 2L6 6.5L10.5 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+            </div>
           </div>
         </div>
 
