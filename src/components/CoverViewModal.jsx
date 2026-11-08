@@ -137,54 +137,6 @@ export default function CoverViewModal({
     startDrag(handleType, clientX, clientY);
   };
 
-  // Clicking or tapping outside the crop box centers/slides the crop window to that target point
-  const handleContainerPointerDown = (e) => {
-    if (!crop || !imgRef.current || !naturalSize.width || !naturalSize.height) return;
-    const clientX = e.clientX ?? e.touches?.[0]?.clientX;
-    const clientY = e.clientY ?? e.touches?.[0]?.clientY;
-    if (clientX === undefined || clientY === undefined) return;
-
-    const rect = imgRef.current.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    const nw = naturalSize.width;
-    const nh = naturalSize.height;
-
-    const clickRelX = (clientX - rect.left) / rect.width;
-    const clickRelY = (clientY - rect.top) / rect.height;
-
-    // Check if clicked inside the box
-    const inBox =
-      clickRelX >= crop.x &&
-      clickRelX <= crop.x + crop.width &&
-      clickRelY >= crop.y &&
-      clickRelY <= crop.y + crop.height;
-
-    if (!inBox) {
-      if (e.cancelable) {
-        try { e.preventDefault(); } catch (err) {}
-      }
-      const maxX = Math.max(0, 1 - crop.width);
-      const maxY = Math.max(0, 1 - crop.height);
-      const targetX = Math.max(0, Math.min(maxX, clickRelX - crop.width / 2));
-      const targetY = Math.max(0, Math.min(maxY, clickRelY - crop.height / 2));
-
-      const updatedCrop = {
-        ...crop,
-        x: targetX,
-        y: targetY,
-      };
-      setCrop(updatedCrop);
-
-      dragStateRef.current = {
-        type: 'move',
-        startX: clientX,
-        startY: clientY,
-        initCrop: updatedCrop,
-      };
-    }
-  };
-
   // Drag & Corner Resize logic with strict 1:1 aspect ratio and maximum card size constraint
   const handlePointerMove = useCallback((e) => {
     if (!dragStateRef.current || !imgRef.current) return;
@@ -236,7 +188,7 @@ export default function CoverViewModal({
       const candW = pointerImgX - anchorX * nw;
       const candH = pointerImgY - anchorY * nh;
 
-      let newSizePx = Math.max(candW, candH);
+      let newSizePx = (candW + candH) / 2;
       const maxAllowed = Math.min(nw - anchorX * nw, nh - anchorY * nh, maxSquarePx);
       newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
 
@@ -256,7 +208,7 @@ export default function CoverViewModal({
       const candW = anchorRightPx - pointerImgX;
       const candH = anchorBottomPx - pointerImgY;
 
-      let newSizePx = Math.max(candW, candH);
+      let newSizePx = (candW + candH) / 2;
       const maxAllowed = Math.min(anchorRightPx, anchorBottomPx, maxSquarePx);
       newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
 
@@ -278,7 +230,7 @@ export default function CoverViewModal({
       const candW = pointerImgX - anchorLeftPx;
       const candH = anchorBottomPx - pointerImgY;
 
-      let newSizePx = Math.max(candW, candH);
+      let newSizePx = (candW + candH) / 2;
       const maxAllowed = Math.min(nw - anchorLeftPx, anchorBottomPx, maxSquarePx);
       newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
 
@@ -299,7 +251,7 @@ export default function CoverViewModal({
       const candW = anchorRightPx - pointerImgX;
       const candH = pointerImgY - anchorTopPx;
 
-      let newSizePx = Math.max(candW, candH);
+      let newSizePx = (candW + candH) / 2;
       const maxAllowed = Math.min(anchorRightPx, nh - anchorTopPx, maxSquarePx);
       newSizePx = Math.max(minSquarePx, Math.min(maxAllowed, newSizePx));
 
@@ -416,18 +368,13 @@ export default function CoverViewModal({
     canvas.height = outSize;
     const ctx = canvas.getContext('2d');
 
-    const optimizedExportUrl = getOptimizedImageUrl(imageUrl);
-    const img = new Image();
-    if (typeof optimizedExportUrl === 'string' && !optimizedExportUrl.startsWith('data:')) {
-      img.crossOrigin = 'anonymous';
-    }
-    img.onload = () => {
+    const finishExport = (imgSource) => {
       try {
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
 
         // Pure edge-to-edge square crop: zero borders, zero letterboxing, zero distortion
-        ctx.drawImage(img, sx, sy, cropPx, cropPx, 0, 0, outSize, outSize);
+        ctx.drawImage(imgSource, sx, sy, cropPx, cropPx, 0, 0, outSize, outSize);
 
         let dataUrl = canvas.toDataURL('image/webp', 0.70);
         if (!dataUrl.startsWith('data:image/webp')) {
@@ -435,12 +382,31 @@ export default function CoverViewModal({
         }
 
         if (typeof onSave === 'function') onSave(dataUrl, { crop });
+        if (typeof onClose === 'function') onClose();
       } catch (canvasErr) {
-        console.warn('Cover view canvas export failed, falling back to original photo:', canvasErr);
+        console.warn('Cover view canvas export failed:', canvasErr);
         if (typeof onSave === 'function') onSave(imageUrl, { crop });
+        if (typeof onClose === 'function') onClose();
       }
-      if (typeof onClose === 'function') onClose();
     };
+
+    // First try synchronous export using the already rendered imgRef.current
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      try {
+        finishExport(imgRef.current);
+        return;
+      } catch (err) {
+        console.warn('Sync export failed, falling back to offscreen Image:', err);
+      }
+    }
+
+    // Fallback: asynchronous offscreen Image
+    const optimizedExportUrl = getOptimizedImageUrl(imageUrl);
+    const img = new Image();
+    if (typeof optimizedExportUrl === 'string' && !optimizedExportUrl.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => finishExport(img);
     img.onerror = () => {
       if (typeof onSave === 'function') onSave(imageUrl, { crop });
       if (typeof onClose === 'function') onClose();
@@ -484,21 +450,16 @@ export default function CoverViewModal({
         {/* Viewport: Full unclipped image with ample breathing room */}
         <div
           className="relative w-full h-[60vh] sm:h-[66vh] bg-black/95 flex items-center justify-center p-4 sm:p-6 select-none overflow-hidden"
-          onMouseMove={handlePointerMove}
-          onTouchMove={handlePointerMove}
           onWheel={handleWheel}
         >
           {imageLoaded && crop ? (
-            <div
-              className="relative inline-block overflow-hidden leading-none cursor-pointer select-none rounded-[2px]"
-              onMouseDown={handleContainerPointerDown}
-              onTouchStart={handleContainerPointerDown}
-            >
+            <div className="relative inline-block leading-none select-none rounded-[2px]">
               {/* Full Image Displayed Unclipped with ample padding */}
               <img
                 ref={imgRef}
                 src={getOptimizedImageUrl(imageUrl)}
                 alt="Full Cover View"
+                crossOrigin={typeof imageUrl === 'string' && !imageUrl.startsWith('data:') ? 'anonymous' : undefined}
                 draggable={false}
                 className="max-w-full max-h-[52vh] sm:max-h-[58vh] w-auto h-auto object-contain block pointer-events-none select-none"
               />
@@ -509,9 +470,9 @@ export default function CoverViewModal({
                 className="absolute top-0 left-0 right-0 pointer-events-none bg-black/65"
                 style={{ height: `${crop.y * 100}%` }}
               />
-              {/* Bottom area - covers all the way past the bottom edge with extra padding */}
+              {/* Bottom area */}
               <div
-                className="absolute left-0 right-0 -bottom-3 pointer-events-none bg-black/65"
+                className="absolute left-0 right-0 bottom-0 pointer-events-none bg-black/65"
                 style={{ top: `${(crop.y + crop.height) * 100}%` }}
               />
               {/* Left area */}
@@ -543,7 +504,7 @@ export default function CoverViewModal({
                   width: `${crop.width * 100}%`,
                   height: `${crop.height * 100}%`,
                 }}
-                className="absolute border border-white/90 cursor-move shadow-[0_0_0_1px_rgba(0,0,0,0.65)] flex items-center justify-center group touch-none"
+                className="absolute border border-white/90 cursor-move shadow-[0_0_0_1px_rgba(0,0,0,0.65)] flex items-center justify-center group touch-none select-none"
               >
                 {/* Subtle rule of thirds grid lines */}
                 <div className="absolute inset-0 pointer-events-none opacity-25 grid grid-cols-3 grid-rows-3">
@@ -563,40 +524,40 @@ export default function CoverViewModal({
                 <div
                   onMouseDown={(e) => handlePointerDown('nw', e)}
                   onTouchStart={(e) => handlePointerDown('nw', e)}
-                  className="absolute -top-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
+                  className="absolute -top-5 -left-5 w-10 h-10 flex items-center justify-center cursor-nwse-resize z-30 touch-none select-none"
                   title="Resize Square (Top-Left)"
                 >
-                  <div className="w-2.5 h-2.5 bg-white border border-black/40 rounded-[2px] shadow-sm pointer-events-none" />
+                  <div className="w-3 h-3 bg-white border border-black/60 rounded-sm shadow-md pointer-events-none" />
                 </div>
 
                 {/* Top-Right NE */}
                 <div
                   onMouseDown={(e) => handlePointerDown('ne', e)}
                   onTouchStart={(e) => handlePointerDown('ne', e)}
-                  className="absolute -top-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
+                  className="absolute -top-5 -right-5 w-10 h-10 flex items-center justify-center cursor-nesw-resize z-30 touch-none select-none"
                   title="Resize Square (Top-Right)"
                 >
-                  <div className="w-2.5 h-2.5 bg-white border border-black/40 rounded-[2px] shadow-sm pointer-events-none" />
+                  <div className="w-3 h-3 bg-white border border-black/60 rounded-sm shadow-md pointer-events-none" />
                 </div>
 
                 {/* Bottom-Right SE */}
                 <div
                   onMouseDown={(e) => handlePointerDown('se', e)}
                   onTouchStart={(e) => handlePointerDown('se', e)}
-                  className="absolute -bottom-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize z-20 touch-none"
+                  className="absolute -bottom-5 -right-5 w-10 h-10 flex items-center justify-center cursor-nwse-resize z-30 touch-none select-none"
                   title="Resize Square (Bottom-Right)"
                 >
-                  <div className="w-2.5 h-2.5 bg-white border border-black/40 rounded-[2px] shadow-sm pointer-events-none" />
+                  <div className="w-3 h-3 bg-white border border-black/60 rounded-sm shadow-md pointer-events-none" />
                 </div>
 
                 {/* Bottom-Left SW */}
                 <div
                   onMouseDown={(e) => handlePointerDown('sw', e)}
                   onTouchStart={(e) => handlePointerDown('sw', e)}
-                  className="absolute -bottom-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize z-20 touch-none"
+                  className="absolute -bottom-5 -left-5 w-10 h-10 flex items-center justify-center cursor-nesw-resize z-30 touch-none select-none"
                   title="Resize Square (Bottom-Left)"
                 >
-                  <div className="w-2.5 h-2.5 bg-white border border-black/40 rounded-[2px] shadow-sm pointer-events-none" />
+                  <div className="w-3 h-3 bg-white border border-black/60 rounded-sm shadow-md pointer-events-none" />
                 </div>
               </div>
             </div>

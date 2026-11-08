@@ -2026,28 +2026,32 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 {/* Thumbnail Switcher Row */}
                 {getReorderedImages().length > 1 && (
                   <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
-                    {getReorderedImages().map((img, idx) => (
-                      <button
-                        key={typeof img === 'string' && img ? `${img.slice(-30)}_${idx}` : `preview_thumb_${idx}`}
-                        type="button"
-                        onClick={() => setPreviewActiveImageIndex(idx)}
-                        className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer bg-[#0b0d09] ${previewActiveImageIndex === idx
-                            ? 'border-[#70D100] scale-105 shadow-md'
-                            : 'border-white/15 opacity-60 hover:opacity-100'
-                          }`}
-                      >
-                        <img
-                          src={img}
-                          alt={`Thumbnail ${idx + 1}`}
-                          className="w-full h-full object-cover select-none"
-                        />
-                        {idx === 0 && (
-                          <span className="absolute bottom-0 inset-x-0 z-10 block bg-black/80 text-[#70D100] text-[8px] font-bold py-0.5 text-center uppercase tracking-tighter">
-                            Cover
-                          </span>
-                        )}
-                      </button>
-                    ))}
+                    {getReorderedImages().map((img, idx) => {
+                      const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
+                      const thumbSrc = (idx === 0 && coverViewImages[safeCoverIndex]) ? coverViewImages[safeCoverIndex] : img;
+                      return (
+                        <button
+                          key={typeof img === 'string' && img ? `${img.slice(-30)}_${idx}` : `preview_thumb_${idx}`}
+                          type="button"
+                          onClick={() => setPreviewActiveImageIndex(idx)}
+                          className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer bg-[#0b0d09] ${previewActiveImageIndex === idx
+                              ? 'border-[#70D100] scale-105 shadow-md'
+                              : 'border-white/15 opacity-60 hover:opacity-100'
+                            }`}
+                        >
+                          <img
+                            src={thumbSrc}
+                            alt={`Thumbnail ${idx + 1}`}
+                            className="w-full h-full object-cover select-none"
+                          />
+                          {idx === 0 && (
+                            <span className="absolute bottom-0 inset-x-0 z-10 block bg-black/80 text-[#70D100] text-[8px] font-bold py-0.5 text-center uppercase tracking-tighter">
+                              Cover
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -2508,7 +2512,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
                     {images.map((imgSrc, index) => {
                       const isCover = index === coverIndex;
-                      const displaySrc = imgSrc;
+                      const displaySrc = coverViewImages[index] || imgSrc;
                       const hasCustomCoverView = Boolean(coverViewImages[index]);
                       return (
                         <div
