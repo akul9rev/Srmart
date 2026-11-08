@@ -162,11 +162,6 @@ export function sortProducts(
   // 1. Explicit sorts (Price, Recent)
   if (sortBy === 'price-asc') {
     return cleanProducts.slice().sort((a, b) => {
-      const aAvail = a.status === 'available';
-      const bAvail = b.status === 'available';
-      if (aAvail && !bAvail) return -1;
-      if (!aAvail && bAvail) return 1;
-
       const priceA = Number(a.price);
       const priceB = Number(b.price);
       const safePriceA = Number.isFinite(priceA) && priceA >= 0 ? priceA : Infinity;
@@ -178,11 +173,6 @@ export function sortProducts(
 
   if (sortBy === 'price-desc') {
     return cleanProducts.slice().sort((a, b) => {
-      const aAvail = a.status === 'available';
-      const bAvail = b.status === 'available';
-      if (aAvail && !bAvail) return -1;
-      if (!aAvail && bAvail) return 1;
-
       const priceA = Number(a.price);
       const priceB = Number(b.price);
       const safePriceA = Number.isFinite(priceA) && priceA >= 0 ? priceA : -Infinity;
@@ -194,11 +184,6 @@ export function sortProducts(
 
   if (sortBy === 'recent') {
     return cleanProducts.slice().sort((a, b) => {
-      const aAvail = a.status === 'available';
-      const bAvail = b.status === 'available';
-      if (aAvail && !bAvail) return -1;
-      if (!aAvail && bAvail) return 1;
-
       // In discovery feeds, prioritize items from OTHER campus sellers
       if (myIdStr) {
         const aOwn = isItemOwnedBy(a, myIdStr);
@@ -283,16 +268,12 @@ export function sortProducts(
 
   // Sort phase: compare lightweight precomputed numbers
   mapped.sort((a, b) => {
-    // 1. Availability Tier: Available items always appear before Sold items
-    if (a.isAvailable && !b.isAvailable) return -1;
-    if (!a.isAvailable && b.isAvailable) return 1;
-
-    // 2. Discovery Tier: In buyer discovery feeds, prioritize listings from OTHER campus sellers
+    // 1. Discovery Tier: In buyer discovery feeds, prioritize listings from OTHER campus sellers
     // so sellers don't have their own posted listings dominating the top of their discovery feed
     if (!a.isOwnListing && b.isOwnListing) return -1;
     if (a.isOwnListing && !b.isOwnListing) return 1;
 
-    // 3. Score comparison (55-point recommendation model)
+    // 2. Score comparison (55-point recommendation model)
     if (b.score !== a.score) {
       return b.score - a.score;
     }

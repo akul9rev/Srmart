@@ -462,17 +462,15 @@ export default function BrowsePage({ onNavigate }) {
     }
   };
 
-  // Responsive Refresh on Navigation & Click: Instantly scrolls to top and adopts fresh listings
+  // Responsive Refresh on Navigation & Click: Instantly scrolls to top smoothly
   useEffect(() => {
     const handleRefreshBrowse = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      setDisplayedProducts(freshSorted);
-      checkFeedPulseAndSync?.(true);
     };
 
     window.addEventListener('srmart_refresh_browse', handleRefreshBrowse);
     return () => window.removeEventListener('srmart_refresh_browse', handleRefreshBrowse);
-  }, [freshSorted, checkFeedPulseAndSync]);
+  }, []);
 
   useEffect(() => {
     const isFilterChange = prevFilterKeyRef.current !== filterKey;

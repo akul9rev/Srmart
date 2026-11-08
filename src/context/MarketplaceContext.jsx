@@ -360,6 +360,85 @@ export function MarketplaceProvider({ children }) {
     }
     return initial;
   });
+
+  // Rock-solid session browse feed:
+  // - Initialized on page reload with strictly available items.
+  // - Items that become sold during this session REMAIN in the session feed (with status: 'sold' badge) until reload!
+  // - Brand new listings arriving via network/realtime during this session are NOT added to the feed until reload!
+  const [sessionFeedProducts, setSessionFeedProducts] = useState(() => {
+    const initial = loadInitialProducts();
+    const deletedIds = getDeletedListingIds();
+    if (!Array.isArray(initial) || initial.length === 0) return [];
+    return initial.filter((p) => {
+      if (!p || !p.id || p.isDeleted) return false;
+      const idStr = String(p.id).toLowerCase();
+      const slugStr = String(p.slug || '').toLowerCase();
+      if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) return false;
+      const s = String(p.status || '').toLowerCase().trim();
+      return s === 'available';
+    });
+  });
+
+  const hasInitializedSessionFeedRef = useRef(
+    Array.isArray(sessionFeedProducts) && sessionFeedProducts.length > 0
+  );
+
+  // If local storage was empty on initial boot, initialize session feed once initial products load
+  useEffect(() => {
+    if (!hasInitializedSessionFeedRef.current && Array.isArray(products) && products.length > 0) {
+      const deletedIds = getDeletedListingIds();
+      const initialAvailable = products.filter((p) => {
+        if (!p || !p.id || p.isDeleted) return false;
+        const idStr = String(p.id).toLowerCase();
+        const slugStr = String(p.slug || '').toLowerCase();
+        if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) return false;
+        const s = String(p.status || '').toLowerCase().trim();
+        return s === 'available';
+      });
+      if (initialAvailable.length > 0) {
+        setSessionFeedProducts(initialAvailable);
+        hasInitializedSessionFeedRef.current = true;
+      }
+    }
+  }, [products]);
+
+  // Synchronize in-place updates (status: 'sold', price, edits, deletions) from products to sessionFeedProducts
+  // without altering order or adding newly created items to the session feed.
+  useEffect(() => {
+    if (!Array.isArray(products) || products.length === 0) return;
+
+    setSessionFeedProducts((prev) => {
+      if (!Array.isArray(prev) || prev.length === 0) return prev;
+      const productsMap = new Map();
+      products.forEach((p) => {
+        if (p && p.id) {
+          productsMap.set(String(p.id), p);
+        }
+      });
+
+      let hasAnyChanges = false;
+      const next = prev.map((sessionItem) => {
+        if (!sessionItem || !sessionItem.id) return sessionItem;
+        const latest = productsMap.get(String(sessionItem.id));
+        if (!latest) return sessionItem;
+
+        if (
+          sessionItem.status !== latest.status ||
+          sessionItem.isDeleted !== latest.isDeleted ||
+          sessionItem.price !== latest.price ||
+          sessionItem.title !== latest.title ||
+          sessionItem.sold_at !== latest.sold_at ||
+          sessionItem.photos_purged !== latest.photos_purged
+        ) {
+          hasAnyChanges = true;
+          return { ...sessionItem, ...latest };
+        }
+        return sessionItem;
+      });
+
+      return hasAnyChanges ? next : prev;
+    });
+  }, [products]);
   const imageUpdateDebounceRef = useRef(new Map());
   const inFlightListingOpsRef = useRef(new Set());
   const inFlightRefreshPromiseRef = useRef(null);
@@ -6985,6 +7064,11 @@ export function MarketplaceProvider({ children }) {
       if (Array.isArray(moreListings) && moreListings.length > 0) {
         currentPageRef.current = nextPage;
         let totalMergedCount = 0;
+        setSessionFeedProducts((prev) => {
+          const existingIds = new Set((prev || []).map((p) => String(p.id)));
+          const toAdd = moreListings.filter((m) => m && m.id && !existingIds.has(String(m.id)));
+          return toAdd.length > 0 ? [...(prev || []), ...toAdd] : prev;
+        });
         setProducts((prev) => {
           const existingIds = new Set(prev.map((p) => String(p.id)));
           const newItems = moreListings.filter((m) => m && m.id && !existingIds.has(String(m.id)));
@@ -7022,19 +7106,28 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
-  // Filtered products calculation (only strictly available items shown on browse & search)
+  // Filtered products calculation driven by stable sessionFeedProducts:
+  // - Preserves sold items in place (with Sold Out status) across navigation until page reload
+  // - Prevents new items arriving in background from disrupting active feed until page reload
   const filteredProducts = useMemo(() => {
     const deletedIds = getDeletedListingIds();
-    return products.filter((product) => {
-      if (!product || product.isDeleted) return false;
-      const s = String(product.status || '').toLowerCase().trim();
-      if (s !== 'available') return false;
+    const sourceList = (Array.isArray(sessionFeedProducts) && sessionFeedProducts.length > 0)
+      ? sessionFeedProducts
+      : (hasInitializedSessionFeedRef.current
+          ? []
+          : (Array.isArray(products) ? products.filter((p) => p && !p.isDeleted && String(p.status || '').toLowerCase().trim() === 'available') : []));
 
+    return sourceList.filter((product) => {
+      if (!product || product.isDeleted) return false;
       const idStr = String(product.id).toLowerCase();
       const slugStr = String(product.slug || '').toLowerCase();
       if (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr))) {
         return false;
       }
+
+      const s = String(product.status || '').toLowerCase().trim();
+      // Keep available items and items marked sold in this session feed
+      if (s !== 'available' && s !== 'sold') return false;
 
       const cat = String(selectedCategory || 'All').trim().toLowerCase();
       const matchesCategory =
@@ -7066,7 +7159,7 @@ export function MarketplaceProvider({ children }) {
 
       return matchesCategory && matchesSearch;
     });
-  }, [products, selectedCategory, searchQuery]);
+  }, [sessionFeedProducts, products, selectedCategory, searchQuery]);
 
   return (
     <MarketplaceContext.Provider

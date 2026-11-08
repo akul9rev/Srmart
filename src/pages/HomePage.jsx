@@ -235,8 +235,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
             (slugStr && deletedIds.has(slugStr)) ||
             item.status === 'deleted' ||
             item.status === 'hidden' ||
-            item.status === 'sold' ||
-            (item.status && item.status !== 'available');
+            item.status === 'unavailable';
           if (isDeleted) hasAnyChange = true;
           return !isDeleted;
         });
@@ -262,17 +261,15 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     });
   }, [freshTop6, filterKey, products]);
 
-  // Responsive Refresh on Navigation & Click: Instantly scrolls to top and adopts fresh listings
+  // Responsive Refresh on Navigation & Click: Instantly scrolls to top smoothly
   useEffect(() => {
     const handleRefreshHome = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      setDisplayedHomeProducts(freshTop6);
-      checkFeedPulseAndSync?.(true);
     };
 
     window.addEventListener('srmart_refresh_home', handleRefreshHome);
     return () => window.removeEventListener('srmart_refresh_home', handleRefreshHome);
-  }, [freshTop6, checkFeedPulseAndSync]);
+  }, []);
 
   // Live Instant Marketplace Synchronization: Reflect real-time additions, updates, status changes, and deletions across all open tabs/apps
   useEffect(() => {
