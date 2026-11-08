@@ -720,7 +720,7 @@ export const chatService = {
       }
 
       // 2. Ultra-aggressive compress image client-side (~30-45 KB WebP)
-      const compressed = await compressImage(file, 800, 0.65);
+      const compressed = await compressImage(file, 1200, 0.80);
 
       // 3. Generate file path under top-level userId folder for Supabase Storage RLS compliance
       const rawExt = (compressed.name || 'photo.webp').split('.').pop() || 'webp';

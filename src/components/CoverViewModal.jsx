@@ -380,7 +380,8 @@ export default function CoverViewModal({
     const sx = Math.max(0, Math.min(nw - cropPx, Math.round(safeCropX * nw)));
     const sy = Math.max(0, Math.min(nh - cropPx, Math.round(safeCropY * nh)));
 
-    const outSize = 800;
+    // Maintain pristine native resolution up to 1200px (retina-ready, crisp across all screens)
+    const outSize = Math.min(1200, Math.max(600, cropPx));
     const canvas = document.createElement('canvas');
     canvas.width = outSize;
     canvas.height = outSize;
@@ -393,9 +394,9 @@ export default function CoverViewModal({
       // Pure edge-to-edge square crop: zero borders, zero letterboxing, zero distortion
       ctx.drawImage(imgSource, sx, sy, cropPx, cropPx, 0, 0, outSize, outSize);
 
-      let dataUrl = canvas.toDataURL('image/webp', 0.70);
+      let dataUrl = canvas.toDataURL('image/webp', 0.84);
       if (!dataUrl.startsWith('data:image/webp')) {
-        dataUrl = canvas.toDataURL('image/jpeg', 0.70);
+        dataUrl = canvas.toDataURL('image/jpeg', 0.84);
       }
 
       if (typeof onSave === 'function') onSave(dataUrl, { crop });

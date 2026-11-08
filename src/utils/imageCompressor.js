@@ -1,11 +1,12 @@
 /**
- * Ultra-Aggressive Client-Side HTML5 Canvas Image Compressor
- * - Resizes images to max 800px and converts to high-efficiency WebP (~30-50 KB).
- * - Multi-pass ceiling: if initial output exceeds 65 KB, automatically tightens quality to ensure <60 KB.
- * - Drastically conserves Supabase Storage free-tier 1 GB limit for 20k users.
- * - Automatically falls back to JPEG on browsers without WebP support.
+ * High-Definition Balanced Client-Side HTML5 Canvas Image Compressor
+ * - Resizes images to max 1280px and converts to visually lossless WebP (~80-140 KB).
+ * - Multi-pass ceiling: if initial output exceeds 220 KB, gently tightens quality while maintaining >= 0.70.
+ * - Delivers crisp, retina-ready display across mobile and desktop without compression artifacts.
+ * - Drastically conserves Supabase Storage while preventing image degradation.
+ * - Automatically falls back to JPEG on legacy browsers without WebP support.
  */
-export async function compressImage(file, maxWidth = 800, quality = 0.65, maxSizeBytes = 65000) {
+export async function compressImage(file, maxWidth = 1280, quality = 0.82, maxSizeBytes = 220000) {
   if (!file || typeof file !== 'object' || !(file instanceof Blob) || (typeof file.type === 'string' && !file.type.startsWith('image/'))) {
     return file;
   }
@@ -60,9 +61,9 @@ export async function compressImage(file, maxWidth = 800, quality = 0.65, maxSiz
           canvas.toBlob(
             (blob) => {
               if (blob && blob.size > 0) {
-                // If the compressed output is still larger than maxSizeBytes (e.g. 65KB) and quality can be reduced, do a tighter pass
-                if (blob.size > maxSizeBytes && q > 0.48) {
-                  tryExport(format, ext, Math.max(0.45, q - 0.15));
+                // If the compressed output exceeds maxSizeBytes (e.g. 220KB), gently tighten without dropping below crisp 0.70 floor
+                if (blob.size > maxSizeBytes && q > 0.72) {
+                  tryExport(format, ext, Math.max(0.70, q - 0.08));
                   return;
                 }
 

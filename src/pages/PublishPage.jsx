@@ -1175,10 +1175,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     try {
       for (const file of filesToProcess) {
         try {
-          // Automatic ultra-aggressive client-side compression (max 800px, WebP/JPEG, quality 0.65, ~35-50KB)
+          // High-definition balanced compression (1280px, WebP, quality 0.82, visually lossless ~80-140KB)
           let compressed;
           try {
-            compressed = await compressImage(file, 800, 0.65);
+            compressed = await compressImage(file, 1280, 0.82);
           } catch (compressErr) {
             console.warn('Image compression failed, using original file:', compressErr);
             compressed = file; // fallback to raw file

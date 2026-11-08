@@ -1000,15 +1000,14 @@ export const listingService = {
       let fileToUpload;
 
       if (item instanceof File) {
-        fileToUpload = await compressImage(item, 800, 0.65);
+        fileToUpload = await compressImage(item, 1280, 0.82);
       } else if (typeof item === 'string' && item.startsWith('data:image')) {
-        // Convert Base64 dataUrl to File blob
+        // Convert Base64 dataUrl directly to File blob without re-compressing (eliminates multi-pass quality loss!)
         try {
           const res = await fetch(item);
           const blob = await res.blob();
           if (!blob || blob.size === 0) throw new Error('Empty blob from fetch');
-          const rawFile = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: blob.type || 'image/webp' });
-          fileToUpload = await compressImage(rawFile, 800, 0.65);
+          fileToUpload = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: blob.type || 'image/webp' });
         } catch (fetchErr) {
           // Manual base64 decode fallback (handles mobile browsers where fetch(dataUrl) fails)
           try {
@@ -1018,8 +1017,7 @@ export const listingService = {
             const arr = new Uint8Array(binary.length);
             for (let j = 0; j < binary.length; j++) arr[j] = binary.charCodeAt(j);
             const blob = new Blob([arr], { type: mime });
-            const rawFile = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: mime });
-            fileToUpload = await compressImage(rawFile, 800, 0.65);
+            fileToUpload = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: mime });
           } catch (decodeErr) {
             console.warn('Failed to decode data URL image:', decodeErr);
           }

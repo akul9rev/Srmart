@@ -51,10 +51,13 @@ export class ErrorBoundary extends React.Component {
   handleReload = async () => {
     await this.clearAppCaches();
     if (typeof window !== 'undefined') {
-      const currentPath = window.location.pathname || '/';
-      const currentSearch = window.location.search || '';
-      const separator = currentSearch.includes('?') ? '&' : '?';
-      window.location.href = currentPath + currentSearch + separator + 'force_reload=' + Date.now();
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('force_reload', String(Date.now()));
+        window.location.href = url.toString();
+      } catch (e) {
+        window.location.reload();
+      }
     }
   };
 
@@ -103,7 +106,7 @@ export class ErrorBoundary extends React.Component {
               An unexpected error occurred while displaying this page. Your listings, account, and messages remain completely safe.
             </p>
 
-            {import.meta.env.DEV && Boolean(this.state.error) && (
+            {Boolean(this.state.error) && (
               <details className="text-left bg-black/60 p-3 rounded-xl border border-red-500/30 overflow-x-auto max-h-48 text-[11px] font-mono text-red-300">
                 <summary className="cursor-pointer text-xs font-semibold text-red-400 select-none pb-1">
                   Technical Details
