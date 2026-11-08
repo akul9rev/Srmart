@@ -35,6 +35,23 @@ function areItemsIdentical(a, b) {
   );
 }
 
+const isItemUnavailableOrSold = (item, deletedIds = null) => {
+  if (!item || !item.id) return true;
+  const idStr = String(item.id).toLowerCase();
+  const slugStr = String(item.slug || '').toLowerCase();
+  if (deletedIds && (deletedIds.has(idStr) || (slugStr && deletedIds.has(slugStr)))) {
+    return true;
+  }
+  const s = String(item.status || '').toLowerCase().trim();
+  if (s === 'sold' || s === 'deleted' || s === 'hidden' || s === 'unavailable') {
+    return true;
+  }
+  if (item.isDeleted || item.photos_purged === true || item.specifications?.photos_purged === true) {
+    return true;
+  }
+  return false;
+};
+
 const PAGE_SIZE = 18;
 const INITIAL_VISIBLE_COUNT = PAGE_SIZE;
 
@@ -267,13 +284,14 @@ export default function BrowsePage({ onNavigate }) {
 
   // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
-  const browseProducts = displayedProducts.length > 0 ? displayedProducts : freshSorted;
-
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
   const prevFilterKeyRef = useRef(filterKey);
   const hasLoadedInitialSnapshotRef = useRef(
     Array.isArray(freshSorted) && freshSorted.length > 0
   );
+  const browseProducts = hasLoadedInitialSnapshotRef.current
+    ? displayedProducts
+    : (displayedProducts.length > 0 ? displayedProducts : freshSorted);
 
   const visibleProducts = useMemo(() => {
     return browseProducts.slice(0, visibleCount);
@@ -501,26 +519,36 @@ export default function BrowsePage({ onNavigate }) {
       const prevIds = new Set(prev.filter((p) => p && p.id).map((p) => String(p.id)));
 
       let hasChanges = false;
+      const deletedIds = getDeletedListingIds();
 
-      // 1. Maintain locked card order & in-place updates. If an item was marked sold/deleted in background, do not remove it from grid! Mark it unavailable/sold in-place to prevent layout shifts.
-      const updatedPrev = prev.map((oldItem) => {
-        if (!oldItem || !oldItem.id) return oldItem;
+      // 1. Maintain locked card order & in-place updates. If an item was marked sold, deleted, or removed, filter it out immediately!
+      const updatedPrev = [];
+      for (const oldItem of prev) {
+        if (!oldItem || !oldItem.id) {
+          hasChanges = true;
+          continue;
+        }
+        if (isItemUnavailableOrSold(oldItem, deletedIds)) {
+          hasChanges = true;
+          continue;
+        }
         const freshItem = freshMap.get(String(oldItem.id));
         if (freshItem) {
-          if (areItemsIdentical(oldItem, freshItem)) {
-            return oldItem;
-          }
-          hasChanges = true;
-          return { ...oldItem, ...freshItem };
-        } else {
-          // Item was removed, deleted or marked sold in background: keep slot rock-solid with unavailable state
-          if (oldItem.status !== 'sold' && oldItem.status !== 'deleted' && !oldItem.isDeleted) {
+          if (isItemUnavailableOrSold(freshItem, deletedIds)) {
             hasChanges = true;
-            return { ...oldItem, status: 'unavailable', isDeleted: true };
+            continue;
           }
-          return oldItem;
+          if (areItemsIdentical(oldItem, freshItem)) {
+            updatedPrev.push(oldItem);
+          } else {
+            hasChanges = true;
+            updatedPrev.push({ ...oldItem, ...freshItem });
+          }
+        } else {
+          // Item was removed, deleted, or marked sold in background: drop from feed immediately
+          hasChanges = true;
         }
-      });
+      }
 
       // 2. Identify newly fetched pagination items
       const trulyNew = (freshSorted || []).filter((f) => f && f.id && !prevIds.has(String(f.id)));
@@ -566,15 +594,23 @@ export default function BrowsePage({ onNavigate }) {
         }
       } else if (data.action === 'UPDATE' && data.listing) {
         const item = data.listing;
-        const isSoldOrDeleted = item.status === 'sold' || item.status === 'deleted' || item.status === 'hidden' || item.isDeleted;
-        // In-Place Live Update: Preserve card slot and update fields without moving position
+        const isSoldOrDeleted =
+          item.status === 'sold' ||
+          item.status === 'deleted' ||
+          item.status === 'hidden' ||
+          item.status === 'unavailable' ||
+          item.isDeleted ||
+          item.photos_purged === true ||
+          item.specifications?.photos_purged === true;
+
         setDisplayedProducts((prev) => {
+          if (isSoldOrDeleted) {
+            return (prev || []).filter(
+              (p) => p && String(p.id) !== String(item.id) && String(p.slug || '') !== String(item.slug || '')
+            );
+          }
           return (prev || []).map((p) => {
             if (p && (String(p.id) === String(item.id) || (p.slug && p.slug === item.slug))) {
-              if (isSoldOrDeleted) {
-                const targetStatus = item.status === 'sold' ? 'sold' : 'deleted';
-                return { ...p, ...item, status: targetStatus, isDeleted: targetStatus === 'deleted' };
-              }
               return { ...p, ...item };
             }
             return p;
@@ -582,35 +618,42 @@ export default function BrowsePage({ onNavigate }) {
         });
       } else if (data.action === 'STATUS' && data.listingId) {
         const idStr = String(data.listingId).toLowerCase();
-        // In-Place Status Change: Display "Sold Out" or "Unavailable" overlay badge without shifting surrounding cards
-        setDisplayedProducts((prev) => {
-          return (prev || []).map((p) => {
-            if (p && (String(p.id).toLowerCase() === idStr || String(p.slug || '').toLowerCase() === idStr)) {
-              const targetStatus = data.status || 'sold';
-              return {
-                ...p,
-                status: targetStatus,
-                isDeleted: targetStatus === 'deleted' || targetStatus === 'hidden',
-              };
-            }
-            return p;
-          });
-        });
+        const s = String(data.status || '').toLowerCase().trim();
+        if (s === 'sold' || s === 'deleted' || s === 'hidden' || s === 'unavailable') {
+          // Immediately purge sold/deleted item from browse feed
+          setDisplayedProducts((prev) =>
+            (prev || []).filter(
+              (p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr
+            )
+          );
+        } else if (s === 'available') {
+          setDisplayedProducts((prev) =>
+            (prev || []).map((p) => {
+              if (p && (String(p.id).toLowerCase() === idStr || String(p.slug || '').toLowerCase() === idStr)) {
+                return { ...p, status: 'available', isDeleted: false };
+              }
+              return p;
+            })
+          );
+        }
       } else if (data.action === 'DELETE' && data.listingId) {
         const idStr = String(data.listingId).toLowerCase();
-        // In-Place Deletion Badge: Keep the card slot intact and mark as unavailable so layout does not collapse
-        setDisplayedProducts((prev) => {
-          return (prev || []).map((p) => {
-            if (p && (String(p.id).toLowerCase() === idStr || String(p.slug || '').toLowerCase() === idStr)) {
-              return {
-                ...p,
-                status: 'deleted',
-                isDeleted: true,
-              };
-            }
-            return p;
-          });
-        });
+        // Immediately purge deleted item from browse feed
+        setDisplayedProducts((prev) =>
+          (prev || []).filter(
+            (p) => p && String(p.id).toLowerCase() !== idStr && String(p.slug || '').toLowerCase() !== idStr
+          )
+        );
+      } else if (data.action === 'EXPIRE_SOLD' && Array.isArray(data.expiredIds)) {
+        const expiredSet = new Set(data.expiredIds.map((id) => String(id).toLowerCase()));
+        setDisplayedProducts((prev) =>
+          (prev || []).filter(
+            (p) =>
+              p &&
+              !expiredSet.has(String(p.id).toLowerCase()) &&
+              !expiredSet.has(String(p.slug || '').toLowerCase())
+          )
+        );
       }
     };
 
@@ -748,10 +791,10 @@ export default function BrowsePage({ onNavigate }) {
           </div>
 
           {/* Desktop Website Sort Selector */}
-          <div className="hidden md:flex items-center gap-2.5">
+          <div className="hidden md:flex items-center gap-2">
             <label
               htmlFor="browse-desktop-sort"
-              className="text-dark-grey/75 text-xs sm:text-sm font-medium select-none shrink-0 inline-flex items-center leading-none cursor-pointer"
+              className="text-dark-grey/75 text-xs sm:text-sm font-medium select-none shrink-0 cursor-pointer flex items-center leading-normal"
             >
               Sort by:
             </label>
@@ -760,7 +803,7 @@ export default function BrowsePage({ onNavigate }) {
                 id="browse-desktop-sort"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="bg-white hover:bg-black/[0.02] border border-black/15 hover:border-black/30 focus:border-[#70D100] focus:ring-2 focus:ring-[#70D100]/20 rounded-full pl-3.5 pr-8 py-1.5 text-xs sm:text-sm text-black font-medium outline-none cursor-pointer shadow-xs transition-all appearance-none leading-normal"
+                className="bg-white hover:bg-black/[0.02] border border-black/15 hover:border-black/30 focus:border-[#70D100] focus:ring-2 focus:ring-[#70D100]/20 rounded-full pl-3.5 pr-8 py-1.5 text-xs sm:text-sm text-black font-medium outline-none cursor-pointer shadow-xs transition-all appearance-none leading-normal h-8 flex items-center"
               >
                 {SORT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
