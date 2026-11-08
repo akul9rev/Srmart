@@ -350,7 +350,7 @@ ALTER TABLE public.listing_images ENABLE ROW LEVEL SECURITY;
 
 CREATE INDEX IF NOT EXISTS idx_listing_images_listing ON public.listing_images(listing_id, sort_order ASC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_uq_listing_images_listing_url ON public.listing_images(listing_id, image_url);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_uq_listing_images_listing_sort ON public.listing_images(listing_id, sort_order);
+DROP INDEX IF EXISTS idx_uq_listing_images_listing_sort;
 
 DROP POLICY IF EXISTS "Listing images viewable if listing is viewable" ON public.listing_images;
 CREATE POLICY "Listing images viewable if listing is viewable"
@@ -440,16 +440,22 @@ BEGIN
     RETURN COALESCE(NEW, OLD);
   END IF;
 
-  SELECT image_url INTO v_cover_url
-  FROM public.listing_images
-  WHERE listing_id = v_listing_id
-  ORDER BY sort_order ASC, created_at ASC
-  LIMIT 1;
+  -- 1. Check if the listing has an explicit custom cover / cover view thumbnail in specifications
+  SELECT COALESCE(
+    specifications->>'coverImage',
+    specifications->>'cover_image',
+    specifications->'coverViewImages'->>'0'
+  ) INTO v_cover_url
+  FROM public.listings
+  WHERE id = v_listing_id;
 
-  IF v_cover_url IS NULL THEN
-    SELECT COALESCE(specifications->>'coverImage', specifications->>'cover_image') INTO v_cover_url
-    FROM public.listings
-    WHERE id = v_listing_id;
+  -- 2. If no custom cover thumbnail is set or it is a placeholder, use the first gallery photo by sort_order
+  IF v_cover_url IS NULL OR v_cover_url = '' OR v_cover_url LIKE '%placeholder%' THEN
+    SELECT image_url INTO v_cover_url
+    FROM public.listing_images
+    WHERE listing_id = v_listing_id
+    ORDER BY sort_order ASC, created_at ASC
+    LIMIT 1;
   END IF;
 
   UPDATE public.listings

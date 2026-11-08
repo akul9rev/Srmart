@@ -5918,6 +5918,9 @@ export function MarketplaceProvider({ children }) {
         delete sanitizedOptimistic.images;
         delete sanitizedOptimistic.image;
       }
+      if (sanitizedOptimistic.specifications) {
+        sanitizedOptimistic.specifications = listingService.sanitizeSpecifications(sanitizedOptimistic.specifications);
+      }
       broadcastMarketplaceEvent({ action: 'UPDATE', listing: sanitizedOptimistic });
 
       if (isSupabaseConfigured) {

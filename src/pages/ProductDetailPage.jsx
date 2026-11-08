@@ -565,9 +565,22 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
     let imgs = realImages.length > 0
       ? realImages
-      : (product?.image || product?.cover_image_url || product?.coverImage || product?.cover_image || product?.specifications?.coverImage || product?.specifications?.cover_image
-          ? [typeof product.image === 'string' ? product.image : (product.image?.image_url || product?.cover_image_url || product?.coverImage || product?.cover_image || product?.specifications?.coverImage || product?.specifications?.cover_image || '/images/placeholder.svg')]
-          : ['/images/placeholder.svg']);
+      : (() => {
+          const candidates = [
+            product?.cover_image_url,
+            product?.coverImage,
+            product?.image,
+            product?.specifications?.coverImage,
+            product?.specifications?.cover_image,
+          ];
+          for (const cand of candidates) {
+            const str = typeof cand === 'string' ? cand : (cand?.image_url || '');
+            if (str && str.trim() && !str.includes('placeholder')) {
+              return [str];
+            }
+          }
+          return ['/images/placeholder.svg'];
+        })();
 
     return imgs.map((u) => (typeof u === 'string' ? getOptimizedImageUrl(u) : u));
   }, [product?.images, product?.image, product?.coverImage, product?.cover_image, product?.cover_image_url, product?.specifications?.coverImage, product?.specifications?.cover_image, expiredSold]);

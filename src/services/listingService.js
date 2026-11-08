@@ -1430,7 +1430,17 @@ export const listingService = {
                 }
               });
 
-              // 1. Update sort_orders on existing image rows in-place (atomic and trigger-safe)
+              // 1. Two-pass sort_order update on existing image rows to eliminate unique index collisions:
+              // Pass 1: Temporarily shift changing rows to a high offset (1000+) so they vacate low sort orders (0..9)
+              for (const item of rowsToUpdate) {
+                await supabase
+                  .from('listing_images')
+                  .update({ sort_order: item.sort_order + 1000 })
+                  .eq('id', item.id)
+                  .catch((e) => console.warn('listing_images temp sort_order notice:', e));
+              }
+
+              // Pass 2: Set final target sort_order (0, 1, 2...)
               for (const item of rowsToUpdate) {
                 await supabase
                   .from('listing_images')

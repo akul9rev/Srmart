@@ -112,8 +112,11 @@ export default function ImageCropModal({
   // Load image on open and restore saved preference (e.g. custom sizing) if available
   useEffect(() => {
     if (isOpen && imageUrl) {
+      const optimizedUrl = getOptimizedImageUrl(imageUrl);
       const img = new Image();
-      img.crossOrigin = 'anonymous';
+      if (typeof optimizedUrl === 'string' && !optimizedUrl.startsWith('data:')) {
+        img.crossOrigin = 'anonymous';
+      }
       img.onload = () => {
         imgRef.current = img;
         const initialMode = savedCropConfig?.mode || 'custom';
@@ -129,7 +132,7 @@ export default function ImageCropModal({
       img.onerror = () => {
         setIsProcessing(false);
       };
-      img.src = getOptimizedImageUrl(imageUrl);
+      img.src = optimizedUrl;
     }
   }, [isOpen, imageUrl, savedCropConfig]);
 
@@ -653,14 +656,19 @@ function getCursorForTarget(target) {
 
         exportCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, outW, outH);
 
-        croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.65);
-        if (!croppedDataUrl.startsWith('data:image/webp')) {
-          croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.65);
+        try {
+          croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.65);
+          if (!croppedDataUrl.startsWith('data:image/webp')) {
+            croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.65);
+          }
+        } catch (canvasErr) {
+          console.warn('Image crop canvas export failed, falling back to original:', canvasErr);
+          croppedDataUrl = imageUrl;
         }
       }
 
       if (typeof onSaveCrop === 'function') {
-        onSaveCrop(croppedDataUrl, imageIndex, {
+        onSaveCrop(croppedDataUrl || imageUrl, imageIndex, {
           mode: cropMode,
           normCrop: { ...normCrop },
         });

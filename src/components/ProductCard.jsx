@@ -83,8 +83,9 @@ function ProductCardComponent({
   const rawImage =
     product?.cover_image_url ||
     product?.coverImage ||
-    (product?.images && product?.images[0]) ||
     product?.specifications?.coverImage ||
+    product?.specifications?.coverViewImages?.[0] ||
+    (product?.images && product?.images[0]) ||
     product?.cover_image ||
     product?.specifications?.cover_image ||
     product?.image;
@@ -440,6 +441,7 @@ function areCardsEqual(prevProps, nextProps) {
     pA.cover_image_url === pB.cover_image_url &&
     imgA === imgB &&
     pA.specifications?.coverImage === pB.specifications?.coverImage &&
+    pA.specifications?.coverViewImages?.[0] === pB.specifications?.coverViewImages?.[0] &&
     pA.short_description === pB.short_description &&
     pA.description === pB.description &&
     pA.condition === pB.condition &&

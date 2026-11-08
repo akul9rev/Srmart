@@ -52,7 +52,9 @@ export default function CoverViewModal({
       setImageLoaded(false);
       const optimizedUrl = getOptimizedImageUrl(imageUrl);
       const img = new Image();
-      img.crossOrigin = 'anonymous';
+      if (typeof optimizedUrl === 'string' && !optimizedUrl.startsWith('data:')) {
+        img.crossOrigin = 'anonymous';
+      }
       img.onload = () => {
         const nw = img.naturalWidth;
         const nh = img.naturalHeight;
@@ -408,34 +410,42 @@ export default function CoverViewModal({
     const sx = Math.max(0, Math.min(nw - cropPx, Math.round(safeCropX * nw)));
     const sy = Math.max(0, Math.min(nh - cropPx, Math.round(safeCropY * nh)));
 
-    const outSize = 1000;
+    const outSize = 800;
     const canvas = document.createElement('canvas');
     canvas.width = outSize;
     canvas.height = outSize;
     const ctx = canvas.getContext('2d');
 
+    const optimizedExportUrl = getOptimizedImageUrl(imageUrl);
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (typeof optimizedExportUrl === 'string' && !optimizedExportUrl.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
+      try {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
 
-      // Pure edge-to-edge square crop: zero borders, zero letterboxing, zero distortion
-      ctx.drawImage(img, sx, sy, cropPx, cropPx, 0, 0, outSize, outSize);
+        // Pure edge-to-edge square crop: zero borders, zero letterboxing, zero distortion
+        ctx.drawImage(img, sx, sy, cropPx, cropPx, 0, 0, outSize, outSize);
 
-      let dataUrl = canvas.toDataURL('image/webp', 0.92);
-      if (!dataUrl.startsWith('data:image/webp')) {
-        dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        let dataUrl = canvas.toDataURL('image/webp', 0.70);
+        if (!dataUrl.startsWith('data:image/webp')) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.70);
+        }
+
+        if (typeof onSave === 'function') onSave(dataUrl, { crop });
+      } catch (canvasErr) {
+        console.warn('Cover view canvas export failed, falling back to original photo:', canvasErr);
+        if (typeof onSave === 'function') onSave(imageUrl, { crop });
       }
-
-      if (typeof onSave === 'function') onSave(dataUrl, { crop });
       if (typeof onClose === 'function') onClose();
     };
     img.onerror = () => {
       if (typeof onSave === 'function') onSave(imageUrl, { crop });
       if (typeof onClose === 'function') onClose();
     };
-    img.src = getOptimizedImageUrl(imageUrl);
+    img.src = optimizedExportUrl;
   };
 
   if (!isOpen || !imageUrl) return null;

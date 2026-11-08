@@ -1590,11 +1590,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         fit_mode: previewFitMode,
         specifications: {
           fitMode: previewFitMode,
-          originalImages: (reorderedOriginalImages || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length <= 2048),
+          originalImages: (reorderedOriginalImages || []).filter((img) => typeof img === 'string' && (img.startsWith('data:image/') || (!img.includes('placeholder') && img.length <= 2048))),
           savedCropConfigs: reorderedCropConfigs,
           coverViewConfigs: reorderedCoverViewConfigs,
           coverViewImages: Object.fromEntries(
-            Object.entries(reorderedCoverViewImages || {}).filter(([_, v]) => typeof v === 'string' && !v.startsWith('data:image/') && v.length <= 2048)
+            Object.entries(reorderedCoverViewImages || {}).filter(([_, v]) => typeof v === 'string' && (v.startsWith('data:image/') || (!v.includes('placeholder') && v.length <= 2048)))
           ),
           coverImage: cleanCoverImage,
           ...categorySpecs,
