@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v233';
+const CACHE_NAME = 'srmart-cache-v234';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v1';
 const PRECACHE_ASSETS = [
   '/',
@@ -33,7 +33,10 @@ const PRECACHE_ASSETS = [
   '/images/placeholder.svg'
 ];
 
-async function trimCache(cacheName, maxItems = 100) {
+let _trimCounter = 0;
+async function trimCache(cacheName, maxItems = 250) {
+  _trimCounter++;
+  if (_trimCounter % 15 !== 0) return;
   try {
     const cache = await caches.open(cacheName);
     const keys = await cache.keys();
@@ -113,10 +116,10 @@ self.addEventListener('fetch', (event) => {
 
         try {
           const networkResponse = await fetch(event.request);
-          if (networkResponse && networkResponse.status === 200) {
-            // Cache a clone of the response for future visits
+          // Cache 200 OK (CORS/same-origin) and opaque status 0 (cross-origin <img>) to eliminate duplicate Supabase egress
+          if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
             cache.put(event.request, networkResponse.clone()).then(() => {
-              trimCache(IMAGE_CACHE_NAME, 100);
+              trimCache(IMAGE_CACHE_NAME, 250);
             }).catch(() => { });
           }
           return networkResponse;

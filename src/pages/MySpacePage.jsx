@@ -1429,7 +1429,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                               isItemPastGrace
                                 ? '/images/placeholder.svg'
                                 : (() => {
-                                    const raw = item.coverImage || item.cover_image_url || item.specifications?.coverImage || item.image || item.images?.[0];
+                                    const raw = item.specifications?.coverViewImages?.[0] || item.specifications?.coverImage || item.coverImage || item.cover_image_url || item.image || item.images?.[0];
                                     const resolved = typeof raw === 'string' ? raw : (raw?.image_url || '/images/placeholder.svg');
                                     return getOptimizedImageUrl(resolved);
                                   })()

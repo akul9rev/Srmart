@@ -33,7 +33,11 @@ export async function onRequest(context) {
   }
 
   // Strictly enforce that the proxy ONLY handles public listing-images objects
-  if (!decodedPath.startsWith('/storage/v1/object/public/listing-images/')) {
+  const isAllowedListingPath = 
+    decodedPath.startsWith('/storage/v1/object/public/listing-images/') ||
+    decodedPath.startsWith('/storage/v1/render/image/public/listing-images/');
+
+  if (!isAllowedListingPath) {
     return new Response('Forbidden: Only public listing images may be proxied.', { status: 403 });
   }
 

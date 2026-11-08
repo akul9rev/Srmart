@@ -323,14 +323,14 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
         .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
       if (cleanImgs.length > 0) {
-        const cleanOriginals = d.originalImages && Array.isArray(d.originalImages) && d.originalImages.length > 0
+        const rawOriginals = d.originalImages && Array.isArray(d.originalImages)
           ? d.originalImages
               .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
               .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'))
-          : cleanImgs;
-        const restoredImgs = [...cleanImgs];
-        setImages(restoredImgs);
-        setOriginalImages(cleanOriginals.length > 0 ? cleanOriginals : cleanImgs);
+          : [];
+        const cleanOriginals = cleanImgs.map((img, i) => rawOriginals[i] || img);
+        setImages([...cleanImgs]);
+        setOriginalImages(cleanOriginals);
       }
     }
     if (d.savedCropConfigs && typeof d.savedCropConfigs === 'object') {
@@ -2028,7 +2028,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
                     {getReorderedImages().map((img, idx) => (
                       <button
-                        key={idx}
+                        key={typeof img === 'string' && img ? `${img.slice(-30)}_${idx}` : `preview_thumb_${idx}`}
                         type="button"
                         onClick={() => setPreviewActiveImageIndex(idx)}
                         className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer bg-[#0b0d09] ${previewActiveImageIndex === idx
@@ -2130,7 +2130,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     <div className="w-8 h-8 lg:w-10 lg:h-10 rounded-full bg-[#70D100]/20 text-[#70D100] font-bold text-sm lg:text-base flex items-center justify-center border border-[#70D100]/30 select-none overflow-hidden relative flex-shrink-0">
                       {currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? (
                         <img
-                          src={currentUser.avatar}
+                          src={getOptimizedImageUrl(currentUser.avatar)}
                           alt={currentUser.name || 'Seller'}
                           className="w-full h-full object-cover"
                           onError={(e) => {
