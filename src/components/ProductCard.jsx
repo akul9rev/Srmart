@@ -1,4 +1,4 @@
-import React, { useState, useRef, memo } from 'react';
+import React, { useRef, memo } from 'react';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { preloadRoute } from '../App';
@@ -96,31 +96,13 @@ function ProductCardComponent({
 
   const rawPrimary = rawCoverView || rawFallback;
 
-  const primaryUrl = getOptimizedImageUrl(
+  const displayImage = getOptimizedImageUrl(
     typeof rawPrimary === 'string' ? rawPrimary : (rawPrimary?.image_url || '/images/placeholder.svg')
   );
 
   const fallbackUrl = getOptimizedImageUrl(
     typeof rawFallback === 'string' ? rawFallback : (rawFallback?.image_url || '/images/placeholder.svg')
   );
-
-  const [currentImg, setCurrentImg] = useState(primaryUrl);
-  const [hasTriedFallback, setHasTriedFallback] = useState(false);
-
-  useEffect(() => {
-    setCurrentImg(primaryUrl);
-    setHasTriedFallback(false);
-  }, [primaryUrl]);
-
-  const handleImageError = () => {
-    // If custom cover crop failed (400/404), seamlessly fall back to original listing photo
-    if (!hasTriedFallback && fallbackUrl && fallbackUrl !== currentImg && fallbackUrl !== '/images/placeholder.svg') {
-      setHasTriedFallback(true);
-      setCurrentImg(fallbackUrl);
-    } else {
-      setCurrentImg('/images/placeholder.svg');
-    }
-  };
 
   const sellerId = product?.seller_id || product?.seller?.id;
   const cachedProfile = sellerId ? getCachedProfile(sellerId) : null;
@@ -214,9 +196,17 @@ function ProductCardComponent({
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
         <div className="relative aspect-square w-full overflow-hidden rounded-[12px] md:rounded-[18px] bg-[#12140f] border border-white/10">
           <img
-            src={currentImg || '/images/placeholder.svg'}
+            src={displayImage || '/images/placeholder.svg'}
             alt={`${product?.title || 'Item'} - ${product?.category || 'Item'} on SRMART`}
-            onError={handleImageError}
+            onError={(e) => {
+              if (fallbackUrl && e.currentTarget.src !== fallbackUrl && !e.currentTarget.dataset.fallbackTried) {
+                e.currentTarget.dataset.fallbackTried = 'true';
+                e.currentTarget.src = fallbackUrl;
+              } else {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = '/images/placeholder.svg';
+              }
+            }}
             className={`w-full h-full object-cover transition-transform duration-300 md:group-hover:scale-105 ${
               isInactive ? 'opacity-40 grayscale' : 'opacity-100'
             }`}
