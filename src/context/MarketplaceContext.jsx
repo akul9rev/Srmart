@@ -438,7 +438,12 @@ export function MarketplaceProvider({ children }) {
           sessionItem.price !== latest.price ||
           sessionItem.title !== latest.title ||
           sessionItem.sold_at !== latest.sold_at ||
-          sessionItem.photos_purged !== latest.photos_purged
+          sessionItem.photos_purged !== latest.photos_purged ||
+          sessionItem.cover_image_url !== latest.cover_image_url ||
+          sessionItem.coverImage !== latest.coverImage ||
+          sessionItem.image !== latest.image ||
+          sessionItem.specifications?.coverViewImages?.[0] !== latest.specifications?.coverViewImages?.[0] ||
+          sessionItem.specifications?.coverImage !== latest.specifications?.coverImage
         ) {
           hasAnyChanges = true;
           return {
@@ -6059,11 +6064,21 @@ export function MarketplaceProvider({ children }) {
               user_edited: true,
               user_edited_at: fieldsToSave.user_edited_at,
             };
+            const effCover =
+              updatedFields.specifications?.coverViewImages?.[0] ||
+              updatedFields.specifications?.coverViewImages?.['0'] ||
+              updatedFields.cover_image_url ||
+              updatedFields.coverImage ||
+              updatedFields.specifications?.coverImage ||
+              updatedFields.image ||
+              (updatedFields.images && updatedFields.images[0]);
+            if (effCover) {
+              updated.cover_image_url = effCover;
+              updated.coverImage = effCover;
+              updated.image = effCover;
+            }
             if (updatedFields.images && updatedFields.images.length > 0) {
               updated.images = updatedFields.images;
-              const effCover = updatedFields.coverImage || updatedFields.specifications?.coverImage || updatedFields.image;
-              updated.image = effCover || updatedFields.images[0];
-              updated.coverImage = effCover || updatedFields.images[0];
             }
             return updated;
           }
@@ -6092,11 +6107,32 @@ export function MarketplaceProvider({ children }) {
                     ...savedListing,
                     images: hasValidListingImages(savedListing) ? savedListing.images : (p.images || savedListing.images),
                     image: hasValidListingImages(savedListing) ? savedListing.image : (p.image || savedListing.image),
+                    cover_image_url: savedListing.cover_image_url || p.cover_image_url,
+                    coverImage: savedListing.coverImage || p.coverImage,
+                    specifications: savedListing.specifications || p.specifications,
                   };
                 }
                 return p;
               })
             );
+            // Immediately synchronize sessionFeedProducts so Browse feed reflects the updated cover view without needing reload
+            setSessionFeedProducts((prev) => {
+              if (!Array.isArray(prev) || prev.length === 0) return prev;
+              return prev.map((item) => {
+                if (item.id === savedListing.id || item.slug === savedListing.slug) {
+                  return {
+                    ...item,
+                    ...savedListing,
+                    images: hasValidListingImages(savedListing) ? savedListing.images : (item.images || savedListing.images),
+                    image: hasValidListingImages(savedListing) ? savedListing.image : (item.image || savedListing.image),
+                    cover_image_url: savedListing.cover_image_url || item.cover_image_url,
+                    coverImage: savedListing.coverImage || item.coverImage,
+                    specifications: savedListing.specifications || item.specifications,
+                  };
+                }
+                return item;
+              });
+            });
             broadcastMarketplaceEvent({ action: 'UPDATE', listing: savedListing });
             return savedListing;
           }

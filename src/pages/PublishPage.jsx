@@ -1614,6 +1614,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         reorderedCoverViewImages[0] = customCoverViewForActive;
       }
 
+      // Authoritative cover thumbnail: prefer custom 1:1 Cover View crop if set, otherwise uncropped cover photo
+      const effectiveCoverThumbnail = (reorderedCoverViewImages[0] && typeof reorderedCoverViewImages[0] === 'string' && !reorderedCoverViewImages[0].includes('placeholder'))
+        ? reorderedCoverViewImages[0]
+        : cleanCoverImage;
+
       const finalPickupLocation = locationSelect === 'Custom'
         ? customLocation.trim()
         : locationSelect;
@@ -1681,9 +1686,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         description: description.trim(),
         pickupLocation: finalPickupLocation,
         negotiable: isNegotiable,
-        image: cleanCoverImage,
-        coverImage: cleanCoverImage,
-        cover_image_url: cleanCoverImage,
+        image: effectiveCoverThumbnail,
+        coverImage: effectiveCoverThumbnail,
+        cover_image_url: effectiveCoverThumbnail,
         images: reorderedImages,
         fitMode: previewFitMode,
         fit_mode: previewFitMode,
@@ -1695,7 +1700,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           coverViewImages: Object.fromEntries(
             Object.entries(reorderedCoverViewImages || {}).filter(([_, v]) => typeof v === 'string' && (v.startsWith('data:image/') || (!v.includes('placeholder') && v.length <= 2048)))
           ),
-          coverImage: cleanCoverImage,
+          coverImage: effectiveCoverThumbnail,
+          originalCoverImage: cleanCoverImage,
           ...categorySpecs,
         },
         ...categorySpecs,
@@ -1905,11 +1911,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               <div className="w-14 h-14 rounded-lg bg-black/60 border border-white/10 overflow-hidden shrink-0">
                 <img
                   src={getOptimizedImageUrl(
-                    publishedItem.coverImage ||
+                    (publishedItem.specifications?.coverViewImages && Object.values(publishedItem.specifications.coverViewImages)[0]) ||
                     publishedItem.cover_image_url ||
+                    publishedItem.coverImage ||
                     publishedItem.specifications?.coverImage ||
                     publishedItem.specifications?.cover_image ||
-                    (publishedItem.specifications?.coverViewImages && Object.values(publishedItem.specifications.coverViewImages)[0]) ||
                     (publishedItem.images && publishedItem.images[0]) ||
                     publishedItem.image ||
                     '/images/placeholder.svg'

@@ -1314,7 +1314,8 @@ export const listingService = {
         }
       }
 
-      const targetCoverUrl = uploadedCoverUrl || (finalUrls && finalUrls[0]) || null;
+      const effectiveCoverCropUrl = uploadedCoverViewImages?.[0] || uploadedCoverViewImages?.['0'];
+      const targetCoverUrl = effectiveCoverCropUrl || uploadedCoverUrl || (finalUrls && finalUrls[0]) || null;
       if (targetCoverUrl || (originalUrls && originalUrls.length > 0) || uploadedCoverViewImages) {
         try {
           const rawSpecs = {
@@ -1322,7 +1323,7 @@ export const listingService = {
             ...(originalUrls && originalUrls.length > 0 ? { originalImages: originalUrls } : {}),
             savedCropConfigs: listingData.specifications?.savedCropConfigs || {},
             coverViewConfigs: listingData.specifications?.coverViewConfigs || {},
-            ...(uploadedCoverUrl ? { coverImage: uploadedCoverUrl } : {}),
+            ...(targetCoverUrl ? { coverImage: targetCoverUrl } : (uploadedCoverUrl ? { coverImage: uploadedCoverUrl } : {})),
             ...(uploadedCoverViewImages ? { coverViewImages: uploadedCoverViewImages } : {}),
           };
           const updatePayload = {
@@ -1620,7 +1621,20 @@ export const listingService = {
     if (finalSpecifications) {
       dbPayload.specifications = this.sanitizeSpecifications(finalSpecifications);
     }
-    if (finalSpecifications?.coverImage) {
+    // Authoritative 1:1 Cover View crop resolution for marketplace card display
+    const effectiveCoverCropUrl =
+      finalSpecifications?.coverViewImages?.[0] ||
+      finalSpecifications?.coverViewImages?.['0'] ||
+      (finalSpecifications?.coverViewImages && typeof finalSpecifications.coverViewImages === 'object'
+        ? Object.values(finalSpecifications.coverViewImages)[0]
+        : null);
+
+    if (effectiveCoverCropUrl && typeof effectiveCoverCropUrl === 'string' && !effectiveCoverCropUrl.includes('placeholder')) {
+      dbPayload.cover_image_url = effectiveCoverCropUrl;
+      if (finalSpecifications) {
+        finalSpecifications.coverImage = effectiveCoverCropUrl;
+      }
+    } else if (finalSpecifications?.coverImage) {
       dbPayload.cover_image_url = finalSpecifications.coverImage;
     } else if (finalSpecifications?.cover_image) {
       dbPayload.cover_image_url = finalSpecifications.cover_image;
