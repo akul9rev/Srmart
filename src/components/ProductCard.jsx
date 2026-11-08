@@ -45,7 +45,7 @@ function ProductCardComponent({
   const isSaved = Boolean(propIsSaved);
   const isOwner = Boolean(propIsOwner);
   const isSold = product?.status === 'sold';
-  const isUnavailable = product?.status === 'deleted' || product?.status === 'hidden' || Boolean(product?.isDeleted);
+  const isUnavailable = product?.status === 'deleted' || product?.status === 'hidden' || product?.status === 'unavailable' || Boolean(product?.isDeleted);
   const isInactive = isSold || isUnavailable;
 
   const handleClick = () => {
@@ -206,11 +206,11 @@ function ProductCardComponent({
             height="400"
           />
 
-          {/* Sold Overlay Banner */}
+          {/* Sold / Deleted Overlay Banner */}
           {isInactive && (
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 backdrop-blur-xs pointer-events-none">
               <span className={`px-2.5 py-0.5 sm:px-3.5 sm:py-1 font-unica text-xs sm:text-sm uppercase tracking-widest rounded border ${isSold ? "bg-red-500/90 text-white border-red-400/40" : "bg-zinc-700/90 text-white/90 border-white/20"}`}>
-                {isSold ? 'Sold Out' : 'Unavailable'}
+                {isSold ? 'Sold Out' : 'Deleted'}
               </span>
             </div>
           )}
