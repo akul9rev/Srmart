@@ -107,16 +107,18 @@ export default function MobileNav({ currentPath, onNavigate }) {
   const handleNav = (path, e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     if (path === '/browse') {
-      setSelectedCategory?.('All');
-      try {
-        sessionStorage.removeItem('srmart_selected_category');
-        sessionStorage.removeItem('srmart_search_query');
-        sessionStorage.removeItem('srmart_browse_scroll_pos');
-        sessionStorage.removeItem('srmart_scroll_/browse');
-      } catch {}
-      window.dispatchEvent(new CustomEvent('srmart_refresh_browse'));
+      if (cleanPath === '/browse') {
+        // User is ALREADY on /browse and taps "Browse" again -> intentional scroll-to-top refresh!
+        try {
+          sessionStorage.removeItem('srmart_browse_scroll_pos');
+          sessionStorage.removeItem('srmart_scroll_/browse');
+        } catch {}
+        window.dispatchEvent(new CustomEvent('srmart_refresh_browse'));
+      }
     } else if (path === '/' || path === '') {
-      window.dispatchEvent(new CustomEvent('srmart_refresh_home'));
+      if (cleanPath === '/' || cleanPath === '') {
+        window.dispatchEvent(new CustomEvent('srmart_refresh_home'));
+      }
     }
     if (typeof onNavigate === 'function') {
       onNavigate(path);
