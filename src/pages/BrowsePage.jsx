@@ -287,8 +287,9 @@ export default function BrowsePage({ onNavigate }) {
       sessionBrowseFeedSnapshot.length > 0
     ) {
       const freshMap = new Map((freshSorted || []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
+      const allMap = new Map((products || []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
       return sessionBrowseFeedSnapshot.map((oldItem) => {
-        const fresh = freshMap.get(String(oldItem.id));
+        const fresh = freshMap.get(String(oldItem.id)) || allMap.get(String(oldItem.id));
         return fresh ? { ...oldItem, ...fresh } : oldItem;
       });
     }
@@ -544,6 +545,7 @@ export default function BrowsePage({ onNavigate }) {
       if (!prev || prev.length === 0) return freshSorted;
 
       const freshMap = new Map((freshSorted || []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
+      const allMap = new Map((products || []).filter((p) => p && p.id).map((p) => [String(p.id), p]));
       const prevIds = new Set(prev.filter((p) => p && p.id).map((p) => String(p.id)));
 
       let hasChanges = false;
@@ -562,11 +564,13 @@ export default function BrowsePage({ onNavigate }) {
           return { ...oldItem, ...freshItem };
         } else {
           // Item was removed, deleted or marked sold in background: keep slot rock-solid with sold/unavailable state
-          const targetStatus = oldItem.status === 'sold' ? 'sold' : 'unavailable';
+          const contextItem = allMap.get(String(oldItem.id));
+          const targetStatus = contextItem?.status === 'sold' || oldItem.status === 'sold' ? 'sold' : 'unavailable';
           if (oldItem.status !== targetStatus || (targetStatus === 'unavailable' && !oldItem.isDeleted)) {
             hasChanges = true;
             return {
               ...oldItem,
+              ...(contextItem || {}),
               status: targetStatus,
               isDeleted: targetStatus === 'unavailable',
             };
