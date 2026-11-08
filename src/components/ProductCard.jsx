@@ -24,8 +24,6 @@ function ProductCardComponent({
   onNavigateRef.current = onNavigate;
 
   const rafRef = useRef(null);
-  const [imgError, setImgError] = useState(false);
-  const prevImageRef = useRef(null);
 
   if (!product) return null;
 
@@ -79,25 +77,50 @@ function ProductCardComponent({
     }
   };
 
-  // Pure derived image URL: zero double-rendering and zero state lag
-  const rawImage =
+  // Derive primary image (custom crop if present) and resilient fallback image
+  const rawCoverView =
     product?.specifications?.coverViewImages?.[0] ||
-    product?.specifications?.coverImage ||
+    product?.specifications?.coverViewImages?.['0'] ||
+    (product?.specifications?.coverViewImages && typeof product.specifications.coverViewImages === 'object'
+      ? Object.values(product.specifications.coverViewImages)[0]
+      : null);
+
+  const rawFallback =
     product?.cover_image_url ||
     product?.coverImage ||
+    product?.specifications?.coverImage ||
     (product?.images && product?.images[0]) ||
     product?.cover_image ||
     product?.specifications?.cover_image ||
     product?.image;
-  const rawDisplay = typeof rawImage === 'string' ? rawImage : (rawImage?.image_url || '/images/placeholder.svg');
-  const displayImage = getOptimizedImageUrl(rawDisplay);
 
-  if (prevImageRef.current !== null && prevImageRef.current !== displayImage) {
-    if (imgError) {
-      setImgError(false);
+  const rawPrimary = rawCoverView || rawFallback;
+
+  const primaryUrl = getOptimizedImageUrl(
+    typeof rawPrimary === 'string' ? rawPrimary : (rawPrimary?.image_url || '/images/placeholder.svg')
+  );
+
+  const fallbackUrl = getOptimizedImageUrl(
+    typeof rawFallback === 'string' ? rawFallback : (rawFallback?.image_url || '/images/placeholder.svg')
+  );
+
+  const [currentImg, setCurrentImg] = useState(primaryUrl);
+  const [hasTriedFallback, setHasTriedFallback] = useState(false);
+
+  useEffect(() => {
+    setCurrentImg(primaryUrl);
+    setHasTriedFallback(false);
+  }, [primaryUrl]);
+
+  const handleImageError = () => {
+    // If custom cover crop failed (400/404), seamlessly fall back to original listing photo
+    if (!hasTriedFallback && fallbackUrl && fallbackUrl !== currentImg && fallbackUrl !== '/images/placeholder.svg') {
+      setHasTriedFallback(true);
+      setCurrentImg(fallbackUrl);
+    } else {
+      setCurrentImg('/images/placeholder.svg');
     }
-  }
-  prevImageRef.current = displayImage;
+  };
 
   const sellerId = product?.seller_id || product?.seller?.id;
   const cachedProfile = sellerId ? getCachedProfile(sellerId) : null;
@@ -191,11 +214,9 @@ function ProductCardComponent({
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
         <div className="relative aspect-square w-full overflow-hidden rounded-[12px] md:rounded-[18px] bg-[#12140f] border border-white/10">
           <img
-            src={imgError ? '/images/placeholder.svg' : (displayImage || '/images/placeholder.svg')}
+            src={currentImg || '/images/placeholder.svg'}
             alt={`${product?.title || 'Item'} - ${product?.category || 'Item'} on SRMART`}
-            onError={() => {
-              setImgError(true);
-            }}
+            onError={handleImageError}
             className={`w-full h-full object-cover transition-transform duration-300 md:group-hover:scale-105 ${
               isInactive ? 'opacity-40 grayscale' : 'opacity-100'
             }`}
@@ -441,7 +462,7 @@ function areCardsEqual(prevProps, nextProps) {
     pA.cover_image_url === pB.cover_image_url &&
     imgA === imgB &&
     pA.specifications?.coverImage === pB.specifications?.coverImage &&
-    pA.specifications?.coverViewImages?.[0] === pB.specifications?.coverViewImages?.[0] &&
+    (pA.specifications?.coverViewImages?.[0] || pA.specifications?.coverViewImages?.['0']) === (pB.specifications?.coverViewImages?.[0] || pB.specifications?.coverViewImages?.['0']) &&
     pA.short_description === pB.short_description &&
     pA.description === pB.description &&
     pA.condition === pB.condition &&

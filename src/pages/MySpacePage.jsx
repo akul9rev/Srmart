@@ -1429,15 +1429,29 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                               isItemPastGrace
                                 ? '/images/placeholder.svg'
                                 : (() => {
-                                    const raw = item.specifications?.coverViewImages?.[0] || item.specifications?.coverImage || item.coverImage || item.cover_image_url || item.image || item.images?.[0];
+                                    const raw =
+                                      item.specifications?.coverViewImages?.[0] ||
+                                      item.specifications?.coverViewImages?.['0'] ||
+                                      item.cover_image_url ||
+                                      item.coverImage ||
+                                      item.specifications?.coverImage ||
+                                      item.image ||
+                                      item.images?.[0];
                                     const resolved = typeof raw === 'string' ? raw : (raw?.image_url || '/images/placeholder.svg');
                                     return getOptimizedImageUrl(resolved);
                                   })()
                             }
                             alt={item.title}
                             onError={(e) => {
-                              e.target.onerror = null;
-                              e.target.src = '/images/placeholder.svg';
+                              const fallbackRaw = item.cover_image_url || item.coverImage || item.specifications?.coverImage || (item.images && item.images[0]);
+                              const fallbackUrl = fallbackRaw ? getOptimizedImageUrl(typeof fallbackRaw === 'string' ? fallbackRaw : fallbackRaw.image_url) : null;
+                              if (fallbackUrl && e.currentTarget.src !== fallbackUrl && !e.currentTarget.dataset.fellBack) {
+                                e.currentTarget.dataset.fellBack = 'true';
+                                e.currentTarget.src = fallbackUrl;
+                              } else {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = '/images/placeholder.svg';
+                              }
                             }}
                             className="w-24 h-24 rounded-2xl object-cover border border-white/10 shadow-md group-hover/img:scale-105 transition-transform duration-300"
                           />
