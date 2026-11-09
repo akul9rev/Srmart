@@ -388,6 +388,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       coverIndex: 0,
       coverViewImages: cleanCoverViews,
       coverViewConfigs: (specs.coverViewConfigs && typeof specs.coverViewConfigs === 'object') ? specs.coverViewConfigs : {},
+      savedCropConfigs: (specs.savedCropConfigs && typeof specs.savedCropConfigs === 'object') ? specs.savedCropConfigs : {},
     };
   }, []);
 
@@ -514,6 +515,19 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         if (savedEditDraft && (savedEditDraft.title || savedEditDraft.category || savedEditDraft.price || (savedEditDraft.images && savedEditDraft.images.length > 0))) {
           applyDraftToForm(savedEditDraft);
         }
+        // Also restore any high-resolution photos and crop configs saved in IndexedDB for this edit session
+        loadPublishDraftIndexedDB(currentUser?.id, cleanEdit).then((idbDraft) => {
+          if (idbDraft && typeof idbDraft === 'object') {
+            if (Array.isArray(idbDraft.images) && idbDraft.images.length > 0) {
+              setImages((prev) => (prev && prev.length > 0 ? prev : idbDraft.images));
+              setOriginalImages((prev) => (prev && prev.length > 0 ? prev : (idbDraft.originalImages || idbDraft.images)));
+              if (idbDraft.coverViewImages) setCoverViewImages((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewImages));
+              if (idbDraft.coverViewConfigs) setCoverViewConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewConfigs));
+              if (idbDraft.savedCropConfigs) setSavedCropConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.savedCropConfigs));
+              if (typeof idbDraft.coverIndex === 'number') setCoverIndex(idbDraft.coverIndex);
+            }
+          }
+        }).catch(() => {});
       }
       return;
     }
@@ -573,7 +587,14 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (projectCourse.trim() !== snap.projectCourse) return true;
     if (components.trim() !== snap.components) return true;
     if (projectStatus !== snap.projectStatus) return true;
-    if (Object.keys(savedCropConfigs).length > 0) return true;
+
+    // Saved crop configs comparison
+    const currentCropConfigs = savedCropConfigs || {};
+    const snapCropConfigs = snap.savedCropConfigs || {};
+    const currentCropKeys = Object.keys(currentCropConfigs).filter((k) => Boolean(currentCropConfigs[k]));
+    const snapCropKeys = Object.keys(snapCropConfigs).filter((k) => Boolean(snapCropConfigs[k]));
+    if (currentCropKeys.length !== snapCropKeys.length) return true;
+    if (currentCropKeys.some((k) => JSON.stringify(currentCropConfigs[k]) !== JSON.stringify(snapCropConfigs[k]))) return true;
 
     // Cover selection comparison
     if (coverIndex !== (snap.coverIndex ?? 0)) return true;
@@ -844,6 +865,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
     if (hasUnsavedChanges && !isSubmitting && !publishedItem && !(editId && (!editingItem || !isInitialEditLoadedRef.current))) {
       return registerNavGuard((onConfirmLeave, targetPath) => {
+        // If user is currently in Preview mode, smooth return to edit form instead of discarding!
+        if (showPreview) {
+          handleBackToEdit();
+          return false;
+        }
         // If navigating to the same edit page or another publish edit target, allow directly without discard prompt
         if (targetPath && (targetPath.startsWith('/publish') || targetPath.includes('edit='))) {
           if (typeof onConfirmLeave === 'function') onConfirmLeave();
@@ -856,7 +882,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     } else {
       return registerNavGuard(null);
     }
-  }, [registerNavGuard, hasUnsavedChanges, isSubmitting, publishedItem, editId, editingItem]);
+  }, [registerNavGuard, hasUnsavedChanges, isSubmitting, publishedItem, editId, editingItem, showPreview]);
 
   // If editId changes or initial edit is loading, dismiss any accidental discard modal
   useEffect(() => {
@@ -945,6 +971,14 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         if (!isOwner) {
           // Unauthorized: Cannot edit another user's listing (IDOR Protection)
           setEditingItem(null);
+          try {
+            sessionStorage.setItem('myspace_toast', JSON.stringify({
+              type: 'error',
+              title: 'Unauthorized',
+              text: 'You can only edit your own listings.',
+              tab: 'my-items',
+            }));
+          } catch (e) {}
           if (typeof onNavigate === 'function') {
             onNavigate('/browse');
           } else {
@@ -956,6 +990,14 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         if (item.status === 'deleted' || item.isDeleted) {
           // Permanently deleted items cannot be edited
           setEditingItem(null);
+          try {
+            sessionStorage.setItem('myspace_toast', JSON.stringify({
+              type: 'error',
+              title: 'Listing Deleted',
+              text: 'This listing has been deleted and cannot be edited.',
+              tab: 'my-items',
+            }));
+          } catch (e) {}
           handleNav('/myspace');
           return;
         }
@@ -969,6 +1011,14 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         );
         if (isItemPastGrace) {
           setEditingItem(null);
+          try {
+            sessionStorage.setItem('myspace_toast', JSON.stringify({
+              type: 'error',
+              title: 'Listing Expired',
+              text: 'This listing has passed its 7-day post-sold period and can no longer be edited.',
+              tab: 'my-items',
+            }));
+          } catch (e) {}
           handleNav('/myspace?tab=my-items');
           return;
         }
@@ -1485,7 +1535,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       errs.category = 'Please select a valid category.';
     }
 
-    if (price === '' || isNaN(price) || Number(price) < 0) {
+    if (!String(price ?? '').trim() || isNaN(price) || Number(price) < 0) {
       errs.price = 'Please enter a valid price in ₹.';
     } else if (Number(price) > 10000000) {
       errs.price = 'Price cannot exceed ₹1,00,00,000 (₹1 Crore).';
@@ -1613,12 +1663,19 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           ...(departmentSpec && { department: departmentSpec, departmentSpec }),
           ...(usageDuration && { usageDuration }),
         };
-      } else if (category === 'Textbooks & Notes') {
+      } else if (category === 'Books' || category === 'Textbooks & Notes') {
         categorySpecs = {
           ...(author && { author }),
           ...(edition && { edition }),
           ...(subject && { subject }),
           ...(notesIncluded && { notesIncluded }),
+        };
+      } else if (category === 'Electronics') {
+        categorySpecs = {
+          ...(brand && { brand }),
+          ...(model && { model }),
+          ...(usageDuration && { usageDuration }),
+          ...(accessories && { accessories }),
         };
       } else if (category === 'Flat Deals') {
         categorySpecs = {
@@ -1831,7 +1888,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   if (publishedItem) {
     return (
-      <div className="fixed inset-0 z-30 bg-off-white flex flex-col justify-center items-center px-4 pt-16 pb-16 md:pb-6 overflow-hidden select-none">
+      <div className="fixed inset-0 z-30 bg-off-white flex flex-col justify-center items-center px-4 py-8 overflow-y-auto select-none custom-scrollbar">
         {/* Background Matrix Pattern */}
         <div className="absolute inset-x-0 top-0 h-[450px] pointer-events-none opacity-50 scale-y-[-1]">
           <img
@@ -1841,7 +1898,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           />
         </div>
 
-        <div className="relative z-10 w-full max-w-lg mx-auto">
+        <div className="relative z-10 w-full max-w-lg mx-auto my-auto">
           <div className="bg-[#141612] border border-white/10 rounded-2xl p-6 sm:p-8 text-center text-white shadow-2xl animate-fadeIn">
             {/* Simple Minimal Check Icon */}
             <div className="w-12 h-12 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 flex items-center justify-center mx-auto mb-3.5 shadow-[0_0_20px_rgba(112,209,0,0.2)]">
@@ -2021,9 +2078,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 >
                   <img
                     src={
-                      (previewActiveImageIndex === 0 && coverViewImages[(coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0])
-                        ? coverViewImages[(coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0]
-                        : (getReorderedImages()[previewActiveImageIndex] || getReorderedImages()[0] || '/images/placeholder.svg')
+                      getReorderedImages()[previewActiveImageIndex] || getReorderedImages()[0] || '/images/placeholder.svg'
                     }
                     alt={title || 'Product'}
                     onLoad={(e) => {
@@ -2072,8 +2127,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 {getReorderedImages().length > 1 && (
                   <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
                     {getReorderedImages().map((img, idx) => {
-                      const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
-                      const thumbSrc = (idx === 0 && coverViewImages[safeCoverIndex]) ? coverViewImages[safeCoverIndex] : img;
+                      const thumbSrc = img || '/images/placeholder.svg';
                       return (
                         <button
                           key={typeof img === 'string' && img ? `${img.slice(-30)}_${idx}` : `preview_thumb_${idx}`}
@@ -2288,7 +2342,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 {category === 'Bike & Scooty' && (
                   <>
                     {brand && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Brand</span><span className="font-semibold text-black">{brand}</span></div>}
-                    {gearCount && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Engine Capacity</span><span className="font-semibold text-black">{gearCount}</span></div>}
+                    {(engine || gearCount) && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Engine / Gears</span><span className="font-semibold text-black">{engine || gearCount}</span></div>}
                     {age && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Age</span><span className="font-semibold text-black">{age}</span></div>}
                   </>
                 )}
@@ -2306,6 +2360,15 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     {size && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Size</span><span className="font-semibold text-black">{size}</span></div>}
                     {departmentSpec && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Department</span><span className="font-semibold text-black">{departmentSpec}</span></div>}
                     {usageDuration && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Usage</span><span className="font-semibold text-black">{usageDuration}</span></div>}
+                  </>
+                )}
+
+                {(category === 'Books' || category === 'Textbooks & Notes') && (
+                  <>
+                    {author && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Author</span><span className="font-semibold text-black">{author}</span></div>}
+                    {edition && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Edition</span><span className="font-semibold text-black">{edition}</span></div>}
+                    {subject && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Subject</span><span className="font-semibold text-black">{subject}</span></div>}
+                    {notesIncluded && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Notes Included</span><span className="font-semibold text-black">{notesIncluded}</span></div>}
                   </>
                 )}
 
@@ -2409,7 +2472,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                         <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                       </svg>
-                      <span>Publishing...</span>
+                      <span>{editingItem ? 'Updating...' : 'Publishing...'}</span>
                     </>
                   ) : (
                     <span>{editingItem ? 'Update Listing →' : 'Publish Item →'}</span>
@@ -2861,8 +2924,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     <input type="text" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Hero, Honda, TVS, Yamaha, Royal Enfield" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
                   </div>
                   <div>
-                    <label className="block text-xs uppercase text-white/70 mb-1">Engine Capacity</label>
-                    <input type="text" value={gearCount} onChange={(e) => setGearCount(e.target.value)} placeholder="125cc" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                    <label className="block text-xs uppercase text-white/70 mb-1">Engine Capacity / Gears</label>
+                    <input type="text" value={engine || gearCount} onChange={(e) => { setEngine(e.target.value); setGearCount(e.target.value); }} placeholder="125cc or 21-Speed" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
                   </div>
                   <div>
                     <label className="block text-xs uppercase text-white/70 mb-1">Age</label>
@@ -2981,6 +3044,54 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               </div>
             )}
 
+            {category === 'Electronics' && (
+              <div className="space-y-2 animate-fadeIn">
+                <label className="block text-xs uppercase tracking-wider text-[#70D100] font-mono">Electronics Specifications</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 bg-[#171914] p-4 rounded-2xl border border-white/10">
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Brand</label>
+                    <input type="text" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Apple, Sony, Dell, Boat" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Model</label>
+                    <input type="text" value={model} onChange={(e) => setModel(e.target.value)} placeholder="e.g. WH-1000XM4, M2 Air" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Usage Duration</label>
+                    <input type="text" value={usageDuration} onChange={(e) => setUsageDuration(e.target.value)} placeholder="e.g. 6 Months" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Accessories</label>
+                    <input type="text" value={accessories} onChange={(e) => setAccessories(e.target.value)} placeholder="Box, Charger, Cable" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {(category === 'Books' || category === 'Textbooks & Notes') && (
+              <div className="space-y-2 animate-fadeIn">
+                <label className="block text-xs uppercase tracking-wider text-[#70D100] font-mono">Book / Textbook Specifications</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 bg-[#171914] p-4 rounded-2xl border border-white/10">
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Author</label>
+                    <input type="text" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="e.g. RS Aggarwal, Cormen" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Edition</label>
+                    <input type="text" value={edition} onChange={(e) => setEdition(e.target.value)} placeholder="e.g. 3rd Edition (2023)" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Subject / Course</label>
+                    <input type="text" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Data Structures, DSA" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                  <div>
+                    <label className="block text-xs uppercase text-white/70 mb-1">Notes Included</label>
+                    <input type="text" value={notesIncluded} onChange={(e) => setNotesIncluded(e.target.value)} placeholder="e.g. Yes / Handwritten notes" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]" />
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* 4. Description */}
             <div id="field-description">
               <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
@@ -3054,7 +3165,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 className="flex-1 w-full py-4 px-3 sm:px-4 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-semibold text-xs sm:text-sm md:text-base rounded-[39px] uppercase tracking-wider transition-all cursor-pointer shadow-xl flex items-center justify-center gap-2 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
               >
                 {isSubmitting ? (
-                  <span>Publishing...</span>
+                  <span>{editingItem ? 'Updating...' : 'Publishing...'}</span>
                 ) : (
                   <>
                     <span className="whitespace-nowrap">{editingItem ? 'Save & Update Listing' : 'Publish Item'}</span>

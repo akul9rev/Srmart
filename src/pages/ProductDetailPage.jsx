@@ -2065,6 +2065,41 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               </div>
             )}
 
+            {product.author && (
+              <div>
+                <span className="text-dark-grey/60 text-xs block uppercase font-medium">Author</span>
+                <span className="font-semibold text-black">{product.author}</span>
+              </div>
+            )}
+
+            {product.edition && (
+              <div>
+                <span className="text-dark-grey/60 text-xs block uppercase font-medium">Edition</span>
+                <span className="font-semibold text-black">{product.edition}</span>
+              </div>
+            )}
+
+            {product.subject && (
+              <div>
+                <span className="text-dark-grey/60 text-xs block uppercase font-medium">Subject</span>
+                <span className="font-semibold text-black">{product.subject}</span>
+              </div>
+            )}
+
+            {product.notesIncluded && (
+              <div>
+                <span className="text-dark-grey/60 text-xs block uppercase font-medium">Notes Included</span>
+                <span className="font-semibold text-black">{product.notesIncluded}</span>
+              </div>
+            )}
+
+            {(product.department || product.departmentSpec) && (
+              <div>
+                <span className="text-dark-grey/60 text-xs block uppercase font-medium">Department</span>
+                <span className="font-semibold text-black">{product.department || product.departmentSpec}</span>
+              </div>
+            )}
+
             {/* Flat Deals Specifications */}
             {product.category === 'Flat Deals' && (
               <>
