@@ -2033,7 +2033,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                         setPreviewCardAspectRatio(Math.max(0.4, Math.min(2.5, rawRatio)));
                       }
                     }}
-                    className="w-full h-full object-contain block transition-all duration-300 select-none"
+                    className="w-full h-full object-cover block transition-all duration-300 select-none"
                   />
 
                   {previewActiveImageIndex === 0 && (

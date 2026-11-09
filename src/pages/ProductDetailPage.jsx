@@ -1457,6 +1457,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               }`}
             >
               <img
+                key={activeImage}
                 src={activeImage}
                 alt={product?.title || 'Item'}
                 fetchPriority="high"
@@ -1476,7 +1477,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     : '/images/placeholder.svg';
                   e.target.src = fallback;
                 }}
-                className="w-full h-full object-contain block transition-transform duration-500 group-hover:scale-[1.015]"
+                className="w-full h-full object-cover block transition-transform duration-500 group-hover:scale-[1.015]"
               />
 
               {/* Multiple Images Counter Pill */}
@@ -1548,7 +1549,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
                       safeImageIndex === idx
                         ? 'border-[#70D100] scale-105 shadow-md'
-                        : 'border-black/10 opacity-60 hover:opacity-100'
+                        : 'border-transparent opacity-60 hover:opacity-100'
                     }`}
                   >
                     <img
