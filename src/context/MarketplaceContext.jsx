@@ -7174,7 +7174,8 @@ export function MarketplaceProvider({ children }) {
       const cat = String(selectedCategory || 'All').trim().toLowerCase();
       const matchesCategory =
         cat === 'all' ||
-        (product.category && String(product.category).trim().toLowerCase() === cat);
+        (product.category && String(product.category).trim().toLowerCase() === cat) ||
+        (cat === 'books' && String(product.category).trim().toLowerCase() === 'textbooks & notes');
 
       const rawQ = String(searchQuery || '').toLowerCase().trim();
       const tokens = rawQ ? rawQ.split(/\s+/).filter(Boolean) : [];
@@ -7188,9 +7189,13 @@ export function MarketplaceProvider({ children }) {
             (product.category && String(product.category).toLowerCase().includes(token)) ||
             (product.brand && String(product.brand).toLowerCase().includes(token)) ||
             (product.model && String(product.model).toLowerCase().includes(token)) ||
+            (product.author && String(product.author).toLowerCase().includes(token)) ||
+            (product.edition && String(product.edition).toLowerCase().includes(token)) ||
+            (product.subject && String(product.subject).toLowerCase().includes(token)) ||
             (specs.brand && String(specs.brand).toLowerCase().includes(token)) ||
             (specs.model && String(specs.model).toLowerCase().includes(token)) ||
             (specs.author && String(specs.author).toLowerCase().includes(token)) ||
+            (specs.edition && String(specs.edition).toLowerCase().includes(token)) ||
             (specs.subject && String(specs.subject).toLowerCase().includes(token)) ||
             (specs.projectCourse && String(specs.projectCourse).toLowerCase().includes(token)) ||
             (product.seller?.name && String(product.seller.name).toLowerCase().includes(token)) ||

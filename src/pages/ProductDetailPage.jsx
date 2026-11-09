@@ -1972,7 +1972,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 text-sm">
             <div>
               <span className="text-dark-grey/60 text-xs block uppercase font-medium">Category</span>
-              <span className="font-semibold text-black">{product.category}</span>
+              <span className="font-semibold text-black">{product.category === 'Textbooks & Notes' ? 'Books' : product.category}</span>
             </div>
 
             <div>

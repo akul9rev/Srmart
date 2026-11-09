@@ -352,7 +352,11 @@ export const listingService = {
 
         // Filter by Category
         if (category && category !== 'All') {
-          query = query.eq('category', category);
+          if (category === 'Books' || category === 'Textbooks & Notes') {
+            query = query.in('category', ['Books', 'Textbooks & Notes']);
+          } else {
+            query = query.eq('category', category);
+          }
         }
 
         // Filter by Search Query (targets pg_trgm GIN indexed columns: title, short_description, category)
@@ -906,8 +910,15 @@ export const listingService = {
               department
             )
           `
-          )
-          .eq('category', category)
+          );
+
+        if (category === 'Books' || category === 'Textbooks & Notes') {
+          query = query.in('category', ['Books', 'Textbooks & Notes']);
+        } else {
+          query = query.eq('category', category);
+        }
+
+        query = query
           .eq('status', 'available')
           .order('created_at', { ascending: false })
           .limit(limit + 4);

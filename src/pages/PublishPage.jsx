@@ -686,12 +686,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       : DRAFT_KEY_NEW;
 
     // Only save if user has inputted something
-    const hasContent = Boolean(
-      title || category || price || description || customLocation ||
-      brand || model || (images && images.length > 0)
-    );
-
-    if (!hasContent && !editId) return;
+    if (!hasFormContent && !editId) return;
 
     const draft = {
       title, category, price, condition, description,
@@ -733,7 +728,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setAccessories('');
     setProjectCourse('');
     setComponents('');
-    setProjectStatus('Working');
+    setProjectStatus('Tested & Working');
     setGearCount('');
     setEngine('');
     setAge('');
@@ -757,6 +752,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setPreviewFitMode('cover');
     setShowPreview(false);
     clearPublishDraft(currentUser?.id, editId);
+    clearPublishDraft(currentUser?.id, null);
     try {
       const eId = editId || 'new';
       sessionStorage.removeItem(`srmart_publish_preview_${eId}`);
@@ -783,6 +779,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       window.history.replaceState({}, '', '/publish');
     }
     clearPublishDraft(currentUser?.id, editId);
+    clearPublishDraft(currentUser?.id, null);
     resetForm();
     setShowPreview(false);
     try {

@@ -249,7 +249,7 @@ function ProductCardComponent({
         {/* Category & Condition Header */}
         <div className="flex items-center justify-between gap-1 text-[10px] md:text-xs uppercase tracking-wider font-unica pt-0.5">
           <span className="text-[#70D100] font-medium tracking-widest truncate">
-            {product.category}
+            {product.category === 'Textbooks & Notes' ? 'Books' : product.category}
           </span>
           <span className="text-white/60 normal-case tracking-normal truncate font-sans">
             • {product.condition}
