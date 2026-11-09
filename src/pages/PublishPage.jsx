@@ -209,7 +209,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       [targetIdx]: config,
     }));
 
-    setCropToastMessage('Feed thumbnail frame saved!');
+    setCropToastMessage('Feed thumbnail saved!');
     setCropSuccessToast(true);
     setTimeout(() => setCropSuccessToast(false), 2800);
   };

@@ -447,46 +447,25 @@ export default function CoverViewModal({
         className="w-full max-w-xl bg-[#0c0e09] border border-white/15 rounded-[22px] shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header: Clean, refined title with clear purpose */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-[#0e100a]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-[#70D100]/20 text-[#70D100] flex items-center justify-center text-xs font-bold shrink-0 border border-[#70D100]/30">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
-              </svg>
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white tracking-wide leading-tight flex items-center gap-2">
-                <span>Feed Thumbnail</span>
-                <span className="text-[10px] font-semibold bg-[#70D100]/20 text-[#70D100] px-1.5 py-0.5 rounded border border-[#70D100]/30 uppercase tracking-wider">
-                  1st Photo
-                </span>
-              </h3>
-              <p className="text-[11px] text-white/60 truncate">
-                Adjust how your item appears to buyers on marketplace cards
-              </p>
-            </div>
+        {/* Header: Clean, simple & direct */}
+        <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-white/10 bg-[#0e100a]">
+          <div>
+            <h3 className="text-sm font-semibold text-white tracking-wide">
+              Feed Thumbnail
+            </h3>
+            <p className="text-xs text-white/50 mt-0.5">
+              This square is how your item will appear in the feed
+            </p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="text-white/60 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer text-sm font-bold shrink-0"
+            className="text-white/60 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer text-sm font-bold shrink-0 ml-3"
             aria-label="Close"
           >
             ✕
           </button>
-        </div>
-
-        {/* Explanatory Banner: Tells user clearly what this is and how it appears in feed */}
-        <div className="px-4 py-2.5 bg-[#12150e] border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs text-white/75">
-          <div className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#70D100] shrink-0" />
-            <span>This square is <strong>how buyers will see your listing in the feed</strong>.</span>
-          </div>
-          <div className="text-[11px] text-white/50 font-mono">
-            Drag to center • Drag corners to zoom
-          </div>
         </div>
 
         {/* Viewport: Full unclipped image with ample breathing room */}
@@ -631,7 +610,7 @@ export default function CoverViewModal({
               onClick={handleSave}
               className="px-5 py-1.5 bg-[#70D100] hover:bg-[#5eb000] text-black text-xs font-bold rounded-lg transition-all cursor-pointer shadow active:scale-95 flex items-center gap-1.5"
             >
-              <span>Save Frame</span>
+              <span>Save</span>
             </button>
           </div>
         </div>
