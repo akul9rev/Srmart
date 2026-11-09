@@ -209,7 +209,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       [targetIdx]: config,
     }));
 
-    setCropToastMessage('Cover View updated for marketplace cards!');
+    setCropToastMessage('Feed thumbnail frame saved!');
     setCropSuccessToast(true);
     setTimeout(() => setCropSuccessToast(false), 2800);
   };
@@ -2571,7 +2571,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                             draggable={false}
                             onClick={() => (isCover ? setIsCoverModalOpen(true) : setCropTargetIndex(index))}
                             className="w-full h-full object-cover select-none transition-all duration-300 group-hover:scale-105 cursor-pointer"
-                            title={isCover ? "Click to adjust thumbnail for feed cards" : "Click to crop photo (drag to reorder)"}
+                            title={isCover ? "Click to frame thumbnail for feed cards" : "Click to crop photo (drag to reorder)"}
                           />
 
                           {/* Top Gradient for contrast (visible on mobile web app, hover-only on desktop website) */}
@@ -2621,14 +2621,12 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                                       ? 'bg-[#70D100] text-black border-[#70D100] hover:bg-[#7ce600]'
                                       : 'bg-black/85 hover:bg-[#70D100] text-white hover:text-black border-white/20'
                                   }`}
-                                  title="Adjust 1:1 square thumbnail for feed cards"
+                                  title="Adjust square framing for feed cards"
                                 >
-                                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                                    <circle cx="8.5" cy="8.5" r="1.5" />
-                                    <polyline points="21 15 16 10 5 21" />
+                                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
                                   </svg>
-                                  <span>{hasCustomCoverView ? 'Thumbnail ✓' : 'Thumbnail'}</span>
+                                  <span>{hasCustomCoverView ? 'Frame ✓' : 'Frame'}</span>
                                 </button>
                                 <button
                                   type="button"
