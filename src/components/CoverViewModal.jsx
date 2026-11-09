@@ -451,10 +451,10 @@ export default function CoverViewModal({
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-bold text-white tracking-wide">
-              Cover View
+              Thumbnail
             </h3>
             <span className="text-[11px] sm:text-xs text-white/50 font-normal">
-              (this will be your thumbnail)
+              (feed card framing)
             </span>
           </div>
 
@@ -610,7 +610,7 @@ export default function CoverViewModal({
               onClick={handleSave}
               className="px-5 py-1.5 bg-[#70D100] hover:bg-[#5eb000] text-black text-xs font-bold rounded-lg transition-all cursor-pointer shadow active:scale-95"
             >
-              Set Cover
+              Save Thumbnail
             </button>
           </div>
         </div>

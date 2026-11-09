@@ -1378,15 +1378,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setCoverViewImages((prev) => remapObj(prev));
     setCoverViewConfigs((prev) => remapObj(prev));
 
-    // If source item was the cover, coverIndex moves to targetIndex.
-    // If dragged into slot 0, it becomes the new cover!
-    setCoverIndex((prev) => {
-      if (prev === sourceIndex) return targetIndex;
-      if (targetIndex === 0) return 0;
-      if (sourceIndex < prev && targetIndex >= prev) return prev - 1;
-      if (sourceIndex > prev && targetIndex <= prev) return prev + 1;
-      return prev;
-    });
+    // First photo is strictly the thumbnail
+    setCoverIndex(0);
     setPreviewActiveImageIndex(0);
   };
 
@@ -2583,23 +2576,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     <span className="flex items-center gap-1.5 text-white/80">
                       <span className="text-[#70D100] font-bold">✓</span> {images.length} of {MAX_IMAGES} photos added
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setIsCoverModalOpen(true)}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold border flex items-center gap-1.5 transition-all cursor-pointer shadow hover:scale-105 active:scale-95 ${
-                        coverViewImages[coverIndex]
-                          ? 'bg-[#70D100] text-black border-[#70D100] hover:bg-[#7ce600]'
-                          : 'bg-black/80 hover:bg-[#70D100] text-white hover:text-black border-white/20'
-                      }`}
-                      title="Adjust thumbnail crop for marketplace cards"
-                    >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                        <circle cx="8.5" cy="8.5" r="1.5" />
-                        <polyline points="21 15 16 10 5 21" />
-                      </svg>
-                      <span>{coverViewImages[coverIndex] ? 'Cover View ✓' : 'Cover View (Thumbnail)'}</span>
-                    </button>
+                    <span className="text-white/60 text-[11px] select-none font-medium flex items-center gap-1">
+                      <span className="text-[#70D100]">★</span> 1st photo is your thumbnail • Drag to reorder
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
@@ -2631,20 +2610,20 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                             src={displaySrc}
                             alt={`Photo ${index + 1}`}
                             draggable={false}
-                            onClick={() => setCropTargetIndex(index)}
+                            onClick={() => (isCover ? setIsCoverModalOpen(true) : setCropTargetIndex(index))}
                             className="w-full h-full object-cover select-none transition-all duration-300 group-hover:scale-105 cursor-pointer"
-                            title="Click to crop photo (drag card to reorder/set cover)"
+                            title={isCover ? "Click to adjust thumbnail for feed cards" : "Click to crop photo (drag to reorder)"}
                           />
 
                           {/* Top Gradient for contrast (visible on mobile web app, hover-only on desktop website) */}
                           <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-black/60 to-transparent pointer-events-none z-[1] opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200" />
 
-                          {/* Cover Badge */}
+                          {/* Thumbnail Badge */}
                           {isCover && (
                             <div className="absolute top-2 left-2 flex items-center gap-1 z-10">
                               <div className="bg-[#70D100] text-black text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md flex items-center gap-1 uppercase tracking-wider select-none">
                                 <span>★</span>
-                                <span>Cover</span>
+                                <span>Thumbnail</span>
                               </div>
                             </div>
                           )}
@@ -2670,53 +2649,55 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
                           {/* Bottom Action Bar: Visible on mobile web app, hover-only on desktop website */}
                           <div className="absolute bottom-1.5 inset-x-1.5 z-10 flex flex-col gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200">
-                            {isCover && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setIsCoverModalOpen(true);
-                                }}
-                                className={`w-full py-1 font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border shadow-md active:scale-95 flex items-center justify-center gap-1.5 ${
-                                  hasCustomCoverView
-                                    ? 'bg-[#70D100] text-black border-[#70D100] hover:bg-[#7ce600]'
-                                    : 'bg-black/85 hover:bg-[#70D100] text-white hover:text-black border-white/20'
-                                }`}
-                                title="Adjust thumbnail crop for marketplace cards"
-                              >
-                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                                  <circle cx="8.5" cy="8.5" r="1.5" />
-                                  <polyline points="21 15 16 10 5 21" />
-                                </svg>
-                                <span>{hasCustomCoverView ? 'Cover View ✓' : 'Cover View'}</span>
-                              </button>
-                            )}
-                            <div className="flex items-center gap-1 w-full">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setCropTargetIndex(index);
-                                }}
-                                className="flex-1 py-1 bg-black/85 hover:bg-[#70D100] active:bg-[#70D100] text-white hover:text-black active:text-black font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/20 shadow-md active:scale-95"
-                              >
-                                Crop
-                              </button>
-                              {!isCover && (
+                            {isCover ? (
+                              <div className="flex items-center gap-1 w-full">
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleSetCover(index);
+                                    setIsCoverModalOpen(true);
                                   }}
-                                  className="flex-1 py-1 bg-black/80 hover:bg-white active:bg-white text-white hover:text-black active:text-black font-medium text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/15 shadow-md active:scale-95"
-                                  title="Set as cover image"
+                                  className={`flex-1 py-1 font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border shadow-md active:scale-95 flex items-center justify-center gap-1 ${
+                                    hasCustomCoverView
+                                      ? 'bg-[#70D100] text-black border-[#70D100] hover:bg-[#7ce600]'
+                                      : 'bg-black/85 hover:bg-[#70D100] text-white hover:text-black border-white/20'
+                                  }`}
+                                  title="Adjust 1:1 square thumbnail for feed cards"
                                 >
-                                  Set cover
+                                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                                    <circle cx="8.5" cy="8.5" r="1.5" />
+                                    <polyline points="21 15 16 10 5 21" />
+                                  </svg>
+                                  <span>{hasCustomCoverView ? 'Thumbnail ✓' : 'Thumbnail'}</span>
                                 </button>
-                              )}
-                            </div>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setCropTargetIndex(index);
+                                  }}
+                                  className="py-1 px-2.5 bg-black/85 hover:bg-[#70D100] active:bg-[#70D100] text-white hover:text-black active:text-black font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/20 shadow-md active:scale-95"
+                                  title="Crop photo"
+                                >
+                                  Crop
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1 w-full">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setCropTargetIndex(index);
+                                  }}
+                                  className="w-full py-1 bg-black/85 hover:bg-[#70D100] active:bg-[#70D100] text-white hover:text-black active:text-black font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border border-white/20 shadow-md active:scale-95"
+                                  title="Crop photo"
+                                >
+                                  Crop
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </div>
                       );
