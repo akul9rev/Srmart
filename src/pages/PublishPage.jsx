@@ -11,6 +11,12 @@ import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { listingService } from '../services/listingService';
+import {
+  getInitialPublishDraft,
+  savePublishDraft,
+  loadPublishDraftIndexedDB,
+  clearPublishDraft,
+} from '../utils/publishDraftStorage';
 
 export default function PublishPage({ onNavigate, currentPath, registerNavGuard }) {
   useSEO({
@@ -30,44 +36,49 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const editId = new URLSearchParams(querySearch).get('edit');
   const [editingItem, setEditingItem] = useState(null);
 
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState('');
-  const [price, setPrice] = useState('');
-  const [condition, setCondition] = useState('Good');
-  const [description, setDescription] = useState('');
-  const [locationSelect, setLocationSelect] = useState('Arch Gate');
-  const [customLocation, setCustomLocation] = useState('');
-  const [isNegotiable, setIsNegotiable] = useState(true);
+  // Synchronous draft loading for instant zero-loss repopulation on reload across PC & mobile
+  const initialDraft = useMemo(() => {
+    return getInitialPublishDraft(currentUser?.id, editId);
+  }, [currentUser?.id, editId]);
+
+  const [title, setTitle] = useState(() => initialDraft?.title || '');
+  const [category, setCategory] = useState(() => initialDraft?.category || '');
+  const [price, setPrice] = useState(() => (initialDraft?.price !== undefined && initialDraft.price !== null ? String(initialDraft.price) : ''));
+  const [condition, setCondition] = useState(() => initialDraft?.condition || 'Good');
+  const [description, setDescription] = useState(() => initialDraft?.description || '');
+  const [locationSelect, setLocationSelect] = useState(() => initialDraft?.locationSelect || 'Arch Gate');
+  const [customLocation, setCustomLocation] = useState(() => initialDraft?.customLocation || '');
+  const [isNegotiable, setIsNegotiable] = useState(() => (initialDraft?.isNegotiable !== undefined ? Boolean(initialDraft.isNegotiable) : true));
 
   // Dynamic Category-Specific Specifications State
-  const [brand, setBrand] = useState('');
-  const [model, setModel] = useState('');
-  const [usageDuration, setUsageDuration] = useState('');
-  const [accessories, setAccessories] = useState('');
-  const [projectCourse, setProjectCourse] = useState('');
-  const [components, setComponents] = useState('');
-  const [projectStatus, setProjectStatus] = useState('Tested & Working');
-  const [gearCount, setGearCount] = useState('');
-  const [engine, setEngine] = useState('');
-  const [age, setAge] = useState('');
-  const [material, setMaterial] = useState('');
-  const [dimensions, setDimensions] = useState('');
-  const [size, setSize] = useState('L');
-  const [departmentSpec, setDepartmentSpec] = useState('');
-  const [author, setAuthor] = useState('');
-  const [edition, setEdition] = useState('');
-  const [subject, setSubject] = useState('');
-  const [notesIncluded, setNotesIncluded] = useState('');
+  const [brand, setBrand] = useState(() => initialDraft?.brand || '');
+  const [model, setModel] = useState(() => initialDraft?.model || '');
+  const [usageDuration, setUsageDuration] = useState(() => initialDraft?.usageDuration || '');
+  const [accessories, setAccessories] = useState(() => initialDraft?.accessories || '');
+  const [projectCourse, setProjectCourse] = useState(() => initialDraft?.projectCourse || '');
+  const [components, setComponents] = useState(() => initialDraft?.components || '');
+  const [projectStatus, setProjectStatus] = useState(() => initialDraft?.projectStatus || 'Tested & Working');
+  const [gearCount, setGearCount] = useState(() => initialDraft?.gearCount || '');
+  const [engine, setEngine] = useState(() => initialDraft?.engine || '');
+  const [age, setAge] = useState(() => initialDraft?.age || '');
+  const [material, setMaterial] = useState(() => initialDraft?.material || '');
+  const [dimensions, setDimensions] = useState(() => initialDraft?.dimensions || '');
+  const [size, setSize] = useState(() => initialDraft?.size || 'L');
+  const [departmentSpec, setDepartmentSpec] = useState(() => initialDraft?.departmentSpec || '');
+  const [author, setAuthor] = useState(() => initialDraft?.author || '');
+  const [edition, setEdition] = useState(() => initialDraft?.edition || '');
+  const [subject, setSubject] = useState(() => initialDraft?.subject || '');
+  const [notesIncluded, setNotesIncluded] = useState(() => initialDraft?.notesIncluded || '');
 
   // Flat Deals Specific Specifications State
-  const [brokerage, setBrokerage] = useState('0');
-  const [securityDeposit, setSecurityDeposit] = useState('');
-  const [peopleCount, setPeopleCount] = useState('1 BHK (2 Members)');
+  const [brokerage, setBrokerage] = useState(() => (initialDraft?.brokerage !== undefined && initialDraft.brokerage !== null ? String(initialDraft.brokerage) : '0'));
+  const [securityDeposit, setSecurityDeposit] = useState(() => (initialDraft?.securityDeposit !== undefined && initialDraft.securityDeposit !== null ? String(initialDraft.securityDeposit) : ''));
+  const [peopleCount, setPeopleCount] = useState(() => initialDraft?.peopleCount || '1 BHK (2 Members)');
 
   // Drag and drop image upload & cover state
-  const [images, setImages] = useState([]);
-  const [originalImages, setOriginalImages] = useState([]);
-  const [coverIndex, setCoverIndex] = useState(0);
+  const [images, setImages] = useState(() => (Array.isArray(initialDraft?.images) ? initialDraft.images : []));
+  const [originalImages, setOriginalImages] = useState(() => (Array.isArray(initialDraft?.originalImages) ? initialDraft.originalImages : (Array.isArray(initialDraft?.images) ? initialDraft.images : [])));
+  const [coverIndex, setCoverIndex] = useState(() => (typeof initialDraft?.coverIndex === 'number' ? initialDraft.coverIndex : 0));
   const [isDragging, setIsDragging] = useState(false);
   const [draggedThumbIdx, setDraggedThumbIdx] = useState(null);
   const [dragOverThumbIdx, setDragOverThumbIdx] = useState(null);
@@ -78,10 +89,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const [cropTargetIndex, setCropTargetIndex] = useState(null); // index or null
   const [cropSuccessToast, setCropSuccessToast] = useState(false);
   const [cropToastMessage, setCropToastMessage] = useState('');
-  const [savedCropConfigs, setSavedCropConfigs] = useState({});
+  const [savedCropConfigs, setSavedCropConfigs] = useState(() => initialDraft?.savedCropConfigs || {});
 
   // Preview fit mode state (was missing, causing crash)
-  const [previewFitMode, setPreviewFitMode] = useState('cover');
+  const [previewFitMode, setPreviewFitMode] = useState(() => initialDraft?.previewFitMode || 'cover');
 
   // Discard edits confirmation modal state
   const [showDiscardConfirmModal, setShowDiscardConfirmModal] = useState(false);
@@ -96,8 +107,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       window.dispatchEvent(new Event('popstate'));
     }
   };
-  const [coverViewConfigs, setCoverViewConfigs] = useState({});
-  const [coverViewImages, setCoverViewImages] = useState({});
+  const [coverViewConfigs, setCoverViewConfigs] = useState(() => initialDraft?.coverViewConfigs || {});
+  const [coverViewImages, setCoverViewImages] = useState(() => initialDraft?.coverViewImages || {});
   const [showPreview, setShowPreview] = useState(() => {
     try {
       const sp = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
@@ -113,7 +124,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const [errors, setErrors] = useState({});
   const [publishedItem, setPublishedItem] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
+  const [hasRestoredDraft, setHasRestoredDraft] = useState(() => Boolean(initialDraft && (initialDraft.title || initialDraft.category || initialDraft.price || (initialDraft.images && initialDraft.images.length > 0))));
   const loadedEditIdRef = React.useRef(null);
   const isAuthoritativeLoadedRef = React.useRef(false);
   const productsRef = React.useRef(products);
@@ -211,85 +222,23 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   const saveToStorage = (key, data) => {
     if (typeof window === 'undefined' || !data) return;
-    const storages = [window.localStorage, window.sessionStorage];
-
-    const cleanCoverViews = (cv) => {
-      if (!cv || typeof cv !== 'object') return {};
-      const res = {};
-      for (const [k, v] of Object.entries(cv)) {
-        if (typeof v === 'string' && !v.startsWith('data:image/') && v.length < 2048) {
-          res[k] = v;
-        }
-      }
-      return res;
-    };
-
-    // 1. Try writing data only if payload is safely under 400KB to protect shared 5MB quota
-    try {
-      const jsonStr = JSON.stringify(data);
-      if (jsonStr.length < 400000) {
-        for (const s of storages) {
-          try {
-            s.setItem(key, jsonStr);
-            return;
-          } catch (e) { }
-        }
-      }
-    } catch (e) { }
-
-    // 2. If storage quota exceeded or payload is large, keep only remote CDN URLs
-    try {
-      const remoteImages = (data.images || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048);
-      const remoteOriginals = (data.originalImages || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048);
-      const remoteCoverViews = cleanCoverViews(data.coverViewImages);
-      const withRemoteOnly = JSON.stringify({
-        ...data,
-        images: remoteImages,
-        originalImages: remoteOriginals,
-        coverViewImages: remoteCoverViews,
-      });
-      for (const s of storages) {
-        try {
-          s.setItem(key, withRemoteOnly);
-          return;
-        } catch (e) { }
-      }
-    } catch (e) { }
-
-    // 3. Guaranteed fallback: save all user-entered details (text, prices, specs) without image binaries
-    try {
-      const textOnly = JSON.stringify({
-        ...data,
-        images: [],
-        originalImages: [],
-        coverViewImages: {},
-      });
-      for (const s of storages) {
-        try {
-          s.setItem(key, textOnly);
-          return;
-        } catch (e) { }
-      }
-    } catch (e) { }
+    const isEdit = Boolean(editId || (key && key.startsWith(DRAFT_KEY_EDIT_PREFIX)));
+    const targetEditId = isEdit ? (editingItem?.id || editId || key.replace(DRAFT_KEY_EDIT_PREFIX, '')) : null;
+    savePublishDraft(currentUser?.id, targetEditId, data);
   };
 
   const loadFromStorage = (key) => {
     if (typeof window === 'undefined') return null;
-    try {
-      const fromLocal = window.localStorage.getItem(key);
-      if (fromLocal) return JSON.parse(fromLocal);
-    } catch (e) { }
-    try {
-      const fromSession = window.sessionStorage.getItem(key);
-      if (fromSession) return JSON.parse(fromSession);
-    } catch (e) { }
-    return null;
+    const isEdit = Boolean(editId || (key && key.startsWith(DRAFT_KEY_EDIT_PREFIX)));
+    const targetEditId = isEdit ? (editingItem?.id || editId || key.replace(DRAFT_KEY_EDIT_PREFIX, '')) : null;
+    return getInitialPublishDraft(currentUser?.id, targetEditId);
   };
 
   const removeFromStorage = (key) => {
     if (typeof window === 'undefined') return;
-    try { window.localStorage.removeItem(key); } catch (e) { }
-    try { window.sessionStorage.removeItem(key); } catch (e) { }
+    const isEdit = Boolean(editId || (key && key.startsWith(DRAFT_KEY_EDIT_PREFIX)));
+    const targetEditId = isEdit ? (editingItem?.id || editId || key.replace(DRAFT_KEY_EDIT_PREFIX, '')) : null;
+    clearPublishDraft(currentUser?.id, targetEditId);
   };
 
   const applyDraftToForm = (d) => {
@@ -530,11 +479,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   // Restore from storage on mount (immediately populates drafts, ensuring reload in preview keeps full details)
   useEffect(() => {
-    if (!currentUser) {
-      resetForm();
-      setHasRestoredDraft(false);
-      return;
-    }
     if (editId) {
       const cleanEdit = decodeURIComponent(String(editId)).trim();
       const discardKey = `discarded_draft_${cleanEdit}`;
@@ -543,22 +487,31 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         isPermanentlyDiscarded = localStorage.getItem(discardKey) === 'true' || sessionStorage.getItem(discardKey) === 'true';
       } catch (e) {}
       if (!isPermanentlyDiscarded) {
-        const savedEditDraft = loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
+        const savedEditDraft = getInitialPublishDraft(currentUser?.id, cleanEdit);
         if (savedEditDraft && (savedEditDraft.title || savedEditDraft.category || savedEditDraft.price || (savedEditDraft.images && savedEditDraft.images.length > 0))) {
           applyDraftToForm(savedEditDraft);
         }
       }
       return;
     }
-    const saved = loadFromStorage(DRAFT_KEY_NEW) || loadFromStorage(LEGACY_STORAGE_KEY);
-    if (saved && (saved.title || saved.category || saved.price || (saved.images && saved.images.length > 0))) {
-      applyDraftToForm(saved);
-      setHasRestoredDraft(true);
-    } else {
-      resetForm();
-      setHasRestoredDraft(false);
-    }
-  }, [editId, DRAFT_KEY_NEW, currentUser?.id]);
+
+    // New listing mode: Load any high-definition images & crops from IndexedDB
+    loadPublishDraftIndexedDB(currentUser?.id, null).then((idbDraft) => {
+      if (idbDraft && typeof idbDraft === 'object') {
+        if (Array.isArray(idbDraft.images) && idbDraft.images.length > 0) {
+          setImages((prev) => (prev && prev.length > 0 ? prev : idbDraft.images));
+          setOriginalImages((prev) => (prev && prev.length > 0 ? prev : (idbDraft.originalImages || idbDraft.images)));
+          if (idbDraft.coverViewImages) setCoverViewImages((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewImages));
+          if (idbDraft.coverViewConfigs) setCoverViewConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewConfigs));
+          if (idbDraft.savedCropConfigs) setSavedCropConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.savedCropConfigs));
+          if (typeof idbDraft.coverIndex === 'number') setCoverIndex(idbDraft.coverIndex);
+        }
+        if (idbDraft.title || idbDraft.category || idbDraft.price || (idbDraft.images && idbDraft.images.length > 0)) {
+          setHasRestoredDraft(true);
+        }
+      }
+    }).catch(() => {});
+  }, [editId, currentUser?.id]);
 
   const hasUnsavedEdits = useMemo(() => {
     // If not in edit mode or item is still loading, never treat as unsaved edits
@@ -708,10 +661,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       updatedAt: Date.now(),
     };
 
-    saveToStorage(currentKey, draft);
-    if (!editId) {
-      saveToStorage(LEGACY_STORAGE_KEY, draft);
-    }
+    savePublishDraft(currentUser?.id, editId ? (editingItem?.id || editId) : null, draft);
   }, [
     title, category, price, condition, description,
     locationSelect, customLocation, isNegotiable,
@@ -721,7 +671,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     departmentSpec, author, edition, subject, notesIncluded,
     brokerage, securityDeposit, peopleCount, previewFitMode,
     images, originalImages, savedCropConfigs, coverViewConfigs, coverViewImages, coverIndex,
-    editId, editingItem, publishedItem,
+    editId, editingItem, publishedItem, currentUser?.id, hasUnsavedEdits,
   ]);
 
   const resetForm = () => {
@@ -762,6 +712,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     setCoverViewImages({});
     setPreviewFitMode('cover');
     setShowPreview(false);
+    clearPublishDraft(currentUser?.id, editId);
     try {
       const eId = editId || 'new';
       sessionStorage.removeItem(`srmart_publish_preview_${eId}`);
@@ -787,6 +738,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (typeof window !== 'undefined' && window.location.search) {
       window.history.replaceState({}, '', '/publish');
     }
+    clearPublishDraft(currentUser?.id, editId);
     resetForm();
     setShowPreview(false);
     try {
@@ -813,20 +765,14 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       sessionStorage.setItem(discardKey, 'true');
       const eId = editingItem.id || editId || 'new';
       sessionStorage.removeItem(`srmart_publish_preview_${eId}`);
-      sessionStorage.removeItem(`srmart_publish_draft_edit_${editingItem.id}`);
-      sessionStorage.removeItem(`srmart_publish_draft_edit_${editId}`);
-      if (editingItem.slug) sessionStorage.removeItem(`srmart_publish_draft_edit_${editingItem.slug}`);
-      localStorage.removeItem(`srmart_publish_draft_edit_${editingItem.id}`);
-      localStorage.removeItem(`srmart_publish_draft_edit_${editId}`);
-      if (editingItem.slug) localStorage.removeItem(`srmart_publish_draft_edit_${editingItem.slug}`);
       const currentUrl = new URL(window.location.href);
       currentUrl.searchParams.delete('preview');
       window.history.replaceState({}, '', currentUrl.toString());
     } catch (e) { }
     setShowPreview(false);
-    removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.id}`);
-    if (editingItem.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.slug}`);
-    if (editId) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editId}`);
+    clearPublishDraft(currentUser?.id, editingItem.id);
+    if (editingItem.slug) clearPublishDraft(currentUser?.id, editingItem.slug);
+    if (editId) clearPublishDraft(currentUser?.id, editId);
     setHasRestoredDraft(false);
     setErrors({});
     applyDatabaseItemToForm(editingItem);
@@ -834,13 +780,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   const handleDiscardNewDraft = () => {
     isDiscardedRef.current = true;
+    clearPublishDraft(currentUser?.id, null);
     try {
-      localStorage.removeItem(DRAFT_KEY_NEW);
-      sessionStorage.removeItem(DRAFT_KEY_NEW);
-      localStorage.removeItem('srmart_publish_draft_new');
-      sessionStorage.removeItem('srmart_publish_draft_new');
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
-      sessionStorage.removeItem('srmart_publish_preview_new');
       const currentUrl = new URL(window.location.href);
       currentUrl.searchParams.delete('preview');
       window.history.replaceState({}, '', currentUrl.toString());
@@ -1754,15 +1695,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         currentUrl.searchParams.delete('preview');
         window.history.replaceState({}, '', currentUrl.toString());
       } catch (e) {}
-      // Clear draft from storage after successful publish / update
-      if (editingItem) {
-        removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.id}`);
-        if (editingItem.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editingItem.slug}`);
-        if (editId) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${editId}`);
-      } else {
-        removeFromStorage(DRAFT_KEY_NEW);
-        removeFromStorage('srmart_publish_draft_new');
-        removeFromStorage(LEGACY_STORAGE_KEY);
+      // Clear draft from all storage tiers after successful publish / update
+      clearPublishDraft(currentUser?.id, editingItem?.id || editId);
+      if (!editId) {
+        clearPublishDraft(currentUser?.id, null);
       }
       setHasRestoredDraft(false);
       try {
