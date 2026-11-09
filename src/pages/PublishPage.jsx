@@ -18,6 +18,29 @@ import {
   clearPublishDraft,
 } from '../utils/publishDraftStorage';
 
+function FieldError({ error, className = "mt-1.5" }) {
+  if (!error) return null;
+  return (
+    <p className={`text-red-400 text-xs flex items-center gap-1.5 font-medium animate-fadeIn ${className}`}>
+      <svg
+        className="w-3.5 h-3.5 shrink-0 text-red-400"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="10" />
+        <line x1="12" y1="8" x2="12" y2="12" />
+        <line x1="12" y1="16" x2="12.01" y2="16" />
+      </svg>
+      <span>{error}</span>
+    </p>
+  );
+}
+
 export default function PublishPage({ onNavigate, currentPath, registerNavGuard }) {
   useSEO({
     title: 'Sell an Item — Srmart',
@@ -2642,7 +2665,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 </div>
               )}
 
-              {errors.images && <p className="text-red-400 text-xs mt-2 font-medium">⚠️ {errors.images}</p>}
+              {errors.images && <FieldError error={errors.images} className="mt-2" />}
             </div>
 
             {/* 2. Title & Category */}
@@ -2662,7 +2685,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   className={`w-full bg-[#171914] border rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${errors.title ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
                     }`}
                 />
-                {errors.title && <p className="text-red-400 text-xs mt-1">⚠️ {errors.title}</p>}
+                {errors.title && <FieldError error={errors.title} />}
               </div>
 
               <div id="field-category">
@@ -2688,7 +2711,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     if (errors.category) setErrors((prev) => ({ ...prev, category: null }));
                   }}
                 />
-                {errors.category && <p className="text-red-400 text-xs mt-1">⚠️ {errors.category}</p>}
+                {errors.category && <FieldError error={errors.category} />}
               </div>
             </div>
 
@@ -2718,7 +2741,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                       }`}
                   />
                 </div>
-                {errors.price && <p className="text-red-400 text-xs mt-1">⚠️ {errors.price}</p>}
+                {errors.price && <FieldError error={errors.price} />}
               </div>
 
               <div>
@@ -2775,7 +2798,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                     />
                   </div>
                 )}
-                {errors.location && <p className="text-red-400 text-xs mt-1">⚠️ {errors.location}</p>}
+                {errors.location && <FieldError error={errors.location} />}
               </div>
             </div>
 
@@ -2980,7 +3003,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 className={`w-full bg-[#171914] border rounded-xl p-4 text-sm text-white placeholder:text-white/30 outline-none transition-colors resize-none custom-scrollbar min-h-[115px] ${errors.description ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
                   }`}
               />
-              {errors.description && <p className="text-red-400 text-xs mt-1">⚠️ {errors.description}</p>}
+              {errors.description && <FieldError error={errors.description} />}
             </div>
 
             {/* 5. Negotiable Checkbox */}

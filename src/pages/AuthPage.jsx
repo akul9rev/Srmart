@@ -1877,7 +1877,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         role="alert" 
                         className="p-2.5 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex items-center gap-2 shadow-xs"
                       >
-                        <span className="text-base flex-shrink-0">⚠️</span>
+                        <svg className="w-4 h-4 shrink-0 text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="12" y1="8" x2="12" y2="12" />
+                          <line x1="12" y1="16" x2="12.01" y2="16" />
+                        </svg>
                         <span>{errorMessage}</span>
                       </div>
                     ) : successMessage && isForgotPassword && recoveryStage === 'request' && !successMessage.includes('recovery session established') && !successMessage.includes('password below') ? (
@@ -1954,7 +1958,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       role="alert" 
                       className="p-2.5 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex items-center gap-2 shadow-xs text-left"
                     >
-                      <span className="text-base flex-shrink-0">⚠️</span>
+                      <svg className="w-4 h-4 shrink-0 text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="12" y1="8" x2="12" y2="12" />
+                        <line x1="12" y1="16" x2="12.01" y2="16" />
+                      </svg>
                       <span>{errorMessage}</span>
                     </div>
                   )}
@@ -2112,7 +2120,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         role="alert" 
                         className="p-3 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex items-center gap-2 shadow-xs text-left"
                       >
-                        <span className="text-base flex-shrink-0">⚠️</span>
+                        <svg className="w-4 h-4 shrink-0 text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="12" y1="8" x2="12" y2="12" />
+                          <line x1="12" y1="16" x2="12.01" y2="16" />
+                        </svg>
                         <span>{errorMessage}</span>
                       </div>
                     ) : successMessage ? (
@@ -2276,7 +2288,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
                           role="alert" 
                           className="p-2.5 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex items-center gap-2 shadow-xs"
                         >
-                          <span className="text-base flex-shrink-0">⚠️</span>
+                          <svg className="w-4 h-4 shrink-0 text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="12" y1="8" x2="12" y2="12" />
+                          <line x1="12" y1="16" x2="12.01" y2="16" />
+                        </svg>
                           <span>{errorMessage}</span>
                         </div>
                       )}
@@ -2578,7 +2594,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
                           role="alert" 
                           className="p-2.5 bg-red-50 border-2 border-red-300 text-red-700 rounded-xl text-xs sm:text-sm font-semibold animate-shake flex items-center gap-2 shadow-xs"
                         >
-                          <span className="text-base flex-shrink-0">⚠️</span>
+                          <svg className="w-4 h-4 shrink-0 text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="12" y1="8" x2="12" y2="12" />
+                          <line x1="12" y1="16" x2="12.01" y2="16" />
+                        </svg>
                           <span>{errorMessage}</span>
                         </div>
                       )}
