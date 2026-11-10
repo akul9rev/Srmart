@@ -136,7 +136,16 @@ export function savePublishDraft(userId, editId, draftData) {
       // Keep only lightweight remote URLs or text fields to avoid QuotaExceededError
       const textSafeDraft = {
         ...draftData,
-        images: (draftData.images || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048),
+        images: (draftData.images || []).map((img, idx) => {
+          if (typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048) {
+            return img;
+          }
+          const orig = draftData.originalImages && draftData.originalImages[idx];
+          if (typeof orig === 'string' && !orig.startsWith('data:image/') && orig.length < 2048) {
+            return orig;
+          }
+          return null;
+        }).filter(Boolean),
         originalImages: (draftData.originalImages || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048),
       };
       const textJson = JSON.stringify(textSafeDraft);

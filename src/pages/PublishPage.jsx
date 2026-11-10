@@ -161,19 +161,33 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const handleSaveCrop = (croppedDataUrl, targetIdx, cropConfig) => {
     if (targetIdx === null || targetIdx === undefined) return;
 
+    // Resolve the pristine uncropped original photo
+    const pristineOriginal = originalImages[targetIdx] || images[targetIdx] || croppedDataUrl;
+
     // Ensure originalImages[targetIdx] retains the pristine uncropped photo
     setOriginalImages((prev) => {
       const copy = [...prev];
-      if (!copy[targetIdx] && images[targetIdx]) {
-        copy[targetIdx] = images[targetIdx];
+      if (!copy[targetIdx] && pristineOriginal) {
+        copy[targetIdx] = pristineOriginal;
       }
       return copy;
     });
 
+    // In 'full' mode (Fit to Full), the user chose to keep the full original uncropped photo.
+    // Use the pristine original photo directly so it never gets removed, blanked, or bloated with base64!
+    const effectiveImage = (cropConfig?.mode === 'full')
+      ? pristineOriginal
+      : (croppedDataUrl || pristineOriginal);
+
+    if (!effectiveImage) {
+      console.warn('[CROP] Cannot save crop: effective image is missing for index', targetIdx);
+      return;
+    }
+
     setImages((prev) => {
       const copy = [...prev];
       if (copy[targetIdx] !== undefined) {
-        copy[targetIdx] = croppedDataUrl;
+        copy[targetIdx] = effectiveImage;
       }
       return copy;
     });
@@ -190,7 +204,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         setPreviewFitMode('contain');
       }
     }
-    setCropToastMessage('Photo cropped & updated for listing!');
+    setCropToastMessage(cropConfig?.mode === 'full' ? 'Photo updated to full size!' : 'Photo cropped & updated for listing!');
     setCropSuccessToast(true);
     setTimeout(() => setCropSuccessToast(false), 2800);
   };
@@ -307,8 +321,26 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'))
           : [];
         const cleanOriginals = cleanImgs.map((img, i) => rawOriginals[i] || img);
-        setImages([...cleanImgs]);
-        setOriginalImages(cleanOriginals);
+        setImages((prev) => {
+          if (prev && prev.length > cleanImgs.length) {
+            const merged = [...cleanImgs];
+            for (let i = cleanImgs.length; i < prev.length; i++) {
+              if (prev[i]) merged.push(prev[i]);
+            }
+            return merged;
+          }
+          return [...cleanImgs];
+        });
+        setOriginalImages((prev) => {
+          if (prev && prev.length > cleanOriginals.length) {
+            const merged = [...cleanOriginals];
+            for (let i = cleanOriginals.length; i < prev.length; i++) {
+              if (prev[i]) merged.push(prev[i]);
+            }
+            return merged;
+          }
+          return cleanOriginals;
+        });
       }
     }
     if (d.savedCropConfigs && typeof d.savedCropConfigs === 'object') {
@@ -1058,16 +1090,34 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
           if (editDraft) {
             applyDraftToForm(editDraft);
-            // If draft had no photos (e.g. textOnly draft saved to avoid quota), preserve photos from DB item!
-            if (!editDraft.images || !Array.isArray(editDraft.images) || editDraft.images.length === 0) {
-              const rawFoundImgs = (Array.isArray(item.images) ? item.images : (item.image ? [item.image] : []))
-                .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
-                .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
-              if (rawFoundImgs.length > 0) {
-                const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
-                setImages(loadedImgs);
-                setOriginalImages(loadedImgs);
-              }
+            // If draft had no photos or fewer photos than DB item (e.g. textOnly draft saved to avoid quota), preserve photos from DB item!
+            const rawFoundImgs = (Array.isArray(item.images) ? item.images : (item.image ? [item.image] : []))
+              .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+              .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+            if (rawFoundImgs.length > 0) {
+              const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
+              setImages((prev) => {
+                if (!prev || prev.length === 0) return loadedImgs;
+                if (prev.length < loadedImgs.length) {
+                  const merged = [...prev];
+                  for (let i = prev.length; i < loadedImgs.length; i++) {
+                    merged.push(loadedImgs[i]);
+                  }
+                  return merged;
+                }
+                return prev;
+              });
+              setOriginalImages((prev) => {
+                if (!prev || prev.length === 0) return loadedImgs;
+                if (prev.length < loadedImgs.length) {
+                  const merged = [...prev];
+                  for (let i = prev.length; i < loadedImgs.length; i++) {
+                    merged.push(loadedImgs[i]);
+                  }
+                  return merged;
+                }
+                return prev;
+              });
             }
             if (!editDraft.description && (item.description || item.short_description)) {
               setDescription(item.description || item.short_description || '');

@@ -614,7 +614,11 @@ function getCursorForTarget(target) {
 
       let croppedDataUrl;
 
-      if (cropMode === 'default') {
+      if (cropMode === 'full') {
+        // Fit to Full: Retain the authentic pristine uncropped image directly!
+        // Zero lossy re-compression, zero base64 memory bloat, zero canvas taint risk.
+        croppedDataUrl = imageUrl;
+      } else if (cropMode === 'default') {
         // Master square output canvas for default 1:1 square crop (crisp high-def WebP)
         const maxDim = 1600;
         const exportCanvas = document.createElement('canvas');
@@ -623,14 +627,19 @@ function getCursorForTarget(target) {
         const exportCtx = exportCanvas.getContext('2d');
         exportCtx.imageSmoothingEnabled = true;
         exportCtx.imageSmoothingQuality = 'high';
-        exportCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, maxDim, maxDim);
 
-        croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.85);
-        if (!croppedDataUrl.startsWith('data:image/webp')) {
-          croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.85);
+        try {
+          exportCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, maxDim, maxDim);
+          croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.85);
+          if (!croppedDataUrl.startsWith('data:image/webp')) {
+            croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.85);
+          }
+        } catch (canvasErr) {
+          console.warn('Image crop canvas export failed, falling back to original:', canvasErr);
+          croppedDataUrl = imageUrl;
         }
       } else {
-        // 'full' (Fit to Full) or 'custom' (Custom Sizing):
+        // 'custom' (Custom Sizing):
         // Export the authentic natural crop slice with zero letterboxing / zero baked-in dark bars!
         const maxDim = 1600;
         let outW = srcW;
@@ -654,9 +663,8 @@ function getCursorForTarget(target) {
         exportCtx.imageSmoothingEnabled = true;
         exportCtx.imageSmoothingQuality = 'high';
 
-        exportCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, outW, outH);
-
         try {
+          exportCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, outW, outH);
           croppedDataUrl = exportCanvas.toDataURL('image/webp', 0.85);
           if (!croppedDataUrl.startsWith('data:image/webp')) {
             croppedDataUrl = exportCanvas.toDataURL('image/jpeg', 0.85);
