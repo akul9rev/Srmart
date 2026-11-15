@@ -34,6 +34,24 @@ export default function CoverViewModal({
   const prevIsOpenRef = useRef(false);
   const prevImageUrlRef = useRef(null);
 
+  // History tracking for hardware / browser Back button & iOS swipe-back gesture
+  const pushedHistoryRef = useRef(false);
+  const isClosingViaBackRef = useRef(false);
+
+  // Safe close handler coordinating history pop and callback
+  const handleClose = useCallback(() => {
+    if (pushedHistoryRef.current && !isClosingViaBackRef.current) {
+      pushedHistoryRef.current = false;
+      isClosingViaBackRef.current = true;
+      try {
+        window.history.back();
+      } catch (e) {}
+    }
+    if (typeof onClose === 'function') {
+      onClose();
+    }
+  }, [onClose]);
+
   // Compute default centered 1:1 square crop (cannot exceed photo's min dimension)
   const getDefaultCrop = useCallback((nw, nh) => {
     if (!nw || !nh) return { x: 0, y: 0, width: 1, height: 1 };
@@ -121,17 +139,59 @@ export default function CoverViewModal({
     };
   }, [isOpen, imageUrl, initialConfig, getDefaultCrop]);
 
+  // Push history state on open so pressing Phone Back / iOS edge-swipe closes modal instead of navigating away
+  useEffect(() => {
+    if (!isOpen) {
+      pushedHistoryRef.current = false;
+      isClosingViaBackRef.current = false;
+      return;
+    }
+
+    try {
+      const currentState = window.history.state || {};
+      if (!currentState.srmart_cover_view) {
+        window.history.pushState(
+          { ...currentState, srmart_cover_view: true },
+          '',
+          window.location.href
+        );
+        pushedHistoryRef.current = true;
+      }
+    } catch (e) {}
+
+    const handlePopState = () => {
+      if (pushedHistoryRef.current) {
+        pushedHistoryRef.current = false;
+        isClosingViaBackRef.current = true;
+        if (typeof onClose === 'function') {
+          onClose();
+        }
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (pushedHistoryRef.current && !isClosingViaBackRef.current) {
+        pushedHistoryRef.current = false;
+        try {
+          window.history.back();
+        } catch (e) {}
+      }
+    };
+  }, [isOpen, onClose]);
+
   // Dedicated Escape key handler isolated from crop lifecycle
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && typeof onClose === 'function') {
-        onClose();
+      if (e.key === 'Escape') {
+        handleClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, handleClose]);
 
   // Pointer drag initiation: supports moving AND 4 corner handles
   const startDrag = (handleType, clientX, clientY) => {
@@ -400,7 +460,7 @@ export default function CoverViewModal({
       }
 
       if (typeof onSave === 'function') onSave(dataUrl, { crop });
-      if (typeof onClose === 'function') onClose();
+      handleClose();
     };
 
     // First try synchronous export using the already rendered imgRef.current
@@ -425,12 +485,12 @@ export default function CoverViewModal({
       } catch (exportErr) {
         console.warn('Offscreen export failed, falling back to full image:', exportErr);
         if (typeof onSave === 'function') onSave(imageUrl, { crop });
-        if (typeof onClose === 'function') onClose();
+        handleClose();
       }
     };
     img.onerror = () => {
       if (typeof onSave === 'function') onSave(imageUrl, { crop });
-      if (typeof onClose === 'function') onClose();
+      handleClose();
     };
     img.src = optimizedExportUrl;
   };
@@ -440,6 +500,12 @@ export default function CoverViewModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md select-none animate-fadeIn"
+      style={{
+        paddingTop: 'max(12px, env(safe-area-inset-top, 12px))',
+        paddingBottom: 'max(12px, env(safe-area-inset-bottom, 12px))',
+        paddingLeft: 'max(12px, env(safe-area-inset-left, 12px))',
+        paddingRight: 'max(12px, env(safe-area-inset-right, 12px))',
+      }}
       onMouseUp={handlePointerUp}
       onTouchEnd={handlePointerUp}
     >
@@ -460,8 +526,8 @@ export default function CoverViewModal({
 
           <button
             type="button"
-            onClick={onClose}
-            className="text-white/60 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer text-sm font-bold shrink-0 ml-3"
+            onClick={handleClose}
+            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-xl text-white/70 hover:text-white bg-white/5 hover:bg-white/15 border border-white/10 transition-colors cursor-pointer text-base font-bold shrink-0 ml-3 touch-manipulation active:scale-95"
             aria-label="Close"
           >
             ✕
@@ -545,40 +611,40 @@ export default function CoverViewModal({
                 <div
                   onMouseDown={(e) => handlePointerDown('nw', e)}
                   onTouchStart={(e) => handlePointerDown('nw', e)}
-                  className="absolute -top-5 -left-5 w-10 h-10 flex items-center justify-center cursor-nwse-resize z-30 touch-none select-none"
+                  className="absolute -top-[22px] -left-[22px] w-11 h-11 flex items-center justify-center cursor-nwse-resize z-30 touch-none select-none touch-manipulation"
                   title="Resize Square (Top-Left)"
                 >
-                  <div className="w-3 h-3 bg-white border border-black/60 rounded-sm shadow-md pointer-events-none" />
+                  <div className="w-3.5 h-3.5 bg-white border border-black/70 rounded-[3px] shadow-md pointer-events-none" />
                 </div>
 
                 {/* Top-Right NE */}
                 <div
                   onMouseDown={(e) => handlePointerDown('ne', e)}
                   onTouchStart={(e) => handlePointerDown('ne', e)}
-                  className="absolute -top-5 -right-5 w-10 h-10 flex items-center justify-center cursor-nesw-resize z-30 touch-none select-none"
+                  className="absolute -top-[22px] -right-[22px] w-11 h-11 flex items-center justify-center cursor-nesw-resize z-30 touch-none select-none touch-manipulation"
                   title="Resize Square (Top-Right)"
                 >
-                  <div className="w-3 h-3 bg-white border border-black/60 rounded-sm shadow-md pointer-events-none" />
+                  <div className="w-3.5 h-3.5 bg-white border border-black/70 rounded-[3px] shadow-md pointer-events-none" />
                 </div>
 
                 {/* Bottom-Right SE */}
                 <div
                   onMouseDown={(e) => handlePointerDown('se', e)}
                   onTouchStart={(e) => handlePointerDown('se', e)}
-                  className="absolute -bottom-5 -right-5 w-10 h-10 flex items-center justify-center cursor-nwse-resize z-30 touch-none select-none"
+                  className="absolute -bottom-[22px] -right-[22px] w-11 h-11 flex items-center justify-center cursor-nwse-resize z-30 touch-none select-none touch-manipulation"
                   title="Resize Square (Bottom-Right)"
                 >
-                  <div className="w-3 h-3 bg-white border border-black/60 rounded-sm shadow-md pointer-events-none" />
+                  <div className="w-3.5 h-3.5 bg-white border border-black/70 rounded-[3px] shadow-md pointer-events-none" />
                 </div>
 
                 {/* Bottom-Left SW */}
                 <div
                   onMouseDown={(e) => handlePointerDown('sw', e)}
                   onTouchStart={(e) => handlePointerDown('sw', e)}
-                  className="absolute -bottom-5 -left-5 w-10 h-10 flex items-center justify-center cursor-nesw-resize z-30 touch-none select-none"
+                  className="absolute -bottom-[22px] -left-[22px] w-11 h-11 flex items-center justify-center cursor-nesw-resize z-30 touch-none select-none touch-manipulation"
                   title="Resize Square (Bottom-Left)"
                 >
-                  <div className="w-3 h-3 bg-white border border-black/60 rounded-sm shadow-md pointer-events-none" />
+                  <div className="w-3.5 h-3.5 bg-white border border-black/70 rounded-[3px] shadow-md pointer-events-none" />
                 </div>
               </div>
             </div>
@@ -592,7 +658,7 @@ export default function CoverViewModal({
           <button
             type="button"
             onClick={handleReset}
-            className="text-white/60 hover:text-white text-xs font-medium px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer"
+            className="text-white/60 hover:text-white text-xs font-medium px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer touch-manipulation"
           >
             Reset
           </button>
@@ -600,15 +666,15 @@ export default function CoverViewModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onClose}
-              className="px-3.5 py-1.5 text-xs text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+              onClick={handleClose}
+              className="px-3.5 py-1.5 text-xs text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer touch-manipulation min-h-[38px] flex items-center"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="px-5 py-1.5 bg-[#70D100] hover:bg-[#5eb000] text-black text-xs font-bold rounded-lg transition-all cursor-pointer shadow active:scale-95 flex items-center gap-1.5"
+              className="px-5 py-1.5 bg-[#70D100] hover:bg-[#5eb000] text-black text-xs font-bold rounded-lg transition-all cursor-pointer shadow active:scale-95 flex items-center gap-1.5 touch-manipulation min-h-[38px]"
             >
               <span>Save</span>
             </button>
