@@ -1453,7 +1453,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               className={`relative mx-auto rounded-[22px] overflow-hidden bg-[#0c0e0a] border border-white/10 shadow-2xl group transition-all duration-300 ease-out flex items-center justify-center ${
                 !expiredSold ? 'cursor-zoom-in' : ''
               } ${
-                !cardAspectRatio ? 'w-full' : ''
+                !cardAspectRatio ? 'w-full min-h-[260px] sm:min-h-[380px]' : ''
               }`}
             >
               <img
@@ -1496,7 +1496,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                       e.stopPropagation();
                       setSelectedImageIndex((prev) => (prev > 0 ? prev - 1 : productImages.length - 1));
                     }}
-                    className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-20 p-2.5 sm:p-3 rounded-full bg-black/65 hover:bg-black/90 text-white/90 hover:text-white border border-white/25 backdrop-blur-md transition-all cursor-pointer shadow-xl hover:scale-110 active:scale-95 flex items-center justify-center opacity-85 hover:opacity-100"
+                    className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-20 p-2.5 sm:p-3 rounded-full bg-black/65 hover:bg-black/90 text-white/90 hover:text-white border border-white/25 backdrop-blur-md transition-all cursor-pointer shadow-xl hover:scale-110 active:scale-95 flex items-center justify-center opacity-85 hover:opacity-100 touch-manipulation"
                     aria-label="Previous image"
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1510,7 +1510,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                       e.stopPropagation();
                       setSelectedImageIndex((prev) => (prev < productImages.length - 1 ? prev + 1 : 0));
                     }}
-                    className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 p-2.5 sm:p-3 rounded-full bg-black/65 hover:bg-black/90 text-white/90 hover:text-white border border-white/25 backdrop-blur-md transition-all cursor-pointer shadow-xl hover:scale-110 active:scale-95 flex items-center justify-center opacity-85 hover:opacity-100"
+                    className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 p-2.5 sm:p-3 rounded-full bg-black/65 hover:bg-black/90 text-white/90 hover:text-white border border-white/25 backdrop-blur-md transition-all cursor-pointer shadow-xl hover:scale-110 active:scale-95 flex items-center justify-center opacity-85 hover:opacity-100 touch-manipulation"
                     aria-label="Next image"
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1545,11 +1545,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 {productImages.map((img, idx) => (
                   <button
                     key={idx}
+                    type="button"
                     onClick={() => setSelectedImageIndex(idx)}
-                    className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
+                    className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer bg-[#0c0e0a] touch-manipulation ${
                       safeImageIndex === idx
                         ? 'border-[#70D100] scale-105 shadow-md'
-                        : 'border-transparent opacity-60 hover:opacity-100'
+                        : 'border-black/10 opacity-60 hover:opacity-100'
                     }`}
                   >
                     <img
@@ -1564,7 +1565,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                           : '/images/placeholder.svg';
                         e.target.src = fallback;
                       }}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover select-none"
                     />
                   </button>
                 ))}

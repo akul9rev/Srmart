@@ -4,6 +4,7 @@ import { useMarketplace, unmarkListingAsDeletedLocal } from '../context/Marketpl
 import { CATEGORIES } from '../data/products';
 import { compressImage } from '../utils/imageCompressor';
 import ImageCropModal from '../components/ImageCropModal';
+import ImageLightboxModal from '../components/ImageLightboxModal';
 import CoverViewModal from '../components/CoverViewModal';
 import AppSelect from '../components/AppSelect';
 import { useSEO } from '../hooks/useSEO';
@@ -144,6 +145,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   });
   const [previewActiveImageIndex, setPreviewActiveImageIndex] = useState(0);
   const [previewCardAspectRatio, setPreviewCardAspectRatio] = useState(null);
+  const [isPreviewLightboxOpen, setIsPreviewLightboxOpen] = useState(false);
+  const previewTouchStartXRef = React.useRef(null);
+  const previewTouchStartYRef = React.useRef(null);
   const [errors, setErrors] = useState({});
   const [publishedItem, setPublishedItem] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -2106,69 +2110,150 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               {/* LEFT: GALLERY & THUMBNAILS (7 columns on desktop) */}
               <div className="lg:col-span-7 space-y-4">
                 {/* Main Product Image */}
-                <div
-                  style={
-                    previewCardAspectRatio
-                      ? {
-                        aspectRatio: `${previewCardAspectRatio}`,
-                        width: previewCardAspectRatio < 1.0
-                          ? `min(100%, calc(min(82vh, 760px) * ${previewCardAspectRatio}))`
-                          : previewCardAspectRatio <= 1.08
-                            ? `min(100%, calc(min(75vh, 560px) * ${previewCardAspectRatio}))`
-                            : `min(100%, calc(min(72vh, 520px) * ${previewCardAspectRatio}))`,
-                        maxHeight: previewCardAspectRatio < 1.0 ? '82vh' : previewCardAspectRatio <= 1.08 ? '75vh' : '72vh',
+                {(() => {
+                  const reordered = getReorderedImages();
+                  const currentPreviewImg = reordered[previewActiveImageIndex] || reordered[0] || '/images/placeholder.svg';
+
+                  return (
+                    <div
+                      style={
+                        previewCardAspectRatio
+                          ? {
+                            aspectRatio: `${previewCardAspectRatio}`,
+                            width: previewCardAspectRatio < 1.0
+                              ? `min(100%, calc(min(82vh, 760px) * ${previewCardAspectRatio}))`
+                              : previewCardAspectRatio <= 1.08
+                                ? `min(100%, calc(min(75vh, 560px) * ${previewCardAspectRatio}))`
+                                : `min(100%, calc(min(72vh, 520px) * ${previewCardAspectRatio}))`,
+                            maxHeight: previewCardAspectRatio < 1.0 ? '82vh' : previewCardAspectRatio <= 1.08 ? '75vh' : '72vh',
+                          }
+                          : { maxHeight: '75vh' }
                       }
-                      : { maxHeight: '75vh' }
-                  }
-                  className={`relative mx-auto rounded-[24px] overflow-hidden bg-[#0b0d09] border border-white/15 shadow-2xl group transition-all duration-300 ease-out flex items-center justify-center ${!previewCardAspectRatio ? 'w-full' : ''
-                    }`}
-                >
-                  <img
-                    src={
-                      getReorderedImages()[previewActiveImageIndex] || getReorderedImages()[0] || '/images/placeholder.svg'
-                    }
-                    alt={title || 'Product'}
-                    onLoad={(e) => {
-                      const { naturalWidth, naturalHeight } = e.target;
-                      if (naturalHeight && naturalWidth) {
-                        const rawRatio = naturalWidth / naturalHeight;
-                        setPreviewCardAspectRatio(Math.max(0.4, Math.min(2.5, rawRatio)));
-                      }
-                    }}
-                    className="w-full h-full object-cover block transition-all duration-300 select-none"
-                  />
-
-                  {previewActiveImageIndex === 0 && (
-                    <div className="absolute top-4 left-4 bg-[#70D100] text-black text-xs font-bold px-3 py-1 rounded-full shadow-lg flex items-center gap-1.5 uppercase tracking-wider select-none z-10">
-                      <span>★</span>
-                      <span>Cover Image</span>
-                    </div>
-                  )}
-
-                  {/* Photo Display & Adjust Actions */}
-                  <div className="absolute bottom-3 left-3 flex flex-col items-start gap-2 z-10">
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const reorderedIndices = getReorderedIndices();
-                        const targetIdx = reorderedIndices[previewActiveImageIndex] ?? 0;
-                        setCropTargetIndex(targetIdx);
+                      className={`relative mx-auto rounded-[24px] overflow-hidden bg-[#0b0d09] border border-white/15 shadow-2xl group transition-all duration-300 ease-out flex items-center justify-center cursor-zoom-in ${!previewCardAspectRatio ? 'w-full min-h-[260px] sm:min-h-[380px]' : ''
+                        }`}
+                      onClick={() => setIsPreviewLightboxOpen(true)}
+                      onTouchStart={(e) => {
+                        if (e.touches && e.touches.length === 1) {
+                          previewTouchStartXRef.current = e.touches[0].clientX;
+                          previewTouchStartYRef.current = e.touches[0].clientY;
+                        }
                       }}
-                      className="w-36 bg-black/80 hover:bg-[#70D100] text-white hover:text-black backdrop-blur-md px-3.5 py-1.5 rounded-full text-xs font-medium border border-white/15 flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow"
-                      title="Crop & adjust this photo"
+                      onTouchEnd={(e) => {
+                        if (previewTouchStartXRef.current === null || !reordered || reordered.length <= 1) return;
+                        const endX = e.changedTouches?.[0]?.clientX;
+                        const endY = e.changedTouches?.[0]?.clientY;
+                        if (typeof endX === 'number' && typeof endY === 'number') {
+                          const diffX = previewTouchStartXRef.current - endX;
+                          const diffY = previewTouchStartYRef.current - endY;
+                          if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 40) {
+                            if (diffX > 0) {
+                              setPreviewActiveImageIndex((prev) => (prev < reordered.length - 1 ? prev + 1 : 0));
+                            } else {
+                              setPreviewActiveImageIndex((prev) => (prev > 0 ? prev - 1 : reordered.length - 1));
+                            }
+                          }
+                        }
+                        previewTouchStartXRef.current = null;
+                        previewTouchStartYRef.current = null;
+                      }}
                     >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="6" cy="6" r="3" />
-                        <circle cx="6" cy="18" r="3" />
-                        <line x1="20" y1="4" x2="8.12" y2="15.88" />
-                        <line x1="14.47" y1="14.48" x2="20" y2="20" />
-                        <line x1="8.12" y1="8.12" x2="12" y2="12" />
-                      </svg>
-                      <span>Crop Photo</span>
-                    </button>
-                  </div>
-                </div>
+                      <img
+                        key={currentPreviewImg}
+                        src={currentPreviewImg}
+                        alt={title || 'Product'}
+                        fetchPriority="high"
+                        decoding="async"
+                        onLoad={(e) => {
+                          const { naturalWidth, naturalHeight } = e.target;
+                          if (naturalHeight && naturalWidth) {
+                            const rawRatio = naturalWidth / naturalHeight;
+                            setPreviewCardAspectRatio(Math.max(0.4, Math.min(2.5, rawRatio)));
+                          }
+                        }}
+                        className="w-full h-full object-cover block transition-all duration-300 select-none group-hover:scale-[1.015]"
+                      />
+
+                      {previewActiveImageIndex === 0 && (
+                        <div className="absolute top-4 left-4 bg-[#70D100] text-black text-xs font-bold px-3 py-1 rounded-full shadow-lg flex items-center gap-1.5 uppercase tracking-wider select-none z-10">
+                          <span>★</span>
+                          <span>Cover Image</span>
+                        </div>
+                      )}
+
+                      {/* Multiple Images Counter Pill */}
+                      {reordered.length > 1 && (
+                        <div className="absolute top-3.5 right-3.5 z-20 bg-black/65 backdrop-blur-md text-white/90 text-[11px] font-mono font-medium px-2.5 py-1 rounded-full border border-white/20 shadow-md pointer-events-none">
+                          {previewActiveImageIndex + 1} / {reordered.length}
+                        </div>
+                      )}
+
+                      {/* Forward and Backward Navigation Arrows */}
+                      {reordered.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPreviewActiveImageIndex((prev) => (prev > 0 ? prev - 1 : reordered.length - 1));
+                            }}
+                            className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-20 p-2.5 sm:p-3 rounded-full bg-black/65 hover:bg-black/90 text-white/90 hover:text-white border border-white/25 backdrop-blur-md transition-all cursor-pointer shadow-xl hover:scale-110 active:scale-95 flex items-center justify-center opacity-85 hover:opacity-100 touch-manipulation"
+                            aria-label="Previous image"
+                          >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="15 18 9 12 15 6" />
+                            </svg>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPreviewActiveImageIndex((prev) => (prev < reordered.length - 1 ? prev + 1 : 0));
+                            }}
+                            className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 p-2.5 sm:p-3 rounded-full bg-black/65 hover:bg-black/90 text-white/90 hover:text-white border border-white/25 backdrop-blur-md transition-all cursor-pointer shadow-xl hover:scale-110 active:scale-95 flex items-center justify-center opacity-85 hover:opacity-100 touch-manipulation"
+                            aria-label="Next image"
+                          >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="9 18 15 12 9 6" />
+                            </svg>
+                          </button>
+                        </>
+                      )}
+
+                      {/* Expand & Zoom Pill Hint (bottom-right) */}
+                      <div className="absolute bottom-3.5 right-3.5 z-10 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity bg-black/70 backdrop-blur-md text-white text-[11px] font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-white/20 shadow-md pointer-events-none">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                          <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                        </svg>
+                        <span>Expand & Zoom</span>
+                      </div>
+
+                      {/* Photo Display & Adjust Actions (bottom-left) */}
+                      <div className="absolute bottom-3.5 left-3.5 z-20">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const reorderedIndices = getReorderedIndices();
+                            const targetIdx = reorderedIndices[previewActiveImageIndex] ?? 0;
+                            setCropTargetIndex(targetIdx);
+                          }}
+                          className="bg-black/80 hover:bg-[#70D100] text-white hover:text-black backdrop-blur-md px-3.5 py-1.5 rounded-full text-xs font-medium border border-white/20 flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow touch-manipulation active:scale-95"
+                          title="Crop & adjust this photo"
+                        >
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="6" cy="6" r="3" />
+                            <circle cx="6" cy="18" r="3" />
+                            <line x1="20" y1="4" x2="8.12" y2="15.88" />
+                            <line x1="14.47" y1="14.48" x2="20" y2="20" />
+                            <line x1="8.12" y1="8.12" x2="12" y2="12" />
+                          </svg>
+                          <span>Crop Photo</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Thumbnail Switcher Row */}
                 {getReorderedImages().length > 1 && (
@@ -2180,7 +2265,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                           key={typeof img === 'string' && img ? `${img.slice(-30)}_${idx}` : `preview_thumb_${idx}`}
                           type="button"
                           onClick={() => setPreviewActiveImageIndex(idx)}
-                          className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer bg-[#0b0d09] ${previewActiveImageIndex === idx
+                          className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer bg-[#0b0d09] touch-manipulation ${previewActiveImageIndex === idx
                               ? 'border-[#70D100] scale-105 shadow-md'
                               : 'border-white/15 opacity-60 hover:opacity-100'
                             }`}
@@ -3230,6 +3315,16 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
 
       </div>
+
+      {/* Fullscreen Image Lightbox for Preview Mode */}
+      <ImageLightboxModal
+        isOpen={isPreviewLightboxOpen && showPreview}
+        onClose={() => setIsPreviewLightboxOpen(false)}
+        images={getReorderedImages()}
+        initialIndex={previewActiveImageIndex}
+        title={title || 'Listing Preview'}
+        onIndexChange={setPreviewActiveImageIndex}
+      />
 
       {/* Image Crop & Custom Size Modal */}
       <ImageCropModal

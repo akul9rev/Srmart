@@ -65,6 +65,66 @@ export default function ImageCropModal({
   const normCropRef = useRef(normCrop);
   normCropRef.current = normCrop;
 
+  // History tracking for hardware / browser Back button & iOS swipe-back gesture
+  const pushedHistoryRef = useRef(false);
+  const isClosingViaBackRef = useRef(false);
+
+  // Safe close handler that coordinates history popping and modal closing
+  const handleClose = useCallback(() => {
+    if (pushedHistoryRef.current && !isClosingViaBackRef.current) {
+      pushedHistoryRef.current = false;
+      isClosingViaBackRef.current = true;
+      try {
+        window.history.back();
+      } catch (e) {}
+    }
+    if (typeof onClose === 'function') {
+      onClose();
+    }
+  }, [onClose]);
+
+  // Push history state on open so pressing Phone Back / iOS edge-swipe closes crop modal without losing form
+  useEffect(() => {
+    if (!isOpen) {
+      pushedHistoryRef.current = false;
+      isClosingViaBackRef.current = false;
+      return;
+    }
+
+    try {
+      const currentState = window.history.state || {};
+      if (!currentState.srmart_crop_view) {
+        window.history.pushState(
+          { ...currentState, srmart_crop_view: true },
+          '',
+          window.location.href
+        );
+        pushedHistoryRef.current = true;
+      }
+    } catch (e) {}
+
+    const handlePopState = () => {
+      if (pushedHistoryRef.current) {
+        pushedHistoryRef.current = false;
+        isClosingViaBackRef.current = true;
+        if (typeof onClose === 'function') {
+          onClose();
+        }
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (pushedHistoryRef.current && !isClosingViaBackRef.current) {
+        pushedHistoryRef.current = false;
+        try {
+          window.history.back();
+        } catch (e) {}
+      }
+    };
+  }, [isOpen, onClose]);
+
   // Lock body scroll and listen for Escape key when modal is open
   useEffect(() => {
     if (isOpen) {
@@ -72,7 +132,7 @@ export default function ImageCropModal({
 
       const handleKeyDown = (e) => {
         if (e.key === 'Escape') {
-          onClose();
+          handleClose();
         }
       };
       window.addEventListener('keydown', handleKeyDown);
@@ -87,7 +147,7 @@ export default function ImageCropModal({
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, handleClose]);
 
   // Compute image placement inside canvas (fully visible, centered with safe padding)
   const getImageDrawRect = useCallback((canvasW, canvasH) => {
@@ -681,9 +741,7 @@ function getCursorForTarget(target) {
           normCrop: { ...normCrop },
         });
       }
-      if (typeof onClose === 'function') {
-        onClose();
-      }
+      handleClose();
     } catch (err) {
       console.error('Error applying crop:', err);
     } finally {
@@ -696,7 +754,13 @@ function getCursorForTarget(target) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/90 backdrop-blur-sm overflow-hidden animate-fadeIn"
-      onClick={onClose}
+      style={{
+        paddingTop: 'max(8px, env(safe-area-inset-top, 8px))',
+        paddingBottom: 'max(8px, env(safe-area-inset-bottom, 8px))',
+        paddingLeft: 'max(8px, env(safe-area-inset-left, 8px))',
+        paddingRight: 'max(8px, env(safe-area-inset-right, 8px))',
+      }}
+      onClick={handleClose}
     >
       <div
         className="relative w-full sm:max-w-5xl h-full sm:h-[88vh] sm:max-h-[640px] bg-[#11130d] sm:border sm:border-white/15 sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col"
@@ -708,7 +772,7 @@ function getCursorForTarget(target) {
             <button
               type="button"
               onClick={() => handleModeChange('custom')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap touch-manipulation min-h-[36px] flex items-center ${
                 cropMode === 'custom'
                   ? 'bg-[#70D100] text-black font-semibold'
                   : 'text-white/70 hover:text-white hover:bg-white/10'
@@ -720,7 +784,7 @@ function getCursorForTarget(target) {
             <button
               type="button"
               onClick={() => handleModeChange('default')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap touch-manipulation min-h-[36px] flex items-center ${
                 cropMode === 'default'
                   ? 'bg-[#70D100] text-black font-semibold'
                   : 'text-white/70 hover:text-white hover:bg-white/10'
@@ -732,7 +796,7 @@ function getCursorForTarget(target) {
             <button
               type="button"
               onClick={() => handleModeChange('full')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap touch-manipulation min-h-[36px] flex items-center ${
                 cropMode === 'full'
                   ? 'bg-[#70D100] text-black font-semibold'
                   : 'text-white/70 hover:text-white hover:bg-white/10'
@@ -746,7 +810,7 @@ function getCursorForTarget(target) {
             <button
               type="button"
               onClick={handleReset}
-              className="px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs text-white/60 hover:text-white hover:bg-white/10 transition-all cursor-pointer whitespace-nowrap"
+              className="px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs text-white/60 hover:text-white hover:bg-white/10 transition-all cursor-pointer whitespace-nowrap touch-manipulation min-h-[36px] flex items-center"
             >
               Reset
             </button>
@@ -754,8 +818,8 @@ function getCursorForTarget(target) {
 
           <button
             type="button"
-            onClick={onClose}
-            className="text-white/50 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer text-sm flex-shrink-0 ml-1.5"
+            onClick={handleClose}
+            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-white/80 hover:text-white font-bold text-base transition-colors cursor-pointer shrink-0 ml-1.5 touch-manipulation active:scale-95"
             aria-label="Close"
           >
             ✕
@@ -812,12 +876,15 @@ function getCursorForTarget(target) {
         </div>
 
         {/* Bottom Bar: Cancel & Save */}
-        <div className="flex-shrink-0 flex items-center justify-end gap-2 px-3 sm:px-4 py-2 sm:py-2.5 border-t border-white/10 bg-[#0d0f09]">
+        <div 
+          className="flex-shrink-0 flex items-center justify-end gap-2 px-3 sm:px-4 py-2 sm:py-2.5 border-t border-white/10 bg-[#0d0f09]"
+          style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom, 10px))' }}
+        >
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={isProcessing}
-            className="px-3.5 py-1.5 rounded-lg text-xs text-white/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer font-medium"
+            className="px-4 py-2 rounded-xl text-xs text-white/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer font-medium touch-manipulation min-h-[40px] flex items-center"
           >
             Cancel
           </button>
@@ -825,7 +892,7 @@ function getCursorForTarget(target) {
             type="button"
             onClick={handleApplyCrop}
             disabled={isProcessing}
-            className="px-5 py-1.5 rounded-lg bg-[#70D100] hover:bg-[#5eb000] text-black text-xs font-bold transition-all cursor-pointer disabled:opacity-50 shadow-md active:scale-95"
+            className="px-6 py-2 rounded-xl bg-[#70D100] hover:bg-[#5eb000] text-black text-xs font-bold transition-all cursor-pointer disabled:opacity-50 shadow-md active:scale-95 touch-manipulation min-h-[40px] flex items-center"
           >
             {isProcessing ? 'Saving...' : 'Save'}
           </button>
