@@ -1634,9 +1634,7 @@ export const listingService = {
     const effectiveCoverCropUrl =
       finalSpecifications?.coverViewImages?.[0] ||
       finalSpecifications?.coverViewImages?.['0'] ||
-      (finalSpecifications?.coverViewImages && typeof finalSpecifications.coverViewImages === 'object'
-        ? Object.values(finalSpecifications.coverViewImages)[0]
-        : null);
+      null;
 
     if (effectiveCoverCropUrl && typeof effectiveCoverCropUrl === 'string' && !effectiveCoverCropUrl.includes('placeholder')) {
       dbPayload.cover_image_url = effectiveCoverCropUrl;

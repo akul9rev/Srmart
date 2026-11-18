@@ -1971,7 +1971,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               <div className="w-14 h-14 rounded-lg bg-black/60 border border-white/10 overflow-hidden shrink-0">
                 <img
                   src={getOptimizedImageUrl(
-                    (publishedItem.specifications?.coverViewImages && Object.values(publishedItem.specifications.coverViewImages)[0]) ||
+                    publishedItem.specifications?.coverViewImages?.[0] ||
+                    publishedItem.specifications?.coverViewImages?.['0'] ||
                     publishedItem.cover_image_url ||
                     publishedItem.coverImage ||
                     publishedItem.specifications?.coverImage ||
@@ -2738,8 +2739,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
                     {images.map((imgSrc, index) => {
                       const isCover = index === coverIndex;
-                      const displaySrc = coverViewImages[index] || imgSrc;
-                      const hasCustomCoverView = Boolean(coverViewImages[index]);
+                      const displaySrc = (isCover && coverViewImages[index]) ? coverViewImages[index] : imgSrc;
+                      const hasCustomCoverView = Boolean(isCover && coverViewImages[index]);
                       const isDraggedOver = dragOverThumbIdx === index;
                       const isCurrentlyDragged = draggedThumbIdx === index;
                       return (

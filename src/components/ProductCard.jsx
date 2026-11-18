@@ -81,9 +81,7 @@ function ProductCardComponent({
   const rawCoverView =
     product?.specifications?.coverViewImages?.[0] ||
     product?.specifications?.coverViewImages?.['0'] ||
-    (product?.specifications?.coverViewImages && typeof product.specifications.coverViewImages === 'object'
-      ? Object.values(product.specifications.coverViewImages)[0]
-      : null);
+    null;
 
   const rawFallback =
     product?.cover_image_url ||

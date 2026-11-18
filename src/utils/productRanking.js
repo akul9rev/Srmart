@@ -167,6 +167,16 @@ export function sortProducts(
       const safePriceA = Number.isFinite(priceA) && priceA >= 0 ? priceA : Infinity;
       const safePriceB = Number.isFinite(priceB) && priceB >= 0 ? priceB : Infinity;
       if (safePriceA !== safePriceB) return safePriceA - safePriceB;
+
+      // Tie-breaker: Newer items first
+      const dateA = a.created_at || a.createdAt || a.listedDate;
+      const dateB = b.created_at || b.createdAt || b.listedDate;
+      const timeA = dateA ? new Date(dateA).getTime() : 0;
+      const timeB = dateB ? new Date(dateB).getTime() : 0;
+      const safeTimeA = !isNaN(timeA) ? timeA : 0;
+      const safeTimeB = !isNaN(timeB) ? timeB : 0;
+      if (safeTimeB !== safeTimeA) return safeTimeB - safeTimeA;
+
       return String(a.id || '').localeCompare(String(b.id || ''));
     });
   }
@@ -178,20 +188,22 @@ export function sortProducts(
       const safePriceA = Number.isFinite(priceA) && priceA >= 0 ? priceA : -Infinity;
       const safePriceB = Number.isFinite(priceB) && priceB >= 0 ? priceB : -Infinity;
       if (safePriceA !== safePriceB) return safePriceB - safePriceA;
+
+      // Tie-breaker: Newer items first
+      const dateA = a.created_at || a.createdAt || a.listedDate;
+      const dateB = b.created_at || b.createdAt || b.listedDate;
+      const timeA = dateA ? new Date(dateA).getTime() : 0;
+      const timeB = dateB ? new Date(dateB).getTime() : 0;
+      const safeTimeA = !isNaN(timeA) ? timeA : 0;
+      const safeTimeB = !isNaN(timeB) ? timeB : 0;
+      if (safeTimeB !== safeTimeA) return safeTimeB - safeTimeA;
+
       return String(a.id || '').localeCompare(String(b.id || ''));
     });
   }
 
   if (sortBy === 'recent') {
     return cleanProducts.slice().sort((a, b) => {
-      // In discovery feeds, prioritize items from OTHER campus sellers
-      if (myIdStr) {
-        const aOwn = isItemOwnedBy(a, myIdStr);
-        const bOwn = isItemOwnedBy(b, myIdStr);
-        if (!aOwn && bOwn) return -1;
-        if (aOwn && !bOwn) return 1;
-      }
-
       const dateA = a.created_at || a.createdAt || a.listedDate;
       const dateB = b.created_at || b.createdAt || b.listedDate;
       const timeA = dateA ? new Date(dateA).getTime() : 0;
