@@ -166,12 +166,16 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (targetIdx === null || targetIdx === undefined) return;
 
     // Resolve the pristine uncropped original photo
-    const pristineOriginal = originalImages[targetIdx] || images[targetIdx] || croppedDataUrl;
+    const pristineOriginal =
+      (originalImages[targetIdx] && !originalImages[targetIdx].includes('placeholder') ? originalImages[targetIdx] : null) ||
+      (editingItem?.specifications?.originalImages?.[targetIdx] && !editingItem.specifications.originalImages[targetIdx].includes('placeholder') ? editingItem.specifications.originalImages[targetIdx] : null) ||
+      images[targetIdx] ||
+      croppedDataUrl;
 
     // Ensure originalImages[targetIdx] retains the pristine uncropped photo
     setOriginalImages((prev) => {
       const copy = [...prev];
-      if (!copy[targetIdx] && pristineOriginal) {
+      if ((!copy[targetIdx] || copy[targetIdx].includes('placeholder')) && pristineOriginal) {
         copy[targetIdx] = pristineOriginal;
       }
       return copy;
@@ -324,7 +328,16 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
               .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'))
           : [];
-        const cleanOriginals = cleanImgs.map((img, i) => rawOriginals[i] || img);
+        const cleanOriginals = cleanImgs.map((img, i) => {
+          if (rawOriginals[i] && !rawOriginals[i].includes('placeholder')) {
+            return rawOriginals[i];
+          }
+          const fromEditingSpecs = editingItem?.specifications?.originalImages?.[i];
+          if (fromEditingSpecs && !fromEditingSpecs.includes('placeholder')) {
+            return fromEditingSpecs;
+          }
+          return img;
+        });
         setImages((prev) => {
           if (prev && prev.length > cleanImgs.length) {
             const merged = [...cleanImgs];
@@ -381,6 +394,15 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
       .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
     const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
+    const savedOriginals = (specs.originalImages || found.originalImages || found.original_images || [])
+      .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+      .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+    const cleanOriginals = loadedImgs.map((img, i) => {
+      if (savedOriginals && savedOriginals[i] && !savedOriginals[i].includes('placeholder')) {
+        return savedOriginals[i];
+      }
+      return img;
+    });
     const cleanCoverViews = {};
     if (specs.coverViewImages && typeof specs.coverViewImages === 'object') {
       Object.entries(specs.coverViewImages).forEach(([k, v]) => {
@@ -421,6 +443,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       components: (found.components || specs.components || '').trim(),
       projectStatus: found.projectStatus || specs.projectStatus || 'Tested & Working',
       images: loadedImgs,
+      originalImages: cleanOriginals,
       coverIndex: 0,
       coverViewImages: cleanCoverViews,
       coverViewConfigs: (specs.coverViewConfigs && typeof specs.coverViewConfigs === 'object') ? specs.coverViewConfigs : {},
@@ -556,7 +579,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           if (idbDraft && typeof idbDraft === 'object') {
             if (Array.isArray(idbDraft.images) && idbDraft.images.length > 0) {
               setImages((prev) => (prev && prev.length > 0 ? prev : idbDraft.images));
-              setOriginalImages((prev) => (prev && prev.length > 0 ? prev : (idbDraft.originalImages || idbDraft.images)));
+              if (Array.isArray(idbDraft.originalImages) && idbDraft.originalImages.length > 0) {
+                setOriginalImages(idbDraft.originalImages);
+              } else {
+                setOriginalImages((prev) => (prev && prev.length > 0 ? prev : idbDraft.images));
+              }
               if (idbDraft.coverViewImages) setCoverViewImages((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewImages));
               if (idbDraft.coverViewConfigs) setCoverViewConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewConfigs));
               if (idbDraft.savedCropConfigs) setSavedCropConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.savedCropConfigs));
@@ -573,7 +600,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       if (idbDraft && typeof idbDraft === 'object') {
         if (Array.isArray(idbDraft.images) && idbDraft.images.length > 0) {
           setImages((prev) => (prev && prev.length > 0 ? prev : idbDraft.images));
-          setOriginalImages((prev) => (prev && prev.length > 0 ? prev : (idbDraft.originalImages || idbDraft.images)));
+          if (Array.isArray(idbDraft.originalImages) && idbDraft.originalImages.length > 0) {
+            setOriginalImages(idbDraft.originalImages);
+          } else {
+            setOriginalImages((prev) => (prev && prev.length > 0 ? prev : idbDraft.images));
+          }
           if (idbDraft.coverViewImages) setCoverViewImages((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewImages));
           if (idbDraft.coverViewConfigs) setCoverViewConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewConfigs));
           if (idbDraft.savedCropConfigs) setSavedCropConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.savedCropConfigs));
@@ -1100,6 +1131,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
             if (rawFoundImgs.length > 0) {
               const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
+              const savedOriginals = (item.specifications?.originalImages || item.originalImages || [])
+                .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+                .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+              const cleanOriginals = loadedImgs.map((img, i) => {
+                return (savedOriginals && savedOriginals[i] && !savedOriginals[i].includes('placeholder')) ? savedOriginals[i] : img;
+              });
+
               setImages((prev) => {
                 if (!prev || prev.length === 0) return loadedImgs;
                 if (prev.length < loadedImgs.length) {
@@ -1112,11 +1150,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                 return prev;
               });
               setOriginalImages((prev) => {
-                if (!prev || prev.length === 0) return loadedImgs;
-                if (prev.length < loadedImgs.length) {
+                if (!prev || prev.length === 0) return cleanOriginals;
+                if (prev.length < cleanOriginals.length) {
                   const merged = [...prev];
-                  for (let i = prev.length; i < loadedImgs.length; i++) {
-                    merged.push(loadedImgs[i]);
+                  for (let i = prev.length; i < cleanOriginals.length; i++) {
+                    merged.push(cleanOriginals[i] || loadedImgs[i]);
                   }
                   return merged;
                 }
@@ -1135,40 +1173,54 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           }
         } else {
           // If already loaded (e.g. initial preview from products was loaded, and now dbItem arrives from getListingBySlug)
-          // only apply authoritative database item if the user hasn't made unsaved edits yet
           if (isAuthoritative && !isAuthoritativeLoadedRef.current) {
             isAuthoritativeLoadedRef.current = true;
             if (!hasUnsavedEditsRef.current) {
               applyDatabaseItemToForm(item);
             } else {
-              // User already started editing before dbItem arrived:
-              // Reconcile photos: If preliminary state only had 1 photo or missing gallery photos,
-              // restore the complete photo set from the authoritative DB item so photos are never lost!
-              setImages((currentImgs) => {
-                const hasLocalUploads = (currentImgs || []).some(
-                  (img) => typeof img === 'string' && (img.startsWith('data:') || img.startsWith('blob:'))
-                );
-                if (!hasLocalUploads && (!currentImgs || currentImgs.length <= 1) && Array.isArray(item.images) && item.images.length > 1) {
-                  const rawFoundImgs = item.images
-                    .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
-                    .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
-                  if (rawFoundImgs.length > 1) {
-                    const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
-                    const savedOriginals = (item.specifications?.originalImages || item.originalImages || [])
-                      .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
-                      .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
-                    const cleanOriginals = loadedImgs.map((img, i) => {
-                      return (savedOriginals && savedOriginals[i] && !savedOriginals[i].includes('placeholder')) ? savedOriginals[i] : img;
-                    });
-                    setOriginalImages(cleanOriginals);
-                    if (item.specifications?.coverViewConfigs) setCoverViewConfigs(item.specifications.coverViewConfigs);
-                    if (item.specifications?.savedCropConfigs) setSavedCropConfigs(item.specifications.savedCropConfigs);
-                    if (item.specifications?.coverViewImages) setCoverViewImages(item.specifications.coverViewImages);
+              // Reconcile photos and specifications from authoritative DB record
+              const rawFoundImgs = (Array.isArray(item.images) ? item.images : (item.image ? [item.image] : []))
+                .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+                .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+              if (rawFoundImgs.length > 0) {
+                const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
+                const savedOriginals = (item.specifications?.originalImages || item.originalImages || [])
+                  .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+                  .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+                const cleanOriginals = loadedImgs.map((img, i) => {
+                  return (savedOriginals && savedOriginals[i] && !savedOriginals[i].includes('placeholder')) ? savedOriginals[i] : img;
+                });
+
+                setImages((currentImgs) => {
+                  const hasLocalUploads = (currentImgs || []).some(
+                    (img) => typeof img === 'string' && (img.startsWith('data:') || img.startsWith('blob:'))
+                  );
+                  if (!hasLocalUploads && (!currentImgs || currentImgs.length <= 1) && loadedImgs.length > 1) {
                     return loadedImgs;
                   }
+                  return currentImgs && currentImgs.length > 0 ? currentImgs : loadedImgs;
+                });
+
+                setOriginalImages((currentOrigs) => {
+                  const hasLocalUploads = (currentOrigs || []).some(
+                    (img) => typeof img === 'string' && (img.startsWith('data:') || img.startsWith('blob:'))
+                  );
+                  if (!hasLocalUploads) {
+                    return cleanOriginals;
+                  }
+                  return currentOrigs && currentOrigs.length > 0 ? currentOrigs : cleanOriginals;
+                });
+
+                if (item.specifications?.savedCropConfigs && typeof item.specifications.savedCropConfigs === 'object') {
+                  setSavedCropConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : item.specifications.savedCropConfigs));
                 }
-                return currentImgs;
-              });
+                if (item.specifications?.coverViewConfigs && typeof item.specifications.coverViewConfigs === 'object') {
+                  setCoverViewConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : item.specifications.coverViewConfigs));
+                }
+                if (item.specifications?.coverViewImages && typeof item.specifications.coverViewImages === 'object') {
+                  setCoverViewImages((prev) => (Object.keys(prev || {}).length > 0 ? prev : item.specifications.coverViewImages));
+                }
+              }
               initialEditSnapshotRef.current = buildItemSnapshot(item);
             }
           }
@@ -1450,7 +1502,15 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   const getFullPhoto = (targetIdx) => {
     if (targetIdx === null || targetIdx === undefined) return null;
-    return originalImages[targetIdx] || images[targetIdx] || null;
+    const fromOriginals = originalImages[targetIdx];
+    if (fromOriginals && typeof fromOriginals === 'string' && !fromOriginals.includes('placeholder')) {
+      return fromOriginals;
+    }
+    const fromEditingSpecs = editingItem?.specifications?.originalImages?.[targetIdx];
+    if (fromEditingSpecs && typeof fromEditingSpecs === 'string' && !fromEditingSpecs.includes('placeholder')) {
+      return fromEditingSpecs;
+    }
+    return images[targetIdx] || null;
   };
 
   const getReorderedImages = () => {
