@@ -1,4 +1,4 @@
-import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { supabase, isSupabaseConfigured, supabaseUrl } from '../lib/supabaseClient';
 import { compressImage } from '../utils/imageCompressor';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { deleteStorageFiles, extractStoragePathFromUrl } from '../utils/storageUtils';
@@ -13,6 +13,10 @@ function setBoundedCache(map, key, value, maxSize = 100) {
   }
   map.set(key, value);
 }
+
+const LISTING_DETAIL_FIELDS =
+  'id, seller_id, slug, title, price, category, condition, description, pickup_location, negotiable, status, sold_at, auto_delete_at, specifications, cover_image_url, created_at, updated_at,' +
+  ' images:listing_images ( image_url, sort_order ), seller:profiles!seller_id!left ( id, full_name, year_of_study, department, avatar_url )';
 
 const listingSlugCache = new Map();
 const inFlightSlugRequests = new Map();
@@ -162,7 +166,7 @@ export const listingService = {
       const parsed = new URL(trimmed);
       const pathname = parsed.pathname;
       if (pathname.includes('/storage/v1/object/public/') || pathname.includes('/storage/v1/render/image/public/')) {
-        const supabaseHost = (typeof supabaseUrl !== 'undefined' && supabaseUrl) ? new URL(supabaseUrl).host : 'rnqdoziuhzkwfekkodll.supabase.co';
+        const supabaseHost = new URL(supabaseUrl).host;
         const cleanPath = pathname.replace('/storage/v1/render/image/public/', '/storage/v1/object/public/');
         return `https://${supabaseHost}${cleanPath}`;
       }
@@ -187,7 +191,7 @@ export const listingService = {
       if (Array.isArray(obj)) {
         for (let i = obj.length - 1; i >= 0; i--) {
           const val = obj[i];
-          if (typeof val === 'string' && (val.startsWith('data:image/') || val.length > 2048)) {
+          if (typeof val === 'string' && (/^(data:|blob:)/i.test(val) || val.length > 2048)) {
             obj[i] = null; // NEVER splice - replace with null to preserve exact array index positions!
           } else if (typeof val === 'object' && val !== null) {
             cleanObject(val);
@@ -196,7 +200,7 @@ export const listingService = {
       } else {
         for (const k of Object.keys(obj)) {
           const val = obj[k];
-          if (typeof val === 'string' && (val.startsWith('data:image/') || val.length > 2048)) {
+          if (typeof val === 'string' && (/^(data:|blob:)/i.test(val) || val.length > 2048)) {
             delete obj[k];
           } else if (typeof val === 'object' && val !== null) {
             cleanObject(val);
@@ -254,9 +258,11 @@ export const listingService = {
   async getListings({ page = 1, limit = 18, category = 'All', searchQuery = '', sortBy = 'recent', status = 'available', bypassCache = false } = {}) {
     if (!isSupabaseConfigured) return { data: [], count: 0 };
 
+    page = Math.max(1, Math.trunc(Number(page)) || 1);
+    limit = Math.min(50, Math.max(1, Math.trunc(Number(limit)) || 18));
     const cleanSearch = (searchQuery || '').trim().toLowerCase();
     const cleanStatus = Array.isArray(status) ? status.sort().join(',') : String(status || 'available');
-    const cacheKey = `${page}|${limit}|${category}|${cleanSearch}|${sortBy}|${cleanStatus}`;
+    const cacheKey = `v2|${page}|${limit}|${category}|${cleanSearch}|${sortBy}|${cleanStatus}`;
 
     // 1. Return fresh cached query result if available within TTL
     if (!bypassCache) {
@@ -296,9 +302,9 @@ export const listingService = {
               const edgeJson = await edgeRes.json();
               if (edgeJson && Array.isArray(edgeJson.data)) {
                 const transformed = edgeJson.data.map((row) => listingService.transformListing(row));
-                const result = { data: transformed, count: typeof edgeJson.count === 'number' ? edgeJson.count : transformed.length };
+                const result = { data: transformed, count: typeof edgeJson.count === 'number' ? edgeJson.count : null };
                 setBoundedCache(listingsQueryCache, cacheKey, { timestamp: Date.now(), data: result }, 50);
-        setSessionCache(cacheKey, result);
+                setSessionCache(cacheKey, result);
                 return result;
               }
             }
@@ -337,7 +343,8 @@ export const listingService = {
               department,
               avatar_url
             )
-          `
+          `,
+            { count: 'exact' }
           );
 
         // Status Filter (defaults to 'available' only so sold items do not inflate catalog count)
@@ -377,14 +384,14 @@ export const listingService = {
           query = query.order('created_at', { ascending: false, nullsFirst: false });
         }
 
-        query = query.range(from, to);
+        query = query.order('id', { ascending: true }).range(from, to);
 
         const { data, error, count } = await query;
         if (error) throw error;
 
         // Transform DB snake_case to frontend camelCase
         const transformed = (data || []).map((row) => listingService.transformListing(row));
-        const result = { data: transformed, count: typeof count === 'number' ? count : transformed.length };
+        const result = { data: transformed, count };
 
         setBoundedCache(listingsQueryCache, cacheKey, { timestamp: Date.now(), data: result }, 50);
         setSessionCache(cacheKey, result);
@@ -719,129 +726,90 @@ export const listingService = {
   async getListingBySlug(slug, bypassCache = false) {
     if (!isSupabaseConfigured || !slug) return null;
 
-    try {
-      const cleanSlug = decodeURIComponent(String(slug)).replace(/\/+$/, '').trim();
-      const cacheKey = cleanSlug.toLowerCase();
+    const cleanSlug = decodeURIComponent(String(slug)).replace(/\/+$/, '').trim();
+    const cacheKey = cleanSlug.toLowerCase();
 
-      if (!bypassCache) {
-        // Check fast in-memory cache to eliminate duplicate roundtrips
-        const cached = listingSlugCache.get(cacheKey);
-        if (cached && (Date.now() - cached.timestamp < LISTING_CACHE_TTL_MS)) {
-          return cached.data;
-        }
-        const sessionCached = getSessionCache(`slug_${cacheKey}`, LISTING_CACHE_TTL_MS);
-        if (sessionCached) {
-          const cacheEntry = { data: sessionCached, timestamp: Date.now() };
-          setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 100);
-          return sessionCached;
-        }
-
-        // Check in-flight requests to eliminate duplicate simultaneous queries
-        if (inFlightSlugRequests.has(cacheKey)) {
-          return inFlightSlugRequests.get(cacheKey);
-        }
+    if (!bypassCache) {
+      // Check fast in-memory cache to eliminate duplicate roundtrips
+      const cached = listingSlugCache.get(cacheKey);
+      if (cached && (Date.now() - cached.timestamp < LISTING_CACHE_TTL_MS)) {
+        return cached.data;
+      }
+      const sessionCached = getSessionCache(`slug_${cacheKey}`, LISTING_CACHE_TTL_MS);
+      if (sessionCached) {
+        const cacheEntry = { data: sessionCached, timestamp: Date.now() };
+        setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 100);
+        return sessionCached;
       }
 
-      const fetchPromise = (async () => {
-        try {
-          // ⚡ Try Cloudflare Edge Cached API first (0 Supabase PostgREST bytes!)
-          if (typeof window !== 'undefined' && typeof fetch === 'function') {
-            try {
-              const fetchOptions = bypassCache ? { headers: { 'Cache-Control': 'no-cache' } } : {};
-              const edgeRes = await fetch(`/api/listing/${encodeURIComponent(cleanSlug)}`, fetchOptions);
-              if (edgeRes.ok) {
-                const edgeData = await edgeRes.json();
-                if (edgeData && (edgeData.id || edgeData.slug)) {
-                  const transformed = listingService.transformListing(edgeData);
-                  if (transformed) {
-                    const cacheEntry = { data: transformed, timestamp: Date.now() };
-                    setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 100);
-                    if (transformed.id && String(transformed.id).toLowerCase() !== cacheKey) {
-                      setBoundedCache(listingSlugCache, String(transformed.id).toLowerCase(), cacheEntry, 100);
-                    }
-                    if (transformed.slug && transformed.slug.toLowerCase() !== cacheKey) {
-                      setBoundedCache(listingSlugCache, transformed.slug.toLowerCase(), cacheEntry, 100);
-                    }
-                    return transformed;
+      // Check in-flight requests to eliminate duplicate simultaneous queries
+      if (inFlightSlugRequests.has(cacheKey)) {
+        return inFlightSlugRequests.get(cacheKey);
+      }
+    }
+
+    const fetchPromise = (async () => {
+      try {
+        // ⚡ Try Cloudflare Edge Cached API first (0 Supabase PostgREST bytes!)
+        if (typeof window !== 'undefined' && typeof fetch === 'function') {
+          try {
+            const fetchOptions = bypassCache ? { headers: { 'Cache-Control': 'no-cache' } } : {};
+            const edgeRes = await fetch(`/api/listing/${encodeURIComponent(cleanSlug)}`, fetchOptions);
+            if (edgeRes.ok) {
+              const edgeData = await edgeRes.json();
+              if (edgeData && (edgeData.id || edgeData.slug)) {
+                const transformed = listingService.transformListing(edgeData);
+                if (transformed) {
+                  const cacheEntry = { data: transformed, timestamp: Date.now() };
+                  setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 100);
+                  if (transformed.id && String(transformed.id).toLowerCase() !== cacheKey) {
+                    setBoundedCache(listingSlugCache, String(transformed.id).toLowerCase(), cacheEntry, 100);
                   }
+                  if (transformed.slug && transformed.slug.toLowerCase() !== cacheKey) {
+                    setBoundedCache(listingSlugCache, transformed.slug.toLowerCase(), cacheEntry, 100);
+                  }
+                  return transformed;
                 }
               }
-            } catch (edgeErr) {
-              // Silently fall through to direct Supabase query
             }
+          } catch (edgeErr) {
+            // Silently fall through to direct Supabase query
           }
-
-          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
-
-          let query = supabase
-            .from('listings')
-            .select(
-              `
-              id,
-              seller_id,
-              slug,
-              title,
-              price,
-              category,
-              condition,
-              description,
-              pickup_location,
-              negotiable,
-              status,
-              sold_at,
-              auto_delete_at,
-              specifications,
-              cover_image_url,
-              created_at,
-              updated_at,
-              images:listing_images (
-                image_url,
-                sort_order
-              ),
-              seller:profiles!seller_id!left (
-                id,
-                full_name,
-                year_of_study,
-                department,
-                avatar_url
-              )
-            `
-            );
-
-          if (isUuid) {
-            query = query.or(`slug.eq.${cleanSlug},id.eq.${cleanSlug}`);
-          } else {
-            query = query.eq('slug', cleanSlug);
-          }
-
-          const { data, error } = await query.maybeSingle();
-
-          if (error && error.code !== 'PGRST116') {
-            console.warn('Supabase listing fetch notice:', error);
-            return null;
-          }
-          const transformed = data ? listingService.transformListing(data) : null;
-          if (transformed) {
-            const cacheEntry = { data: transformed, timestamp: Date.now() };
-            setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 200);
-            if (transformed.id) setBoundedCache(listingSlugCache, String(transformed.id).toLowerCase(), cacheEntry, 200);
-            if (transformed.slug) setBoundedCache(listingSlugCache, String(transformed.slug).toLowerCase(), cacheEntry, 200);
-            setSessionCache(`slug_${cacheKey}`, transformed);
-            if (transformed.id) setSessionCache(`slug_${String(transformed.id).toLowerCase()}`, transformed);
-            if (transformed.slug) setSessionCache(`slug_${String(transformed.slug).toLowerCase()}`, transformed);
-          }
-          return transformed;
-        } finally {
-          inFlightSlugRequests.delete(cacheKey);
         }
-      })();
 
-      inFlightSlugRequests.set(cacheKey, fetchPromise);
-      return fetchPromise;
-    } catch (err) {
-      console.warn('Error fetching listing by slug:', err);
-      return null;
-    }
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
+
+        let query = supabase
+          .from('listings')
+          .select(LISTING_DETAIL_FIELDS);
+
+        if (isUuid) {
+          query = query.or(`slug.eq.${cleanSlug},id.eq.${cleanSlug}`);
+        } else {
+          query = query.eq('slug', cleanSlug);
+        }
+
+        const { data, error } = await query.maybeSingle();
+
+        if (error) throw error;
+        const transformed = data ? listingService.transformListing(data) : null;
+        if (transformed) {
+          const cacheEntry = { data: transformed, timestamp: Date.now() };
+          setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 200);
+          if (transformed.id) setBoundedCache(listingSlugCache, String(transformed.id).toLowerCase(), cacheEntry, 200);
+          if (transformed.slug) setBoundedCache(listingSlugCache, String(transformed.slug).toLowerCase(), cacheEntry, 200);
+          setSessionCache(`slug_${cacheKey}`, transformed);
+          if (transformed.id) setSessionCache(`slug_${String(transformed.id).toLowerCase()}`, transformed);
+          if (transformed.slug) setSessionCache(`slug_${String(transformed.slug).toLowerCase()}`, transformed);
+        }
+        return transformed;
+      } finally {
+        inFlightSlugRequests.delete(cacheKey);
+      }
+    })();
+
+    inFlightSlugRequests.set(cacheKey, fetchPromise);
+    return fetchPromise;
   },
 
   /**
@@ -1185,58 +1153,62 @@ export const listingService = {
 
     const slug = `${(listingData.title || 'item').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-6)}-${Math.random().toString(36).substring(2, 6)}`;
 
-    // 1. Insert into listings table
+    const specifications = this.sanitizeSpecifications({
+      ...(listingData.specifications || {}),
+      ...(listingData.brand ? { brand: listingData.brand } : {}),
+      ...(listingData.model ? { model: listingData.model } : {}),
+      ...(listingData.usageDuration ? { usageDuration: listingData.usageDuration } : {}),
+      ...(listingData.accessories ? { accessories: listingData.accessories } : {}),
+      ...(listingData.gearCount ? { gearCount: listingData.gearCount } : {}),
+      ...(listingData.engine ? { engine: listingData.engine } : {}),
+      ...(listingData.age ? { age: listingData.age } : {}),
+      ...(listingData.material ? { material: listingData.material } : {}),
+      ...(listingData.dimensions ? { dimensions: listingData.dimensions } : {}),
+      ...(listingData.size ? { size: listingData.size } : {}),
+      ...(listingData.departmentSpec ? { departmentSpec: listingData.departmentSpec } : {}),
+      ...(listingData.author ? { author: listingData.author } : {}),
+      ...(listingData.edition ? { edition: listingData.edition } : {}),
+      ...(listingData.subject ? { subject: listingData.subject } : {}),
+      ...(listingData.notesIncluded ? { notesIncluded: listingData.notesIncluded } : {}),
+      ...(listingData.brokerage !== undefined ? { brokerage: listingData.brokerage } : {}),
+      ...(listingData.securityDeposit !== undefined ? { securityDeposit: listingData.securityDeposit } : {}),
+      ...(listingData.peopleCount ? { peopleCount: listingData.peopleCount } : {}),
+      ...(listingData.projectCourse ? { projectCourse: listingData.projectCourse } : {}),
+      ...(listingData.components ? { components: listingData.components } : {}),
+      ...(listingData.projectStatus ? { projectStatus: listingData.projectStatus } : {}),
+      coverViewImages: {},
+      seller_name: (listingData.sellerName && listingData.sellerName !== 'SRM Student')
+        ? listingData.sellerName
+        : (activeUser?.user_metadata?.full_name || activeUser?.full_name || 'SRM Student'),
+      seller_year: (listingData.sellerYear && listingData.sellerYear !== 'Student' && listingData.sellerYear !== '—') ? listingData.sellerYear : '—',
+      seller_department: (listingData.sellerDepartment && listingData.sellerDepartment !== 'Engineering' && listingData.sellerDepartment !== '—') ? listingData.sellerDepartment : '—',
+    });
+
+    const listingRow = {
+      seller_id: effectiveSellerId,
+      slug,
+      title: listingData.title,
+      category: listingData.category,
+      price: Math.max(0, Number(listingData.price) || 0),
+      condition: listingData.condition,
+      description: listingData.description,
+      pickup_location: listingData.pickupLocation,
+      negotiable: listingData.negotiable ?? true,
+      status: 'available',
+      specifications,
+    };
     const { data: newListing, error: insertError } = await supabase
       .from('listings')
-      .insert({
-        seller_id: effectiveSellerId,
-        slug,
-        title: listingData.title,
-        category: listingData.category,
-        price: Math.max(0, Number(listingData.price) || 0),
-        condition: listingData.condition,
-        description: listingData.description,
-        pickup_location: listingData.pickupLocation,
-        negotiable: listingData.negotiable ?? true,
-        status: 'available',
-        specifications: {
-          ...(listingData.specifications || {}),
-          ...(listingData.brand ? { brand: listingData.brand } : {}),
-          ...(listingData.model ? { model: listingData.model } : {}),
-          ...(listingData.usageDuration ? { usageDuration: listingData.usageDuration } : {}),
-          ...(listingData.accessories ? { accessories: listingData.accessories } : {}),
-          ...(listingData.gearCount ? { gearCount: listingData.gearCount } : {}),
-          ...(listingData.engine ? { engine: listingData.engine } : {}),
-          ...(listingData.age ? { age: listingData.age } : {}),
-          ...(listingData.material ? { material: listingData.material } : {}),
-          ...(listingData.dimensions ? { dimensions: listingData.dimensions } : {}),
-          ...(listingData.size ? { size: listingData.size } : {}),
-          ...(listingData.departmentSpec ? { departmentSpec: listingData.departmentSpec } : {}),
-          ...(listingData.author ? { author: listingData.author } : {}),
-          ...(listingData.edition ? { edition: listingData.edition } : {}),
-          ...(listingData.subject ? { subject: listingData.subject } : {}),
-          ...(listingData.notesIncluded ? { notesIncluded: listingData.notesIncluded } : {}),
-          ...(listingData.brokerage !== undefined ? { brokerage: listingData.brokerage } : {}),
-          ...(listingData.securityDeposit !== undefined ? { securityDeposit: listingData.securityDeposit } : {}),
-          ...(listingData.peopleCount ? { peopleCount: listingData.peopleCount } : {}),
-          ...(listingData.projectCourse ? { projectCourse: listingData.projectCourse } : {}),
-          ...(listingData.components ? { components: listingData.components } : {}),
-          ...(listingData.projectStatus ? { projectStatus: listingData.projectStatus } : {}),
-          coverViewImages: {},
-          seller_name: (listingData.sellerName && listingData.sellerName !== 'SRM Student')
-            ? listingData.sellerName
-            : (activeUser?.user_metadata?.full_name || activeUser?.full_name || 'SRM Student'),
-          seller_year: (listingData.sellerYear && listingData.sellerYear !== 'Student' && listingData.sellerYear !== '—') ? listingData.sellerYear : '—',
-          seller_department: (listingData.sellerDepartment && listingData.sellerDepartment !== 'Engineering' && listingData.sellerDepartment !== '—') ? listingData.sellerDepartment : '—',
-        },
-      })
-      .select('id, slug')
+      .insert(listingRow)
+      .select('id, created_at, updated_at, seller:profiles!seller_id!left(id, full_name, year_of_study, department, avatar_url)')
       .single();
 
     if (insertError) {
       console.error('Supabase listing insert error:', insertError);
       throw insertError;
     }
+
+    const createdRow = { ...listingRow, ...newListing };
 
     // 2. Upload photos to storage and insert into listing_images with rollback guarantee & deduplication
     let finalUrls = [];
@@ -1259,12 +1231,13 @@ export const listingService = {
     try {
       if (sourceImages.length > 0) {
         const imageUrls = await this.uploadImages(effectiveSellerId, sourceImages, uploadCache);
-        if (imageUrls && imageUrls.length > 0) {
+        if (imageUrls.length !== sourceImages.length) throw new Error('A listing photo could not be uploaded. Please retry.');
+        if (imageUrls.length > 0) {
           finalUrls = imageUrls;
         }
       }
 
-      if (finalUrls.length === 0 && listingData.image && this.isTrustedImageUrl(listingData.image)) {
+      if (finalUrls.length === 0 && /^https?:\/\//i.test(listingData.image) && this.isTrustedImageUrl(listingData.image)) {
         finalUrls = [listingData.image];
       } else if (finalUrls.length === 0) {
         finalUrls = ['/images/placeholder.svg'];
@@ -1288,6 +1261,7 @@ export const listingService = {
 
       const { error: imgInsertError } = await supabase.from('listing_images').insert(imageRecords);
       if (imgInsertError) throw imgInsertError;
+      createdRow.images = imageRecords;
 
       // 3. Upload and persist coverImage & original uncropped images if provided in specifications (reusing URLs without duplicate uploads)
       let uploadedCoverUrl = null;
@@ -1311,7 +1285,7 @@ export const listingService = {
               console.warn('Cover view image storage upload notice:', coverErr);
             }
           }
-        } else if (this.isTrustedImageUrl(targetCoverImage)) {
+        } else if (/^https?:\/\//i.test(targetCoverImage) && this.isTrustedImageUrl(targetCoverImage)) {
           uploadedCoverUrl = this.normalizeStorageUrl(targetCoverImage);
         }
       }
@@ -1332,11 +1306,11 @@ export const listingService = {
       let uploadedCoverViewImages = undefined;
       if (listingData.specifications?.coverViewImages && typeof listingData.specifications.coverViewImages === 'object') {
         try {
-          uploadedCoverViewImages = await this.uploadCoverViewImagesMap(
+          uploadedCoverViewImages = this.sanitizeSpecifications(await this.uploadCoverViewImagesMap(
             effectiveSellerId,
             listingData.specifications.coverViewImages,
             uploadCache
-          );
+          ));
         } catch (cvErr) {
           console.warn('Cover view images storage upload notice:', cvErr);
         }
@@ -1345,25 +1319,18 @@ export const listingService = {
       const effectiveCoverCropUrl = uploadedCoverViewImages?.[0] || uploadedCoverViewImages?.['0'];
       const targetCoverUrl = effectiveCoverCropUrl || uploadedCoverUrl || (finalUrls && finalUrls[0]) || null;
       if (targetCoverUrl || (originalUrls && originalUrls.length > 0) || uploadedCoverViewImages) {
-        try {
-          const rawSpecs = {
-            ...(newListing.specifications || {}),
-            ...(originalUrls && originalUrls.length > 0 ? { originalImages: originalUrls } : {}),
-            savedCropConfigs: listingData.specifications?.savedCropConfigs || {},
-            coverViewConfigs: listingData.specifications?.coverViewConfigs || {},
-            ...(targetCoverUrl ? { coverImage: targetCoverUrl } : (uploadedCoverUrl ? { coverImage: uploadedCoverUrl } : {})),
+        const updatePayload = {
+          specifications: this.sanitizeSpecifications({
+            ...specifications,
+            ...(originalUrls?.length ? { originalImages: originalUrls } : {}),
+            ...(targetCoverUrl ? { coverImage: targetCoverUrl } : {}),
             ...(uploadedCoverViewImages ? { coverViewImages: uploadedCoverViewImages } : {}),
-          };
-          const updatePayload = {
-            specifications: this.sanitizeSpecifications(rawSpecs)
-          };
-          if (targetCoverUrl) {
-            updatePayload.cover_image_url = targetCoverUrl;
-          }
-          await supabase.from('listings').update(updatePayload).eq('id', newListing.id);
-        } catch (specUpdateErr) {
-          console.warn('Listing specs update notice:', specUpdateErr);
-        }
+          }),
+        };
+        if (targetCoverUrl) updatePayload.cover_image_url = targetCoverUrl;
+        const { error } = await supabase.from('listings').update(updatePayload).eq('id', newListing.id);
+        if (error) throw error;
+        Object.assign(createdRow, updatePayload);
       }
     } catch (step2Err) {
       console.error('Image handling failed during listing creation:', step2Err);
@@ -1379,8 +1346,7 @@ export const listingService = {
     // 3. Invalidate query & seller listing caches so feeds reflect new listing immediately
     this.invalidateListingCache(newListing.id);
 
-    // 4. Hydrate complete listing from DB
-    return this.getListingBySlug(newListing.id);
+    return this.transformListing(createdRow);
   },
 
   /**
@@ -1408,12 +1374,13 @@ export const listingService = {
       return null;
     }
 
-    const { data: existingListing } = await supabase
+    const { data: existingListing, error: readError } = await supabase
       .from('listings')
       .select('id, seller_id, specifications, cover_image_url')
       .eq('id', targetUuid)
       .maybeSingle();
 
+    if (readError) throw readError;
     if (!existingListing || String(existingListing.seller_id) !== String(activeUser.id)) {
       logger.warn('[SECURITY] Unauthorized updateListing attempt: user is not the listing owner');
       return null;
@@ -1424,120 +1391,114 @@ export const listingService = {
     let finalUrls = [];
 
     if (updatedFields.images && updatedFields.images.length > 0) {
-      try {
-        const { data: sessionData } = await supabase.auth.getSession();
-        const activeUser = sessionData?.session?.user;
-        if (activeUser?.id) {
-          // Fetch existing listing images before replacing to detect orphaned/removed photos
-          const { data: existingImgRows } = await supabase
-            .from('listing_images')
-            .select('id, image_url, sort_order')
-            .eq('listing_id', targetUuid)
-            .order('sort_order', { ascending: true })
-            .limit(10);
+      // Fetch existing listing images before replacing to detect orphaned/removed photos
+      const { data: existingImgRows, error: imageReadError } = await supabase
+        .from('listing_images')
+        .select('id, image_url, sort_order')
+        .eq('listing_id', targetUuid)
+        .order('sort_order', { ascending: true })
+        .limit(10);
+      if (imageReadError) throw imageReadError;
 
-          // Deduplicate incoming images array with normalized canonical URLs
-          const rawIncoming = updatedFields.images;
-          const dedupedIncoming = [];
-          const seenIncoming = new Set();
-          for (const img of rawIncoming) {
-            if (img) {
-              const norm = typeof img === 'string' && img.startsWith('http') ? this.normalizeStorageUrl(img) : img;
-              if (!seenIncoming.has(norm)) {
-                seenIncoming.add(norm);
-                dedupedIncoming.push(norm);
-              }
-            }
-          }
-
-          finalUrls = await this.uploadImages(activeUser.id, dedupedIncoming, uploadCache);
-          if (finalUrls && finalUrls.length > 0) {
-            // Strictly unique canonical URLs to avoid duplicate rows in listing_images
-            const canonicalFinalUrls = finalUrls.map((u) => this.normalizeStorageUrl(u));
-            const targetUrls = Array.from(new Set(canonicalFinalUrls)).slice(0, 5);
-            const existingRows = Array.isArray(existingImgRows) ? existingImgRows : [];
-
-            // Compare existing database rows with targetUrls using canonical storage URLs
-            const existingUrls = existingRows.map((r) => this.normalizeStorageUrl(r.image_url));
-            const isIdentical = existingUrls.length === targetUrls.length &&
-              existingUrls.every((u, idx) => u === targetUrls[idx]);
-
-            // Only perform mutations on listing_images if photos actually changed!
-            if (!isIdentical) {
-              const existingByUrl = new Map();
-              existingRows.forEach((r) => {
-                const normUrl = this.normalizeStorageUrl(r?.image_url);
-                if (normUrl && !existingByUrl.has(normUrl)) {
-                  existingByUrl.set(normUrl, r);
-                }
-              });
-
-              const targetUrlsSet = new Set(targetUrls);
-              const rowsToRemove = existingRows.filter((r) => {
-                const normUrl = this.normalizeStorageUrl(r?.image_url);
-                return normUrl && !targetUrlsSet.has(normUrl);
-              });
-              const rowsToUpdate = [];
-              const recordsToInsert = [];
-
-              targetUrls.forEach((url, newSortOrder) => {
-                const existingRow = existingByUrl.get(url);
-                if (existingRow) {
-                  if (existingRow.sort_order !== newSortOrder) {
-                    rowsToUpdate.push({ id: existingRow.id, sort_order: newSortOrder });
-                  }
-                } else {
-                  recordsToInsert.push({
-                    listing_id: targetUuid,
-                    image_url: url,
-                    sort_order: newSortOrder,
-                  });
-                }
-              });
-
-              // 1. Remove rows explicitly deleted or replaced by the user from this listing FIRST!
-              // Deleting first vacates sort orders and drops count so unique constraints & max limit triggers never collide!
-              if (rowsToRemove.length > 0) {
-                const idsToRemove = rowsToRemove.map((r) => r.id);
-                const { error: delErr } = await supabase
-                  .from('listing_images')
-                  .delete()
-                  .in('id', idsToRemove);
-                if (delErr) console.warn('listing_images remove notice:', delErr);
-              }
-
-              // 2. Two-pass sort_order update on surviving image rows to eliminate unique index collisions:
-              // Pass 1: Temporarily shift changing rows to a high offset (1000 + i) so they vacate low sort orders (0..9)
-              for (let i = 0; i < rowsToUpdate.length; i++) {
-                const item = rowsToUpdate[i];
-                const { error: tempErr } = await supabase
-                  .from('listing_images')
-                  .update({ sort_order: 1000 + i })
-                  .eq('id', item.id);
-                if (tempErr) console.warn('listing_images temp sort_order notice:', tempErr);
-              }
-
-              // Pass 2: Set final target sort_order (0, 1, 2...)
-              for (const item of rowsToUpdate) {
-                const { error: finalErr } = await supabase
-                  .from('listing_images')
-                  .update({ sort_order: item.sort_order })
-                  .eq('id', item.id);
-                if (finalErr) console.warn('listing_images sort_order update notice:', finalErr);
-              }
-
-              // 3. Insert any newly added or cropped image rows (now that old rows are removed and sort orders vacated!)
-              if (recordsToInsert.length > 0) {
-                const { error: insErr } = await supabase
-                  .from('listing_images')
-                  .insert(recordsToInsert);
-                if (insErr) console.error('listing_images insert error:', insErr);
-              }
-            }
+      // Deduplicate incoming images array with normalized canonical URLs
+      const rawIncoming = updatedFields.images;
+      const dedupedIncoming = [];
+      const seenIncoming = new Set();
+      for (const img of rawIncoming) {
+        if (img) {
+          const norm = typeof img === 'string' && img.startsWith('http') ? this.normalizeStorageUrl(img) : img;
+          if (!seenIncoming.has(norm)) {
+            seenIncoming.add(norm);
+            dedupedIncoming.push(norm);
           }
         }
-      } catch (imgErr) {
-        console.warn('Listing images update notice:', imgErr);
+      }
+
+      finalUrls = await this.uploadImages(activeUser.id, dedupedIncoming, uploadCache);
+      if (finalUrls.length !== dedupedIncoming.length) throw new Error('A listing photo could not be uploaded. Please retry.');
+      if (finalUrls.length > 0) {
+        // Strictly unique canonical URLs to avoid duplicate rows in listing_images
+        const canonicalFinalUrls = finalUrls.map((u) => this.normalizeStorageUrl(u));
+        const targetUrls = Array.from(new Set(canonicalFinalUrls)).slice(0, 5);
+        const existingRows = Array.isArray(existingImgRows) ? existingImgRows : [];
+
+        // Compare existing database rows with targetUrls using canonical storage URLs
+        const existingUrls = existingRows.map((r) => this.normalizeStorageUrl(r.image_url));
+        const isIdentical = existingUrls.length === targetUrls.length &&
+          existingUrls.every((u, idx) => u === targetUrls[idx]);
+
+        // Only perform mutations on listing_images if photos actually changed!
+        if (!isIdentical) {
+          const existingByUrl = new Map();
+          existingRows.forEach((r) => {
+            const normUrl = this.normalizeStorageUrl(r?.image_url);
+            if (normUrl && !existingByUrl.has(normUrl)) {
+              existingByUrl.set(normUrl, r);
+            }
+          });
+
+          const targetUrlsSet = new Set(targetUrls);
+          const rowsToRemove = existingRows.filter((r) => {
+            const normUrl = this.normalizeStorageUrl(r?.image_url);
+            return normUrl && !targetUrlsSet.has(normUrl);
+          });
+          const rowsToUpdate = [];
+          const recordsToInsert = [];
+
+          targetUrls.forEach((url, newSortOrder) => {
+            const existingRow = existingByUrl.get(url);
+            if (existingRow) {
+              if (existingRow.sort_order !== newSortOrder) {
+                rowsToUpdate.push({ id: existingRow.id, sort_order: newSortOrder });
+              }
+            } else {
+              recordsToInsert.push({
+                listing_id: targetUuid,
+                image_url: url,
+                sort_order: newSortOrder,
+              });
+            }
+          });
+
+          // 1. Remove rows explicitly deleted or replaced by the user from this listing FIRST!
+          // Deleting first vacates sort orders and drops count so unique constraints & max limit triggers never collide!
+          if (rowsToRemove.length > 0) {
+            const idsToRemove = rowsToRemove.map((r) => r.id);
+            const { error: delErr } = await supabase
+              .from('listing_images')
+              .delete()
+              .in('id', idsToRemove);
+            if (delErr) throw delErr;
+          }
+
+          // 2. Two-pass sort_order update on surviving image rows to eliminate unique index collisions:
+          // Pass 1: Temporarily shift changing rows to a high offset (1000 + i) so they vacate low sort orders (0..9)
+          for (let i = 0; i < rowsToUpdate.length; i++) {
+            const item = rowsToUpdate[i];
+            const { error: tempErr } = await supabase
+              .from('listing_images')
+              .update({ sort_order: 1000 + i })
+              .eq('id', item.id);
+            if (tempErr) throw tempErr;
+          }
+
+          // Pass 2: Set final target sort_order (0, 1, 2...)
+          for (const item of rowsToUpdate) {
+            const { error: finalErr } = await supabase
+              .from('listing_images')
+              .update({ sort_order: item.sort_order })
+              .eq('id', item.id);
+            if (finalErr) throw finalErr;
+          }
+
+          // 3. Insert any newly added or cropped image rows (now that old rows are removed and sort orders vacated!)
+          if (recordsToInsert.length > 0) {
+            const { error: insErr } = await supabase
+              .from('listing_images')
+              .insert(recordsToInsert);
+            if (insErr) throw insErr;
+          }
+        }
       }
     }
 
@@ -1630,40 +1591,25 @@ export const listingService = {
     if (finalSpecifications) {
       dbPayload.specifications = this.sanitizeSpecifications(finalSpecifications);
     }
-    // Authoritative 1:1 Cover View crop resolution for marketplace card display
-    const effectiveCoverCropUrl =
-      finalSpecifications?.coverViewImages?.[0] ||
-      finalSpecifications?.coverViewImages?.['0'] ||
-      null;
-
-    if (effectiveCoverCropUrl && typeof effectiveCoverCropUrl === 'string' && !effectiveCoverCropUrl.includes('placeholder')) {
-      dbPayload.cover_image_url = effectiveCoverCropUrl;
-      if (finalSpecifications) {
-        finalSpecifications.coverImage = effectiveCoverCropUrl;
-      }
-    } else if (updatedFields.cover_image_url) {
-      dbPayload.cover_image_url = updatedFields.cover_image_url;
-      if (finalSpecifications) {
-        finalSpecifications.coverImage = updatedFields.cover_image_url;
-      }
-    } else if (finalUrls && finalUrls[0]) {
-      dbPayload.cover_image_url = finalUrls[0];
-      if (finalSpecifications) {
-        finalSpecifications.coverImage = finalUrls[0];
-      }
-    } else if (finalSpecifications?.coverImage) {
-      dbPayload.cover_image_url = finalSpecifications.coverImage;
-    } else if (finalSpecifications?.cover_image) {
-      dbPayload.cover_image_url = finalSpecifications.cover_image;
+    const specs = dbPayload.specifications;
+    const coverUrl = [
+      specs?.coverViewImages?.[0], updatedFields.cover_image_url, finalUrls[0],
+      specs?.coverImage, specs?.cover_image,
+    ].find(url => typeof url === 'string' && !/^(data:|blob:)/i.test(url.trim()) && this.isTrustedImageUrl(url));
+    if (coverUrl) {
+      dbPayload.cover_image_url = coverUrl;
+      if (specs) specs.coverImage = coverUrl;
     }
     if (!updatedFields.is_status_toggle_only) {
       dbPayload.updated_at = new Date().toISOString();
     }
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('listings')
       .update(dbPayload)
-      .eq('id', targetUuid);
+      .eq('id', targetUuid)
+      .select(LISTING_DETAIL_FIELDS)
+      .single();
 
     if (error) {
       console.error('Supabase updateListing error:', error);
@@ -1672,7 +1618,7 @@ export const listingService = {
 
     this.invalidateListingCache(targetUuid);
     if (listingId && listingId !== targetUuid) this.invalidateListingCache(listingId);
-    return this.getListingBySlug(targetUuid, true);
+    return this.transformListing(data);
   },
 
   async deleteListing(listingId) {
@@ -2158,7 +2104,6 @@ export const listingService = {
     return {
       success: true,
       listingId: effectiveListingId,
-      listingAutoDeleted,
     };
   },
 

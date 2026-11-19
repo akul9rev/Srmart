@@ -42,22 +42,26 @@ function FieldError({ error, className = "mt-1.5" }) {
   );
 }
 
-export default function PublishPage({ onNavigate, currentPath, registerNavGuard }) {
+export default function PublishPage(props) {
+  const marketplace = useMarketplace();
+  const { currentPath } = props;
+  const querySearch = typeof window !== 'undefined'
+    ? (currentPath && currentPath.includes('?') ? '?' + currentPath.split('?')[1] : window.location.search)
+    : '';
+  const editId = new URLSearchParams(querySearch).get('edit');
+  const formKey = JSON.stringify([marketplace.currentUser?.id, editId]);
+  return <PublishForm key={formKey} {...props} marketplace={marketplace} editId={editId} />;
+}
+
+function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   useSEO({
     title: 'Sell an Item — Srmart',
     canonicalPath: '/publish',
     noindex: true,
   });
 
-  const { addProduct, updateProduct, products, currentUser } = useMarketplace();
-
+  const { addProduct, updateProduct, currentUser } = marketplace;
   const MAX_IMAGES = 5;
-
-  // Edit Mode state
-  const querySearch = typeof window !== 'undefined'
-    ? (currentPath && currentPath.includes('?') ? '?' + currentPath.split('?')[1] : window.location.search)
-    : '';
-  const editId = new URLSearchParams(querySearch).get('edit');
   const [editingItem, setEditingItem] = useState(null);
 
   // Synchronous draft loading for instant zero-loss repopulation on reload across PC & mobile
@@ -152,15 +156,12 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const [publishedItem, setPublishedItem] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [hasRestoredDraft, setHasRestoredDraft] = useState(() => Boolean(initialDraft && (initialDraft.title || initialDraft.category || initialDraft.price || (initialDraft.images && initialDraft.images.length > 0))));
-  const loadedEditIdRef = React.useRef(null);
-  const isAuthoritativeLoadedRef = React.useRef(false);
-  const productsRef = React.useRef(products);
-  productsRef.current = products;
+  const [editLoadError, setEditLoadError] = useState('');
+  const [editRetry, setEditRetry] = useState(0);
   const initialEditSnapshotRef = React.useRef(null);
   const isInitialEditLoadedRef = React.useRef(false);
   const isDiscardedRef = React.useRef(false);
   const pendingNavigationRef = React.useRef(null);
-  const hasUnsavedEditsRef = React.useRef(false);
 
   const handleSaveCrop = (croppedDataUrl, targetIdx, cropConfig) => {
     if (targetIdx === null || targetIdx === undefined || targetIdx < 0 || targetIdx >= images.length) return;
@@ -265,34 +266,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     }
   }, [images, coverIndex, previewActiveImageIndex, coverViewImages]);
 
-  // --- Storage Persistence: Save form data so reload never loses user input ---
-  const DRAFT_KEY_NEW = currentUser?.id
-    ? `srmart_publish_draft_new_${currentUser.id}`
-    : 'srmart_publish_draft_new';
-  const LEGACY_STORAGE_KEY = 'srmart_publish_draft';
-  const DRAFT_KEY_EDIT_PREFIX = 'srmart_publish_draft_edit_';
-
-  const saveToStorage = (key, data) => {
-    if (typeof window === 'undefined' || !data) return;
-    const isEdit = Boolean(editId || (key && key.startsWith(DRAFT_KEY_EDIT_PREFIX)));
-    const targetEditId = isEdit ? (editingItem?.id || editId || key.replace(DRAFT_KEY_EDIT_PREFIX, '')) : null;
-    savePublishDraft(currentUser?.id, targetEditId, data);
-  };
-
-  const loadFromStorage = (key) => {
-    if (typeof window === 'undefined') return null;
-    const isEdit = Boolean(editId || (key && key.startsWith(DRAFT_KEY_EDIT_PREFIX)));
-    const targetEditId = isEdit ? (editingItem?.id || editId || key.replace(DRAFT_KEY_EDIT_PREFIX, '')) : null;
-    return getInitialPublishDraft(currentUser?.id, targetEditId);
-  };
-
-  const removeFromStorage = (key) => {
-    if (typeof window === 'undefined') return;
-    const isEdit = Boolean(editId || (key && key.startsWith(DRAFT_KEY_EDIT_PREFIX)));
-    const targetEditId = isEdit ? (editingItem?.id || editId || key.replace(DRAFT_KEY_EDIT_PREFIX, '')) : null;
-    clearPublishDraft(currentUser?.id, targetEditId);
-  };
-
   const applyDraftToForm = (d) => {
     if (!d || typeof d !== 'object') return;
     if (d.title !== undefined) setTitle(d.title);
@@ -325,27 +298,19 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (d.securityDeposit !== undefined) setSecurityDeposit(String(d.securityDeposit));
     if (d.peopleCount !== undefined) setPeopleCount(d.peopleCount);
     if (d.previewFitMode !== undefined) setPreviewFitMode(d.previewFitMode);
-    if (d.images && Array.isArray(d.images) && d.images.length > 0) {
-      const cleanImgs = d.images
-        .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
-        .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
-      if (cleanImgs.length > 0) {
-        const rawOriginals = Array.isArray(d.originalImages)
-          ? d.originalImages.map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
-          : [];
-        const cleanOriginals = cleanImgs.map((img, i) => {
-          if (rawOriginals[i] && typeof rawOriginals[i] === 'string' && rawOriginals[i].trim() && !rawOriginals[i].includes('placeholder')) {
-            return rawOriginals[i];
-          }
-          const fromEditingSpecs = editingItem?.specifications?.originalImages?.[i];
-          if (fromEditingSpecs && typeof fromEditingSpecs === 'string' && !fromEditingSpecs.includes('placeholder')) {
-            return fromEditingSpecs;
-          }
-          return img;
-        });
-        setImages(cleanImgs);
-        setOriginalImages(cleanOriginals);
-      }
+    if (Array.isArray(d.images)) {
+      const gallery = [];
+      const originals = [];
+      d.images.forEach((entry, index) => {
+        const img = typeof entry === 'string' ? entry : entry?.image_url;
+        if (!img || img.includes('placeholder')) return;
+        const original = d.originalImages?.[index];
+        const url = typeof original === 'string' ? original : original?.image_url;
+        gallery.push(img);
+        originals.push(url && !url.includes('placeholder') ? url : img);
+      });
+      setImages(gallery);
+      setOriginalImages(originals);
     }
     if (d.savedCropConfigs && typeof d.savedCropConfigs === 'object') {
       setSavedCropConfigs(d.savedCropConfigs);
@@ -402,7 +367,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     return {
       title: (found.title || '').trim(),
       category: found.category || '',
-      price: found.price ? String(found.price).trim() : '',
+      price: String(found.price ?? '').trim(),
       condition: found.condition || 'Good',
       description: (found.description || found.short_description || '').trim(),
       pickupLocation: pickupLocation.trim(),
@@ -444,7 +409,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
     setTitle(found.title || '');
     setCategory(found.category || '');
-    setPrice(found.price ? String(found.price) : '');
+    setPrice(String(found.price ?? ''));
     setCondition(found.condition || 'Good');
     setDescription(found.description || found.short_description || '');
 
@@ -532,9 +497,11 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       }
       setCoverViewImages(cleanCoverViews);
     } else {
-      // Never wipe already loaded gallery photos if an incomplete item snapshot is passed
-      setImages((prev) => (prev && prev.length > 0 ? prev : []));
-      setOriginalImages((prev) => (prev && prev.length > 0 ? prev : []));
+      setImages([]);
+      setOriginalImages([]);
+      setSavedCropConfigs({});
+      setCoverViewConfigs({});
+      setCoverViewImages({});
     }
 
     setPreviewFitMode(found.fitMode || found.fit_mode || specs.fitMode || 'cover');
@@ -547,84 +514,26 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     isInitialEditLoadedRef.current = true;
   };
 
-  // Restore from storage on mount (immediately populates drafts, ensuring reload in preview keeps full details)
+  const draftOwner = currentUser?.id || 'guest';
+  const [restoredOwner, setRestoredOwner] = useState(null);
+  const loadingNewDraft = !editId && restoredOwner !== draftOwner;
   useEffect(() => {
+    let cancelled = false;
     if (editId) {
-      const cleanEdit = decodeURIComponent(String(editId)).trim();
-      const discardKey = `discarded_draft_${cleanEdit}`;
-      let isPermanentlyDiscarded = false;
-      try {
-        isPermanentlyDiscarded = localStorage.getItem(discardKey) === 'true' || sessionStorage.getItem(discardKey) === 'true';
-      } catch (e) {}
-      if (!isPermanentlyDiscarded) {
-        const savedEditDraft = getInitialPublishDraft(currentUser?.id, cleanEdit);
-        if (savedEditDraft && (savedEditDraft.title || savedEditDraft.category || savedEditDraft.price || (savedEditDraft.images && savedEditDraft.images.length > 0))) {
-          applyDraftToForm(savedEditDraft);
-        }
-        // Also restore any high-resolution photos and crop configs saved in IndexedDB for this edit session
-        loadPublishDraftIndexedDB(currentUser?.id, cleanEdit).then((idbDraft) => {
-          if (idbDraft && typeof idbDraft === 'object') {
-            if (Array.isArray(idbDraft.images) && idbDraft.images.length > 0) {
-              const cleanIdbOriginals = (Array.isArray(idbDraft.originalImages) && idbDraft.originalImages.length === idbDraft.images.length)
-                ? idbDraft.originalImages
-                : idbDraft.images;
-              setImages((prev) => {
-                const hasEmptySlots = (prev || []).some((img) => !img || (typeof img === 'string' && !img.trim()));
-                if (!prev || prev.length === 0 || hasEmptySlots || idbDraft.images.length > prev.length) {
-                  return idbDraft.images;
-                }
-                return prev;
-              });
-              setOriginalImages((prev) => {
-                const hasEmptySlots = (prev || []).some((img) => !img || (typeof img === 'string' && !img.trim()));
-                if (!prev || prev.length === 0 || hasEmptySlots || idbDraft.images.length > prev.length) {
-                  return cleanIdbOriginals;
-                }
-                return prev;
-              });
-              if (idbDraft.coverViewImages) setCoverViewImages((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewImages));
-              if (idbDraft.coverViewConfigs) setCoverViewConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewConfigs));
-              if (idbDraft.savedCropConfigs) setSavedCropConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.savedCropConfigs));
-              if (typeof idbDraft.coverIndex === 'number') setCoverIndex(idbDraft.coverIndex);
-            }
-          }
-        }).catch(() => {});
-      }
+      setRestoredOwner(null);
       return;
     }
-
-    // New listing mode: Load any high-definition images & crops from IndexedDB
-    loadPublishDraftIndexedDB(currentUser?.id, null).then((idbDraft) => {
-      if (idbDraft && typeof idbDraft === 'object') {
-        if (Array.isArray(idbDraft.images) && idbDraft.images.length > 0) {
-          const cleanIdbOriginals = (Array.isArray(idbDraft.originalImages) && idbDraft.originalImages.length === idbDraft.images.length)
-            ? idbDraft.originalImages
-            : idbDraft.images;
-          setImages((prev) => {
-            const hasEmptySlots = (prev || []).some((img) => !img || (typeof img === 'string' && !img.trim()));
-            if (!prev || prev.length === 0 || hasEmptySlots || idbDraft.images.length > prev.length) {
-              return idbDraft.images;
-            }
-            return prev;
-          });
-          setOriginalImages((prev) => {
-            const hasEmptySlots = (prev || []).some((img) => !img || (typeof img === 'string' && !img.trim()));
-            if (!prev || prev.length === 0 || hasEmptySlots || idbDraft.images.length > prev.length) {
-              return cleanIdbOriginals;
-            }
-            return prev;
-          });
-          if (idbDraft.coverViewImages) setCoverViewImages((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewImages));
-          if (idbDraft.coverViewConfigs) setCoverViewConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.coverViewConfigs));
-          if (idbDraft.savedCropConfigs) setSavedCropConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : idbDraft.savedCropConfigs));
-          if (typeof idbDraft.coverIndex === 'number') setCoverIndex(idbDraft.coverIndex);
-        }
-        if (idbDraft.title || idbDraft.category || idbDraft.price || (idbDraft.images && idbDraft.images.length > 0)) {
-          setHasRestoredDraft(true);
-        }
-      }
-    }).catch(() => {});
-  }, [editId, currentUser?.id]);
+    loadPublishDraftIndexedDB(currentUser?.id, null).then(indexed => {
+      if (cancelled) return;
+      const cached = getInitialPublishDraft(currentUser?.id, null);
+      const draft = indexed && (!cached || (indexed.updatedAt || 0) >= (cached.updatedAt || 0))
+        ? indexed : cached;
+      if (draft) applyDraftToForm(draft);
+      setHasRestoredDraft(Boolean(draft));
+      setRestoredOwner(draftOwner);
+    });
+    return () => { cancelled = true; };
+  }, [editId, draftOwner]);
 
   const hasUnsavedEdits = useMemo(() => {
     // If not in edit mode or item is still loading, never treat as unsaved edits
@@ -705,7 +614,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     peopleCount, previewFitMode, projectCourse, components, projectStatus,
     savedCropConfigs, images, coverIndex, coverViewImages, coverViewConfigs,
   ]);
-  hasUnsavedEditsRef.current = hasUnsavedEdits;
 
   const hasFormContent = Boolean(
     hasRestoredDraft ||
@@ -741,7 +649,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   // Auto-save form data to storage whenever user inputs or updates details
   useEffect(() => {
-    if (publishedItem) return; // Don't persist once published/updated
+    if (publishedItem || loadingNewDraft) return; // Don't persist once published/updated
     if (editId && (!editingItem || !hasUnsavedEdits || !isInitialEditLoadedRef.current)) return; // Wait until editingItem loads & user actually modifies details
 
     // In edit mode: only auto-save if user actually has unsaved edits
@@ -756,10 +664,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         } catch (e) { }
       }
     }
-
-    const currentKey = editId
-      ? `${DRAFT_KEY_EDIT_PREFIX}${editingItem?.id || editId}`
-      : DRAFT_KEY_NEW;
 
     // Only save if user has inputted something
     if (!hasFormContent && !editId) return;
@@ -786,7 +690,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     departmentSpec, author, edition, subject, notesIncluded,
     brokerage, securityDeposit, peopleCount, previewFitMode,
     images, originalImages, savedCropConfigs, coverViewConfigs, coverViewImages, coverIndex,
-    editId, editingItem, publishedItem, currentUser?.id, hasUnsavedEdits,
+    editId, editingItem, publishedItem, loadingNewDraft, currentUser?.id, hasUnsavedEdits,
   ]);
 
   const resetForm = () => {
@@ -848,12 +752,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
   const handleSellAnotherItem = () => {
     setPublishedItem(null);
     setEditingItem(null);
-    loadedEditIdRef.current = null;
     initialEditSnapshotRef.current = null;
     isInitialEditLoadedRef.current = false;
-    if (typeof window !== 'undefined' && window.location.search) {
-      window.history.replaceState({}, '', '/publish');
-    }
+    if (editId) handleNav('/publish');
+    else if (window.location.search) window.history.replaceState({}, '', '/publish');
     clearPublishDraft(currentUser?.id, editId);
     clearPublishDraft(currentUser?.id, null);
     resetForm();
@@ -1020,237 +922,108 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
   // Load existing item for Edit Mode
   useEffect(() => {
-    if (editId) {
-      const cleanEdit = decodeURIComponent(String(editId)).trim().toLowerCase();
-      let initialFound = null;
-      if (productsRef.current && productsRef.current.length > 0) {
-        initialFound = productsRef.current.find(
-          (p) =>
-            p &&
-            (String(p.id).toLowerCase() === cleanEdit ||
-              (p.slug && p.slug.toLowerCase() === cleanEdit))
-        );
-      }
+    let cancelled = false;
+    setEditingItem(null);
+    setEditLoadError('');
+    initialEditSnapshotRef.current = null;
+    isInitialEditLoadedRef.current = false;
+    if (!editId || !currentUser?.id) return;
 
-      const applyLoadedItem = (item, isAuthoritative = false) => {
-        if (!item) return;
-        const sellerId = item.seller?.id || item.seller_id;
-        const isOwner = Boolean(
-          currentUser?.id &&
-          sellerId &&
-          String(currentUser.id) === String(sellerId)
-        );
+    const loadEdit = async () => {
+      const item = await listingService.getListingBySlug(editId, true);
+      if (cancelled) return;
+      if (!item) throw new Error('This listing is no longer available to edit.');
+      const sellerId = item.seller?.id || item.seller_id;
+      const isOwner = Boolean(
+        currentUser?.id &&
+        sellerId &&
+        String(currentUser.id) === String(sellerId)
+      );
 
-        if (!isOwner) {
-          // Unauthorized: Cannot edit another user's listing (IDOR Protection)
-          setEditingItem(null);
-          try {
-            sessionStorage.setItem('myspace_toast', JSON.stringify({
-              type: 'error',
-              title: 'Unauthorized',
-              text: 'You can only edit your own listings.',
-              tab: 'my-items',
-            }));
-          } catch (e) {}
-          if (typeof onNavigate === 'function') {
-            onNavigate('/browse');
-          } else {
-            handleNav('/browse');
-          }
-          return;
-        }
-
-        if (item.status === 'deleted' || item.isDeleted) {
-          // Permanently deleted items cannot be edited
-          setEditingItem(null);
-          try {
-            sessionStorage.setItem('myspace_toast', JSON.stringify({
-              type: 'error',
-              title: 'Listing Deleted',
-              text: 'This listing has been deleted and cannot be edited.',
-              tab: 'my-items',
-            }));
-          } catch (e) {}
-          handleNav('/myspace');
-          return;
-        }
-
-        const isItemPastGrace = Boolean(
-          (item.status === 'sold' || item.status === 'archived') &&
-          (item.specifications?.photos_purged ||
-           item.photos_purged ||
-           (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= Date.now()) ||
-           (item.sold_at && (Date.now() - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000))
-        );
-        if (isItemPastGrace) {
-          setEditingItem(null);
-          try {
-            sessionStorage.setItem('myspace_toast', JSON.stringify({
-              type: 'error',
-              title: 'Listing Expired',
-              text: 'This listing has passed its 7-day post-sold period and can no longer be edited.',
-              tab: 'my-items',
-            }));
-          } catch (e) {}
-          handleNav('/myspace?tab=my-items');
-          return;
-        }
-
-        setEditingItem(item);
-
-        // Always guarantee the description is populated if current description is empty or missing
-        if (item.description || item.short_description) {
-          setDescription((prev) => (!prev ? (item.description || item.short_description) : prev));
-        }
-
-        // Only populate if this editId has not been loaded yet in this session
-        if (loadedEditIdRef.current !== item.id) {
-          loadedEditIdRef.current = item.id;
-          if (isAuthoritative) {
-            isAuthoritativeLoadedRef.current = true;
-          }
-
-          const discardKey = `discarded_draft_${item.id}`;
-          const isPermanentlyDiscarded = (() => {
-            try {
-              return localStorage.getItem(discardKey) === 'true' || sessionStorage.getItem(discardKey) === 'true';
-            } catch (e) {
-              return false;
-            }
-          })();
-
-          if (isPermanentlyDiscarded) {
-            removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${item.id}`);
-            if (item.slug) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${item.slug}`);
-            if (cleanEdit) removeFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
-            applyDatabaseItemToForm(item);
-            setHasRestoredDraft(false);
-            return;
-          }
-
-          const editDraft = loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${item.id}`) ||
-            (item.slug ? loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${item.slug}`) : null) ||
-            loadFromStorage(`${DRAFT_KEY_EDIT_PREFIX}${cleanEdit}`);
-
-          if (editDraft) {
-            applyDraftToForm(editDraft);
-            // If draft had no photos or fewer photos than DB item (e.g. textOnly draft saved to avoid quota), preserve photos from DB item!
-            const rawFoundImgs = (Array.isArray(item.images) ? item.images : (item.image ? [item.image] : []))
-              .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
-              .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
-            if (rawFoundImgs.length > 0) {
-              const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
-              const rawSavedOriginals = (Array.isArray(item.specifications?.originalImages) ? item.specifications.originalImages : (Array.isArray(item.originalImages) ? item.originalImages : []))
-                .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')));
-              const cleanOriginals = loadedImgs.map((img, i) => {
-                const orig = rawSavedOriginals[i];
-                if (orig && typeof orig === 'string' && orig.trim() && !orig.includes('placeholder')) {
-                  return orig;
-                }
-                return img;
-              });
-
-              setImages((prev) => {
-                if (!prev || prev.length === 0) return loadedImgs;
-                const hasLocalUploads = (prev || []).some((img) => typeof img === 'string' && (img.startsWith('data:') || img.startsWith('blob:')));
-                if (!hasLocalUploads && prev.length < loadedImgs.length) return loadedImgs;
-                return prev;
-              });
-              setOriginalImages((prev) => {
-                if (!prev || prev.length === 0) return cleanOriginals;
-                const hasLocalUploads = (prev || []).some((img) => typeof img === 'string' && (img.startsWith('data:') || img.startsWith('blob:')));
-                if (!hasLocalUploads && prev.length < cleanOriginals.length) return cleanOriginals;
-                return prev;
-              });
-            }
-            if (!editDraft.description && (item.description || item.short_description)) {
-              setDescription(item.description || item.short_description || '');
-            }
-            initialEditSnapshotRef.current = buildItemSnapshot(item);
-            isInitialEditLoadedRef.current = true;
-            setHasRestoredDraft(true);
-          } else {
-            applyDatabaseItemToForm(item);
-            setHasRestoredDraft(false);
-          }
+      if (!isOwner) {
+        // Unauthorized: Cannot edit another user's listing (IDOR Protection)
+        setEditingItem(null);
+        try {
+          sessionStorage.setItem('myspace_toast', JSON.stringify({
+            type: 'error',
+            title: 'Unauthorized',
+            text: 'You can only edit your own listings.',
+            tab: 'my-items',
+          }));
+        } catch (e) {}
+        if (typeof onNavigate === 'function') {
+          onNavigate('/browse');
         } else {
-          // If already loaded (e.g. initial preview from products was loaded, and now dbItem arrives from getListingBySlug)
-          if (isAuthoritative && !isAuthoritativeLoadedRef.current) {
-            isAuthoritativeLoadedRef.current = true;
-            setEditingItem(item);
-            if (!hasUnsavedEditsRef.current) {
-              applyDatabaseItemToForm(item);
-            } else {
-              // Reconcile photos and specifications from authoritative DB record
-              const rawFoundImgs = (Array.isArray(item.images) ? item.images : (item.image ? [item.image] : []))
-                .map((img) => (typeof img === "string" ? img : (img?.image_url || "")))
-                .filter((img) => typeof img === "string" && img.trim() && !img.includes("placeholder"));
-              if (rawFoundImgs.length > 0) {
-                const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
-                const rawSavedOriginals = (Array.isArray(item.specifications?.originalImages) ? item.specifications.originalImages : (Array.isArray(item.originalImages) ? item.originalImages : []))
-                  .map((img) => (typeof img === "string" ? img : (img?.image_url || "")));
-                const cleanOriginals = loadedImgs.map((img, idx) => {
-                  const orig = rawSavedOriginals[idx];
-                  if (orig && typeof orig === "string" && orig.trim() && !orig.includes("placeholder")) {
-                    return orig;
-                  }
-                  return img;
-                });
-
-                setImages((currentImgs) => {
-                  const hasLocalUploads = (currentImgs || []).some(
-                    (img) => typeof img === "string" && (img.startsWith("data:") || img.startsWith("blob:"))
-                  );
-                  if (!hasLocalUploads && (!currentImgs || currentImgs.length <= 1) && loadedImgs.length > 1) {
-                    return loadedImgs;
-                  }
-                  return currentImgs && currentImgs.length > 0 ? currentImgs : loadedImgs;
-                });
-
-                setOriginalImages((currentOrigs) => {
-                  const hasLocalUploads = (currentOrigs || []).some(
-                    (img) => typeof img === "string" && (img.startsWith("data:") || img.startsWith("blob:"))
-                  );
-                  if (!hasLocalUploads && (!currentOrigs || currentOrigs.length <= 1) && cleanOriginals.length > 1) {
-                    return cleanOriginals;
-                  }
-                  return currentOrigs && currentOrigs.length > 0 ? currentOrigs : cleanOriginals;
-                });
-
-                if (item.specifications?.savedCropConfigs && typeof item.specifications.savedCropConfigs === 'object') {
-                  setSavedCropConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : item.specifications.savedCropConfigs));
-                }
-                if (item.specifications?.coverViewConfigs && typeof item.specifications.coverViewConfigs === 'object') {
-                  setCoverViewConfigs((prev) => (Object.keys(prev || {}).length > 0 ? prev : item.specifications.coverViewConfigs));
-                }
-                if (item.specifications?.coverViewImages && typeof item.specifications.coverViewImages === 'object') {
-                  setCoverViewImages((prev) => (Object.keys(prev || {}).length > 0 ? prev : item.specifications.coverViewImages));
-                }
-              }
-              initialEditSnapshotRef.current = buildItemSnapshot(item);
-            }
-          }
+          handleNav('/browse');
         }
-      };
-
-      // Check in-memory products as quick preliminary display while authoritative DB record fetches
-      if (initialFound && !loadedEditIdRef.current) {
-        applyLoadedItem(initialFound, false);
+        return;
       }
-      // Always fetch the complete authoritative listing by slug/ID from the database
-      listingService.getListingBySlug(cleanEdit, true).then((dbItem) => {
-        if (dbItem) {
-          applyLoadedItem(dbItem, true);
-        }
-      }).catch(() => {});
-    } else if (!editId) {
-      setEditingItem(null);
-      loadedEditIdRef.current = null;
-      isAuthoritativeLoadedRef.current = false;
-      initialEditSnapshotRef.current = null;
-      isInitialEditLoadedRef.current = false;
-    }
-  }, [editId, currentUser, buildItemSnapshot]);
+
+      if (item.status === 'deleted' || item.isDeleted) {
+        // Permanently deleted items cannot be edited
+        setEditingItem(null);
+        try {
+          sessionStorage.setItem('myspace_toast', JSON.stringify({
+            type: 'error',
+            title: 'Listing Deleted',
+            text: 'This listing has been deleted and cannot be edited.',
+            tab: 'my-items',
+          }));
+        } catch (e) {}
+        handleNav('/myspace');
+        return;
+      }
+
+      const isItemPastGrace = Boolean(
+        (item.status === 'sold' || item.status === 'archived') &&
+        (item.specifications?.photos_purged ||
+         item.photos_purged ||
+         (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= Date.now()) ||
+         (item.sold_at && (Date.now() - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000))
+      );
+      if (isItemPastGrace) {
+        setEditingItem(null);
+        try {
+          sessionStorage.setItem('myspace_toast', JSON.stringify({
+            type: 'error',
+            title: 'Listing Expired',
+            text: 'This listing has passed its 7-day post-sold period and can no longer be edited.',
+            tab: 'my-items',
+          }));
+        } catch (e) {}
+        handleNav('/myspace?tab=my-items');
+        return;
+      }
+
+      const keys = [...new Set([item.id, editId, item.slug].filter(Boolean))];
+      const discarded = keys.some(key => {
+        try {
+          return localStorage.getItem(`discarded_draft_${key}`) === 'true' ||
+            sessionStorage.getItem(`discarded_draft_${key}`) === 'true';
+        } catch { return false; }
+      });
+      let draft = null;
+      if (!discarded) {
+        const candidates = await Promise.all(keys.map(async key => {
+          const indexed = await loadPublishDraftIndexedDB(currentUser.id, key);
+          return [indexed, getInitialPublishDraft(currentUser.id, key)];
+        }));
+        if (cancelled) return;
+        // Prefer the full IndexedDB copy for equal timestamps. Gallery length says
+        // nothing about freshness because removing a photo is a valid draft edit.
+        draft = candidates.flat().filter(Boolean)
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+      }
+      applyDatabaseItemToForm(item);
+      if (draft) applyDraftToForm(draft);
+      setHasRestoredDraft(Boolean(draft));
+      setEditingItem(item);
+    };
+    loadEdit().catch(err => {
+      if (!cancelled) setEditLoadError(err.message || 'Could not load your listing.');
+    });
+    return () => { cancelled = true; };
+  }, [editId, currentUser?.id, editRetry]);
 
   const handleImageFiles = async (files) => {
     if (!files || files.length === 0) return;
@@ -1648,8 +1421,10 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
     if (!title.trim()) {
       errs.title = titleFieldInfo.errorMsg;
-    } else if (title.trim().length < 2) {
+    } else if ([...title.trim()].length < 2) {
       errs.title = 'Title must be at least 2 characters long.';
+    } else if ([...title.trim()].length > 150) {
+      errs.title = 'Title cannot exceed 150 characters.';
     }
 
     if (!category || category === 'All') {
@@ -1658,14 +1433,16 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
 
     if (!String(price ?? '').trim() || isNaN(price) || Number(price) < 0) {
       errs.price = 'Please enter a valid price in ₹.';
-    } else if (Number(price) > 10000000) {
-      errs.price = 'Price cannot exceed ₹1,00,00,000 (₹1 Crore).';
+    } else if (Number(price) > 1000000) {
+      errs.price = 'Price cannot exceed ₹10,00,000 (₹10 lakh).';
     }
 
     if (!description.trim()) {
       errs.description = 'Please write a brief description of your item.';
     } else if (description.trim().length < 10) {
       errs.description = 'Description should be at least 10 characters long.';
+    } else if ([...description.trim()].length > 3000) {
+      errs.description = 'Description cannot exceed 3,000 characters.';
     }
 
     if (locationSelect === 'Custom' && !customLocation.trim()) {
@@ -1842,13 +1619,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         ...categorySpecs,
       };
 
-      let targetEditing = editingItem;
-      if (!targetEditing && editId) {
-        try {
-          targetEditing = await listingService.getListingBySlug(editId, true);
-          if (targetEditing) setEditingItem(targetEditing);
-        } catch (e) {}
-      }
+      const targetEditing = editingItem;
+      if (editId && !targetEditing) throw new Error('Please reload the listing before saving edits.');
 
       if (targetEditing) {
         payload.user_edited = true;
@@ -1880,12 +1652,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         }
 
         const savedRes = await updateProduct(targetEditing.id, payload);
+        if (!savedRes) throw new Error('Your edit could not be confirmed. Your draft is still available.');
         unmarkListingAsDeletedLocal(targetEditing.id);
         if (targetEditing.slug) unmarkListingAsDeletedLocal(targetEditing.slug);
-        const resolvedItem = savedRes || { ...targetEditing, ...payload };
-        setPublishedItem(resolvedItem);
+        setPublishedItem(savedRes);
       } else {
         const newItem = await addProduct(payload);
+        if (!newItem) throw new Error('Your listing could not be confirmed. Your draft is still available.');
         setPublishedItem(newItem);
       }
       setShowPreview(false);
@@ -1897,9 +1670,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
         window.history.replaceState({}, '', currentUrl.toString());
       } catch (e) {}
       // Clear draft from all storage tiers after successful publish / update
-      clearPublishDraft(currentUser?.id, editingItem?.id || editId);
-      if (!editId) {
-        clearPublishDraft(currentUser?.id, null);
+      for (const key of new Set(editId ? [editingItem?.id, editingItem?.slug, editId].filter(Boolean) : [null])) {
+        clearPublishDraft(currentUser?.id, key);
       }
       setHasRestoredDraft(false);
       try {
@@ -2006,6 +1778,15 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     );
   }
 
+
+  if ((loadingNewDraft || (editId && !editingItem)) && !publishedItem) {
+    return (
+      <div className="min-h-screen pt-32 text-center" role="status">
+        <p>{loadingNewDraft ? 'Loading draft...' : editLoadError || 'Loading listing details…'}</p>
+        {editLoadError && <button type="button" onClick={() => setEditRetry(n => n + 1)}>Try Again</button>}
+      </div>
+    );
+  }
 
   if (publishedItem) {
     return (

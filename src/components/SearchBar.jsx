@@ -112,6 +112,7 @@ export default function SearchBar({ placeholder, showCount = true }) {
 
         <input
           type="text"
+          aria-label="Search campus listings"
           value={searchQuery}
           onChange={handleInputChange}
           placeholder={placeholder || "Search items, projects, calculators, uniforms..."}

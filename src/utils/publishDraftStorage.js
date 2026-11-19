@@ -27,6 +27,7 @@ function openDraftDB() {
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
     } catch (e) {
       resolve(null);
     }
@@ -40,7 +41,7 @@ export function getDraftKeys(userId, editId) {
   }
   const keys = [];
   if (userId) {
-    keys.push(`srmart_publish_draft_new_${userId}`);
+    return [`srmart_publish_draft_new_${userId}`];
   }
   keys.push('srmart_publish_draft_new');
   keys.push('srmart_publish_draft');
@@ -54,27 +55,18 @@ export function getInitialPublishDraft(userId, editId) {
   if (typeof window === 'undefined') return null;
   const keys = getDraftKeys(userId, editId);
 
-  // Check sessionStorage first (tab-specific memory), then localStorage
-  for (const k of keys) {
-    try {
-      const raw = window.sessionStorage.getItem(k);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') return parsed;
-      }
-    } catch (e) {}
+  for (const key of keys) {
+    let newest = null;
+    for (const store of ['sessionStorage', 'localStorage']) {
+      try {
+        const draft = JSON.parse(window[store].getItem(key));
+        if (draft && typeof draft === 'object' && (!newest || (draft.updatedAt || 0) > (newest.updatedAt || 0))) {
+          newest = draft;
+        }
+      } catch {}
+    }
+    if (newest) return newest;
   }
-
-  for (const k of keys) {
-    try {
-      const raw = window.localStorage.getItem(k);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') return parsed;
-      }
-    } catch (e) {}
-  }
-
   return null;
 }
 
@@ -133,7 +125,7 @@ export function savePublishDraft(userId, editId, draftData) {
     try {
       if (jsonStr.length < 2500000) {
         window.localStorage.setItem(primaryKey, jsonStr);
-        if (!editId) {
+        if (!editId && !userId) {
           window.localStorage.setItem('srmart_publish_draft', jsonStr);
         }
       } else {
@@ -162,7 +154,7 @@ export function savePublishDraft(userId, editId, draftData) {
       };
       const textJson = JSON.stringify(textSafeDraft);
       try { window.localStorage.setItem(primaryKey, textJson); } catch (e) {}
-      if (!editId) {
+      if (!editId && !userId) {
         try { window.localStorage.setItem('srmart_publish_draft', textJson); } catch (e) {}
       }
     }
@@ -175,7 +167,7 @@ export function savePublishDraft(userId, editId, draftData) {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       store.put(draftData, primaryKey);
-      if (!editId) {
+      if (!editId && !userId) {
         store.put(draftData, 'srmart_publish_draft');
       }
     } catch (dbErr) {
@@ -196,8 +188,6 @@ export function clearPublishDraft(userId, editId) {
     try { window.localStorage.removeItem(k); } catch (e) {}
   }
   try { window.sessionStorage.removeItem('srmart_publish_preview_new'); } catch (e) {}
-  try { window.localStorage.removeItem('srmart_publish_draft'); } catch (e) {}
-  try { window.sessionStorage.removeItem('srmart_publish_draft'); } catch (e) {}
   if (editId) {
     try { window.sessionStorage.removeItem(`srmart_publish_preview_${editId}`); } catch (e) {}
     try { window.localStorage.removeItem(`discarded_draft_${editId}`); } catch (e) {}
@@ -212,7 +202,7 @@ export function clearPublishDraft(userId, editId) {
       for (const k of keys) {
         store.delete(k);
       }
-      if (!editId) {
+      if (!editId && !userId) {
         store.delete('srmart_publish_draft');
       }
     } catch (e) {}

@@ -7,6 +7,13 @@ const inFlightProfileReq = new Map();
 const PROFILE_CACHE_TTL_MS = 300000;
 const SAFE_PROFILE_SELECT = 'id, full_name, department, year_of_study, avatar_url, created_at, updated_at';
 
+function cacheProfile(key, entry) {
+  if (profileCache.size >= 100 && !profileCache.has(key)) {
+    profileCache.delete(profileCache.keys().next().value);
+  }
+  profileCache.set(key, entry);
+}
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const isUUID = (val) => typeof val === 'string' && UUID_REGEX.test(val.trim());
 
@@ -160,20 +167,6 @@ export function formatAuthError(error) {
 }
 
 export const authService = {
-  /**
-   * Helper: Retrieve active auth session from Supabase
-   */
-  async getSession() {
-    if (!isSupabaseConfigured) return null;
-    try {
-      const { data, error } = await supabase.auth.getSession();
-      if (error) throw error;
-      return data?.session || null;
-    } catch (e) {
-      return null;
-    }
-  },
-
   /**
    * Helper: Retrieve active authenticated user from Supabase
    */
@@ -376,26 +369,6 @@ export const authService = {
     const rateStatus = await fetchServerRateLimit(cleanEmail, 'verification');
     if (rateStatus.isLimited) {
       throw new Error(`Hourly limit reached: 3 verification emails have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
-    }
-
-    // Multi-target device spam guard: Prevent a single device from spamming verification requests across many different accounts
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      try {
-        const now = Date.now();
-        const rawTargets = sessionStorage.getItem('srmart_device_verification_targets');
-        let targets = rawTargets ? JSON.parse(rawTargets) : [];
-        targets = (Array.isArray(targets) ? targets : []).filter((entry) => now - (entry?.time || 0) < 15 * 60 * 1000);
-        const distinctEmails = new Set(targets.map((entry) => entry.email));
-        if (!distinctEmails.has(cleanEmail) && distinctEmails.size >= 5) {
-          throw new Error('Too many verification email requests from this device across multiple accounts. Please wait 15 minutes before requesting another email.');
-        }
-        targets.push({ email: cleanEmail, time: now });
-        sessionStorage.setItem('srmart_device_verification_targets', JSON.stringify(targets));
-      } catch (e) {
-        if (e.message && e.message.includes('Too many verification email requests from this device')) {
-          throw e;
-        }
-      }
     }
 
     const { error } = await supabase.auth.resend({
@@ -602,7 +575,7 @@ export const authService = {
       if (sessRaw) {
         const sessParsed = JSON.parse(sessRaw);
         if (sessParsed && sessParsed.data && (Date.now() - sessParsed.timestamp < PROFILE_CACHE_TTL_MS)) {
-          setBoundedCache(profileCache, userKey, sessParsed);
+          cacheProfile(userKey, sessParsed);
           return sessParsed.data;
         }
       }
@@ -638,11 +611,7 @@ export const authService = {
         }
 
         if (data) {
-          if (profileCache.size >= 100 && !profileCache.has(userKey)) {
-            const oldestKey = profileCache.keys().next().value;
-            profileCache.delete(oldestKey);
-          }
-          profileCache.set(userKey, { timestamp: Date.now(), data });
+          cacheProfile(userKey, { timestamp: Date.now(), data });
         }
         return data;
       } finally {

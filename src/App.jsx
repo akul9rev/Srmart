@@ -21,7 +21,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 
 export const preloadRoute = () => {};
 
-function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage }) {
+function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage, registerNavGuard }) {
   const { toast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode } = useMarketplace();
   useScrollRestoration(currentPath, isAppInitializing);
 
@@ -580,6 +580,7 @@ export default function App() {
           currentPath={currentPath}
           setCurrentPath={setCurrentPath}
           navigate={navigate}
+          registerNavGuard={registerNavGuard}
           renderPage={renderPage}
           isProductPage={isProductPage}
         />

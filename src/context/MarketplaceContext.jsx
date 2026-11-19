@@ -2460,8 +2460,8 @@ export function MarketplaceProvider({ children }) {
             } else if (Array.isArray(activeIds) && activeIds.length > 0) {
               updateTotalListingsCount(activeIds.length);
               setHasMoreListings(activeIds.length > (dbListings?.length || 0));
-            } else if (totalActiveCount > 0) {
-              updateTotalListingsCount(totalActiveCount);
+            } else if (Array.isArray(dbListings)) {
+              setHasMoreListings(dbListings.length >= Math.min(50, fetchLimit));
             }
 
             if (Array.isArray(dbListings)) {
@@ -5530,10 +5530,10 @@ export function MarketplaceProvider({ children }) {
         const lastSyncTime = lastSyncIso ? new Date(lastSyncIso).getTime() : 0;
         const isSyncValid = !isNaN(lastSyncTime) && lastSyncTime > 0 && (now - lastSyncTime < 24 * 60 * 60 * 1000);
 
+        let activeIds = null;
         if (silent && !bypassCache && hasCachedProducts && lastSyncIso && isSyncValid) {
           // Query delta listings first (transfers only items created or updated since last visit; 20 bytes if nothing changed)
           const delta = await listingService.getDeltaListings(lastSyncIso);
-          let activeIds = null;
           if ((Array.isArray(delta) && delta.length > 0) || !totalListingsCount) {
             activeIds = await listingService.getActiveListingIds();
           }
@@ -5631,7 +5631,7 @@ export function MarketplaceProvider({ children }) {
           updateTotalListingsCount(count);
           setHasMoreListings(count > (dbListings?.length || 0));
         } else if (Array.isArray(dbListings)) {
-          setHasMoreListings(false);
+          setHasMoreListings(dbListings.length >= Math.min(50, fetchLimit));
         }
         if (Array.isArray(dbListings)) {
           dbListings.forEach((p) => {
@@ -6746,11 +6746,6 @@ export function MarketplaceProvider({ children }) {
         res = await listingService.submitReport(currentUser.id, target, reason, description);
       }
 
-      // If auto-moderation threshold was reached, purge from marketplace locally right away
-      if (res?.listingAutoDeleted && (res?.listingId || targetListingId)) {
-        deleteListing(res?.listingId || targetListingId, { isAutoModeration: true }).catch(() => {});
-      }
-
       // Permanently record submitted report for persistent listing alerts
       if (res && res.success !== false) {
         const idsToAdd = [targetListingId, targetSlug, res?.listingId].filter(Boolean).map(String);
@@ -7081,7 +7076,7 @@ export function MarketplaceProvider({ children }) {
           setHasMoreListings(sortedData.length >= 18);
         }
 
-        const activeUserId = session?.user?.id || lastSyncedUserRef.current || currentUser?.id;
+        const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
         const merged = mergeWithUserOwnListings(sortedData, [], activeUserId);
         setProducts(merged);
         saveProductsToLocalStorage(merged);

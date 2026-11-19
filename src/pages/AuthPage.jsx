@@ -186,12 +186,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const getEmailCooldown = (email) => {
+  const getEmailCooldown = (email, type = 'recovery') => {
     if (!email || typeof window === 'undefined') return 0;
     try {
       const clean = email.trim().toLowerCase();
       const lastReq = Number(
-        localStorage.getItem(`srmart_recovery_requested_${clean}`) || 0
+        localStorage.getItem(`srmart_${type}_requested_${clean}`) || 0
       );
       if (lastReq > 0) {
         const elapsed = Math.floor((Date.now() - lastReq) / 1000);
@@ -381,7 +381,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [unconfirmedEmailPending, setUnconfirmedEmailPending] = useState(() => {
     return safeSession.getItem('srmart_unconfirmed_email') || null;
   });
-  const [resendCooldown, setResendCooldown] = useState(0);
+  const verificationEmail = (unconfirmedEmailPending || (isRegister ? regEmail : loginEmail) || '').trim().toLowerCase();
+  const resendCooldown = getEmailCooldown(verificationEmail, 'verification');
+  const startVerificationCooldown = email => {
+    try { localStorage.setItem(`srmart_verification_requested_${email}`, String(Date.now())); } catch {}
+  };
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [resendNotice, setResendNotice] = useState('');
   const [rateLimitSyncTick, setRateLimitSyncTick] = useState(0);
@@ -462,16 +466,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
   }, [clockTick, forgotEmail, isForgotPassword, isRegister, loginEmail, regEmail, unconfirmedEmailPending]);
 
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const timer = setInterval(() => {
-      setResendCooldown((prev) => prev - 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [resendCooldown]);
-
   const handleResendVerification = async () => {
-    const targetEmail = (unconfirmedEmailPending || loginEmail || regEmail || '').trim().toLowerCase();
+    const targetEmail = verificationEmail;
     if (!targetEmail) {
       showError('Please enter your email address to resend the activation link.');
       return;
@@ -496,7 +492,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setErrorMessage('');
       setResendNotice('');
       const res = await resendVerificationEmail(targetEmail);
-      setResendCooldown(60);
+      startVerificationCooldown(targetEmail);
       setResendNotice('Fresh activation link sent! Check your inbox & spam.');
       setRateLimitSyncTick((prev) => prev + 1);
       if (showToast) {
@@ -507,7 +503,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         });
       }
     } catch (err) {
-      setResendCooldown(60);
+      startVerificationCooldown(targetEmail);
       const norm = normalizeError(err, 'auth');
       showError(norm.userMessage || norm.message || String(err?.message || err));
     } finally {
@@ -1365,7 +1361,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         setErrorMessage('');
         setSuccessMessage('');
         setResendNotice('');
-        setResendCooldown(60);
+        startVerificationCooldown(confirmedEmail);
         setIsRegister(false);
         handleNav('/login', null, { replace: true });
       } else {
@@ -1842,7 +1838,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
               }`}
             >
               {/* PANEL 1: LOG IN / FORGOT PASSWORD / CHECK EMAIL */}
-              <div className="w-1/2 px-1 sm:px-4">
+              <div className="w-1/2 px-1 sm:px-4" inert={isRegister}>
                 <div className="max-w-md mx-auto space-y-3.5">
                   {isForgotPassword ? (
                     <div className="p-2 animate-fadeIn max-w-md mx-auto">
@@ -2214,10 +2210,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                     <form onSubmit={handleLoginSubmit} className="space-y-3">
                       <div>
-                        <label className="block text-xs font-semibold text-gray-800 mb-1">
+                        <label htmlFor="login-email" className="block text-xs font-semibold text-gray-800 mb-1">
                           Email
                         </label>
                         <input
+                          id="login-email"
                           type="email"
                           autoComplete="email"
                           value={loginEmail}
@@ -2230,7 +2227,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="block text-xs font-semibold text-gray-800">
+                          <label htmlFor="login-password" className="block text-xs font-semibold text-gray-800">
                             Password
                           </label>
                           <button
@@ -2253,6 +2250,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         </div>
                         <div className="relative">
                           <input
+                            id="login-password"
                             type={showPassword ? 'text' : 'password'}
                             autoComplete="current-password"
                             value={loginPassword}
@@ -2264,6 +2262,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                           />
                           <button
                             type="button"
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
                             onClick={() => setShowPassword(!showPassword)}
                             className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
                           >
@@ -2404,7 +2403,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                 </div>
 
                 {/* PANEL 2: REGISTRATION (CLEAN 2-COLUMN GRID WITH NORMAL EMAIL LABEL) */}
-                <div className="w-1/2 px-2 sm:px-4">
+                <div className="w-1/2 px-2 sm:px-4" inert={!isRegister}>
                   
                   {/* Top Header Row with Title & Google OAuth */}
                   <div className="text-center mb-5">
@@ -2442,10 +2441,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
                     
                     {/* 1. Full Name */}
                     <div>
-                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                      <label htmlFor="register-name" className="block text-xs font-semibold text-gray-800 mb-1">
                         Full Name
                       </label>
                       <input
+                        id="register-name"
                         type="text"
                         autoComplete="name"
                         value={regName}
@@ -2458,10 +2458,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                     {/* 2. Email */}
                     <div>
-                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                      <label htmlFor="register-email" className="block text-xs font-semibold text-gray-800 mb-1">
                         Email
                       </label>
                       <input
+                        id="register-email"
                         type="email"
                         autoComplete="email"
                         value={regEmail}
@@ -2474,10 +2475,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                     {/* 3. Department */}
                     <div>
-                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                      <label htmlFor="register-department" className="block text-xs font-semibold text-gray-800 mb-1">
                         Department
                       </label>
                       <select
+                        id="register-department"
                         value={regDepartment}
                         onChange={(e) => setRegDepartment(e.target.value)}
                         className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black outline-none transition-all cursor-pointer"
@@ -2501,10 +2503,11 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                     {/* 4. Year of Study */}
                     <div>
-                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                      <label htmlFor="register-year" className="block text-xs font-semibold text-gray-800 mb-1">
                         Year of Study
                       </label>
                       <select
+                        id="register-year"
                         value={regYear}
                         onChange={(e) => setRegYear(e.target.value)}
                         className="w-full bg-gray-50 border border-gray-300 focus:border-black focus:bg-white rounded-2xl px-4 py-3 text-xs font-medium text-black outline-none transition-all cursor-pointer"
@@ -2520,11 +2523,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                     {/* 5. Password */}
                     <div>
-                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                      <label htmlFor="register-password" className="block text-xs font-semibold text-gray-800 mb-1">
                         Password
                       </label>
                       <div className="relative">
                         <input
+                          id="register-password"
                           type={showRegPassword ? 'text' : 'password'}
                           value={regPassword}
                           onChange={(e) => setRegPassword(e.target.value)}
@@ -2535,6 +2539,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         />
                         <button
                           type="button"
+                          aria-label={showRegPassword ? 'Hide password' : 'Show password'}
                           onClick={() => setShowRegPassword(!showRegPassword)}
                           className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
                         >
@@ -2554,11 +2559,12 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                     {/* 6. Confirm Password */}
                     <div>
-                      <label className="block text-xs font-semibold text-gray-800 mb-1">
+                      <label htmlFor="register-confirm-password" className="block text-xs font-semibold text-gray-800 mb-1">
                         Confirm Password
                       </label>
                       <div className="relative">
                         <input
+                          id="register-confirm-password"
                           type={showRegConfirmPassword ? 'text' : 'password'}
                           value={regConfirmPassword}
                           onChange={(e) => setRegConfirmPassword(e.target.value)}
@@ -2569,6 +2575,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         />
                         <button
                           type="button"
+                          aria-label={showRegConfirmPassword ? 'Hide confirmation password' : 'Show confirmation password'}
                           onClick={() => setShowRegConfirmPassword(!showRegConfirmPassword)}
                           className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
                         >

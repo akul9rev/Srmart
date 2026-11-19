@@ -88,7 +88,8 @@ export async function onRequest(context) {
     }
 
     if (category && category !== 'All') {
-      params.set('category', `eq.${category}`);
+      params.set('category', ['Books', 'Textbooks & Notes'].includes(category)
+        ? 'in.(Books,"Textbooks & Notes")' : `eq.${category}`);
     }
 
     if (searchQuery) {
@@ -99,11 +100,11 @@ export async function onRequest(context) {
     }
 
     if (sortBy === 'price-asc') {
-      params.set('order', 'price.asc.nullslast');
+      params.set('order', 'price.asc.nullslast,id.asc');
     } else if (sortBy === 'price-desc') {
-      params.set('order', 'price.desc.nullslast');
+      params.set('order', 'price.desc.nullslast,id.asc');
     } else {
-      params.set('order', 'created_at.desc.nullslast');
+      params.set('order', 'created_at.desc.nullslast,id.asc');
     }
 
     params.set('limit', String(limit));
@@ -154,7 +155,7 @@ export async function onRequest(context) {
 
     const payload = JSON.stringify({
       data: data || [],
-      count: totalCount !== null ? totalCount : (data || []).length,
+      count: totalCount,
     });
 
     // ⚡ Ultra-Efficient Real-Time Edge Caching Headers:

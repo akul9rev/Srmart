@@ -128,13 +128,16 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   };
 
+  const detailRequest = useRef(0);
   const fetchListing = (bypassCache = false) => {
     if (!slug) return;
+    const request = ++detailRequest.current;
     setFetching(true);
     setFetchError(null);
     listingService
       .getListingBySlug(slug, bypassCache)
       .then((fetched) => {
+        if (request !== detailRequest.current) return;
         if (fetched && fetched.status !== 'deleted') {
           setAsyncProduct(fetched);
           setFetchError(null);
@@ -158,11 +161,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         }
       })
       .catch((err) => {
+        if (request !== detailRequest.current) return;
         console.error('Error fetching listing by slug:', err);
         const normalized = normalizeError(err, 'listing');
         setFetchError(normalized.message || "Couldn't load listing. Please check your connection and try again.");
       })
       .finally(() => {
+        if (request !== detailRequest.current) return;
         setFetching(false);
         setFetchAttempted(true);
       });
@@ -203,6 +208,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     } else {
       setFetchAttempted(true);
     }
+    return () => { detailRequest.current += 1; };
   }, [slug, isSupabaseConfigured]);
 
   const liveProduct = getProductBySlug(slug);
@@ -965,7 +971,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     );
   }
 
-  if (fetchError && !product) {
+  if (fetchError && !matchesAsyncProduct) {
     return (
       <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
         <div className="max-w-md w-full mx-auto bg-[#0f110d] text-white rounded-[24px] border border-red-500/30 p-8 shadow-2xl space-y-4 animate-fadeIn">
@@ -983,7 +989,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
             <button
               type="button"
-              onClick={fetchListing}
+              onClick={() => fetchListing(true)}
               className="w-full sm:w-auto px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md"
             >
               Try Again
@@ -1679,12 +1685,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             <div className="pt-2 border-t border-white/10 min-w-0 max-w-full">
               <h4 className="text-[10px] lg:text-xs uppercase tracking-wider text-white/40 lg:text-white/50 mb-1 lg:mb-2 font-mono lg:font-sans font-medium">Description</h4>
               {(() => {
-                const descText = product.description || '';
+                const descText = product.description || product.short_description || '';
                 const isLong = descText.length > 220 || descText.split('\n').length > 4;
                 if (!isLong) {
                   return (
                     <p className="text-xs sm:text-sm lg:text-sm text-white/80 leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] [word-break:break-word] max-w-full">
-                      {descText || 'No description provided.'}
+                      {descText || (isSupabaseConfigured && !fetchAttempted ? 'Loading description…' : 'No description provided.')}
                     </p>
                   );
                 }

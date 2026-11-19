@@ -71,6 +71,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       if (currentPath && (currentPath.includes('/my-items') || currentPath.includes('/myitems'))) {
         return 'my-items';
       }
+      if (currentPath?.split('?')[0] === '/saved') return 'saved';
       const savedTab = sessionStorage.getItem('srmart_myspace_active_tab');
       if (savedTab === 'my-items' || savedTab === 'saved') {
         return savedTab;
@@ -169,18 +170,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   useEffect(() => {
     try {
-      const search = window.location.search || (currentPath && currentPath.includes('?') ? '?' + currentPath.split('?')[1] : '');
-      const tabParam = new URLSearchParams(search).get('tab');
-      if (tabParam === 'my-items' || tabParam === 'saved') {
-        setActiveTab(tabParam);
-      } else if (currentPath && (currentPath.includes('/my-items') || currentPath.includes('/myitems'))) {
-        setActiveTab('my-items');
-      } else {
-        const savedTab = sessionStorage.getItem('srmart_myspace_active_tab');
-        if (savedTab === 'my-items' || savedTab === 'saved') {
-          setActiveTab(savedTab);
-        }
-      }
+      setActiveTab(getInitialTab());
       const stored = sessionStorage.getItem('myspace_toast');
       if (stored) {
         sessionStorage.removeItem('myspace_toast');

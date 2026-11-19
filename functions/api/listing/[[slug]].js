@@ -101,8 +101,8 @@ export async function onRequest(context) {
     if (item.specifications && typeof item.specifications === 'object') {
       const specs = item.specifications;
       if (Array.isArray(specs.originalImages)) {
-        specs.originalImages = specs.originalImages.filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length <= 2048);
-        if (specs.originalImages.length === 0) delete specs.originalImages;
+        specs.originalImages = specs.originalImages.map(img => typeof img === 'string' && !/^(data:|blob:)/i.test(img) && img.length <= 2048 ? img : null);
+        if (!specs.originalImages.some(Boolean)) delete specs.originalImages;
       }
       if (specs.coverViewImages && typeof specs.coverViewImages === 'object') {
         for (const k of Object.keys(specs.coverViewImages)) {
