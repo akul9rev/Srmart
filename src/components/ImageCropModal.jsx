@@ -56,6 +56,7 @@ export default function ImageCropModal({
   // Normalized crop box: { x: 0..1, y: 0..1, width: 0..1, height: 0..1 } relative to natural image
   const [normCrop, setNormCrop] = useState({ x: 0, y: 0, width: 1, height: 1 });
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isImageReady, setIsImageReady] = useState(false);
 
   const canvasRef = useRef(null);
   const previewCanvasRef = useRef(null);
@@ -171,29 +172,38 @@ export default function ImageCropModal({
 
   // Load image on open and restore saved preference (e.g. custom sizing) if available
   useEffect(() => {
-    if (isOpen && imageUrl) {
-      const optimizedUrl = getOptimizedImageUrl(imageUrl);
-      const img = new Image();
-      if (typeof optimizedUrl === 'string' && !optimizedUrl.startsWith('data:')) {
-        img.crossOrigin = 'anonymous';
-      }
-      img.onload = () => {
-        imgRef.current = img;
-        const initialMode = savedCropConfig?.mode || 'custom';
-        setCropMode(initialMode);
-        if (savedCropConfig?.normCrop) {
-          setNormCrop(savedCropConfig.normCrop);
-        } else if (initialMode === 'full') {
-          setNormCrop({ x: 0, y: 0, width: 1, height: 1 });
-        } else {
-          setNormCrop(computeCropForMode('default', img, null));
-        }
-      };
-      img.onerror = () => {
-        setIsProcessing(false);
-      };
-      img.src = optimizedUrl;
+    if (!isOpen || !imageUrl) {
+      imgRef.current = null;
+      setIsImageReady(false);
+      return;
     }
+
+    imgRef.current = null;
+    setIsImageReady(false);
+
+    const optimizedUrl = getOptimizedImageUrl(imageUrl);
+    const img = new Image();
+    if (typeof optimizedUrl === 'string' && !optimizedUrl.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => {
+      imgRef.current = img;
+      const initialMode = savedCropConfig?.mode || 'custom';
+      setCropMode(initialMode);
+      if (savedCropConfig?.normCrop) {
+        setNormCrop(savedCropConfig.normCrop);
+      } else if (initialMode === 'full') {
+        setNormCrop({ x: 0, y: 0, width: 1, height: 1 });
+      } else {
+        setNormCrop(computeCropForMode('default', img, null));
+      }
+      setIsImageReady(true);
+    };
+    img.onerror = () => {
+      setIsProcessing(false);
+      setIsImageReady(false);
+    };
+    img.src = optimizedUrl;
   }, [isOpen, imageUrl, savedCropConfig]);
 
   // Handle mode switches
@@ -830,6 +840,12 @@ function getCursorForTarget(target) {
         <div className="flex-1 min-h-0 flex flex-col sm:flex-row overflow-hidden">
           {/* Main Interactive Canvas Editor (Whole image 100% visible) */}
           <div className="flex-1 min-h-0 w-full h-full bg-[#070805] relative overflow-hidden flex items-center justify-center select-none">
+            {!isImageReady && (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 bg-[#070805] pointer-events-none">
+                <div className="w-8 h-8 rounded-full border-2 border-[#70D100] border-t-transparent animate-spin" />
+                <span className="text-white/70 text-xs font-medium">Loading photo...</span>
+              </div>
+            )}
             <canvas
               ref={canvasRef}
               onMouseDown={(e) => { e.preventDefault(); handlePointerDown(e.clientX, e.clientY); }}
@@ -891,7 +907,7 @@ function getCursorForTarget(target) {
           <button
             type="button"
             onClick={handleApplyCrop}
-            disabled={isProcessing}
+            disabled={isProcessing || !isImageReady}
             className="px-6 py-2 rounded-xl bg-[#70D100] hover:bg-[#5eb000] text-black text-xs font-bold transition-all cursor-pointer disabled:opacity-50 shadow-md active:scale-95 touch-manipulation min-h-[40px] flex items-center"
           >
             {isProcessing ? 'Saving...' : 'Save'}

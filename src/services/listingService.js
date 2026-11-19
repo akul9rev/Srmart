@@ -1082,7 +1082,7 @@ export const listingService = {
       if (!val) continue;
       if (cache.has(val)) {
         result[key] = this.normalizeStorageUrl(cache.get(val));
-      } else if (typeof val === 'string' && val.startsWith('data:image/')) {
+      } else if (typeof val === 'string' && (val.startsWith('data:image/') || val.startsWith('blob:'))) {
         try {
           const uploaded = await this.uploadImages(userId, [val], cache);
           if (uploaded && uploaded.length > 0) {
@@ -1098,6 +1098,50 @@ export const listingService = {
       }
     }
     return result;
+  },
+
+  /**
+   * Upload list of full uncropped original photos to Supabase Storage
+   * Returns array of permanent storage URLs preserving exact indices
+   */
+  async uploadOriginalImagesList(userId, originalImagesList, uploadCache = null) {
+    if (!originalImagesList || !Array.isArray(originalImagesList)) return [];
+    const cache = uploadCache || new Map();
+    const resolved = [];
+    const needed = [];
+
+    for (let i = 0; i < originalImagesList.length; i++) {
+      const o = originalImagesList[i];
+      if (!o || typeof o !== 'string' || o.includes('placeholder')) continue;
+      if (cache.has(o)) {
+        resolved[i] = this.normalizeStorageUrl(cache.get(o));
+      } else if (o.startsWith('data:image/') || o.startsWith('blob:')) {
+        needed.push({ index: i, data: o });
+      } else if (o.startsWith('http://') || o.startsWith('https://')) {
+        if (this.isTrustedImageUrl(o)) {
+          resolved[i] = this.normalizeStorageUrl(o);
+        }
+      }
+    }
+
+    if (needed.length > 0) {
+      try {
+        const uploaded = await this.uploadImages(
+          userId,
+          needed.map((n) => n.data),
+          cache
+        );
+        needed.forEach((n, idx) => {
+          if (uploaded[idx]) {
+            resolved[n.index] = this.normalizeStorageUrl(uploaded[idx]);
+          }
+        });
+      } catch (origErr) {
+        console.warn('Original photos storage upload notice:', origErr);
+      }
+    }
+
+    return resolved.filter(Boolean);
   },
 
   /**
@@ -1272,42 +1316,15 @@ export const listingService = {
 
       let originalUrls = undefined;
       if (listingData.specifications?.originalImages && Array.isArray(listingData.specifications.originalImages)) {
-        const origs = listingData.specifications.originalImages;
-        const resolvedOrigs = [];
-        const neededUploads = [];
-        for (let i = 0; i < origs.length; i++) {
-          const o = origs[i];
-          if (!o) continue;
-          if (uploadCache.has(o)) {
-            resolvedOrigs[i] = this.normalizeStorageUrl(uploadCache.get(o));
-          } else if (sourceImages[i] && o === sourceImages[i] && finalUrls[i]) {
-            const canonical = this.normalizeStorageUrl(finalUrls[i]);
-            resolvedOrigs[i] = canonical;
-            uploadCache.set(o, canonical);
-          } else if (typeof o === 'string' && this.isTrustedImageUrl(o)) {
-            resolvedOrigs[i] = this.normalizeStorageUrl(o);
-          } else if (typeof o === 'string' && o.startsWith('data:image/')) {
-            neededUploads.push({ index: i, item: o });
-          }
+        try {
+          originalUrls = await this.uploadOriginalImagesList(
+            effectiveSellerId,
+            listingData.specifications.originalImages,
+            uploadCache
+          );
+        } catch (origErr) {
+          console.warn('Original photos storage upload notice:', origErr);
         }
-
-        if (neededUploads.length > 0) {
-          try {
-            const newlyUploaded = await this.uploadImages(
-              effectiveSellerId,
-              neededUploads.map((nu) => nu.item),
-              uploadCache
-            );
-            neededUploads.forEach((nu, idx) => {
-              if (newlyUploaded[idx]) {
-                resolvedOrigs[nu.index] = this.normalizeStorageUrl(newlyUploaded[idx]);
-              }
-            });
-          } catch (origErr) {
-            console.warn('Original photos storage upload notice:', origErr);
-          }
-        }
-        originalUrls = resolvedOrigs.filter(Boolean);
       }
 
       let uploadedCoverViewImages = undefined;
@@ -1559,35 +1576,15 @@ export const listingService = {
             finalSpecifications.coverImage = this.normalizeStorageUrl(finalUrls[0]);
           }
           if (finalSpecifications.originalImages && Array.isArray(finalSpecifications.originalImages)) {
-            const origs = finalSpecifications.originalImages;
-            const resolvedOrigs = [];
-            const neededOrigUploads = [];
-            for (let i = 0; i < origs.length; i++) {
-              const o = origs[i];
-              if (!o) continue;
-              if (uploadCache.has(o)) {
-                resolvedOrigs[i] = this.normalizeStorageUrl(uploadCache.get(o));
-              } else if (updatedFields.images && updatedFields.images[i] && o === updatedFields.images[i] && finalUrls[i]) {
-                const can = this.normalizeStorageUrl(finalUrls[i]);
-                resolvedOrigs[i] = can;
-                uploadCache.set(o, can);
-              } else if (typeof o === 'string' && this.isTrustedImageUrl(o)) {
-                resolvedOrigs[i] = this.normalizeStorageUrl(o);
-              } else if (typeof o === 'string' && o.startsWith('data:image/')) {
-                neededOrigUploads.push({ index: i, item: o });
-              }
-            }
-            if (neededOrigUploads.length > 0) {
-              const newlyUp = await this.uploadImages(
+            try {
+              finalSpecifications.originalImages = await this.uploadOriginalImagesList(
                 activeUser.id,
-                neededOrigUploads.map((n) => n.item),
+                finalSpecifications.originalImages,
                 uploadCache
               );
-              neededOrigUploads.forEach((nu, idx) => {
-                if (newlyUp[idx]) resolvedOrigs[nu.index] = this.normalizeStorageUrl(newlyUp[idx]);
-              });
+            } catch (origErr) {
+              console.warn('Update original photos storage upload notice:', origErr);
             }
-            finalSpecifications.originalImages = resolvedOrigs.filter(Boolean);
           }
           if (finalSpecifications.coverViewImages && typeof finalSpecifications.coverViewImages === 'object') {
             finalSpecifications.coverViewImages = await this.uploadCoverViewImagesMap(

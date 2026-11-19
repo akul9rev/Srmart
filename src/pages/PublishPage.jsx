@@ -168,13 +168,15 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     // Resolve the pristine uncropped original photo
     const pristineOriginal =
       (originalImages[targetIdx] && !originalImages[targetIdx].includes('placeholder') ? originalImages[targetIdx] : null) ||
-      (editingItem?.specifications?.originalImages?.[targetIdx] && !editingItem.specifications.originalImages[targetIdx].includes('placeholder') ? editingItem.specifications.originalImages[targetIdx] : null) ||
       images[targetIdx] ||
       croppedDataUrl;
 
     // Ensure originalImages[targetIdx] retains the pristine uncropped photo
     setOriginalImages((prev) => {
-      const copy = [...prev];
+      const copy = [...(prev || [])];
+      while (copy.length < images.length) {
+        copy.push(images[copy.length] || pristineOriginal);
+      }
       if ((!copy[targetIdx] || copy[targetIdx].includes('placeholder')) && pristineOriginal) {
         copy[targetIdx] = pristineOriginal;
       }
@@ -1175,6 +1177,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
           // If already loaded (e.g. initial preview from products was loaded, and now dbItem arrives from getListingBySlug)
           if (isAuthoritative && !isAuthoritativeLoadedRef.current) {
             isAuthoritativeLoadedRef.current = true;
+            setEditingItem(item);
             if (!hasUnsavedEditsRef.current) {
               applyDatabaseItemToForm(item);
             } else {
@@ -1468,8 +1471,13 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     if (sourceIndex === null || sourceIndex === undefined || sourceIndex === targetIndex) return;
     if (sourceIndex < 0 || targetIndex < 0 || sourceIndex >= images.length || targetIndex >= images.length) return;
 
-    const reorderArr = (arr) => {
-      const copy = [...arr];
+    const reorderArr = (arr, baseList = images) => {
+      const copy = [...(arr || [])];
+      if (baseList && Array.isArray(baseList)) {
+        while (copy.length < baseList.length) {
+          copy.push(baseList[copy.length]);
+        }
+      }
       const [moved] = copy.splice(sourceIndex, 1);
       copy.splice(targetIndex, 0, moved);
       return copy;
@@ -1489,8 +1497,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       return next;
     };
 
-    setImages((prev) => reorderArr(prev));
-    setOriginalImages((prev) => reorderArr(prev));
+    setImages((prev) => reorderArr(prev, images));
+    setOriginalImages((prev) => reorderArr(prev, images));
     setSavedCropConfigs((prev) => remapObj(prev));
     setCoverViewImages((prev) => remapObj(prev));
     setCoverViewConfigs((prev) => remapObj(prev));
@@ -1505,10 +1513,6 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     const fromOriginals = originalImages[targetIdx];
     if (fromOriginals && typeof fromOriginals === 'string' && !fromOriginals.includes('placeholder')) {
       return fromOriginals;
-    }
-    const fromEditingSpecs = editingItem?.specifications?.originalImages?.[targetIdx];
-    if (fromEditingSpecs && typeof fromEditingSpecs === 'string' && !fromEditingSpecs.includes('placeholder')) {
-      return fromEditingSpecs;
     }
     return images[targetIdx] || null;
   };
@@ -2825,9 +2829,9 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
                             src={displaySrc}
                             alt={`Photo ${index + 1}`}
                             draggable={false}
-                            onClick={() => (isCover ? setIsCoverModalOpen(true) : setCropTargetIndex(index))}
+                            onClick={() => setCropTargetIndex(index)}
                             className="w-full h-full object-cover select-none transition-all duration-300 group-hover:scale-105 cursor-pointer"
-                            title={isCover ? "Click to frame thumbnail for feed cards" : "Click to crop photo (drag to reorder)"}
+                            title="Click to crop photo (drag to reorder)"
                           />
 
                           {/* Top Gradient for contrast (visible on mobile web app, hover-only on desktop website) */}
@@ -3388,27 +3392,27 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       />
 
       {/* Image Crop & Custom Size Modal */}
-      <ImageCropModal
-        isOpen={cropTargetIndex !== null && cropTargetIndex >= 0 && cropTargetIndex < images.length}
-        imageUrl={
-          cropTargetIndex !== null
-            ? getFullPhoto(cropTargetIndex)
-            : null
-        }
-        imageIndex={cropTargetIndex ?? 0}
-        savedCropConfig={cropTargetIndex !== null ? savedCropConfigs[cropTargetIndex] : null}
-        totalImages={images.length}
-        onClose={() => setCropTargetIndex(null)}
-        onSaveCrop={handleSaveCrop}
-      />
+      {cropTargetIndex !== null && cropTargetIndex >= 0 && cropTargetIndex < images.length && (
+        <ImageCropModal
+          key={`crop_modal_${cropTargetIndex}_${getFullPhoto(cropTargetIndex) || cropTargetIndex}`}
+          isOpen={true}
+          imageUrl={getFullPhoto(cropTargetIndex)}
+          imageIndex={cropTargetIndex}
+          savedCropConfig={savedCropConfigs[cropTargetIndex] || null}
+          totalImages={images.length}
+          onClose={() => setCropTargetIndex(null)}
+          onSaveCrop={handleSaveCrop}
+        />
+      )}
 
       {/* Cover View Adjustment Modal */}
-      {(() => {
+      {isCoverModalOpen && images.length > 0 && (() => {
         const safeCoverIndex = (coverIndex >= 0 && coverIndex < images.length) ? coverIndex : 0;
         const fullCoverPhoto = getFullPhoto(safeCoverIndex);
         return (
           <CoverViewModal
-            isOpen={isCoverModalOpen && images.length > 0}
+            key={`cover_view_modal_${safeCoverIndex}_${fullCoverPhoto || 'cover'}`}
+            isOpen={true}
             imageUrl={fullCoverPhoto}
             initialConfig={
               coverViewConfigs[safeCoverIndex] || null
