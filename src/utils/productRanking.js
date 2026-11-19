@@ -280,22 +280,17 @@ export function sortProducts(
 
   // Sort phase: compare lightweight precomputed numbers
   mapped.sort((a, b) => {
-    // 1. Discovery Tier: In buyer discovery feeds, prioritize listings from OTHER campus sellers
-    // so sellers don't have their own posted listings dominating the top of their discovery feed
-    if (!a.isOwnListing && b.isOwnListing) return -1;
-    if (a.isOwnListing && !b.isOwnListing) return 1;
-
-    // 2. Score comparison (55-point recommendation model)
+    // 1. Score comparison (55-point recommendation model including freshness, launch boost, saves, and inquiries)
     if (b.score !== a.score) {
       return b.score - a.score;
     }
 
-    // 4. Tie-breaker: Newer items first
+    // 2. Tie-breaker: Newer items first
     if (b.timestamp !== a.timestamp) {
       return b.timestamp - a.timestamp;
     }
 
-    // 5. Deterministic Tie-breaker: Consistent string order by ID
+    // 3. Deterministic Tie-breaker: Consistent string order by ID
     return a.idStr.localeCompare(b.idStr);
   });
 

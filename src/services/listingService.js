@@ -37,6 +37,7 @@ let feedPulseCache = null;
 let feedPulseCacheTime = 0;
 let inFlightPulsePromise = null;
 const FEED_PULSE_CACHE_TTL_MS = 30000;
+let isAtomicRpcSupported = null; // Caches whether save_listing_atomically exists to eliminate redundant 404 network egress
 
 function getLocalCachedProfile(id) {
   if (!id) return null;
@@ -624,8 +625,12 @@ export const listingService = {
         const { data, error } = await supabase.from('listings').select('id')
           .eq('status', 'available').order('id').range(offset, offset + 499);
         if (error) throw error;
-        result.push(...data.map(row => String(row.id)));
-        if (data.length < 500) break;
+        if (data && Array.isArray(data)) {
+          result.push(...data.map(row => String(row.id)));
+          if (data.length < 500) break;
+        } else {
+          break;
+        }
       }
       activeIdsCache = result;
       activeIdsCacheTime = now;
@@ -1501,21 +1506,30 @@ export const listingService = {
     }
 
     let rpcSuccess = false;
-    try {
-      const { data: rpcData, error: rpcErr } = await supabase.rpc('save_listing_atomically', {
-        p_id: targetUuid,
-        p_patch: dbPayload,
-        p_images: Array.isArray(updatedFields.images) ? finalUrls : null,
-      });
+    if (isAtomicRpcSupported !== false) {
+      try {
+        const { data: rpcData, error: rpcErr } = await supabase.rpc('save_listing_atomically', {
+          p_id: targetUuid,
+          p_patch: dbPayload,
+          p_images: Array.isArray(updatedFields.images) ? finalUrls : null,
+        });
 
-      if (!rpcErr) {
-        rpcSuccess = true;
-      } else if (rpcErr.code !== 'PGRST202') {
-        console.error('Supabase updateListing RPC error:', rpcErr);
-        throw rpcErr;
+        if (!rpcErr) {
+          rpcSuccess = true;
+          isAtomicRpcSupported = true;
+        } else if (rpcErr.code === 'PGRST202') {
+          isAtomicRpcSupported = false;
+        } else {
+          console.error('Supabase updateListing RPC error:', rpcErr);
+          throw rpcErr;
+        }
+      } catch (rpcCallErr) {
+        if (rpcCallErr?.code === 'PGRST202') {
+          isAtomicRpcSupported = false;
+        } else {
+          throw rpcCallErr;
+        }
       }
-    } catch (rpcCallErr) {
-      if (rpcCallErr?.code !== 'PGRST202') throw rpcCallErr;
     }
 
     if (!rpcSuccess) {
