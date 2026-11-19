@@ -514,26 +514,19 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     isInitialEditLoadedRef.current = true;
   };
 
-  const draftOwner = currentUser?.id || 'guest';
-  const [restoredOwner, setRestoredOwner] = useState(null);
-  const loadingNewDraft = !editId && restoredOwner !== draftOwner;
   useEffect(() => {
     let cancelled = false;
-    if (editId) {
-      setRestoredOwner(null);
-      return;
-    }
-    loadPublishDraftIndexedDB(currentUser?.id, null).then(indexed => {
+    if (editId) return;
+    loadPublishDraftIndexedDB(currentUser?.id, null).then((indexed) => {
       if (cancelled) return;
       const cached = getInitialPublishDraft(currentUser?.id, null);
       const draft = indexed && (!cached || (indexed.updatedAt || 0) >= (cached.updatedAt || 0))
         ? indexed : cached;
       if (draft) applyDraftToForm(draft);
       setHasRestoredDraft(Boolean(draft));
-      setRestoredOwner(draftOwner);
     });
     return () => { cancelled = true; };
-  }, [editId, draftOwner]);
+  }, [editId, currentUser?.id]);
 
   const hasUnsavedEdits = useMemo(() => {
     // If not in edit mode or item is still loading, never treat as unsaved edits
@@ -649,7 +642,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
   // Auto-save form data to storage whenever user inputs or updates details
   useEffect(() => {
-    if (publishedItem || loadingNewDraft) return; // Don't persist once published/updated
+    if (publishedItem) return; // Don't persist once published/updated
     if (editId && (!editingItem || !hasUnsavedEdits || !isInitialEditLoadedRef.current)) return; // Wait until editingItem loads & user actually modifies details
 
     // In edit mode: only auto-save if user actually has unsaved edits
@@ -690,7 +683,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     departmentSpec, author, edition, subject, notesIncluded,
     brokerage, securityDeposit, peopleCount, previewFitMode,
     images, originalImages, savedCropConfigs, coverViewConfigs, coverViewImages, coverIndex,
-    editId, editingItem, publishedItem, loadingNewDraft, currentUser?.id, hasUnsavedEdits,
+    editId, editingItem, publishedItem, currentUser?.id, hasUnsavedEdits,
   ]);
 
   const resetForm = () => {
@@ -1779,11 +1772,41 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   }
 
 
-  if ((loadingNewDraft || (editId && !editingItem)) && !publishedItem) {
+  if (editId && !editingItem && !publishedItem) {
     return (
-      <div className="min-h-screen pt-32 text-center" role="status">
-        <p>{loadingNewDraft ? 'Loading draft...' : editLoadError || 'Loading listing details…'}</p>
-        {editLoadError && <button type="button" onClick={() => setEditRetry(n => n + 1)}>Try Again</button>}
+      <div className="min-h-screen bg-off-white font-supreme pt-28 sm:pt-36 lg:pt-40 pb-20 flex flex-col items-center justify-center px-4 text-center">
+        <div className="bg-[#141612] text-white rounded-[24px] border border-white/10 p-8 sm:p-10 shadow-2xl text-center max-w-md w-full space-y-4 animate-fadeIn">
+          {editLoadError ? (
+            <>
+              <div className="w-12 h-12 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 flex items-center justify-center mx-auto text-xl">
+                ✕
+              </div>
+              <h3 className="font-unica text-xl uppercase tracking-wider text-white">Listing Notice</h3>
+              <p className="text-white/70 text-xs sm:text-sm leading-relaxed">{editLoadError}</p>
+              <div className="pt-2 flex flex-col sm:flex-row gap-2.5 justify-center">
+                <button
+                  type="button"
+                  onClick={() => setEditRetry((n) => n + 1)}
+                  className="px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md hover:scale-[1.02]"
+                >
+                  Try Again
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNav('/browse')}
+                  className="px-6 py-2.5 bg-white/10 hover:bg-white/20 text-white font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer border border-white/15"
+                >
+                  Back to Browse
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="w-10 h-10 border-2 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-white/80 font-medium text-xs sm:text-sm">Loading listing details…</p>
+            </>
+          )}
+        </div>
       </div>
     );
   }
