@@ -134,6 +134,7 @@ export function savePublishDraft(userId, editId, draftData) {
       }
     } else {
       // Keep only lightweight remote URLs or text fields to avoid QuotaExceededError
+      // CRITICAL: Preserve exact array slot positions (do not filter) so photo indices never shift!
       const textSafeDraft = {
         ...draftData,
         images: (draftData.images || []).map((img, idx) => {
@@ -144,9 +145,14 @@ export function savePublishDraft(userId, editId, draftData) {
           if (typeof orig === 'string' && !orig.startsWith('data:image/') && orig.length < 2048) {
             return orig;
           }
-          return null;
-        }).filter(Boolean),
-        originalImages: (draftData.originalImages || []).filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048),
+          return '';
+        }),
+        originalImages: (draftData.originalImages || []).map((img) => {
+          if (typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048) {
+            return img;
+          }
+          return '';
+        }),
       };
       const textJson = JSON.stringify(textSafeDraft);
       for (const s of storages) {

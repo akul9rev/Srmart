@@ -206,8 +206,9 @@ export const listingService = {
     };
     cleanObject(copy);
     if (copy.originalImages && Array.isArray(copy.originalImages)) {
-      copy.originalImages = copy.originalImages.filter((img) => typeof img === 'string' && !img.startsWith('data:image/') && img.length <= 2048);
-      if (copy.originalImages.length === 0) delete copy.originalImages;
+      copy.originalImages = copy.originalImages.map((img) => (typeof img === 'string' && !img.startsWith('data:image/') && img.length <= 2048 ? img : null));
+      const hasAnyValid = copy.originalImages.some(Boolean);
+      if (!hasAnyValid) delete copy.originalImages;
     }
     if (copy.coverViewImages && typeof copy.coverViewImages === 'object') {
       for (const k of Object.keys(copy.coverViewImages)) {
@@ -1141,7 +1142,8 @@ export const listingService = {
       }
     }
 
-    return resolved.filter(Boolean);
+    // Preserve exact 1:1 index mapping! Never filter out empty slots to prevent index shifting!
+    return originalImagesList.map((orig, i) => resolved[i] || (typeof orig === 'string' && !orig.startsWith('data:image/') ? orig : null));
   },
 
   /**
