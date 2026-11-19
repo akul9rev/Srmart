@@ -188,7 +188,7 @@ export const listingService = {
         for (let i = obj.length - 1; i >= 0; i--) {
           const val = obj[i];
           if (typeof val === 'string' && (val.startsWith('data:image/') || val.length > 2048)) {
-            obj.splice(i, 1);
+            obj[i] = null; // NEVER splice - replace with null to preserve exact array index positions!
           } else if (typeof val === 'object' && val !== null) {
             cleanObject(val);
           }
@@ -1495,7 +1495,18 @@ export const listingService = {
                 }
               });
 
-              // 1. Two-pass sort_order update on existing image rows to eliminate unique index collisions:
+              // 1. Remove rows explicitly deleted or replaced by the user from this listing FIRST!
+              // Deleting first vacates sort orders and drops count so unique constraints & max limit triggers never collide!
+              if (rowsToRemove.length > 0) {
+                const idsToRemove = rowsToRemove.map((r) => r.id);
+                const { error: delErr } = await supabase
+                  .from('listing_images')
+                  .delete()
+                  .in('id', idsToRemove);
+                if (delErr) console.warn('listing_images remove notice:', delErr);
+              }
+
+              // 2. Two-pass sort_order update on surviving image rows to eliminate unique index collisions:
               // Pass 1: Temporarily shift changing rows to a high offset (1000 + i) so they vacate low sort orders (0..9)
               for (let i = 0; i < rowsToUpdate.length; i++) {
                 const item = rowsToUpdate[i];
@@ -1515,22 +1526,12 @@ export const listingService = {
                 if (finalErr) console.warn('listing_images sort_order update notice:', finalErr);
               }
 
-              // 2. Insert any newly added image rows
+              // 3. Insert any newly added or cropped image rows (now that old rows are removed and sort orders vacated!)
               if (recordsToInsert.length > 0) {
                 const { error: insErr } = await supabase
                   .from('listing_images')
                   .insert(recordsToInsert);
-                if (insErr) console.warn('listing_images insert notice:', insErr);
-              }
-
-              // 3. Remove only rows explicitly deleted by the user from this listing (never blind delete all)
-              if (rowsToRemove.length > 0) {
-                const idsToRemove = rowsToRemove.map((r) => r.id);
-                const { error: delErr } = await supabase
-                  .from('listing_images')
-                  .delete()
-                  .in('id', idsToRemove);
-                if (delErr) console.warn('listing_images remove notice:', delErr);
+                if (insErr) console.error('listing_images insert error:', insErr);
               }
             }
           }
@@ -1640,14 +1641,20 @@ export const listingService = {
       if (finalSpecifications) {
         finalSpecifications.coverImage = effectiveCoverCropUrl;
       }
+    } else if (updatedFields.cover_image_url) {
+      dbPayload.cover_image_url = updatedFields.cover_image_url;
+      if (finalSpecifications) {
+        finalSpecifications.coverImage = updatedFields.cover_image_url;
+      }
+    } else if (finalUrls && finalUrls[0]) {
+      dbPayload.cover_image_url = finalUrls[0];
+      if (finalSpecifications) {
+        finalSpecifications.coverImage = finalUrls[0];
+      }
     } else if (finalSpecifications?.coverImage) {
       dbPayload.cover_image_url = finalSpecifications.coverImage;
     } else if (finalSpecifications?.cover_image) {
       dbPayload.cover_image_url = finalSpecifications.cover_image;
-    } else if (updatedFields.cover_image_url) {
-      dbPayload.cover_image_url = updatedFields.cover_image_url;
-    } else if (finalUrls && finalUrls[0]) {
-      dbPayload.cover_image_url = finalUrls[0];
     }
     if (!updatedFields.is_status_toggle_only) {
       dbPayload.updated_at = new Date().toISOString();

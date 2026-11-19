@@ -168,6 +168,8 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
     // Resolve the pristine uncropped original photo
     const pristineOriginal =
       (originalImages[targetIdx] && !originalImages[targetIdx].includes('placeholder') ? originalImages[targetIdx] : null) ||
+      (editingItem?.specifications?.originalImages?.[targetIdx] && !editingItem.specifications.originalImages[targetIdx].includes('placeholder') ? editingItem.specifications.originalImages[targetIdx] : null) ||
+      (editingItem?.images?.[targetIdx] && !editingItem.images[targetIdx].includes('placeholder') ? (typeof editingItem.images[targetIdx] === 'string' ? editingItem.images[targetIdx] : editingItem.images[targetIdx]?.image_url) : null) ||
       images[targetIdx] ||
       croppedDataUrl;
 
@@ -180,7 +182,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       if (copy.length > images.length) {
         copy.length = images.length;
       }
-      if ((!copy[targetIdx] || copy[targetIdx].includes('placeholder')) && pristineOriginal) {
+      if (pristineOriginal && (!copy[targetIdx] || copy[targetIdx].includes('placeholder') || (typeof copy[targetIdx] === 'string' && copy[targetIdx].startsWith('data:image/') && typeof pristineOriginal === 'string' && !pristineOriginal.startsWith('data:image/')))) {
         copy[targetIdx] = pristineOriginal;
       }
       return copy;
@@ -1138,33 +1140,26 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
               .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
             if (rawFoundImgs.length > 0) {
               const loadedImgs = rawFoundImgs.slice(0, MAX_IMAGES);
-              const savedOriginals = (item.specifications?.originalImages || item.originalImages || [])
-                .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
-                .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+              const rawSavedOriginals = (Array.isArray(item.specifications?.originalImages) ? item.specifications.originalImages : (Array.isArray(item.originalImages) ? item.originalImages : []))
+                .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')));
               const cleanOriginals = loadedImgs.map((img, i) => {
-                return (savedOriginals && savedOriginals[i] && !savedOriginals[i].includes('placeholder')) ? savedOriginals[i] : img;
+                const orig = rawSavedOriginals[i];
+                if (orig && typeof orig === 'string' && orig.trim() && !orig.includes('placeholder')) {
+                  return orig;
+                }
+                return img;
               });
 
               setImages((prev) => {
                 if (!prev || prev.length === 0) return loadedImgs;
-                if (prev.length < loadedImgs.length) {
-                  const merged = [...prev];
-                  for (let i = prev.length; i < loadedImgs.length; i++) {
-                    merged.push(loadedImgs[i]);
-                  }
-                  return merged;
-                }
+                const hasLocalUploads = (prev || []).some((img) => typeof img === 'string' && (img.startsWith('data:') || img.startsWith('blob:')));
+                if (!hasLocalUploads && prev.length < loadedImgs.length) return loadedImgs;
                 return prev;
               });
               setOriginalImages((prev) => {
                 if (!prev || prev.length === 0) return cleanOriginals;
-                if (prev.length < cleanOriginals.length) {
-                  const merged = [...prev];
-                  for (let i = prev.length; i < cleanOriginals.length; i++) {
-                    merged.push(cleanOriginals[i] || loadedImgs[i]);
-                  }
-                  return merged;
-                }
+                const hasLocalUploads = (prev || []).some((img) => typeof img === 'string' && (img.startsWith('data:') || img.startsWith('blob:')));
+                if (!hasLocalUploads && prev.length < cleanOriginals.length) return cleanOriginals;
                 return prev;
               });
             }
@@ -3405,7 +3400,7 @@ export default function PublishPage({ onNavigate, currentPath, registerNavGuard 
       {/* Image Crop & Custom Size Modal */}
       {cropTargetIndex !== null && cropTargetIndex >= 0 && cropTargetIndex < images.length && (
         <ImageCropModal
-          key={`crop_modal_${cropTargetIndex}`}
+          key={`crop_modal_${cropTargetIndex}_${getFullPhoto(cropTargetIndex) || cropTargetIndex}`}
           isOpen={true}
           imageUrl={getFullPhoto(cropTargetIndex)}
           imageIndex={cropTargetIndex}

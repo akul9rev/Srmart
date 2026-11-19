@@ -122,19 +122,25 @@ export function savePublishDraft(userId, editId, draftData) {
   const storages = [window.sessionStorage, window.localStorage];
 
   // 1. Synchronous Web Storage save:
-  // If payload is under 800KB, save full object; if larger (many high-res photos), save text details & remote URLs
+  // First persist complete full-fidelity draft (with high-res photos & crops) to sessionStorage (5-10MB per tab)
   try {
     const jsonStr = JSON.stringify(draftData);
-    if (jsonStr.length < 800000) {
-      for (const s of storages) {
-        try { s.setItem(primaryKey, jsonStr); } catch (e) {}
+    try {
+      window.sessionStorage.setItem(primaryKey, jsonStr);
+    } catch (sessionErr) {}
+
+    // 2. Persist to localStorage (shared across tabs). If payload exceeds safe quota, prune only for localStorage
+    try {
+      if (jsonStr.length < 2500000) {
+        window.localStorage.setItem(primaryKey, jsonStr);
+        if (!editId) {
+          window.localStorage.setItem('srmart_publish_draft', jsonStr);
+        }
+      } else {
+        throw new Error('Payload exceeds localStorage single-item threshold');
       }
-      if (!editId) {
-        try { window.localStorage.setItem('srmart_publish_draft', jsonStr); } catch (e) {}
-      }
-    } else {
-      // Keep only lightweight remote URLs or text fields to avoid QuotaExceededError
-      // CRITICAL: Preserve exact array slot positions (do not filter) so photo indices never shift!
+    } catch (localQuotaErr) {
+      // Safe fallback for localStorage only: preserve exact array slot positions
       const textSafeDraft = {
         ...draftData,
         images: (draftData.images || []).map((img, idx) => {
@@ -145,19 +151,17 @@ export function savePublishDraft(userId, editId, draftData) {
           if (typeof orig === 'string' && !orig.startsWith('data:image/') && orig.length < 2048) {
             return orig;
           }
-          return '';
+          return img; // keep image rather than empty string if possible
         }),
         originalImages: (draftData.originalImages || []).map((img) => {
           if (typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048) {
             return img;
           }
-          return '';
+          return img;
         }),
       };
       const textJson = JSON.stringify(textSafeDraft);
-      for (const s of storages) {
-        try { s.setItem(primaryKey, textJson); } catch (e) {}
-      }
+      try { window.localStorage.setItem(primaryKey, textJson); } catch (e) {}
       if (!editId) {
         try { window.localStorage.setItem('srmart_publish_draft', textJson); } catch (e) {}
       }
