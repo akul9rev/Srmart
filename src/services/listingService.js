@@ -420,13 +420,16 @@ export const listingService = {
           if (edgeRes.ok) {
             const edgeJson = await edgeRes.json();
             if (edgeJson && Array.isArray(edgeJson.data)) {
-              return edgeJson.data.map((row) => listingService.transformListing(row));
+              if (edgeJson.data.length < 100) return edgeJson.data.map((row) => listingService.transformListing(row));
             }
           }
         } catch (edgeErr) { }
       }
 
-      const { data, error } = await supabase
+      const data = [];
+      const syncEnd = new Date().toISOString();
+      for (let offset = 0; ; offset += 100) {
+        const { data: batch, error } = await supabase
         .from('listings')
         .select(
           `
@@ -456,13 +459,14 @@ export const listingService = {
         `
         )
         .gt('updated_at', sinceTimestamp)
-        .order('updated_at', { ascending: false })
-        .limit(100);
+        .order('updated_at', { ascending: true }).order('id')
+        .lte('updated_at', syncEnd).range(offset, offset + 99);
 
-      if (error) {
-        console.warn('Delta sync notice:', error.message);
-        return null;
+        if (error) throw error;
+        data.push(...(batch || []));
+        if (batch.length < 100) break;
       }
+
 
       return (data || []).map((row) => listingService.transformListing(row));
     } catch (err) {
@@ -592,7 +596,7 @@ export const listingService = {
       return activeIdsCache;
     }
     if (!bypassCache) {
-      const sessionCached = getSessionCache('active_ids', ACTIVE_IDS_CACHE_TTL_MS);
+      const sessionCached = getSessionCache('active_ids_v2', ACTIVE_IDS_CACHE_TTL_MS);
       if (sessionCached && Array.isArray(sessionCached)) {
         activeIdsCache = sessionCached;
         activeIdsCacheTime = now;
@@ -606,7 +610,7 @@ export const listingService = {
           const edgeRes = await fetch('/api/active-ids', bypassCache ? { headers: { 'Cache-Control': 'no-cache' } } : {});
           if (edgeRes.ok) {
             const ids = await edgeRes.json();
-            if (Array.isArray(ids)) {
+            if (Array.isArray(ids) && ids.length < 1000) {
               activeIdsCache = ids;
               activeIdsCacheTime = now;
               return ids;
@@ -615,21 +619,17 @@ export const listingService = {
         } catch (edgeErr) { }
       }
 
-      const { data, error } = await supabase
-        .from('listings')
-        .select('id')
-        .eq('status', 'available')
-        .limit(1000);
-
-      if (error) {
-        console.warn('Active IDs sync notice:', error.message);
-        return null;
+      const result = [];
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await supabase.from('listings').select('id')
+          .eq('status', 'available').order('id').range(offset, offset + 499);
+        if (error) throw error;
+        result.push(...data.map(row => String(row.id)));
+        if (data.length < 500) break;
       }
-
-      const result = (data || []).map((row) => String(row.id));
       activeIdsCache = result;
       activeIdsCacheTime = now;
-      setSessionCache('active_ids', result);
+      setSessionCache('active_ids_v2', result);
       return result;
     } catch (err) {
       console.warn('Active IDs sync error:', err);
@@ -1391,115 +1391,11 @@ export const listingService = {
     let finalUrls = [];
 
     if (updatedFields.images && updatedFields.images.length > 0) {
-      // Fetch existing listing images before replacing to detect orphaned/removed photos
-      const { data: existingImgRows, error: imageReadError } = await supabase
-        .from('listing_images')
-        .select('id, image_url, sort_order')
-        .eq('listing_id', targetUuid)
-        .order('sort_order', { ascending: true })
-        .limit(10);
-      if (imageReadError) throw imageReadError;
-
-      // Deduplicate incoming images array with normalized canonical URLs
-      const rawIncoming = updatedFields.images;
-      const dedupedIncoming = [];
-      const seenIncoming = new Set();
-      for (const img of rawIncoming) {
-        if (img) {
-          const norm = typeof img === 'string' && img.startsWith('http') ? this.normalizeStorageUrl(img) : img;
-          if (!seenIncoming.has(norm)) {
-            seenIncoming.add(norm);
-            dedupedIncoming.push(norm);
-          }
-        }
-      }
-
-      finalUrls = await this.uploadImages(activeUser.id, dedupedIncoming, uploadCache);
-      if (finalUrls.length !== dedupedIncoming.length) throw new Error('A listing photo could not be uploaded. Please retry.');
-      if (finalUrls.length > 0) {
-        // Strictly unique canonical URLs to avoid duplicate rows in listing_images
-        const canonicalFinalUrls = finalUrls.map((u) => this.normalizeStorageUrl(u));
-        const targetUrls = Array.from(new Set(canonicalFinalUrls)).slice(0, 5);
-        const existingRows = Array.isArray(existingImgRows) ? existingImgRows : [];
-
-        // Compare existing database rows with targetUrls using canonical storage URLs
-        const existingUrls = existingRows.map((r) => this.normalizeStorageUrl(r.image_url));
-        const isIdentical = existingUrls.length === targetUrls.length &&
-          existingUrls.every((u, idx) => u === targetUrls[idx]);
-
-        // Only perform mutations on listing_images if photos actually changed!
-        if (!isIdentical) {
-          const existingByUrl = new Map();
-          existingRows.forEach((r) => {
-            const normUrl = this.normalizeStorageUrl(r?.image_url);
-            if (normUrl && !existingByUrl.has(normUrl)) {
-              existingByUrl.set(normUrl, r);
-            }
-          });
-
-          const targetUrlsSet = new Set(targetUrls);
-          const rowsToRemove = existingRows.filter((r) => {
-            const normUrl = this.normalizeStorageUrl(r?.image_url);
-            return normUrl && !targetUrlsSet.has(normUrl);
-          });
-          const rowsToUpdate = [];
-          const recordsToInsert = [];
-
-          targetUrls.forEach((url, newSortOrder) => {
-            const existingRow = existingByUrl.get(url);
-            if (existingRow) {
-              if (existingRow.sort_order !== newSortOrder) {
-                rowsToUpdate.push({ id: existingRow.id, sort_order: newSortOrder });
-              }
-            } else {
-              recordsToInsert.push({
-                listing_id: targetUuid,
-                image_url: url,
-                sort_order: newSortOrder,
-              });
-            }
-          });
-
-          // 1. Remove rows explicitly deleted or replaced by the user from this listing FIRST!
-          // Deleting first vacates sort orders and drops count so unique constraints & max limit triggers never collide!
-          if (rowsToRemove.length > 0) {
-            const idsToRemove = rowsToRemove.map((r) => r.id);
-            const { error: delErr } = await supabase
-              .from('listing_images')
-              .delete()
-              .in('id', idsToRemove);
-            if (delErr) throw delErr;
-          }
-
-          // 2. Two-pass sort_order update on surviving image rows to eliminate unique index collisions:
-          // Pass 1: Temporarily shift changing rows to a high offset (1000 + i) so they vacate low sort orders (0..9)
-          for (let i = 0; i < rowsToUpdate.length; i++) {
-            const item = rowsToUpdate[i];
-            const { error: tempErr } = await supabase
-              .from('listing_images')
-              .update({ sort_order: 1000 + i })
-              .eq('id', item.id);
-            if (tempErr) throw tempErr;
-          }
-
-          // Pass 2: Set final target sort_order (0, 1, 2...)
-          for (const item of rowsToUpdate) {
-            const { error: finalErr } = await supabase
-              .from('listing_images')
-              .update({ sort_order: item.sort_order })
-              .eq('id', item.id);
-            if (finalErr) throw finalErr;
-          }
-
-          // 3. Insert any newly added or cropped image rows (now that old rows are removed and sort orders vacated!)
-          if (recordsToInsert.length > 0) {
-            const { error: insErr } = await supabase
-              .from('listing_images')
-              .insert(recordsToInsert);
-            if (insErr) throw insErr;
-          }
-        }
-      }
+      const sources = [...new Set(updatedFields.images.map(image =>
+        typeof image === 'string' && image.startsWith('http') ? this.normalizeStorageUrl(image) : image
+      ).filter(Boolean))];
+      finalUrls = await this.uploadImages(activeUser.id, sources, uploadCache);
+      if (finalUrls.length !== sources.length) throw new Error('A listing photo could not be uploaded. Please retry.');
     }
 
     // 2. Also upload and persist coverImage & original uncropped images if provided in specifications (reusing URLs without duplicate uploads)
@@ -1604,21 +1500,126 @@ export const listingService = {
       dbPayload.updated_at = new Date().toISOString();
     }
 
-    const { data, error } = await supabase
-      .from('listings')
-      .update(dbPayload)
-      .eq('id', targetUuid)
-      .select(LISTING_DETAIL_FIELDS)
-      .single();
+    let rpcSuccess = false;
+    try {
+      const { data: rpcData, error: rpcErr } = await supabase.rpc('save_listing_atomically', {
+        p_id: targetUuid,
+        p_patch: dbPayload,
+        p_images: Array.isArray(updatedFields.images) ? finalUrls : null,
+      });
 
-    if (error) {
-      console.error('Supabase updateListing error:', error);
-      throw error;
+      if (!rpcErr) {
+        rpcSuccess = true;
+      } else if (rpcErr.code !== 'PGRST202') {
+        console.error('Supabase updateListing RPC error:', rpcErr);
+        throw rpcErr;
+      }
+    } catch (rpcCallErr) {
+      if (rpcCallErr?.code !== 'PGRST202') throw rpcCallErr;
+    }
+
+    if (!rpcSuccess) {
+      // Graceful fallback: perform verified direct mutations when atomic RPC has not been migrated yet
+      if (finalUrls && finalUrls.length > 0) {
+        const canonicalFinalUrls = finalUrls.map((u) => this.normalizeStorageUrl(u));
+        const targetUrls = Array.from(new Set(canonicalFinalUrls)).slice(0, 5);
+        const { data: existingImgRows } = await supabase
+          .from('listing_images')
+          .select('id, image_url, sort_order')
+          .eq('listing_id', targetUuid)
+          .order('sort_order', { ascending: true })
+          .limit(10);
+
+        const existingRows = Array.isArray(existingImgRows) ? existingImgRows : [];
+        const existingUrls = existingRows.map((r) => this.normalizeStorageUrl(r.image_url));
+        const isIdentical = existingUrls.length === targetUrls.length &&
+          existingUrls.every((u, idx) => u === targetUrls[idx]);
+
+        if (!isIdentical) {
+          const existingByUrl = new Map();
+          existingRows.forEach((r) => {
+            const normUrl = this.normalizeStorageUrl(r?.image_url);
+            if (normUrl && !existingByUrl.has(normUrl)) {
+              existingByUrl.set(normUrl, r);
+            }
+          });
+
+          const targetUrlsSet = new Set(targetUrls);
+          const rowsToRemove = existingRows.filter((r) => {
+            const normUrl = this.normalizeStorageUrl(r?.image_url);
+            return normUrl && !targetUrlsSet.has(normUrl);
+          });
+          const rowsToUpdate = [];
+          const recordsToInsert = [];
+
+          targetUrls.forEach((url, newSortOrder) => {
+            const existingRow = existingByUrl.get(url);
+            if (existingRow) {
+              if (existingRow.sort_order !== newSortOrder) {
+                rowsToUpdate.push({ id: existingRow.id, sort_order: newSortOrder });
+              }
+            } else {
+              recordsToInsert.push({
+                listing_id: targetUuid,
+                image_url: url,
+                sort_order: newSortOrder,
+              });
+            }
+          });
+
+          // 1. Remove rows explicitly deleted or replaced FIRST to vacate unique sort_orders
+          if (rowsToRemove.length > 0) {
+            const idsToRemove = rowsToRemove.map((r) => r.id);
+            const { error: delErr } = await supabase
+              .from('listing_images')
+              .delete()
+              .in('id', idsToRemove);
+            if (delErr) throw delErr;
+          }
+
+          // 2. Two-pass sort_order update on surviving image rows
+          for (let i = 0; i < rowsToUpdate.length; i++) {
+            const item = rowsToUpdate[i];
+            const { error: tempErr } = await supabase
+              .from('listing_images')
+              .update({ sort_order: 1000 + i })
+              .eq('id', item.id);
+            if (tempErr) throw tempErr;
+          }
+
+          for (const item of rowsToUpdate) {
+            const { error: finalErr } = await supabase
+              .from('listing_images')
+              .update({ sort_order: item.sort_order })
+              .eq('id', item.id);
+            if (finalErr) throw finalErr;
+          }
+
+          // 3. Insert newly added / cropped photos
+          if (recordsToInsert.length > 0) {
+            const { error: insErr } = await supabase
+              .from('listing_images')
+              .insert(recordsToInsert);
+            if (insErr) throw insErr;
+          }
+        }
+      }
+
+      // Update listings table
+      const { error: updateErr } = await supabase
+        .from('listings')
+        .update(dbPayload)
+        .eq('id', targetUuid);
+
+      if (updateErr) {
+        console.error('Supabase updateListing error:', updateErr);
+        throw updateErr;
+      }
     }
 
     this.invalidateListingCache(targetUuid);
     if (listingId && listingId !== targetUuid) this.invalidateListingCache(listingId);
-    return this.transformListing(data);
+    return this.getListingBySlug(targetUuid, true);
   },
 
   async deleteListing(listingId) {

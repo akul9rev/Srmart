@@ -53,6 +53,7 @@ export async function runSoldListingCleanup(supabaseClient = null) {
       title,
       status,
       sold_at,
+      updated_at,
       auto_delete_at,
       cover_image_url,
       specifications,
@@ -63,7 +64,7 @@ export async function runSoldListingCleanup(supabaseClient = null) {
     `)
     .eq('status', 'sold')
     .not('auto_delete_at', 'is', null)
-    .lte('auto_delete_at', nowIso);
+    .lte('auto_delete_at', nowIso).order('id').limit(100);
 
   if (fetchErr) {
     console.error('[CLEANUP] Failed to query expired sold listings:', fetchErr);
@@ -77,6 +78,7 @@ export async function runSoldListingCleanup(supabaseClient = null) {
 
   console.log(`[CLEANUP] Found ${expiredListings.length} expired sold listing(s) eligible for photo cleanup.`);
 
+  const failures = [];
   let cleanedCount = 0;
   let totalPhotosRemoved = 0;
 
@@ -96,12 +98,23 @@ export async function runSoldListingCleanup(supabaseClient = null) {
 
       console.log(`[CLEANUP] Processing expired listing: ${listing.id} ("${listing.title}")`);
 
+      const claimTime = new Date().toISOString();
+      if (Date.parse(listing.specifications?._cleanup_claim) > Date.now() - 3600000) continue;
+      const { data: claimed, error: claimError } = await client.from('listings')
+        .update({ specifications: { ...listing.specifications, _cleanup_claim: claimTime } })
+        .eq('id', listing.id).eq('status', 'sold')
+        .eq('updated_at', listing.updated_at)
+        .eq('auto_delete_at', listing.auto_delete_at).select('id').maybeSingle();
+      if (claimError) throw claimError;
+      if (!claimed) continue;
+
       // 3. Collect storage paths from image_url and specifications (Strictly isolated to seller_id folder)
       const storagePaths = [];
       const marker = '/storage/v1/object/public/listing-images/';
       const renderMarker = '/storage/v1/render/image/public/listing-images/';
       const signMarker = '/storage/v1/object/sign/listing-images/';
       const expectedPrefix = listing.seller_id ? `${listing.seller_id}/` : null;
+      if (!expectedPrefix) throw new Error('Seller identity required for cleanup');
 
       const candidateUrls = [];
       if (Array.isArray(listing.images)) {
@@ -165,7 +178,7 @@ export async function runSoldListingCleanup(supabaseClient = null) {
           .remove(storagePaths);
 
         if (storageErr) {
-          console.error(`[CLEANUP] Storage file removal notice for listing ${listing.id}:`, storageErr);
+          throw storageErr;
         } else {
           totalPhotosRemoved += storagePaths.length;
           console.log(`[CLEANUP] Successfully deleted storage files:`, storagePaths);
@@ -179,12 +192,13 @@ export async function runSoldListingCleanup(supabaseClient = null) {
         .eq('listing_id', listing.id);
 
       if (dbImgErr) {
-        console.error(`[CLEANUP] Error deleting listing_images records for ${listing.id}:`, dbImgErr);
+        throw dbImgErr;
       }
 
       // 6. Purge image fields from specifications and clear auto_delete_at (leaves status as 'sold' in seller's My Space)
       const rawSpecs = specs && typeof specs === 'object' ? specs : {};
       const cleanedSpecs = { ...rawSpecs };
+      delete cleanedSpecs._cleanup_claim;
       delete cleanedSpecs.coverImage;
       delete cleanedSpecs.cover_image;
       delete cleanedSpecs.originalImages;
@@ -204,25 +218,27 @@ export async function runSoldListingCleanup(supabaseClient = null) {
           },
           updated_at: new Date().toISOString()
         })
-        .eq('id', listing.id);
+        .eq('id', listing.id).eq('specifications->>_cleanup_claim', claimTime).select('id').single();
 
       if (updateErr) {
-        console.error(`[CLEANUP] Failed to update listing ${listing.id}:`, updateErr);
+        throw updateErr;
       } else {
         cleanedCount++;
         console.log(`[CLEANUP] Successfully purged storage photos for listing ${listing.id}. Chat history preserved.`);
       }
     } catch (itemErr) {
+      failures.push(itemErr);
       console.error(`[CLEANUP] Error cleaning listing ${listing.id}:`, itemErr);
     }
   }
 
   console.log(`[CLEANUP] Finished run. Deleted ${cleanedCount} listing(s) and removed ${totalPhotosRemoved} photo(s).`);
+  if (failures.length) throw new AggregateError(failures, 'Sold photo cleanup incomplete');
   return { cleanedCount, photosRemoved: totalPhotosRemoved };
 }
 
 // Direct CLI invocation
-if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}`) {
+if (import.meta.url === `file://${(process.argv[1] || '').replace(/\\/g, '/')}`) {
   runSoldListingCleanup()
     .then((res) => {
       console.log('[CLEANUP] Success:', res);

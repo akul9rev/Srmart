@@ -6,11 +6,10 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
-import dotenv from 'dotenv';
-dotenv?.config?.();
+try { process.loadEnvFile?.('.env'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!supabaseUrl || !key) {
   console.error('[STORAGE PURGE] Missing SUPABASE_URL or API key in environment.');
@@ -50,27 +49,48 @@ function extractStoragePath(url, bucket = 'listing-images') {
   return null;
 }
 
+async function listAll(path) {
+  const result = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await supabase.storage.from('listing-images').list(path, { limit: 500, offset, sortBy: { column: 'name', order: 'asc' } });
+    if (error || !Array.isArray(data)) throw error || new Error('Incomplete storage read');
+    result.push(...data);
+    if (data.length < 500) return result;
+  }
+}
+
+async function readAll(table, columns) {
+  const rows = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await supabase.from(table).select(columns).order('id').range(offset, offset + 499);
+    if (error || !Array.isArray(data)) throw error || new Error('Incomplete reference read');
+    rows.push(...data);
+    if (data.length < 500) return rows;
+  }
+}
+
 async function purgeOrphanedFiles() {
   console.log('[STORAGE PURGE] Fetching active references from database...');
 
   const activePaths = new Set();
 
   // 1. Profiles
-  const { data: profiles } = await supabase.from('profiles').select('avatar_url').not('avatar_url', 'is', null);
+  const profiles = await readAll('profiles', 'id, avatar_url');
   (profiles || []).forEach((p) => {
     const pth = extractStoragePath(p.avatar_url);
     if (pth) activePaths.add(pth);
   });
 
   // 2. Listing images
-  const { data: listingImages } = await supabase.from('listing_images').select('image_url, storage_path');
+  const listingImages = await readAll('listing_images', 'id, image_url, storage_path');
   (listingImages || []).forEach((img) => {
-    const pth = img.storage_path || extractStoragePath(img.image_url);
+    if (img.storage_path) activePaths.add(img.storage_path);
+    const pth = extractStoragePath(img.image_url);
     if (pth) activePaths.add(pth);
   });
 
   // 3. Listings cover_image_url and specifications
-  const { data: listings } = await supabase.from('listings').select('cover_image_url, specifications');
+  const listings = await readAll('listings', 'id, cover_image_url, specifications');
   (listings || []).forEach((l) => {
     if (l.cover_image_url) {
       const pth = extractStoragePath(l.cover_image_url);
@@ -104,11 +124,7 @@ async function purgeOrphanedFiles() {
   console.log(`[STORAGE PURGE] Found ${activePaths.size} active referenced storage paths.`);
 
   // 4. List folders in bucket 'listing-images'
-  const { data: topFolders, error: listErr } = await supabase.storage.from('listing-images').list('', { limit: 1000 });
-  if (listErr) {
-    console.error('[STORAGE PURGE] Failed to list root of listing-images bucket:', listErr.message);
-    return;
-  }
+  const topFolders = await listAll('');
 
   let totalScanned = 0;
   let totalPurged = 0;
@@ -117,8 +133,7 @@ async function purgeOrphanedFiles() {
     // If it's a folder (user ID)
     if (!item.id && item.name) {
       const folderName = item.name;
-      const { data: files } = await supabase.storage.from('listing-images').list(folderName, { limit: 1000 });
-      
+      const files = await listAll(folderName);
       const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
       const now = Date.now();
 
@@ -129,7 +144,7 @@ async function purgeOrphanedFiles() {
         const fileCreatedAt = f.created_at ? new Date(f.created_at).getTime() : null;
         const isRecent = fileCreatedAt && (now - fileCreatedAt < TWENTY_FOUR_HOURS_MS);
 
-        if (!isRecent && !activePaths.has(fullPath)) {
+        if (f.id && fileCreatedAt && !isRecent && !activePaths.has(fullPath)) {
           orphanedInFolder.push(fullPath);
         }
       }
@@ -137,17 +152,18 @@ async function purgeOrphanedFiles() {
       // Also check subfolders like `chat/`
       const chatSub = (files || []).find((f) => f.name === 'chat');
       if (chatSub && !chatSub.id) {
-        const { data: chatFiles } = await supabase.storage.from('listing-images').list(`${folderName}/chat`, { limit: 1000 });
+        const chatFiles = await listAll(`${folderName}/chat`);
         for (const cf of chatFiles || []) {
           totalScanned++;
           const chatPath = `${folderName}/chat/${cf.name}`;
           const chatCreatedAt = cf.created_at ? new Date(cf.created_at).getTime() : null;
           const isChatRecent = chatCreatedAt && (now - chatCreatedAt < TWENTY_FOUR_HOURS_MS);
 
-          if (!isChatRecent) {
+          if (cf.id && chatCreatedAt && !isChatRecent) {
             // Check if referenced in messages
-            const { count } = await supabase.from('messages').select('id', { count: 'exact', head: true }).like('text', `%${cf.name}%`);
-            if (!count || count === 0) {
+            const { count, error } = await supabase.from('messages').select('id', { count: 'exact', head: true }).like('text', `%${cf.name}%`);
+            if (error) throw error;
+            if (count === 0) {
               orphanedInFolder.push(chatPath);
             }
           }
@@ -171,4 +187,5 @@ async function purgeOrphanedFiles() {
 
 purgeOrphanedFiles().catch((err) => {
   console.error('[STORAGE PURGE] Error:', err);
+  process.exitCode = 1;
 });

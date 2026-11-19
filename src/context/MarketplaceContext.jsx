@@ -5533,6 +5533,7 @@ export function MarketplaceProvider({ children }) {
         let activeIds = null;
         if (silent && !bypassCache && hasCachedProducts && lastSyncIso && isSyncValid) {
           // Query delta listings first (transfers only items created or updated since last visit; 20 bytes if nothing changed)
+          const deltaStartedAt = new Date().toISOString();
           const delta = await listingService.getDeltaListings(lastSyncIso);
           if ((Array.isArray(delta) && delta.length > 0) || !totalListingsCount) {
             activeIds = await listingService.getActiveListingIds();
@@ -5544,7 +5545,7 @@ export function MarketplaceProvider({ children }) {
           }
 
           if (Array.isArray(delta)) {
-            const nextSyncIso = new Date().toISOString();
+            const nextSyncIso = deltaStartedAt;
             try {
               localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
               localStorage.setItem('srmart_listings_last_fetch', String(now));
@@ -5687,9 +5688,10 @@ export function MarketplaceProvider({ children }) {
         feedPulseRef.current = pulse;
         const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
         if (lastSyncIso) {
+          const deltaStartedAt = new Date().toISOString();
           const delta = await listingService.getDeltaListings(lastSyncIso);
           if (Array.isArray(delta) && delta.length > 0) {
-            const nextSyncIso = new Date().toISOString();
+            const nextSyncIso = deltaStartedAt;
             try {
               localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
               localStorage.setItem('srmart_listings_last_fetch', String(Date.now()));
