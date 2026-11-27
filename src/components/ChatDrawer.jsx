@@ -123,13 +123,14 @@ export default function ChatDrawer({ onNavigate }) {
     if (wasChatDrawerOpenRef.current && !isChatDrawerOpen) {
       const panel = chatDrawerPanelRef.current;
       const active = typeof document !== 'undefined' ? document.activeElement : null;
+      const shouldRestore = !active || active === document.body || (panel && panel.contains(active));
       if (panel && active && panel.contains(active)) {
         try {
           active.blur();
         } catch {}
       }
       const btn = openMessagesBtnRef.current;
-      if (btn && typeof btn.focus === 'function' && btn.offsetParent !== null) {
+      if (shouldRestore && btn && typeof btn.focus === 'function' && btn.getClientRects().length > 0) {
         requestAnimationFrame(() => btn.focus());
       }
     }

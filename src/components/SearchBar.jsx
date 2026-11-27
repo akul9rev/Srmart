@@ -132,77 +132,103 @@ export default function SearchBar({ placeholder, showCount = true }) {
         )}
       </div>
 
-      {/* Category Pills Row with Overlapping Floating Scroll Arrows */}
-      <div className="relative w-full">
-        {/* Overlapping Left Arrow */}
-        {canScrollLeft && (
-          <button
-            type="button"
-            onClick={() => scrollPills('left')}
-            className="absolute left-0 top-1/2 -translate-y-1/2 z-10 flex flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.18)] text-black hover:bg-black hover:text-white active:scale-95 transition-all cursor-pointer border border-black/15 text-lg font-bold select-none"
-            aria-label="Scroll categories left"
-          >
-            ‹
-          </button>
-        )}
+      {/* Category Pills Row: Pinned "All" + Horizontally Scrollable Categories */}
+      <div className="w-full flex items-center gap-2">
+        {(() => {
+          const isAllActive = selectedCategory === 'All';
+          return (
+            <button
+              type="button"
+              data-category="All"
+              data-active={isAllActive ? "true" : "false"}
+              onClick={() => {
+                setSelectedCategory('All');
+                try {
+                  sessionStorage.removeItem('srmart_selected_category');
+                  if (typeof window !== 'undefined') {
+                    const url = new URL(window.location.href);
+                    if (url.pathname === '/browse') {
+                      url.searchParams.delete('category');
+                      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+                    }
+                  }
+                } catch {}
+              }}
+              className={`px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer flex-shrink-0 ${
+                isAllActive
+                  ? 'bg-black text-[#70D100] shadow-md scale-105 border border-black font-semibold'
+                  : 'bg-white text-black/70 hover:text-black border border-black/10 hover:border-black/30'
+              }`}
+            >
+              All
+            </button>
+          );
+        })()}
 
-        {/* Scrollable Container (Full Width, Underneath Arrows) */}
-        <div
-          ref={pillsRef}
-          className="w-full flex items-center gap-2 overflow-x-auto py-1 no-scrollbar scroll-smooth"
-          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-        >
-          {CATEGORIES.map((category) => {
-            const isActive = selectedCategory === category;
-            return (
-              <button
-                key={category}
-                data-category={category}
-                data-active={isActive ? "true" : "false"}
-                onClick={() => {
-                  setSelectedCategory(category);
-                  try {
-                    if (category && category !== 'All') {
+        <div className="relative flex-1 min-w-0">
+          {/* Overlapping Left Arrow */}
+          {canScrollLeft && (
+            <button
+              type="button"
+              onClick={() => scrollPills('left')}
+              className="absolute left-0 top-1/2 -translate-y-1/2 z-10 flex flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.18)] text-black hover:bg-black hover:text-white active:scale-95 transition-all cursor-pointer border border-black/15 text-lg font-bold select-none"
+              aria-label="Scroll categories left"
+            >
+              ‹
+            </button>
+          )}
+
+          {/* Scrollable Container (Full Width, Underneath Arrows) */}
+          <div
+            ref={pillsRef}
+            className="w-full flex items-center gap-2 overflow-x-auto py-1 no-scrollbar scroll-smooth"
+            style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+          >
+            {CATEGORIES.filter((c) => c !== 'All').map((category) => {
+              const isActive = selectedCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  data-category={category}
+                  data-active={isActive ? "true" : "false"}
+                  onClick={() => {
+                    setSelectedCategory(category);
+                    try {
                       sessionStorage.setItem('srmart_selected_category', category);
-                    } else {
-                      sessionStorage.removeItem('srmart_selected_category');
-                    }
-                    if (typeof window !== 'undefined') {
-                      const url = new URL(window.location.href);
-                      if (url.pathname === '/browse') {
-                        if (category && category !== 'All') {
+                      if (typeof window !== 'undefined') {
+                        const url = new URL(window.location.href);
+                        if (url.pathname === '/browse') {
                           url.searchParams.set('category', category);
-                        } else {
-                          url.searchParams.delete('category');
+                          window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
                         }
-                        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
                       }
-                    }
-                  } catch {}
-                }}
-                className={`px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer flex-shrink-0 ${
-                  isActive
-                    ? 'bg-black text-[#70D100] shadow-md scale-105 border border-black font-semibold'
-                    : 'bg-white text-black/70 hover:text-black border border-black/10 hover:border-black/30'
-                }`}
-              >
-                {category}
-              </button>
-            );
-          })}
-        </div>
+                    } catch {}
+                  }}
+                  className={`px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer flex-shrink-0 ${
+                    isActive
+                      ? 'bg-black text-[#70D100] shadow-md scale-105 border border-black font-semibold'
+                      : 'bg-white text-black/70 hover:text-black border border-black/10 hover:border-black/30'
+                  }`}
+                >
+                  {category}
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Overlapping Right Arrow */}
-        {canScrollRight && (
-          <button
-            type="button"
-            onClick={() => scrollPills('right')}
-            className="absolute right-0 top-1/2 -translate-y-1/2 z-10 flex flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.18)] text-black hover:bg-black hover:text-white active:scale-95 transition-all cursor-pointer border border-black/15 text-lg font-bold select-none"
-            aria-label="Scroll categories right"
-          >
-            ›
-          </button>
-        )}
+          {/* Overlapping Right Arrow */}
+          {canScrollRight && (
+            <button
+              type="button"
+              onClick={() => scrollPills('right')}
+              className="absolute right-0 top-1/2 -translate-y-1/2 z-10 flex flex-shrink-0 w-8 h-8 items-center justify-center rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.18)] text-black hover:bg-black hover:text-white active:scale-95 transition-all cursor-pointer border border-black/15 text-lg font-bold select-none"
+              aria-label="Scroll categories right"
+            >
+              ›
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Results Count Banner */}
