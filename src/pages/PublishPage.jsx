@@ -19,6 +19,13 @@ import {
   clearPublishDraft,
 } from '../utils/publishDraftStorage';
 
+const cleanRupeeInput = (val) => String(val ?? '').replace(/[₹,\s]/g, '').slice(0, 12);
+const formatWholeRupees = (val) => {
+  const raw = cleanRupeeInput(val);
+  if (!raw) return '';
+  return /^\d+$/.test(raw) ? Number(raw).toLocaleString('en-IN') : raw;
+};
+
 function FieldError({ error, id, className = "mt-1.5" }) {
   if (!error) return null;
   return (
@@ -1436,13 +1443,24 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       errs.category = 'Please select a valid category.';
     }
 
-    const rawPrice = String(price ?? '').replace(/[₹,\s]/g, '').trim();
+    const rawPrice = cleanRupeeInput(price).trim();
     if (!rawPrice) {
       errs.price = 'Please enter a valid price in ₹.';
     } else if (!/^\d+$/.test(rawPrice)) {
       errs.price = 'Please enter whole rupees only (no decimals, negative signs, or letters).';
     } else if (Number(rawPrice) > 1000000) {
       errs.price = 'Price cannot exceed ₹10,00,000 (₹10 lakh).';
+    }
+
+    if (category === 'Flat Deals') {
+      const rawBrokerage = cleanRupeeInput(brokerage).trim();
+      if (rawBrokerage && !/^\d+$/.test(rawBrokerage)) {
+        errs.brokerage = 'Please enter whole rupees only (no decimals, negative signs, or letters).';
+      }
+      const rawDeposit = cleanRupeeInput(securityDeposit).trim();
+      if (rawDeposit && !/^\d+$/.test(rawDeposit)) {
+        errs.securityDeposit = 'Please enter whole rupees only (no decimals, negative signs, or letters).';
+      }
     }
 
     if (!description.trim()) {
@@ -2814,13 +2832,9 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                     type="text"
                     inputMode="numeric"
                     maxLength={12}
-                    value={(() => {
-                      const raw = String(price ?? '').replace(/[₹,\s]/g, '');
-                      if (!raw) return '';
-                      return /^\d+$/.test(raw) ? Number(raw).toLocaleString('en-IN') : raw;
-                    })()}
+                    value={formatWholeRupees(price)}
                     onChange={(e) => {
-                      const cleaned = e.target.value.replace(/[₹,\s]/g, '').slice(0, 12);
+                      const cleaned = cleanRupeeInput(e.target.value);
                       setPrice(cleaned);
                       if (cleaned && !/^\d+$/.test(cleaned)) {
                         setErrors((prev) => ({ ...prev, price: 'Please enter whole rupees only (no decimals, negative signs, or letters).' }));
@@ -3028,35 +3042,58 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#171914] p-4 rounded-2xl border border-white/10">
                   <div>
-                    <label className="block text-xs uppercase text-white/70 mb-1.5 font-medium">Brokerage (₹) *</label>
+                    <label htmlFor="publish-brokerage" className="block text-xs uppercase text-white/70 mb-1.5 font-medium">Brokerage (₹) *</label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-white/40 text-xs font-unica">₹</span>
                       <input
+                        id="publish-brokerage"
                         type="text"
                         inputMode="numeric"
-                        value={brokerage !== '' && brokerage !== null && brokerage !== undefined ? Number(String(brokerage).replace(/\D/g, '')).toLocaleString('en-IN') : ''}
-                        onChange={(e) => setBrokerage(e.target.value.replace(/\D/g, ''))}
+                        maxLength={12}
+                        value={formatWholeRupees(brokerage)}
+                        onChange={(e) => {
+                          const cleaned = cleanRupeeInput(e.target.value);
+                          setBrokerage(cleaned);
+                          if (cleaned && !/^\d+$/.test(cleaned)) {
+                            setErrors((prev) => ({ ...prev, brokerage: 'Please enter whole rupees only (no decimals, negative signs, or letters).' }));
+                          } else if (errors.brokerage) {
+                            setErrors((prev) => ({ ...prev, brokerage: null }));
+                          }
+                        }}
+                        aria-invalid={Boolean(errors.brokerage)}
+                        aria-describedby={errors.brokerage ? 'publish-brokerage-error' : undefined}
                         placeholder="0"
-                        className="w-full bg-black border border-white/15 rounded-xl pl-7 pr-3 py-2 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#70D100]"
+                        className={`w-full bg-black border rounded-xl pl-7 pr-3 py-2 text-xs text-white placeholder:text-white/30 outline-none ${errors.brokerage ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'}`}
                       />
                     </div>
+                    {errors.brokerage && <FieldError id="publish-brokerage-error" error={errors.brokerage} />}
                   </div>
                   <div>
-                    <label className="block text-xs uppercase text-white/70 mb-1.5 font-medium">Security Deposit (₹)</label>
+                    <label htmlFor="publish-security-deposit" className="block text-xs uppercase text-white/70 mb-1.5 font-medium">Security Deposit (₹)</label>
                     <div className="relative">
                       <span className="absolute left-3 top-2.5 text-white/40 text-xs font-unica">₹</span>
                       <input
+                        id="publish-security-deposit"
                         type="text"
                         inputMode="numeric"
-                        value={(() => {
-                          const digits = String(securityDeposit ?? '').replace(/\D/g, '');
-                          return digits ? Number(digits).toLocaleString('en-IN') : '';
-                        })()}
-                        onChange={(e) => setSecurityDeposit(e.target.value.replace(/\D/g, ''))}
+                        maxLength={12}
+                        value={formatWholeRupees(securityDeposit)}
+                        onChange={(e) => {
+                          const cleaned = cleanRupeeInput(e.target.value);
+                          setSecurityDeposit(cleaned);
+                          if (cleaned && !/^\d+$/.test(cleaned)) {
+                            setErrors((prev) => ({ ...prev, securityDeposit: 'Please enter whole rupees only (no decimals, negative signs, or letters).' }));
+                          } else if (errors.securityDeposit) {
+                            setErrors((prev) => ({ ...prev, securityDeposit: null }));
+                          }
+                        }}
+                        aria-invalid={Boolean(errors.securityDeposit)}
+                        aria-describedby={errors.securityDeposit ? 'publish-deposit-error' : undefined}
                         placeholder="e.g. 25000"
-                        className="w-full bg-black border border-white/15 rounded-xl pl-7 pr-3 py-2 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#70D100]"
+                        className={`w-full bg-black border rounded-xl pl-7 pr-3 py-2 text-xs text-white placeholder:text-white/30 outline-none ${errors.securityDeposit ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'}`}
                       />
                     </div>
+                    {errors.securityDeposit && <FieldError id="publish-deposit-error" error={errors.securityDeposit} />}
                   </div>
                   <div>
                     <label className="block text-xs uppercase text-white/70 mb-1.5 font-medium">BHK Configuration *</label>
