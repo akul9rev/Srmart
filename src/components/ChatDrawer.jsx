@@ -114,6 +114,27 @@ export default function ChatDrawer({ onNavigate }) {
   const unreadSessionRef = useRef({ convId: null, unreadCount: 0, initialUnread: false });
   const isProgrammaticScrollRef = useRef(false);
   const dismissTimerRef = useRef(null);
+  const openMessagesBtnRef = useRef(null);
+  const chatDrawerPanelRef = useRef(null);
+  const wasChatDrawerOpenRef = useRef(isChatDrawerOpen);
+
+  // Restore keyboard focus to the opener button when closing the chat drawer
+  useEffect(() => {
+    if (wasChatDrawerOpenRef.current && !isChatDrawerOpen) {
+      const panel = chatDrawerPanelRef.current;
+      const active = typeof document !== 'undefined' ? document.activeElement : null;
+      if (panel && active && panel.contains(active)) {
+        try {
+          active.blur();
+        } catch {}
+      }
+      const btn = openMessagesBtnRef.current;
+      if (btn && typeof btn.focus === 'function' && btn.offsetParent !== null) {
+        requestAnimationFrame(() => btn.focus());
+      }
+    }
+    wasChatDrawerOpenRef.current = isChatDrawerOpen;
+  }, [isChatDrawerOpen]);
 
   // Clear unsent inputs on user sign out or switch
   useEffect(() => {
@@ -3149,6 +3170,8 @@ export default function ChatDrawer({ onNavigate }) {
     <>
       {/* FLOATING CHAT BUTTON */}
       <button
+        ref={openMessagesBtnRef}
+        type="button"
         onClick={toggleChatDrawer}
         aria-label="Open messages"
         className="hidden md:flex fixed bottom-6 right-6 z-40 items-center justify-center w-12 h-12 sm:w-14 sm:h-14 bg-[#0f110d] text-white border border-[#70D100]/60 rounded-full shadow-2xl hover:border-[#70D100] hover:scale-105 hover:shadow-[0_0_25px_rgba(112,209,0,0.35)] transition-all duration-300 ease-out cursor-pointer group"
@@ -3186,7 +3209,13 @@ export default function ChatDrawer({ onNavigate }) {
       )}
 
       {/* FLOATING CHAT DRAWER PANEL */}
-      <div 
+      <div
+        ref={chatDrawerPanelRef}
+        role="dialog"
+        aria-modal={isChatDrawerOpen ? 'true' : undefined}
+        aria-label="Messages"
+        aria-hidden={!isChatDrawerOpen}
+        inert={!isChatDrawerOpen}
         style={{
           ...(isMobile && isChatDrawerOpen ? {
             height: keyboardOffset > 0 

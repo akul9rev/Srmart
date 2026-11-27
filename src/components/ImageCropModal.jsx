@@ -763,7 +763,10 @@ function getCursorForTarget(target) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/90 backdrop-blur-sm overflow-hidden animate-fadeIn"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Crop and adjust photo"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-0 sm:p-4 bg-black/90 backdrop-blur-sm overflow-hidden animate-fadeIn"
       style={{
         paddingTop: 'max(8px, env(safe-area-inset-top, 8px))',
         paddingBottom: 'max(8px, env(safe-area-inset-bottom, 8px))',

@@ -499,7 +499,10 @@ export default function CoverViewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md select-none animate-fadeIn"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Adjust cover framing"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md select-none animate-fadeIn"
       style={{
         paddingTop: 'max(12px, env(safe-area-inset-top, 12px))',
         paddingBottom: 'max(12px, env(safe-area-inset-bottom, 12px))',

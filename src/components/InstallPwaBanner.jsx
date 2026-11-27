@@ -181,8 +181,28 @@ export default function InstallPwaBanner() {
     }
   })();
 
-  // NEVER render if running inside the installed standalone app, or if dismissed in this session
-  if (isStandalone || isRunningStandalone() || isSessionDismissed) {
+  const [hasOpenModal, setHasOpenModal] = useState(false);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const checkModalState = () => {
+      const bodyLocked = document.body?.style?.overflow === 'hidden';
+      const activeDialog = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+      setHasOpenModal(bodyLocked || activeDialog);
+    };
+    checkModalState();
+    const observer = new MutationObserver(checkModalState);
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['style'],
+      childList: true,
+      subtree: true,
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  // NEVER render if running inside the installed standalone app, dismissed in this session, or a modal/editor is open
+  if (isStandalone || isRunningStandalone() || isSessionDismissed || hasOpenModal) {
     return null;
   }
 
@@ -212,7 +232,7 @@ export default function InstallPwaBanner() {
   }
 
   return (
-    <div className="fixed bottom-[74px] sm:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-sm z-50 animate-fadeIn">
+    <div className="fixed bottom-[74px] sm:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-sm z-40 animate-fadeIn">
       <div className="bg-[#0f110d]/95 backdrop-blur-xl border border-[#70D100]/40 rounded-2xl p-3.5 shadow-[0_10px_35px_rgba(0,0,0,0.6)] flex items-center justify-between gap-3 text-white">
         
         {/* App Icon + Information */}

@@ -19,10 +19,10 @@ import {
   clearPublishDraft,
 } from '../utils/publishDraftStorage';
 
-function FieldError({ error, className = "mt-1.5" }) {
+function FieldError({ error, id, className = "mt-1.5" }) {
   if (!error) return null;
   return (
-    <p className={`text-red-400 text-xs flex items-center gap-1.5 font-medium animate-fadeIn ${className}`}>
+    <p id={id} role="alert" className={`text-red-400 text-xs flex items-center gap-1.5 font-medium animate-fadeIn ${className}`}>
       <svg
         className="w-3.5 h-3.5 shrink-0 text-red-400"
         viewBox="0 0 24 24"
@@ -124,6 +124,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
   // Discard edits confirmation modal state
   const [showDiscardConfirmModal, setShowDiscardConfirmModal] = useState(false);
+  const [discardConfirmMode, setDiscardConfirmMode] = useState('leave'); // 'leave' | 'inline'
   const [isCoverModalOpen, setIsCoverModalOpen] = useState(false);
 
   const handleNav = (path, e) => {
@@ -807,12 +808,22 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     pendingNavigationRef.current = null;
   };
 
+  const handleRequestInlineDiscard = () => {
+    setDiscardConfirmMode('inline');
+    setShowDiscardConfirmModal(true);
+  };
+
   const handleConfirmDiscardAndLeave = () => {
+    const mode = discardConfirmMode;
     setShowDiscardConfirmModal(false);
     if (editingItem) {
       handleDiscardEditDraft();
     } else {
       handleDiscardNewDraft();
+    }
+    if (mode === 'inline') {
+      pendingNavigationRef.current = null;
+      return;
     }
     const proceed = pendingNavigationRef.current;
     pendingNavigationRef.current = null;
@@ -844,6 +855,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
           return true;
         }
         pendingNavigationRef.current = onConfirmLeave;
+        setDiscardConfirmMode('leave');
         setShowDiscardConfirmModal(true);
         return false;
       });
@@ -1424,9 +1436,12 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       errs.category = 'Please select a valid category.';
     }
 
-    if (!String(price ?? '').trim() || isNaN(price) || Number(price) < 0) {
+    const rawPrice = String(price ?? '').replace(/[₹,\s]/g, '').trim();
+    if (!rawPrice) {
       errs.price = 'Please enter a valid price in ₹.';
-    } else if (Number(price) > 1000000) {
+    } else if (!/^\d+$/.test(rawPrice)) {
+      errs.price = 'Please enter whole rupees only (no decimals, negative signs, or letters).';
+    } else if (Number(rawPrice) > 1000000) {
       errs.price = 'Price cannot exceed ₹10,00,000 (₹10 lakh).';
     }
 
@@ -2447,7 +2462,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                 {showDiscardButton && (
                   <button
                     type="button"
-                    onClick={editingItem ? handleDiscardEditDraft : handleDiscardNewDraft}
+                    onClick={handleRequestInlineDiscard}
                     className="px-3.5 py-2 bg-red-500/15 hover:bg-red-500/25 text-white text-[11px] sm:text-xs font-semibold rounded-full border border-red-500/30 hover:border-red-500/50 whitespace-nowrap active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm group"
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400 group-hover:text-red-300">
@@ -2739,21 +2754,24 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             {/* 2. Title & Category */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
               <div id="field-title">
-                <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
+                <label htmlFor="publish-title" className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
                   {titleFieldInfo.label}
                 </label>
                 <input
+                  id="publish-title"
                   type="text"
                   value={title}
                   onChange={(e) => {
                     setTitle(e.target.value);
                     if (errors.title) setErrors((prev) => ({ ...prev, title: null }));
                   }}
+                  aria-invalid={Boolean(errors.title)}
+                  aria-describedby={errors.title ? 'publish-title-error' : undefined}
                   placeholder={titleFieldInfo.placeholder}
                   className={`w-full bg-[#171914] border rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${errors.title ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
                     }`}
                 />
-                {errors.title && <FieldError error={errors.title} />}
+                {errors.title && <FieldError id="publish-title-error" error={errors.title} />}
               </div>
 
               <div id="field-category">
@@ -2786,30 +2804,38 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             {/* 3. Price & Condition */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
               <div id="field-price">
-                <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
+                <label htmlFor="publish-price" className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
                   {category === 'Flat Deals' ? 'Monthly Rent (₹ / mo) *' : 'Price (₹) *'}
                 </label>
                 <div className="relative">
                   <span className="absolute left-4 top-3 text-white/50 font-unica">₹</span>
                   <input
+                    id="publish-price"
                     type="text"
                     inputMode="numeric"
-                    maxLength={10}
+                    maxLength={12}
                     value={(() => {
-                      const digits = String(price ?? '').replace(/\D/g, '');
-                      return digits ? Number(digits).toLocaleString('en-IN') : '';
+                      const raw = String(price ?? '').replace(/[₹,\s]/g, '');
+                      if (!raw) return '';
+                      return /^\d+$/.test(raw) ? Number(raw).toLocaleString('en-IN') : raw;
                     })()}
                     onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, '').slice(0, 8);
-                      setPrice(digits);
-                      if (errors.price) setErrors((prev) => ({ ...prev, price: null }));
+                      const cleaned = e.target.value.replace(/[₹,\s]/g, '').slice(0, 12);
+                      setPrice(cleaned);
+                      if (cleaned && !/^\d+$/.test(cleaned)) {
+                        setErrors((prev) => ({ ...prev, price: 'Please enter whole rupees only (no decimals, negative signs, or letters).' }));
+                      } else if (errors.price) {
+                        setErrors((prev) => ({ ...prev, price: null }));
+                      }
                     }}
+                    aria-invalid={Boolean(errors.price)}
+                    aria-describedby={errors.price ? 'publish-price-error' : undefined}
                     placeholder={category === 'Flat Deals' ? '12000' : '650'}
                     className={`w-full bg-[#171914] border rounded-xl pl-8 pr-4 py-3 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${errors.price ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
                       }`}
                   />
                 </div>
-                {errors.price && <FieldError error={errors.price} />}
+                {errors.price && <FieldError id="publish-price-error" error={errors.price} />}
               </div>
 
               <div>
@@ -3101,16 +3127,19 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
             {/* 4. Description */}
             <div id="field-description">
-              <label className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
+              <label htmlFor="publish-description" className="block text-xs uppercase tracking-wider text-white/70 mb-1.5 font-medium">
                 Description *
               </label>
               <textarea
+                id="publish-description"
                 rows="4"
                 value={description}
                 onChange={(e) => {
                   setDescription(e.target.value);
                   if (errors.description) setErrors((prev) => ({ ...prev, description: null }));
                 }}
+                aria-invalid={Boolean(errors.description)}
+                aria-describedby={errors.description ? 'publish-description-error' : undefined}
                 placeholder={
                   category === 'Flat Deals'
                     ? "Describe your flat deal (e.g. room amenities, AC/WiFi, kitchen setup, balcony, flatmates, nearby landmarks like Abode/Estancia, rules)."
@@ -3119,7 +3148,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                 className={`w-full bg-[#171914] border rounded-xl p-4 text-sm text-white placeholder:text-white/30 outline-none transition-colors resize-none custom-scrollbar min-h-[115px] ${errors.description ? 'border-red-500' : 'border-white/15 focus:border-[#70D100]'
                   }`}
               />
-              {errors.description && <FieldError error={errors.description} />}
+              {errors.description && <FieldError id="publish-description-error" error={errors.description} />}
             </div>
 
             {/* 5. Negotiable Checkbox */}
@@ -3141,7 +3170,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
               {showDiscardButton && (
                 <button
                   type="button"
-                  onClick={editingItem ? handleDiscardEditDraft : handleDiscardNewDraft}
+                  onClick={handleRequestInlineDiscard}
                   className="order-last sm:order-first flex-1 w-full py-4 px-3 sm:px-4 bg-red-500/15 hover:bg-red-500/25 text-white border border-red-500/30 hover:border-red-500/50 rounded-[39px] text-xs sm:text-sm font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95 group shadow-sm hover:shadow-[0_0_15px_rgba(239,68,68,0.2)]"
                 >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400 group-hover:text-red-300 transition-colors">
@@ -3262,7 +3291,11 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                 Discard Unsaved Changes?
               </h3>
               <p className="text-xs sm:text-sm text-white/60 leading-relaxed max-w-sm mx-auto">
-                You have unsaved changes to this listing. If you leave now, your changes will be discarded and will not be saved.
+                {discardConfirmMode === 'inline'
+                  ? (editingItem
+                      ? 'This will revert your unsaved edits and restore the published listing details.'
+                      : 'This will clear all entered details and photos from your current draft.')
+                  : 'You have unsaved changes to this listing. If you leave now, your changes will be discarded and will not be saved.'}
               </p>
             </div>
 
@@ -3285,7 +3318,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                   <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
                 </svg>
-                <span>Discard & Leave</span>
+                <span>{discardConfirmMode === 'inline' ? (editingItem ? 'Discard Edits' : 'Discard Draft') : 'Discard & Leave'}</span>
               </button>
             </div>
           </div>
