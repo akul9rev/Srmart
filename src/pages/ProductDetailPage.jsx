@@ -70,17 +70,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     try {
       sessionStorage.setItem('srmart_returning_from_product', 'true');
       sessionStorage.setItem('srmart_last_exited_path', window.location.pathname);
+      const isAuthPath = (p) => /^\/(login|register|signup|auth|forgot-password|reset-password)/i.test(String(p || '').split('?')[0]);
       const prev = sessionStorage.getItem('srmart_prev_path');
-      if (prev && !prev.startsWith('/product/')) {
+      if (prev && !prev.startsWith('/product/') && !isAuthPath(prev)) {
         handleNav(prev);
         return;
       }
     } catch {}
-
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      window.history.back();
-      return;
-    }
 
     handleNav('/browse');
   };
@@ -1526,14 +1522,22 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 </>
               )}
 
-              {/* Click to expand hover badge */}
+              {/* Click to expand button (keyboard & pointer accessible) */}
               {!expiredSold && (
-                <div className="absolute bottom-3.5 right-3.5 z-10 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity bg-black/70 backdrop-blur-md text-white text-[11px] font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-white/20 shadow-md pointer-events-none">
+                <button
+                  type="button"
+                  aria-label="Expand photo"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsLightboxOpen(true);
+                  }}
+                  className="absolute bottom-3.5 right-3.5 z-20 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100] transition-opacity bg-black/75 hover:bg-black/90 backdrop-blur-md text-white text-[11px] font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-white/20 shadow-md cursor-pointer"
+                >
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                     <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
                   </svg>
                   <span>Expand & Zoom</span>
-                </div>
+                </button>
               )}
 
               {isSold && (
@@ -1728,9 +1732,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             </div>
 
             {/* Seller Info Card */}
-            <div
+            <button
+              type="button"
+              aria-label="View seller profile"
               onClick={() => openUserProfileModal({ ...product.seller, id: product.seller?.id || product.seller_id, name: displaySellerName, year: displaySellerYear, department: displaySellerDepartment, avatar: sellerAvatar })}
-              className="bg-[#171914] hover:bg-[#1f221a] transition-all rounded-xl lg:rounded-2xl p-2.5 sm:p-3 lg:p-4 border border-white/10 hover:border-[#70D100]/40 flex items-center justify-between cursor-pointer group shadow-sm"
+              className="w-full text-left bg-[#171914] hover:bg-[#1f221a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100] transition-all rounded-xl lg:rounded-2xl p-2.5 sm:p-3 lg:p-4 border border-white/10 hover:border-[#70D100]/40 flex items-center justify-between cursor-pointer group shadow-sm"
               title="Click to view seller profile"
             >
               <div className="flex items-center gap-2.5 lg:gap-3 min-w-0">
@@ -1766,7 +1772,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               <span className="text-[9px] lg:text-[10px] uppercase font-bold tracking-wider text-[#70D100] px-2.5 py-1 lg:px-3 lg:py-1.5 rounded-full bg-[#70D100]/10 border border-[#70D100]/20 group-hover:bg-[#70D100] group-hover:text-black transition-all whitespace-nowrap shrink-0">
                 View Profile
               </span>
-            </div>
+            </button>
 
             {/* Core Info Badges - Clean Date Logic */}
             <div className="grid grid-cols-2 gap-2 lg:gap-3 text-xs">

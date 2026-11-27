@@ -6,6 +6,8 @@ import { isGoogleAvatar } from '../utils/avatarUtils';
 import { supabase } from '../lib/supabaseClient';
 import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus, getSyncedRateLimitStatus, applyServerRateLimitToLocal, fetchServerRateLimit, isRecoverySession, recordRecoveryEmailSent, isValidEmail } from '../services/authService';
 
+let gsiInitializedClientId = null;
+
 const safeStorage = {
   getItem: (key) => {
     try {
@@ -1088,6 +1090,55 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [isGoogleGsiReady, setIsGoogleGsiReady] = useState(false);
   const googleLoginBtnRef = useRef(null);
   const googleRegisterBtnRef = useRef(null);
+  const gsiCredentialHandlerRef = useRef(null);
+
+  gsiCredentialHandlerRef.current = async (response) => {
+    if (!response?.credential) return;
+    setIsSubmitting(true);
+    setErrorMessage('');
+    setSuccessMessage('');
+    purgeAllRecoveryFlags();
+    safeSession.setItem('srmart_pending_google_auth', 'true');
+    try {
+      const res = await loginWithGoogleIdToken(response.credential);
+      const userObj = res?.user || res?.data?.session?.user || currentUser;
+      if (userObj) {
+        setSuccessMessage('Successfully signed in with Google!');
+        const isProfileIncomplete =
+          !userObj?.department ||
+          userObj?.department === 'Engineering' ||
+          userObj?.department === '—' ||
+          !userObj?.year ||
+          userObj?.year === 'Student' ||
+          userObj?.year === '—';
+        setTimeout(() => {
+          if (isProfileIncomplete) {
+            handleNav('/myspace?edit=true');
+          } else {
+            finishAuthAndRedirect();
+          }
+        }, 600);
+      } else if (res?.error) {
+        const norm = normalizeError(res.error, 'auth');
+        showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
+      }
+    } catch (err) {
+      try {
+        const { data: curSess } = await supabase.auth.getSession();
+        if (curSess?.session?.user) {
+          setSuccessMessage('Successfully signed in with Google!');
+          setTimeout(() => {
+            finishAuthAndRedirect();
+          }, 600);
+          return;
+        }
+      } catch (e) {}
+      const norm = normalizeError(err, 'auth');
+      showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     if (!googleClientId) return;
@@ -1098,62 +1149,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (typeof window === 'undefined' || !window.google?.accounts?.id) return false;
 
       try {
-        window.google.accounts.id.initialize({
-          client_id: googleClientId,
-          callback: async (response) => {
-            if (response?.credential) {
-              setIsSubmitting(true);
-              setErrorMessage('');
-              setSuccessMessage('');
-              purgeAllRecoveryFlags();
-              safeSession.setItem('srmart_pending_google_auth', 'true');
-              try {
-                const res = await loginWithGoogleIdToken(response.credential);
-                const userObj = res?.user || res?.data?.session?.user || currentUser;
-                if (userObj) {
-                  setSuccessMessage('Successfully signed in with Google!');
-                  const isProfileIncomplete =
-                    !userObj?.department ||
-                    userObj?.department === 'Engineering' ||
-                    userObj?.department === '—' ||
-                    !userObj?.year ||
-                    userObj?.year === 'Student' ||
-                    userObj?.year === '—';
-                  setTimeout(() => {
-                    if (isProfileIncomplete) {
-                      handleNav('/myspace?edit=true');
-                    } else {
-                      finishAuthAndRedirect();
-                    }
-                  }, 600);
-                } else if (res?.error) {
-                  const norm = normalizeError(res.error, 'auth');
-                  showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
-                }
-              } catch (err) {
-                try {
-                  const { data: curSess } = await supabase.auth.getSession();
-                  if (curSess?.session?.user) {
-                    setSuccessMessage('Successfully signed in with Google!');
-                    setTimeout(() => {
-                      finishAuthAndRedirect();
-                    }, 600);
-                    return;
-                  }
-                } catch (e) {}
-                const norm = normalizeError(err, 'auth');
-                showError(norm.userMessage || norm.message || 'Google sign-in could not be completed. Please try again.');
-              } finally {
-                setIsSubmitting(false);
-              }
-            }
-          },
-          auto_select: false,
-          cancel_on_tap_outside: true,
-        });
+        if (gsiInitializedClientId !== googleClientId) {
+          window.google.accounts.id.initialize({
+            client_id: googleClientId,
+            callback: (response) => gsiCredentialHandlerRef.current?.(response),
+            auto_select: false,
+            cancel_on_tap_outside: true,
+          });
+          gsiInitializedClientId = googleClientId;
+        }
 
-        if (googleLoginBtnRef.current) {
-          googleLoginBtnRef.current.innerHTML = '';
+        if (googleLoginBtnRef.current && googleLoginBtnRef.current.childElementCount === 0) {
           window.google.accounts.id.renderButton(googleLoginBtnRef.current, {
             theme: 'outline',
             size: 'large',
@@ -1164,8 +1170,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
           });
         }
 
-        if (googleRegisterBtnRef.current) {
-          googleRegisterBtnRef.current.innerHTML = '';
+        if (googleRegisterBtnRef.current && googleRegisterBtnRef.current.childElementCount === 0) {
           window.google.accounts.id.renderButton(googleRegisterBtnRef.current, {
             theme: 'outline',
             size: 'large',
@@ -1197,7 +1202,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return () => {
       if (checkInterval) clearInterval(checkInterval);
     };
-  }, [googleClientId, isRegister, loginWithGoogleIdToken, onNavigate]);
+  }, [googleClientId]);
 
   const handleGoogleSignIn = async () => {
     if (isSubmitting) return;
@@ -1776,8 +1781,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
               if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' ) {
                 if (cancelPasswordRecovery) await cancelPasswordRecovery();
               }
+              safeSession.removeItem('srmart_is_forgot_password');
+              safeSession.removeItem('srmart_recovery_stage');
               const returnTarget = getSafeInitialPage();
-              handleNav(returnTarget);
+              handleNav(returnTarget, null, { replace: true });
             }}
             className="text-xs font-semibold text-black bg-white/90 hover:bg-white px-4 py-2 rounded-full border border-black/10 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
           >

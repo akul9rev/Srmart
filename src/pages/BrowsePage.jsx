@@ -472,6 +472,8 @@ export default function BrowsePage({ onNavigate }) {
     return () => window.removeEventListener('srmart_refresh_browse', handleRefreshBrowse);
   }, []);
 
+  const pendingServerSortRef = useRef(false);
+
   useEffect(() => {
     const isFilterChange = prevFilterKeyRef.current !== filterKey;
     prevFilterKeyRef.current = filterKey;
@@ -482,6 +484,7 @@ export default function BrowsePage({ onNavigate }) {
       sessionStorage.removeItem('srmart_scroll_/browse');
       setVisibleCount(PAGE_SIZE);
       setDisplayedProducts(freshSorted);
+      pendingServerSortRef.current = true;
       return;
     }
 
@@ -493,6 +496,14 @@ export default function BrowsePage({ onNavigate }) {
       return;
     }
 
+    if (pendingServerSortRef.current) {
+      pendingServerSortRef.current = false;
+      setDisplayedProducts(freshSorted);
+      return;
+    }
+
+    const deletedIds = getDeletedListingIds();
+
     setDisplayedProducts((prev) => {
       if (!prev || prev.length === 0) return freshSorted;
 
@@ -502,8 +513,7 @@ export default function BrowsePage({ onNavigate }) {
       let hasChanges = false;
 
       // 1. Maintain locked card order & in-place updates.
-      // Zero Layout Shift: While browsing, keep the card slot in-place with "Sold Out" or "Unavailable" overlay badge
-      // so there are no sudden layout shifts. The item will quietly disappear when the page is reloaded or navigated.
+      // Only mark an item deleted/unavailable if explicitly deleted (never merely because a sorted slice omitted it).
       const updatedPrev = prev.map((oldItem) => {
         if (!oldItem || !oldItem.id) return oldItem;
         const freshItem = freshMap.get(String(oldItem.id));
@@ -514,14 +524,14 @@ export default function BrowsePage({ onNavigate }) {
           hasChanges = true;
           return { ...oldItem, ...freshItem };
         } else {
-          // Item was removed, deleted or marked sold in background: keep slot rock-solid with sold/unavailable state
-          const targetStatus = oldItem.status === 'sold' ? 'sold' : 'unavailable';
-          if (oldItem.status !== targetStatus || (targetStatus === 'unavailable' && !oldItem.isDeleted)) {
+          const isExplicitlyDeleted = deletedIds.has(String(oldItem.id).toLowerCase()) ||
+            (oldItem.slug && deletedIds.has(String(oldItem.slug).toLowerCase()));
+          if (isExplicitlyDeleted && !oldItem.isDeleted) {
             hasChanges = true;
             return {
               ...oldItem,
-              status: targetStatus,
-              isDeleted: targetStatus === 'unavailable',
+              status: 'unavailable',
+              isDeleted: true,
             };
           }
           return oldItem;

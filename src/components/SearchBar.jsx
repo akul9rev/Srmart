@@ -159,7 +159,27 @@ export default function SearchBar({ placeholder, showCount = true }) {
                 key={category}
                 data-category={category}
                 data-active={isActive ? "true" : "false"}
-                onClick={() => setSelectedCategory(category)}
+                onClick={() => {
+                  setSelectedCategory(category);
+                  try {
+                    if (category && category !== 'All') {
+                      sessionStorage.setItem('srmart_selected_category', category);
+                    } else {
+                      sessionStorage.removeItem('srmart_selected_category');
+                    }
+                    if (typeof window !== 'undefined') {
+                      const url = new URL(window.location.href);
+                      if (url.pathname === '/browse') {
+                        if (category && category !== 'All') {
+                          url.searchParams.set('category', category);
+                        } else {
+                          url.searchParams.delete('category');
+                        }
+                        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+                      }
+                    }
+                  } catch {}
+                }}
                 className={`px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer flex-shrink-0 ${
                   isActive
                     ? 'bg-black text-[#70D100] shadow-md scale-105 border border-black font-semibold'

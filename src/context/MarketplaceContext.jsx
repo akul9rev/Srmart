@@ -421,11 +421,8 @@ export function MarketplaceProvider({ children }) {
         if (!sessionItem || !sessionItem.id) return sessionItem;
         const latest = productsMap.get(String(sessionItem.id));
         if (!latest) {
-          // Item was deleted or removed from products: maintain card slot with unavailable state during active session
-          if (sessionItem.status !== 'unavailable' || !sessionItem.isDeleted) {
-            hasAnyChanges = true;
-            return { ...sessionItem, status: 'unavailable', isDeleted: true };
-          }
+          // Do not mark items unavailable merely because a paginated/sorted products slice omitted them.
+          // Real deletions are handled explicitly via DELETE/STATUS events and activeIds reconciliation.
           return sessionItem;
         }
 
@@ -7040,22 +7037,35 @@ export function MarketplaceProvider({ children }) {
     };
   }, [searchQuery, selectedCategory, isSupabaseConfigured]);
 
-  const fetchSortedListings = async (sortByValue, categoryValue) => {
+  const productsRef = useRef(products);
+  productsRef.current = products;
+  const totalListingsCountRef = useRef(totalListingsCount);
+  totalListingsCountRef.current = totalListingsCount;
+  const searchQueryRef = useRef(searchQuery);
+  searchQueryRef.current = searchQuery;
+  const selectedCategoryRef = useRef(selectedCategory);
+  selectedCategoryRef.current = selectedCategory;
+  const sortedFetchReqRef = useRef(0);
+
+  const fetchSortedListings = useCallback(async (sortByValue, categoryValue) => {
     if (!isSupabaseConfigured) return;
+    const reqId = ++sortedFetchReqRef.current;
     try {
       currentPageRef.current = 1;
-      const activeSearch = (searchQuery || '').trim();
-      const activeCategory = categoryValue || selectedCategory;
+      const activeSearch = (searchQueryRef.current || '').trim();
+      const activeCategory = categoryValue || selectedCategoryRef.current;
       const activeSort = sortByValue || 'recommended';
+      const isMainFeed = (!activeCategory || activeCategory === 'All') && !activeSearch;
 
       // MAXIMUM EGRESS CONSERVATION: If all catalog items are already loaded in memory (e.g. <= 100 items),
       // client-side sort handles it instantly in 0ms with 0 bytes of network egress!
-      const isEntireCatalogInMemory = Array.isArray(products) &&
-        totalListingsCount > 0 &&
-        totalListingsCount <= 100 &&
-        products.length >= totalListingsCount &&
-        !activeSearch &&
-        (!activeCategory || activeCategory === 'All');
+      const curProducts = productsRef.current;
+      const curTotal = totalListingsCountRef.current;
+      const isEntireCatalogInMemory = Array.isArray(curProducts) &&
+        curTotal > 0 &&
+        curTotal <= 100 &&
+        curProducts.length >= curTotal &&
+        isMainFeed;
 
       if (isEntireCatalogInMemory) {
         return;
@@ -7070,23 +7080,39 @@ export function MarketplaceProvider({ children }) {
         limit: 18,
       });
 
+      if (reqId !== sortedFetchReqRef.current) return;
+
       if (Array.isArray(sortedData)) {
         if (typeof count === 'number' && count >= 0) {
-          updateTotalListingsCount(count);
+          if (isMainFeed) {
+            updateTotalListingsCount(count);
+          }
           setHasMoreListings(count > sortedData.length);
         } else {
           setHasMoreListings(sortedData.length >= 18);
         }
 
         const activeUserId = currentUserRef.current?.id || lastSyncedUserRef.current;
-        const merged = mergeWithUserOwnListings(sortedData, [], activeUserId);
-        setProducts(merged);
-        saveProductsToLocalStorage(merged);
+        const mergedSorted = mergeWithUserOwnListings(sortedData, [], activeUserId);
+
+        setProducts((prev) => {
+          const sortedIds = new Set(mergedSorted.map((p) => String(p.id)));
+          const preserved = (Array.isArray(prev) ? prev : []).filter((p) => p && p.id && !sortedIds.has(String(p.id)));
+          const combined = [...mergedSorted, ...preserved];
+          saveProductsToLocalStorage(combined);
+          return combined;
+        });
+
+        setSessionFeedProducts((prev) => {
+          const sortedIds = new Set(mergedSorted.map((p) => String(p.id)));
+          const preserved = (Array.isArray(prev) ? prev : []).filter((p) => p && p.id && !sortedIds.has(String(p.id)) && !p.isDeleted && String(p.status || '').toLowerCase().trim() === 'available');
+          return [...mergedSorted, ...preserved];
+        });
       }
     } catch (err) {
       console.warn('Error fetching server sorted listings:', err);
     }
-  };
+  }, [isSupabaseConfigured]);
 
   const loadMoreListings = async (options = {}) => {
     if (isLoadingMore || !hasMoreListings || !isSupabaseConfigured) return;
