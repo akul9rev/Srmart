@@ -531,10 +531,11 @@ export default function App() {
   };
 
   const renderPage = () => {
-    const cleanPath = (currentPath || '/').split('?')[0];
+    const rawCleanPath = (currentPath || '/').split('?')[0];
+    const cleanPath = rawCleanPath.length > 1 ? rawCleanPath.replace(/\/+$/, '').toLowerCase() : rawCleanPath;
 
     if (cleanPath.startsWith('/product/')) {
-      let rawSlug = cleanPath.replace('/product/', '').replace(/\/+$/, '');
+      let rawSlug = rawCleanPath.replace('/product/', '').replace(/\/+$/, '');
       try {
         rawSlug = decodeURIComponent(rawSlug);
       } catch (e) {}
@@ -565,6 +566,10 @@ export default function App() {
         return <ProcessPage onNavigate={navigate} />;
       case '/privacy':
       case '/privacy-policy':
+      case '/privacy.html':
+      case '/legal/privacy':
+      case '/terms':
+      case '/terms-of-service':
         return <PrivacyPage onNavigate={navigate} />;
       case '/browse':
         return <BrowsePage onNavigate={navigate} />;
