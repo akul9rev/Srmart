@@ -66,7 +66,10 @@ export const notificationService = {
           .limit(limit);
 
         if (error) {
-          console.error('Error fetching notifications:', error);
+          const msg = error?.message || String(error);
+          if (error?.name !== 'AbortError' && !msg.includes('AbortError')) {
+            console.warn('Notifications fetch notice:', msg);
+          }
           return [];
         }
 
@@ -86,7 +89,10 @@ export const notificationService = {
         setBoundedCache(notificationsCache, cacheKey, { timestamp: Date.now(), data: mapped }, 50);
         return mapped;
       } catch (err) {
-        console.error('Failed to fetch notifications:', err);
+        const msg = err?.message || String(err);
+        if (err?.name !== 'AbortError' && !msg.includes('AbortError')) {
+          console.warn('Notifications fetch notice:', msg);
+        }
         return [];
       } finally {
         inFlightNotificationsReq.delete(cacheKey);

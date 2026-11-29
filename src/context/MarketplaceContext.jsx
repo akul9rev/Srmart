@@ -5569,7 +5569,11 @@ export function MarketplaceProvider({ children }) {
                       map.set(String(d.id), { ...existing, ...d });
                     }
                     try {
-                      window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'DELETE', listingId: d.id } }));
+                      if (d.status === 'sold') {
+                        window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'STATUS', listingId: d.id, status: 'sold' } }));
+                      } else {
+                        window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'DELETE', listingId: d.id } }));
+                      }
                     } catch (e) {}
                   }
                 }
