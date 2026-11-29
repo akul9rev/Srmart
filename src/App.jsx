@@ -9,6 +9,7 @@ import PublishPage from './pages/PublishPage';
 import MySpacePage from './pages/MySpacePage';
 import ProductDetailPage from './pages/ProductDetailPage';
 import AuthPage from './pages/AuthPage';
+import PrivacyPage from './pages/PrivacyPage';
 import ChatDrawer from './components/ChatDrawer';
 import UserProfileModal from './components/UserProfileModal';
 import InstallPwaBanner from './components/InstallPwaBanner';
@@ -562,6 +563,9 @@ export default function App() {
         return <MySpacePage onNavigate={navigate} currentPath={currentPath} />;
       case '/process':
         return <ProcessPage onNavigate={navigate} />;
+      case '/privacy':
+      case '/privacy-policy':
+        return <PrivacyPage onNavigate={navigate} />;
       case '/browse':
         return <BrowsePage onNavigate={navigate} />;
       case '/':

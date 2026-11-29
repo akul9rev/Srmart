@@ -67,12 +67,6 @@ const purgeAllRecoveryFlags = () => {
 export default function AuthPage({ currentPath, onNavigate }) {
   const isInitialRegister = currentPath === '/register' || currentPath === '/signup';
   const [isRegister, setIsRegister] = useState(isInitialRegister);
-
-  useSEO({
-    title: isRegister ? 'Create Account — Srmart' : 'Sign In — Srmart',
-    canonicalPath: currentPath || '/login',
-    noindex: true,
-  });
   const [showPassword, setShowPassword] = useState(false);
   const [showRegPassword, setShowRegPassword] = useState(false);
   const [showRegConfirmPassword, setShowRegConfirmPassword] = useState(false);
@@ -296,6 +290,18 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
 
   const { loginUser, registerUser, resendVerificationEmail, loginWithGoogle, loginWithGoogleIdToken, logoutUser, currentUser, isSupabaseConfigured, sendPasswordResetEmail, updateUserPassword, cancelPasswordRecovery, isPasswordRecoveryMode, setIsPasswordRecoveryMode, showToast } = useMarketplace();
+
+  useSEO({
+    title: (recoveryStage === 'reset' || isPasswordRecoveryMode)
+      ? 'Reset Password — Srmart'
+      : isForgotPassword
+        ? 'Forgot Password — Srmart'
+        : isRegister
+          ? 'Create Account — Srmart'
+          : 'Sign In — Srmart',
+    canonicalPath: isForgotPassword ? '/forgot-password' : (currentPath || '/login'),
+    noindex: true,
+  });
 
   // Form states
   const [loginEmail, setLoginEmail] = useState(() => {
@@ -1202,7 +1208,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return () => {
       if (checkInterval) clearInterval(checkInterval);
     };
-  }, [googleClientId]);
+  }, [googleClientId, isForgotPassword, recoveryStage, isPasswordRecoveryMode, unconfirmedEmailPending, isRegister]);
 
   const handleGoogleSignIn = async () => {
     if (isSubmitting) return;
@@ -2205,7 +2211,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
                         ref={googleLoginBtnRef} 
                         className="absolute inset-0 opacity-[0.001] cursor-pointer flex items-center justify-center [&>div]:!w-full [&>div]:!h-full [&_iframe]:!w-full [&_iframe]:!h-full [&_iframe]:!scale-[1.3]"
                         onClick={() => {
-                          if (!isGoogleGsiReady) handleGoogleSignIn();
+                          if (!isGoogleGsiReady || !googleLoginBtnRef.current || googleLoginBtnRef.current.childElementCount === 0) {
+                            handleGoogleSignIn();
+                          }
                         }}
                       />
                     </div>

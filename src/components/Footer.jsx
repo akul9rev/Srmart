@@ -120,6 +120,13 @@ export default function Footer({ currentPath, onNavigate }) {
 
             <div className="flex flex-wrap items-center gap-5 sm:gap-6">
               <a
+                href="/privacy"
+                onClick={(e) => handleNav('/privacy', e)}
+                className="text-white/50 hover:text-[#70D100] transition-colors cursor-pointer"
+              >
+                Privacy Policy
+              </a>
+              <a
                 href={whatsappCommunityUrl}
                 target="_blank"
                 rel="noopener noreferrer"
