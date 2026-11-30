@@ -1979,13 +1979,17 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                 <button
                   type="button"
                   onClick={() => {
-                    const target = `/product/${editingItem.slug || editingItem.id}`;
-                    handleNav(target);
+                    if (typeof window !== 'undefined' && window.history.length > 1) {
+                      window.history.back();
+                    } else {
+                      handleNav(`/product/${editingItem.slug || editingItem.id}`);
+                    }
                   }}
+                  aria-label="Back"
                   className="inline-flex items-center gap-1.5 text-xs text-black/80 hover:text-black font-semibold uppercase tracking-wider transition-all cursor-pointer group py-2 px-3.5 rounded-xl bg-white hover:bg-neutral-50 active:scale-95 border border-black/10 shadow-sm"
                 >
                   <span className="group-hover:-translate-x-0.5 transition-transform text-sm font-bold">←</span>
-                  <span>Back to Listing</span>
+                  <span>Back</span>
                 </button>
               </div>
             )}
