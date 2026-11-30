@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v291';
+const CACHE_NAME = 'srmart-cache-v292';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const PRECACHE_ASSETS = [
   '/',

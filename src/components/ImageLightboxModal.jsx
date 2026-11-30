@@ -38,6 +38,9 @@ export default function ImageLightboxModal({
   // History tracking for hardware / browser Back button & iOS swipe-back gesture
   const pushedHistoryRef = useRef(false);
   const isClosingViaBackRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const wasOpenRef = useRef(false);
 
   // Safe close handler that coordinates history popping and modal closing
   const handleClose = useCallback(() => {
@@ -48,10 +51,10 @@ export default function ImageLightboxModal({
         window.history.back();
       } catch (e) {}
     }
-    if (typeof onClose === 'function') {
-      onClose();
+    if (typeof onCloseRef.current === 'function') {
+      onCloseRef.current();
     }
-  }, [onClose]);
+  }, []);
 
   // Push history state on open so pressing Phone Back / iOS edge-swipe closes lightbox instead of jumping to browse
   useEffect(() => {
@@ -77,8 +80,8 @@ export default function ImageLightboxModal({
       if (pushedHistoryRef.current) {
         pushedHistoryRef.current = false;
         isClosingViaBackRef.current = true;
-        if (typeof onClose === 'function') {
-          onClose();
+        if (typeof onCloseRef.current === 'function') {
+          onCloseRef.current();
         }
       }
     };
@@ -93,20 +96,21 @@ export default function ImageLightboxModal({
         } catch (e) {}
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
-  // Synchronize index when opened
+  // Synchronize index only when transitioning open/closed
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !wasOpenRef.current) {
       setCurrentIndex(initialIndex);
       setScale(1);
       setPosition({ x: 0, y: 0 });
       setShowThumbnails(false);
       document.body.style.overflow = 'hidden';
-    } else {
+    } else if (!isOpen && wasOpenRef.current) {
       setShowThumbnails(false);
       document.body.style.overflow = '';
     }
+    wasOpenRef.current = isOpen;
     return () => {
       document.body.style.overflow = '';
     };
@@ -122,14 +126,14 @@ export default function ImageLightboxModal({
 
   const handlePrev = useCallback((e) => {
     if (e) e.stopPropagation();
-    if (images.length <= 1) return;
-    handleIndexChange(currentIndex > 0 ? currentIndex - 1 : images.length - 1);
+    if (images.length <= 1 || currentIndex <= 0) return;
+    handleIndexChange(currentIndex - 1);
   }, [currentIndex, images.length]);
 
   const handleNext = useCallback((e) => {
     if (e) e.stopPropagation();
-    if (images.length <= 1) return;
-    handleIndexChange(currentIndex < images.length - 1 ? currentIndex + 1 : 0);
+    if (images.length <= 1 || currentIndex >= images.length - 1) return;
+    handleIndexChange(currentIndex + 1);
   }, [currentIndex, images.length]);
 
   // Zoom helpers (min 1x, max 4x)
@@ -524,7 +528,7 @@ export default function ImageLightboxModal({
         </div>
 
         {/* Previous Image Navigation Arrow (Hidden on mobile web app, visible on desktop website) */}
-        {hasMultiple && (
+        {hasMultiple && currentIndex > 0 && (
           <button
             type="button"
             onClick={handlePrev}
@@ -539,7 +543,7 @@ export default function ImageLightboxModal({
         )}
 
         {/* Next Image Navigation Arrow (Hidden on mobile web app, visible on desktop website) */}
-        {hasMultiple && (
+        {hasMultiple && currentIndex < images.length - 1 && (
           <button
             type="button"
             onClick={handleNext}
