@@ -824,7 +824,7 @@ export default function BrowsePage({ onNavigate }) {
           </div>
         </div>
 
-        <p className="mt-2 text-[11px] text-black/45 font-normal">
+        <p className="mt-2.5 text-xs sm:text-sm text-black/55 font-normal">
           Reload the page anytime to see newly posted items.
         </p>
 
