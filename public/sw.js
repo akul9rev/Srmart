@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v289';
+const CACHE_NAME = 'srmart-cache-v290';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const PRECACHE_ASSETS = [
   '/',
@@ -160,9 +160,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         try {
-          // Bypasses browser HTTP disk cache to guarantee freshest index.html and Vite bundle hashes
+          // Bypasses browser HTTP disk cache completely so Ctrl+R always gets freshest index.html and Vite bundle hashes
           const networkResponse = await fetch(event.request.url, {
-            cache: 'no-cache',
+            cache: 'no-store',
             headers: {
               'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
             }
@@ -197,8 +197,13 @@ self.addEventListener('fetch', (event) => {
 
         try {
           const networkResponse = await fetch(event.request);
-          if (networkResponse && networkResponse.status === 200) {
+          const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
+          // Guard against SPA fallback returning text/html (200 OK) for missing/old hashed /assets/*.js
+          if (networkResponse && networkResponse.status === 200 && !contentType.includes('text/html')) {
             cache.put(event.request, networkResponse.clone());
+          }
+          if (contentType.includes('text/html')) {
+            return new Response('Stale asset', { status: 404 });
           }
           return networkResponse;
         } catch (err) {
