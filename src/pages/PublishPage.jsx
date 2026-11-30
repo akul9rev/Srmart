@@ -2181,7 +2181,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
                 {/* Thumbnail Switcher Row */}
                 {getReorderedImages().length > 1 && (
-                  <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
+                  <div className="flex gap-3 overflow-x-auto py-2 px-1.5 scrollbar-none">
                     {getReorderedImages().map((img, idx) => {
                       const thumbSrc = img || '/images/placeholder.svg';
                       return (

@@ -1581,7 +1581,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
             {/* Thumbnail Row */}
             {!expiredSold && productImages.length > 1 && (
-              <div className={`flex gap-3 overflow-x-auto pb-2 scrollbar-none ${isPortrait ? 'max-w-[500px] mx-auto' : ''}`}>
+              <div className={`flex gap-3 overflow-x-auto py-2 px-1.5 scrollbar-none ${isPortrait ? 'max-w-[500px] mx-auto' : ''}`}>
                 {productImages.map((img, idx) => (
                   <button
                     key={idx}
