@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 /**
@@ -27,8 +28,12 @@ export default function ImageLightboxModal({
   const touchStartDistRef = useRef(null);
   const initialPinchScaleRef = useRef(1);
   const touchStartPosRef = useRef({ x: 0, y: 0 });
-  const swipeStartRef = useRef({ x: 0, y: 0 });
+  const swipeStartRef = useRef(null);
   const lastTapRef = useRef({ time: 0, x: 0, y: 0 });
+  const lastTouchDoubleTapRef = useRef(0);
+  const justDoubleTappedRef = useRef(false);
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
 
   // History tracking for hardware / browser Back button & iOS swipe-back gesture
   const pushedHistoryRef = useRef(false);
@@ -152,32 +157,38 @@ export default function ImageLightboxModal({
     setPosition({ x: 0, y: 0 });
   };
 
+  const clampPan = useCallback((x, y, targetScale) => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 400;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const maxPanX = Math.max(0, (vw * (targetScale - 1)) / 2 + 40);
+    const maxPanY = Math.max(0, (vh * (targetScale - 1)) / 2 + 40);
+    return {
+      x: Math.max(-maxPanX, Math.min(maxPanX, x)),
+      y: Math.max(-maxPanY, Math.min(maxPanY, y)),
+    };
+  }, []);
+
   // Double Click / Double Tap toggle zoom centered on the tap point
   const toggleZoomAtPoint = useCallback((clientX, clientY) => {
-    setScale((prev) => {
-      if (prev > 1) {
-        setPosition({ x: 0, y: 0 });
-        return 1;
-      } else {
-        const targetScale = 2.5;
-        const vw = typeof window !== 'undefined' ? window.innerWidth : 400;
-        const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-        const tapX = typeof clientX === 'number' ? clientX : vw / 2;
-        const tapY = typeof clientY === 'number' ? clientY : vh / 2;
+    const currentScale = scaleRef.current;
+    if (currentScale > 1.05) {
+      setScale(1);
+      setPosition({ x: 0, y: 0 });
+      return;
+    }
 
-        const offsetX = (vw / 2 - tapX) * (targetScale - 1);
-        const offsetY = (vh / 2 - tapY) * (targetScale - 1);
-        const maxPanX = (vw * (targetScale - 1)) / 2;
-        const maxPanY = (vh * (targetScale - 1)) / 2;
+    const targetScale = 2.5;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 400;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const tapX = typeof clientX === 'number' ? clientX : vw / 2;
+    const tapY = typeof clientY === 'number' ? clientY : vh / 2;
 
-        setPosition({
-          x: Math.max(-maxPanX, Math.min(maxPanX, offsetX)),
-          y: Math.max(-maxPanY, Math.min(maxPanY, offsetY)),
-        });
-        return targetScale;
-      }
-    });
-  }, []);
+    const offsetX = (vw / 2 - tapX) * (targetScale - 1);
+    const offsetY = (vh / 2 - tapY) * (targetScale - 1);
+
+    setScale(targetScale);
+    setPosition(clampPan(offsetX, offsetY, targetScale));
+  }, [clampPan]);
 
   // Keyboard controls
   useEffect(() => {
@@ -229,10 +240,7 @@ export default function ImageLightboxModal({
 
   const handleMouseMove = (e) => {
     if (!isDragging || scale <= 1) return;
-    setPosition({
-      x: e.clientX - dragStart.x,
-      y: e.clientY - dragStart.y,
-    });
+    setPosition(clampPan(e.clientX - dragStart.x, e.clientY - dragStart.y, scale));
   };
 
   const handleMouseUp = () => {
@@ -243,12 +251,13 @@ export default function ImageLightboxModal({
   const handleTouchStart = (e) => {
     if (e.touches.length === 2) {
       // Pinch gesture start
-      if (e.cancelable) e.preventDefault();
+      swipeStartRef.current = null;
+      justDoubleTappedRef.current = false;
       const touch1 = e.touches[0];
       const touch2 = e.touches[1];
       const dist = Math.hypot(touch1.clientX - touch2.clientX, touch1.clientY - touch2.clientY);
       touchStartDistRef.current = dist;
-      initialPinchScaleRef.current = scale;
+      initialPinchScaleRef.current = scaleRef.current;
     } else if (e.touches.length === 1) {
       const touch = e.touches[0];
       const now = Date.now();
@@ -256,19 +265,22 @@ export default function ImageLightboxModal({
       const timeDiff = now - last.time;
       const dist = Math.hypot(touch.clientX - last.x, touch.clientY - last.y);
 
-      // Reliable mobile double-tap detection (40ms - 380ms, within 40px radius)
-      // Cancels iOS Safari native document viewport zoom so the header & close button never collide!
-      if (timeDiff > 40 && timeDiff < 380 && dist < 40) {
-        if (e.cancelable) e.preventDefault();
+      // Reliable mobile double-tap detection (40ms - 350ms, within 44px radius)
+      if (timeDiff > 40 && timeDiff < 350 && dist < 44) {
         lastTapRef.current = { time: 0, x: 0, y: 0 };
+        lastTouchDoubleTapRef.current = now;
+        justDoubleTappedRef.current = true;
+        swipeStartRef.current = null;
+        setIsDragging(false);
         toggleZoomAtPoint(touch.clientX, touch.clientY);
         return;
       }
 
+      justDoubleTappedRef.current = false;
       lastTapRef.current = { time: now, x: touch.clientX, y: touch.clientY };
       touchStartPosRef.current = { x: touch.clientX - position.x, y: touch.clientY - position.y };
       swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
-      if (scale > 1) {
+      if (scaleRef.current > 1) {
         setIsDragging(true);
       }
     }
@@ -277,22 +289,25 @@ export default function ImageLightboxModal({
   const handleTouchMove = (e) => {
     if (e.touches.length === 2 && touchStartDistRef.current) {
       // Pinching
-      if (e.cancelable) e.preventDefault();
       const touch1 = e.touches[0];
       const touch2 = e.touches[1];
       const dist = Math.hypot(touch1.clientX - touch2.clientX, touch1.clientY - touch2.clientY);
       const ratio = dist / touchStartDistRef.current;
       const nextScale = Math.min(Math.max(initialPinchScaleRef.current * ratio, 1), 4);
       setScale(nextScale);
-      if (nextScale === 1) setPosition({ x: 0, y: 0 });
-    } else if (e.touches.length === 1 && scale > 1) {
+      if (nextScale <= 1.02) {
+        setPosition({ x: 0, y: 0 });
+      } else {
+        setPosition((prev) => clampPan(prev.x, prev.y, nextScale));
+      }
+    } else if (e.touches.length === 1 && scaleRef.current > 1 && !justDoubleTappedRef.current) {
       // Panning when zoomed in
-      if (e.cancelable) e.preventDefault();
       const touch = e.touches[0];
-      setPosition({
-        x: touch.clientX - touchStartPosRef.current.x,
-        y: touch.clientY - touchStartPosRef.current.y,
-      });
+      setPosition(clampPan(
+        touch.clientX - touchStartPosRef.current.x,
+        touch.clientY - touchStartPosRef.current.y,
+        scaleRef.current
+      ));
     }
   };
 
@@ -301,11 +316,16 @@ export default function ImageLightboxModal({
     if (e.touches.length < 2) {
       touchStartDistRef.current = null;
     }
+    if (justDoubleTappedRef.current) {
+      justDoubleTappedRef.current = false;
+      return;
+    }
     // If scale is 1 and user performed a horizontal swipe, change image
-    if (scale <= 1 && e.changedTouches && e.changedTouches.length === 1 && swipeStartRef.current) {
+    if (scaleRef.current <= 1.05 && e.changedTouches && e.changedTouches.length === 1 && swipeStartRef.current) {
       const touch = e.changedTouches[0];
       const diffX = touch.clientX - swipeStartRef.current.x;
       const diffY = touch.clientY - swipeStartRef.current.y;
+      swipeStartRef.current = null;
       if (Math.abs(diffX) > 45 && Math.abs(diffY) < 70) {
         if (diffX < 0) {
           handleNext();
@@ -327,20 +347,20 @@ export default function ImageLightboxModal({
   const currentImage = resolveImageSrc(images[currentIndex] || images[0]);
   const hasMultiple = images.length > 1;
 
-  return (
+  const modalContent = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Image Preview Zoom"
-      className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-2xl select-none animate-fadeIn flex items-center justify-center overflow-hidden"
+      className="fixed inset-0 z-[9999] w-[100dvw] h-[100dvh] bg-black/95 backdrop-blur-2xl select-none animate-fadeIn flex items-center justify-center overflow-hidden"
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
     >
       {/* TOP CONTROL BAR - Uses safe area insets to guarantee NO collision with iPhone notch / Dynamic Island */}
       <header
-        className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between pointer-events-none select-none transition-all"
+        className="fixed top-0 left-0 right-0 z-[60] flex items-center justify-between gap-2 pointer-events-none select-none transition-all"
         style={{
-          paddingTop: 'max(14px, env(safe-area-inset-top, 14px))',
+          paddingTop: 'max(16px, env(safe-area-inset-top, 16px))',
           paddingLeft: 'max(14px, env(safe-area-inset-left, 14px))',
           paddingRight: 'max(14px, env(safe-area-inset-right, 14px))',
           paddingBottom: '10px',
@@ -427,7 +447,7 @@ export default function ImageLightboxModal({
               <button
                 type="button"
                 onClick={resetZoom}
-                className="ml-0.5 px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-white/90 hover:text-white text-[10px] font-mono transition-all cursor-pointer touch-manipulation"
+                className="hidden sm:inline-flex ml-0.5 px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-white/90 hover:text-white text-[10px] font-mono transition-all cursor-pointer touch-manipulation"
                 title="Reset Zoom to 100%"
                 aria-label="Reset Zoom"
               >
@@ -440,7 +460,7 @@ export default function ImageLightboxModal({
           <button
             type="button"
             onClick={handleClose}
-            className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[#181a14]/95 hover:bg-[#252b1e] active:bg-[#323b28] text-white border border-white/25 backdrop-blur-2xl transition-all cursor-pointer shadow-2xl flex items-center justify-center active:scale-90 hover:scale-105 touch-manipulation z-50 shrink-0"
+            className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[#181a14]/95 hover:bg-[#252b1e] active:bg-[#323b28] text-white border border-white/30 backdrop-blur-2xl transition-all cursor-pointer shadow-2xl flex items-center justify-center active:scale-90 hover:scale-105 touch-manipulation z-[60] shrink-0"
             title="Close (Esc)"
             aria-label="Close Fullscreen View"
           >
@@ -454,24 +474,26 @@ export default function ImageLightboxModal({
 
       {/* MAIN VIEWPORT CANVAS - Generous safe-area margins ensure unzoomed image NEVER touches or goes behind any UI */}
       <div
-        className="w-full h-full relative overflow-hidden flex items-center justify-center select-none"
+        className="w-full h-full box-border relative overflow-hidden flex items-center justify-center select-none"
         onWheel={handleWheel}
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         style={{
-          paddingTop: 'calc(max(14px, env(safe-area-inset-top, 14px)) + 52px)',
-          paddingBottom: 'calc(max(14px, env(safe-area-inset-bottom, 14px)) + 64px)',
-          paddingLeft: 'max(14px, env(safe-area-inset-left, 14px))',
-          paddingRight: 'max(14px, env(safe-area-inset-right, 14px))',
+          paddingTop: 'calc(max(16px, env(safe-area-inset-top, 16px)) + 58px)',
+          paddingBottom: hasMultiple
+            ? 'calc(max(16px, env(safe-area-inset-bottom, 16px)) + 74px)'
+            : 'max(20px, env(safe-area-inset-bottom, 20px))',
+          paddingLeft: 'max(12px, env(safe-area-inset-left, 12px))',
+          paddingRight: 'max(12px, env(safe-area-inset-right, 12px))',
           touchAction: 'none',
           cursor: scale > 1 ? (isDragging ? 'grabbing' : 'grab') : 'default',
         }}
       >
         {/* The Scalable/Pannable Image Container */}
         <div
-          className="relative flex items-center justify-center select-none"
+          className="w-full h-full relative flex items-center justify-center select-none"
           style={{
             transform: `translate3d(${position.x}px, ${position.y}px, 0px) scale(${scale})`,
             transformOrigin: 'center center',
@@ -479,7 +501,10 @@ export default function ImageLightboxModal({
             transition: isDragging ? 'none' : 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)',
             touchAction: 'none',
           }}
-          onDoubleClick={(e) => toggleZoomAtPoint(e.clientX, e.clientY)}
+          onDoubleClick={(e) => {
+            if (Date.now() - lastTouchDoubleTapRef.current < 600) return;
+            toggleZoomAtPoint(e.clientX, e.clientY);
+          }}
         >
           <img
             src={getOptimizedImageUrl(currentImage)}
@@ -488,9 +513,7 @@ export default function ImageLightboxModal({
               e.target.onerror = null;
               e.target.src = '/images/placeholder.svg';
             }}
-            className={`w-auto h-auto object-contain rounded-lg sm:rounded-xl shadow-2xl pointer-events-none select-none ${
-              hasMultiple ? 'max-h-[calc(100dvh-10rem)]' : 'max-h-[calc(100dvh-6rem)]'
-            } md:max-h-[calc(100dvh-7rem)] max-w-[calc(100dvw-2rem)] md:max-w-[calc(100dvw-8rem)]`}
+            className="max-w-full max-h-full w-auto h-auto object-contain rounded-lg sm:rounded-xl shadow-2xl pointer-events-none select-none"
             style={{
               WebkitTouchCallout: 'none',
               WebkitUserSelect: 'none',
@@ -646,5 +669,7 @@ export default function ImageLightboxModal({
       )}
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
 
