@@ -255,19 +255,55 @@ export default function BrowsePage({ onNavigate }) {
     }
   }, [selectedCategory]);
 
+  const lockedReturnOrderRef = useRef((() => {
+    try {
+      const isReturning = sessionStorage.getItem('srmart_returning_from_product') === 'true';
+      if (!isReturning) return null;
+      const raw = sessionStorage.getItem('srmart_browse_locked_order');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.ids) && parsed.ids.length > 0) {
+        return parsed;
+      }
+    } catch (e) {}
+    return null;
+  })());
+
+  const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
+
   const freshSorted = useMemo(() => {
-    return sortProducts(filteredProducts, sortBy, {
+    const sorted = sortProducts(filteredProducts, sortBy, {
       conversations,
       savedProductIds,
       allProducts: products,
       currentUserId: currentUser?.id,
       isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
     });
-  }, [filteredProducts, sortBy, savedProductIds, products, currentUser?.id, searchQuery, conversations]);
+    const locked = lockedReturnOrderRef.current;
+    if (locked && locked.filterKey === filterKey && Array.isArray(locked.ids) && locked.ids.length > 0) {
+      const byId = new Map(sorted.filter((p) => p && p.id).map((p) => [String(p.id), p]));
+      const ordered = [];
+      const seen = new Set();
+      for (const id of locked.ids) {
+        const key = String(id);
+        const item = byId.get(key);
+        if (item) {
+          ordered.push(item);
+          seen.add(key);
+        }
+      }
+      for (const item of sorted) {
+        if (item && item.id && !seen.has(String(item.id))) {
+          ordered.push(item);
+        }
+      }
+      return ordered;
+    }
+    return sorted;
+  }, [filteredProducts, sortBy, savedProductIds, products, currentUser?.id, searchQuery, conversations, filterKey]);
 
   // Feed snapshot state: locks card positions during browsing to eliminate flickering & layout thrashing
   const [displayedProducts, setDisplayedProducts] = useState(freshSorted);
-  const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${sortBy}`;
   const prevFilterKeyRef = useRef(filterKey);
   const hasLoadedInitialSnapshotRef = useRef(
     Array.isArray(freshSorted) && freshSorted.length > 0
@@ -479,9 +515,13 @@ export default function BrowsePage({ onNavigate }) {
     prevFilterKeyRef.current = filterKey;
 
     if (isFilterChange) {
-      sessionStorage.removeItem('srmart_browse_visible_count');
-      sessionStorage.removeItem('srmart_browse_scroll_pos');
-      sessionStorage.removeItem('srmart_scroll_/browse');
+      lockedReturnOrderRef.current = null;
+      try {
+        sessionStorage.removeItem('srmart_browse_locked_order');
+        sessionStorage.removeItem('srmart_browse_visible_count');
+        sessionStorage.removeItem('srmart_browse_scroll_pos');
+        sessionStorage.removeItem('srmart_scroll_/browse');
+      } catch (e) {}
       setVisibleCount(PAGE_SIZE);
       setDisplayedProducts(freshSorted);
       pendingServerSortRef.current = true;
@@ -552,6 +592,18 @@ export default function BrowsePage({ onNavigate }) {
       return hasChanges ? updatedPrev : prev;
     });
   }, [freshSorted, filterKey, currentUser?.id, visibleCount, isLoadingMore]);
+
+  // Persist current card order so returning from a product detail page never shuffles the grid
+  useEffect(() => {
+    try {
+      if (Array.isArray(displayedProducts) && displayedProducts.length > 0) {
+        const ids = displayedProducts.filter((p) => p && p.id).map((p) => String(p.id));
+        if (ids.length > 0) {
+          sessionStorage.setItem('srmart_browse_locked_order', JSON.stringify({ filterKey, ids }));
+        }
+      }
+    } catch (e) {}
+  }, [displayedProducts, filterKey]);
 
   // Live Instant Marketplace Synchronization: Reflect real-time additions, updates, status changes, and deletions across all open tabs/apps
   useEffect(() => {
