@@ -1264,10 +1264,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               </div>
 
               <div>
-                <label className="block text-white/60 mb-1 font-mono text-[11px] uppercase tracking-wider">
+                <label htmlFor="report-listing-description" className="block text-white/60 mb-1 font-mono text-[11px] uppercase tracking-wider">
                   Description *
                 </label>
                 <textarea
+                  id="report-listing-description"
                   value={reportDescription}
                   onChange={(e) => setReportDescription(e.target.value)}
                   placeholder="Please describe the reason for reporting this item (at least 2 characters)..."
@@ -1275,8 +1276,26 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   minLength={2}
                   maxLength={1000}
                   required
-                  className="w-full bg-[#171914] border border-white/15 rounded-lg p-2.5 text-white placeholder:text-white/30 outline-none focus:border-[#70D100] resize-none text-xs transition-colors"
+                  aria-invalid={reportDescription.length > 0 && reportDescription.trim().length < 2}
+                  aria-describedby="report-listing-description-hint"
+                  className={`w-full bg-[#171914] border rounded-lg p-2.5 text-white placeholder:text-white/30 outline-none resize-none text-xs transition-colors ${
+                    reportDescription.length > 0 && reportDescription.trim().length < 2
+                      ? 'border-red-500/70 focus:border-red-500'
+                      : 'border-white/15 focus:border-[#70D100]'
+                  }`}
                 />
+                <p
+                  id="report-listing-description-hint"
+                  className={`mt-1 text-[11px] ${
+                    reportDescription.length > 0 && reportDescription.trim().length < 2
+                      ? 'text-red-400 font-medium'
+                      : 'text-white/45'
+                  }`}
+                >
+                  {reportDescription.trim().length < 2
+                    ? 'At least 2 characters required.'
+                    : `${reportDescription.trim().length} / 1000 characters`}
+                </p>
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-white/10">
@@ -1289,7 +1308,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingReport}
+                  disabled={submittingReport || reportDescription.trim().length < 2 || reportDescription.trim().length > 1000}
                   className="px-5 py-2 bg-[#70D100] text-black font-bold uppercase text-[11px] tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submittingReport ? 'Submitting...' : 'Submit Report'}
