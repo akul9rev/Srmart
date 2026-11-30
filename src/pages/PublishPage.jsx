@@ -741,7 +741,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       const currentUrl = new URL(window.location.href);
       currentUrl.searchParams.delete('preview');
       window.history.replaceState({}, '', currentUrl.toString());
-    } catch (e) {}
+    } catch (e) { }
     setPreviewActiveImageIndex(0);
     setErrors({});
     setPublishedItem(null);
@@ -764,7 +764,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     try {
       sessionStorage.removeItem('srmart_publish_preview_new');
       if (editId) sessionStorage.removeItem(`srmart_publish_preview_${editId}`);
-    } catch (e) {}
+    } catch (e) { }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -916,7 +916,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     const url = `${window.location.origin}/product/${publishedItem.slug || publishedItem.id}`;
     try {
       if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(url).catch(() => {});
+        navigator.clipboard.writeText(url).catch(() => { });
       } else {
         const textarea = document.createElement('textarea');
         textarea.value = url;
@@ -927,7 +927,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
         document.execCommand('copy');
         document.body.removeChild(textarea);
       }
-    } catch (e) {}
+    } catch (e) { }
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
@@ -962,7 +962,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             text: 'You can only edit your own listings.',
             tab: 'my-items',
           }));
-        } catch (e) {}
+        } catch (e) { }
         if (typeof onNavigate === 'function') {
           onNavigate('/browse');
         } else {
@@ -981,7 +981,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             text: 'This listing has been deleted and cannot be edited.',
             tab: 'my-items',
           }));
-        } catch (e) {}
+        } catch (e) { }
         handleNav('/myspace');
         return;
       }
@@ -989,9 +989,9 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       const isItemPastGrace = Boolean(
         (item.status === 'sold' || item.status === 'archived') &&
         (item.specifications?.photos_purged ||
-         item.photos_purged ||
-         (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= Date.now()) ||
-         (item.sold_at && (Date.now() - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000))
+          item.photos_purged ||
+          (item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= Date.now()) ||
+          (item.sold_at && (Date.now() - new Date(item.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000))
       );
       if (isItemPastGrace) {
         setEditingItem(null);
@@ -1002,7 +1002,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             text: 'This listing has passed its 7-day post-sold period and can no longer be edited.',
             tab: 'my-items',
           }));
-        } catch (e) {}
+        } catch (e) { }
         handleNav('/myspace?tab=my-items');
         return;
       }
@@ -1175,7 +1175,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     }
     try {
       e.target.value = '';
-    } catch {}
+    } catch { }
   };
 
   const removeImage = (indexToRemove) => {
@@ -1235,14 +1235,14 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     try {
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', String(index));
-    } catch (err) {}
+    } catch (err) { }
   };
 
   const handleThumbDragOver = (e, index) => {
     e.preventDefault();
     try {
       e.dataTransfer.dropEffect = 'move';
-    } catch (err) {}
+    } catch (err) { }
     if (dragOverThumbIdx !== index) {
       setDragOverThumbIdx(index);
     }
@@ -1702,7 +1702,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
         const currentUrl = new URL(window.location.href);
         currentUrl.searchParams.delete('preview');
         window.history.replaceState({}, '', currentUrl.toString());
-      } catch (e) {}
+      } catch (e) { }
       // Clear draft from all storage tiers after successful publish / update
       for (const key of new Set(editId ? [editingItem?.id, editingItem?.slug, editId].filter(Boolean) : [null])) {
         clearPublishDraft(currentUser?.id, key);
@@ -1712,7 +1712,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
         sessionStorage.removeItem('srmart_browse_scroll_pos');
         sessionStorage.removeItem('srmart_scroll_/browse');
         sessionStorage.removeItem('srmart_browse_visible_count');
-      } catch (e) {}
+      } catch (e) { }
     } catch (err) {
       console.error('Error publishing listing:', err);
       const normalized = normalizeError(err, 'publish');
@@ -1748,7 +1748,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       const currentUrl = new URL(window.location.href);
       currentUrl.searchParams.set('preview', 'true');
       window.history.replaceState({}, '', currentUrl.toString());
-    } catch (e) {}
+    } catch (e) { }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1760,7 +1760,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       const currentUrl = new URL(window.location.href);
       currentUrl.searchParams.delete('preview');
       window.history.replaceState({}, '', currentUrl.toString());
-    } catch (e) {}
+    } catch (e) { }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1788,7 +1788,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   sessionStorage.setItem('authRedirectUrl', '/publish');
                   sessionStorage.removeItem('srmart_scroll_/login');
                   sessionStorage.removeItem('srmart_scroll_/register');
-                } catch (e) {}
+                } catch (e) { }
                 window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
                 if (document.documentElement) document.documentElement.scrollTop = 0;
                 if (document.body) document.body.scrollTop = 0;
@@ -2186,8 +2186,8 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                           type="button"
                           onClick={() => setPreviewActiveImageIndex(idx)}
                           className={`relative w-20 h-20 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer bg-[#0b0d09] touch-manipulation ${previewActiveImageIndex === idx
-                              ? 'border-[#70D100] scale-105 shadow-md'
-                              : 'border-white/15 opacity-60 hover:opacity-100'
+                            ? 'border-[#70D100] scale-105 shadow-md'
+                            : 'border-white/15 opacity-60 hover:opacity-100'
                             }`}
                         >
                           <img
@@ -2243,11 +2243,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   {category === 'Flat Deals' && (
                     <div className="flex flex-wrap items-center gap-1.5 mt-2 pt-1">
                       {(brokerage !== undefined && brokerage !== null && brokerage !== '') && (
-                        <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
-                          Number(brokerage) === 0 || String(brokerage).toLowerCase().includes('zero') || String(brokerage).toLowerCase().includes('no')
-                            ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
-                            : 'bg-white/10 text-white/80 border border-white/15'
-                        }`}>
+                        <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${Number(brokerage) === 0 || String(brokerage).toLowerCase().includes('zero') || String(brokerage).toLowerCase().includes('no')
+                          ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
+                          : 'bg-white/10 text-white/80 border border-white/15'
+                          }`}>
                           {Number(brokerage) === 0 || String(brokerage).toLowerCase().includes('zero') || String(brokerage).toLowerCase().includes('no')
                             ? 'Zero Brokerage'
                             : !isNaN(Number(brokerage))
@@ -2478,24 +2477,24 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             )}
 
             {/* Bottom Confirmation Action Bar (Moved to last, minimal, less text & neat buttons) */}
-            <div className="bg-[#141612] rounded-2xl border border-white/15 p-5 sm:p-7 text-white shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6 mt-8">
+            <div className="bg-[#141612] rounded-[24px] border border-white/15 px-6 py-7 sm:px-9 sm:py-8 text-white shadow-xl flex flex-col sm:flex-row items-center justify-between gap-5 sm:gap-6 mt-8">
               <div className="text-center sm:text-left">
-                <h4 className="text-lg sm:text-xl font-medium text-white">
+                <h4 className="text-xl sm:text-2xl font-medium text-white">
                   {editingItem ? 'Save changes?' : 'Publish listing?'}
                 </h4>
-                <p className="text-xs sm:text-sm text-white/55 mt-1">
+                <p className="text-sm sm:text-base text-white/60 mt-1">
                   Everything looks ready for campus.
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-center sm:justify-end shrink-0">
+              <div className="flex flex-wrap items-center gap-3.5 w-full sm:w-auto justify-center sm:justify-end shrink-0">
                 {showDiscardButton && (
                   <button
                     type="button"
                     onClick={handleRequestInlineDiscard}
-                    className="px-4 py-2.5 bg-red-500/15 hover:bg-red-500/25 text-white text-xs sm:text-sm font-semibold rounded-full border border-red-500/30 hover:border-red-500/50 whitespace-nowrap active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm group"
+                    className="px-5 py-3 bg-red-500/15 hover:bg-red-500/25 text-white text-sm font-semibold rounded-full border border-red-500/30 hover:border-red-500/50 whitespace-nowrap active:scale-95 transition-all cursor-pointer flex items-center gap-2 shadow-sm group"
                   >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400 group-hover:text-red-300">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400 group-hover:text-red-300">
                       <path d="M3 6h18" />
                       <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                       <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
@@ -2507,7 +2506,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                 <button
                   type="button"
                   onClick={handleBackToEdit}
-                  className="px-5 py-2.5 bg-white/10 hover:bg-white/15 text-white/90 text-xs sm:text-sm font-medium rounded-full border border-white/15 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
+                  className="px-6 py-3 bg-white/10 hover:bg-white/15 text-white/90 text-sm font-medium rounded-full border border-white/15 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
                 >
                   ← Back to Edit
                 </button>
@@ -2516,7 +2515,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   type="button"
                   onClick={executePublish}
                   disabled={isSubmitting}
-                  className="px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black text-xs sm:text-sm font-semibold rounded-full whitespace-nowrap active:scale-95 transition-all cursor-pointer shadow-md flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  className="px-7 py-3 bg-[#70D100] hover:bg-[#7ce600] text-black text-sm font-semibold rounded-full whitespace-nowrap active:scale-95 transition-all cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <>
@@ -2591,8 +2590,8 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   onDragLeave={() => setIsDragging(false)}
                   onDrop={handleDrop}
                   className={`relative border-2 border-dashed rounded-[16px] p-6 sm:p-8 text-center transition-all cursor-pointer ${isDragging
-                      ? 'border-[#70D100] bg-[#70D100]/10'
-                      : 'border-white/20 bg-[#171914] hover:border-[#70D100]/50'
+                    ? 'border-[#70D100] bg-[#70D100]/10'
+                    : 'border-white/20 bg-[#171914] hover:border-[#70D100]/50'
                     }`}
                 >
                   <input
@@ -2671,11 +2670,9 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                           onDragLeave={handleThumbDragLeave}
                           onDrop={(e) => handleThumbDrop(e, index)}
                           onDragEnd={handleThumbDragEnd}
-                          className={`relative aspect-square rounded-2xl overflow-hidden group transition-all bg-[#0b0d09] cursor-grab active:cursor-grabbing ${
-                            isCurrentlyDragged ? 'opacity-40 scale-95 border-dashed border-white/50' : ''
-                          } ${
-                            isDraggedOver ? 'ring-2 ring-[#70D100] scale-105 shadow-lg' : ''
-                          } ${isCover
+                          className={`relative aspect-square rounded-2xl overflow-hidden group transition-all bg-[#0b0d09] cursor-grab active:cursor-grabbing ${isCurrentlyDragged ? 'opacity-40 scale-95 border-dashed border-white/50' : ''
+                            } ${isDraggedOver ? 'ring-2 ring-[#70D100] scale-105 shadow-lg' : ''
+                            } ${isCover
                               ? 'border-2 border-[#70D100] shadow-[0_0_15px_rgba(112,209,0,0.3)] scale-[1.02]'
                               : 'border border-white/15 hover:border-white/40'
                             }`}
@@ -2731,11 +2728,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                                     e.stopPropagation();
                                     setIsCoverModalOpen(true);
                                   }}
-                                  className={`flex-1 py-1 font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border shadow-md active:scale-95 flex items-center justify-center gap-1 ${
-                                    hasCustomCoverView
-                                      ? 'bg-[#70D100] text-black border-[#70D100] hover:bg-[#7ce600]'
-                                      : 'bg-black/85 hover:bg-[#70D100] text-white hover:text-black border-white/20'
-                                  }`}
+                                  className={`flex-1 py-1 font-semibold text-[10px] uppercase tracking-wider rounded-lg backdrop-blur-md transition-all cursor-pointer text-center border shadow-md active:scale-95 flex items-center justify-center gap-1 ${hasCustomCoverView
+                                    ? 'bg-[#70D100] text-black border-[#70D100] hover:bg-[#7ce600]'
+                                    : 'bg-black/85 hover:bg-[#70D100] text-white hover:text-black border-white/20'
+                                    }`}
                                   title="Adjust square framing for feed cards"
                                 >
                                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -3313,11 +3309,11 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
       {/* Discard Unsaved Changes Confirmation Modal */}
       {showDiscardConfirmModal && typeof document !== 'undefined' && createPortal(
-        <div 
+        <div
           className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
           onClick={handleKeepEditing}
         >
-          <div 
+          <div
             className="relative w-full max-w-[420px] bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-7 text-white shadow-2xl space-y-5 text-center overflow-hidden animate-scaleUp"
             onClick={(e) => e.stopPropagation()}
           >
@@ -3342,8 +3338,8 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
               <p className="text-xs sm:text-sm text-white/60 leading-relaxed max-w-sm mx-auto">
                 {discardConfirmMode === 'inline'
                   ? (editingItem
-                      ? 'This will revert your unsaved edits and restore the published listing details.'
-                      : 'This will clear all entered details and photos from your current draft.')
+                    ? 'This will revert your unsaved edits and restore the published listing details.'
+                    : 'This will clear all entered details and photos from your current draft.')
                   : 'You have unsaved changes to this listing. If you leave now, your changes will be discarded and will not be saved.'}
               </p>
             </div>
