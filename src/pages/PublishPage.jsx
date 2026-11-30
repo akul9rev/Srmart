@@ -1039,6 +1039,14 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
   const handleImageFiles = async (files) => {
     if (!files || files.length === 0) return;
+    const emptyFile = Array.from(files).find((file) => file.size === 0);
+    if (emptyFile) {
+      setErrors((prev) => ({
+        ...prev,
+        images: 'One or more selected image files are empty (0 bytes). Please choose valid photos.',
+      }));
+      return;
+    }
     const MAX_RAW_IMAGE_BYTES = 15 * 1024 * 1024; // 15MB ceiling
     const oversized = Array.from(files).find((file) => file.size > MAX_RAW_IMAGE_BYTES);
     if (oversized) {

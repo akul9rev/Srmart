@@ -1349,14 +1349,14 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
 
     const cleanRegEmail = regEmail.trim().toLowerCase();
-    const rateStatus = await fetchServerRateLimit(cleanRegEmail, 'verification');
-    if (rateStatus.isLimited) {
-      showError(`Hourly limit reached: 3 verification emails have already been sent to ${cleanRegEmail} in the last hour. Please check your inbox (and spam folder) or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
-      return;
-    }
 
     try {
       setIsSubmitting(true);
+      const rateStatus = await fetchServerRateLimit(cleanRegEmail, 'verification');
+      if (rateStatus.isLimited) {
+        showError(`Hourly limit reached: 3 verification emails have already been sent to ${cleanRegEmail} in the last hour. Please check your inbox (and spam folder) or try again in ${rateStatus.minutesLeft} minute${rateStatus.minutesLeft > 1 ? 's' : ''}.`);
+        return;
+      }
       const res = await registerUser(regName.trim(), cleanRegEmail, regDepartment, regYear, regPassword);
       if (res && res.error) {
         const norm = normalizeError(res.error, 'auth');

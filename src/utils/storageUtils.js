@@ -29,20 +29,28 @@ export function extractStoragePathFromUrl(url, bucket = 'listing-images') {
   const bucketMarker = `/${bucket}/`;
   const bIdx = rawUrl.indexOf(bucketMarker);
 
+  const safeDecode = (val) => {
+    try {
+      return decodeURIComponent(val);
+    } catch {
+      return val;
+    }
+  };
+
   if (idx !== -1) {
-    cleanPath = decodeURIComponent(rawUrl.substring(idx + marker.length).split('?')[0]);
+    cleanPath = safeDecode(rawUrl.substring(idx + marker.length).split('?')[0]);
   } else if (rIdx !== -1) {
-    cleanPath = decodeURIComponent(rawUrl.substring(rIdx + renderMarker.length).split('?')[0]);
+    cleanPath = safeDecode(rawUrl.substring(rIdx + renderMarker.length).split('?')[0]);
   } else if (sIdx !== -1) {
-    cleanPath = decodeURIComponent(rawUrl.substring(sIdx + signMarker.length).split('?')[0]);
+    cleanPath = safeDecode(rawUrl.substring(sIdx + signMarker.length).split('?')[0]);
   } else if (bIdx !== -1) {
-    cleanPath = decodeURIComponent(rawUrl.substring(bIdx + bucketMarker.length).split('?')[0]);
+    cleanPath = safeDecode(rawUrl.substring(bIdx + bucketMarker.length).split('?')[0]);
   } else if (rawUrl.startsWith(shortMarker)) {
-    cleanPath = decodeURIComponent(rawUrl.substring(shortMarker.length).split('?')[0]);
+    cleanPath = safeDecode(rawUrl.substring(shortMarker.length).split('?')[0]);
   } else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\//i.test(rawUrl)) {
-    cleanPath = decodeURIComponent(rawUrl.split('?')[0]);
+    cleanPath = safeDecode(rawUrl.split('?')[0]);
   } else if (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://') && rawUrl.includes('/')) {
-    cleanPath = decodeURIComponent(rawUrl.split('?')[0]);
+    cleanPath = safeDecode(rawUrl.split('?')[0]);
   }
 
   // Prevent directory traversal attacks and filter out invalid/empty paths

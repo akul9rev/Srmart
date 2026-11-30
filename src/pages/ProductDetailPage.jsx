@@ -170,6 +170,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   };
 
   const prevSlugRef = useRef(slug);
+  const safeDecode = (val) => {
+    try {
+      return decodeURIComponent(String(val));
+    } catch {
+      return String(val);
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -193,7 +200,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
     const delIds = getDeletedListingIds();
     const cleanSlug = String(slug || '').toLowerCase();
-    if (delIds.has(cleanSlug) || (slug && delIds.has(decodeURIComponent(String(slug)).toLowerCase()))) {
+    if (delIds.has(cleanSlug) || (slug && delIds.has(safeDecode(slug).toLowerCase()))) {
       setFetchAttempted(true);
       return;
     }
@@ -209,7 +216,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const liveProduct = getProductBySlug(slug);
   const isNotFoundInDb = Boolean(isSupabaseConfigured && fetchAttempted && !asyncProduct && !fetchError);
-  const decodedSlug = slug ? decodeURIComponent(String(slug)).toLowerCase() : '';
+  const decodedSlug = slug ? safeDecode(slug).toLowerCase() : '';
   const slugLower = String(slug || '').toLowerCase();
   const matchesAsyncProduct = Boolean(
     asyncProduct && (
@@ -242,7 +249,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const deletedIds = getDeletedListingIds();
   const isDeletedLocally = Boolean(
     rawProduct?.isDeleted ||
-    (slug && (deletedIds.has(String(slug).toLowerCase()) || deletedIds.has(decodeURIComponent(String(slug)).toLowerCase()))) ||
+    (slug && (deletedIds.has(String(slug).toLowerCase()) || deletedIds.has(safeDecode(slug).toLowerCase()))) ||
     (rawProduct?.id && deletedIds.has(String(rawProduct.id).toLowerCase())) ||
     (rawProduct?.slug && deletedIds.has(String(rawProduct.slug).toLowerCase()))
   );

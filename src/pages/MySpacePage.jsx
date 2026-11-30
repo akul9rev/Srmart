@@ -573,6 +573,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       return;
     }
 
+    if (file.size === 0) {
+      showToastNotice({
+        type: 'error',
+        title: 'Empty File',
+        text: 'Selected image file is empty (0 bytes). Please choose a valid photo.',
+      }, 5000);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
     const MAX_FILE_SIZE = 15 * 1024 * 1024;
     if (file.size > MAX_FILE_SIZE) {
       showToastNotice({

@@ -36,7 +36,10 @@ function openDraftDB() {
 
 export function getDraftKeys(userId, editId) {
   if (editId) {
-    const cleanEdit = decodeURIComponent(String(editId)).trim();
+    let cleanEdit = String(editId).trim();
+    try {
+      cleanEdit = decodeURIComponent(cleanEdit).trim();
+    } catch {}
     return [`srmart_publish_draft_edit_${cleanEdit}`];
   }
   const keys = [];
