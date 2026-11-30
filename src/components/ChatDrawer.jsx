@@ -2301,7 +2301,7 @@ export default function ChatDrawer({ onNavigate }) {
   // Lock body scroll while chat drawer is open (without touchAction none)
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isChatDrawerOpen) {
+      if (e.key === 'Escape' && isChatDrawerOpen && !lightboxImage) {
         handleClose();
       }
     };
@@ -2317,7 +2317,7 @@ export default function ChatDrawer({ onNavigate }) {
       document.body.style.overflow = '';
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isChatDrawerOpen]);
+  }, [isChatDrawerOpen, lightboxImage]);
 
   const convProduct = (() => {
     if (!currentConv || !currentConv.productId) return null;
@@ -4212,6 +4212,11 @@ export default function ChatDrawer({ onNavigate }) {
                   type="text"
                   value={inputText}
                   onChange={handleInputChange}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && e.shiftKey) {
+                      e.preventDefault();
+                    }
+                  }}
                   onFocus={() => {
                     setTimeout(() => {
                       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });

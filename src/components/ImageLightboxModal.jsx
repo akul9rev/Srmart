@@ -185,6 +185,8 @@ export default function ImageLightboxModal({
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         if (showThumbnails) {
           setShowThumbnails(false);
         } else {
@@ -203,8 +205,8 @@ export default function ImageLightboxModal({
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isOpen, handleNext, handlePrev, handleClose, showThumbnails]);
 
   // Desktop Mouse Wheel Zoom
