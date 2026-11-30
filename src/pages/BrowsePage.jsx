@@ -824,6 +824,9 @@ export default function BrowsePage({ onNavigate }) {
           </div>
         </div>
 
+        <p className="mt-2 text-[11px] text-black/45 font-normal">
+          Reload the page anytime to see newly posted items.
+        </p>
 
         {/* Product Cards Grid */}
         <div className="mt-8">
