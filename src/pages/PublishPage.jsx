@@ -2478,24 +2478,24 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             )}
 
             {/* Bottom Confirmation Action Bar (Moved to last, minimal, less text & neat buttons) */}
-            <div className="bg-[#141612] rounded-2xl border border-white/15 p-4 sm:p-5 text-white shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 mt-8">
+            <div className="bg-[#141612] rounded-2xl border border-white/15 p-5 sm:p-7 text-white shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6 mt-8">
               <div className="text-center sm:text-left">
-                <h4 className="text-base sm:text-lg font-medium text-white">
+                <h4 className="text-lg sm:text-xl font-medium text-white">
                   {editingItem ? 'Save changes?' : 'Publish listing?'}
                 </h4>
-                <p className="text-xs text-white/50 mt-0.5">
+                <p className="text-xs sm:text-sm text-white/55 mt-1">
                   Everything looks ready for campus.
                 </p>
               </div>
 
-              <div className="flex items-center gap-2.5 w-full sm:w-auto justify-center sm:justify-end shrink-0">
+              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-center sm:justify-end shrink-0">
                 {showDiscardButton && (
                   <button
                     type="button"
                     onClick={handleRequestInlineDiscard}
-                    className="px-3.5 py-2 bg-red-500/15 hover:bg-red-500/25 text-white text-[11px] sm:text-xs font-semibold rounded-full border border-red-500/30 hover:border-red-500/50 whitespace-nowrap active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm group"
+                    className="px-4 py-2.5 bg-red-500/15 hover:bg-red-500/25 text-white text-xs sm:text-sm font-semibold rounded-full border border-red-500/30 hover:border-red-500/50 whitespace-nowrap active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm group"
                   >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400 group-hover:text-red-300">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-red-400 group-hover:text-red-300">
                       <path d="M3 6h18" />
                       <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                       <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
@@ -2507,7 +2507,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                 <button
                   type="button"
                   onClick={handleBackToEdit}
-                  className="px-4 py-2 bg-white/10 hover:bg-white/15 text-white/90 text-[11px] sm:text-xs font-medium rounded-full border border-white/15 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
+                  className="px-5 py-2.5 bg-white/10 hover:bg-white/15 text-white/90 text-xs sm:text-sm font-medium rounded-full border border-white/15 whitespace-nowrap active:scale-95 transition-all cursor-pointer"
                 >
                   ← Back to Edit
                 </button>
@@ -2516,7 +2516,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   type="button"
                   onClick={executePublish}
                   disabled={isSubmitting}
-                  className="px-5 py-2 bg-[#70D100] hover:bg-[#7ce600] text-black text-[11px] sm:text-xs font-semibold rounded-full whitespace-nowrap active:scale-95 transition-all cursor-pointer shadow-md flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  className="px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black text-xs sm:text-sm font-semibold rounded-full whitespace-nowrap active:scale-95 transition-all cursor-pointer shadow-md flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <>
