@@ -3588,13 +3588,24 @@ export default function ChatDrawer({ onNavigate }) {
                               );
                             }
 
+                            const rawCover =
+                              convProduct?.specifications?.coverViewImages?.[0] ||
+                              convProduct?.specifications?.coverViewImages?.['0'] ||
+                              convProduct?.cover_image_url ||
+                              convProduct?.coverImage ||
+                              convProduct?.specifications?.coverImage ||
+                              convProduct?.cover_image ||
+                              convProduct?.specifications?.cover_image ||
+                              '';
+                            const coverStr = typeof rawCover === 'string' ? rawCover : (rawCover?.image_url || '');
+                            const validCover = (coverStr && !coverStr.includes('placeholder')) ? coverStr : null;
                             const validFirst = (firstStr && !firstStr.includes('placeholder')) ? firstStr : null;
                             const validSingle = (singleImgStr && !singleImgStr.includes('placeholder')) ? singleImgStr : null;
                             const validCur = (curImgStr && !curImgStr.includes('placeholder')) ? curImgStr : null;
 
                             return (
                               <img 
-                                src={getOptimizedImageUrl(validFirst || validSingle || validCur || firstStr || singleImgStr || curImgStr || '/images/placeholder.svg')} 
+                                src={getOptimizedImageUrl(validCover || validCur || validFirst || validSingle || coverStr || curImgStr || firstStr || singleImgStr || '/images/placeholder.svg')} 
                                 alt={convProduct?.title || currentConv.productTitle || 'Item'}
                                 onError={(e) => {
                                   e.target.onerror = null;
