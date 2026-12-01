@@ -580,7 +580,26 @@ export default function App() {
   };
 
   const cleanPath = (currentPath || '/').split('?')[0];
-  const isProductPage = cleanPath.startsWith('/product/');
+  const normalizedCleanPath = cleanPath.length > 1 ? cleanPath.replace(/\/+$/, '').toLowerCase() : cleanPath;
+  const isProductPage = normalizedCleanPath.startsWith('/product/');
+
+  useEffect(() => {
+    const knownRoutes = new Set([
+      '/',
+      '/login', '/register', '/signup', '/auth', '/forgot-password',
+      '/publish', '/sell', '/post',
+      '/myspace', '/saved', '/profile', '/my-items', '/myitems',
+      '/process',
+      '/privacy', '/privacy-policy', '/privacy.html', '/legal/privacy', '/terms', '/terms-of-service',
+      '/browse',
+    ]);
+    if (!normalizedCleanPath.startsWith('/product/') && !knownRoutes.has(normalizedCleanPath)) {
+      try {
+        window.history.replaceState(null, '', '/');
+      } catch (e) {}
+      setCurrentPath('/');
+    }
+  }, [normalizedCleanPath]);
 
   return (
     <ErrorBoundary>

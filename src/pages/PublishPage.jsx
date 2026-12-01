@@ -1032,7 +1032,14 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       setEditingItem(item);
     };
     loadEdit().catch(err => {
-      if (!cancelled) setEditLoadError(err.message || 'Could not load your listing.');
+      if (!cancelled) {
+        const isMalformedUri = err instanceof URIError || String(err?.message || '').toLowerCase().includes('uri malformed');
+        setEditLoadError(
+          isMalformedUri
+            ? 'This edit link is invalid or incomplete. Please open your listing from MySpace or Browse and try again.'
+            : (err.message || 'Could not load your listing.')
+        );
+      }
     });
     return () => { cancelled = true; };
   }, [editId, currentUser?.id, editRetry]);
