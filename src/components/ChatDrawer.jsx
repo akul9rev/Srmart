@@ -2303,6 +2303,10 @@ export default function ChatDrawer({ onNavigate }) {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && isChatDrawerOpen && !lightboxImage) {
+        if (activeMenuMsgId) {
+          setActiveMenuMsgId(null);
+          return;
+        }
         handleClose();
       }
     };
@@ -2318,7 +2322,7 @@ export default function ChatDrawer({ onNavigate }) {
       document.body.style.overflow = '';
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isChatDrawerOpen, lightboxImage]);
+  }, [isChatDrawerOpen, lightboxImage, activeMenuMsgId]);
 
   const convProduct = (() => {
     if (!currentConv || !currentConv.productId) return null;
@@ -2843,14 +2847,16 @@ export default function ChatDrawer({ onNavigate }) {
                 }, 3500);
               }
             }
-            if (!uploadedUrl && !task.textToSend) {
-              setActiveMessages((prev) =>
-                prev.map((m) =>
-                  (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
-                    ? { ...m, failed: true }
-                    : m
-                )
-              );
+            if (!uploadedUrl) {
+              if (!task.targetConvId || currentConvIdRef.current === task.targetConvId) {
+                setActiveMessages((prev) =>
+                  prev.map((m) =>
+                    (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
+                      ? { ...m, failed: true, _pendingFile: task.fileToSend }
+                      : m
+                  )
+                );
+              }
               sendQueueRef.current.shift();
               continue;
             }
@@ -2869,33 +2875,37 @@ export default function ChatDrawer({ onNavigate }) {
             }
           }
 
+          const isStillSameConv = !task.targetConvId || currentConvIdRef.current === task.targetConvId;
           if (sentMsg) {
-            setActiveMessages((prev) =>
-              prev.map((m) => {
-                const isMatch = m.id === task.clientTempId ||
-                  (m.clientMsgId && m.clientMsgId === task.clientTempId) ||
-                  String(m.id) === String(sentMsg.id);
-                if (isMatch) {
-                  return {
-                    ...m,
-                    ...sentMsg,
-                    id: String(sentMsg.id),
-                    clientMsgId: task.clientTempId,
-                    createdAt: m.createdAt || sentMsg.createdAt,
-                    time: m.time || sentMsg.time,
-                    _seq: m._seq,
-                    read: Boolean(sentMsg.read),
-                    failed: false,
-                  };
-                }
-                return m;
-              })
-            );
-          } else {
+            if (isStillSameConv) {
+              setActiveMessages((prev) =>
+                prev.map((m) => {
+                  const isMatch = m.id === task.clientTempId ||
+                    (m.clientMsgId && m.clientMsgId === task.clientTempId) ||
+                    String(m.id) === String(sentMsg.id);
+                  if (isMatch) {
+                    return {
+                      ...m,
+                      ...sentMsg,
+                      id: String(sentMsg.id),
+                      clientMsgId: task.clientTempId,
+                      createdAt: m.createdAt || sentMsg.createdAt,
+                      time: m.time || sentMsg.time,
+                      _seq: m._seq,
+                      read: Boolean(sentMsg.read),
+                      failed: false,
+                      _pendingFile: null,
+                    };
+                  }
+                  return m;
+                })
+              );
+            }
+          } else if (isStillSameConv) {
             setActiveMessages((prev) =>
               prev.map((m) =>
                 (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
-                  ? { ...m, failed: true }
+                  ? { ...m, failed: true, _pendingFile: task.fileToSend || m._pendingFile || null }
                   : m
               )
             );
@@ -2915,6 +2925,11 @@ export default function ChatDrawer({ onNavigate }) {
 
   const handleRetryMessage = (msg) => {
     if (!msg) return;
+    const isLostBlobPhoto = !msg._pendingFile && typeof msg.imageUrl === 'string' && msg.imageUrl.startsWith('blob:');
+    if (isLostBlobPhoto && !msg.text) {
+      showToast('Please re-attach the photo to resend.');
+      return;
+    }
     setActiveMessages((prev) =>
       prev.map((m) =>
         (m.id === msg.id || (m.clientMsgId && m.clientMsgId === msg.clientMsgId))
@@ -2924,9 +2939,10 @@ export default function ChatDrawer({ onNavigate }) {
     );
     sendQueueRef.current.push({
       textToSend: msg.text || '',
-      fileToSend: null,
+      fileToSend: msg._pendingFile || null,
       localPreviewUrl: msg.imageUrl || null,
       clientTempId: msg.clientMsgId || msg.id,
+      targetConvId: currentConvId,
     });
     processSendQueue();
   };
@@ -3021,6 +3037,7 @@ export default function ChatDrawer({ onNavigate }) {
       fileToSend,
       localPreviewUrl,
       clientTempId,
+      targetConvId: currentConvId,
     });
 
     processSendQueue();
@@ -3069,6 +3086,7 @@ export default function ChatDrawer({ onNavigate }) {
     scrolledToUnreadRef.current = false;
     trackedConvIdRef.current = null;
     setNewMessagesDividerId(null);
+    setActiveMenuMsgId(null);
     setActiveConversationId(null);
     setActiveChatProduct(null);
     setActiveMessages([]);
