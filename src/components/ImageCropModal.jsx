@@ -65,6 +65,7 @@ export default function ImageCropModal({
   // Keep a ref for normCrop so event handlers always read the latest value
   const normCropRef = useRef(normCrop);
   normCropRef.current = normCrop;
+  const lastCustomNormCropRef = useRef(null);
 
   // History tracking for hardware / browser Back button & iOS swipe-back gesture
   const pushedHistoryRef = useRef(false);
@@ -189,6 +190,10 @@ export default function ImageCropModal({
     img.onload = () => {
       imgRef.current = img;
       const initialMode = savedCropConfig?.mode || 'custom';
+      const existingCustom =
+        savedCropConfig?.customNormCrop ||
+        (savedCropConfig?.mode === 'custom' ? savedCropConfig.normCrop : null);
+      lastCustomNormCropRef.current = existingCustom ? { ...existingCustom } : null;
       setCropMode(initialMode);
       if (savedCropConfig?.normCrop) {
         setNormCrop(savedCropConfig.normCrop);
@@ -208,6 +213,9 @@ export default function ImageCropModal({
 
   // Handle mode switches
   const handleModeChange = (mode) => {
+    if (cropMode === 'custom' && normCropRef.current) {
+      lastCustomNormCropRef.current = { ...normCropRef.current };
+    }
     setCropMode(mode);
     if (mode === 'default') {
       // Pristine original default 1:1 centered crop
@@ -216,14 +224,18 @@ export default function ImageCropModal({
       // Fit to Full frame
       setNormCrop({ x: 0, y: 0, width: 1, height: 1 });
     } else if (mode === 'custom') {
-      // Custom Sizing: restore saved custom crop if available, otherwise current crop or default
-      const savedNorm = savedCropConfig?.mode === 'custom' ? savedCropConfig.normCrop : null;
-      setNormCrop(savedNorm || normCropRef.current || computeCropForMode('default', imgRef.current, null));
+      // Custom Sizing: restore saved custom crop if available, otherwise current/default
+      const savedNorm =
+        lastCustomNormCropRef.current ||
+        savedCropConfig?.customNormCrop ||
+        (savedCropConfig?.mode === 'custom' ? savedCropConfig.normCrop : null);
+      setNormCrop(savedNorm ? { ...savedNorm } : computeCropForMode('default', imgRef.current, null));
     }
   };
 
   // Reset to default custom sizing view
   const handleReset = () => {
+    lastCustomNormCropRef.current = null;
     setCropMode('custom');
     setNormCrop(computeCropForMode('default', imgRef.current, null));
   };
@@ -746,9 +758,19 @@ function getCursorForTarget(target) {
       }
 
       if (typeof onSaveCrop === 'function') {
+        const preservedCustomNormCrop =
+          cropMode === 'custom'
+            ? { ...normCrop }
+            : lastCustomNormCropRef.current ||
+              savedCropConfig?.customNormCrop ||
+              (savedCropConfig?.mode === 'custom' && savedCropConfig?.normCrop
+                ? { ...savedCropConfig.normCrop }
+                : null);
+
         onSaveCrop(croppedDataUrl || imageUrl, imageIndex, {
           mode: cropMode,
           normCrop: { ...normCrop },
+          ...(preservedCustomNormCrop ? { customNormCrop: preservedCustomNormCrop } : {}),
         });
       }
       handleClose();
