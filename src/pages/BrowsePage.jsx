@@ -876,7 +876,7 @@ export default function BrowsePage({ onNavigate }) {
           </div>
         </div>
 
-        <p className="mt-2.5 text-xs sm:text-sm text-[#70D100] font-medium">
+        <p className="inline-flex items-center mt-2.5 px-3 py-1 rounded-full bg-[#141612] text-[#70D100] text-xs sm:text-sm font-medium border border-[#70D100]/25 shadow-sm">
           Reload the page anytime to see newly posted items.
         </p>
 
