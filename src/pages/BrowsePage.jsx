@@ -876,9 +876,13 @@ export default function BrowsePage({ onNavigate }) {
           </div>
         </div>
 
-        <p className="mt-2.5 flex items-center gap-1.5 text-xs sm:text-sm text-black/60 font-normal">
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-2.5 inline-flex items-center gap-1.5 text-xs sm:text-sm text-black/60 hover:text-black font-normal transition-colors cursor-pointer group touch-manipulation"
+        >
           <svg
-            className="w-3.5 h-3.5 text-[#3F7700] shrink-0"
+            className="w-3.5 h-3.5 text-[#3F7700] shrink-0 group-hover:rotate-90 transition-transform duration-300"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -891,7 +895,7 @@ export default function BrowsePage({ onNavigate }) {
             <path d="M21 3v5h-5" />
           </svg>
           <span>Reload the page anytime to see newly posted items.</span>
-        </p>
+        </button>
 
         {/* Product Cards Grid */}
         <div className="mt-8">
