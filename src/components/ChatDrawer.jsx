@@ -4421,10 +4421,23 @@ export default function ChatDrawer({ onNavigate }) {
                           return related.length > 0 && related.some((c) => c.isItemDeleted || c.itemDeleted || c.status === 'deleted' || c.status === 'hidden');
                         })()
                       );
+                      const rawCover =
+                        item?.specifications?.coverViewImages?.[0] ||
+                        item?.specifications?.coverViewImages?.['0'] ||
+                        item?.cover_image_url ||
+                        item?.coverImage ||
+                        item?.specifications?.coverImage ||
+                        item?.cover_image ||
+                        item?.specifications?.cover_image ||
+                        '';
+                      const coverStr = typeof rawCover === 'string' ? rawCover : (rawCover?.image_url || '');
+                      const validCover = (coverStr && !coverStr.includes('placeholder')) ? coverStr : null;
                       const rawFirst = item.images?.[0];
                       const firstStr = typeof rawFirst === 'string' ? rawFirst : (rawFirst?.image_url || '');
+                      const validFirst = (firstStr && !firstStr.includes('placeholder')) ? firstStr : null;
                       const singleStr = typeof item.image === 'string' ? item.image : (item.image?.image_url || '');
-                      const itemImg = isItemDeleted ? null : (firstStr || singleStr || '/images/placeholder.svg');
+                      const validSingle = (singleStr && !singleStr.includes('placeholder')) ? singleStr : null;
+                      const itemImg = isItemDeleted ? null : (validCover || validFirst || validSingle || coverStr || firstStr || singleStr || '/images/placeholder.svg');
                       const isItemSoldExpired = !isItemDeleted && (item.status === 'sold' || item.status === 'archived') && (
                         !item.images?.length ||
                         (firstStr && firstStr.includes('placeholder')) ||
