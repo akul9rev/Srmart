@@ -4782,6 +4782,11 @@ export default function ChatDrawer({ onNavigate }) {
                                           BUYER
                                         </span>
                                       )}
+                                      {isFreshInquiry && (
+                                        <span className="inline-flex items-center text-[9px] font-extrabold font-mono px-2 py-0.5 rounded-full bg-[#70D100] text-black uppercase tracking-wider flex-shrink-0 shadow-[0_0_10px_rgba(112,209,0,0.45)] animate-fadeIn">
+                                          NEW
+                                        </span>
+                                      )}
                                 {isPinned && (
                                   <span className="inline-flex items-center gap-1 text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 flex-shrink-0 uppercase">
                                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
