@@ -3144,6 +3144,14 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleViewProduct = (productId) => {
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+    if (isDesktop) {
+      if (productId) {
+        handleNav(`/product/${productId}`);
+      }
+      return;
+    }
+
     try {
       sessionStorage.removeItem('srmart_active_conv_id');
       sessionStorage.removeItem('srmart_active_chat_product');
