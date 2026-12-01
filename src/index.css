@@ -207,3 +207,17 @@ html, body {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
 
+/* Keep dark-theme inputs dark when browser autofill applies its light-blue highlight */
+input.text-white:-webkit-autofill,
+input.text-white:-webkit-autofill:hover,
+input.text-white:-webkit-autofill:focus,
+input.text-white:-webkit-autofill:active,
+textarea.text-white:-webkit-autofill,
+select.text-white:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #171914 inset !important;
+  box-shadow: 0 0 0 1000px #171914 inset !important;
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #ffffff !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
