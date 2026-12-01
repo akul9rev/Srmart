@@ -5278,6 +5278,9 @@ export function MarketplaceProvider({ children }) {
         };
 
         const sentMsg = await chatService.sendMessage(effectiveConvId, currentUser.id, trimmed, imageUrl, convMeta, clientMsgId);
+        if (chatService.isMessageUnsent(clientMsgId)) {
+          return null;
+        }
         if (sentMsg) {
           upsertConversation(effectiveConvId, sentMsg);
           // NOTE: do NOT call markMessagesRead here — "Seen" must only be triggered by the recipient viewing the chat

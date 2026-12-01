@@ -1524,6 +1524,7 @@ export const chatService = {
     }
 
     if (!dbText) return null;
+    if (customMsgId && this.isMessageUnsent(customMsgId)) return null;
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(conversationId));
 
@@ -1696,6 +1697,25 @@ export const chatService = {
 
         return fallbackMsg;
       }
+
+      // If the user unsent this message while the DB insert was in-flight, permanently delete it immediately
+      if ((customMsgId && this.isMessageUnsent(customMsgId)) || (msgData?.id && this.isMessageUnsent(msgData.id))) {
+        if (msgData?.id) {
+          this.rememberUnsentMessageId(msgData.id);
+          try {
+            await supabase.from('messages').delete().eq('id', msgData.id);
+          } catch (e) {}
+          try {
+            await supabase.rpc('unsend_message', {
+              p_message_id: msgData.id,
+              p_conversation_id: isUuid ? conversationId : null,
+              p_text: dbText,
+            });
+          } catch (e) {}
+        }
+        return null;
+      }
+
       const lastMsgSnippet = imageUrl
         ? (trimmedText ? `📷 Photo: ${trimmedText}` : '📷 Photo')
         : trimmedText;
@@ -2308,8 +2328,7 @@ export const chatService = {
       } catch (e) {}
     }
 
-    // 5. ⚡ INSTANT 0ms REAL-TIME BROADCAST with exact last message snippet, timestamp, and unread count!
-    this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
+    // 5. Invalidate caches immediately (DB delete runs before remote broadcast so other devices never re-fetch a deleted row)
     if (activeAuthId) this.invalidateConversationsCache(activeAuthId);
     if (currentUserId) this.invalidateConversationsCache(currentUserId);
     if (Array.isArray(participantIds)) {
@@ -2319,6 +2338,7 @@ export const chatService = {
     }
 
     if (!isSupabaseConfigured) {
+      this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
       return true;
     }
 
@@ -2389,6 +2409,9 @@ export const chatService = {
           } catch (rpcTxtErr) {}
         }
       }
+
+      // Broadcast permanent deletion after DB delete completes so remote fetches never see the deleted row
+      this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
 
       // 7. Update conversation last_message snippet and broadcast exact new state in real time
       if (convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
