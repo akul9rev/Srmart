@@ -1924,11 +1924,16 @@ export const chatService = {
         flushQueue();
       }, 1000);
     } else {
-      channel.subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          flushQueue();
-        }
-      });
+      (async () => {
+        try {
+          await this.ensureRealtimeAuth();
+        } catch (e) {}
+        channel.subscribe((status) => {
+          if (status === 'SUBSCRIBED') {
+            flushQueue();
+          }
+        });
+      })();
       const checkInterval = setInterval(() => {
         if (channel.state === 'joined' || channel.state === 'subscribed') {
           clearInterval(checkInterval);
@@ -1938,7 +1943,7 @@ export const chatService = {
       setTimeout(() => {
         clearInterval(checkInterval);
         flushQueue();
-      }, 1200);
+      }, 3000);
     }
   },
 

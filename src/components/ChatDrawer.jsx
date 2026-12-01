@@ -108,6 +108,7 @@ export default function ChatDrawer({ onNavigate }) {
   const [activeMenuMsgId, setActiveMenuMsgId] = useState(null);
   const [copiedMsgId, setCopiedMsgId] = useState(null);
   const [lightboxImage, setLightboxImage] = useState(null);
+  const lightboxReturnFocusRef = useRef(null);
   const [activeMessages, setActiveMessages] = useState([]);
   const [newMessagesDividerId, setNewMessagesDividerId] = useState(null);
   const [isDividerFading, setIsDividerFading] = useState(false);
@@ -3983,23 +3984,29 @@ export default function ChatDrawer({ onNavigate }) {
                               >
                                 {/* Image Attachment in Chat Bubble */}
                                 {msg.imageUrl && (
-                                  <div className="relative rounded-xl overflow-hidden border border-black/10 max-w-[240px] sm:max-w-[280px]">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      lightboxReturnFocusRef.current = e.currentTarget;
+                                      const imgEl = e.currentTarget.querySelector('img');
+                                      const effectiveSrc = imgEl?.currentSrc || imgEl?.src || msg.imageUrl;
+                                      setLightboxImage(effectiveSrc);
+                                    }}
+                                    aria-label="Open attached photo"
+                                    className="block relative rounded-xl overflow-hidden border border-black/10 max-w-[240px] sm:max-w-[280px] cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100]"
+                                  >
                                     <img
                                       src={getOptimizedImageUrl(msg.imageUrl)}
                                       alt="Attached photo"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        const effectiveSrc = e.currentTarget?.currentSrc || e.currentTarget?.src || msg.imageUrl;
-                                        setLightboxImage(effectiveSrc);
-                                      }}
                                       onError={(e) => {
                                         e.target.onerror = null;
                                         e.target.src = '/images/placeholder.svg';
                                       }}
-                                      className="w-full h-auto max-h-[220px] object-cover rounded-xl cursor-zoom-in hover:opacity-95 transition-opacity"
+                                      className="w-full h-auto max-h-[220px] object-cover rounded-xl hover:opacity-95 transition-opacity block"
                                       loading="lazy"
                                     />
-                                  </div>
+                                  </button>
                                 )}
 
                                 {/* Optional Caption Text */}
@@ -4748,8 +4755,16 @@ export default function ChatDrawer({ onNavigate }) {
                       return (
                         <div
                           key={conv.id}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => handleOpenConversation(conv)}
-                          className={`p-4 sm:p-5 flex items-center gap-4 hover:bg-[#171914] transition-colors cursor-pointer group relative ${
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleOpenConversation(conv);
+                            }
+                          }}
+                          className={`p-4 sm:p-5 flex items-center gap-4 hover:bg-[#171914] transition-colors cursor-pointer group relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#70D100] ${
                             isPinned ? 'bg-[#70D100]/5 border-l-2 border-[#70D100]' : ''
                           }`}
                         >
@@ -4848,14 +4863,16 @@ export default function ChatDrawer({ onNavigate }) {
                                   </span>
                                 )}
                                 <button
+                                  type="button"
                                   onClick={(e) => togglePinConv(conv.id, e)}
+                                  onKeyDown={(e) => e.stopPropagation()}
                                   className={`p-1.5 rounded-full transition-all cursor-pointer text-xs flex items-center justify-center ${
                                     isPinned
                                       ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 shadow-sm'
                                       : 'text-white/30 hover:text-white hover:bg-white/10'
                                   }`}
                                   title={isPinned ? 'Unpin chat' : 'Pin chat to top'}
-                                  aria-label="Pin conversation"
+                                  aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}
                                 >
                                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                     <line x1="12" y1="17" x2="12" y2="22" />
@@ -4947,7 +4964,15 @@ export default function ChatDrawer({ onNavigate }) {
       {/* Lightbox Modal for Chat Image Zoom with Interactive Controls */}
       <ImageLightboxModal
         isOpen={Boolean(lightboxImage)}
-        onClose={() => setLightboxImage(null)}
+        onClose={() => {
+          setLightboxImage(null);
+          setTimeout(() => {
+            if (lightboxReturnFocusRef.current && typeof lightboxReturnFocusRef.current.focus === 'function') {
+              lightboxReturnFocusRef.current.focus();
+            }
+            lightboxReturnFocusRef.current = null;
+          }, 0);
+        }}
         images={lightboxImage ? [lightboxImage] : []}
         initialIndex={0}
         title="Chat Photo"
