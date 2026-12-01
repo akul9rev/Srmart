@@ -34,6 +34,8 @@ export default function ImageLightboxModal({
   const justDoubleTappedRef = useRef(false);
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
+  const dialogRef = useRef(null);
+  const closeBtnRef = useRef(null);
 
   // History tracking for hardware / browser Back button & iOS swipe-back gesture
   const pushedHistoryRef = useRef(false);
@@ -194,11 +196,33 @@ export default function ImageLightboxModal({
     setPosition(clampPan(offsetX, offsetY, targetScale));
   }, [clampPan]);
 
-  // Keyboard controls
+  // Keyboard controls + focus trap
   useEffect(() => {
     if (!isOpen) return;
 
+    const focusTimer = setTimeout(() => {
+      closeBtnRef.current?.focus?.();
+    }, 0);
+
     const handleKeyDown = (e) => {
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !dialogRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !dialogRef.current.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -221,7 +245,10 @@ export default function ImageLightboxModal({
     };
 
     window.addEventListener('keydown', handleKeyDown, true);
-    return () => window.removeEventListener('keydown', handleKeyDown, true);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
   }, [isOpen, handleNext, handlePrev, handleClose, showThumbnails]);
 
   // Desktop Mouse Wheel Zoom
@@ -353,6 +380,7 @@ export default function ImageLightboxModal({
 
   const modalContent = (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Image Preview Zoom"
@@ -462,6 +490,7 @@ export default function ImageLightboxModal({
 
           {/* Prominent Apple HIG 44px Close Button (Always visible, isolated, high contrast) */}
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={handleClose}
             className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[#22261c] hover:bg-[#2f3626] active:bg-[#3a422f] text-white border border-white/35 transition-all cursor-pointer shadow-2xl flex items-center justify-center active:scale-90 hover:scale-105 touch-manipulation shrink-0"

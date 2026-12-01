@@ -2951,7 +2951,8 @@ export default function ChatDrawer({ onNavigate }) {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
     }
-    if (!inputText.trim() && !selectedFile) return;
+    const visibleText = inputText.replace(/[\u200B-\u200D\uFEFF\u2060]/g, '').trim();
+    if (!visibleText && !selectedFile) return;
 
     if (uploadingImage) return;
 
@@ -2964,7 +2965,7 @@ export default function ChatDrawer({ onNavigate }) {
     const textToSend = inputText.trim();
     const fileToSend = selectedFile;
     const maxAllowedLength = fileToSend ? 1750 : 2000;
-    if (textToSend.length > maxAllowedLength) {
+    if (Array.from(textToSend).length > maxAllowedLength) {
       showToast(`Message is too long (maximum ${maxAllowedLength} characters).`);
       return;
     }
@@ -4226,13 +4227,20 @@ export default function ChatDrawer({ onNavigate }) {
                 </div>
               )}
 
-              {inputText.length >= 1600 && (() => {
+              {Array.from(inputText).length >= 1600 && (() => {
                 const maxLen = selectedFile ? 1750 : 2000;
-                const currentLen = inputText.trim().length;
+                const currentLen = Array.from(inputText.trim()).length;
                 const isOver = currentLen > maxLen;
+                const isAtLimit = currentLen === maxLen;
                 return (
-                  <div className={`mb-1.5 px-2 flex items-center justify-between text-[11px] font-mono ${isOver ? 'text-red-400 font-semibold' : 'text-white/50'}`}>
-                    <span>{isOver ? `Message too long (max ${maxLen.toLocaleString('en-IN')} chars)` : 'Approaching character limit'}</span>
+                  <div className={`mb-1.5 px-2 flex items-center justify-between text-[11px] font-mono ${isOver ? 'text-red-400 font-semibold' : isAtLimit ? 'text-[#70D100] font-medium' : 'text-white/50'}`}>
+                    <span>
+                      {isOver
+                        ? `Message too long (max ${maxLen.toLocaleString('en-IN')} chars)`
+                        : isAtLimit
+                          ? 'Character limit reached'
+                          : 'Approaching character limit'}
+                    </span>
                     <span>{currentLen.toLocaleString('en-IN')} / {maxLen.toLocaleString('en-IN')}</span>
                   </div>
                 );
@@ -4268,14 +4276,15 @@ export default function ChatDrawer({ onNavigate }) {
                   </svg>
                 </button>
 
-                {/* Text Input */}
-                <input
-                  type="text"
+                {/* Multi-line Text Composer (preserves pasted newlines & Shift+Enter) */}
+                <textarea
+                  rows={1}
                   value={inputText}
                   onChange={handleInputChange}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && e.shiftKey) {
+                    if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
+                      handleSend(e);
                     }
                   }}
                   onFocus={() => {
@@ -4285,13 +4294,17 @@ export default function ChatDrawer({ onNavigate }) {
                   }}
                   placeholder={uploadingImage ? 'Sending photo...' : 'Type a message...'}
                   disabled={uploadingImage}
-                  className="flex-1 bg-[#171914] border border-white/20 rounded-full px-4 sm:px-5 py-2.5 sm:py-3 text-sm sm:text-base text-white placeholder:text-white/40 outline-none focus:border-[#70D100]"
+                  className="flex-1 bg-[#171914] border border-white/20 rounded-[24px] px-4 sm:px-5 py-2.5 sm:py-3 text-sm sm:text-base text-white placeholder:text-white/40 outline-none focus:border-[#70D100] resize-none overflow-y-auto max-h-28 leading-snug"
                 />
 
                 {/* Send Button */}
                 <button
                   type="submit"
-                  disabled={uploadingImage || (!inputText.trim() && !selectedFile) || inputText.trim().length > (selectedFile ? 1750 : 2000)}
+                  disabled={
+                    uploadingImage ||
+                    (!inputText.replace(/[\u200B-\u200D\uFEFF\u2060]/g, '').trim() && !selectedFile) ||
+                    Array.from(inputText.trim()).length > (selectedFile ? 1750 : 2000)
+                  }
                   className="w-11 h-11 rounded-full bg-[#70D100] text-black font-bold flex items-center justify-center hover:bg-[#70D100]/90 hover:scale-105 active:scale-95 transition-all cursor-pointer shadow-md flex-shrink-0 disabled:opacity-40 disabled:hover:scale-100 group"
                   aria-label="Send message"
                 >

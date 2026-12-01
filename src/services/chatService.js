@@ -1517,15 +1517,16 @@ export const chatService = {
     if (!conversationId) return null;
 
     const trimmedText = text ? text.trim() : '';
-    let dbText = trimmedText;
+    const visibleText = trimmedText.replace(/[\u200B-\u200D\uFEFF\u2060]/g, '').trim();
+    let dbText = visibleText ? trimmedText : '';
 
     if (imageUrl) {
-      dbText = `[IMAGE: ${imageUrl}]${trimmedText ? ' ' + trimmedText : ''}`;
+      dbText = `[IMAGE: ${imageUrl}]${visibleText ? ' ' + trimmedText : ''}`;
     }
 
     if (!dbText) return null;
-    if (dbText.length > 2000) {
-      logger.warn('[CHAT] Rejected message exceeding 2000-char database limit:', dbText.length);
+    if (Array.from(dbText).length > 2000) {
+      logger.warn('[CHAT] Rejected message exceeding 2000-char database limit:', Array.from(dbText).length);
       return null;
     }
     if (customMsgId && this.isMessageUnsent(customMsgId)) return null;
