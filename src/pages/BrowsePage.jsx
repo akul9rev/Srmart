@@ -876,8 +876,9 @@ export default function BrowsePage({ onNavigate }) {
           </div>
         </div>
 
-        <p className="inline-flex items-center mt-2.5 px-3 py-1 rounded-full bg-[#141612] text-[#70D100] text-xs sm:text-sm font-medium border border-[#70D100]/25 shadow-sm">
-          Reload the page anytime to see newly posted items.
+        <p className="mt-2.5 flex items-center gap-2 text-xs sm:text-sm text-black/60 font-normal">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#70D100] shrink-0" aria-hidden="true" />
+          <span>Reload the page anytime to see newly posted items.</span>
         </p>
 
         {/* Product Cards Grid */}
