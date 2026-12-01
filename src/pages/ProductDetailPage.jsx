@@ -193,6 +193,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       prevSlugRef.current = slug;
       window.scrollTo({ top: 0, behavior: 'instant' });
       setSelectedImageIndex(0);
+      setCardAspectRatio(null);
       setIsDescExpanded(false);
       setAsyncProduct(null);
       setFetchError(null);
@@ -601,6 +602,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const productImages = expiredSold
     ? ['/images/placeholder.svg']
     : (hasRealIncomingImages ? incomingImages : ['/images/placeholder.svg']);
+
+  const isAwaitingFullListing = Boolean(
+    isSupabaseConfigured &&
+    slug &&
+    !fetchAttempted &&
+    !matchesAsyncProduct &&
+    !liveProduct?.isEdited &&
+    !(Array.isArray(liveProduct?.images) && liveProduct.images.length > 1)
+  );
 
   const safeImageIndex = Math.min(Math.max(0, selectedImageIndex), Math.max(0, productImages.length - 1));
   const activeImage = productImages[safeImageIndex] || productImages[0] || '/images/placeholder.svg';
@@ -1484,29 +1494,35 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 !cardAspectRatio ? 'w-full min-h-[260px] sm:min-h-[380px]' : ''
               }`}
             >
-              <img
-                key={activeImage}
-                src={activeImage}
-                alt={product?.title || 'Item'}
-                fetchPriority="high"
-                decoding="async"
-                onLoad={(e) => {
-                  const { naturalWidth, naturalHeight } = e.target;
-                  if (naturalHeight && naturalWidth) {
-                    const rawRatio = naturalWidth / naturalHeight;
-                    setCardAspectRatio(Math.max(0.4, Math.min(2.5, rawRatio)));
-                    setIsPortrait(naturalHeight > naturalWidth);
-                  }
-                }}
-                onError={(e) => {
-                  e.target.onerror = null;
-                  const fallback = (product?.cover_image_url && product.cover_image_url !== activeImage)
-                    ? getOptimizedImageUrl(product.cover_image_url)
-                    : '/images/placeholder.svg';
-                  e.target.src = fallback;
-                }}
-                className="w-full h-full object-cover block transition-transform duration-500 group-hover:scale-[1.015]"
-              />
+              {isAwaitingFullListing ? (
+                <div className="w-full h-full min-h-[260px] sm:min-h-[380px] flex flex-col items-center justify-center gap-3 bg-[#0c0e0a]">
+                  <div className="w-8 h-8 border-2 border-[#70D100] border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : (
+                <img
+                  key={activeImage}
+                  src={activeImage}
+                  alt={product?.title || 'Item'}
+                  fetchPriority="high"
+                  decoding="async"
+                  onLoad={(e) => {
+                    const { naturalWidth, naturalHeight } = e.target;
+                    if (naturalHeight && naturalWidth) {
+                      const rawRatio = naturalWidth / naturalHeight;
+                      setCardAspectRatio(Math.max(0.4, Math.min(2.5, rawRatio)));
+                      setIsPortrait(naturalHeight > naturalWidth);
+                    }
+                  }}
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    const fallback = (product?.cover_image_url && product.cover_image_url !== activeImage)
+                      ? getOptimizedImageUrl(product.cover_image_url)
+                      : '/images/placeholder.svg';
+                    e.target.src = fallback;
+                  }}
+                  className="w-full h-full object-cover block transition-transform duration-500 group-hover:scale-[1.015]"
+                />
+              )}
 
               {/* Multiple Images Counter Pill */}
               {!expiredSold && productImages.length > 1 && (
