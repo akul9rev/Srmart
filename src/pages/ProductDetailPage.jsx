@@ -1067,7 +1067,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   }
 
   return (
-    <div className="min-h-screen bg-off-white pt-24 sm:pt-28 lg:pt-32 pb-24 relative">
+    <div className="min-h-screen bg-off-white pt-safe-top-spacious sm:pt-28 lg:pt-32 pb-28 sm:pb-24 relative overflow-x-hidden">
       
       {/* Sleek Elongated Toast Notification Bar */}
       {toastMessage && (

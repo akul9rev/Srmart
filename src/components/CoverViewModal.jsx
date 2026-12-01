@@ -513,7 +513,7 @@ export default function CoverViewModal({
       onTouchEnd={handlePointerUp}
     >
       <div
-        className="w-full max-w-xl bg-[#0c0e09] border border-white/15 rounded-[22px] shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-xl max-h-[92dvh] bg-[#0c0e09] border border-white/15 rounded-[22px] shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header: Clean, simple & direct */}
@@ -539,7 +539,7 @@ export default function CoverViewModal({
 
         {/* Viewport: Full unclipped image with ample breathing room */}
         <div
-          className="relative w-full h-[60vh] sm:h-[66vh] bg-black/95 flex items-center justify-center p-4 sm:p-6 select-none overflow-hidden"
+          className="relative w-full flex-1 min-h-0 h-[55dvh] sm:h-[64dvh] bg-black/95 flex items-center justify-center p-4 sm:p-6 select-none overflow-hidden"
           onWheel={handleWheel}
         >
           {imageLoaded && crop ? (

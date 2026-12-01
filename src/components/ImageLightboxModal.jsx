@@ -356,24 +356,24 @@ export default function ImageLightboxModal({
       role="dialog"
       aria-modal="true"
       aria-label="Image Preview Zoom"
-      className="fixed inset-0 z-[9999] w-[100dvw] h-[100dvh] bg-black/95 backdrop-blur-2xl select-none animate-fadeIn flex items-center justify-center overflow-hidden"
+      className="fixed inset-0 z-[9999] bg-black/95 select-none flex flex-col overflow-hidden"
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
     >
-      {/* TOP CONTROL BAR - Uses safe area insets to guarantee NO collision with iPhone notch / Dynamic Island */}
+      {/* TOP CONTROL BAR - In-flow flex header so it NEVER gets pushed off-screen or overlapped on iOS */}
       <header
-        className="fixed top-0 left-0 right-0 z-[60] flex items-center justify-between gap-2 pointer-events-none select-none transition-all"
+        className="shrink-0 w-full z-20 flex items-center justify-between gap-2 select-none"
         style={{
-          paddingTop: 'max(16px, env(safe-area-inset-top, 16px))',
+          paddingTop: 'max(14px, env(safe-area-inset-top, 14px))',
           paddingLeft: 'max(14px, env(safe-area-inset-left, 14px))',
           paddingRight: 'max(14px, env(safe-area-inset-right, 14px))',
           paddingBottom: '10px',
         }}
       >
         {/* Left: Counter, Title & Optional Thumbnails Toggle */}
-        <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5">
+        <div className="min-w-0 flex-1 flex items-center gap-2 sm:gap-2.5">
           {hasMultiple && (
-            <span className="px-3 py-1.5 rounded-full bg-[#171914]/95 border border-white/25 text-white/95 text-xs font-mono font-medium backdrop-blur-2xl shadow-xl">
+            <span className="shrink-0 px-3 py-1.5 rounded-full bg-[#171914] border border-white/25 text-white/95 text-xs font-mono font-medium shadow-xl">
               {currentIndex + 1} / {images.length}
             </span>
           )}
@@ -382,10 +382,10 @@ export default function ImageLightboxModal({
             <button
               type="button"
               onClick={() => setShowThumbnails((prev) => !prev)}
-              className={`hidden md:flex px-3 py-1.5 rounded-full border text-xs font-mono items-center gap-1.5 transition-all shadow-xl cursor-pointer backdrop-blur-2xl ${
+              className={`hidden md:flex shrink-0 px-3 py-1.5 rounded-full border text-xs font-mono items-center gap-1.5 transition-all shadow-xl cursor-pointer ${
                 showThumbnails
                   ? 'bg-[#70D100]/20 border-[#70D100] text-[#70D100]'
-                  : 'bg-[#171914]/90 hover:bg-[#20241b] border-white/20 text-white/80 hover:text-white'
+                  : 'bg-[#171914] hover:bg-[#20241b] border-white/20 text-white/80 hover:text-white'
               }`}
               title="All Photos"
               aria-label="Toggle all photos thumbnails drawer"
@@ -401,16 +401,16 @@ export default function ImageLightboxModal({
           )}
 
           {title && (
-            <span className="text-white/70 text-xs sm:text-sm font-medium truncate max-w-[130px] sm:max-w-xs md:max-w-md hidden sm:inline bg-[#171914]/80 px-3 py-1 rounded-full border border-white/10 backdrop-blur-xl shadow-lg">
+            <span className="text-white/70 text-xs sm:text-sm font-medium truncate max-w-[130px] sm:max-w-xs md:max-w-md hidden sm:inline bg-[#171914]/90 px-3 py-1 rounded-full border border-white/10 shadow-lg">
               {title}
             </span>
           )}
         </div>
 
         {/* Right: Zoom Controls & Apple HIG 44px Close Button */}
-        <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
+        <div className="shrink-0 flex items-center gap-2 sm:gap-3">
           {/* Zoom Controls Pill */}
-          <div className="flex items-center gap-1 sm:gap-1.5 bg-[#171914]/95 border border-white/25 backdrop-blur-2xl px-2 py-1 rounded-full shadow-xl">
+          <div className="flex items-center gap-1 sm:gap-1.5 bg-[#171914] border border-white/25 px-2 py-1 rounded-full shadow-xl">
             <button
               type="button"
               onClick={zoomOut}
@@ -427,7 +427,7 @@ export default function ImageLightboxModal({
             <button
               type="button"
               onClick={resetZoom}
-              className="px-2 py-0.5 text-xs font-mono font-semibold text-[#70D100] hover:text-white transition-colors cursor-pointer touch-manipulation"
+              className="px-1.5 sm:px-2 py-0.5 text-xs font-mono font-semibold text-[#70D100] hover:text-white transition-colors cursor-pointer touch-manipulation"
               title="Click to Reset Zoom (100%)"
             >
               {Math.round(scale * 100)}%
@@ -460,15 +460,15 @@ export default function ImageLightboxModal({
             )}
           </div>
 
-          {/* Prominent Apple HIG 44px Close Button (Isolated, spacious, zero collision) */}
+          {/* Prominent Apple HIG 44px Close Button (Always visible, isolated, high contrast) */}
           <button
             type="button"
             onClick={handleClose}
-            className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[#181a14]/95 hover:bg-[#252b1e] active:bg-[#323b28] text-white border border-white/30 backdrop-blur-2xl transition-all cursor-pointer shadow-2xl flex items-center justify-center active:scale-90 hover:scale-105 touch-manipulation z-[60] shrink-0"
+            className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[#22261c] hover:bg-[#2f3626] active:bg-[#3a422f] text-white border border-white/35 transition-all cursor-pointer shadow-2xl flex items-center justify-center active:scale-90 hover:scale-105 touch-manipulation shrink-0"
             title="Close (Esc)"
             aria-label="Close Fullscreen View"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -476,19 +476,16 @@ export default function ImageLightboxModal({
         </div>
       </header>
 
-      {/* MAIN VIEWPORT CANVAS - Generous safe-area margins ensure unzoomed image NEVER touches or goes behind any UI */}
+      {/* MAIN VIEWPORT CANVAS - Flex-1 automatically fits between top header and bottom thumbnails */}
       <div
-        className="w-full h-full box-border relative overflow-hidden flex items-center justify-center select-none"
+        className="flex-1 min-h-0 w-full box-border relative overflow-hidden flex items-center justify-center select-none px-3 py-2 sm:px-6 sm:py-3"
         onWheel={handleWheel}
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         style={{
-          paddingTop: 'calc(max(16px, env(safe-area-inset-top, 16px)) + 58px)',
-          paddingBottom: hasMultiple
-            ? 'calc(max(16px, env(safe-area-inset-bottom, 16px)) + 74px)'
-            : 'max(20px, env(safe-area-inset-bottom, 20px))',
+          paddingBottom: !hasMultiple ? 'max(16px, env(safe-area-inset-bottom, 16px))' : undefined,
           paddingLeft: 'max(12px, env(safe-area-inset-left, 12px))',
           paddingRight: 'max(12px, env(safe-area-inset-right, 12px))',
           touchAction: 'none',
@@ -532,7 +529,7 @@ export default function ImageLightboxModal({
           <button
             type="button"
             onClick={handlePrev}
-            className="hidden md:flex fixed left-2 sm:left-4 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3.5 rounded-full bg-[#171914]/85 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 items-center justify-center"
+            className="hidden md:flex absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-20 p-2.5 sm:p-3.5 rounded-full bg-[#171914]/90 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 items-center justify-center"
             title="Previous (Left Arrow)"
             aria-label="Previous Image"
           >
@@ -547,7 +544,7 @@ export default function ImageLightboxModal({
           <button
             type="button"
             onClick={handleNext}
-            className="hidden md:flex fixed right-2 sm:right-4 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3.5 rounded-full bg-[#171914]/85 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 items-center justify-center"
+            className="hidden md:flex absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-20 p-2.5 sm:p-3.5 rounded-full bg-[#171914]/90 hover:bg-[#171914] text-white/90 hover:text-white border border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-2xl hover:scale-110 active:scale-95 items-center justify-center"
             title="Next (Right Arrow)"
             aria-label="Next Image"
           >
@@ -558,15 +555,16 @@ export default function ImageLightboxModal({
         )}
       </div>
 
-      {/* ALWAYS-VISIBLE BOTTOM THUMBNAIL STRIP - Uses safe area inset bottom for iPhone Home Indicator bar */}
+      {/* ALWAYS-VISIBLE BOTTOM THUMBNAIL STRIP - In-flow flex footer on mobile above Home Indicator */}
       {hasMultiple && (
         <div
-          className="fixed left-1/2 -translate-x-1/2 z-30 max-w-[calc(100dvw-1.5rem)] px-2.5 py-1.5 bg-[#171914]/90 border border-white/20 backdrop-blur-2xl rounded-2xl shadow-2xl flex md:hidden items-center gap-2 overflow-x-auto scrollbar-none"
+          className="shrink-0 w-full z-20 flex md:hidden justify-center px-3 pt-2"
           style={{
-            bottom: 'max(14px, env(safe-area-inset-bottom, 14px))',
+            paddingBottom: 'max(14px, env(safe-area-inset-bottom, 14px))',
           }}
           onClick={(e) => e.stopPropagation()}
         >
+          <div className="max-w-full px-2.5 py-1.5 bg-[#171914] border border-white/20 rounded-2xl shadow-2xl flex items-center gap-2 overflow-x-auto scrollbar-none">
           {images.map((img, idx) => (
             <button
               key={idx}
@@ -594,6 +592,7 @@ export default function ImageLightboxModal({
               )}
             </button>
           ))}
+          </div>
         </div>
       )}
 
