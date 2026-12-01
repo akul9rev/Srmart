@@ -3235,7 +3235,7 @@ export default function ChatDrawer({ onNavigate }) {
             transition: keyboardOffset > 0 ? 'none' : undefined,
           } : {})
         }}
-        className={`fixed inset-x-0 bottom-0 top-10 sm:top-6 sm:bottom-6 sm:left-auto sm:right-6 z-50 w-full sm:w-[410px] h-[calc(100dvh-40px)] sm:h-[calc(100vh-48px)] bg-[#0f110d] text-white border-t sm:border border-white/15 rounded-t-[28px] sm:rounded-[24px] shadow-2xl overflow-hidden flex flex-col overscroll-contain transition-transform duration-300 ease-out ${
+        className={`fixed inset-x-0 bottom-0 top-10 sm:top-6 sm:bottom-6 sm:left-auto sm:right-6 z-50 w-full sm:w-[410px] h-[calc(100dvh-40px)] sm:h-[calc(100dvh-48px)] bg-[#0f110d] text-white border-t sm:border border-white/15 rounded-t-[28px] sm:rounded-[24px] shadow-2xl overflow-hidden flex flex-col overscroll-contain transition-transform duration-300 ease-out ${
           isChatDrawerOpen ? 'translate-y-0 sm:translate-x-0 opacity-100' : 'translate-y-full sm:translate-y-0 sm:translate-x-[110%] opacity-0 pointer-events-none'
         }`}
       >

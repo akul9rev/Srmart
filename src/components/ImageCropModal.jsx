@@ -70,6 +70,8 @@ export default function ImageCropModal({
   // History tracking for hardware / browser Back button & iOS swipe-back gesture
   const pushedHistoryRef = useRef(false);
   const isClosingViaBackRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   // Safe close handler that coordinates history popping and modal closing
   const handleClose = useCallback(() => {
@@ -80,10 +82,10 @@ export default function ImageCropModal({
         window.history.back();
       } catch (e) {}
     }
-    if (typeof onClose === 'function') {
-      onClose();
+    if (typeof onCloseRef.current === 'function') {
+      onCloseRef.current();
     }
-  }, [onClose]);
+  }, []);
 
   // Push history state on open so pressing Phone Back / iOS edge-swipe closes crop modal without losing form
   useEffect(() => {
@@ -109,8 +111,8 @@ export default function ImageCropModal({
       if (pushedHistoryRef.current) {
         pushedHistoryRef.current = false;
         isClosingViaBackRef.current = true;
-        if (typeof onClose === 'function') {
-          onClose();
+        if (typeof onCloseRef.current === 'function') {
+          onCloseRef.current();
         }
       }
     };
@@ -125,7 +127,7 @@ export default function ImageCropModal({
         } catch (e) {}
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   // Lock body scroll and listen for Escape key when modal is open
   useEffect(() => {

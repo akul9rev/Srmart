@@ -51,7 +51,7 @@ export default function UserProfileModal({ onNavigate }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="user-profile-title"
-        className="relative w-full max-w-[390px] sm:max-w-[410px] bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-8 text-white shadow-2xl space-y-5 text-center overflow-hidden animate-scaleUp"
+        className="relative w-full max-w-[390px] sm:max-w-[410px] max-h-[90dvh] overflow-y-auto bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-8 text-white shadow-2xl space-y-5 text-center animate-scaleUp"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Subtle Ambient Background Glow */}
@@ -62,7 +62,7 @@ export default function UserProfileModal({ onNavigate }) {
         <button
           type="button"
           onClick={closeUserProfileModal}
-          className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white flex items-center justify-center transition-all cursor-pointer text-sm z-20 hover:scale-105"
+          className="absolute top-3.5 right-3.5 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white/75 hover:text-white flex items-center justify-center transition-all cursor-pointer text-base z-20 hover:scale-105 active:scale-95 touch-manipulation"
           aria-label="Close"
         >
           ✕

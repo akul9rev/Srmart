@@ -37,6 +37,8 @@ export default function CoverViewModal({
   // History tracking for hardware / browser Back button & iOS swipe-back gesture
   const pushedHistoryRef = useRef(false);
   const isClosingViaBackRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   // Safe close handler coordinating history pop and callback
   const handleClose = useCallback(() => {
@@ -47,10 +49,10 @@ export default function CoverViewModal({
         window.history.back();
       } catch (e) {}
     }
-    if (typeof onClose === 'function') {
-      onClose();
+    if (typeof onCloseRef.current === 'function') {
+      onCloseRef.current();
     }
-  }, [onClose]);
+  }, []);
 
   // Compute default centered 1:1 square crop (cannot exceed photo's min dimension)
   const getDefaultCrop = useCallback((nw, nh) => {
@@ -163,8 +165,8 @@ export default function CoverViewModal({
       if (pushedHistoryRef.current) {
         pushedHistoryRef.current = false;
         isClosingViaBackRef.current = true;
-        if (typeof onClose === 'function') {
-          onClose();
+        if (typeof onCloseRef.current === 'function') {
+          onCloseRef.current();
         }
       }
     };
@@ -179,7 +181,7 @@ export default function CoverViewModal({
         } catch (e) {}
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   // Dedicated Escape key handler isolated from crop lifecycle
   useEffect(() => {
