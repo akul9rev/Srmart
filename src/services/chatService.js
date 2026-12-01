@@ -1524,6 +1524,10 @@ export const chatService = {
     }
 
     if (!dbText) return null;
+    if (dbText.length > 2000) {
+      logger.warn('[CHAT] Rejected message exceeding 2000-char database limit:', dbText.length);
+      return null;
+    }
     if (customMsgId && this.isMessageUnsent(customMsgId)) return null;
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(conversationId));

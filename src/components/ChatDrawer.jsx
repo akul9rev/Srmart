@@ -2947,6 +2947,11 @@ export default function ChatDrawer({ onNavigate }) {
 
     const textToSend = inputText.trim();
     const fileToSend = selectedFile;
+    const maxAllowedLength = fileToSend ? 1750 : 2000;
+    if (textToSend.length > maxAllowedLength) {
+      showToast(`Message is too long (maximum ${maxAllowedLength} characters).`);
+      return;
+    }
     const localPreviewUrl = imagePreviewUrl;
 
     // Reset input fields immediately (0ms latency for typing the next message!)
@@ -4238,6 +4243,7 @@ export default function ChatDrawer({ onNavigate }) {
                   type="text"
                   value={inputText}
                   onChange={handleInputChange}
+                  maxLength={selectedFile ? 1750 : 2000}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && e.shiftKey) {
                       e.preventDefault();
