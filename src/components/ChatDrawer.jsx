@@ -4208,6 +4208,18 @@ export default function ChatDrawer({ onNavigate }) {
                 </div>
               )}
 
+              {inputText.length >= 1600 && (() => {
+                const maxLen = selectedFile ? 1750 : 2000;
+                const currentLen = inputText.trim().length;
+                const isOver = currentLen > maxLen;
+                return (
+                  <div className={`mb-1.5 px-2 flex items-center justify-between text-[11px] font-mono ${isOver ? 'text-red-400 font-semibold' : 'text-white/50'}`}>
+                    <span>{isOver ? `Message too long (max ${maxLen.toLocaleString('en-IN')} chars)` : 'Approaching character limit'}</span>
+                    <span>{currentLen.toLocaleString('en-IN')} / {maxLen.toLocaleString('en-IN')}</span>
+                  </div>
+                );
+              })()}
+
               <div className="flex items-center gap-2 sm:gap-2.5">
                 {/* Hidden File Input */}
                 <input
@@ -4243,7 +4255,6 @@ export default function ChatDrawer({ onNavigate }) {
                   type="text"
                   value={inputText}
                   onChange={handleInputChange}
-                  maxLength={selectedFile ? 1750 : 2000}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && e.shiftKey) {
                       e.preventDefault();
@@ -4262,7 +4273,7 @@ export default function ChatDrawer({ onNavigate }) {
                 {/* Send Button */}
                 <button
                   type="submit"
-                  disabled={uploadingImage || (!inputText.trim() && !selectedFile)}
+                  disabled={uploadingImage || (!inputText.trim() && !selectedFile) || inputText.trim().length > (selectedFile ? 1750 : 2000)}
                   className="w-11 h-11 rounded-full bg-[#70D100] text-black font-bold flex items-center justify-center hover:bg-[#70D100]/90 hover:scale-105 active:scale-95 transition-all cursor-pointer shadow-md flex-shrink-0 disabled:opacity-40 disabled:hover:scale-100 group"
                   aria-label="Send message"
                 >
