@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
@@ -10,31 +10,76 @@ export default function UserProfileModal({ onNavigate }) {
   } = useMarketplace();
 
   const [avatarError, setAvatarError] = useState(false);
+  const dialogRef = useRef(null);
+  const lastFocusedRef = useRef(null);
 
   useEffect(() => {
     setAvatarError(false);
   }, [viewingProfile]);
 
   useEffect(() => {
-    if (viewingProfile) {
-      document.body.style.overflow = 'hidden';
-
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          closeUserProfileModal();
-        }
-      };
-      window.addEventListener('keydown', handleKeyDown);
-
-      return () => {
-        document.body.style.overflow = '';
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    } else {
+    if (!viewingProfile) {
       document.body.style.overflow = '';
+      return;
     }
+
+    lastFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
+    document.body.style.overflow = 'hidden';
+
+    const getFocusables = () => {
+      if (!dialogRef.current) return [];
+      return Array.from(
+        dialogRef.current.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+    };
+
+    const focusTimer = setTimeout(() => {
+      const focusables = getFocusables();
+      if (focusables.length > 0 && !dialogRef.current?.contains(document.activeElement)) {
+        focusables[0].focus();
+      }
+    }, 0);
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeUserProfileModal();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = getFocusables();
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !dialogRef.current?.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !dialogRef.current?.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
     return () => {
+      clearTimeout(focusTimer);
       document.body.style.overflow = '';
+      window.removeEventListener('keydown', handleKeyDown);
+      const returnTarget = lastFocusedRef.current;
+      lastFocusedRef.current = null;
+      if (returnTarget && returnTarget.isConnected && typeof returnTarget.focus === 'function') {
+        setTimeout(() => {
+          try {
+            returnTarget.focus();
+          } catch (e) {}
+        }, 0);
+      }
     };
   }, [viewingProfile, closeUserProfileModal]);
 
@@ -48,6 +93,7 @@ export default function UserProfileModal({ onNavigate }) {
       onClick={closeUserProfileModal}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="user-profile-title"
