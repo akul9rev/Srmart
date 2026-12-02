@@ -1921,6 +1921,11 @@ export function MarketplaceProvider({ children }) {
       return;
     }
 
+    // Never wipe a cached session when the browser is offline — wait for 'online' event to re-sync
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return null;
+    }
+
     let profile = null;
     try {
       profile = await authService.getProfile(sessionUser.id);
@@ -1928,10 +1933,25 @@ export function MarketplaceProvider({ children }) {
       console.warn('Profile fetch warning:', err);
     }
 
+    const isNetworkErr = (err) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+      const msg = String(err?.message || err || '').toLowerCase();
+      return !err?.status && (msg.includes('failed to fetch') || msg.includes('network') || msg.includes('load failed') || msg.includes('abort') || msg.includes('timeout'));
+    };
+
     if (!profile) {
       try {
         const { data: authData, error: authErr } = await supabase.auth.getUser();
-        if (authErr || !authData?.user) {
+        if (authErr && isNetworkErr(authErr)) {
+          return null;
+        }
+        const isConfirmedInvalid = Boolean(
+          (!authErr && !authData?.user) ||
+          authErr?.status === 401 ||
+          authErr?.status === 403 ||
+          authErr?.code === 'user_not_found'
+        );
+        if (isConfirmedInvalid) {
           try { await authService.signOut(); } catch (e) {}
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
@@ -1940,15 +1960,15 @@ export function MarketplaceProvider({ children }) {
         }
         profile = await authService.ensureProfile(sessionUser);
       } catch (err) {
+        if (isNetworkErr(err)) return null;
         console.warn('Profile creation warning:', err);
       }
     }
 
     if (!profile) {
-      try { await authService.signOut(); } catch (e) {}
-      setCurrentUser(null);
-      lastSyncedUserRef.current = null;
-      try { localStorage.removeItem('srmart_auth_session'); } catch (e) {}
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return null;
+      }
       return null;
     }
 
@@ -2820,6 +2840,7 @@ export function MarketplaceProvider({ children }) {
     let lastFocusCheckTime = 0;
     const handleFocusCheck = async () => {
       if (!isSupabaseConfigured || !lastSyncedUserRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       const now = Date.now();
       // Throttle session check to at most once every 5 minutes (eliminates continuous Auth egress)
       if (now - lastFocusCheckTime < 300000) return;
@@ -2835,7 +2856,13 @@ export function MarketplaceProvider({ children }) {
         const nowSec = Math.floor(now / 1000);
         if (session.expires_at && (session.expires_at - nowSec < 300)) {
           const { data: verified, error: verifyErr } = await supabase.auth.getUser();
-          if (verifyErr || !verified?.user) {
+          const isAuthInvalid = Boolean(
+            (!verifyErr && !verified?.user) ||
+            verifyErr?.status === 401 ||
+            verifyErr?.status === 403 ||
+            verifyErr?.code === 'user_not_found'
+          );
+          if (isAuthInvalid) {
             try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {
               try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) {}
             }
@@ -2853,12 +2880,26 @@ export function MarketplaceProvider({ children }) {
       } catch (e) {}
     };
 
+    const handleOnlineSync = async () => {
+      if (!isSupabaseConfigured) return;
+      try {
+        const session = await authService.getSession();
+        if (session?.user) {
+          lastSyncedUserRef.current = session.user.id;
+          await syncUserData(session.user);
+          await refreshListings(true);
+        }
+      } catch (e) {}
+    };
+
     window.addEventListener('focus', handleFocusCheck);
+    window.addEventListener('online', handleOnlineSync);
 
     return () => {
       authListener?.subscription?.unsubscribe();
       authRecoveryChannelRef.current?.close();
       window.removeEventListener('focus', handleFocusCheck);
+      window.removeEventListener('online', handleOnlineSync);
     };
   }, []);
 
