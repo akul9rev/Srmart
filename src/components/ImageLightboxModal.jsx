@@ -69,7 +69,7 @@ export default function ImageLightboxModal({
 
     try {
       const currentState = window.history.state || {};
-      if (!currentState.srmart_lightbox) {
+      if (!currentState.srmart_lightbox || window.location.hash !== '#photo') {
         const nextUrl = new URL(window.location.href);
         nextUrl.hash = 'photo';
         window.history.pushState(
@@ -81,8 +81,8 @@ export default function ImageLightboxModal({
       }
     } catch (e) {}
 
-    const handlePopState = () => {
-      if (pushedHistoryRef.current) {
+    const handleBackClose = () => {
+      if (window.location.hash !== '#photo') {
         pushedHistoryRef.current = false;
         isClosingViaBackRef.current = true;
         if (typeof onCloseRef.current === 'function') {
@@ -91,13 +91,17 @@ export default function ImageLightboxModal({
       }
     };
 
-    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('popstate', handleBackClose);
+    window.addEventListener('hashchange', handleBackClose);
     return () => {
-      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('popstate', handleBackClose);
+      window.removeEventListener('hashchange', handleBackClose);
       if (pushedHistoryRef.current && !isClosingViaBackRef.current) {
         pushedHistoryRef.current = false;
         try {
-          window.history.back();
+          if (window.location.hash === '#photo') {
+            window.history.back();
+          }
         } catch (e) {}
       }
     };
