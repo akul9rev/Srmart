@@ -36,6 +36,7 @@ export default function ImageLightboxModal({
   scaleRef.current = scale;
   const dialogRef = useRef(null);
   const closeBtnRef = useRef(null);
+  const lastFocusedRef = useRef(null);
 
   // History tracking for hardware / browser Back button & iOS swipe-back gesture
   const pushedHistoryRef = useRef(false);
@@ -195,6 +196,23 @@ export default function ImageLightboxModal({
     setScale(targetScale);
     setPosition(clampPan(offsetX, offsetY, targetScale));
   }, [clampPan]);
+
+  // Capture and restore trigger focus across open/close transitions
+  useEffect(() => {
+    if (!isOpen) return;
+    lastFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
+    return () => {
+      const returnTarget = lastFocusedRef.current;
+      lastFocusedRef.current = null;
+      if (returnTarget && returnTarget.isConnected && typeof returnTarget.focus === 'function') {
+        setTimeout(() => {
+          try {
+            returnTarget.focus();
+          } catch (e) {}
+        }, 0);
+      }
+    };
+  }, [isOpen]);
 
   // Keyboard controls + focus trap
   useEffect(() => {
