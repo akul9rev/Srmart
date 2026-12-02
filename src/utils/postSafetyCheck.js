@@ -1,15 +1,15 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 
-const BLOCKED_TEXT_PATTERNS = [
-  /\b(porn|xxx|nsfw|onlyfans|escort|nudes?|hentai|blowjob|handjob|sex\s*chat|call\s*girl|sex\s*toy|adult\s*toy|vibrator|dildo|condoms?)\b/i,
-  /\b(undie|undies|underwear|lingerie|panties|bra|boxers|briefs)\b/i,
-  /\b(cocaine|heroin|meth|lsd|mdma|weed\s*for\s*sale|ganja\s*for\s*sale|vape|e-?cigarette|hookah|cigarettes?|liquor|alcohol|whiskey|vodka)\b/i,
+// Structural spam-only client pre-check (external spam/phishing links).
+// All content/context moderation (18+, irrelevant items, prohibited goods, memes)
+// is evaluated contextually by Gemini AI in /api/moderate.
+const SPAM_LINK_PATTERNS = [
   /\b(t\.me\/|telegram\.me\/|bit\.ly\/|tinyurl\.com\/|wa\.me\/|whatsapp\.com\/channel)\b/i,
   /\b(crypto\s*signal|forex\s*signal|earn\s*daily\s*₹?\d+|betting\s*id|satta|teen\s*patti\s*cash)\b/i,
 ];
 
 /**
- * Fast, zero-cost client pre-check before uploading images or hitting /api/moderate.
+ * Fast structural pre-check (spam links & repeated-char gibberish) before hitting /api/moderate.
  * Returns { allowed: boolean, reason?: string }.
  */
 export function checkPostTextSafety({ title = '', description = '' } = {}) {
@@ -18,11 +18,11 @@ export function checkPostTextSafety({ title = '', description = '' } = {}) {
     return { allowed: false, reason: 'Please enter a valid title and description.' };
   }
 
-  for (const pattern of BLOCKED_TEXT_PATTERNS) {
+  for (const pattern of SPAM_LINK_PATTERNS) {
     if (pattern.test(combined)) {
       return {
         allowed: false,
-        reason: 'Your listing contains prohibited keywords or external spam links that violate SRMART campus guidelines.',
+        reason: 'External spam or promotional links are not allowed on SRMART.',
       };
     }
   }
