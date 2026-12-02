@@ -1,0 +1,181 @@
+/**
+ * Cloudflare Pages Function: Create Razorpay Order for Listing Boost
+ * POST /api/razorpay/create-order
+ * Requires: Authorization: Bearer <supabase_access_token>
+ * Body: { listingId: string, planId: 'urgent' | 'quick' | 'spotlight' }
+ */
+const BOOST_PLANS = {
+  urgent: { id: 'urgent', label: 'Urgent Tag (7 Days)', amountPaise: 900, durationHours: 24 * 7 },
+  quick: { id: 'quick', label: 'Quick Boost (24 Hours)', amountPaise: 1900, durationHours: 24 },
+  spotlight: { id: 'spotlight', label: 'Spotlight (72 Hours)', amountPaise: 4900, durationHours: 72 },
+};
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  const keyId = env.RAZORPAY_KEY_ID;
+  const keySecret = env.RAZORPAY_KEY_SECRET;
+  if (!keyId || !keySecret) {
+    return jsonResponse({ error: 'Razorpay is not configured on the server yet.' }, 503);
+  }
+
+  const authHeader = request.headers.get('Authorization') || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) {
+    return jsonResponse({ error: 'Authentication required' }, 401);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const listingId = String(body?.listingId || '').trim();
+  const planId = String(body?.planId || '').trim().toLowerCase();
+  const plan = BOOST_PLANS[planId];
+
+  if (!UUID_REGEX.test(listingId)) {
+    return jsonResponse({ error: 'Valid listingId is required' }, 400);
+  }
+  if (!plan) {
+    return jsonResponse({ error: 'Invalid boost plan selected' }, 400);
+  }
+
+  const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
+  const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
+  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+  // 1. Verify caller's Supabase session
+  const userRes = await fetch(`${supabaseHost}/auth/v1/user`, {
+    method: 'GET',
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (!userRes.ok) {
+    return jsonResponse({ error: 'Invalid or expired session' }, 401);
+  }
+  const authUser = await userRes.json();
+  if (!authUser?.id) {
+    return jsonResponse({ error: 'Unauthorized user' }, 401);
+  }
+
+  // 2. Verify listing exists and belongs to the authenticated seller
+  const listingRes = await fetch(
+    `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status&id=eq.${listingId}&limit=1`,
+    {
+      method: 'GET',
+      headers: {
+        apikey: serviceRoleKey || anonKey,
+        Authorization: `Bearer ${serviceRoleKey || token}`,
+      },
+    }
+  );
+  if (!listingRes.ok) {
+    return jsonResponse({ error: 'Could not verify listing ownership' }, 502);
+  }
+  const listings = await listingRes.json();
+  const listing = Array.isArray(listings) ? listings[0] : null;
+  if (!listing) {
+    return jsonResponse({ error: 'Listing not found' }, 404);
+  }
+  if (String(listing.seller_id).toLowerCase() !== String(authUser.id).toLowerCase()) {
+    return jsonResponse({ error: 'You can only boost your own listings' }, 403);
+  }
+  if (listing.status === 'deleted' || listing.status === 'sold') {
+    return jsonResponse({ error: 'Only active listings can be boosted' }, 400);
+  }
+
+  // 3. Create Razorpay Order server-side
+  const receipt = `boost_${listingId.slice(0, 8)}_${Date.now()}`;
+  const basicAuth = btoa(`${keyId}:${keySecret}`);
+
+  const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${basicAuth}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      amount: plan.amountPaise,
+      currency: 'INR',
+      receipt,
+      notes: {
+        listing_id: listingId,
+        user_id: authUser.id,
+        plan_id: plan.id,
+        duration_hours: String(plan.durationHours),
+      },
+    }),
+  });
+
+  const orderData = await rzpRes.json().catch(() => null);
+  if (!rzpRes.ok || !orderData?.id) {
+    return jsonResponse(
+      { error: orderData?.error?.description || 'Failed to create Razorpay order' },
+      502
+    );
+  }
+
+  // 4. Record pending order in Supabase if service role key is available
+  if (serviceRoleKey) {
+    await fetch(`${supabaseHost}/rest/v1/boost_orders`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        user_id: authUser.id,
+        listing_id: listingId,
+        plan_id: plan.id,
+        amount_paise: plan.amountPaise,
+        currency: 'INR',
+        razorpay_order_id: orderData.id,
+        status: 'pending',
+      }),
+    }).catch(() => {});
+  }
+
+  return jsonResponse({
+    orderId: orderData.id,
+    amount: orderData.amount,
+    currency: orderData.currency || 'INR',
+    keyId,
+    plan,
+  });
+}

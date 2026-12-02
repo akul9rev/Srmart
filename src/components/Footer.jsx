@@ -54,6 +54,12 @@ export default function Footer({ currentPath, onNavigate }) {
               <span className="text-[#25D366] font-medium">Community ↗</span>
             </a>
           </div>
+          <div className="max-w-md mx-auto mt-3 pt-2.5 border-t border-white/5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-white/45">
+            <a href="/privacy" onClick={(e) => handleNav('/privacy', e)} className="hover:text-[#70D100] transition-colors">Privacy</a>
+            <a href="/terms" onClick={(e) => handleNav('/terms', e)} className="hover:text-[#70D100] transition-colors">Terms</a>
+            <a href="/refund-policy" onClick={(e) => handleNav('/refund-policy', e)} className="hover:text-[#70D100] transition-colors">Refunds</a>
+            <a href="/contact" onClick={(e) => handleNav('/contact', e)} className="hover:text-[#70D100] transition-colors">Contact</a>
+          </div>
         </footer>
       )}
 
@@ -118,13 +124,34 @@ export default function Footer({ currentPath, onNavigate }) {
               © 2026 SR<span className="text-[#70D100]">MART</span>. Peer-to-peer campus marketplace built for SRM students.
             </p>
 
-            <div className="flex flex-wrap items-center gap-5 sm:gap-6">
+            <div className="flex flex-wrap items-center gap-4 sm:gap-6">
               <a
                 href="/privacy"
                 onClick={(e) => handleNav('/privacy', e)}
                 className="text-white/50 hover:text-[#70D100] transition-colors cursor-pointer"
               >
                 Privacy Policy
+              </a>
+              <a
+                href="/terms"
+                onClick={(e) => handleNav('/terms', e)}
+                className="text-white/50 hover:text-[#70D100] transition-colors cursor-pointer"
+              >
+                Terms
+              </a>
+              <a
+                href="/refund-policy"
+                onClick={(e) => handleNav('/refund-policy', e)}
+                className="text-white/50 hover:text-[#70D100] transition-colors cursor-pointer"
+              >
+                Refund Policy
+              </a>
+              <a
+                href="/contact"
+                onClick={(e) => handleNav('/contact', e)}
+                className="text-white/50 hover:text-[#70D100] transition-colors cursor-pointer"
+              >
+                Contact Us
               </a>
               <a
                 href={whatsappCommunityUrl}

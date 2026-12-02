@@ -10,6 +10,9 @@ import MySpacePage from './pages/MySpacePage';
 import ProductDetailPage from './pages/ProductDetailPage';
 import AuthPage from './pages/AuthPage';
 import PrivacyPage from './pages/PrivacyPage';
+import TermsPage from './pages/TermsPage';
+import RefundPolicyPage from './pages/RefundPolicyPage';
+import ContactPage from './pages/ContactPage';
 import ChatDrawer from './components/ChatDrawer';
 import UserProfileModal from './components/UserProfileModal';
 import InstallPwaBanner from './components/InstallPwaBanner';
@@ -568,9 +571,17 @@ export default function App() {
       case '/privacy-policy':
       case '/privacy.html':
       case '/legal/privacy':
+        return <PrivacyPage onNavigate={navigate} />;
       case '/terms':
       case '/terms-of-service':
-        return <PrivacyPage onNavigate={navigate} />;
+        return <TermsPage onNavigate={navigate} />;
+      case '/refund-policy':
+      case '/cancellation-policy':
+      case '/refund':
+        return <RefundPolicyPage onNavigate={navigate} />;
+      case '/contact':
+      case '/contact-us':
+        return <ContactPage onNavigate={navigate} />;
       case '/browse':
         return <BrowsePage onNavigate={navigate} />;
       case '/':
@@ -590,7 +601,10 @@ export default function App() {
       '/publish', '/sell', '/post',
       '/myspace', '/saved', '/profile', '/my-items', '/myitems',
       '/process',
-      '/privacy', '/privacy-policy', '/privacy.html', '/legal/privacy', '/terms', '/terms-of-service',
+      '/privacy', '/privacy-policy', '/privacy.html', '/legal/privacy',
+      '/terms', '/terms-of-service',
+      '/refund-policy', '/cancellation-policy', '/refund',
+      '/contact', '/contact-us',
       '/browse',
     ]);
     if (!normalizedCleanPath.startsWith('/product/') && !knownRoutes.has(normalizedCleanPath)) {

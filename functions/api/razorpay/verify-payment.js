@@ -1,0 +1,172 @@
+/**
+ * Cloudflare Pages Function: Verify Razorpay Payment & Activate Listing Boost
+ * POST /api/razorpay/verify-payment
+ * Body: { razorpay_order_id, razorpay_payment_id, razorpay_signature, listingId, planId }
+ */
+const BOOST_PLANS = {
+  urgent: { id: 'urgent', durationHours: 24 * 7 },
+  quick: { id: 'quick', durationHours: 24 },
+  spotlight: { id: 'spotlight', durationHours: 72 },
+};
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+async function computeHmacSha256Hex(secret, message) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sigBuf = await crypto.subtle.sign('HMAC', key, enc.encode(message));
+  return Array.from(new Uint8Array(sigBuf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function timingSafeEqualHex(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  const keySecret = env.RAZORPAY_KEY_SECRET;
+  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!keySecret || !serviceRoleKey) {
+    return jsonResponse({ error: 'Payment verification is not configured on the server.' }, 503);
+  }
+
+  const authHeader = request.headers.get('Authorization') || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) {
+    return jsonResponse({ error: 'Authentication required' }, 401);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const orderId = String(body?.razorpay_order_id || '').trim();
+  const paymentId = String(body?.razorpay_payment_id || '').trim();
+  const signature = String(body?.razorpay_signature || '').trim().toLowerCase();
+  const listingId = String(body?.listingId || '').trim();
+  const planId = String(body?.planId || '').trim().toLowerCase();
+  const plan = BOOST_PLANS[planId];
+
+  if (!orderId || !paymentId || !signature || !UUID_REGEX.test(listingId) || !plan) {
+    return jsonResponse({ error: 'Missing or invalid payment verification parameters' }, 400);
+  }
+
+  const expectedSig = await computeHmacSha256Hex(keySecret, `${orderId}|${paymentId}`);
+  if (!timingSafeEqualHex(expectedSig, signature)) {
+    return jsonResponse({ error: 'Invalid Razorpay payment signature' }, 400);
+  }
+
+  const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
+  const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
+
+  const userRes = await fetch(`${supabaseHost}/auth/v1/user`, {
+    method: 'GET',
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (!userRes.ok) {
+    return jsonResponse({ error: 'Invalid or expired session' }, 401);
+  }
+  const authUser = await userRes.json();
+  if (!authUser?.id) {
+    return jsonResponse({ error: 'Unauthorized user' }, 401);
+  }
+
+  const nowMs = Date.now();
+  const boostedUntilIso = new Date(nowMs + plan.durationHours * 60 * 60 * 1000).toISOString();
+
+  // 1. Mark boost order as paid (idempotent)
+  await fetch(
+    `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${authUser.id}`,
+    {
+      method: 'PATCH',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        razorpay_payment_id: paymentId,
+        status: 'paid',
+        paid_at: new Date(nowMs).toISOString(),
+      }),
+    }
+  );
+
+  // 2. Activate boost on the listing owned by the authenticated user
+  const updateRes = await fetch(
+    `${supabaseHost}/rest/v1/listings?id=eq.${listingId}&seller_id=eq.${authUser.id}`,
+    {
+      method: 'PATCH',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        boosted_until: boostedUntilIso,
+        boost_tier: plan.id,
+        updated_at: new Date(nowMs).toISOString(),
+      }),
+    }
+  );
+
+  if (!updateRes.ok) {
+    return jsonResponse({ error: 'Failed to activate boost on listing' }, 502);
+  }
+
+  return jsonResponse({
+    verified: true,
+    listingId,
+    boostTier: plan.id,
+    boostedUntil: boostedUntilIso,
+  });
+}
