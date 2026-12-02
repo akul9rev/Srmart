@@ -62,6 +62,8 @@ export default function ImageCropModal({
   const previewCanvasRef = useRef(null);
   const imgRef = useRef(null);
   const dragActionRef = useRef(null);
+  const modalContainerRef = useRef(null);
+  const lastFocusedRef = useRef(null);
   // Keep a ref for normCrop so event handlers always read the latest value
   const normCropRef = useRef(normCrop);
   normCropRef.current = normCrop;
@@ -129,27 +131,70 @@ export default function ImageCropModal({
     };
   }, [isOpen]);
 
-  // Lock body scroll and listen for Escape key when modal is open
+  // Lock body scroll, trap Tab focus, and restore trigger focus on close
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          handleClose();
-        }
-      };
-      window.addEventListener('keydown', handleKeyDown);
-
-      return () => {
-        document.body.style.overflow = '';
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    } else {
+    if (!isOpen) {
       document.body.style.overflow = '';
+      return;
     }
+
+    lastFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
+    document.body.style.overflow = 'hidden';
+
+    const getFocusables = () => {
+      if (!modalContainerRef.current) return [];
+      return Array.from(
+        modalContainerRef.current.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+    };
+
+    const focusTimer = setTimeout(() => {
+      const focusables = getFocusables();
+      if (focusables.length > 0 && (!modalContainerRef.current?.contains(document.activeElement))) {
+        focusables[0].focus();
+      }
+    }, 0);
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = getFocusables();
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !modalContainerRef.current?.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !modalContainerRef.current?.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
     return () => {
+      clearTimeout(focusTimer);
       document.body.style.overflow = '';
+      window.removeEventListener('keydown', handleKeyDown);
+      const returnTarget = lastFocusedRef.current;
+      lastFocusedRef.current = null;
+      if (returnTarget && returnTarget.isConnected && typeof returnTarget.focus === 'function') {
+        setTimeout(() => {
+          try {
+            returnTarget.focus();
+          } catch (e) {}
+        }, 0);
+      }
     };
   }, [isOpen, handleClose]);
 
@@ -787,6 +832,7 @@ function getCursorForTarget(target) {
 
   return (
     <div
+      ref={modalContainerRef}
       role="dialog"
       aria-modal="true"
       aria-label="Crop and adjust photo"
