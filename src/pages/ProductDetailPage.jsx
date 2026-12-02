@@ -781,8 +781,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     return result;
   }, [product, products, asyncRelatedProducts]);
 
+  const isDeletingRef = useRef(false);
+
   const handleConfirmDelete = async () => {
-    if (!product || isDeleting) return;
+    if (!product || isDeleting || isDeletingRef.current) return;
     if (!isOwner) {
       showToast('Unauthorized: You can only delete your own listings.');
       setConfirmDeleteModalOpen(false);
@@ -790,6 +792,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
     const itemTitle = product.title || 'Item';
     const itemId = product.id || product.slug;
+    isDeletingRef.current = true;
     setIsDeleting(true);
     setConfirmDeleteModalOpen(false);
     try {
@@ -802,10 +805,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           tab: 'my-items',
         }));
       } catch (storageErr) {}
+      isDeletingRef.current = false;
       setIsDeleting(false);
       handleNav('/myspace?tab=my-items');
     } catch (err) {
       console.error('Error deleting listing:', err);
+      isDeletingRef.current = false;
       setIsDeleting(false);
       showToast(`Could not delete "${itemTitle}". Please try again.`);
     }

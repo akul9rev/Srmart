@@ -631,7 +631,7 @@ export default function ImageLightboxModal({
           }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="max-w-full px-2.5 py-1.5 bg-[#171914] border border-white/20 rounded-2xl shadow-2xl flex items-center gap-2 overflow-x-auto scrollbar-none">
+          <div className="max-w-full px-3 py-3 bg-[#171914] border border-white/20 rounded-2xl shadow-2xl flex items-center gap-2 overflow-x-auto scrollbar-none">
           {images.map((img, idx) => (
             <button
               key={idx}
