@@ -2560,8 +2560,9 @@ export const chatService = {
     const strConvId = String(conversationId);
     this.setLastReadTimestamp(strConvId, Date.now(), currentUserId);
 
-    const safeUpToTs = upToTimestamp
-      ? new Date(Math.min(new Date(upToTimestamp).getTime(), Date.now())).toISOString()
+    const parsedUpToMs = upToTimestamp ? new Date(upToTimestamp).getTime() : NaN;
+    const safeUpToTs = Number.isFinite(parsedUpToMs)
+      ? new Date(Math.min(parsedUpToMs, Date.now())).toISOString()
       : new Date().toISOString();
 
     // Instantly zero out unread in local cache up to specified timestamp
