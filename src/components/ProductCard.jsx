@@ -24,6 +24,7 @@ function ProductCardComponent({
   onNavigateRef.current = onNavigate;
 
   const rafRef = useRef(null);
+  const mountedAtRef = useRef(Date.now());
 
   if (!product) return null;
 
@@ -46,7 +47,12 @@ function ProductCardComponent({
   const isUnavailable = product?.status === 'deleted' || product?.status === 'hidden' || product?.status === 'unavailable' || Boolean(product?.isDeleted);
   const isInactive = isSold || isUnavailable;
 
-  const handleClick = () => {
+  const handleClick = (e) => {
+    // Prevent double-click / ghost-tap click-through from a previous route's button
+    if (e && Date.now() - mountedAtRef.current < 350) {
+      e.preventDefault();
+      return;
+    }
     if (isUnavailable) {
       return;
     }
