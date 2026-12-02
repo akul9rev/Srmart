@@ -149,7 +149,7 @@ export default function SearchBar({ placeholder, showCount = true }) {
         {/* Scrollable Container (Full Width, Underneath Arrows) */}
         <div
           ref={pillsRef}
-          className="w-full flex items-center gap-2 overflow-x-auto py-1.5 px-1 no-scrollbar scroll-smooth"
+          className="w-full flex items-center gap-2 overflow-x-auto py-3 px-2 -my-1.5 no-scrollbar scroll-smooth"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {['All', ...CATEGORIES.filter((c) => c !== 'All')].map((category) => {
