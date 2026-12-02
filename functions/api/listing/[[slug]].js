@@ -100,9 +100,18 @@ export async function onRequest(context) {
     const item = Array.isArray(data) ? (data[0] || null) : data;
 
     if (!item) {
+      if (bypassCache) {
+        try {
+          await cache.delete(cacheKey);
+        } catch (e) {}
+      }
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
-        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-store',
+        },
       });
     }
 
@@ -135,9 +144,9 @@ export async function onRequest(context) {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'public, max-age=5, s-maxage=300, stale-while-revalidate=1800',
-        'CDN-Cache-Control': 'max-age=300',
-        'Cloudflare-CDN-Cache-Control': 'max-age=300',
+        'Cache-Control': 'public, max-age=5, s-maxage=15, stale-while-revalidate=60',
+        'CDN-Cache-Control': 'max-age=15',
+        'Cloudflare-CDN-Cache-Control': 'max-age=15',
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'strict-origin-when-cross-origin',

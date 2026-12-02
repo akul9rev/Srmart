@@ -6272,6 +6272,13 @@ export function MarketplaceProvider({ children }) {
     if (isSupabaseConfigured) {
       try {
         await listingService.deleteListing(targetId || targetSlug);
+        if (typeof fetch === 'function') {
+          for (const key of new Set([targetId, targetSlug].filter(Boolean))) {
+            fetch(`/api/listing/${encodeURIComponent(String(key).toLowerCase())}`, {
+              headers: { 'Cache-Control': 'no-cache' },
+            }).catch(() => {});
+          }
+        }
       } catch (err) {
         console.error('Error deleting listing in Supabase:', err);
         // Rollback state if DB delete fails
