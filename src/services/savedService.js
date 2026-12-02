@@ -138,7 +138,7 @@ export const savedService = {
       });
 
       if (expiredIds.length > 0 && userId) {
-        supabase.from('saved_items').delete().eq('user_id', userId).in('listing_id', expiredIds).catch(() => {});
+        supabase.from('saved_items').delete().eq('user_id', userId).in('listing_id', expiredIds).then(() => {}, () => {});
       }
 
         const cacheEntry = { timestamp: Date.now(), data: validIds };

@@ -109,6 +109,8 @@ export default function ChatDrawer({ onNavigate }) {
   const [copiedMsgId, setCopiedMsgId] = useState(null);
   const [lightboxImage, setLightboxImage] = useState(null);
   const lightboxReturnFocusRef = useRef(null);
+  const lastDrawerTriggerRef = useRef(null);
+  const wasDrawerOpenRef = useRef(false);
   const [activeMessages, setActiveMessages] = useState([]);
   const [newMessagesDividerId, setNewMessagesDividerId] = useState(null);
   const [isDividerFading, setIsDividerFading] = useState(false);
@@ -2299,10 +2301,54 @@ export default function ChatDrawer({ onNavigate }) {
     };
   }, [setIsChatDrawerOpen, setActiveChatProduct, setActiveConversationId, setSelectedItemFilter]);
 
-  // Lock body scroll while chat drawer is open (without touchAction none)
+  // Lock body scroll, manage focus entry/return, and trap Tab while chat drawer is open
   useEffect(() => {
+    let focusTimer = null;
+    if (isChatDrawerOpen && !wasDrawerOpenRef.current) {
+      if (typeof document !== 'undefined' && document.activeElement && !chatDrawerPanelRef.current?.contains(document.activeElement)) {
+        lastDrawerTriggerRef.current = document.activeElement;
+      }
+      focusTimer = setTimeout(() => {
+        if (!chatDrawerPanelRef.current) return;
+        const firstFocusable = Array.from(
+          chatDrawerPanelRef.current.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+        ).find((el) => el.offsetParent !== null);
+        firstFocusable?.focus?.();
+      }, 30);
+    } else if (!isChatDrawerOpen && wasDrawerOpenRef.current) {
+      const returnTarget = lastDrawerTriggerRef.current;
+      lastDrawerTriggerRef.current = null;
+      setTimeout(() => {
+        if (returnTarget && returnTarget.isConnected && returnTarget.offsetParent !== null && typeof returnTarget.focus === 'function') {
+          returnTarget.focus();
+        } else if (openMessagesBtnRef.current && openMessagesBtnRef.current.offsetParent !== null) {
+          openMessagesBtnRef.current.focus();
+        }
+      }, 30);
+    }
+    wasDrawerOpenRef.current = isChatDrawerOpen;
+
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isChatDrawerOpen && !lightboxImage) {
+      if (!isChatDrawerOpen || lightboxImage) return;
+      if (e.key === 'Tab' && chatDrawerPanelRef.current) {
+        const focusables = Array.from(
+          chatDrawerPanelRef.current.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !chatDrawerPanelRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !chatDrawerPanelRef.current.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
         if (activeMenuMsgId) {
           setActiveMenuMsgId(null);
           return;
@@ -2319,6 +2365,7 @@ export default function ChatDrawer({ onNavigate }) {
     }
 
     return () => {
+      if (focusTimer) clearTimeout(focusTimer);
       document.body.style.overflow = '';
       window.removeEventListener('keydown', handleKeyDown);
     };

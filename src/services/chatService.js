@@ -2433,7 +2433,7 @@ export const chatService = {
               last_message_at: newLastTime,
             })
             .eq('id', convId)
-            .catch(() => {});
+            .then(() => {}, () => {});
         } else {
           // If no messages remain, delete the empty conversation completely or blank out last_message
           try {
@@ -2449,7 +2449,7 @@ export const chatService = {
                 last_message_at: null,
               })
               .eq('id', convId)
-              .catch(() => {});
+              .then(() => {}, () => {});
           }
 
           // Clean up stored conversations for all participants so local cache doesn't retain empty conversation
