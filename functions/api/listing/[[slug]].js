@@ -24,7 +24,16 @@ export async function onRequest(context) {
   }
 
   const slugParam = Array.isArray(routeParams.slug) ? routeParams.slug.join('/') : (routeParams.slug || '');
-  const cleanSlug = decodeURIComponent(slugParam).replace(/\/+$/, '').replace(/[,()"'\\;%]/g, '').trim();
+  let decodedSlug = String(slugParam);
+  try {
+    decodedSlug = decodeURIComponent(decodedSlug);
+  } catch (e) {
+    return new Response(JSON.stringify({ error: 'Invalid slug encoding' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+    });
+  }
+  const cleanSlug = decodedSlug.replace(/\/+$/, '').replace(/[,()"'\\;%]/g, '').trim();
 
   if (!cleanSlug) {
     return new Response(JSON.stringify({ error: 'Missing slug' }), {

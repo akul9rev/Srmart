@@ -2823,7 +2823,7 @@ export default function ChatDrawer({ onNavigate }) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
+    if (!file.type || !file.type.startsWith('image/')) {
       showToast('Please select a valid image (JPEG, PNG, or WebP). Videos and other files are not supported.');
       try { e.target.value = ''; } catch {}
       return;
