@@ -1,8 +1,9 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 
 const BLOCKED_TEXT_PATTERNS = [
-  /\b(porn|xxx|nsfw|onlyfans|escort|nudes?|hentai|blowjob|handjob|sex\s*chat|call\s*girl)\b/i,
-  /\b(cocaine|heroin|meth|lsd|mdma|weed\s*for\s*sale|ganja\s*for\s*sale)\b/i,
+  /\b(porn|xxx|nsfw|onlyfans|escort|nudes?|hentai|blowjob|handjob|sex\s*chat|call\s*girl|sex\s*toy|adult\s*toy|vibrator|dildo|condoms?)\b/i,
+  /\b(undie|undies|underwear|lingerie|panties|bra|boxers|briefs)\b/i,
+  /\b(cocaine|heroin|meth|lsd|mdma|weed\s*for\s*sale|ganja\s*for\s*sale|vape|e-?cigarette|hookah|cigarettes?|liquor|alcohol|whiskey|vodka)\b/i,
   /\b(t\.me\/|telegram\.me\/|bit\.ly\/|tinyurl\.com\/|wa\.me\/|whatsapp\.com\/channel)\b/i,
   /\b(crypto\s*signal|forex\s*signal|earn\s*daily\s*₹?\d+|betting\s*id|satta|teen\s*patti\s*cash)\b/i,
 ];
