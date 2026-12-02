@@ -33,6 +33,8 @@ export default function CoverViewModal({
   const handlePointerMoveRef = useRef(null);
   const prevIsOpenRef = useRef(false);
   const prevImageUrlRef = useRef(null);
+  const modalContainerRef = useRef(null);
+  const lastFocusedRef = useRef(null);
 
   // History tracking for hardware / browser Back button & iOS swipe-back gesture
   const pushedHistoryRef = useRef(false);
@@ -183,16 +185,71 @@ export default function CoverViewModal({
     };
   }, [isOpen]);
 
-  // Dedicated Escape key handler isolated from crop lifecycle
+  // Lock body scroll, trap Tab focus, and restore trigger focus on close
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      document.body.style.overflow = '';
+      return;
+    }
+
+    lastFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
+    document.body.style.overflow = 'hidden';
+
+    const getFocusables = () => {
+      if (!modalContainerRef.current) return [];
+      return Array.from(
+        modalContainerRef.current.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+    };
+
+    const focusTimer = setTimeout(() => {
+      const focusables = getFocusables();
+      if (focusables.length > 0 && !modalContainerRef.current?.contains(document.activeElement)) {
+        focusables[0].focus();
+      }
+    }, 0);
+
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         handleClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = getFocusables();
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !modalContainerRef.current?.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !modalContainerRef.current?.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+
+    return () => {
+      clearTimeout(focusTimer);
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', handleKeyDown);
+      const returnTarget = lastFocusedRef.current;
+      lastFocusedRef.current = null;
+      if (returnTarget && returnTarget.isConnected && typeof returnTarget.focus === 'function') {
+        setTimeout(() => {
+          try {
+            returnTarget.focus();
+          } catch (e) {}
+        }, 0);
+      }
+    };
   }, [isOpen, handleClose]);
 
   // Pointer drag initiation: supports moving AND 4 corner handles
@@ -501,6 +558,7 @@ export default function CoverViewModal({
 
   return (
     <div
+      ref={modalContainerRef}
       role="dialog"
       aria-modal="true"
       aria-label="Adjust cover framing"

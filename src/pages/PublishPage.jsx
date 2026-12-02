@@ -891,7 +891,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   // Prevent accidental tab close or page reload when there are unsaved edits
   useEffect(() => {
     const handleBeforeUnload = (e) => {
-      if (hasUnsavedChanges && !isSubmitting && !publishedItem) {
+      if ((hasUnsavedChanges || isSubmitting) && !publishedItem) {
         e.preventDefault();
         e.returnValue = '';
         return '';
