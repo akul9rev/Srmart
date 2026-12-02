@@ -12,6 +12,7 @@ export default function AppSelect({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
+  const triggerRef = useRef(null);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -26,6 +27,20 @@ export default function AppSelect({
       document.removeEventListener('touchstart', handleClickOutside);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
 
   // Normalize options to array of { value, label }
   const normalizedOptions = options.map((opt) => {
@@ -43,8 +58,11 @@ export default function AppSelect({
   return (
     <div className={`relative w-full ${className}`} ref={dropdownRef}>
       <button
+        ref={triggerRef}
         id={id}
         type="button"
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
         className={`w-full flex items-center justify-between text-left transition-colors cursor-pointer outline-none ${
           isSmall
