@@ -37,6 +37,8 @@ export default function ImageLightboxModal({
   const dialogRef = useRef(null);
   const closeBtnRef = useRef(null);
   const lastFocusedRef = useRef(null);
+  const stageRef = useRef(null);
+  const imgElRef = useRef(null);
 
   // History tracking for hardware / browser Back button & iOS swipe-back gesture
   const pushedHistoryRef = useRef(false);
@@ -159,7 +161,11 @@ export default function ImageLightboxModal({
     if (e) e.stopPropagation();
     setScale((prev) => {
       const next = Math.max(prev - 0.5, 1);
-      if (next === 1) setPosition({ x: 0, y: 0 });
+      if (next === 1) {
+        setPosition({ x: 0, y: 0 });
+      } else {
+        setPosition((pos) => clampPan(pos.x, pos.y, next));
+      }
       return next;
     });
   };
@@ -171,10 +177,12 @@ export default function ImageLightboxModal({
   };
 
   const clampPan = useCallback((x, y, targetScale) => {
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 400;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const maxPanX = Math.max(0, (vw * (targetScale - 1)) / 2 + 40);
-    const maxPanY = Math.max(0, (vh * (targetScale - 1)) / 2 + 40);
+    const cw = stageRef.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 400);
+    const ch = stageRef.current?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 800);
+    const iw = imgElRef.current?.offsetWidth || cw;
+    const ih = imgElRef.current?.offsetHeight || ch;
+    const maxPanX = Math.max(0, (iw * targetScale - cw) / 2);
+    const maxPanY = Math.max(0, (ih * targetScale - ch) / 2);
     return {
       x: Math.max(-maxPanX, Math.min(maxPanX, x)),
       y: Math.max(-maxPanY, Math.min(maxPanY, y)),
@@ -281,7 +289,11 @@ export default function ImageLightboxModal({
     const delta = e.deltaY < 0 ? 0.25 : -0.25;
     setScale((prev) => {
       const next = Math.min(Math.max(prev + delta, 1), 4);
-      if (next === 1) setPosition({ x: 0, y: 0 });
+      if (next === 1) {
+        setPosition({ x: 0, y: 0 });
+      } else if (next < prev) {
+        setPosition((pos) => clampPan(pos.x, pos.y, next));
+      }
       return next;
     });
   };
@@ -531,6 +543,7 @@ export default function ImageLightboxModal({
 
       {/* MAIN VIEWPORT CANVAS - Flex-1 automatically fits between top header and bottom thumbnails */}
       <div
+        ref={stageRef}
         className="flex-1 min-h-0 w-full box-border relative overflow-hidden flex items-center justify-center select-none px-3 py-2 sm:px-6 sm:py-3"
         onWheel={handleWheel}
         onMouseDown={handleMouseDown}
@@ -561,6 +574,7 @@ export default function ImageLightboxModal({
           }}
         >
           <img
+            ref={imgElRef}
             src={getOptimizedImageUrl(currentImage)}
             alt={title || 'Product Photo'}
             onError={(e) => {
