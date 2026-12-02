@@ -262,7 +262,7 @@ export const listingService = {
     page = Math.max(1, Math.trunc(Number(page)) || 1);
     limit = Math.min(50, Math.max(1, Math.trunc(Number(limit)) || 18));
     const cleanSearch = (searchQuery || '').trim().toLowerCase();
-    const cleanStatus = Array.isArray(status) ? status.sort().join(',') : String(status || 'available');
+    const cleanStatus = Array.isArray(status) ? [...status].sort().join(',') : String(status || 'available');
     const cacheKey = `v2|${page}|${limit}|${category}|${cleanSearch}|${sortBy}|${cleanStatus}`;
 
     // 1. Return fresh cached query result if available within TTL

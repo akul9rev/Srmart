@@ -175,10 +175,14 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     if (targetIdx === null || targetIdx === undefined || targetIdx < 0 || targetIdx >= images.length) return;
 
     // Resolve the pristine uncropped original photo
+    const localOrig = originalImages[targetIdx];
+    const specOrig = editingItem?.specifications?.originalImages?.[targetIdx];
+    const editImg = editingItem?.images?.[targetIdx];
+    const editImgUrl = typeof editImg === 'string' ? editImg : editImg?.image_url;
     const pristineOriginal =
-      (originalImages[targetIdx] && !originalImages[targetIdx].includes('placeholder') ? originalImages[targetIdx] : null) ||
-      (editingItem?.specifications?.originalImages?.[targetIdx] && !editingItem.specifications.originalImages[targetIdx].includes('placeholder') ? editingItem.specifications.originalImages[targetIdx] : null) ||
-      (editingItem?.images?.[targetIdx] && !editingItem.images[targetIdx].includes('placeholder') ? (typeof editingItem.images[targetIdx] === 'string' ? editingItem.images[targetIdx] : editingItem.images[targetIdx]?.image_url) : null) ||
+      (typeof localOrig === 'string' && localOrig && !localOrig.includes('placeholder') ? localOrig : null) ||
+      (typeof specOrig === 'string' && specOrig && !specOrig.includes('placeholder') ? specOrig : null) ||
+      (typeof editImgUrl === 'string' && editImgUrl && !editImgUrl.includes('placeholder') ? editImgUrl : null) ||
       images[targetIdx] ||
       croppedDataUrl;
 
