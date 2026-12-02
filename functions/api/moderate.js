@@ -1,0 +1,195 @@
+/**
+ * Cloudflare Pages Function: Server-Side AI Listing Safety Gate
+ * POST /api/moderate
+ * Uses Google Gemini (GEMINI_API_KEY) to block 18+/NSFW, pure memes/shitposts, and abusive/scam posts.
+ * Fails open on API outage or missing key so normal student listings are never blocked.
+ */
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function toInlineImagePart(img) {
+  if (typeof img !== 'string' || !img.trim()) return null;
+
+  const dataMatch = img.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (dataMatch) {
+    return {
+      inlineData: {
+        mimeType: dataMatch[1],
+        data: dataMatch[2],
+      },
+    };
+  }
+
+  if (img.startsWith('https://')) {
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 3000);
+      try {
+        const res = await fetch(img, { signal: ctrl.signal });
+        if (!res.ok) return null;
+        const mimeType = res.headers.get('content-type') || 'image/webp';
+        if (!mimeType.startsWith('image/')) return null;
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength > 2 * 1024 * 1024) return null;
+        return {
+          inlineData: {
+            mimeType,
+            data: arrayBufferToBase64(buf),
+          },
+        };
+      } finally {
+        clearTimeout(tid);
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  const authHeader = request.headers.get('Authorization') || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) {
+    return jsonResponse({ error: 'Authentication required' }, 401);
+  }
+
+  const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
+  const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
+
+  const userRes = await fetch(`${supabaseHost}/auth/v1/user`, {
+    method: 'GET',
+    headers: { apikey: anonKey, Authorization: `Bearer ${token}` },
+  }).catch(() => null);
+
+  if (!userRes || !userRes.ok) {
+    return jsonResponse({ error: 'Invalid or expired session' }, 401);
+  }
+
+  const geminiKey = env.GEMINI_API_KEY;
+  if (!geminiKey) {
+    return jsonResponse({ allowed: true, skipped: 'GEMINI_API_KEY not configured' });
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const title = String(body?.title || '').trim().slice(0, 200);
+  const description = String(body?.description || '').trim().slice(0, 1500);
+  const category = String(body?.category || '').trim().slice(0, 60);
+  const images = Array.isArray(body?.images) ? body.images.slice(0, 2) : [];
+
+  const parts = [
+    {
+      text: [
+        'You are a strict content safety moderator for SRMART, a college student campus marketplace.',
+        'Evaluate the listing title, category, description, and attached image(s).',
+        'Set allowed=false ONLY if the post clearly contains:',
+        '1. 18+ nudity, sexually explicit content, or graphic gore/violence.',
+        '2. Pure memes, shitposts, or irrelevant screenshots clearly not selling/offering a real item, room/flat, bike, or student service.',
+        '3. Hate speech, severe abuse, explicit scams, illegal drugs, or weapons.',
+        'Normal used student items (books, electronics, cycles, hostel gear, room/flat photos, handwritten notes) MUST be allowed=true.',
+        'Respond strictly as JSON: {"allowed": boolean, "category": "safe"|"nsfw"|"meme_spam"|"prohibited"|"abuse", "reason": "brief polite message if blocked"}.',
+        `Category: ${category}`,
+        `Title: ${title}`,
+        `Description: ${description}`,
+      ].join('\n'),
+    },
+  ];
+
+  const inlineParts = await Promise.all(images.map(toInlineImagePart));
+  for (const part of inlineParts) {
+    if (part) parts.push(part);
+  }
+
+  try {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 7000);
+    let aiRes;
+    try {
+      aiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: {
+              temperature: 0,
+              responseMimeType: 'application/json',
+            },
+          }),
+          signal: ctrl.signal,
+        }
+      );
+    } finally {
+      clearTimeout(tid);
+    }
+
+    if (!aiRes.ok) {
+      return jsonResponse({ allowed: true, fallback: true });
+    }
+
+    const aiJson = await aiRes.json().catch(() => null);
+    const rawText = aiJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      return jsonResponse({ allowed: true, fallback: true });
+    }
+
+    const verdict = JSON.parse(rawText);
+    if (verdict && verdict.allowed === false) {
+      return jsonResponse({
+        allowed: false,
+        category: verdict.category || 'prohibited',
+        reason:
+          verdict.reason ||
+          'This listing appears to violate SRMART campus safety guidelines (NSFW, meme/spam, or prohibited content).',
+      });
+    }
+
+    return jsonResponse({ allowed: true, category: 'safe' });
+  } catch {
+    return jsonResponse({ allowed: true, fallback: true });
+  }
+}

@@ -13,6 +13,11 @@ import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { listingService } from '../services/listingService';
 import {
+  checkPostTextSafety,
+  checkDailyPostLimit,
+  moderateListingWithAI,
+} from '../utils/postSafetyCheck';
+import {
   getInitialPublishDraft,
   savePublishDraft,
   loadPublishDraftIndexedDB,
@@ -1535,6 +1540,43 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
     try {
       const reorderedImages = getReorderedImages();
+
+      // 1. Instant local text safety check
+      const textSafety = checkPostTextSafety({ title, description });
+      if (!textSafety.allowed) {
+        const safetyErr = { general: textSafety.reason };
+        setErrors((prev) => ({ ...prev, ...safetyErr }));
+        setShowPreview(false);
+        scrollToFirstError(safetyErr);
+        return;
+      }
+
+      // 2. Anti-spam daily limit check (max 3 new posts per 24h)
+      if (!editingItem) {
+        const limitRes = await checkDailyPostLimit(currentUser.id);
+        if (!limitRes.allowed) {
+          const limitErr = { general: limitRes.reason };
+          setErrors((prev) => ({ ...prev, ...limitErr }));
+          setShowPreview(false);
+          scrollToFirstError(limitErr);
+          return;
+        }
+      }
+
+      // 3. Server-side AI safety check (/api/moderate)
+      const aiSafety = await moderateListingWithAI({
+        title,
+        description,
+        category,
+        images: reorderedImages,
+      });
+      if (!aiSafety.allowed) {
+        const aiErr = { general: aiSafety.reason };
+        setErrors((prev) => ({ ...prev, ...aiErr }));
+        setShowPreview(false);
+        scrollToFirstError(aiErr);
+        return;
+      }
       const reorderedIndices = getReorderedIndices();
       const reorderedOriginalImages = reorderedIndices.map((idx) => originalImages[idx] || images[idx]);
       const reorderedCropConfigs = {};
