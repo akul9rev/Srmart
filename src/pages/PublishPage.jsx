@@ -1564,18 +1564,31 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       }
 
       // 3. Server-side AI safety check (/api/moderate)
-      const aiSafety = await moderateListingWithAI({
-        title,
-        description,
-        category,
-        images: reorderedImages,
-      });
-      if (!aiSafety.allowed) {
-        const aiErr = { general: aiSafety.reason };
-        setErrors((prev) => ({ ...prev, ...aiErr }));
-        setShowPreview(false);
-        scrollToFirstError(aiErr);
-        return;
+      // Skip re-moderating if editing an existing listing and title, description, and photos are unchanged
+      const existingImgs = Array.isArray(editingItem?.images)
+        ? editingItem.images.map((im) => (typeof im === 'string' ? im : im?.image_url || '')).filter(Boolean)
+        : [];
+      const isEditContentUnchanged = Boolean(
+        editingItem &&
+        title.trim() === String(editingItem.title || '').trim() &&
+        description.trim() === String(editingItem.description || '').trim() &&
+        JSON.stringify(reorderedImages) === JSON.stringify(existingImgs)
+      );
+
+      if (!isEditContentUnchanged) {
+        const aiSafety = await moderateListingWithAI({
+          title,
+          description,
+          category,
+          images: reorderedImages,
+        });
+        if (!aiSafety.allowed) {
+          const aiErr = { general: aiSafety.reason };
+          setErrors((prev) => ({ ...prev, ...aiErr }));
+          setShowPreview(false);
+          scrollToFirstError(aiErr);
+          return;
+        }
       }
       const reorderedIndices = getReorderedIndices();
       const reorderedOriginalImages = reorderedIndices.map((idx) => originalImages[idx] || images[idx]);

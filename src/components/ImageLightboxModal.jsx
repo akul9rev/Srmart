@@ -70,10 +70,12 @@ export default function ImageLightboxModal({
     try {
       const currentState = window.history.state || {};
       if (!currentState.srmart_lightbox) {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.hash = 'photo';
         window.history.pushState(
           { ...currentState, srmart_lightbox: true },
           '',
-          window.location.href
+          nextUrl.toString()
         );
         pushedHistoryRef.current = true;
       }
