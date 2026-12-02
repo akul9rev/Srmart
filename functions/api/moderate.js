@@ -126,7 +126,7 @@ export async function onRequest(context) {
         'You are a strict content safety moderator for SRMART, a college student campus marketplace.',
         'Evaluate the listing title, category, description, and attached image(s).',
         'Set allowed=false ONLY if the post clearly contains:',
-        '1. 18+ nudity, sexually explicit content, or graphic gore/violence.',
+        '1. 18+ nudity, sexually explicit or suggestive content, underwear/lingerie/swimwear/shirtless or bare-chest body photos, used undergarments, or graphic gore/violence.',
         '2. Pure memes, shitposts, or irrelevant screenshots clearly not selling/offering a real item, room/flat, bike, or student service.',
         '3. Hate speech, severe abuse, explicit scams, illegal drugs, or weapons.',
         'Normal used student items (books, electronics, cycles, hostel gear, room/flat photos, handwritten notes) MUST be allowed=true.',
@@ -145,7 +145,7 @@ export async function onRequest(context) {
 
   try {
     const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 7000);
+    const tid = setTimeout(() => ctrl.abort(), 14000);
     let aiRes;
     try {
       aiRes = await fetch(

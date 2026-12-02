@@ -81,7 +81,7 @@ export async function moderateListingWithAI({ title, description, category, imag
       .slice(0, 2);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 9000);
+    const timeoutId = setTimeout(() => controller.abort(), 18000);
     let res;
     try {
       res = await fetch('/api/moderate', {
