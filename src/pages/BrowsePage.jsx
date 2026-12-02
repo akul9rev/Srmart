@@ -525,6 +525,9 @@ export default function BrowsePage({ onNavigate }) {
       setVisibleCount(PAGE_SIZE);
       setDisplayedProducts(freshSorted);
       pendingServerSortRef.current = true;
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
       return;
     }
 
