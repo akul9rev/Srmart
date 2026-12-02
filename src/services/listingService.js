@@ -731,7 +731,11 @@ export const listingService = {
   async getListingBySlug(slug, bypassCache = false) {
     if (!isSupabaseConfigured || !slug) return null;
 
-    const cleanSlug = decodeURIComponent(String(slug)).replace(/\/+$/, '').trim();
+    let decodedSlug = String(slug);
+    try {
+      decodedSlug = decodeURIComponent(decodedSlug);
+    } catch (e) {}
+    const cleanSlug = decodedSlug.replace(/\/+$/, '').trim();
     const cacheKey = cleanSlug.toLowerCase();
 
     if (!bypassCache) {

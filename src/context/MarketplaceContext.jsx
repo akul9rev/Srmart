@@ -3084,7 +3084,7 @@ export function MarketplaceProvider({ children }) {
                     .delete()
                     .eq('user_id', currentUser.id)
                     .eq('listing_id', updatedId)
-                    .catch(() => {});
+                    .then(() => {}, () => {});
                 }
               }
 
@@ -3594,7 +3594,7 @@ export function MarketplaceProvider({ children }) {
             .delete()
             .eq('user_id', currentUser.id)
             .in('listing_id', expiredIds)
-            .catch(() => {});
+            .then(() => {}, () => {});
         }
 
         // Non-sellers must immediately evict expired items from products array so they disappear in real-time
@@ -6294,7 +6294,11 @@ export function MarketplaceProvider({ children }) {
     if (!slug) return null;
     try {
       const deletedIds = getDeletedListingIds();
-      const clean = decodeURIComponent(String(slug)).replace(/\/+$/, '').trim().toLowerCase();
+      let decodedSlug = String(slug);
+      try {
+        decodedSlug = decodeURIComponent(decodedSlug);
+      } catch (e) {}
+      const clean = decodedSlug.replace(/\/+$/, '').trim().toLowerCase();
       if (deletedIds.has(clean)) return null;
       const found = products.find(
         (p) =>
