@@ -172,6 +172,16 @@ export async function onRequest(context) {
     }
 
     const aiJson = await aiRes.json().catch(() => null);
+    const blockReason = aiJson?.promptFeedback?.blockReason;
+    const finishReason = aiJson?.candidates?.[0]?.finishReason;
+    if (blockReason || finishReason === 'SAFETY' || finishReason === 'PROHIBITED_CONTENT') {
+      return jsonResponse({
+        allowed: false,
+        category: 'nsfw',
+        reason: 'This listing was blocked by our safety filter (18+/prohibited content).',
+      });
+    }
+
     const rawText = aiJson?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawText) {
       return jsonResponse({ allowed: true, fallback: true });

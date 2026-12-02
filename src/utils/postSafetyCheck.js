@@ -26,8 +26,8 @@ export function checkPostTextSafety({ title = '', description = '' } = {}) {
     }
   }
 
-  // Block pure keyboard-smash / repeated character spam (e.g. "aaaaaaaaaa" or "!!!!!!")
-  if (/(.)\1{9,}/.test(combined)) {
+  // Block keyboard-smash / repeated character spam (5+ identical letters or symbols in a row, e.g. "aaaaa" or "!!!!!")
+  if (/([^\d\s])\1{4,}/.test(combined)) {
     return {
       allowed: false,
       reason: 'Please write a genuine product title and description (avoid repeated spam characters).',
