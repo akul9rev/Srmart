@@ -1453,19 +1453,24 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                             {isItemSold ? (
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="text-[11px] text-amber-400 font-mono">
-                                  {item.sold_at
-                                    ? `Sold ${new Date(item.sold_at).toLocaleDateString('en-IN', {
-                                        day: 'numeric',
-                                        month: 'short'
-                                      })}`
-                                    : 'Sold'}
+                                  {(() => {
+                                    const soldMs = item.sold_at ? new Date(item.sold_at).getTime() : NaN;
+                                    return Number.isFinite(soldMs)
+                                      ? `Sold ${new Date(soldMs).toLocaleDateString('en-IN', {
+                                          day: 'numeric',
+                                          month: 'short'
+                                        })}`
+                                      : 'Sold';
+                                  })()}
                                 </span>
                                 {!isItemPastGrace && (
                                   <span className="text-[10px] text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30 font-mono">
                                     {(() => {
-                                      const targetTime = item.auto_delete_at
-                                        ? new Date(item.auto_delete_at).getTime()
-                                        : (item.sold_at ? new Date(item.sold_at).getTime() + 7 * 24 * 60 * 60 * 1000 : null);
+                                      const autoMs = item.auto_delete_at ? new Date(item.auto_delete_at).getTime() : NaN;
+                                      const soldMs = item.sold_at ? new Date(item.sold_at).getTime() : NaN;
+                                      const targetTime = Number.isFinite(autoMs)
+                                        ? autoMs
+                                        : (Number.isFinite(soldMs) ? soldMs + 7 * 24 * 60 * 60 * 1000 : null);
                                       if (!targetTime) return 'Auto-deletes in 7d';
                                       const diffHours = Math.max(0, Math.floor((targetTime - Date.now()) / (1000 * 60 * 60)));
                                       if (diffHours > 24) {

@@ -113,7 +113,7 @@ export async function onRequest(context) {
   if (!userRes.ok) {
     return jsonResponse({ error: 'Invalid or expired session' }, 401);
   }
-  const authUser = await userRes.json();
+  const authUser = await userRes.json().catch(() => null);
   if (!authUser?.id) {
     return jsonResponse({ error: 'Unauthorized user' }, 401);
   }

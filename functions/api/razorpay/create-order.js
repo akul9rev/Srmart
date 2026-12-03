@@ -87,7 +87,7 @@ export async function onRequest(context) {
   if (!userRes.ok) {
     return jsonResponse({ error: 'Invalid or expired session' }, 401);
   }
-  const authUser = await userRes.json();
+  const authUser = await userRes.json().catch(() => null);
   if (!authUser?.id) {
     return jsonResponse({ error: 'Unauthorized user' }, 401);
   }
@@ -106,7 +106,7 @@ export async function onRequest(context) {
   if (!listingRes.ok) {
     return jsonResponse({ error: 'Could not verify listing ownership' }, 502);
   }
-  const listings = await listingRes.json();
+  const listings = await listingRes.json().catch(() => null);
   const listing = Array.isArray(listings) ? listings[0] : null;
   if (!listing) {
     return jsonResponse({ error: 'Listing not found' }, 404);
