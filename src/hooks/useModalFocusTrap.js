@@ -3,6 +3,22 @@ import { useEffect, useRef } from 'react';
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+let activeTrapScrollLocks = 0;
+
+function lockTrapBodyScroll() {
+  if (typeof document === 'undefined') return;
+  activeTrapScrollLocks += 1;
+  document.body.style.overflow = 'hidden';
+}
+
+function unlockTrapBodyScroll() {
+  if (typeof document === 'undefined') return;
+  activeTrapScrollLocks = Math.max(0, activeTrapScrollLocks - 1);
+  if (activeTrapScrollLocks === 0) {
+    document.body.style.overflow = '';
+  }
+}
+
 /**
  * Locks body scroll, focuses the modal on open, traps Tab/Shift+Tab inside modalRef,
  * handles Escape via onClose, and restores trigger focus on close.
@@ -13,13 +29,10 @@ export function useModalFocusTrap(isOpen, modalRef, onClose) {
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (!isOpen) {
-      document.body.style.overflow = '';
-      return;
-    }
+    if (!isOpen) return;
 
     lastFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
-    document.body.style.overflow = 'hidden';
+    lockTrapBodyScroll();
 
     const getFocusables = () => {
       if (!modalRef.current) return [];
@@ -62,7 +75,7 @@ export function useModalFocusTrap(isOpen, modalRef, onClose) {
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       clearTimeout(focusTimer);
-      document.body.style.overflow = '';
+      unlockTrapBodyScroll();
       window.removeEventListener('keydown', handleKeyDown);
       const returnTarget = lastFocusedRef.current;
       lastFocusedRef.current = null;

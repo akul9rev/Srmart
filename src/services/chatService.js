@@ -31,9 +31,22 @@ export const chatService = {
   invalidateConversationsCache(userId = null) {
     if (!userId) {
       convsCache.clear();
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          Object.keys(sessionStorage).forEach((k) => {
+            if (k.startsWith('srmart_convs_')) sessionStorage.removeItem(k);
+          });
+        }
+      } catch (e) {}
       return;
     }
-    convsCache.delete(String(userId));
+    const cleanUser = String(userId);
+    convsCache.delete(cleanUser);
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(`srmart_convs_${cleanUser}`);
+      }
+    } catch (e) {}
   },
 
   /**
@@ -42,6 +55,13 @@ export const chatService = {
   invalidateMessagesCache(conversationId = null) {
     if (!conversationId) {
       messagesCache.clear();
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          Object.keys(sessionStorage).forEach((k) => {
+            if (k.startsWith('srmart_msgs_')) sessionStorage.removeItem(k);
+          });
+        }
+      } catch (e) {}
       return;
     }
     const clean = String(conversationId);
@@ -50,6 +70,11 @@ export const chatService = {
         messagesCache.delete(key);
       }
     }
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(`srmart_msgs_${clean}`);
+      }
+    } catch (e) {}
   },
 
   getResolvedUserId(userId = null) {
@@ -2403,11 +2428,15 @@ export const chatService = {
         for (const candText of textCandidates) {
           if (!candText) continue;
           try {
-            await supabase
+            let delQuery = supabase
               .from('messages')
               .delete()
               .eq('conversation_id', convId)
               .eq('text', candText);
+            if (activeAuthId || currentUserId) {
+              delQuery = delQuery.eq('sender_id', activeAuthId || currentUserId);
+            }
+            await delQuery;
           } catch (delTxtErr) {}
 
           try {
@@ -2822,7 +2851,10 @@ export const chatService = {
 
             if (convRow?.last_message) {
               const { unsentIds } = chatService.decodeConversationLastMessage(convRow.last_message);
-              if (Array.isArray(unsentIds) && unsentIds.length > 0) {
+              const hasUnsent = unsentIds instanceof Set
+                ? unsentIds.size > 0
+                : Array.isArray(unsentIds) && unsentIds.length > 0;
+              if (hasUnsent) {
                 unsentIds.forEach((id) => {
                   chatService.rememberUnsentMessageId(id);
                   if (onDeleteMessage) onDeleteMessage({ id: String(id) });
@@ -2911,7 +2943,8 @@ export const chatService = {
         const { data, error } = await supabase
           .from('user_spam_conversations')
           .select('conversation_id')
-          .eq('user_id', strUserId);
+          .eq('user_id', strUserId)
+          .limit(200);
 
         if (!error && Array.isArray(data) && data.length > 0) {
           results = data.map((row) => String(row.conversation_id));

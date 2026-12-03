@@ -149,26 +149,30 @@ export async function onRequest(context) {
     );
   }
 
-  // 4. Record pending order in Supabase if service role key is available
-  if (serviceRoleKey) {
-    await fetch(`${supabaseHost}/rest/v1/boost_orders`, {
-      method: 'POST',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
-      },
-      body: JSON.stringify({
-        user_id: authUser.id,
-        listing_id: listingId,
-        plan_id: plan.id,
-        amount_paise: plan.amountPaise,
-        currency: 'INR',
-        razorpay_order_id: orderData.id,
-        status: 'pending',
-      }),
-    }).catch(() => {});
+  // 4. Record pending order in Supabase
+  if (!serviceRoleKey) {
+    return jsonResponse({ error: 'Payment order storage is not configured on the server.' }, 503);
+  }
+  const orderInsertRes = await fetch(`${supabaseHost}/rest/v1/boost_orders`, {
+    method: 'POST',
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    },
+    body: JSON.stringify({
+      user_id: authUser.id,
+      listing_id: listingId,
+      plan_id: plan.id,
+      amount_paise: plan.amountPaise,
+      currency: 'INR',
+      razorpay_order_id: orderData.id,
+      status: 'pending',
+    }),
+  });
+  if (!orderInsertRes.ok) {
+    return jsonResponse({ error: 'Failed to record payment order' }, 502);
   }
 
   return jsonResponse({

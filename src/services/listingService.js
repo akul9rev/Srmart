@@ -1676,7 +1676,7 @@ export const listingService = {
     let targetUuid = isUuid ? cleanId : null;
     let listingData = null;
     try {
-      let q = supabase.from('listings').select('id, seller_id, cover_image_url');
+      let q = supabase.from('listings').select('id, seller_id, cover_image_url, specifications');
       if (isUuid) q = q.eq('id', cleanId);
       else q = q.eq('slug', cleanId);
       const { data } = await q.maybeSingle();
@@ -1798,7 +1798,7 @@ export const listingService = {
       let listingData = null;
 
       try {
-        let listingQuery = supabase.from('listings').select('id, seller_id, cover_image_url');
+        let listingQuery = supabase.from('listings').select('id, seller_id, cover_image_url, specifications');
         if (isUuid) {
           listingQuery = listingQuery.eq('id', cleanId);
         } else {
@@ -1951,7 +1951,7 @@ export const listingService = {
       try {
         const { data: currentListing } = await supabase
           .from('listings')
-          .select('id, status, sold_at, auto_delete_at')
+          .select('id, status, sold_at, auto_delete_at, specifications')
           .eq('id', listingId)
           .maybeSingle();
 

@@ -3560,8 +3560,10 @@ export function MarketplaceProvider({ children }) {
         );
 
         if (isPast) {
-          expiredIds.push(String(p.id));
+          const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
+          const isOwner = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
           if (!p.photos_purged) {
+            expiredIds.push(String(p.id));
             hasExpired = true;
             return {
               ...p,
@@ -3570,6 +3572,9 @@ export function MarketplaceProvider({ children }) {
               image: '/images/placeholder.svg',
               images: ['/images/placeholder.svg'],
             };
+          }
+          if (!isOwner) {
+            expiredIds.push(String(p.id));
           }
         }
         return p;
@@ -4515,7 +4520,7 @@ export function MarketplaceProvider({ children }) {
                 return next;
               });
             } else {
-              listingService.getListingById(listingId).then((freshListing) => {
+              listingService.getListingBySlug(listingId).then((freshListing) => {
                 if (freshListing && freshListing.id) {
                   setProducts((prev) => {
                     const map = new Map();
@@ -4557,7 +4562,7 @@ export function MarketplaceProvider({ children }) {
                 return next;
               });
               savedService.clearCache(currentUser.id);
-              listingService.getListingById(id).then((freshListing) => {
+              listingService.getListingBySlug(id).then((freshListing) => {
                 if (freshListing && freshListing.id) {
                   setProducts((prev) => {
                     const map = new Map();
@@ -6203,10 +6208,15 @@ export function MarketplaceProvider({ children }) {
             evictEdgeListingCache([savedListing.id, savedListing.slug]).catch(() => {});
             return savedListing;
           }
+          // Rollback if service rejected (e.g. unauthenticated / unauthorized / not found)
+          setProducts(previousProducts);
+          saveProductsToLocalStorage(previousProducts);
+          throw new Error('Could not update listing. Please verify you own this listing and try again.');
         } catch (err) {
           console.error('Error updating listing in Supabase:', err);
           // Rollback optimistic state if DB write fails
           setProducts(previousProducts);
+          saveProductsToLocalStorage(previousProducts);
           throw err;
         }
       }
@@ -6291,7 +6301,10 @@ export function MarketplaceProvider({ children }) {
     // 2. Soft-delete in Supabase DB (marks status as 'deleted', preserving all chats and messages)
     if (isSupabaseConfigured) {
       try {
-        await listingService.deleteListing(targetId || targetSlug);
+        const deletedOk = await listingService.deleteListing(targetId || targetSlug);
+        if (!deletedOk) {
+          throw new Error('Could not delete listing. Please verify you own this listing and try again.');
+        }
         await evictEdgeListingCache([targetId, targetSlug]);
       } catch (err) {
         console.error('Error deleting listing in Supabase:', err);

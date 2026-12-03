@@ -77,7 +77,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       if (savedTab === 'my-items' || savedTab === 'saved') {
         return savedTab;
       }
-    } catch (e) {}
+    } catch (e) { }
     return 'saved';
   };
 
@@ -115,7 +115,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       if (path && (path.startsWith('/product/') || path.startsWith('/publish'))) {
         sessionStorage.setItem('srmart_returning_from_product', 'true');
       }
-    } catch {}
+    } catch { }
     if (typeof onNavigate === 'function') {
       onNavigate(path);
     } else if (typeof window !== 'undefined') {
@@ -140,7 +140,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             sessionStorage.setItem('srmart_myspace_scroll_pos', y);
             sessionStorage.setItem('srmart_scroll_/myspace', y);
           }
-        } catch (e) {}
+        } catch (e) { }
       });
     };
 
@@ -167,7 +167,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [activeTab]);
 
   useEffect(() => {
@@ -184,7 +184,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           showToastNotice(parsed, 5000);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [currentPath]);
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -214,14 +214,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   useEffect(() => {
     if (currentUser?.id) {
       if (typeof fetchMyListings === 'function') {
-        fetchMyListings(currentUser.id).catch(() => {});
+        fetchMyListings(currentUser.id).catch(() => { });
       }
       const sessionKey = `srmart_myspace_cleaned_${currentUser.id}`;
       const alreadyCleaned = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(sessionKey);
       if (!alreadyCleaned) {
-        try { sessionStorage.setItem(sessionKey, 'true'); } catch (e) {}
-        listingService.cleanupExpiredSoldImages(currentUser.id).catch(() => {});
-        cleanupUnusedUserAvatars(currentUser.id, currentUser.avatar).catch(() => {});
+        try { sessionStorage.setItem(sessionKey, 'true'); } catch (e) { }
+        listingService.cleanupExpiredSoldImages(currentUser.id).catch(() => { });
+        cleanupUnusedUserAvatars(currentUser.id, currentUser.avatar).catch(() => { });
         refreshUserData?.(true);
       }
     }
@@ -268,7 +268,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         setSavedProductIds(validIds);
         try {
           localStorage.setItem('srmart_saved_product_ids', JSON.stringify(validIds));
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (typeof setProducts === 'function') {
@@ -297,7 +297,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           return nextProds;
         });
       }
-    }).catch(() => {}).finally(() => {
+    }).catch(() => { }).finally(() => {
       inFlightSyncRef.current = false;
       setIsSyncingSaved(false);
     });
@@ -307,7 +307,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     if (currentUser?.id) {
       syncSavedItems(true, true);
       if (typeof fetchMyListings === 'function') {
-        fetchMyListings(currentUser.id, true).catch(() => {});
+        fetchMyListings(currentUser.id, true).catch(() => { });
       }
     }
   }, [currentUser?.id, activeTab, currentPath, syncSavedItems, fetchMyListings]);
@@ -320,7 +320,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         syncSavedItems(true, true);
         if (typeof fetchMyListings === 'function') {
-          fetchMyListings(currentUser.id, true).catch(() => {});
+          fetchMyListings(currentUser.id, true).catch(() => { });
         }
       }
     };
@@ -334,7 +334,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         setSavedProductIds((prev) => {
           const next = (prev || []).filter((id) => String(id).toLowerCase() !== idLower);
           savedProductIdsRef.current = next;
-          try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (err) {}
+          try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (err) { }
           return next;
         });
         return;
@@ -344,7 +344,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           setSavedProductIds((prev) => {
             const next = Array.from(new Set([String(listingId), ...(prev || [])]));
             savedProductIdsRef.current = next;
-            try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (err) {}
+            try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (err) { }
             return next;
           });
         }
@@ -496,9 +496,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           const tabParam = new URLSearchParams(search).get('tab');
           const cleanUrl = window.location.pathname + (tabParam ? `?tab=${tabParam}` : '');
           window.history.replaceState({}, '', cleanUrl);
-        } catch (e) {}
+        } catch (e) { }
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [currentPath, currentUser]);
 
   const handleSaveProfile = async (e) => {
@@ -636,10 +636,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
       // Clean up previous custom avatar and any orphaned avatar files from Supabase Storage
       if (currentUser?.id) {
-        cleanupUnusedUserAvatars(currentUser.id, avatarUrl).catch(() => {});
+        cleanupUnusedUserAvatars(currentUser.id, avatarUrl).catch(() => { });
       }
       if (oldAvatar && oldAvatar !== avatarUrl && !isGoogleAvatar(oldAvatar)) {
-        deleteStorageFile(oldAvatar, 'listing-images').catch(() => {});
+        deleteStorageFile(oldAvatar, 'listing-images').catch(() => { });
       }
     } catch (err) {
       console.error('Failed to update avatar photo:', err);
@@ -775,10 +775,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           const updated = parsed.filter((id) => !expiredSet.has(String(id).toLowerCase()));
           localStorage.setItem('srmart_saved_product_ids', JSON.stringify(updated));
         }
-      } catch (e) {}
+      } catch (e) { }
     }
   }, [products, savedProductIds, liveClock]);
-  
+
   // My listed items (excluding deleted items)
   const myListedItems = products.filter((p) => {
     if (!p || !currentUser?.id) return false;
@@ -894,7 +894,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           };
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [myListedItems.length, savedCount, activeTab]);
 
   // Cancel restoration only after grace period if user manually wheels/touches
@@ -942,17 +942,15 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
     return (
       <div className="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-[100] w-[92%] max-w-md animate-fadeIn">
-        <div className={`p-4 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-xl border flex items-start gap-3.5 ${
-          isError
-            ? 'bg-[#150a0a]/95 border-red-500/50 text-white shadow-red-950/30'
-            : 'bg-[#0f120a]/95 border-[#70D100]/60 text-white shadow-[0_10px_35px_rgba(112,209,0,0.15)]'
-        }`}>
-          {/* Icon */}
-          <div className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
-            isError
-              ? 'bg-red-500/20 text-red-400 border border-red-500/40'
-              : 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 shadow-[0_0_15px_rgba(112,209,0,0.3)]'
+        <div className={`p-4 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-xl border flex items-start gap-3.5 ${isError
+          ? 'bg-[#150a0a]/95 border-red-500/50 text-white shadow-red-950/30'
+          : 'bg-[#0f120a]/95 border-[#70D100]/60 text-white shadow-[0_10px_35px_rgba(112,209,0,0.15)]'
           }`}>
+          {/* Icon */}
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${isError
+            ? 'bg-red-500/20 text-red-400 border border-red-500/40'
+            : 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 shadow-[0_0_15px_rgba(112,209,0,0.3)]'
+            }`}>
             {isError ? (
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10" />
@@ -1018,7 +1016,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   sessionStorage.setItem('authRedirectUrl', '/myspace');
                   sessionStorage.removeItem('srmart_scroll_/login');
                   sessionStorage.removeItem('srmart_scroll_/register');
-                } catch (e) {}
+                } catch (e) { }
                 window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
                 if (document.documentElement) document.documentElement.scrollTop = 0;
                 if (document.body) document.body.scrollTop = 0;
@@ -1056,367 +1054,362 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
       {/* Background Matrix Pattern Header */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[520px] pointer-events-none opacity-50 z-0">
-        <img 
-          alt="LED Matrix pattern" 
-          src="/images/led-matrix.png" 
-          className="w-full h-full object-cover scale-y-[-1]" 
+        <img
+          alt="LED Matrix pattern"
+          src="/images/led-matrix.png"
+          className="w-full h-full object-cover scale-y-[-1]"
         />
       </div>
 
       <div className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 flex-1 flex flex-col justify-between">
         <div className="space-y-8 flex-1">
-        
-        {/* ========================================================================= */}
-        {/* HERO PROFILE HEADER CARD                                                  */}
-        {/* ========================================================================= */}
-        <div className="bg-black rounded-[28px] border border-white/15 overflow-hidden shadow-2xl relative text-white">
-          
-          {/* Top Banner Accent with Ambient Glow */}
-          <div className="h-32 sm:h-44 bg-gradient-to-r from-[#171914] via-[#242b1d] to-[#12160e] relative overflow-hidden border-b border-white/10">
-            <div className="absolute -top-10 right-10 w-96 h-96 bg-[#70D100]/20 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute bottom-0 left-0 w-80 h-80 bg-[#70D100]/10 rounded-full blur-2xl pointer-events-none" />
-          </div>
 
-          {/* Main Profile Info Section */}
-          <div className="px-6 sm:px-10 pb-8 pt-0 relative">
-            <div className="flex flex-col md:flex-row items-center md:items-end justify-between gap-6 -mt-16 sm:-mt-20 mb-6">
-              
-              {/* Left Side: Avatar + Details */}
-              <div className="flex flex-col sm:flex-row items-center sm:items-end gap-5 text-center sm:text-left">
-                
-                {/* Avatar Circle with Change Photo Hover Button */}
-                {/* Avatar with Change / Remove Options */}
-                <div className="flex flex-col items-center gap-1.5 flex-shrink-0">
-                  <div 
-                    onClick={handleAvatarClick}
-                    className="relative group cursor-pointer"
-                    title={currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? "Click to change profile photo" : "Click to upload profile photo"}
-                  >
-                    <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[#171914] border-4 border-[#70D100] shadow-[0_0_25px_rgba(112,209,0,0.35)] flex items-center justify-center text-[#70D100] font-unica text-5xl sm:text-6xl font-bold transition-transform duration-300 group-hover:scale-105 overflow-hidden select-none">
-                      {currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) && !imgError ? (
-                        <img 
-                          src={getOptimizedImageUrl(currentUser.avatar)} 
-                          alt="" 
-                          onError={() => setImgError(true)}
-                          className="w-full h-full object-cover" 
-                        />
-                      ) : (
-                        <span className="leading-none flex items-center justify-center">
-                          {currentUser?.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'R'}
+          {/* ========================================================================= */}
+          {/* HERO PROFILE HEADER CARD                                                  */}
+          {/* ========================================================================= */}
+          <div className="bg-black rounded-[28px] border border-white/15 overflow-hidden shadow-2xl relative text-white">
+
+            {/* Top Banner Accent with Ambient Glow */}
+            <div className="h-32 sm:h-44 bg-gradient-to-r from-[#171914] via-[#242b1d] to-[#12160e] relative overflow-hidden border-b border-white/10">
+              <div className="absolute -top-10 right-10 w-96 h-96 bg-[#70D100]/20 rounded-full blur-3xl pointer-events-none" />
+              <div className="absolute bottom-0 left-0 w-80 h-80 bg-[#70D100]/10 rounded-full blur-2xl pointer-events-none" />
+            </div>
+
+            {/* Main Profile Info Section */}
+            <div className="px-6 sm:px-10 pb-8 pt-0 relative">
+              <div className="flex flex-col md:flex-row items-center md:items-end justify-between gap-6 -mt-16 sm:-mt-20 mb-6">
+
+                {/* Left Side: Avatar + Details */}
+                <div className="flex flex-col sm:flex-row items-center sm:items-end gap-5 text-center sm:text-left">
+
+                  {/* Avatar Circle with Change Photo Hover Button */}
+                  {/* Avatar with Change / Remove Options */}
+                  <div className="flex flex-col items-center gap-1.5 flex-shrink-0">
+                    <div
+                      onClick={handleAvatarClick}
+                      className="relative group cursor-pointer"
+                      title={currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? "Click to change profile photo" : "Click to upload profile photo"}
+                    >
+                      <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[#171914] border-4 border-[#70D100] shadow-[0_0_25px_rgba(112,209,0,0.35)] flex items-center justify-center text-[#70D100] font-unica text-5xl sm:text-6xl font-bold transition-transform duration-300 group-hover:scale-105 overflow-hidden select-none">
+                        {currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) && !imgError ? (
+                          <img
+                            src={getOptimizedImageUrl(currentUser.avatar)}
+                            alt=""
+                            onError={() => setImgError(true)}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="leading-none flex items-center justify-center">
+                            {currentUser?.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'R'}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Camera / Edit Photo Trigger Badge */}
+                      <div className="absolute bottom-1 right-1 w-9 h-9 rounded-full bg-[#70D100] text-black border-2 border-black flex items-center justify-center font-bold text-sm shadow-lg hover:scale-110 transition-transform">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                          <circle cx="12" cy="13" r="4" />
+                        </svg>
+                      </div>
+
+                      {/* Hover Overlay Text */}
+                      <div className="absolute inset-0 bg-black/60 rounded-full flex items-center justify-center text-white text-[11px] font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">
+                        {currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? 'Change Photo' : 'Upload Photo'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 pb-1">
+                    <div className="flex items-center justify-center sm:justify-start gap-2">
+                      <h1 className="font-unica text-3xl sm:text-5xl text-white uppercase tracking-wider">
+                        {currentUser?.name || 'Student Name'}
+                      </h1>
+                    </div>
+                    <p className="text-white/60 text-xs sm:text-sm font-medium">
+                      {currentUser?.email}
+                    </p>
+
+                    {/* Badges Row - Department & Year of Study */}
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                      {currentUser?.department && currentUser.department !== 'Engineering' ? (
+                        <span className="px-3.5 py-1 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 text-xs font-semibold uppercase tracking-wider">
+                          {currentUser.department === 'Computer Science & Eng (CSE)' || currentUser.department === 'Computer Science' || currentUser.department === 'CSE'
+                            ? 'CTech Department'
+                            : currentUser.department === 'Management / MBA' || currentUser.department === 'Management'
+                              ? 'MBA'
+                              : currentUser.department === 'Aerospace / Automotive'
+                                ? 'Aerospace'
+                                : currentUser.department}
                         </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleOpenEditModal}
+                          className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                          Department: —
+                        </button>
+                      )}
+
+                      {currentUser?.year && currentUser.year !== 'Student' ? (
+                        <span className="px-3.5 py-1 rounded-full bg-white/10 text-white/90 border border-white/15 text-xs font-semibold uppercase tracking-wider">
+                          {currentUser.year === 'Postgraduate / M.Tech / MBA' || currentUser.year === 'Post Graduate'
+                            ? 'Postgraduate'
+                            : currentUser.year === 'PhD / Scholar'
+                              ? 'PhD'
+                              : currentUser.year}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleOpenEditModal}
+                          className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                          Year: —
+                        </button>
                       )}
                     </div>
-                    
-                    {/* Camera / Edit Photo Trigger Badge */}
-                    <div className="absolute bottom-1 right-1 w-9 h-9 rounded-full bg-[#70D100] text-black border-2 border-black flex items-center justify-center font-bold text-sm shadow-lg hover:scale-110 transition-transform">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-                        <circle cx="12" cy="13" r="4"/>
-                      </svg>
-                    </div>
-
-                    {/* Hover Overlay Text */}
-                    <div className="absolute inset-0 bg-black/60 rounded-full flex items-center justify-center text-white text-[11px] font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-opacity">
-                      {currentUser?.avatar && !isGoogleAvatar(currentUser.avatar) ? 'Change Photo' : 'Upload Photo'}
-                    </div>
                   </div>
                 </div>
 
-                <div className="space-y-1.5 pb-1">
-                  <div className="flex items-center justify-center sm:justify-start gap-2">
-                    <h1 className="font-unica text-3xl sm:text-5xl text-white uppercase tracking-wider">
-                      {currentUser?.name || 'Student Name'}
-                    </h1>
-                  </div>
-                  <p className="text-white/60 text-xs sm:text-sm font-medium">
-                    {currentUser?.email}
-                  </p>
-                  
-                  {/* Badges Row - Department & Year of Study */}
-                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
-                    {currentUser?.department && currentUser.department !== 'Engineering' ? (
-                      <span className="px-3.5 py-1 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 text-xs font-semibold uppercase tracking-wider">
-                        {currentUser.department === 'Computer Science & Eng (CSE)' || currentUser.department === 'Computer Science' || currentUser.department === 'CSE'
-                          ? 'CTech Department'
-                          : currentUser.department === 'Management / MBA' || currentUser.department === 'Management'
-                          ? 'MBA'
-                          : currentUser.department === 'Aerospace / Automotive'
-                          ? 'Aerospace'
-                          : currentUser.department}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleOpenEditModal}
-                        className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5"
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-                        Department: —
-                      </button>
-                    )}
-
-                    {currentUser?.year && currentUser.year !== 'Student' ? (
-                      <span className="px-3.5 py-1 rounded-full bg-white/10 text-white/90 border border-white/15 text-xs font-semibold uppercase tracking-wider">
-                        {currentUser.year === 'Postgraduate / M.Tech / MBA' || currentUser.year === 'Post Graduate'
-                          ? 'Postgraduate'
-                          : currentUser.year === 'PhD / Scholar'
-                          ? 'PhD'
-                          : currentUser.year}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleOpenEditModal}
-                        className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold uppercase tracking-wider hover:bg-amber-500/25 transition-colors cursor-pointer flex items-center gap-1.5"
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-                        Year: —
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Side: Quick Action CTA Buttons */}
-              <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2.5 w-full sm:w-auto">
-                <button
-                  onClick={handleOpenEditModal}
-                  className="w-full sm:w-auto px-5 py-3 bg-white/10 text-white border border-white/20 hover:bg-white/20 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                  </svg>
-                  <span>Edit Profile</span>
-                </button>
-
-                <button
-                  onClick={() => handleNav('/publish')}
-                  className="w-full sm:w-auto px-6 py-3 bg-[#70D100] text-black font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] flex items-center justify-center gap-2 hover:scale-105"
-                >
-                  <span>+ Sell an Item</span>
-                </button>
-
-                <button
-                  onClick={async () => {
-                    try {
-                      sessionStorage.removeItem('srmart_myspace_active_tab');
-                      sessionStorage.removeItem('srmart_myspace_scroll_pos');
-              sessionStorage.removeItem('srmart_returning_from_product');
-                    } catch (e) {}
-                    await logoutUser();
-                    handleNav('/login', null, { replace: true });
-                  }}
-                  className="w-full sm:w-auto px-5 py-3 bg-white/10 text-white border border-white/20 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-400 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
-                  title="Sign Out"
-                >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                    <polyline points="16 17 21 12 16 7" />
-                    <line x1="21" y1="12" x2="9" y2="12" />
-                  </svg>
-                  <span>Logout</span>
-                </button>
-              </div>
-
-            </div>
-
-            {/* Quick Stat Counter Bar */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-4 pt-5 sm:pt-6 border-t border-white/10">
-              <div className="bg-[#171914] border border-white/10 rounded-2xl p-2.5 sm:p-4 text-center sm:text-left hover:border-[#70D100]/50 transition-colors">
-                <div className="text-white/50 text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold mb-1 leading-tight">
-                  <span className="sm:hidden">Saved</span>
-                  <span className="hidden sm:inline">Saved Items</span>
-                </div>
-                <div className="font-unica text-2xl sm:text-3xl text-[#70D100]">{savedCount}</div>
-              </div>
-
-              <div className="bg-[#171914] border border-white/10 rounded-2xl p-2.5 sm:p-4 text-center sm:text-left hover:border-[#70D100]/50 transition-colors">
-                <div className="text-white/50 text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold mb-1 leading-tight">
-                  Active Items
-                </div>
-                <div className="font-unica text-2xl sm:text-3xl text-[#70D100]">{activeItemsCount}</div>
-              </div>
-
-              <div className="bg-[#171914] border border-white/10 rounded-2xl p-2.5 sm:p-4 text-center sm:text-left hover:border-[#70D100]/50 transition-colors">
-                <div className="text-white/50 text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold mb-1 leading-tight">
-                  Items Sold
-                </div>
-                <div className="font-unica text-2xl sm:text-3xl text-[#70D100]">{soldItemsCount}</div>
-              </div>
-            </div>
-
-          </div>
-        </div>
-
-        {/* ========================================================================= */}
-        {/* TAB SWITCHER (SAVED ITEMS & MY LISTED ITEMS ONLY)                         */}
-        {/* ========================================================================= */}
-        <div className="bg-black rounded-2xl p-2 border border-white/15 shadow-xl flex items-center justify-between gap-2">
-          <button
-            onClick={() => {
-              setActiveTab('saved');
-              syncSavedItems(true, true);
-            }}
-            className={`flex-1 py-3.5 rounded-xl font-bold text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 ${
-              activeTab === 'saved'
-                ? 'bg-[#70D100] text-black shadow-[0_0_15px_rgba(112,209,0,0.4)]'
-                : 'text-white/70 hover:text-white hover:bg-white/10'
-            }`}
-          >
-            <span>Saved Items</span>
-            <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono ${
-              activeTab === 'saved' ? 'bg-black text-[#70D100]' : 'bg-white/15 text-white'
-            }`}>
-              {savedCount}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('my-items')}
-            className={`flex-1 py-3.5 rounded-xl font-bold text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 ${
-              activeTab === 'my-items'
-                ? 'bg-[#70D100] text-black shadow-[0_0_15px_rgba(112,209,0,0.4)]'
-                : 'text-white/70 hover:text-white hover:bg-white/10'
-            }`}
-          >
-            <span>My Listed Items</span>
-            <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono ${
-              activeTab === 'my-items' ? 'bg-black text-[#70D100]' : 'bg-white/15 text-white'
-            }`}>
-              {myListedItems.length}
-            </span>
-          </button>
-        </div>
-
-        {/* ========================================================================= */}
-        {/* TAB 1: SAVED ITEMS GRID                                                  */}
-        {/* ========================================================================= */}
-        {activeTab === 'saved' && (
-          <div className="space-y-4 animate-fadeIn">
-            {savedProducts.length > 0 ? (
-              <div>
-                <div className="mb-4 px-1">
-                  <h2 className="font-unica text-2xl text-black uppercase tracking-wider whitespace-nowrap">
-                    Saved Items ({savedCount})
-                  </h2>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6">
-                  {savedProducts.map((product, index) => (
-                    <ProductCard
-                      key={product.id || product.slug || index}
-                      product={product}
-                      isSaved={(savedProductIds || []).some((id) => {
-                        const s = String(id).toLowerCase();
-                        return s === String(product.id).toLowerCase() || (product.slug && s === String(product.slug).toLowerCase());
-                      })}
-                      isOwner={Boolean(currentUser?.id && String(product.seller_id || product.seller?.id) === String(currentUser.id))}
-                      ownerProfile={Boolean(currentUser?.id && String(product.seller_id || product.seller?.id) === String(currentUser.id)) ? currentUser : null}
-                      onToggleSave={toggleSaveProduct}
-                      onOpenProfile={openUserProfileModal}
-                      priority={index < 6}
-                      onNavigate={handleNav}
-                    />
-                  ))}
-                </div>
-              </div>
-            ) : isSyncingSaved ? (
-              <div className="text-center py-20 bg-black rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 animate-fadeIn">
-                <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
-                <h3 className="font-unica text-2xl text-white uppercase tracking-wider">Loading Saved Items...</h3>
-              </div>
-            ) : (
-              <div className="text-center py-20 bg-black rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4">
-                <div className="w-16 h-16 rounded-2xl bg-[#70D100]/10 text-[#70D100] flex items-center justify-center mx-auto mb-2 text-3xl font-bold border border-[#70D100]/30 shadow-[0_0_15px_rgba(112,209,0,0.2)]">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
-                  </svg>
-                </div>
-                <h3 className="font-unica text-3xl text-white uppercase tracking-wider">NOTHING SAVED YET</h3>
-                <p className="text-white/60 text-sm max-w-md mx-auto font-medium">
-                  Find something worth coming back for.
-                </p>
-                <div className="pt-4">
+                {/* Right Side: Quick Action CTA Buttons */}
+                <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2.5 w-full sm:w-auto">
                   <button
-                    onClick={() => handleNav('/browse')}
-                    className="px-8 py-3.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-105"
+                    onClick={handleOpenEditModal}
+                    className="w-full sm:w-auto px-5 py-3 bg-white/10 text-white border border-white/20 hover:bg-white/20 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
                   >
-                    Explore Campus Marketplace
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                    </svg>
+                    <span>Edit Profile</span>
+                  </button>
+
+                  <button
+                    onClick={() => handleNav('/publish')}
+                    className="w-full sm:w-auto px-6 py-3 bg-[#70D100] text-black font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] flex items-center justify-center gap-2 hover:scale-105"
+                  >
+                    <span>+ Sell an Item</span>
+                  </button>
+
+                  <button
+                    onClick={async () => {
+                      try {
+                        sessionStorage.removeItem('srmart_myspace_active_tab');
+                        sessionStorage.removeItem('srmart_myspace_scroll_pos');
+                        sessionStorage.removeItem('srmart_returning_from_product');
+                      } catch (e) { }
+                      await logoutUser();
+                      handleNav('/login', null, { replace: true });
+                    }}
+                    className="w-full sm:w-auto px-5 py-3 bg-white/10 text-white border border-white/20 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-400 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
+                    title="Sign Out"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                      <polyline points="16 17 21 12 16 7" />
+                      <line x1="21" y1="12" x2="9" y2="12" />
+                    </svg>
+                    <span>Logout</span>
                   </button>
                 </div>
-              </div>
-            )}
-          </div>
-        )}
 
-        {/* ========================================================================= */}
-        {/* TAB 2: MY ITEMS                                                          */}
-        {/* ========================================================================= */}
-        {activeTab === 'my-items' && (
-          <div className="space-y-4 animate-fadeIn">
-            <div className="flex items-center justify-between mb-4 px-1">
-              <div>
-                <h2 className="font-unica text-2xl text-black uppercase tracking-wider">
-                  My Items ({myListedItems.length})
-                </h2>
               </div>
-              <button 
-                onClick={() => handleNav('/publish')}
-                className="text-xs font-bold text-[#3F7700] hover:underline uppercase tracking-wider"
-              >
-                + Add New Listing
-              </button>
+
+              {/* Quick Stat Counter Bar */}
+              <div className="grid grid-cols-3 gap-2 sm:gap-4 pt-5 sm:pt-6 border-t border-white/10">
+                <div className="bg-[#171914] border border-white/10 rounded-2xl p-2.5 sm:p-4 text-center sm:text-left hover:border-[#70D100]/50 transition-colors">
+                  <div className="text-white/50 text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold mb-1 leading-tight">
+                    <span className="sm:hidden">Saved</span>
+                    <span className="hidden sm:inline">Saved Items</span>
+                  </div>
+                  <div className="font-unica text-2xl sm:text-3xl text-[#70D100]">{savedCount}</div>
+                </div>
+
+                <div className="bg-[#171914] border border-white/10 rounded-2xl p-2.5 sm:p-4 text-center sm:text-left hover:border-[#70D100]/50 transition-colors">
+                  <div className="text-white/50 text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold mb-1 leading-tight">
+                    Active Items
+                  </div>
+                  <div className="font-unica text-2xl sm:text-3xl text-[#70D100]">{activeItemsCount}</div>
+                </div>
+
+                <div className="bg-[#171914] border border-white/10 rounded-2xl p-2.5 sm:p-4 text-center sm:text-left hover:border-[#70D100]/50 transition-colors">
+                  <div className="text-white/50 text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold mb-1 leading-tight">
+                    Items Sold
+                  </div>
+                  <div className="font-unica text-2xl sm:text-3xl text-[#70D100]">{soldItemsCount}</div>
+                </div>
+              </div>
+
             </div>
+          </div>
 
-            {sortedMyListings.length > 0 ? (
-              sortedMyListings.map((item, itemIndex) => {
-                const isItemSold = checkIsSold(item);
-                const isItemPastGrace = isPastGracePeriod(item);
-                const isFirstSoldItem = isItemSold && (
-                  (itemIndex === 0 && activeItemsCount === 0) ||
-                  (itemIndex > 0 && !checkIsSold(sortedMyListings[itemIndex - 1]))
-                );
+          {/* ========================================================================= */}
+          {/* TAB SWITCHER (SAVED ITEMS & MY LISTED ITEMS ONLY)                         */}
+          {/* ========================================================================= */}
+          <div className="bg-black rounded-2xl p-2 border border-white/15 shadow-xl flex items-center justify-between gap-2">
+            <button
+              onClick={() => {
+                setActiveTab('saved');
+                syncSavedItems(true, true);
+              }}
+              className={`flex-1 py-3.5 rounded-xl font-bold text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 ${activeTab === 'saved'
+                ? 'bg-[#70D100] text-black shadow-[0_0_15px_rgba(112,209,0,0.4)]'
+                : 'text-white/70 hover:text-white hover:bg-white/10'
+                }`}
+            >
+              <span>Saved Items</span>
+              <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono ${activeTab === 'saved' ? 'bg-black text-[#70D100]' : 'bg-white/15 text-white'
+                }`}>
+                {savedCount}
+              </span>
+            </button>
 
-                return (
-                  <React.Fragment key={item.id}>
-                    {isFirstSoldItem && (
-                      <div className="pt-4 pb-1 flex items-center gap-3">
-                        <div className="h-px bg-black/10 flex-1" />
-                        <span className="text-xs uppercase tracking-wider font-bold text-black/50 flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
-                          Sold Items ({soldItemsCount})
-                        </span>
-                        <div className="h-px bg-black/10 flex-1" />
-                      </div>
-                    )}
-                    <div
-                      onClick={() => handleNav(`/product/${item.slug || item.id}`)}
-                      onMouseMove={handleMouseMove}
-                      className={`group relative overflow-hidden bg-black border ${
-                        isItemSold
+            <button
+              onClick={() => setActiveTab('my-items')}
+              className={`flex-1 py-3.5 rounded-xl font-bold text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 ${activeTab === 'my-items'
+                ? 'bg-[#70D100] text-black shadow-[0_0_15px_rgba(112,209,0,0.4)]'
+                : 'text-white/70 hover:text-white hover:bg-white/10'
+                }`}
+            >
+              <span>My Listed Items</span>
+              <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono ${activeTab === 'my-items' ? 'bg-black text-[#70D100]' : 'bg-white/15 text-white'
+                }`}>
+                {myListedItems.length}
+              </span>
+            </button>
+          </div>
+
+          {/* ========================================================================= */}
+          {/* TAB 1: SAVED ITEMS GRID                                                  */}
+          {/* ========================================================================= */}
+          {activeTab === 'saved' && (
+            <div className="space-y-4 animate-fadeIn">
+              {savedProducts.length > 0 ? (
+                <div>
+                  <div className="mb-4 px-1">
+                    <h2 className="font-unica text-2xl text-black uppercase tracking-wider whitespace-nowrap">
+                      Saved Items ({savedCount})
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6">
+                    {savedProducts.map((product, index) => (
+                      <ProductCard
+                        key={product.id || product.slug || index}
+                        product={product}
+                        isSaved={(savedProductIds || []).some((id) => {
+                          const s = String(id).toLowerCase();
+                          return s === String(product.id).toLowerCase() || (product.slug && s === String(product.slug).toLowerCase());
+                        })}
+                        isOwner={Boolean(currentUser?.id && String(product.seller_id || product.seller?.id) === String(currentUser.id))}
+                        ownerProfile={Boolean(currentUser?.id && String(product.seller_id || product.seller?.id) === String(currentUser.id)) ? currentUser : null}
+                        onToggleSave={toggleSaveProduct}
+                        onOpenProfile={openUserProfileModal}
+                        priority={index < 6}
+                        onNavigate={handleNav}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : isSyncingSaved ? (
+                <div className="text-center py-20 bg-black rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 animate-fadeIn">
+                  <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
+                  <h3 className="font-unica text-2xl text-white uppercase tracking-wider">Loading Saved Items...</h3>
+                </div>
+              ) : (
+                <div className="text-center py-20 bg-black rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4">
+                  <div className="w-16 h-16 rounded-2xl bg-[#70D100]/10 text-[#70D100] flex items-center justify-center mx-auto mb-2 text-3xl font-bold border border-[#70D100]/30 shadow-[0_0_15px_rgba(112,209,0,0.2)]">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                    </svg>
+                  </div>
+                  <h3 className="font-unica text-3xl text-white uppercase tracking-wider">NOTHING SAVED YET</h3>
+                  <p className="text-white/60 text-sm max-w-md mx-auto font-medium">
+                    Find something worth coming back for.
+                  </p>
+                  <div className="pt-4">
+                    <button
+                      onClick={() => handleNav('/browse')}
+                      className="px-8 py-3.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-105"
+                    >
+                      Explore Campus Marketplace
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* TAB 2: MY ITEMS                                                          */}
+          {/* ========================================================================= */}
+          {activeTab === 'my-items' && (
+            <div className="space-y-4 animate-fadeIn">
+              <div className="flex items-center justify-between mb-4 px-1">
+                <div>
+                  <h2 className="font-unica text-2xl text-black uppercase tracking-wider">
+                    My Items ({myListedItems.length})
+                  </h2>
+                </div>
+                <button
+                  onClick={() => handleNav('/publish')}
+                  className="text-xs font-bold text-[#3F7700] hover:underline uppercase tracking-wider"
+                >
+                  + Add New Listing
+                </button>
+              </div>
+
+              {sortedMyListings.length > 0 ? (
+                sortedMyListings.map((item, itemIndex) => {
+                  const isItemSold = checkIsSold(item);
+                  const isItemPastGrace = isPastGracePeriod(item);
+                  const isFirstSoldItem = isItemSold && (
+                    (itemIndex === 0 && activeItemsCount === 0) ||
+                    (itemIndex > 0 && !checkIsSold(sortedMyListings[itemIndex - 1]))
+                  );
+
+                  return (
+                    <React.Fragment key={item.id}>
+                      {isFirstSoldItem && (
+                        <div className="pt-4 pb-1 flex items-center gap-3">
+                          <div className="h-px bg-black/10 flex-1" />
+                          <span className="text-xs uppercase tracking-wider font-bold text-black/50 flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
+                            Sold Items ({soldItemsCount})
+                          </span>
+                          <div className="h-px bg-black/10 flex-1" />
+                        </div>
+                      )}
+                      <div
+                        onClick={() => handleNav(`/product/${item.slug || item.id}`)}
+                        onMouseMove={handleMouseMove}
+                        className={`group relative overflow-hidden bg-black border ${isItemSold
                           ? 'border-white/10 opacity-90 hover:opacity-100 hover:border-amber-500/50'
                           : 'border-white/15 hover:border-[#70D100]/60'
-                      } rounded-2xl p-5 text-white flex flex-col sm:flex-row items-center justify-between gap-5 transition-all shadow-xl cursor-pointer`}
-                    >
-                      <div 
-                        className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
-                        style={{
-                          background: isItemSold
-                            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(245, 158, 11, 0.14) 0%, transparent 65%)'
-                            : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.16) 0%, transparent 65%)'
-                        }}
-                      />
+                          } rounded-2xl p-5 text-white flex flex-col sm:flex-row items-center justify-between gap-5 transition-all shadow-xl cursor-pointer`}
+                      >
+                        <div
+                          className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
+                          style={{
+                            background: isItemSold
+                              ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(245, 158, 11, 0.14) 0%, transparent 65%)'
+                              : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.16) 0%, transparent 65%)'
+                          }}
+                        />
 
-                      <div className="flex items-center gap-5 relative z-10 w-full sm:w-auto">
-                        <div 
-                          className="relative flex-shrink-0 cursor-pointer group/img"
-                          title={`View ${item.title}`}
-                        >
-                          <img
-                            src={
-                              isItemPastGrace
-                                ? '/images/placeholder.svg'
-                                : (() => {
+                        <div className="flex items-center gap-5 relative z-10 w-full sm:w-auto">
+                          <div
+                            className="relative flex-shrink-0 cursor-pointer group/img"
+                            title={`View ${item.title}`}
+                          >
+                            <img
+                              src={
+                                isItemPastGrace
+                                  ? '/images/placeholder.svg'
+                                  : (() => {
                                     const raw =
                                       item.specifications?.coverViewImages?.[0] ||
                                       item.specifications?.coverViewImages?.['0'] ||
@@ -1428,177 +1421,174 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                     const resolved = typeof raw === 'string' ? raw : (raw?.image_url || '/images/placeholder.svg');
                                     return getOptimizedImageUrl(resolved);
                                   })()
-                            }
-                            alt={item.title}
-                            onError={(e) => {
-                              const fallbackRaw = item.cover_image_url || item.coverImage || item.specifications?.coverImage || (item.images && item.images[0]);
-                              const fallbackUrl = fallbackRaw ? getOptimizedImageUrl(typeof fallbackRaw === 'string' ? fallbackRaw : fallbackRaw.image_url) : null;
-                              if (fallbackUrl && e.currentTarget.src !== fallbackUrl && !e.currentTarget.dataset.fellBack) {
-                                e.currentTarget.dataset.fellBack = 'true';
-                                e.currentTarget.src = fallbackUrl;
-                              } else {
-                                e.currentTarget.onerror = null;
-                                e.currentTarget.src = '/images/placeholder.svg';
                               }
-                            }}
-                            className="w-24 h-24 rounded-2xl object-cover border border-white/10 shadow-md group-hover/img:scale-105 transition-transform duration-300"
-                          />
-                          <span className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shadow-md ${
-                            isItemSold
+                              alt={item.title}
+                              onError={(e) => {
+                                const fallbackRaw = item.cover_image_url || item.coverImage || item.specifications?.coverImage || (item.images && item.images[0]);
+                                const fallbackUrl = fallbackRaw ? getOptimizedImageUrl(typeof fallbackRaw === 'string' ? fallbackRaw : fallbackRaw.image_url) : null;
+                                if (fallbackUrl && e.currentTarget.src !== fallbackUrl && !e.currentTarget.dataset.fellBack) {
+                                  e.currentTarget.dataset.fellBack = 'true';
+                                  e.currentTarget.src = fallbackUrl;
+                                } else {
+                                  e.currentTarget.onerror = null;
+                                  e.currentTarget.src = '/images/placeholder.svg';
+                                }
+                              }}
+                              className="w-24 h-24 rounded-2xl object-cover border border-white/10 shadow-md group-hover/img:scale-105 transition-transform duration-300"
+                            />
+                            <span className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shadow-md ${isItemSold
                               ? 'bg-amber-500 text-black'
                               : 'bg-[#70D100] text-black'
-                          }`}>
-                            {isItemSold ? 'Sold' : 'Active'}
-                          </span>
-                        </div>
+                              }`}>
+                              {isItemSold ? 'Sold' : 'Active'}
+                            </span>
+                          </div>
 
-                        <div className="space-y-1 truncate">
-                          <div className="flex items-center gap-2">
-                            {isItemSold ? (
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-[11px] text-amber-400 font-mono">
-                                  {(() => {
-                                    const soldMs = item.sold_at ? new Date(item.sold_at).getTime() : NaN;
-                                    return Number.isFinite(soldMs)
-                                      ? `Sold ${new Date(soldMs).toLocaleDateString('en-IN', {
+                          <div className="space-y-1 truncate">
+                            <div className="flex items-center gap-2">
+                              {isItemSold ? (
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-[11px] text-amber-400 font-mono">
+                                    {(() => {
+                                      const soldMs = item.sold_at ? new Date(item.sold_at).getTime() : NaN;
+                                      return Number.isFinite(soldMs)
+                                        ? `Sold ${new Date(soldMs).toLocaleDateString('en-IN', {
                                           day: 'numeric',
                                           month: 'short'
                                         })}`
-                                      : 'Sold';
-                                  })()}
-                                </span>
-                                {!isItemPastGrace && (
-                                  <span className="text-[10px] text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30 font-mono">
-                                    {(() => {
-                                      const autoMs = item.auto_delete_at ? new Date(item.auto_delete_at).getTime() : NaN;
-                                      const soldMs = item.sold_at ? new Date(item.sold_at).getTime() : NaN;
-                                      const targetTime = Number.isFinite(autoMs)
-                                        ? autoMs
-                                        : (Number.isFinite(soldMs) ? soldMs + 7 * 24 * 60 * 60 * 1000 : null);
-                                      if (!targetTime) return 'Auto-deletes in 7d';
-                                      const diffHours = Math.max(0, Math.floor((targetTime - Date.now()) / (1000 * 60 * 60)));
-                                      if (diffHours > 24) {
-                                        const days = Math.ceil(diffHours / 24);
-                                        return `Auto-deletes in ${days}d`;
-                                      }
-                                      return diffHours > 0 ? `Auto-deletes in ${diffHours}h` : 'Auto-deletes soon';
+                                        : 'Sold';
                                     })()}
                                   </span>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-[11px] text-[#70D100] font-mono">
-                                {shouldShowUpdated(item)
-                                  ? `Updated ${item.lastUpdated}`
-                                  : `Listed ${item.listedDate || 'Recently'}`}
+                                  {!isItemPastGrace && (
+                                    <span className="text-[10px] text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30 font-mono">
+                                      {(() => {
+                                        const autoMs = item.auto_delete_at ? new Date(item.auto_delete_at).getTime() : NaN;
+                                        const soldMs = item.sold_at ? new Date(item.sold_at).getTime() : NaN;
+                                        const targetTime = Number.isFinite(autoMs)
+                                          ? autoMs
+                                          : (Number.isFinite(soldMs) ? soldMs + 7 * 24 * 60 * 60 * 1000 : null);
+                                        if (!targetTime) return 'Auto-deletes in 7d';
+                                        const diffHours = Math.max(0, Math.floor((targetTime - Date.now()) / (1000 * 60 * 60)));
+                                        if (diffHours > 24) {
+                                          const days = Math.ceil(diffHours / 24);
+                                          return `Auto-deletes in ${days}d`;
+                                        }
+                                        return diffHours > 0 ? `Auto-deletes in ${diffHours}h` : 'Auto-deletes soon';
+                                      })()}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-[#70D100] font-mono">
+                                  {shouldShowUpdated(item)
+                                    ? `Updated ${item.lastUpdated}`
+                                    : `Listed ${item.listedDate || 'Recently'}`}
+                                </span>
+                              )}
+                            </div>
+
+                            <h3
+                              className={`font-medium text-lg text-white truncate max-w-xs sm:max-w-md cursor-pointer ${isItemSold ? 'group-hover:text-amber-400' : 'group-hover:text-[#70D100]'
+                                } transition-colors`}
+                              title={item.title}
+                            >
+                              {item.title}
+                            </h3>
+
+                            <div className="flex items-center gap-3">
+                              <span className="font-unica text-2xl text-[#70D100]">₹{(Number.isFinite(Number(item.price)) ? Number(item.price) : 0).toLocaleString('en-IN')}{item.category === 'Flat Deals' && <span className="text-xs text-white/60 font-sans tracking-normal font-normal"> / mo</span>}</span>
+                              <span className="text-xs text-white/50 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
+                                {item.pickupLocation || item.pickup_location || (item.category === 'Flat Deals' ? 'Flat Location' : 'Campus')}
                               </span>
-                            )}
-                          </div>
-                          
-                          <h3 
-                            className={`font-medium text-lg text-white truncate max-w-xs sm:max-w-md cursor-pointer ${
-                              isItemSold ? 'group-hover:text-amber-400' : 'group-hover:text-[#70D100]'
-                            } transition-colors`}
-                            title={item.title}
-                          >
-                            {item.title}
-                          </h3>
-                          
-                          <div className="flex items-center gap-3">
-                            <span className="font-unica text-2xl text-[#70D100]">₹{(Number.isFinite(Number(item.price)) ? Number(item.price) : 0).toLocaleString('en-IN')}{item.category === 'Flat Deals' && <span className="text-xs text-white/60 font-sans tracking-normal font-normal"> / mo</span>}</span>
-                            <span className="text-xs text-white/50 bg-white/5 px-2.5 py-1 rounded-full border border-white/10">
-                              {item.pickupLocation || item.pickup_location || (item.category === 'Flat Deals' ? 'Flat Location' : 'Campus')}
-                            </span>
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div 
-                        onClick={(e) => e.stopPropagation()}
-                        className="flex items-center gap-2 sm:gap-2.5 relative z-10 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10 flex-wrap"
-                      >
-                        {!(isItemSold && isItemPastGrace) && (
-                          <>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSoldModalItem(item);
-                              }}
-                              className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                                isItemSold
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center gap-2 sm:gap-2.5 relative z-10 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10 flex-wrap"
+                        >
+                          {!(isItemSold && isItemPastGrace) && (
+                            <>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSoldModalItem(item);
+                                }}
+                                className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${isItemSold
                                   ? 'bg-white/10 text-white hover:bg-white/20 border border-white/20'
                                   : 'bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/40'
-                              }`}
-                            >
-                              {isItemSold ? 'Re-List' : 'Mark as Sold'}
-                            </button>
+                                  }`}
+                              >
+                                {isItemSold ? 'Re-List' : 'Mark as Sold'}
+                              </button>
 
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleNav(`/publish?edit=${item.id || item.slug}`);
-                              }}
-                              className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
-                            >
-                              Edit
-                            </button>
-                          </>
-                        )}
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleNav(`/publish?edit=${item.id || item.slug}`);
+                                }}
+                                className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
+                              >
+                                Edit
+                              </button>
+                            </>
+                          )}
 
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteModalItem(item);
-                          }}
-                          className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
-                          title="Delete listing permanently"
-                        >
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <polyline points="3 6 5 6 21 6" />
-                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                          </svg>
-                          <span>Delete</span>
-                        </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteModalItem(item);
+                            }}
+                            className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
+                            title="Delete listing permanently"
+                          >
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <polyline points="3 6 5 6 21 6" />
+                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                            </svg>
+                            <span>Delete</span>
+                          </button>
 
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleNav(`/product/${item.slug || item.id}`);
-                          }}
-                          className="hidden sm:inline-flex items-center px-4 sm:px-5 py-2 sm:py-2.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
-                        >
-                          View →
-                        </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleNav(`/product/${item.slug || item.id}`);
+                            }}
+                            className="hidden sm:inline-flex items-center px-4 sm:px-5 py-2 sm:py-2.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md"
+                          >
+                            View →
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  </React.Fragment>
-                );
-              })
-            ) : (
-            <div className="text-center py-20 bg-black rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4">
-              <div className="w-16 h-16 rounded-2xl bg-[#70D100]/10 text-[#70D100] flex items-center justify-center mx-auto mb-2 text-3xl font-bold border border-[#70D100]/30 shadow-[0_0_15px_rgba(112,209,0,0.2)]">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="12" y1="8" x2="12" y2="16" />
-                  <line x1="8" y1="12" x2="16" y2="12" />
-                </svg>
-              </div>
-              <h3 className="font-unica text-3xl text-white uppercase tracking-wider">NO ITEMS YET</h3>
-              <p className="text-white/60 text-sm max-w-md mx-auto font-medium">
-                Got something students might need?
-              </p>
-              <div className="pt-4">
-                <button
-                  onClick={() => handleNav('/publish')}
-                  className="px-8 py-3.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-105"
-                >
-                  + Sell An Item
-                </button>
-              </div>
+                    </React.Fragment>
+                  );
+                })
+              ) : (
+                <div className="text-center py-20 bg-black rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4">
+                  <div className="w-16 h-16 rounded-2xl bg-[#70D100]/10 text-[#70D100] flex items-center justify-center mx-auto mb-2 text-3xl font-bold border border-[#70D100]/30 shadow-[0_0_15px_rgba(112,209,0,0.2)]">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="16" />
+                      <line x1="8" y1="12" x2="16" y2="12" />
+                    </svg>
+                  </div>
+                  <h3 className="font-unica text-3xl text-white uppercase tracking-wider">NO ITEMS YET</h3>
+                  <p className="text-white/60 text-sm max-w-md mx-auto font-medium">
+                    Got something students might need?
+                  </p>
+                  <div className="pt-4">
+                    <button
+                      onClick={() => handleNav('/publish')}
+                      className="px-8 py-3.5 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-[0_0_20px_rgba(112,209,0,0.3)] hover:scale-105"
+                    >
+                      + Sell An Item
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
-          </div>
-        )}
         </div>
 
       </div>
@@ -1612,7 +1602,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-fadeIn overflow-y-auto"
           onClick={() => setIsEditModalOpen(false)}
         >
-          <div 
+          <div
             className="relative w-full max-w-md bg-[#0F1115] rounded-[24px] border border-white/15 p-5 sm:p-6 text-white shadow-[0_25px_80px_rgba(0,0,0,0.85)] my-auto max-h-[92vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
@@ -1692,9 +1682,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       setDeptDropdownOpen(prev => !prev);
                       setYearDropdownOpen(false);
                     }}
-                    className={`w-full bg-[#171914] border ${
-                      deptDropdownOpen ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-white/15 hover:border-white/30'
-                    } rounded-xl px-3.5 py-2.5 sm:py-3 text-sm text-white flex items-center justify-between transition-all cursor-pointer text-left shadow-inner`}
+                    className={`w-full bg-[#171914] border ${deptDropdownOpen ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-white/15 hover:border-white/30'
+                      } rounded-xl px-3.5 py-2.5 sm:py-3 text-sm text-white flex items-center justify-between transition-all cursor-pointer text-left shadow-inner`}
                   >
                     <span className="truncate">{editDepartment || 'Select Department'}</span>
                     <svg
@@ -1702,9 +1691,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       height="8"
                       viewBox="0 0 12 8"
                       fill="none"
-                      className={`text-[#70D100] transition-transform duration-200 flex-shrink-0 ml-2 ${
-                        deptDropdownOpen ? 'rotate-180' : ''
-                      }`}
+                      className={`text-[#70D100] transition-transform duration-200 flex-shrink-0 ml-2 ${deptDropdownOpen ? 'rotate-180' : ''
+                        }`}
                     >
                       <path d="M1.5 2L6 6.5L10.5 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
@@ -1712,7 +1700,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
                   {/* Perfectly sized popup list */}
                   {deptDropdownOpen && (
-                    <div 
+                    <div
                       style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(112, 209, 0, 0.4) transparent' }}
                       className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-[#161813] border border-white/20 rounded-xl shadow-[0_15px_40px_rgba(0,0,0,0.85)] max-h-48 overflow-y-auto p-1.5 space-y-0.5 backdrop-blur-xl animate-fadeIn"
                     >
@@ -1722,15 +1710,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           <button
                             key={dept}
                             type="button"
-                            onClick={() => {
+                            onClick={async () => {
                               setEditDepartment(dept);
                               setDeptDropdownOpen(false);
                             }}
-                            className={`w-full text-left px-3 py-2.5 rounded-lg text-xs sm:text-sm transition-all flex items-center justify-between cursor-pointer ${
-                              isSelected
-                                ? 'bg-[#70D100]/20 text-[#70D100] font-semibold'
-                                : 'text-white/80 hover:bg-white/10 hover:text-white'
-                            }`}
+                            className={`w-full text-left px-3 py-2.5 rounded-lg text-xs sm:text-sm transition-all flex items-center justify-between cursor-pointer ${isSelected
+                              ? 'bg-[#70D100]/20 text-[#70D100] font-semibold'
+                              : 'text-white/80 hover:bg-white/10 hover:text-white'
+                              }`}
                           >
                             <span className="truncate">{dept}</span>
                             {isSelected && <span className="text-[#70D100] font-bold ml-2">✓</span>}
@@ -1752,9 +1739,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       setYearDropdownOpen(prev => !prev);
                       setDeptDropdownOpen(false);
                     }}
-                    className={`w-full bg-[#171914] border ${
-                      yearDropdownOpen ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-white/15 hover:border-white/30'
-                    } rounded-xl px-3.5 py-2.5 sm:py-3 text-sm text-white flex items-center justify-between transition-all cursor-pointer text-left shadow-inner`}
+                    className={`w-full bg-[#171914] border ${yearDropdownOpen ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-white/15 hover:border-white/30'
+                      } rounded-xl px-3.5 py-2.5 sm:py-3 text-sm text-white flex items-center justify-between transition-all cursor-pointer text-left shadow-inner`}
                   >
                     <span className="truncate">{editYear || 'Select Year'}</span>
                     <svg
@@ -1762,9 +1748,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       height="8"
                       viewBox="0 0 12 8"
                       fill="none"
-                      className={`text-[#70D100] transition-transform duration-200 flex-shrink-0 ml-2 ${
-                        yearDropdownOpen ? 'rotate-180' : ''
-                      }`}
+                      className={`text-[#70D100] transition-transform duration-200 flex-shrink-0 ml-2 ${yearDropdownOpen ? 'rotate-180' : ''
+                        }`}
                     >
                       <path d="M1.5 2L6 6.5L10.5 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
@@ -1772,7 +1757,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
                   {/* Dropup popup list opening upwards above button */}
                   {yearDropdownOpen && (
-                    <div 
+                    <div
                       style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(112, 209, 0, 0.4) transparent' }}
                       className="absolute left-0 right-0 bottom-full mb-1.5 z-50 bg-[#161813] border border-white/20 rounded-xl shadow-[0_-15px_40px_rgba(0,0,0,0.85)] max-h-52 overflow-y-auto p-1.5 space-y-0.5 backdrop-blur-xl animate-fadeIn"
                     >
@@ -1782,15 +1767,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                           <button
                             key={year}
                             type="button"
-                            onClick={() => {
+                            onClick={async () => {
                               setEditYear(year);
                               setYearDropdownOpen(false);
                             }}
-                            className={`w-full text-left px-3 py-2.5 rounded-lg text-xs sm:text-sm transition-all flex items-center justify-between cursor-pointer ${
-                              isSelected
-                                ? 'bg-[#70D100]/20 text-[#70D100] font-semibold'
-                                : 'text-white/80 hover:bg-white/10 hover:text-white'
-                            }`}
+                            className={`w-full text-left px-3 py-2.5 rounded-lg text-xs sm:text-sm transition-all flex items-center justify-between cursor-pointer ${isSelected
+                              ? 'bg-[#70D100]/20 text-[#70D100] font-semibold'
+                              : 'text-white/80 hover:bg-white/10 hover:text-white'
+                              }`}
                           >
                             <span className="truncate">{year}</span>
                             {isSelected && <span className="text-[#70D100] font-bold ml-2">✓</span>}
@@ -1833,7 +1817,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
           onClick={() => setIsPhotoModalOpen(false)}
         >
-          <div 
+          <div
             className="relative w-full max-w-sm bg-[#171914] rounded-3xl border border-white/15 p-6 text-white shadow-2xl text-center space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
@@ -1854,8 +1838,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 className="w-full py-3 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-xl hover:bg-[#7ce600] transition-all cursor-pointer flex items-center justify-center gap-2 shadow-md"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-                  <circle cx="12" cy="13" r="4"/>
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
                 </svg>
                 Upload New Photo
               </button>
@@ -1866,8 +1850,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 className="w-full py-3 bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="3 6 5 6 21 6"/>
-                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                 </svg>
                 {isRemovingPhoto ? 'Removing Photo...' : 'Remove Photo'}
               </button>
@@ -1896,7 +1880,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn cursor-pointer"
             onClick={() => setSoldModalItem(null)}
           >
-            <div 
+            <div
               className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4 cursor-default"
               onClick={(e) => e.stopPropagation()}
             >
@@ -1940,7 +1924,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   {isCurrentlySold && pastGrace ? (
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         setSoldModalItem(null);
                         handleNav('/publish');
                       }}
@@ -1951,7 +1935,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         if (isCurrentlySold && isPastGracePeriod(soldModalItem)) {
                           setSoldModalItem(null);
                           showToastNotice({
@@ -1963,33 +1947,35 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         }
                         const wasSold = isCurrentlySold;
                         const targetNewStatus = wasSold ? 'available' : 'sold';
-                        toggleSoldStatus(soldModalItem, targetNewStatus).catch((err) => {
+                        const targetItem = soldModalItem;
+                        setSoldModalItem(null);
+                        try {
+                          await toggleSoldStatus(targetItem, targetNewStatus);
+                          if (!wasSold) {
+                            showToastNotice({
+                              type: 'success',
+                              title: 'Item Marked as Sold',
+                              text: 'Listing marked as sold.',
+                            }, 6000);
+                          } else {
+                            showToastNotice({
+                              type: 'success',
+                              title: 'Item Relisted',
+                              text: 'Listing re-marked as Available!',
+                            }, 4000);
+                          }
+                        } catch (err) {
                           showToastNotice({
                             type: 'error',
                             title: 'Status Update Failed',
                             text: err?.message || 'Could not update listing status.',
                           }, 5000);
-                        });
-                        setSoldModalItem(null);
-                        if (!wasSold) {
-                          showToastNotice({
-                            type: 'success',
-                            title: 'Item Marked as Sold',
-                            text: 'Listing marked as sold.',
-                          }, 6000);
-                        } else {
-                          showToastNotice({
-                            type: 'success',
-                            title: 'Item Relisted',
-                            text: 'Listing re-marked as Available!',
-                          }, 4000);
                         }
                       }}
-                      className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
-                        isCurrentlySold
-                          ? 'bg-[#70D100] text-black hover:bg-[#70D100]/90'
-                          : 'bg-red-500 text-white hover:bg-red-600'
-                      }`}
+                      className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${isCurrentlySold
+                        ? 'bg-[#70D100] text-black hover:bg-[#70D100]/90'
+                        : 'bg-red-500 text-white hover:bg-red-600'
+                        }`}
                     >
                       {isCurrentlySold ? 'Re-List Item' : 'Mark Sold'}
                     </button>
@@ -2010,7 +1996,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn cursor-pointer"
           onClick={() => setDeleteModalItem(null)}
         >
-          <div 
+          <div
             className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4 cursor-default"
             onClick={(e) => e.stopPropagation()}
           >

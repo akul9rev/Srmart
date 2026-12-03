@@ -210,6 +210,14 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const isSubmittingAuthRef = useRef(false);
   const isResendingVerificationRef = useRef(false);
   const isUpdatingPasswordRef = useRef(false);
+  const authRedirectTimerRef = useRef(null);
+  useEffect(() => {
+    return () => {
+      if (authRedirectTimerRef.current) {
+        clearTimeout(authRedirectTimerRef.current);
+      }
+    };
+  }, []);
   const isSubmittingRecoveryRef = useRef(false);
   const isCancellingRecoveryRef = useRef(false);
   const hasShownSessionEstablishedToastRef = useRef(false);
@@ -1122,7 +1130,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
           !userObj?.year ||
           userObj?.year === 'Student' ||
           userObj?.year === '—';
-        setTimeout(() => {
+        authRedirectTimerRef.current = setTimeout(() => {
           if (isProfileIncomplete) {
             handleNav('/myspace?edit=true');
           } else {
@@ -1138,7 +1146,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         const { data: curSess } = await supabase.auth.getSession();
         if (curSess?.session?.user) {
           setSuccessMessage('Successfully signed in with Google!');
-          setTimeout(() => {
+          authRedirectTimerRef.current = setTimeout(() => {
             finishAuthAndRedirect();
           }, 600);
           return;
@@ -1287,7 +1295,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
       if (res?.user) {
         setSuccessMessage('Welcome back! Logging you in...');
-        setTimeout(() => finishAuthAndRedirect(), 900);
+        authRedirectTimerRef.current = setTimeout(() => finishAuthAndRedirect(), 900);
       }
     } catch (err) {
       if (err?.requiresEmailConfirmation || err?.message?.toLowerCase()?.includes('email not confirmed')) {
@@ -1385,7 +1393,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         handleNav('/login', null, { replace: true });
       } else {
         setSuccessMessage(`Account created for ${regName.trim()} (${regYear} · ${regDepartment})! Welcome to SRMART.`);
-        setTimeout(() => {
+        authRedirectTimerRef.current = setTimeout(() => {
           finishAuthAndRedirect();
         }, 900);
       }

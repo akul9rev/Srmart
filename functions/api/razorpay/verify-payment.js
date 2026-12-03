@@ -119,18 +119,61 @@ export async function onRequest(context) {
   }
 
   const nowMs = Date.now();
+
+  // 1. Verify the order record in boost_orders (prevents plan tampering, replay, and ownership bypass)
+  const orderLookupRes = await fetch(
+    `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${authUser.id}&select=id,listing_id,plan_id,amount_paise,currency,status,razorpay_payment_id&limit=1`,
+    {
+      method: 'GET',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+      },
+    }
+  );
+  if (!orderLookupRes.ok) {
+    return jsonResponse({ error: 'Failed to verify order record' }, 502);
+  }
+  const orderRows = await orderLookupRes.json().catch(() => []);
+  const order = Array.isArray(orderRows) ? orderRows[0] : null;
+  if (!order) {
+    return jsonResponse({ error: 'Order not found for this account' }, 404);
+  }
+  if (
+    order.plan_id !== plan.id ||
+    order.listing_id !== listingId ||
+    order.amount_paise !== plan.amountPaise ||
+    String(order.currency || '').toUpperCase() !== 'INR'
+  ) {
+    return jsonResponse({ error: 'Order details do not match payment parameters' }, 400);
+  }
+  if (order.status === 'paid') {
+    if (order.razorpay_payment_id === paymentId) {
+      return jsonResponse({
+        verified: true,
+        alreadyVerified: true,
+        listingId: order.listing_id,
+        boostTier: order.plan_id,
+      });
+    }
+    return jsonResponse({ error: 'Order has already been paid' }, 409);
+  }
+  if (order.status !== 'pending') {
+    return jsonResponse({ error: 'Order is not eligible for verification' }, 409);
+  }
+
   const boostedUntilIso = new Date(nowMs + plan.durationHours * 60 * 60 * 1000).toISOString();
 
-  // 1. Mark boost order as paid (idempotent)
-  await fetch(
-    `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${authUser.id}`,
+  // 2. Atomically transition pending boost order -> paid
+  const orderPatchRes = await fetch(
+    `${supabaseHost}/rest/v1/boost_orders?id=eq.${order.id}&user_id=eq.${authUser.id}&status=eq.pending`,
     {
       method: 'PATCH',
       headers: {
         apikey: serviceRoleKey,
         Authorization: `Bearer ${serviceRoleKey}`,
         'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
+        Prefer: 'return=representation',
       },
       body: JSON.stringify({
         razorpay_payment_id: paymentId,
@@ -139,17 +182,24 @@ export async function onRequest(context) {
       }),
     }
   );
+  if (!orderPatchRes.ok) {
+    return jsonResponse({ error: 'Failed to update order status' }, 502);
+  }
+  const patchedOrders = await orderPatchRes.json().catch(() => []);
+  if (!Array.isArray(patchedOrders) || patchedOrders.length === 0) {
+    return jsonResponse({ error: 'Order was already processed' }, 409);
+  }
 
-  // 2. Activate boost on the listing owned by the authenticated user
+  // 3. Activate boost on the listing owned by the authenticated user
   const updateRes = await fetch(
-    `${supabaseHost}/rest/v1/listings?id=eq.${listingId}&seller_id=eq.${authUser.id}`,
+    `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&seller_id=eq.${authUser.id}`,
     {
       method: 'PATCH',
       headers: {
         apikey: serviceRoleKey,
         Authorization: `Bearer ${serviceRoleKey}`,
         'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
+        Prefer: 'return=representation',
       },
       body: JSON.stringify({
         boosted_until: boostedUntilIso,
@@ -162,10 +212,14 @@ export async function onRequest(context) {
   if (!updateRes.ok) {
     return jsonResponse({ error: 'Failed to activate boost on listing' }, 502);
   }
+  const updatedListings = await updateRes.json().catch(() => []);
+  if (!Array.isArray(updatedListings) || updatedListings.length === 0) {
+    return jsonResponse({ error: 'Listing not found or unauthorized' }, 404);
+  }
 
   return jsonResponse({
     verified: true,
-    listingId,
+    listingId: order.listing_id,
     boostTier: plan.id,
     boostedUntil: boostedUntilIso,
   });

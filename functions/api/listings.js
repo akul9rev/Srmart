@@ -36,11 +36,18 @@ export async function onRequest(context) {
   const status = ['available', 'sold'].includes(rawStatus) ? rawStatus : 'available';
 
   // Build canonical cache key with 15s bucketing for delta sync to eliminate cache fragmentation
+  let effectiveSinceTimestamp = sinceTimestamp;
   const canonicalParams = new URLSearchParams();
   if (isDelta && sinceTimestamp) {
     const parsedTs = new Date(sinceTimestamp).getTime();
-    const bucketedTs = !isNaN(parsedTs) ? new Date(Math.floor(parsedTs / 15000) * 15000).toISOString() : sinceTimestamp;
-    canonicalParams.set('since', bucketedTs);
+    if (!isNaN(parsedTs)) {
+      effectiveSinceTimestamp = new Date(Math.floor(parsedTs / 15000) * 15000).toISOString();
+    } else {
+      effectiveSinceTimestamp = '';
+    }
+    if (effectiveSinceTimestamp) {
+      canonicalParams.set('since', effectiveSinceTimestamp);
+    }
   } else {
     canonicalParams.set('category', category);
     canonicalParams.set('limit', String(limit));
@@ -76,8 +83,8 @@ export async function onRequest(context) {
     'id,seller_id,slug,title,price,category,condition,short_description,pickup_location,negotiable,status,sold_at,auto_delete_at,cover_image_url,created_at,updated_at,seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)'
   );
 
-  if (sinceTimestamp) {
-    params.set('updated_at', `gt.${sinceTimestamp}`);
+  if (effectiveSinceTimestamp) {
+    params.set('updated_at', `gt.${effectiveSinceTimestamp}`);
     params.set('order', 'updated_at.desc');
     params.set('limit', '100');
   } else {

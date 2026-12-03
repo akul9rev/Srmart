@@ -92,18 +92,68 @@ export async function onRequest(context) {
   }
 
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
+  const paidCurrency = String(paymentEntity?.currency || orderEntity?.currency || '').toUpperCase();
+  const paidAmount = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? 0);
+
+  if (paidCurrency && paidCurrency !== 'INR') {
+    return new Response(JSON.stringify({ received: true, skipped: 'Invalid currency' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // Verify boost_orders record for idempotency & amount integrity
+  const orderLookupRes = await fetch(
+    `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&select=id,user_id,listing_id,plan_id,amount_paise,currency,status&limit=1`,
+    {
+      method: 'GET',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+      },
+    }
+  );
+  if (!orderLookupRes.ok) {
+    return new Response('Failed to query order', { status: 500 });
+  }
+  const orderRows = await orderLookupRes.json().catch(() => []);
+  const order = Array.isArray(orderRows) ? orderRows[0] : null;
+  if (!order) {
+    return new Response(JSON.stringify({ received: true, skipped: 'Order not found' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  if (order.status === 'paid') {
+    return new Response(JSON.stringify({ received: true, alreadyProcessed: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  if (
+    order.user_id !== userId ||
+    order.listing_id !== listingId ||
+    order.plan_id !== planId ||
+    paidAmount < order.amount_paise
+  ) {
+    return new Response(JSON.stringify({ received: true, skipped: 'Order mismatch' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   const nowMs = Date.now();
   const boostedUntilIso = new Date(nowMs + durationHours * 60 * 60 * 1000).toISOString();
 
-  await fetch(
-    `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}`,
+  const orderPatchRes = await fetch(
+    `${supabaseHost}/rest/v1/boost_orders?id=eq.${order.id}&status=eq.pending`,
     {
       method: 'PATCH',
       headers: {
         apikey: serviceRoleKey,
         Authorization: `Bearer ${serviceRoleKey}`,
         'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
+        Prefer: 'return=representation',
       },
       body: JSON.stringify({
         razorpay_payment_id: paymentId || null,
@@ -112,9 +162,19 @@ export async function onRequest(context) {
       }),
     }
   );
+  if (!orderPatchRes.ok) {
+    return new Response('Failed to update order', { status: 500 });
+  }
+  const patchedOrders = await orderPatchRes.json().catch(() => []);
+  if (!Array.isArray(patchedOrders) || patchedOrders.length === 0) {
+    return new Response(JSON.stringify({ received: true, alreadyProcessed: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 
-  await fetch(
-    `${supabaseHost}/rest/v1/listings?id=eq.${listingId}&seller_id=eq.${userId}`,
+  const listingPatchRes = await fetch(
+    `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&seller_id=eq.${order.user_id}`,
     {
       method: 'PATCH',
       headers: {
@@ -125,11 +185,14 @@ export async function onRequest(context) {
       },
       body: JSON.stringify({
         boosted_until: boostedUntilIso,
-        boost_tier: planId,
+        boost_tier: order.plan_id,
         updated_at: new Date(nowMs).toISOString(),
       }),
     }
   );
+  if (!listingPatchRes.ok) {
+    return new Response('Failed to activate boost', { status: 500 });
+  }
 
   return new Response(JSON.stringify({ received: true, activated: true }), {
     status: 200,

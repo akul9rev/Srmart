@@ -270,8 +270,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     const reordered = getReorderedImages();
     const active = reordered[previewActiveImageIndex] || reordered[0];
     if (!active) return;
+    let cancelled = false;
     const img = new Image();
     const handleOrientation = () => {
+      if (cancelled) return;
       if (img.naturalWidth && img.naturalHeight) {
         const rawRatio = img.naturalWidth / img.naturalHeight;
         setPreviewCardAspectRatio(Math.max(0.4, Math.min(2.5, rawRatio)));
@@ -282,6 +284,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     if (img.complete && img.naturalWidth) {
       handleOrientation();
     }
+    return () => {
+      cancelled = true;
+      img.onload = null;
+    };
   }, [images, coverIndex, previewActiveImageIndex, coverViewImages]);
 
   const applyDraftToForm = (d) => {

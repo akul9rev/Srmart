@@ -103,11 +103,13 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
       },
       handler: async (response) => {
         try {
+          const { data: freshSessionData } = await supabase.auth.getSession();
+          const freshToken = freshSessionData?.session?.access_token || accessToken;
           const verifyRes = await fetch('/api/razorpay/verify-payment', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Bearer ${accessToken}`,
+              Authorization: `Bearer ${freshToken}`,
             },
             body: JSON.stringify({
               razorpay_order_id: response.razorpay_order_id,

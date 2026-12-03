@@ -48,6 +48,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [confirmSoldModalOpen, setConfirmSoldModalOpen] = useState(false);
   const [confirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isMarkingSold, setIsMarkingSold] = useState(false);
+  const isMarkingSoldRef = useRef(false);
   const [cardAspectRatio, setCardAspectRatio] = useState(null);
   const [isPortrait, setIsPortrait] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
@@ -912,7 +914,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   };
 
   const handleConfirmMarkSold = async () => {
-    if (!product) return;
+    if (!product || isMarkingSoldRef.current || isMarkingSold) return;
     if (!isOwner) {
       showToast('Unauthorized: You can only mark your own listings as sold.');
       setConfirmSoldModalOpen(false);
@@ -929,6 +931,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       showToast('This item is sold. If you want to sell it again, please upload a new listing.');
       return;
     }
+    isMarkingSoldRef.current = true;
+    setIsMarkingSold(true);
     try {
       const nextStatus = isSold ? 'available' : 'sold';
       const now = new Date();
@@ -950,6 +954,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     } catch (err) {
       setConfirmSoldModalOpen(false);
       showToast(err?.message || "Failed to update listing status. Please try again.");
+    } finally {
+      isMarkingSoldRef.current = false;
+      setIsMarkingSold(false);
     }
   };
 
@@ -1156,14 +1163,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   ) : (
                     <button
                       type="button"
+                      disabled={isMarkingSold}
                       onClick={handleConfirmMarkSold}
-                      className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${
+                      className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md disabled:opacity-50 ${
                         isSold
                           ? 'bg-[#70D100] text-black hover:bg-[#70D100]/90'
                           : 'bg-red-500 text-white hover:bg-red-600'
                       }`}
                     >
-                      {isSold ? 'Re-List Item' : 'Mark Sold'}
+                      {isMarkingSold ? 'Updating...' : (isSold ? 'Re-List Item' : 'Mark Sold')}
                     </button>
                   )}
                 </div>

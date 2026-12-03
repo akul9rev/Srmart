@@ -40,6 +40,11 @@ async function toInlineImagePart(img) {
 
   if (img.startsWith('https://')) {
     try {
+      const parsed = new URL(img);
+      const allowedHosts = new Set(['rnqdoziuhzkwfekkodll.supabase.co', 'srmart.pages.dev', 'www.srmart.pages.dev']);
+      if (!allowedHosts.has(parsed.hostname.toLowerCase())) {
+        return null;
+      }
       const ctrl = new AbortController();
       const tid = setTimeout(() => ctrl.abort(), 3000);
       try {

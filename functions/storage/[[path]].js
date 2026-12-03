@@ -20,6 +20,10 @@ export async function onRequest(context) {
     });
   }
 
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response('Method not allowed', { status: 405 });
+  }
+
   // Block directory traversal and SSRF attempts
   let decodedPath = '';
   try {
@@ -48,7 +52,7 @@ export async function onRequest(context) {
 
   const isGet = request.method === 'GET';
   const cache = caches.default;
-  const canonicalUrl = `${url.origin}${url.pathname}`;
+  const canonicalUrl = `${url.origin}${url.pathname}${url.search}`;
   const cacheKey = new Request(canonicalUrl, { method: 'GET' });
 
   if (isGet) {

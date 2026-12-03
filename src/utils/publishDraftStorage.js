@@ -146,14 +146,14 @@ export function savePublishDraft(userId, editId, draftData) {
           if (typeof orig === 'string' && !orig.startsWith('data:image/') && orig.length < 2048) {
             return orig;
           }
-          return img; // keep image rather than empty string if possible
-        }),
+          return '';
+        }).filter(Boolean),
         originalImages: (draftData.originalImages || []).map((img) => {
           if (typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048) {
             return img;
           }
-          return img;
-        }),
+          return '';
+        }).filter(Boolean),
       };
       const textJson = JSON.stringify(textSafeDraft);
       try { window.localStorage.setItem(primaryKey, textJson); } catch (e) {}
