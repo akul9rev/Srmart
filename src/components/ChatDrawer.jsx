@@ -1613,8 +1613,11 @@ export default function ChatDrawer({ onNavigate }) {
 
       if (isUuid) {
         pollInterval = setInterval(() => {
-          // Immediately skip if user minimized tab or phone is in background
-          if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+          // Immediately skip if user minimized tab, phone is in background, or browser is offline
+          if (
+            (typeof document !== 'undefined' && document.visibilityState !== 'visible') ||
+            (typeof navigator !== 'undefined' && navigator.onLine === false)
+          ) {
             return;
           }
           // Immediately skip if student is idle (no mouse/touch/key activity for > 45 seconds)

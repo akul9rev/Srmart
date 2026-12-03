@@ -621,7 +621,7 @@ export const listingService = {
       }
 
       const result = [];
-      for (let offset = 0; ; offset += 500) {
+      for (let offset = 0; offset < 2000; offset += 500) {
         const { data, error } = await supabase.from('listings').select('id')
           .eq('status', 'available').order('id').range(offset, offset + 499);
         if (error) throw error;
@@ -1951,14 +1951,15 @@ export const listingService = {
       try {
         const { data: currentListing } = await supabase
           .from('listings')
-          .select('id, status, sold_at, auto_delete_at, specifications')
+          .select('id, status, sold_at, auto_delete_at, photos_purged:specifications->>photos_purged')
           .eq('id', listingId)
           .maybeSingle();
 
         if (currentListing) {
           const now = Date.now();
           const isExpired = Boolean(
-            currentListing.specifications?.photos_purged ||
+            currentListing.photos_purged === true ||
+            currentListing.photos_purged === 'true' ||
             (currentListing.auto_delete_at && new Date(currentListing.auto_delete_at).getTime() <= now) ||
             (currentListing.sold_at && (now - new Date(currentListing.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
           );
