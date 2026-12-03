@@ -29,8 +29,10 @@ export default function CoverViewModal({
   const [crop, setCrop] = useState(null);
 
   const imgRef = useRef(null);
+  const viewportRef = useRef(null);
   const dragStateRef = useRef(null);
   const handlePointerMoveRef = useRef(null);
+  const handleWheelRef = useRef(null);
   const prevIsOpenRef = useRef(false);
   const prevImageUrlRef = useRef(null);
   const modalContainerRef = useRef(null);
@@ -423,7 +425,8 @@ export default function CoverViewModal({
     const minSquarePx = Math.max(60, Math.round(maxSquarePx * 0.2));
 
     const currentSizePx = crop.width * nw;
-    const zoomFactor = -Math.sign(e.deltaY) * 0.05;
+    // Scroll up (deltaY < 0) shrinks the crop box to zoom in; scroll down expands up to maxSquarePx
+    const zoomFactor = Math.sign(e.deltaY) * 0.08;
     const newSizePx = Math.max(minSquarePx, Math.min(maxSquarePx, currentSizePx + currentSizePx * zoomFactor));
 
     const centerX = (crop.x + crop.width / 2) * nw;
@@ -439,6 +442,15 @@ export default function CoverViewModal({
       height: newSizePx / nh,
     });
   };
+  handleWheelRef.current = handleWheel;
+
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!isOpen || !el) return;
+    const onWheel = (e) => handleWheelRef.current?.(e);
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [isOpen, imageLoaded]);
 
   // Global window listeners
   useEffect(() => {
@@ -599,8 +611,8 @@ export default function CoverViewModal({
 
         {/* Viewport: Full unclipped image with ample breathing room */}
         <div
+          ref={viewportRef}
           className="relative w-full flex-1 min-h-0 h-[55dvh] sm:h-[64dvh] bg-black/95 flex items-center justify-center p-4 sm:p-6 select-none overflow-hidden"
-          onWheel={handleWheel}
         >
           {imageLoaded && crop ? (
             <div className="relative inline-block leading-none select-none rounded-[2px]">
