@@ -4276,6 +4276,9 @@ export function MarketplaceProvider({ children }) {
                 chatService.rememberUnsentMessageId(unsendMsgId);
                 chatService.purgeMessageFromAllCaches(unsendMsgId, currentUser?.id, targetText);
               }
+              if (targetConvId) {
+                chatService.invalidateMessagesCache(targetConvId);
+              }
 
               // Forward to local components (ChatDrawer) so active chat screen reacts instantly
               chatService.broadcastSync({
