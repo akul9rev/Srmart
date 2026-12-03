@@ -5899,6 +5899,22 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
+  const evictEdgeListingCache = async (keys = []) => {
+    if (typeof fetch !== 'function') return;
+    const uniqueKeys = Array.from(new Set((keys || []).filter(Boolean)));
+    if (uniqueKeys.length === 0) return;
+    await Promise.race([
+      Promise.allSettled(
+        uniqueKeys.map((key) =>
+          fetch(`/api/listing/${encodeURIComponent(String(key).toLowerCase())}`, {
+            headers: { 'Cache-Control': 'no-cache' },
+          })
+        )
+      ),
+      new Promise((resolve) => setTimeout(resolve, 1500)),
+    ]);
+  };
+
   const toggleSoldStatus = async (productIdOrItem, explicitNewStatus = null) => {
     const itemObj = (typeof productIdOrItem === 'object' && productIdOrItem !== null) ? productIdOrItem : null;
     const rawId = itemObj ? (itemObj.id || itemObj.slug) : productIdOrItem;
@@ -6009,6 +6025,7 @@ export function MarketplaceProvider({ children }) {
     if (isSupabaseConfigured) {
       try {
         await listingService.toggleSoldStatus(targetId, previousStatus);
+        evictEdgeListingCache([targetId, target?.slug]).catch(() => {});
       } catch (err) {
         recentlyToggledSoldRef.current.delete(targetIdLower);
         if (targetSlugLower) recentlyToggledSoldRef.current.delete(targetSlugLower);
@@ -6181,6 +6198,9 @@ export function MarketplaceProvider({ children }) {
               });
             });
             broadcastMarketplaceEvent({ action: 'UPDATE', listing: savedListing });
+            listingService.invalidateListingCache(savedListing.id);
+            if (savedListing.slug) listingService.invalidateListingCache(savedListing.slug);
+            evictEdgeListingCache([savedListing.id, savedListing.slug]).catch(() => {});
             return savedListing;
           }
         } catch (err) {
@@ -6272,18 +6292,7 @@ export function MarketplaceProvider({ children }) {
     if (isSupabaseConfigured) {
       try {
         await listingService.deleteListing(targetId || targetSlug);
-        if (typeof fetch === 'function') {
-          await Promise.race([
-            Promise.allSettled(
-              Array.from(new Set([targetId, targetSlug].filter(Boolean))).map((key) =>
-                fetch(`/api/listing/${encodeURIComponent(String(key).toLowerCase())}`, {
-                  headers: { 'Cache-Control': 'no-cache' },
-                })
-              )
-            ),
-            new Promise((resolve) => setTimeout(resolve, 1500)),
-          ]);
-        }
+        await evictEdgeListingCache([targetId, targetSlug]);
       } catch (err) {
         console.error('Error deleting listing in Supabase:', err);
         // Rollback state if DB delete fails

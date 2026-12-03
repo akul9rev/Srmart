@@ -8,6 +8,7 @@ import ImageLightboxModal from '../components/ImageLightboxModal';
 import CoverViewModal from '../components/CoverViewModal';
 import AppSelect from '../components/AppSelect';
 import { useSEO } from '../hooks/useSEO';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
@@ -901,24 +902,8 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasUnsavedChanges, isSubmitting, publishedItem]);
 
-  // Modal accessibility: lock scroll and handle Escape key
-  useEffect(() => {
-    if (showDiscardConfirmModal) {
-      document.body.style.overflow = 'hidden';
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          handleKeepEditing();
-        }
-      };
-      window.addEventListener('keydown', handleKeyDown);
-      return () => {
-        document.body.style.overflow = '';
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    } else {
-      document.body.style.overflow = '';
-    }
-  }, [showDiscardConfirmModal]);
+  const discardModalRef = React.useRef(null);
+  useModalFocusTrap(showDiscardConfirmModal, discardModalRef, handleKeepEditing);
 
   const handleCopyLink = () => {
     if (!publishedItem) return;
@@ -3380,6 +3365,9 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       {/* Discard Unsaved Changes Confirmation Modal */}
       {showDiscardConfirmModal && typeof document !== 'undefined' && createPortal(
         <div
+          ref={discardModalRef}
+          role="dialog"
+          aria-modal="true"
           className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
           onClick={handleKeepEditing}
         >

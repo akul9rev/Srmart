@@ -703,7 +703,7 @@ export default function ImageLightboxModal({
             </div>
 
             {/* Thumbnail Row */}
-            <div className="flex items-center gap-2.5 overflow-x-auto pt-2.5 pb-0.5 scrollbar-none justify-start sm:justify-center">
+            <div className="flex items-center gap-2.5 overflow-x-auto py-3 px-2 scrollbar-none justify-start sm:justify-center">
               {images.map((img, idx) => (
                 <button
                   key={idx}

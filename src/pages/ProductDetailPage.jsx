@@ -3,6 +3,7 @@ import { useMarketplace, getDeletedListingIds, getCachedProfile } from '../conte
 import { listingService } from '../services/listingService';
 import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { normalizeError } from '../utils/errorHandler';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
@@ -448,31 +449,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const sellerAvatar = getOptimizedImageUrl(sanitizeAvatar(rawSellerAvatar));
 
   const anyDetailModalOpen = Boolean(confirmSoldModalOpen || confirmDeleteModalOpen || reportModalOpen);
+  const detailModalRef = useRef(null);
 
-  useEffect(() => {
-    if (anyDetailModalOpen) {
-      document.body.style.overflow = 'hidden';
-
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          setConfirmSoldModalOpen(false);
-          setConfirmDeleteModalOpen(false);
-          setReportModalOpen(false);
-        }
-      };
-      window.addEventListener('keydown', handleKeyDown);
-
-      return () => {
-        document.body.style.overflow = '';
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [anyDetailModalOpen]);
+  useModalFocusTrap(anyDetailModalOpen, detailModalRef, () => {
+    setConfirmSoldModalOpen(false);
+    setConfirmDeleteModalOpen(false);
+    setReportModalOpen(false);
+  });
 
   const [detailClock, setDetailClock] = useState(() => Date.now());
   useEffect(() => {
@@ -1116,7 +1099,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         const pastGrace = isPastGracePeriod(product);
 
         return (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+          <div ref={detailModalRef} role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
             <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
               {/* Header */}
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -1188,7 +1171,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
       {/* Delete Listing Confirmation Modal */}
       {confirmDeleteModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+        <div ref={detailModalRef} role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
           <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -1234,7 +1217,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
       {/* Compact Aesthetic Report Modal Popup */}
       {reportModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+        <div ref={detailModalRef} role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
           <div className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
