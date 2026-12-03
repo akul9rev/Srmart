@@ -1829,6 +1829,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 <span className={`font-medium lg:font-semibold text-xs sm:text-sm block mt-0.5 ${shouldShowUpdated(product) ? 'text-[#70D100]' : 'text-white'}`}>
                   {shouldShowUpdated(product) ? product.lastUpdated : (product.listedDate || 'Recently')}
                 </span>
+                {shouldShowUpdated(product) && product.listedDate && (
+                  <span className="text-[10px] text-white/45 block mt-0.5">
+                    Listed {product.listedDate}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -2199,6 +2204,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               <span className={`font-semibold ${shouldShowUpdated(product) ? 'text-[#3F7700]' : 'text-black'}`}>
                 {shouldShowUpdated(product) ? product.lastUpdated : (product.listedDate || 'Recently')}
               </span>
+              {shouldShowUpdated(product) && product.listedDate && (
+                <span className="text-[11px] text-dark-grey/60 block mt-0.5">
+                  Listed {product.listedDate}
+                </span>
+              )}
             </div>
             <div>
               <span className="text-dark-grey/60 text-xs block uppercase font-medium">Negotiable</span>
