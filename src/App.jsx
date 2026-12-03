@@ -276,6 +276,7 @@ export default function App() {
 
   const navGuardRef = React.useRef(null);
   const currentPathRef = React.useRef(currentPath);
+  const bypassNextPopGuardRef = React.useRef(false);
 
   React.useEffect(() => {
     currentPathRef.current = currentPath;
@@ -315,8 +316,6 @@ export default function App() {
         try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
       }
     }
-
-    const bypassNextPopGuardRef = useRef(false);
 
     const handlePopState = () => {
       document.body.style.overflow = '';
