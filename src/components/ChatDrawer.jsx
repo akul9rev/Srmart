@@ -2934,12 +2934,12 @@ export default function ChatDrawer({ onNavigate }) {
 
           let sentMsg = null;
           try {
-            sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId);
+            sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId, task.targetConvId);
           } catch (firstErr) {
             // Automatic retry before declaring failure to prevent false red warnings
             await new Promise((r) => setTimeout(r, 600));
             try {
-              sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId);
+              sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId, task.targetConvId);
             } catch (retryErr) {
               console.warn('Message send attempt notice:', retryErr);
             }

@@ -65,7 +65,7 @@ export const setCachedProfile = (id, profileData) => {
   globalProfilesCache[key] = merged;
   try {
     localStorage.setItem(PROFILES_CACHE_KEY, JSON.stringify(globalProfilesCache));
-  } catch (e) {}
+  } catch (e) { }
   return merged;
 };
 
@@ -81,13 +81,13 @@ try {
       localStorage.setItem('srmart_catalog_version', CATALOG_SYNC_VERSION);
     }
   }
-} catch (e) {}
+} catch (e) { }
 
 export const getDeletedListingIds = () => new Set();
 
-export const markListingAsDeletedLocal = () => {};
+export const markListingAsDeletedLocal = () => { };
 
-export const unmarkListingAsDeletedLocal = () => {};
+export const unmarkListingAsDeletedLocal = () => { };
 
 const loadInitialProducts = () => {
   try {
@@ -222,7 +222,7 @@ export function MarketplaceProvider({ children }) {
           head: String(latest.id || ''),
         };
       }
-    } catch (e) {}
+    } catch (e) { }
   };
 
   const showToast = (toastInput, duration = 4500) => {
@@ -232,11 +232,11 @@ export function MarketplaceProvider({ children }) {
     const formatted = typeof toastInput === 'string'
       ? { type: 'success', title: 'Update', message: toastInput }
       : {
-          type: toastInput?.type || 'info',
-          title: toastInput?.title || (toastInput?.type === 'error' ? 'Notice' : toastInput?.type === 'warning' ? 'Warning' : 'Success'),
-          message: toastInput?.message || toastInput?.text || '',
-          onClick: typeof toastInput?.onClick === 'function' ? toastInput.onClick : undefined,
-        };
+        type: toastInput?.type || 'info',
+        title: toastInput?.title || (toastInput?.type === 'error' ? 'Notice' : toastInput?.type === 'warning' ? 'Warning' : 'Success'),
+        message: toastInput?.message || toastInput?.text || '',
+        onClick: typeof toastInput?.onClick === 'function' ? toastInput.onClick : undefined,
+      };
     setToast(formatted);
     if (duration > 0) {
       toastTimeoutRef.current = setTimeout(() => {
@@ -276,7 +276,7 @@ export function MarketplaceProvider({ children }) {
       if (Array.isArray(initial) && initial.length > 0) {
         return initial.length;
       }
-    } catch {}
+    } catch { }
     return 0;
   });
 
@@ -287,7 +287,7 @@ export function MarketplaceProvider({ children }) {
         try {
           sessionStorage.setItem('srmart_total_listings_count', String(next));
           localStorage.setItem('srmart_total_listings_count', String(next));
-        } catch {}
+        } catch { }
         return next;
       }
       return prev;
@@ -335,7 +335,7 @@ export function MarketplaceProvider({ children }) {
     } else {
       try {
         localStorage.removeItem('srmart_auth_session');
-      } catch (e) {}
+      } catch (e) { }
     }
   }, [currentUser]);
 
@@ -356,7 +356,7 @@ export function MarketplaceProvider({ children }) {
             head: String(latest.id || ''),
           };
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     return initial;
   });
@@ -574,7 +574,7 @@ export function MarketplaceProvider({ children }) {
         bc.postMessage(payload);
         bc.close();
       }
-    } catch (e) {}
+    } catch (e) { }
   };
 
   // Multi-tier realtime broadcaster: local window event + cross-tab BroadcastChannel + storage ping + Supabase Realtime WebSocket
@@ -584,7 +584,7 @@ export function MarketplaceProvider({ children }) {
     // 1. Instant local window event (updates BrowsePage, ProductDetailPage, etc. immediately)
     try {
       window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: payload }));
-    } catch (e) {}
+    } catch (e) { }
 
     // 2. Instant cross-tab sync via BroadcastChannel (all open tabs on this device)
     broadcastListingsChange(payload);
@@ -592,7 +592,7 @@ export function MarketplaceProvider({ children }) {
     // 3. Fallback for tabs via localStorage timestamp (WebViews & older tabs)
     try {
       localStorage.setItem('srmart_listings_ping', JSON.stringify({ ...payload, _t: Date.now() }));
-    } catch (e) {}
+    } catch (e) { }
 
     // 4. Supabase Realtime WebSocket broadcast across all other devices & phones
     try {
@@ -606,9 +606,9 @@ export function MarketplaceProvider({ children }) {
           type: 'broadcast',
           event: 'listing_sync',
           payload,
-        }).catch(() => {});
+        }).catch(() => { });
       }
-    } catch (e) {}
+    } catch (e) { }
   };
 
   const [searchQuery, setSearchQuery] = useState(() => {
@@ -624,7 +624,7 @@ export function MarketplaceProvider({ children }) {
           return stored.trim();
         }
       }
-    } catch {}
+    } catch { }
     return '';
   });
 
@@ -641,7 +641,7 @@ export function MarketplaceProvider({ children }) {
           return stored.trim();
         }
       }
-    } catch {}
+    } catch { }
     return 'All';
   });
 
@@ -667,7 +667,7 @@ export function MarketplaceProvider({ children }) {
           window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [searchQuery]);
 
   useEffect(() => {
@@ -690,7 +690,7 @@ export function MarketplaceProvider({ children }) {
           window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [selectedCategory]);
   const [savedProductIds, setSavedProductIds] = useState(() => {
     try {
@@ -799,7 +799,7 @@ export function MarketplaceProvider({ children }) {
       try {
         const cachedSession = localStorage.getItem('srmart_auth_session');
         if (cachedSession) cachedUserId = JSON.parse(cachedSession)?.id;
-      } catch (e) {}
+      } catch (e) { }
 
       const unsentIds = chatService.getUnsentMessageIds();
       const isMsgDeleted = (m) => {
@@ -1110,7 +1110,7 @@ export function MarketplaceProvider({ children }) {
         localStorage.setItem('srmart_conversations', JSON.stringify(conversations));
         sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(conversations));
       }
-    } catch {}
+    } catch { }
   }, [conversations, currentUser?.id]);
 
 
@@ -1121,7 +1121,7 @@ export function MarketplaceProvider({ children }) {
       } else {
         sessionStorage.removeItem('srmart_chat_open');
       }
-    } catch {}
+    } catch { }
   }, [isChatDrawerOpen]);
 
   useEffect(() => {
@@ -1131,7 +1131,7 @@ export function MarketplaceProvider({ children }) {
       } else if (!isChatDrawerOpen) {
         sessionStorage.removeItem('srmart_active_conv_id');
       }
-    } catch {}
+    } catch { }
   }, [activeConversationId, isChatDrawerOpen]);
 
   useEffect(() => {
@@ -1141,7 +1141,7 @@ export function MarketplaceProvider({ children }) {
       } else if (!isChatDrawerOpen) {
         sessionStorage.removeItem('srmart_active_chat_product');
       }
-    } catch {}
+    } catch { }
   }, [activeChatProduct, isChatDrawerOpen]);
 
   const [activeRoleFilter, setActiveRoleFilter] = useState('all');
@@ -1149,7 +1149,7 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => {
     try {
       sessionStorage.removeItem('srmart_active_role_filter');
-    } catch {}
+    } catch { }
   }, []);
   const [selectedItemFilter, setSelectedItemFilter] = useState('all'); // 'all' | productId
   const [pinnedConvIds, setPinnedConvIds] = useState(() => {
@@ -1206,7 +1206,7 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => {
     try {
       localStorage.setItem('srmart_reported_listing_ids', JSON.stringify(reportedListingIds));
-    } catch (e) {}
+    } catch (e) { }
   }, [reportedListingIds]);
 
   // Sync submitted reports from Supabase across all devices (cached for 12 hours)
@@ -1229,9 +1229,9 @@ export function MarketplaceProvider({ children }) {
           }
           try {
             localStorage.setItem(`srmart_reported_synced_${currentUser.id}`, String(Date.now()));
-          } catch (e) {}
+          } catch (e) { }
         }
-      } catch (err) {}
+      } catch (err) { }
     };
     fetchUserReports();
   }, [currentUser?.id]);
@@ -1260,9 +1260,9 @@ export function MarketplaceProvider({ children }) {
 
     if (currentUser?.id && isSupabaseConfigured) {
       if (willBeSpam) {
-        chatService.markConversationSpam(currentUser.id, strId).catch(() => {});
+        chatService.markConversationSpam(currentUser.id, strId).catch(() => { });
       } else {
-        chatService.unmarkConversationSpam(currentUser.id, strId).catch(() => {});
+        chatService.unmarkConversationSpam(currentUser.id, strId).catch(() => { });
       }
     }
 
@@ -1271,14 +1271,14 @@ export function MarketplaceProvider({ children }) {
         prev.map((c) =>
           String(c.id) === strId
             ? {
-                ...c,
-                unread: false,
-                unreadCount: 0,
-                // Only incoming messages become read; my own messages stay unseen until the OTHER user views them
-                messages: (c.messages || []).map((m) =>
-                  m.sender === 'me' || String(m.sender_id) === String(currentUser?.id) ? m : { ...m, read: true }
-                ),
-              }
+              ...c,
+              unread: false,
+              unreadCount: 0,
+              // Only incoming messages become read; my own messages stay unseen until the OTHER user views them
+              messages: (c.messages || []).map((m) =>
+                m.sender === 'me' || String(m.sender_id) === String(currentUser?.id) ? m : { ...m, read: true }
+              ),
+            }
             : c
         )
       );
@@ -1288,8 +1288,8 @@ export function MarketplaceProvider({ children }) {
         )
       );
       if (isSupabaseConfigured && currentUser?.id) {
-        chatService.markMessagesRead(strId, currentUser.id).catch(() => {});
-        notificationService.markConversationNotificationsRead(strId, currentUser.id).catch(() => {});
+        chatService.markMessagesRead(strId, currentUser.id).catch(() => { });
+        notificationService.markConversationNotificationsRead(strId, currentUser.id).catch(() => { });
       }
     }
   };
@@ -1301,20 +1301,20 @@ export function MarketplaceProvider({ children }) {
     setPinnedConvIds((prev) => prev.filter((id) => String(id) !== strId));
 
     if (currentUser?.id && isSupabaseConfigured) {
-      chatService.markConversationSpam(currentUser.id, strId).catch(() => {});
+      chatService.markConversationSpam(currentUser.id, strId).catch(() => { });
     }
 
     setConversations((prev) =>
       prev.map((c) =>
         String(c.id) === strId
           ? {
-              ...c,
-              unread: false,
-              unreadCount: 0,
-              messages: (c.messages || []).map((m) =>
-                m.sender === 'me' || String(m.sender_id) === String(currentUser?.id) ? m : { ...m, read: true }
-              ),
-            }
+            ...c,
+            unread: false,
+            unreadCount: 0,
+            messages: (c.messages || []).map((m) =>
+              m.sender === 'me' || String(m.sender_id) === String(currentUser?.id) ? m : { ...m, read: true }
+            ),
+          }
           : c
       )
     );
@@ -1324,8 +1324,8 @@ export function MarketplaceProvider({ children }) {
       )
     );
     if (isSupabaseConfigured && currentUser?.id) {
-      chatService.markMessagesRead(strId, currentUser.id).catch(() => {});
-      notificationService.markConversationNotificationsRead(strId, currentUser.id).catch(() => {});
+      chatService.markMessagesRead(strId, currentUser.id).catch(() => { });
+      notificationService.markConversationNotificationsRead(strId, currentUser.id).catch(() => { });
     }
   };
 
@@ -1335,7 +1335,7 @@ export function MarketplaceProvider({ children }) {
     setSpamConvIds((prev) => prev.filter((id) => String(id) !== strId));
 
     if (currentUser?.id && isSupabaseConfigured) {
-      chatService.unmarkConversationSpam(currentUser.id, strId).catch(() => {});
+      chatService.unmarkConversationSpam(currentUser.id, strId).catch(() => { });
     }
   };
 
@@ -1348,11 +1348,11 @@ export function MarketplaceProvider({ children }) {
           const merged = Array.from(new Set([...(prev || []).map(String), ...cloudIds.map(String)]));
           try {
             localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(merged));
-          } catch (e) {}
+          } catch (e) { }
           return merged;
         });
       }
-    }).catch(() => {});
+    }).catch(() => { });
   }, [currentUser?.id]);
 
   // Cross-device sync: Listen to realtime changes on user_spam_conversations (consolidated into userChatChannel)
@@ -1408,7 +1408,7 @@ export function MarketplaceProvider({ children }) {
       }
       try {
         localStorage.setItem('srmart_auth_session', JSON.stringify(updated));
-      } catch (e) {}
+      } catch (e) { }
       return updated;
     });
 
@@ -1552,7 +1552,7 @@ export function MarketplaceProvider({ children }) {
       lastRun = now;
       chatService.getConversations(currentUser.id).then((fresh) => {
         if (Array.isArray(fresh) && fresh.__fromServer) mergeConversations(fresh);
-      }).catch(() => {});
+      }).catch(() => { });
       notificationService.getNotifications(currentUser.id, 20).then((notifs) => {
         if (Array.isArray(notifs)) {
           setNotifications((prev) => {
@@ -1566,7 +1566,7 @@ export function MarketplaceProvider({ children }) {
             return Array.from(notifMap.values());
           });
         }
-      }).catch(() => {});
+      }).catch(() => { });
     };
     // Notifications arrive live via private WebSocket channel.
     // Refresh only runs if returning online after a network disconnection.
@@ -1602,7 +1602,7 @@ export function MarketplaceProvider({ children }) {
         });
         try {
           window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
-        } catch (e) {}
+        } catch (e) { }
       } else if (data.action === 'UPDATE' && data.listing) {
         setProducts((prev) => {
           const next = prev.map((p) =>
@@ -1615,7 +1615,7 @@ export function MarketplaceProvider({ children }) {
         });
         try {
           window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
-        } catch (e) {}
+        } catch (e) { }
       } else if (data.action === 'STATUS' && data.listingId) {
         if (data.status === 'sold') {
           updateTotalListingsCount((prev) => Math.max(0, prev - 1));
@@ -1628,11 +1628,11 @@ export function MarketplaceProvider({ children }) {
           const next = prev.map((p) =>
             p.id === data.listingId || p.slug === data.listingId
               ? {
-                  ...p,
-                  status: data.status,
-                  sold_at: data.sold_at !== undefined ? data.sold_at : (data.status === 'sold' ? (p.sold_at || nowIso) : null),
-                  auto_delete_at: data.auto_delete_at !== undefined ? data.auto_delete_at : (data.status === 'sold' ? (p.auto_delete_at || autoDeleteIso) : null),
-                }
+                ...p,
+                status: data.status,
+                sold_at: data.sold_at !== undefined ? data.sold_at : (data.status === 'sold' ? (p.sold_at || nowIso) : null),
+                auto_delete_at: data.auto_delete_at !== undefined ? data.auto_delete_at : (data.status === 'sold' ? (p.auto_delete_at || autoDeleteIso) : null),
+              }
               : p
           );
           saveProductsToLocalStorage(next);
@@ -1640,7 +1640,7 @@ export function MarketplaceProvider({ children }) {
         });
         try {
           window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
-        } catch (e) {}
+        } catch (e) { }
       } else if (data.action === 'DELETE' && data.listingId) {
         updateTotalListingsCount((prev) => Math.max(0, prev - 1));
         markListingAsDeletedLocal(data.listingId);
@@ -1671,12 +1671,12 @@ export function MarketplaceProvider({ children }) {
             }
             localStorage.setItem('srmart_conversations', JSON.stringify(next));
             sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(next));
-          } catch (e) {}
+          } catch (e) { }
           return next;
         });
         try {
           window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
-        } catch (e) {}
+        } catch (e) { }
       } else if (data.action === 'REFRESH') {
         refreshListings(true);
       }
@@ -1694,7 +1694,7 @@ export function MarketplaceProvider({ children }) {
               : parsed;
             mergeConversations(filtered);
           }
-        } catch {}
+        } catch { }
       }
       if (e.key === PRODUCTS_STORAGE_KEY && e.newValue) {
         try {
@@ -1702,25 +1702,25 @@ export function MarketplaceProvider({ children }) {
           if (Array.isArray(parsed)) {
             setProducts((prev) => (areProductListsEqual(prev, parsed) ? prev : parsed));
           }
-        } catch {}
+        } catch { }
       }
       if (e.key === 'srmart_saved_product_ids' && e.newValue) {
         try {
           const parsed = JSON.parse(e.newValue);
           if (Array.isArray(parsed)) setSavedProductIds(parsed);
-        } catch {}
+        } catch { }
       }
       if (e.key === 'srmart_notifications' && e.newValue) {
         try {
           const parsed = JSON.parse(e.newValue);
           if (Array.isArray(parsed)) setNotifications(parsed);
-        } catch {}
+        } catch { }
       }
       if (e.key === 'srmart_listings_ping' && e.newValue) {
         try {
           const data = JSON.parse(e.newValue);
           applyIncomingListingSync(data);
-        } catch (err) {}
+        } catch (err) { }
       }
     };
 
@@ -1732,7 +1732,7 @@ export function MarketplaceProvider({ children }) {
       listingsBc.onmessage = (event) => {
         applyIncomingListingSync(event.data);
       };
-    } catch {}
+    } catch { }
 
     try {
       bc = new BroadcastChannel('srmart_chat_sync_channel');
@@ -1744,7 +1744,7 @@ export function MarketplaceProvider({ children }) {
           if (currentUser?.id && isSupabaseConfigured) {
             chatService.getConversations(currentUser.id).then((fresh) => {
               if (fresh && Array.isArray(fresh)) mergeConversations(fresh);
-            }).catch(() => {});
+            }).catch(() => { });
           }
         } else if (event.data?.type === 'MESSAGES_READ') {
           const convId = event.data.conversationId;
@@ -1762,17 +1762,17 @@ export function MarketplaceProvider({ children }) {
                 prev.map((c) =>
                   String(c.id) === String(convId)
                     ? {
-                        ...c,
-                        unread: false,
-                        unreadCount: 0,
-                        messages: (c.messages || []).map((m) => {
-                          const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                          if (mTime <= upToTsNum + 2000) {
-                            return { ...m, read: true };
-                          }
-                          return m;
-                        }),
-                      }
+                      ...c,
+                      unread: false,
+                      unreadCount: 0,
+                      messages: (c.messages || []).map((m) => {
+                        const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                        if (mTime <= upToTsNum + 2000) {
+                          return { ...m, read: true };
+                        }
+                        return m;
+                      }),
+                    }
                     : c
                 )
               );
@@ -1785,17 +1785,17 @@ export function MarketplaceProvider({ children }) {
               prev.map((c) =>
                 String(c.id) === String(convId)
                   ? {
-                      ...c,
-                      messages: (c.messages || []).map((m) => {
-                        const isSentByMe = String(m.sender_id) === String(currentUser?.id) || m.sender === 'me';
-                        if (!isSentByMe) return m;
-                        const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                        if (mTime <= upToTsNum + 2000) {
-                          return { ...m, read: true };
-                        }
-                        return m;
-                      }),
-                    }
+                    ...c,
+                    messages: (c.messages || []).map((m) => {
+                      const isSentByMe = String(m.sender_id) === String(currentUser?.id) || m.sender === 'me';
+                      if (!isSentByMe) return m;
+                      const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                      if (mTime <= upToTsNum + 2000) {
+                        return { ...m, read: true };
+                      }
+                      return m;
+                    }),
+                  }
                   : c
               )
             );
@@ -1893,10 +1893,10 @@ export function MarketplaceProvider({ children }) {
 
             if (targetConvId && currentUser?.id) {
               if (unsendMsgId) {
-                notificationService.deleteNotificationByMessageId(unsendMsgId, currentUser.id).catch(() => {});
+                notificationService.deleteNotificationByMessageId(unsendMsgId, currentUser.id).catch(() => { });
               }
-              notificationService.deleteConversationNotifications(targetConvId, currentUser.id).catch(() => {});
-              notificationService.markConversationNotificationsRead(targetConvId, currentUser.id).catch(() => {});
+              notificationService.deleteConversationNotifications(targetConvId, currentUser.id).catch(() => { });
+              notificationService.markConversationNotificationsRead(targetConvId, currentUser.id).catch(() => { });
             }
           }
         } else if (event.data?.type === 'PROFILE_UPDATED') {
@@ -1912,7 +1912,7 @@ export function MarketplaceProvider({ children }) {
           }
         }
       };
-    } catch {}
+    } catch { }
 
     window.addEventListener('storage', handleStorageChange);
     return () => {
@@ -1963,10 +1963,10 @@ export function MarketplaceProvider({ children }) {
           authErr?.code === 'user_not_found'
         );
         if (isConfirmedInvalid) {
-          try { await authService.signOut(); } catch (e) {}
+          try { await authService.signOut(); } catch (e) { }
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
-          try { localStorage.removeItem('srmart_auth_session'); } catch (e) {}
+          try { localStorage.removeItem('srmart_auth_session'); } catch (e) { }
           return null;
         }
         profile = await authService.ensureProfile(sessionUser);
@@ -1985,12 +1985,12 @@ export function MarketplaceProvider({ children }) {
 
     const isSuspended = sessionUser?.email ? await authService.isEmailSuspended(sessionUser.email) : false;
     if (isSuspended || profile?.is_suspended) {
-      try { await authService.signOut(); } catch (e) {}
+      try { await authService.signOut(); } catch (e) { }
       setCurrentUser(null);
       lastSyncedUserRef.current = null;
       try {
         localStorage.removeItem('srmart_auth_session');
-      } catch (e) {}
+      } catch (e) { }
       throw new Error('Your account has been suspended for violating community guidelines. Please contact campus support.');
     }
 
@@ -1998,12 +1998,12 @@ export function MarketplaceProvider({ children }) {
     const isProviderGoogle = sessionUser.app_metadata?.provider === 'google' || sessionUser.identities?.some((id) => id.provider === 'google');
     const isConfirmed = Boolean(sessionUser.email_confirmed_at || sessionUser.confirmed_at || isProviderGoogle);
     if (!isConfirmed) {
-      try { await authService.signOut(); } catch (e) {}
+      try { await authService.signOut(); } catch (e) { }
       setCurrentUser(null);
       lastSyncedUserRef.current = null;
       try {
         localStorage.removeItem('srmart_auth_session');
-      } catch (e) {}
+      } catch (e) { }
       throw new Error('Your email address has not been confirmed yet. Please click the activation link sent to your email before signing in.');
     }
 
@@ -2033,7 +2033,7 @@ export function MarketplaceProvider({ children }) {
       department: userDept,
       avatar: rawAvatar,
     };
-    
+
     setCurrentUser(userObj);
 
     // Cross-device sync: Load cloud spam conversations from user metadata
@@ -2041,7 +2041,7 @@ export function MarketplaceProvider({ children }) {
       const cloudSpam = sessionUser.user_metadata.spam_conv_ids.map(String);
       setSpamConvIds((prev) => {
         const merged = Array.from(new Set([...(prev || []).map(String), ...cloudSpam]));
-        try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(merged)); } catch (e) {}
+        try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(merged)); } catch (e) { }
         return merged;
       });
     }
@@ -2064,7 +2064,7 @@ export function MarketplaceProvider({ children }) {
     if (isGoogleAuth) {
       try {
         sessionStorage.removeItem('srmart_pending_google_auth');
-      } catch (e) {}
+      } catch (e) { }
 
       if (isProfileIncomplete) {
         setTimeout(() => {
@@ -2083,13 +2083,13 @@ export function MarketplaceProvider({ children }) {
 
       const [userConvs, userNotifs, myListings, rawSavedIds] = await Promise.all([
         hasFreshConvs ? Promise.resolve(null) : chatService.getConversations(sessionUser.id).then((convs) => {
-          try { localStorage.setItem(`srmart_convs_synced_${sessionUser.id}`, String(Date.now())); } catch (e) {}
+          try { localStorage.setItem(`srmart_convs_synced_${sessionUser.id}`, String(Date.now())); } catch (e) { }
           return convs;
         }).catch(() => null),
         notificationService.getNotifications(sessionUser.id, 20),
         includeMyListings ? listingService.getMyListings(sessionUser.id, true).catch(() => []) : Promise.resolve(null),
         savedService.getSavedListingIds(sessionUser.id, true).then((ids) => {
-          try { localStorage.setItem(`srmart_saved_synced_${sessionUser.id}`, String(Date.now())); } catch (e) {}
+          try { localStorage.setItem(`srmart_saved_synced_${sessionUser.id}`, String(Date.now())); } catch (e) { }
           return ids;
         }).catch(() => []),
       ]);
@@ -2099,7 +2099,7 @@ export function MarketplaceProvider({ children }) {
       setSavedProductIds(savedIds);
       try {
         localStorage.setItem('srmart_saved_product_ids', JSON.stringify(savedIds));
-      } catch (e) {}
+      } catch (e) { }
 
       // Evict any expired/unviewable saved listings from products state and merge valid user sub-data
       setProducts((prev) => {
@@ -2146,7 +2146,7 @@ export function MarketplaceProvider({ children }) {
           setConversations([]);
           try {
             localStorage.setItem(`srmart_conversations_${sessionUser.id}`, '[]');
-          } catch (e) {}
+          } catch (e) { }
         } else {
           mergeConversations(userConvs);
         }
@@ -2176,7 +2176,7 @@ export function MarketplaceProvider({ children }) {
     try {
       sessionStorage.removeItem('isPasswordRecovery');
       sessionStorage.removeItem('isRecoveryTabOwner');
-    } catch (e) {}
+    } catch (e) { }
 
     // In bystander tabs, ALWAYS ensure currentUser is null so it never auto-logs in!
     setCurrentUser(null);
@@ -2214,7 +2214,7 @@ export function MarketplaceProvider({ children }) {
           }
         };
       }
-    } catch (e) {}
+    } catch (e) { }
 
     const initAuthAndData = async () => {
       try {
@@ -2345,11 +2345,11 @@ export function MarketplaceProvider({ children }) {
                 ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
                 : 'This password reset link has already been used. Please request a new one.';
               clearRecoveryInProgress();
-              try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) {}
+              try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) { }
               try {
                 await supabase.auth.signOut({ scope: 'local' });
               } catch (e) {
-                try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) {}
+                try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) { }
               }
               setCurrentUser(null);
               lastSyncedUserRef.current = null;
@@ -2403,15 +2403,15 @@ export function MarketplaceProvider({ children }) {
                     userId: session?.user?.id,
                     email: session?.user?.email,
                   });
-                } catch (e) {}
-              } catch (e) {}
+                } catch (e) { }
+              } catch (e) { }
               setIsPasswordRecoveryMode(true);
             } else {
               setIsPasswordRecoveryMode(false);
               // CRITICAL SECURITY HARDENING: A recovery session MUST NOT be usable as a backdoor login in other tabs or without updating password!
               try {
                 await supabase.auth.signOut({ scope: 'local' });
-              } catch (e) {}
+              } catch (e) { }
             }
             // In all tabs, currentUser MUST stay null during recovery so it cannot be used as a backdoor login!
             setCurrentUser(null);
@@ -2498,7 +2498,7 @@ export function MarketplaceProvider({ children }) {
                 if (p?.slug) unmarkListingAsDeletedLocal(p.slug);
               });
               setProducts((prev) => {
-    
+
                 const activeUserId = session?.user?.id || lastSyncedUserRef.current;
                 const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
                 if (areProductListsEqual(prev, merged)) return prev;
@@ -2513,7 +2513,7 @@ export function MarketplaceProvider({ children }) {
                 localStorage.setItem('srmart_last_sync_iso', nowIso);
                 localStorage.setItem('srmart_listings_last_fetch', nowTs);
                 sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
-              } catch (e) {}
+              } catch (e) { }
               setListingsError(null);
 
               try {
@@ -2528,7 +2528,7 @@ export function MarketplaceProvider({ children }) {
                     });
                   }
                 });
-              } catch (e) {}
+              } catch (e) { }
             }
           } else {
             // High-efficiency delta sync: all active IDs are present, just apply delta modifications & prunings
@@ -2581,7 +2581,7 @@ export function MarketplaceProvider({ children }) {
               localStorage.setItem('srmart_last_sync_iso', nowIso);
               localStorage.setItem('srmart_listings_last_fetch', nowTs);
               sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
-            } catch (e) {}
+            } catch (e) { }
             setListingsError(null);
           }
         } catch (fetchErr) {
@@ -2725,8 +2725,8 @@ export function MarketplaceProvider({ children }) {
                   userId: session?.user?.id,
                   email: session?.user?.email,
                 });
-              } catch (e) {}
-            } catch (e) {}
+              } catch (e) { }
+            } catch (e) { }
             setIsPasswordRecoveryMode(true);
             if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
               const preservedHash = window.location.hash || '';
@@ -2753,7 +2753,7 @@ export function MarketplaceProvider({ children }) {
             ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
             : 'This password reset link has already been used. Please request a new one.';
           clearRecoveryInProgress();
-          try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) {}
+          try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) { }
           try {
             sessionStorage.removeItem('isPasswordRecovery');
             sessionStorage.removeItem('recoveryEmail');
@@ -2763,7 +2763,7 @@ export function MarketplaceProvider({ children }) {
             localStorage.removeItem('srmart_active_recovery_token');
             localStorage.removeItem('srmart_active_recovery_session');
             localStorage.removeItem('srmart_auth_session');
-          } catch (e) {}
+          } catch (e) { }
           setIsPasswordRecoveryMode(false);
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
@@ -2781,7 +2781,7 @@ export function MarketplaceProvider({ children }) {
           try {
             await supabase.auth.signOut({ scope: 'local' });
           } catch (e) {
-            try { await supabase.auth.signOut(); } catch (err) {}
+            try { await supabase.auth.signOut(); } catch (err) { }
           }
         }
       } else if (
@@ -2796,7 +2796,7 @@ export function MarketplaceProvider({ children }) {
           sessionStorage.removeItem('srmart_prevent_auto_login_after_reset');
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
-          try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
+          try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) { }
           return;
         }
         chatService.ensureRealtimeAuth();
@@ -2831,12 +2831,12 @@ export function MarketplaceProvider({ children }) {
           if (prevUserId) {
             localStorage.removeItem(`srmart_conversations_${prevUserId}`);
           }
-        } catch (e) {}
+        } catch (e) { }
 
         const isIntentional = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_intentional_signout') === 'true';
         const isPendingGoogle = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_pending_google_auth') === 'true';
         if (isIntentional || isPendingGoogle) {
-          try { sessionStorage.removeItem('srmart_intentional_signout'); } catch (e) {}
+          try { sessionStorage.removeItem('srmart_intentional_signout'); } catch (e) { }
         } else if (prevUserId) {
           showToast({
             type: 'warning',
@@ -2875,7 +2875,7 @@ export function MarketplaceProvider({ children }) {
           );
           if (isAuthInvalid) {
             try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {
-              try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) {}
+              try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) { }
             }
             setCurrentUser(null);
             lastSyncedUserRef.current = null;
@@ -2888,7 +2888,7 @@ export function MarketplaceProvider({ children }) {
             });
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     };
 
     const handleOnlineSync = async () => {
@@ -2900,7 +2900,7 @@ export function MarketplaceProvider({ children }) {
           await syncUserData(session.user);
           await refreshListings(true);
         }
-      } catch (e) {}
+      } catch (e) { }
     };
 
     window.addEventListener('focus', handleFocusCheck);
@@ -2936,7 +2936,7 @@ export function MarketplaceProvider({ children }) {
       }
       lastRecoveryTime = now;
       if (import.meta.env.DEV) console.warn('[Safe Error Recovery]:', reason);
-      refreshListings(true).catch(() => {});
+      refreshListings(true).catch(() => { });
     };
 
     const setupMarketplaceChannel = async () => {
@@ -2947,19 +2947,19 @@ export function MarketplaceProvider({ children }) {
       }
       try {
         await chatService.ensureRealtimeAuth();
-      } catch (e) {}
+      } catch (e) { }
 
       const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
       const existing = all.find((c) => c.topic === 'realtime:marketplace_live_feed' || c.topic === 'marketplace_live_feed');
       if (existing) {
         try {
           supabase.removeChannel(existing);
-        } catch (e) {}
+        } catch (e) { }
       }
       if (channel) {
         try {
           supabase.removeChannel(channel);
-        } catch (e) {}
+        } catch (e) { }
       }
 
       // Standard public realtime channel for live marketplace updates across all connected students
@@ -3007,7 +3007,7 @@ export function MarketplaceProvider({ children }) {
                     }
                     localStorage.setItem('srmart_conversations', JSON.stringify(updated));
                     sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(updated));
-                  } catch (e) {}
+                  } catch (e) { }
                   return updated;
                 });
                 broadcastListingsChange({ action: 'DELETE', listingId: deletedId });
@@ -3031,15 +3031,15 @@ export function MarketplaceProvider({ children }) {
                 if (freshListing && (freshListing.status === 'available' || freshListing.status === 'sold')) {
                   setProducts((prev) => {
                     const existsIdx = prev.findIndex((p) => p.id === freshListing.id || p.slug === freshListing.slug);
-                    const next = existsIdx !== -1 
+                    const next = existsIdx !== -1
                       ? prev.map((p, i) => (i === existsIdx ? {
-                          ...p,
-                          ...freshListing,
-                          images: hasValidListingImages(freshListing) ? freshListing.images : (p.images || freshListing.images),
-                          image: hasValidListingImages(freshListing) ? freshListing.image : (p.image || freshListing.image),
-                          coverImage: hasValidListingImages(freshListing) ? freshListing.coverImage : (p.coverImage || freshListing.coverImage),
-                          cover_image_url: hasValidListingImages(freshListing) ? freshListing.cover_image_url : (p.cover_image_url || freshListing.cover_image_url),
-                        } : p))
+                        ...p,
+                        ...freshListing,
+                        images: hasValidListingImages(freshListing) ? freshListing.images : (p.images || freshListing.images),
+                        image: hasValidListingImages(freshListing) ? freshListing.image : (p.image || freshListing.image),
+                        coverImage: hasValidListingImages(freshListing) ? freshListing.coverImage : (p.coverImage || freshListing.coverImage),
+                        cover_image_url: hasValidListingImages(freshListing) ? freshListing.cover_image_url : (p.cover_image_url || freshListing.cover_image_url),
+                      } : p))
                       : [freshListing, ...prev];
                     saveProductsToLocalStorage(next);
                     return next;
@@ -3051,7 +3051,7 @@ export function MarketplaceProvider({ children }) {
                   broadcastListingsChange({ action: 'INSERT', listing: freshListing });
                   try {
                     window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'INSERT', listing: freshListing } }));
-                  } catch (e) {}
+                  } catch (e) { }
                 }
               } catch (err) {
                 triggerSafeRecovery('INSERT processing exception: ' + (err?.message || err));
@@ -3085,7 +3085,7 @@ export function MarketplaceProvider({ children }) {
                   const next = (prev || []).filter((id) => String(id).toLowerCase() !== idStr);
                   try {
                     localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next));
-                  } catch (e) {}
+                  } catch (e) { }
                   return next;
                 });
 
@@ -3095,7 +3095,7 @@ export function MarketplaceProvider({ children }) {
                     .delete()
                     .eq('user_id', currentUser.id)
                     .eq('listing_id', updatedId)
-                    .then(() => {}, () => {});
+                    .then(() => { }, () => { });
                 }
               }
 
@@ -3119,7 +3119,7 @@ export function MarketplaceProvider({ children }) {
                       detail: { action: 'DELETE', listingId: updatedId },
                     })
                   );
-                } catch (e) {}
+                } catch (e) { }
                 return;
               }
 
@@ -3191,7 +3191,7 @@ export function MarketplaceProvider({ children }) {
                   broadcastListingsChange({ action: 'UPDATE', listing: mergedProductForBroadcast });
                   try {
                     window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: mergedProductForBroadcast } }));
-                  } catch (e) {}
+                  } catch (e) { }
                 }
               } catch (err) {
                 triggerSafeRecovery('UPDATE processing exception: ' + (err?.message || err));
@@ -3264,7 +3264,7 @@ export function MarketplaceProvider({ children }) {
                 broadcastListingsChange({ action: 'UPDATE', listing: updatedListingForBroadcast });
                 try {
                   window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: updatedListingForBroadcast } }));
-                } catch (e) {}
+                } catch (e) { }
               }
             } catch (err) {
               triggerSafeRecovery('listing_images processing exception: ' + (err?.message || err));
@@ -3318,7 +3318,7 @@ export function MarketplaceProvider({ children }) {
                 });
                 try {
                   localStorage.setItem('srmart_conversations', JSON.stringify(updated));
-                } catch (e) {}
+                } catch (e) { }
                 return updated;
               });
             } else if (data.action === 'STATUS' && data.listingId) {
@@ -3338,29 +3338,29 @@ export function MarketplaceProvider({ children }) {
               });
               try {
                 window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
-              } catch (e) {}
+              } catch (e) { }
             } else if (data.action === 'UPDATE' && data.listing) {
               setProducts((prev) => {
                 const exists = prev.some((p) => p.id === data.listing.id || p.slug === data.listing.slug);
                 const updated = exists
                   ? prev.map((p) => {
-                      if (p.id === data.listing.id || p.slug === data.listing.slug) {
-                        return {
-                          ...p,
-                          ...data.listing,
-                          images: hasValidListingImages(data.listing) ? data.listing.images : (p.images || data.listing.images),
-                          image: hasValidListingImages(data.listing) ? data.listing.image : (p.image || data.listing.image),
-                        };
-                      }
-                      return p;
-                    })
+                    if (p.id === data.listing.id || p.slug === data.listing.slug) {
+                      return {
+                        ...p,
+                        ...data.listing,
+                        images: hasValidListingImages(data.listing) ? data.listing.images : (p.images || data.listing.images),
+                        image: hasValidListingImages(data.listing) ? data.listing.image : (p.image || data.listing.image),
+                      };
+                    }
+                    return p;
+                  })
                   : [data.listing, ...prev];
                 saveProductsToLocalStorage(updated);
                 return updated;
               });
               try {
                 window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
-              } catch (e) {}
+              } catch (e) { }
             } else if (data.action === 'INSERT' && data.listing) {
               setProducts((prev) => {
                 if (prev.some((p) => p.id === data.listing.id || p.slug === data.listing.slug)) {
@@ -3376,7 +3376,7 @@ export function MarketplaceProvider({ children }) {
               });
               try {
                 window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
-              } catch (e) {}
+              } catch (e) { }
             }
           }
         )
@@ -3430,7 +3430,7 @@ export function MarketplaceProvider({ children }) {
         clearTimeout(hiddenDisconnectTimer);
         hiddenDisconnectTimer = setTimeout(() => {
           if (document.visibilityState === 'hidden' && listingsChannelRef.current) {
-            try { supabase.removeChannel(listingsChannelRef.current); } catch (e) {}
+            try { supabase.removeChannel(listingsChannelRef.current); } catch (e) { }
             listingsChannelRef.current = null;
             isSubscribed = false;
           }
@@ -3448,24 +3448,24 @@ export function MarketplaceProvider({ children }) {
           lastFocusSyncTime = Date.now();
           listingService.getFeedPulse().then((pulse) => {
             if (!pulse) {
-              refreshListings(true).catch(() => {});
+              refreshListings(true).catch(() => { });
               return;
             }
             const currentLocal = feedPulseRef.current;
             if (!currentLocal.v && !currentLocal.head) {
               feedPulseRef.current = pulse;
-              refreshListings(true).catch(() => {});
+              refreshListings(true).catch(() => { });
             } else {
               const hasChanged = (pulse.v && pulse.v !== currentLocal.v) ||
-                                 (pulse.c !== undefined && currentLocal.c !== undefined && pulse.c !== currentLocal.c) ||
-                                 (pulse.head && pulse.head !== currentLocal.head);
+                (pulse.c !== undefined && currentLocal.c !== undefined && pulse.c !== currentLocal.c) ||
+                (pulse.head && pulse.head !== currentLocal.head);
               if (hasChanged) {
                 feedPulseRef.current = pulse;
-                refreshListings(true).catch(() => {});
+                refreshListings(true).catch(() => { });
               }
             }
           }).catch(() => {
-            refreshListings(true).catch(() => {});
+            refreshListings(true).catch(() => { });
           });
         }
       }
@@ -3485,17 +3485,17 @@ export function MarketplaceProvider({ children }) {
             const currentLocal = feedPulseRef.current;
             if (!currentLocal.v && !currentLocal.head) {
               feedPulseRef.current = pulse;
-              refreshListings(true).catch(() => {});
+              refreshListings(true).catch(() => { });
             } else {
               const hasChanged = (pulse.v && pulse.v !== currentLocal.v) ||
-                                 (pulse.c !== undefined && currentLocal.c !== undefined && pulse.c !== currentLocal.c) ||
-                                 (pulse.head && pulse.head !== currentLocal.head);
+                (pulse.c !== undefined && currentLocal.c !== undefined && pulse.c !== currentLocal.c) ||
+                (pulse.head && pulse.head !== currentLocal.head);
               if (hasChanged) {
                 feedPulseRef.current = pulse;
-                refreshListings(true).catch(() => {});
+                refreshListings(true).catch(() => { });
               }
             }
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }
     };
@@ -3527,14 +3527,14 @@ export function MarketplaceProvider({ children }) {
         }
 
         const hasChanged = (pulse.v && pulse.v !== currentLocal.v) ||
-                           (pulse.c !== undefined && currentLocal.c !== undefined && pulse.c !== currentLocal.c) ||
-                           (pulse.head && pulse.head !== currentLocal.head);
+          (pulse.c !== undefined && currentLocal.c !== undefined && pulse.c !== currentLocal.c) ||
+          (pulse.head && pulse.head !== currentLocal.head);
 
         if (hasChanged) {
           feedPulseRef.current = pulse;
-          refreshListings(true).catch(() => {});
+          refreshListings(true).catch(() => { });
         }
-      } catch (e) {}
+      } catch (e) { }
     }, 2000);
 
     return () => {
@@ -3545,7 +3545,7 @@ export function MarketplaceProvider({ children }) {
       window.removeEventListener('focus', handleWindowFocus);
       try {
         if (channel) supabase.removeChannel(channel);
-      } catch (e) {}
+      } catch (e) { }
     };
   }, [currentUser?.id]);
 
@@ -3600,7 +3600,7 @@ export function MarketplaceProvider({ children }) {
           const nextSaved = (prevSaved || []).filter((id) => !expiredSet.has(String(id).toLowerCase()));
           try {
             localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSaved));
-          } catch (e) {}
+          } catch (e) { }
           return nextSaved;
         });
 
@@ -3610,7 +3610,7 @@ export function MarketplaceProvider({ children }) {
             .delete()
             .eq('user_id', currentUser.id)
             .in('listing_id', expiredIds)
-            .then(() => {}, () => {});
+            .then(() => { }, () => { });
         }
 
         // Non-sellers must immediately evict expired items from products array so they disappear in real-time
@@ -3631,7 +3631,7 @@ export function MarketplaceProvider({ children }) {
 
         try {
           window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'EXPIRE_SOLD', expiredIds } }));
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (hasExpired) {
@@ -3700,7 +3700,7 @@ export function MarketplaceProvider({ children }) {
         if (currentUser?.id && isSupabaseConfigured) {
           chatService.getConversations(currentUser.id).then((updatedConvs) => {
             if (Array.isArray(updatedConvs) && updatedConvs.length > 0) mergeConversations(updatedConvs);
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }, 700);
     };
@@ -3740,7 +3740,7 @@ export function MarketplaceProvider({ children }) {
 
       if (newNotif.conversationId) {
         if (viewing) {
-          notificationService.markConversationNotificationsRead(newNotif.conversationId, currentUser.id).catch(() => {});
+          notificationService.markConversationNotificationsRead(newNotif.conversationId, currentUser.id).catch(() => { });
         } else {
           // Instantly update conversations state so unread badge shows in real-time
           setConversations((prev) => {
@@ -3766,7 +3766,7 @@ export function MarketplaceProvider({ children }) {
               if (currentUser?.id && isSupabaseConfigured && newNotif.conversationId) {
                 chatService.fetchSingleConversation(newNotif.conversationId, currentUser.id).then((fresh) => {
                   if (fresh) mergeConversations([fresh]);
-                }).catch(() => {});
+                }).catch(() => { });
               }
               return prev;
             }
@@ -3785,13 +3785,13 @@ export function MarketplaceProvider({ children }) {
           refreshConvsDebounced();
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
             if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
-          }).catch(() => {});
+          }).catch(() => { });
           savedService.getSavedListingIds(currentUser.id, true).then((freshIds) => {
             if (Array.isArray(freshIds)) {
               setSavedProductIds(freshIds);
-              try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(freshIds)); } catch (e) {}
+              try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(freshIds)); } catch (e) { }
             }
-          }).catch(() => {});
+          }).catch(() => { });
         }
       };
 
@@ -3828,7 +3828,7 @@ export function MarketplaceProvider({ children }) {
         if (existingInbox) {
           try {
             supabase.removeChannel(existingInbox);
-          } catch (e) {}
+          } catch (e) { }
         }
 
         userChatChannel = supabase
@@ -3918,7 +3918,7 @@ export function MarketplaceProvider({ children }) {
                     if (currentUser?.id && isSupabaseConfigured && updatedConv.id) {
                       chatService.fetchSingleConversation(updatedConv.id, currentUser.id).then((fresh) => {
                         if (fresh) mergeConversations([fresh]);
-                      }).catch(() => {});
+                      }).catch(() => { });
                     }
                   }
                   return prev;
@@ -3926,98 +3926,312 @@ export function MarketplaceProvider({ children }) {
               }
             }
           )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'messages' },
-        (payload) => {
-          if (payload.eventType === 'INSERT') {
-            const newRow = payload?.new;
-            if (newRow && newRow.conversation_id) {
-              const isMe = String(newRow.sender_id) === String(currentUser?.id);
-              const parsed = chatService.parseMessageContent(newRow.text);
-              const isActivelyOpen = isViewingConversation(newRow.conversation_id);
-              const formattedMsg = {
-                id: String(newRow.id),
-                sender: isMe ? 'me' : 'seller',
-                sender_id: newRow.sender_id,
-                text: parsed.text,
-                imageUrl: parsed.imageUrl,
-                read: isMe ? Boolean(newRow.read) : (isActivelyOpen ? true : Boolean(newRow.read)),
-                createdAt: newRow.created_at || new Date().toISOString(),
-                time: formatTimeAmPm(newRow.created_at),
-              };
-              const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'messages' },
+            (payload) => {
+              if (payload.eventType === 'INSERT') {
+                const newRow = payload?.new;
+                if (newRow && newRow.conversation_id) {
+                  const isMe = String(newRow.sender_id) === String(currentUser?.id);
+                  const parsed = chatService.parseMessageContent(newRow.text);
+                  const isActivelyOpen = isViewingConversation(newRow.conversation_id);
+                  const formattedMsg = {
+                    id: String(newRow.id),
+                    sender: isMe ? 'me' : 'seller',
+                    sender_id: newRow.sender_id,
+                    text: parsed.text,
+                    imageUrl: parsed.imageUrl,
+                    read: isMe ? Boolean(newRow.read) : (isActivelyOpen ? true : Boolean(newRow.read)),
+                    createdAt: newRow.created_at || new Date().toISOString(),
+                    time: formatTimeAmPm(newRow.created_at),
+                  };
+                  const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
 
-              // ⚡ Instant real-time badge and notification update
-              if (!isMe && !isActivelyOpen) {
-                setNotifications((prev) => [
-                  {
-                    id: `notif-msg-${newRow.id}`,
-                    messageId: String(newRow.id),
-                    type: 'chat',
-                    conversationId: String(newRow.conversation_id),
-                    title: 'New Message',
-                    body: previewSnippet || 'New chat message',
-                    created_at: newRow.created_at || new Date().toISOString(),
-                    read: false,
-                  },
-                  ...prev.filter((n) => String(n.messageId) !== String(newRow.id) && n.id !== `notif-msg-${newRow.id}`),
-                ]);
-              }
+                  // ⚡ Instant real-time badge and notification update
+                  if (!isMe && !isActivelyOpen) {
+                    setNotifications((prev) => [
+                      {
+                        id: `notif-msg-${newRow.id}`,
+                        messageId: String(newRow.id),
+                        type: 'chat',
+                        conversationId: String(newRow.conversation_id),
+                        title: 'New Message',
+                        body: previewSnippet || 'New chat message',
+                        created_at: newRow.created_at || new Date().toISOString(),
+                        read: false,
+                      },
+                      ...prev.filter((n) => String(n.messageId) !== String(newRow.id) && n.id !== `notif-msg-${newRow.id}`),
+                    ]);
+                  }
 
-              const existingConvForMsg = (conversations || []).find((c) => c && String(c.id) === String(newRow.conversation_id));
-              const matchingProdForMsg = (products || []).find((p) => p && (String(p.id) === String(newRow.listing_id || '') || (newRow.conversation_id && p.conversations?.some?.((c) => String(c.id) === String(newRow.conversation_id)))));
-              let targetProductId = existingConvForMsg?.productId || matchingProdForMsg?.id || null;
+                  const existingConvForMsg = (conversations || []).find((c) => c && String(c.id) === String(newRow.conversation_id));
+                  const matchingProdForMsg = (products || []).find((p) => p && (String(p.id) === String(newRow.listing_id || '') || (newRow.conversation_id && p.conversations?.some?.((c) => String(c.id) === String(newRow.conversation_id)))));
+                  let targetProductId = existingConvForMsg?.productId || matchingProdForMsg?.id || null;
 
-              setConversations((prev) => {
-                const idx = prev.findIndex((c) => String(c.id) === String(newRow.conversation_id));
-                if (idx >= 0) {
-                  const updated = [...prev];
-                  const conv = updated[idx];
-                  if (conv.productId) targetProductId = conv.productId;
-                  const msgs = conv.messages || [];
-                  const alreadyHasMsg = msgs.some((m) => isSameIncomingOrOutgoingMsg(m, formattedMsg));
-                  const newMsgs = alreadyHasMsg
-                    ? msgs.map((m) =>
-                        isSameIncomingOrOutgoingMsg(m, formattedMsg)
-                          ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id, read: isMe ? Boolean(formattedMsg.read) : (m.read || Boolean(formattedMsg.read)) }
-                          : m
-                      )
-                    : [...msgs, formattedMsg];
+                  setConversations((prev) => {
+                    const idx = prev.findIndex((c) => String(c.id) === String(newRow.conversation_id));
+                    if (idx >= 0) {
+                      const updated = [...prev];
+                      const conv = updated[idx];
+                      if (conv.productId) targetProductId = conv.productId;
+                      const msgs = conv.messages || [];
+                      const alreadyHasMsg = msgs.some((m) => isSameIncomingOrOutgoingMsg(m, formattedMsg));
+                      const newMsgs = alreadyHasMsg
+                        ? msgs.map((m) =>
+                          isSameIncomingOrOutgoingMsg(m, formattedMsg)
+                            ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id, read: isMe ? Boolean(formattedMsg.read) : (m.read || Boolean(formattedMsg.read)) }
+                            : m
+                        )
+                        : [...msgs, formattedMsg];
 
-                  const unreadMsgs = newMsgs.filter(
-                    (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
-                  );
-                  const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
-                  const nextUnreadCount = isMe
-                    ? currentUnreadCount
-                    : (isActivelyOpen
-                        ? 0
-                        : (unreadMsgs.length > 0
+                      const unreadMsgs = newMsgs.filter(
+                        (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+                      );
+                      const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                      const nextUnreadCount = isMe
+                        ? currentUnreadCount
+                        : (isActivelyOpen
+                          ? 0
+                          : (unreadMsgs.length > 0
                             ? unreadMsgs.length
                             : Math.max(1, currentUnreadCount)));
 
-                  if (!isMe && !isActivelyOpen) {
-                    chatService.clearLastReadTimestamp(newRow.conversation_id, currentUser?.id);
+                      if (!isMe && !isActivelyOpen) {
+                        chatService.clearLastReadTimestamp(newRow.conversation_id, currentUser?.id);
+                      }
+
+                      updated[idx] = {
+                        ...conv,
+                        lastSenderId: newRow.sender_id,
+                        lastMessage: previewSnippet,
+                        lastTime: formattedMsg.time,
+                        lastMessageAt: formattedMsg.createdAt,
+                        unread: isMe ? conv.unread : (isActivelyOpen ? false : true),
+                        unreadCount: nextUnreadCount,
+                        messages: newMsgs,
+                      };
+                      const [moved] = updated.splice(idx, 1);
+                      return [moved, ...updated];
+                    } else if (!isMe) {
+                      // Do NOT insert an incomplete placeholderConv that lacks profiles, avatars, and badges!
+                      // Fetch the complete conversation immediately from Supabase with zero delay
+                      if (currentUser?.id && isSupabaseConfigured && newRow.conversation_id) {
+                        chatService.fetchSingleConversation(newRow.conversation_id, currentUser.id).then((fresh) => {
+                          if (fresh) {
+                            const msgs = fresh.messages || [];
+                            if (!msgs.some((m) => String(m.id) === String(formattedMsg.id))) {
+                              fresh.messages = [...msgs, formattedMsg];
+                            }
+                            fresh.lastMessage = previewSnippet || fresh.lastMessage;
+                            fresh.lastTime = formattedMsg.time || fresh.lastTime;
+                            fresh.lastMessageAt = formattedMsg.createdAt || fresh.lastMessageAt;
+                            fresh.unread = !isActivelyOpen;
+                            fresh.unreadCount = isActivelyOpen ? 0 : Math.max(1, fresh.unreadCount || 1);
+                            mergeConversations([fresh]);
+
+                            if (fresh.productId) {
+                              chatService.broadcastSync({
+                                type: 'NEW_CHAT_MESSAGE',
+                                conversationId: String(newRow.conversation_id),
+                                message: formattedMsg,
+                                productId: fresh.productId,
+                              });
+                            }
+                          }
+                        }).catch(() => { });
+                      }
+                      return prev;
+                    }
+                    return prev;
+                  });
+
+                  // ⚡ Post to cross-tab BroadcastChannel and same-window CustomEvent for instantaneous UI update across open ChatDrawers
+                  if (targetProductId) {
+                    chatService.broadcastSync({
+                      type: 'NEW_CHAT_MESSAGE',
+                      conversationId: String(newRow.conversation_id),
+                      message: formattedMsg,
+                      productId: targetProductId,
+                    });
+                  }
+
+                  if (!isMe) {
+                    notifyIncomingChat(newRow.conversation_id, newRow.id);
+                  }
+                }
+              } else if (payload.eventType === 'DELETE') {
+                const deletedId = String(payload?.old?.id || '');
+                const deletedConvId = payload?.old?.conversation_id ? String(payload.old.conversation_id) : '';
+                if (deletedId) {
+                  chatService.rememberUnsentMessageId(deletedId);
+                  setConversations((prev) =>
+                    prev.map((conv) => {
+                      const msgs = conv.messages || [];
+                      const matchesMsg = msgs.some((m) => String(m.id) === deletedId);
+                      const matchesConv = deletedConvId && String(conv.id) === deletedConvId;
+
+                      if (matchesMsg || matchesConv) {
+                        const remaining = msgs.filter((m) => String(m.id) !== deletedId);
+                        const last = remaining[remaining.length - 1];
+                        const parsed = last ? chatService.parseMessageContent(last.text) : null;
+                        const snippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
+
+                        const isActivelyOpen = isViewingConversation(String(conv.id));
+                        let nextUnreadCount = 0;
+                        if (isActivelyOpen || remaining.length === 0) {
+                          nextUnreadCount = 0;
+                        } else if (msgs.length > 0) {
+                          const unreadMsgs = remaining.filter((m) => !m.read && String(m.sender_id) !== String(currentUser?.id) && m.sender !== 'me');
+                          nextUnreadCount = unreadMsgs.length;
+                        } else {
+                          const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                          nextUnreadCount = Math.max(0, prevCount - 1);
+                        }
+
+                        return {
+                          ...conv,
+                          messages: remaining,
+                          lastMessage: snippet || (remaining.length === 0 ? '' : conv.lastMessage),
+                          unread: nextUnreadCount > 0,
+                          unreadCount: nextUnreadCount,
+                        };
+                      }
+                      return conv;
+                    })
+                  );
+
+                  setNotifications((prev) =>
+                    prev.filter((n) => {
+                      if (String(n.messageId) === deletedId || String(n.id) === deletedId || String(n.id) === `notif-msg-${deletedId}`) {
+                        return false;
+                      }
+                      if (deletedConvId && (String(n.conversationId) === deletedConvId || String(n.conversation_id) === deletedConvId)) {
+                        return false;
+                      }
+                      return true;
+                    })
+                  );
+                }
+              } else if (payload.eventType === 'UPDATE') {
+                const updatedRow = payload?.new;
+                if (updatedRow && updatedRow.id && updatedRow.conversation_id) {
+                  const updatedMsgId = String(updatedRow.id);
+                  const isRead = Boolean(updatedRow.read);
+                  setConversations((prev) =>
+                    prev.map((conv) => {
+                      if (String(conv.id) === String(updatedRow.conversation_id)) {
+                        return {
+                          ...conv,
+                          messages: (conv.messages || []).map((m) =>
+                            String(m.id) === updatedMsgId ? { ...m, read: isRead } : m
+                          ),
+                        };
+                      }
+                      return conv;
+                    })
+                  );
+                }
+              }
+            }
+          )
+          .on(
+            'broadcast',
+            { event: 'new_message' },
+            (payload) => {
+              const p = payload?.payload || payload;
+              const newMsgRow = p?.newMsgRow || p;
+              if (!newMsgRow) return;
+
+              const convId = String(p?.conversationId || newMsgRow.conversation_id || '');
+              const isMe = currentUser?.id && String(newMsgRow.sender_id) === String(currentUser.id);
+              const parsed = chatService.parseMessageContent(newMsgRow.text);
+              const isActivelyOpen = isViewingConversation(convId);
+              const formattedMsg = {
+                id: String(newMsgRow.id),
+                sender: isMe ? 'me' : 'seller',
+                sender_id: newMsgRow.sender_id,
+                text: parsed.text,
+                imageUrl: parsed.imageUrl,
+                read: isMe ? Boolean(newMsgRow.read) : (isActivelyOpen ? true : Boolean(newMsgRow.read)),
+                createdAt: newMsgRow.created_at || new Date().toISOString(),
+                time: formatTimeAmPm(newMsgRow.created_at),
+              };
+              const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
+
+              if (!isMe && !isActivelyOpen) {
+                notifyIncomingChat(convId, newMsgRow.id);
+                setNotifications((prev) => [
+                  {
+                    id: `notif-msg-${newMsgRow.id}`,
+                    messageId: String(newMsgRow.id),
+                    type: 'chat',
+                    conversationId: convId,
+                    title: 'New Message',
+                    body: previewSnippet || 'New chat message',
+                    created_at: newMsgRow.created_at || new Date().toISOString(),
+                    read: false,
+                  },
+                  ...prev.filter((n) => String(n.messageId) !== String(newMsgRow.id) && n.id !== `notif-msg-${newMsgRow.id}`),
+                ]);
+              }
+
+              setConversations((prev) => {
+                const idx = prev.findIndex((c) => {
+                  if (convId && String(c.id) === convId) return true;
+                  if (!convId && p.productId && (String(c.productId) === String(p.productId) || String(c.productId) === String(p.productSlug))) {
+                    const otherId = isMe ? (p.recipientId || null) : newMsgRow.sender_id;
+                    if (otherId && (String(c.buyerId) === String(otherId) || String(c.sellerId) === String(otherId))) {
+                      return true;
+                    }
+                  }
+                  return false;
+                });
+                if (idx >= 0) {
+                  const updated = [...prev];
+                  const conv = updated[idx];
+                  const msgs = conv.messages || [];
+                  const alreadyHas = msgs.some((m) => isSameIncomingOrOutgoingMsg(m, formattedMsg));
+                  const newMsgs = alreadyHas
+                    ? msgs.map((m) =>
+                      isSameIncomingOrOutgoingMsg(m, formattedMsg)
+                        ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id, read: isMe ? Boolean(formattedMsg.read) : (m.read || Boolean(formattedMsg.read)) }
+                        : m
+                    )
+                    : [...msgs, formattedMsg];
+                  const unreadMsgs = newMsgs.filter(
+                    (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+                  );
+                  const currentUnread = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                  const nextUnread = isMe
+                    ? currentUnread
+                    : (isActivelyOpen
+                      ? 0
+                      : (unreadMsgs.length > 0
+                        ? unreadMsgs.length
+                        : Math.max(1, currentUnread)));
+
+                  if (!isMe && !isActivelyOpen && convId) {
+                    chatService.clearLastReadTimestamp(convId, currentUser?.id);
                   }
 
                   updated[idx] = {
                     ...conv,
-                    lastSenderId: newRow.sender_id,
+                    id: convId || conv.id,
+                    lastSenderId: newMsgRow.sender_id,
                     lastMessage: previewSnippet,
                     lastTime: formattedMsg.time,
                     lastMessageAt: formattedMsg.createdAt,
                     unread: isMe ? conv.unread : (isActivelyOpen ? false : true),
-                    unreadCount: nextUnreadCount,
+                    unreadCount: nextUnread,
                     messages: newMsgs,
                   };
                   const [moved] = updated.splice(idx, 1);
                   return [moved, ...updated];
-                } else if (!isMe) {
-                  // Do NOT insert an incomplete placeholderConv that lacks profiles, avatars, and badges!
-                  // Fetch the complete conversation immediately from Supabase with zero delay
-                  if (currentUser?.id && isSupabaseConfigured && newRow.conversation_id) {
-                    chatService.fetchSingleConversation(newRow.conversation_id, currentUser.id).then((fresh) => {
+                } else {
+                  // Do NOT insert an incomplete placeholderConv into UI state
+                  if (currentUser?.id && isSupabaseConfigured && convId) {
+                    chatService.fetchSingleConversation(convId, currentUser.id).then((fresh) => {
                       if (fresh) {
                         const msgs = fresh.messages || [];
                         if (!msgs.some((m) => String(m.id) === String(formattedMsg.id))) {
@@ -4029,614 +4243,400 @@ export function MarketplaceProvider({ children }) {
                         fresh.unread = !isActivelyOpen;
                         fresh.unreadCount = isActivelyOpen ? 0 : Math.max(1, fresh.unreadCount || 1);
                         mergeConversations([fresh]);
-
-                        if (fresh.productId) {
-                          chatService.broadcastSync({
-                            type: 'NEW_CHAT_MESSAGE',
-                            conversationId: String(newRow.conversation_id),
-                            message: formattedMsg,
-                            productId: fresh.productId,
-                          });
-                        }
                       }
-                    }).catch(() => {});
+                    }).catch(() => { });
                   }
                   return prev;
                 }
-                return prev;
               });
 
-              // ⚡ Post to cross-tab BroadcastChannel and same-window CustomEvent for instantaneous UI update across open ChatDrawers
-              if (targetProductId) {
-                chatService.broadcastSync({
-                  type: 'NEW_CHAT_MESSAGE',
-                  conversationId: String(newRow.conversation_id),
-                  message: formattedMsg,
-                  productId: targetProductId,
-                });
-              }
-
-              if (!isMe) {
-                notifyIncomingChat(newRow.conversation_id, newRow.id);
-              }
+              // Post to cross-tab BroadcastChannel and same-window CustomEvent
+              chatService.broadcastSync({
+                type: 'NEW_CHAT_MESSAGE',
+                conversationId: convId,
+                message: formattedMsg,
+                productId: p.productId,
+              });
             }
-          } else if (payload.eventType === 'DELETE') {
-            const deletedId = String(payload?.old?.id || '');
-            const deletedConvId = payload?.old?.conversation_id ? String(payload.old.conversation_id) : '';
-            if (deletedId) {
-              chatService.rememberUnsentMessageId(deletedId);
+          )
+          .on(
+            'broadcast',
+            { event: 'unsend_message' },
+            (payload) => {
+              const p = payload?.payload || payload;
+              const unsendMsgId = String(p?.messageId || '');
+              const targetConvId = String(p?.conversationId || '');
+              const newLastMsg = p?.lastMessage ?? '';
+              const newLastTime = p?.lastTime;
+              const hasRemaining = p?.hasRemaining ?? false;
+              const payloadUnreadCount = p?.unreadCount;
+
+              const targetText = p?.targetText || null;
+              if (unsendMsgId) {
+                chatService.rememberUnsentMessageId(unsendMsgId);
+                chatService.purgeMessageFromAllCaches(unsendMsgId, currentUser?.id, targetText);
+              }
+
+              // Forward to local components (ChatDrawer) so active chat screen reacts instantly
+              chatService.broadcastSync({
+                type: 'UNSEND_MESSAGE',
+                messageId: unsendMsgId,
+                conversationId: targetConvId,
+                lastMessage: newLastMsg,
+                lastTime: newLastTime,
+                hasRemaining: hasRemaining,
+                targetText: targetText,
+              });
+
+              if (!unsendMsgId && !targetConvId) return;
+
+              // INSTANT optimistic real-time update to conversation cards in inbox!
               setConversations((prev) =>
-                prev.map((conv) => {
-                  const msgs = conv.messages || [];
-                  const matchesMsg = msgs.some((m) => String(m.id) === deletedId);
-                  const matchesConv = deletedConvId && String(conv.id) === deletedConvId;
+                prev
+                  .map((conv) => {
+                    const matches =
+                      (targetConvId && String(conv.id) === targetConvId) ||
+                      (conv.messages && conv.messages.some((m) => String(m.id) === unsendMsgId || (m.clientMsgId && String(m.clientMsgId) === unsendMsgId)));
 
-                  if (matchesMsg || matchesConv) {
-                    const remaining = msgs.filter((m) => String(m.id) !== deletedId);
-                    const last = remaining[remaining.length - 1];
-                    const parsed = last ? chatService.parseMessageContent(last.text) : null;
-                    const snippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
+                    if (matches) {
+                      const currentMsgs = conv.messages || [];
+                      const updatedMsgs = currentMsgs.filter((m) => {
+                        if (!m) return false;
+                        if (String(m.id) === unsendMsgId || (m.clientMsgId && String(m.clientMsgId) === unsendMsgId)) return false;
+                        if (targetText && (m.text === targetText || chatService.parseMessageContent(m.text).text === targetText)) return false;
+                        if (m.text === '[UNSENT]' || m.text?.startsWith?.('[UNSENT]')) return false;
+                        return true;
+                      });
 
-                    const isActivelyOpen = isViewingConversation(String(conv.id));
-                    let nextUnreadCount = 0;
-                    if (isActivelyOpen || remaining.length === 0) {
-                      nextUnreadCount = 0;
-                    } else if (msgs.length > 0) {
-                      const unreadMsgs = remaining.filter((m) => !m.read && String(m.sender_id) !== String(currentUser?.id) && m.sender !== 'me');
-                      nextUnreadCount = unreadMsgs.length;
-                    } else {
-                      const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
-                      nextUnreadCount = Math.max(0, prevCount - 1);
+                      if (!hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
+                        return null; // Totally remove from inbox
+                      }
+
+                      const isActivelyOpen = isViewingConversation(String(conv.id));
+                      let finalUnreadCount = 0;
+                      if (isActivelyOpen || !hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
+                        finalUnreadCount = 0;
+                      } else if (typeof payloadUnreadCount === 'number') {
+                        finalUnreadCount = payloadUnreadCount;
+                      } else if (currentMsgs.length > 0) {
+                        const unreadMsgs = updatedMsgs.filter(
+                          (m) => String(m.sender_id) !== String(currentUser?.id) && m.sender !== 'me' && !m.read
+                        );
+                        finalUnreadCount = unreadMsgs.length;
+                      } else {
+                        const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
+                        finalUnreadCount = Math.max(0, prevCount - 1);
+                      }
+
+                      let snippet = newLastMsg;
+                      let formattedTime = newLastTime ? formatTimeAmPm(newLastTime) : (conv.lastTime || 'Recently');
+                      if (!snippet && updatedMsgs.length > 0) {
+                        const lastMsg = updatedMsgs[updatedMsgs.length - 1];
+                        const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : null;
+                        snippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
+                        formattedTime = lastMsg?.time || formattedTime;
+                      } else if (!snippet && !hasRemaining && updatedMsgs.length === 0) {
+                        snippet = '';
+                      }
+
+                      return {
+                        ...conv,
+                        lastMessage: snippet,
+                        lastTime: formattedTime,
+                        unread: finalUnreadCount > 0,
+                        unreadCount: finalUnreadCount,
+                        messages: updatedMsgs,
+                      };
                     }
-
-                    return {
-                      ...conv,
-                      messages: remaining,
-                      lastMessage: snippet || (remaining.length === 0 ? '' : conv.lastMessage),
-                      unread: nextUnreadCount > 0,
-                      unreadCount: nextUnreadCount,
-                    };
-                  }
-                  return conv;
-                })
+                    return conv;
+                  })
+                  .filter(Boolean)
               );
 
+              // Clear any notification associated with this unsent message immediately
               setNotifications((prev) =>
                 prev.filter((n) => {
-                  if (String(n.messageId) === deletedId || String(n.id) === deletedId || String(n.id) === `notif-msg-${deletedId}`) {
+                  if (unsendMsgId && (String(n.messageId) === unsendMsgId || String(n.id) === unsendMsgId || String(n.id) === `notif-msg-${unsendMsgId}`)) {
                     return false;
                   }
-                  if (deletedConvId && (String(n.conversationId) === deletedConvId || String(n.conversation_id) === deletedConvId)) {
-                    return false;
-                  }
-                  return true;
-                })
-              );
-            }
-          } else if (payload.eventType === 'UPDATE') {
-            const updatedRow = payload?.new;
-            if (updatedRow && updatedRow.id && updatedRow.conversation_id) {
-              const updatedMsgId = String(updatedRow.id);
-              const isRead = Boolean(updatedRow.read);
-              setConversations((prev) =>
-                prev.map((conv) => {
-                  if (String(conv.id) === String(updatedRow.conversation_id)) {
-                    return {
-                      ...conv,
-                      messages: (conv.messages || []).map((m) =>
-                        String(m.id) === updatedMsgId ? { ...m, read: isRead } : m
-                      ),
-                    };
-                  }
-                  return conv;
-                })
-              );
-            }
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'new_message' },
-        (payload) => {
-          const p = payload?.payload || payload;
-          const newMsgRow = p?.newMsgRow || p;
-          if (!newMsgRow) return;
-
-          const convId = String(p?.conversationId || newMsgRow.conversation_id || '');
-          const isMe = currentUser?.id && String(newMsgRow.sender_id) === String(currentUser.id);
-          const parsed = chatService.parseMessageContent(newMsgRow.text);
-          const isActivelyOpen = isViewingConversation(convId);
-          const formattedMsg = {
-            id: String(newMsgRow.id),
-            sender: isMe ? 'me' : 'seller',
-            sender_id: newMsgRow.sender_id,
-            text: parsed.text,
-            imageUrl: parsed.imageUrl,
-            read: isMe ? Boolean(newMsgRow.read) : (isActivelyOpen ? true : Boolean(newMsgRow.read)),
-            createdAt: newMsgRow.created_at || new Date().toISOString(),
-            time: formatTimeAmPm(newMsgRow.created_at),
-          };
-          const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
-
-          if (!isMe && !isActivelyOpen) {
-            notifyIncomingChat(convId, newMsgRow.id);
-            setNotifications((prev) => [
-              {
-                id: `notif-msg-${newMsgRow.id}`,
-                messageId: String(newMsgRow.id),
-                type: 'chat',
-                conversationId: convId,
-                title: 'New Message',
-                body: previewSnippet || 'New chat message',
-                created_at: newMsgRow.created_at || new Date().toISOString(),
-                read: false,
-              },
-              ...prev.filter((n) => String(n.messageId) !== String(newMsgRow.id) && n.id !== `notif-msg-${newMsgRow.id}`),
-            ]);
-          }
-
-          setConversations((prev) => {
-            const idx = prev.findIndex((c) => {
-              if (convId && String(c.id) === convId) return true;
-              if (!convId && p.productId && (String(c.productId) === String(p.productId) || String(c.productId) === String(p.productSlug))) {
-                const otherId = isMe ? (p.recipientId || null) : newMsgRow.sender_id;
-                if (otherId && (String(c.buyerId) === String(otherId) || String(c.sellerId) === String(otherId))) {
-                  return true;
-                }
-              }
-              return false;
-            });
-            if (idx >= 0) {
-              const updated = [...prev];
-              const conv = updated[idx];
-              const msgs = conv.messages || [];
-              const alreadyHas = msgs.some((m) => isSameIncomingOrOutgoingMsg(m, formattedMsg));
-              const newMsgs = alreadyHas
-                ? msgs.map((m) =>
-                    isSameIncomingOrOutgoingMsg(m, formattedMsg)
-                      ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id, read: isMe ? Boolean(formattedMsg.read) : (m.read || Boolean(formattedMsg.read)) }
-                      : m
-                  )
-                : [...msgs, formattedMsg];
-              const unreadMsgs = newMsgs.filter(
-                (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
-              );
-              const currentUnread = Number(conv.unreadCount || (conv.unread ? 1 : 0));
-              const nextUnread = isMe
-                ? currentUnread
-                : (isActivelyOpen
-                    ? 0
-                    : (unreadMsgs.length > 0
-                        ? unreadMsgs.length
-                        : Math.max(1, currentUnread)));
-
-              if (!isMe && !isActivelyOpen && convId) {
-                chatService.clearLastReadTimestamp(convId, currentUser?.id);
-              }
-
-              updated[idx] = {
-                ...conv,
-                id: convId || conv.id,
-                lastSenderId: newMsgRow.sender_id,
-                lastMessage: previewSnippet,
-                lastTime: formattedMsg.time,
-                lastMessageAt: formattedMsg.createdAt,
-                unread: isMe ? conv.unread : (isActivelyOpen ? false : true),
-                unreadCount: nextUnread,
-                messages: newMsgs,
-              };
-              const [moved] = updated.splice(idx, 1);
-              return [moved, ...updated];
-            } else {
-              // Do NOT insert an incomplete placeholderConv into UI state
-              if (currentUser?.id && isSupabaseConfigured && convId) {
-                chatService.fetchSingleConversation(convId, currentUser.id).then((fresh) => {
-                  if (fresh) {
-                    const msgs = fresh.messages || [];
-                    if (!msgs.some((m) => String(m.id) === String(formattedMsg.id))) {
-                      fresh.messages = [...msgs, formattedMsg];
+                  const notifConvId = String(n.conversationId || n.conversation_id || '');
+                  if (targetConvId && notifConvId === targetConvId) {
+                    if (!hasRemaining || !payloadUnreadCount || payloadUnreadCount <= 0 || !newLastMsg) {
+                      return false;
                     }
-                    fresh.lastMessage = previewSnippet || fresh.lastMessage;
-                    fresh.lastTime = formattedMsg.time || fresh.lastTime;
-                    fresh.lastMessageAt = formattedMsg.createdAt || fresh.lastMessageAt;
-                    fresh.unread = !isActivelyOpen;
-                    fresh.unreadCount = isActivelyOpen ? 0 : Math.max(1, fresh.unreadCount || 1);
-                    mergeConversations([fresh]);
+                    if (targetText && n.body && n.body.includes(targetText)) {
+                      return false;
+                    }
                   }
-                }).catch(() => {});
-              }
-              return prev;
-            }
-          });
-
-          // Post to cross-tab BroadcastChannel and same-window CustomEvent
-          chatService.broadcastSync({
-            type: 'NEW_CHAT_MESSAGE',
-            conversationId: convId,
-            message: formattedMsg,
-            productId: p.productId,
-          });
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'unsend_message' },
-        (payload) => {
-          const p = payload?.payload || payload;
-          const unsendMsgId = String(p?.messageId || '');
-          const targetConvId = String(p?.conversationId || '');
-          const newLastMsg = p?.lastMessage ?? '';
-          const newLastTime = p?.lastTime;
-          const hasRemaining = p?.hasRemaining ?? false;
-          const payloadUnreadCount = p?.unreadCount;
-
-          const targetText = p?.targetText || null;
-          if (unsendMsgId) {
-            chatService.rememberUnsentMessageId(unsendMsgId);
-            chatService.purgeMessageFromAllCaches(unsendMsgId, currentUser?.id, targetText);
-          }
-
-          // Forward to local components (ChatDrawer) so active chat screen reacts instantly
-          chatService.broadcastSync({
-            type: 'UNSEND_MESSAGE',
-            messageId: unsendMsgId,
-            conversationId: targetConvId,
-            lastMessage: newLastMsg,
-            lastTime: newLastTime,
-            hasRemaining: hasRemaining,
-            targetText: targetText,
-          });
-
-          if (!unsendMsgId && !targetConvId) return;
-
-          // INSTANT optimistic real-time update to conversation cards in inbox!
-          setConversations((prev) =>
-            prev
-              .map((conv) => {
-                const matches =
-                  (targetConvId && String(conv.id) === targetConvId) ||
-                  (conv.messages && conv.messages.some((m) => String(m.id) === unsendMsgId || (m.clientMsgId && String(m.clientMsgId) === unsendMsgId)));
-
-                if (matches) {
-                  const currentMsgs = conv.messages || [];
-                  const updatedMsgs = currentMsgs.filter((m) => {
-                    if (!m) return false;
-                    if (String(m.id) === unsendMsgId || (m.clientMsgId && String(m.clientMsgId) === unsendMsgId)) return false;
-                    if (targetText && (m.text === targetText || chatService.parseMessageContent(m.text).text === targetText)) return false;
-                    if (m.text === '[UNSENT]' || m.text?.startsWith?.('[UNSENT]')) return false;
-                    return true;
-                  });
-
-                  if (!hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
-                    return null; // Totally remove from inbox
-                  }
-
-                  const isActivelyOpen = isViewingConversation(String(conv.id));
-                  let finalUnreadCount = 0;
-                  if (isActivelyOpen || !hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
-                    finalUnreadCount = 0;
-                  } else if (typeof payloadUnreadCount === 'number') {
-                    finalUnreadCount = payloadUnreadCount;
-                  } else if (currentMsgs.length > 0) {
-                    const unreadMsgs = updatedMsgs.filter(
-                      (m) => String(m.sender_id) !== String(currentUser?.id) && m.sender !== 'me' && !m.read
-                    );
-                    finalUnreadCount = unreadMsgs.length;
-                  } else {
-                    const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
-                    finalUnreadCount = Math.max(0, prevCount - 1);
-                  }
-
-                  let snippet = newLastMsg;
-                  let formattedTime = newLastTime ? formatTimeAmPm(newLastTime) : (conv.lastTime || 'Recently');
-                  if (!snippet && updatedMsgs.length > 0) {
-                    const lastMsg = updatedMsgs[updatedMsgs.length - 1];
-                    const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : null;
-                    snippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
-                    formattedTime = lastMsg?.time || formattedTime;
-                  } else if (!snippet && !hasRemaining && updatedMsgs.length === 0) {
-                    snippet = '';
-                  }
-
-                  return {
-                    ...conv,
-                    lastMessage: snippet,
-                    lastTime: formattedTime,
-                    unread: finalUnreadCount > 0,
-                    unreadCount: finalUnreadCount,
-                    messages: updatedMsgs,
-                  };
-                }
-                return conv;
-              })
-              .filter(Boolean)
-          );
-
-          // Clear any notification associated with this unsent message immediately
-          setNotifications((prev) =>
-            prev.filter((n) => {
-              if (unsendMsgId && (String(n.messageId) === unsendMsgId || String(n.id) === unsendMsgId || String(n.id) === `notif-msg-${unsendMsgId}`)) {
-                return false;
-              }
-              const notifConvId = String(n.conversationId || n.conversation_id || '');
-              if (targetConvId && notifConvId === targetConvId) {
-                if (!hasRemaining || !payloadUnreadCount || payloadUnreadCount <= 0 || !newLastMsg) {
-                  return false;
-                }
-                if (targetText && n.body && n.body.includes(targetText)) {
-                  return false;
-                }
-              }
-              return true;
-            })
-          );
-
-          if (targetConvId && currentUser?.id) {
-            if (unsendMsgId) {
-              notificationService.deleteNotificationByMessageId(unsendMsgId, currentUser.id).catch(() => {});
-            }
-            if (!hasRemaining || !payloadUnreadCount || payloadUnreadCount <= 0 || !newLastMsg) {
-              notificationService.deleteConversationNotifications(targetConvId, currentUser.id).catch(() => {});
-              notificationService.markConversationNotificationsRead(targetConvId, currentUser.id).catch(() => {});
-            }
-          }
-
-          // And background refresh from server to confirm
-          chatService.getConversations(currentUser.id).then((updatedConvs) => {
-            if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
-          }).catch(() => {});
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'messages_read' },
-        (payload) => {
-          const p = payload?.payload || payload;
-          const targetConvId = String(p?.conversationId || '');
-          const readerId = p?.readerId ? String(p.readerId) : null;
-          const myId = currentUser?.id ? String(currentUser.id) : null;
-          if (!readerId) return;
-
-          const upToTimestamp = p?.upToTimestamp;
-          const upToTsNum = upToTimestamp ? new Date(upToTimestamp).getTime() : Infinity;
-          const isOwnDevice = Boolean(myId && readerId.toLowerCase() === myId.toLowerCase());
-
-          if (isOwnDevice) {
-            // Multi-device sync: I read this conversation on my PC/phone!
-            if (targetConvId) {
-              chatService.setLastReadTimestamp(targetConvId, Date.now(), myId);
-              setConversations((prev) =>
-                prev.map((c) => {
-                  if (String(c.id) === targetConvId) {
-                    return {
-                      ...c,
-                      unread: false,
-                      unreadCount: 0,
-                      messages: (c.messages || []).map((m) => {
-                        const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                        if (mTime <= upToTsNum + 2000) {
-                          return { ...m, read: true };
-                        }
-                        return m;
-                      }),
-                    };
-                  }
-                  return c;
+                  return true;
                 })
               );
 
-              chatService.broadcastSync({
-                type: 'MESSAGES_READ',
-                conversationId: targetConvId,
-                readerId,
-                upToTimestamp,
-                upToMessageId: p?.upToMessageId || null,
-                isOwnDevice: true,
-              });
-            }
-            return;
-          }
-
-          if (targetConvId) {
-            setConversations((prev) =>
-              prev.map((c) => {
-                if (String(c.id) === targetConvId) {
-                  return {
-                    ...c,
-                    messages: (c.messages || []).map((m) => {
-                      const isSentByMe = String(m.sender_id) === String(currentUser?.id) || m.sender === 'me';
-                      if (!isSentByMe) return m;
-                      const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                      if (mTime <= upToTsNum + 2000) {
-                        return { ...m, read: true };
-                      }
-                      return m;
-                    }),
-                  };
+              if (targetConvId && currentUser?.id) {
+                if (unsendMsgId) {
+                  notificationService.deleteNotificationByMessageId(unsendMsgId, currentUser.id).catch(() => { });
                 }
-                return c;
-              })
-            );
+                if (!hasRemaining || !payloadUnreadCount || payloadUnreadCount <= 0 || !newLastMsg) {
+                  notificationService.deleteConversationNotifications(targetConvId, currentUser.id).catch(() => { });
+                  notificationService.markConversationNotificationsRead(targetConvId, currentUser.id).catch(() => { });
+                }
+              }
 
-            chatService.broadcastSync({
-              type: 'MESSAGES_READ',
-              conversationId: targetConvId,
-              readerId: readerId || null,
-              upToTimestamp,
-              upToMessageId: p?.upToMessageId || null,
-              isOwnDevice: false,
-            });
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'profile_updated' },
-        (payload) => {
-          const p = payload?.payload || payload;
-          if (p?.userId || p?.id) {
-            applyLiveProfileUpdate(p);
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'spam_updated' },
-        (payload) => {
-          const p = payload?.payload || payload;
-          const targetConvId = p?.conversationId ? String(p.conversationId) : null;
-          if (targetConvId) {
-            if (p.action === 'mark') {
-              setSpamConvIds((prev) => {
-                if (prev.some((id) => String(id) === targetConvId)) return prev;
-                const next = [...prev, targetConvId];
-                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
-                return next;
-              });
-            } else if (p.action === 'unmark') {
-              setSpamConvIds((prev) => {
-                const next = prev.filter((id) => String(id) !== targetConvId);
-                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
-                return next;
-              });
+              // And background refresh from server to confirm
+              chatService.getConversations(currentUser.id).then((updatedConvs) => {
+                if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
+              }).catch(() => { });
             }
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'saved_items_changed' },
-        (payload) => {
-          const p = payload?.payload || payload;
-          const listingId = p?.listingId ? String(p.listingId) : null;
-          const action = p?.action;
-          if (!listingId) return;
+          )
+          .on(
+            'broadcast',
+            { event: 'messages_read' },
+            (payload) => {
+              const p = payload?.payload || payload;
+              const targetConvId = String(p?.conversationId || '');
+              const readerId = p?.readerId ? String(p.readerId) : null;
+              const myId = currentUser?.id ? String(currentUser.id) : null;
+              if (!readerId) return;
 
-          savedService.clearCache(currentUser.id);
+              const upToTimestamp = p?.upToTimestamp;
+              const upToTsNum = upToTimestamp ? new Date(upToTimestamp).getTime() : Infinity;
+              const isOwnDevice = Boolean(myId && readerId.toLowerCase() === myId.toLowerCase());
 
-          if (action === 'SAVE') {
-            setSavedProductIds((prev) => {
-              const next = Array.from(new Set([listingId, ...prev]));
-              try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
-              return next;
-            });
-            if (p.product && p.product.id) {
-              setProducts((prev) => {
-                const map = new Map();
-                (prev || []).forEach((item) => { if (item?.id) map.set(String(item.id), item); });
-                map.set(String(p.product.id), p.product);
-                const next = Array.from(map.values());
-                saveProductsToLocalStorage(next);
-                return next;
-              });
-            } else {
-              listingService.getListingBySlug(listingId).then((freshListing) => {
-                if (freshListing && freshListing.id) {
+              if (isOwnDevice) {
+                // Multi-device sync: I read this conversation on my PC/phone!
+                if (targetConvId) {
+                  chatService.setLastReadTimestamp(targetConvId, Date.now(), myId);
+                  setConversations((prev) =>
+                    prev.map((c) => {
+                      if (String(c.id) === targetConvId) {
+                        return {
+                          ...c,
+                          unread: false,
+                          unreadCount: 0,
+                          messages: (c.messages || []).map((m) => {
+                            const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                            if (mTime <= upToTsNum + 2000) {
+                              return { ...m, read: true };
+                            }
+                            return m;
+                          }),
+                        };
+                      }
+                      return c;
+                    })
+                  );
+
+                  chatService.broadcastSync({
+                    type: 'MESSAGES_READ',
+                    conversationId: targetConvId,
+                    readerId,
+                    upToTimestamp,
+                    upToMessageId: p?.upToMessageId || null,
+                    isOwnDevice: true,
+                  });
+                }
+                return;
+              }
+
+              if (targetConvId) {
+                setConversations((prev) =>
+                  prev.map((c) => {
+                    if (String(c.id) === targetConvId) {
+                      return {
+                        ...c,
+                        messages: (c.messages || []).map((m) => {
+                          const isSentByMe = String(m.sender_id) === String(currentUser?.id) || m.sender === 'me';
+                          if (!isSentByMe) return m;
+                          const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                          if (mTime <= upToTsNum + 2000) {
+                            return { ...m, read: true };
+                          }
+                          return m;
+                        }),
+                      };
+                    }
+                    return c;
+                  })
+                );
+
+                chatService.broadcastSync({
+                  type: 'MESSAGES_READ',
+                  conversationId: targetConvId,
+                  readerId: readerId || null,
+                  upToTimestamp,
+                  upToMessageId: p?.upToMessageId || null,
+                  isOwnDevice: false,
+                });
+              }
+            }
+          )
+          .on(
+            'broadcast',
+            { event: 'profile_updated' },
+            (payload) => {
+              const p = payload?.payload || payload;
+              if (p?.userId || p?.id) {
+                applyLiveProfileUpdate(p);
+              }
+            }
+          )
+          .on(
+            'broadcast',
+            { event: 'spam_updated' },
+            (payload) => {
+              const p = payload?.payload || payload;
+              const targetConvId = p?.conversationId ? String(p.conversationId) : null;
+              if (targetConvId) {
+                if (p.action === 'mark') {
+                  setSpamConvIds((prev) => {
+                    if (prev.some((id) => String(id) === targetConvId)) return prev;
+                    const next = [...prev, targetConvId];
+                    try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) { }
+                    return next;
+                  });
+                } else if (p.action === 'unmark') {
+                  setSpamConvIds((prev) => {
+                    const next = prev.filter((id) => String(id) !== targetConvId);
+                    try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) { }
+                    return next;
+                  });
+                }
+              }
+            }
+          )
+          .on(
+            'broadcast',
+            { event: 'saved_items_changed' },
+            (payload) => {
+              const p = payload?.payload || payload;
+              const listingId = p?.listingId ? String(p.listingId) : null;
+              const action = p?.action;
+              if (!listingId) return;
+
+              savedService.clearCache(currentUser.id);
+
+              if (action === 'SAVE') {
+                setSavedProductIds((prev) => {
+                  const next = Array.from(new Set([listingId, ...prev]));
+                  try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) { }
+                  return next;
+                });
+                if (p.product && p.product.id) {
                   setProducts((prev) => {
                     const map = new Map();
                     (prev || []).forEach((item) => { if (item?.id) map.set(String(item.id), item); });
-                    map.set(String(freshListing.id), freshListing);
+                    map.set(String(p.product.id), p.product);
                     const next = Array.from(map.values());
                     saveProductsToLocalStorage(next);
                     return next;
                   });
+                } else {
+                  listingService.getListingBySlug(listingId).then((freshListing) => {
+                    if (freshListing && freshListing.id) {
+                      setProducts((prev) => {
+                        const map = new Map();
+                        (prev || []).forEach((item) => { if (item?.id) map.set(String(item.id), item); });
+                        map.set(String(freshListing.id), freshListing);
+                        const next = Array.from(map.values());
+                        saveProductsToLocalStorage(next);
+                        return next;
+                      });
+                    }
+                  }).catch(() => { });
                 }
-              }).catch(() => {});
-            }
-          } else if (action === 'UNSAVE') {
-            const idLower = listingId.toLowerCase();
-            setSavedProductIds((prev) => {
-              const next = (prev || []).filter((id) => String(id).toLowerCase() !== idLower);
-              try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
-              return next;
-            });
-          }
+              } else if (action === 'UNSAVE') {
+                const idLower = listingId.toLowerCase();
+                setSavedProductIds((prev) => {
+                  const next = (prev || []).filter((id) => String(id).toLowerCase() !== idLower);
+                  try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) { }
+                  return next;
+                });
+              }
 
-          try {
-            window.dispatchEvent(
-              new CustomEvent('srmart_saved_sync', { detail: { action, listingId } })
-            );
-          } catch (e) {}
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'saved_items', filter: `user_id=eq.${currentUser.id}` },
-        (payload) => {
-          if (payload.eventType === 'INSERT') {
-            const id = payload.new?.listing_id;
-            if (id) {
-              setSavedProductIds((prev) => {
-                const next = Array.from(new Set([id, ...prev]));
-                try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
-                return next;
-              });
-              savedService.clearCache(currentUser.id);
-              listingService.getListingBySlug(id).then((freshListing) => {
-                if (freshListing && freshListing.id) {
-                  setProducts((prev) => {
-                    const map = new Map();
-                    (prev || []).forEach((p) => { if (p?.id) map.set(String(p.id), p); });
-                    map.set(String(freshListing.id), freshListing);
-                    const next = Array.from(map.values());
-                    saveProductsToLocalStorage(next);
+              try {
+                window.dispatchEvent(
+                  new CustomEvent('srmart_saved_sync', { detail: { action, listingId } })
+                );
+              } catch (e) { }
+            }
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'saved_items', filter: `user_id=eq.${currentUser.id}` },
+            (payload) => {
+              if (payload.eventType === 'INSERT') {
+                const id = payload.new?.listing_id;
+                if (id) {
+                  setSavedProductIds((prev) => {
+                    const next = Array.from(new Set([id, ...prev]));
+                    try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) { }
+                    return next;
+                  });
+                  savedService.clearCache(currentUser.id);
+                  listingService.getListingBySlug(id).then((freshListing) => {
+                    if (freshListing && freshListing.id) {
+                      setProducts((prev) => {
+                        const map = new Map();
+                        (prev || []).forEach((p) => { if (p?.id) map.set(String(p.id), p); });
+                        map.set(String(freshListing.id), freshListing);
+                        const next = Array.from(map.values());
+                        saveProductsToLocalStorage(next);
+                        return next;
+                      });
+                    }
+                  }).catch(() => { });
+                }
+              } else if (payload.eventType === 'DELETE') {
+                savedService.clearCache(currentUser.id);
+                const id = payload.old?.listing_id;
+                if (id) {
+                  const idStr = String(id).toLowerCase();
+                  setSavedProductIds((prev) => {
+                    const next = (prev || []).filter((x) => String(x).toLowerCase() !== idStr);
+                    try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) { }
+                    return next;
+                  });
+                } else {
+                  savedService.getSavedListingIds(currentUser.id, true).then((freshIds) => {
+                    if (!Array.isArray(freshIds)) return;
+                    setSavedProductIds(freshIds);
+                    try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(freshIds)); } catch (e) { }
+                  }).catch(() => { });
+                }
+              }
+            }
+          )
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'user_spam_conversations',
+              filter: `user_id=eq.${currentUser.id}`,
+            },
+            (payload) => {
+              if (payload.eventType === 'INSERT') {
+                const cid = payload.new?.conversation_id ? String(payload.new.conversation_id) : null;
+                if (cid) {
+                  setSpamConvIds((prev) => {
+                    if (prev.some((id) => String(id) === cid)) return prev;
+                    const next = [...prev, cid];
+                    try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) { }
                     return next;
                   });
                 }
-              }).catch(() => {});
+              } else if (payload.eventType === 'DELETE') {
+                const cid = payload.old?.conversation_id ? String(payload.old.conversation_id) : null;
+                if (cid) {
+                  setSpamConvIds((prev) => {
+                    const next = prev.filter((id) => String(id) !== cid);
+                    try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) { }
+                    return next;
+                  });
+                }
+              }
             }
-          } else if (payload.eventType === 'DELETE') {
-            savedService.clearCache(currentUser.id);
-            const id = payload.old?.listing_id;
-            if (id) {
-              const idStr = String(id).toLowerCase();
-              setSavedProductIds((prev) => {
-                const next = (prev || []).filter((x) => String(x).toLowerCase() !== idStr);
-                try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(next)); } catch (e) {}
-                return next;
-              });
-            } else {
-              savedService.getSavedListingIds(currentUser.id, true).then((freshIds) => {
-                if (!Array.isArray(freshIds)) return;
-                setSavedProductIds(freshIds);
-                try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(freshIds)); } catch (e) {}
-              }).catch(() => {});
-            }
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_spam_conversations',
-          filter: `user_id=eq.${currentUser.id}`,
-        },
-        (payload) => {
-          if (payload.eventType === 'INSERT') {
-            const cid = payload.new?.conversation_id ? String(payload.new.conversation_id) : null;
-            if (cid) {
-              setSpamConvIds((prev) => {
-                if (prev.some((id) => String(id) === cid)) return prev;
-                const next = [...prev, cid];
-                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
-                return next;
-              });
-            }
-          } else if (payload.eventType === 'DELETE') {
-            const cid = payload.old?.conversation_id ? String(payload.old.conversation_id) : null;
-            if (cid) {
-              setSpamConvIds((prev) => {
-                const next = prev.filter((id) => String(id) !== cid);
-                try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) {}
-                return next;
-              });
-            }
-          }
-        }
-      )
+          )
         userChatChannel.subscribe(async (status, err) => {
           if (status === 'SUBSCRIBED') {
             stopFallbackPoll();
@@ -4675,7 +4675,7 @@ export function MarketplaceProvider({ children }) {
         clearTimeout(reconnectTimer);
         stopFallbackPoll();
         if (userChatChannel) {
-          try { supabase.removeChannel(userChatChannel); } catch (e) {}
+          try { supabase.removeChannel(userChatChannel); } catch (e) { }
           userChatChannel = null;
         }
       } else if (document.visibilityState === 'visible') {
@@ -4687,10 +4687,10 @@ export function MarketplaceProvider({ children }) {
           lastUserSyncTime = now;
           chatService.getConversations(currentUser.id).then((freshConvs) => {
             if (Array.isArray(freshConvs) && freshConvs.length > 0) mergeConversations(freshConvs);
-          }).catch(() => {});
+          }).catch(() => { });
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
             if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }
     };
@@ -4703,7 +4703,7 @@ export function MarketplaceProvider({ children }) {
       if (refreshTimer) clearTimeout(refreshTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
       if (userChatChannel) {
-        try { supabase.removeChannel(userChatChannel); } catch (e) {}
+        try { supabase.removeChannel(userChatChannel); } catch (e) { }
         userChatChannel = null;
       }
     };
@@ -4721,7 +4721,7 @@ export function MarketplaceProvider({ children }) {
         localStorage.setItem('srmart_listings_last_fetch', nowTs);
         sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
         await refreshListings(true);
-      } catch (e) {}
+      } catch (e) { }
 
       if (currentUser?.id) {
         try {
@@ -4729,7 +4729,7 @@ export function MarketplaceProvider({ children }) {
           if (freshConvs && Array.isArray(freshConvs) && freshConvs.length > 0) {
             mergeConversations(freshConvs);
           }
-        } catch (e) {}
+        } catch (e) { }
       }
     };
 
@@ -4930,7 +4930,7 @@ export function MarketplaceProvider({ children }) {
             });
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   };
 
@@ -4949,7 +4949,7 @@ export function MarketplaceProvider({ children }) {
         if (!sessionStorage.getItem('srmart_initial_open_page')) {
           sessionStorage.setItem('srmart_initial_open_page', rawTarget);
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     try {
       sessionStorage.removeItem('srmart_scroll_/login');
@@ -4958,7 +4958,7 @@ export function MarketplaceProvider({ children }) {
       if (!isAuthRoute) {
         sessionStorage.setItem('srmart_prev_path', rawTarget);
       }
-    } catch (e) {}
+    } catch (e) { }
 
     const forceScrollTop = () => {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -4988,11 +4988,11 @@ export function MarketplaceProvider({ children }) {
           sessionStorage.removeItem('srmart_chat_open');
           sessionStorage.removeItem('srmart_active_conv_id');
           sessionStorage.removeItem('srmart_active_chat_product');
-        } catch {}
+        } catch { }
       } else {
         try {
           sessionStorage.setItem('srmart_chat_open', 'true');
-        } catch {}
+        } catch { }
         setActiveRoleFilter('all');
         setSelectedItemFilter('all');
       }
@@ -5034,7 +5034,7 @@ export function MarketplaceProvider({ children }) {
     setIsChatDrawerOpen(true);
   };
 
-  const addMessageToActiveChat = async (text = '', imageUrl = null, customClientMsgId = null) => {
+  const addMessageToActiveChat = async (text = '', imageUrl = null, customClientMsgId = null, explicitTargetConvId = null) => {
     const trimmed = text ? text.trim() : '';
     if (!trimmed && !imageUrl) return null;
 
@@ -5045,7 +5045,7 @@ export function MarketplaceProvider({ children }) {
       const s = new Set(JSON.parse(localStorage.getItem('srmart_synced_local_msgs') || '[]'));
       s.add(String(clientMsgId));
       localStorage.setItem('srmart_synced_local_msgs', JSON.stringify(Array.from(s)));
-    } catch (e) {}
+    } catch (e) { }
 
     const optimisticNowIso = new Date().toISOString();
     const optimisticNowTime = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
@@ -5062,13 +5062,13 @@ export function MarketplaceProvider({ children }) {
       createdAt: optimisticNowIso,
     };
 
-    const currentActiveId = activeConversationIdRef.current || activeConversationId;
+    const currentActiveId = explicitTargetConvId || activeConversationIdRef.current || activeConversationId;
     const targetConvId =
       currentActiveId && !String(currentActiveId).startsWith('draft-') && !String(currentActiveId).startsWith('local-')
         ? currentActiveId
         : activeChatProduct
-        ? (currentActiveId || `draft-${activeChatProduct.id}`)
-        : `chat-${Date.now()}`;
+          ? (currentActiveId || `draft-${activeChatProduct.id}`)
+          : `chat-${Date.now()}`;
 
     // Helper: upsert conversation in state & ensure it is at the top of inbox
     const upsertConversation = (convId, msg) => {
@@ -5094,21 +5094,21 @@ export function MarketplaceProvider({ children }) {
           );
           const newMsgs = hasMsg
             ? msgs.map((m) =>
-                (m.id && msg.id && String(m.id) === String(msg.id)) ||
+              (m.id && msg.id && String(m.id) === String(msg.id)) ||
                 (m.clientMsgId && msg.id && String(m.clientMsgId) === String(msg.id)) ||
                 (m.id && msg.clientMsgId && String(m.id) === String(msg.clientMsgId)) ||
                 (m.clientMsgId && msg.clientMsgId && String(m.clientMsgId) === String(msg.clientMsgId))
-                  ? {
-                      ...m,
-                      ...msg,
-                      id: String(msg.id || m.id),
-                      clientMsgId: m.clientMsgId || msg.clientMsgId,
-                      createdAt: m.createdAt || msg.createdAt,
-                      time: m.time || msg.time,
-                      read: m.sender === 'me' ? Boolean(msg.read) : (m.read || Boolean(msg.read))
-                    }
-                  : m
-              )
+                ? {
+                  ...m,
+                  ...msg,
+                  id: String(msg.id || m.id),
+                  clientMsgId: m.clientMsgId || msg.clientMsgId,
+                  createdAt: m.createdAt || msg.createdAt,
+                  time: m.time || msg.time,
+                  read: m.sender === 'me' ? Boolean(msg.read) : (m.read || Boolean(msg.read))
+                }
+                : m
+            )
             : [...msgs, msg];
           updated[existingIdx] = {
             ...conv,
@@ -5141,9 +5141,9 @@ export function MarketplaceProvider({ children }) {
           sellerName: isCurrentSeller
             ? (currentUser?.name || currentUser?.full_name || 'Student Seller')
             : (activeChatProduct?.seller?.name ||
-               activeChatProduct?.seller?.full_name ||
-               activeChatProduct?.specifications?.seller_name ||
-               'Student Seller'),
+              activeChatProduct?.seller?.full_name ||
+              activeChatProduct?.specifications?.seller_name ||
+              'Student Seller'),
           sellerAvatar: isCurrentSeller
             ? sanitizeAvatar(currentUser?.avatar || null)
             : sanitizeAvatar(activeChatProduct?.seller?.avatar || activeChatProduct?.seller?.avatar_url || null),
@@ -5232,13 +5232,13 @@ export function MarketplaceProvider({ children }) {
               setActiveConversationId(newConvId);
               try {
                 sessionStorage.setItem('srmart_active_conv_id', convId);
-              } catch (e) {}
+              } catch (e) { }
 
               try {
                 const syncedMap = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}');
                 previousTempIds.forEach((tId) => { syncedMap[tId] = newConvId; });
                 localStorage.setItem('srmart_synced_local_convs', JSON.stringify(syncedMap));
-              } catch (e) {}
+              } catch (e) { }
 
               setConversations((prev) => {
                 const updated = [];
@@ -5274,7 +5274,7 @@ export function MarketplaceProvider({ children }) {
 
                 try {
                   localStorage.setItem('srmart_conversations', JSON.stringify(updated));
-                } catch (e) {}
+                } catch (e) { }
                 return updated;
               });
             }
@@ -5452,7 +5452,7 @@ export function MarketplaceProvider({ children }) {
         }
         localStorage.setItem('srmart_conversations', JSON.stringify(updatedList));
         sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(updatedList));
-      } catch (e) {}
+      } catch (e) { }
 
       return updatedList;
     });
@@ -5463,7 +5463,7 @@ export function MarketplaceProvider({ children }) {
         try {
           const session = await authService.getSession();
           if (session?.user?.id) userId = session.user.id;
-        } catch (e) {}
+        } catch (e) { }
 
         if (uniqueIds.length > 0) {
           await chatService.unsendMessage(uniqueIds[0], userId, convId, recipientId, participantIds, uniqueIds, targetMsg);
@@ -5546,7 +5546,7 @@ export function MarketplaceProvider({ children }) {
         localStorage.setItem('srmart_last_sync_iso', new Date().toISOString());
         sessionStorage.removeItem('srmart_browse_scroll_pos');
         sessionStorage.removeItem('srmart_scroll_/browse');
-      } catch (e) {}
+      } catch (e) { }
 
       broadcastMarketplaceEvent({ action: 'INSERT', listing: created });
 
@@ -5607,7 +5607,7 @@ export function MarketplaceProvider({ children }) {
               localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
               localStorage.setItem('srmart_listings_last_fetch', String(now));
               sessionStorage.setItem('srmart_listings_last_fetch', String(now));
-            } catch (e) {}
+            } catch (e) { }
 
             setProducts((prev) => {
               const map = new Map((prev || []).map((p) => [String(p.id), p]));
@@ -5619,7 +5619,7 @@ export function MarketplaceProvider({ children }) {
                     map.set(String(d.id), mergedItem);
                     try {
                       window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'INSERT', listing: mergedItem } }));
-                    } catch (e) {}
+                    } catch (e) { }
                   } else {
                     const isOwner = Boolean(currentUser?.id && String(d.seller_id) === String(currentUser.id));
                     if (!isOwner) {
@@ -5634,7 +5634,7 @@ export function MarketplaceProvider({ children }) {
                       } else {
                         window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'DELETE', listingId: d.id } }));
                       }
-                    } catch (e) {}
+                    } catch (e) { }
                   }
                 }
               });
@@ -5687,7 +5687,7 @@ export function MarketplaceProvider({ children }) {
           localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
           localStorage.setItem('srmart_listings_last_fetch', String(now));
           sessionStorage.setItem('srmart_listings_last_fetch', String(now));
-        } catch (e) {}
+        } catch (e) { }
 
         if (typeof count === 'number' && count >= 0) {
           updateTotalListingsCount(count);
@@ -5757,7 +5757,7 @@ export function MarketplaceProvider({ children }) {
               localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
               localStorage.setItem('srmart_listings_last_fetch', String(Date.now()));
               sessionStorage.setItem('srmart_listings_last_fetch', String(Date.now()));
-            } catch (e) {}
+            } catch (e) { }
 
             setProducts((prev) => {
               const map = new Map((prev || []).map((p) => [String(p.id), p]));
@@ -5769,7 +5769,7 @@ export function MarketplaceProvider({ children }) {
                     map.set(String(d.id), mergedItem);
                     try {
                       window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'INSERT', listing: mergedItem } }));
-                    } catch (e) {}
+                    } catch (e) { }
                   } else {
                     const isOwner = Boolean(currentUser?.id && String(d.seller_id) === String(currentUser.id));
                     if (!isOwner) {
@@ -5786,7 +5786,7 @@ export function MarketplaceProvider({ children }) {
             return;
           }
         }
-        refreshListings(true).catch(() => {});
+        refreshListings(true).catch(() => { });
       }
     } catch (e) {
       console.warn('checkFeedPulseAndSync error:', e);
@@ -5852,7 +5852,7 @@ export function MarketplaceProvider({ children }) {
       savedProductIdsRef.current = nextSavedIds;
       try {
         localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSavedIds));
-      } catch (e) {}
+      } catch (e) { }
 
       // When newly saving, guarantee full product object is in products state and localStorage
       if (!isSaved && targetProd) {
@@ -5885,7 +5885,7 @@ export function MarketplaceProvider({ children }) {
             detail: { action: isSaved ? 'UNSAVE' : 'SAVE', listingId: strResolvedId },
           })
         );
-      } catch (e) {}
+      } catch (e) { }
 
       if (isSupabaseConfigured && currentUser?.id) {
         try {
@@ -5902,7 +5902,7 @@ export function MarketplaceProvider({ children }) {
               : currentSaved.filter((id) => !idSet.has(String(id).toLowerCase()));
             localStorage.setItem('srmart_saved_product_ids', JSON.stringify(rollbackIds));
             savedProductIdsRef.current = rollbackIds;
-          } catch (e) {}
+          } catch (e) { }
           showToast({
             type: 'error',
             title: "Couldn't update saved item",
@@ -5944,8 +5944,8 @@ export function MarketplaceProvider({ children }) {
     const targetSlugLower = target?.slug ? String(target.slug).toLowerCase().trim() : '';
     const previousStatus = target?.status || itemObj?.status || 'available';
     const isTargetSold = previousStatus === 'sold';
-    const newStatus = explicitNewStatus 
-      ? explicitNewStatus 
+    const newStatus = explicitNewStatus
+      ? explicitNewStatus
       : (isTargetSold ? 'available' : 'sold');
 
     // Upfront ownership verification
@@ -6041,7 +6041,7 @@ export function MarketplaceProvider({ children }) {
     if (isSupabaseConfigured) {
       try {
         await listingService.toggleSoldStatus(targetId, previousStatus);
-        evictEdgeListingCache([targetId, target?.slug]).catch(() => {});
+        evictEdgeListingCache([targetId, target?.slug]).catch(() => { });
       } catch (err) {
         recentlyToggledSoldRef.current.delete(targetIdLower);
         if (targetSlugLower) recentlyToggledSoldRef.current.delete(targetSlugLower);
@@ -6216,7 +6216,7 @@ export function MarketplaceProvider({ children }) {
             broadcastMarketplaceEvent({ action: 'UPDATE', listing: savedListing });
             listingService.invalidateListingCache(savedListing.id);
             if (savedListing.slug) listingService.invalidateListingCache(savedListing.slug);
-            evictEdgeListingCache([savedListing.id, savedListing.slug]).catch(() => {});
+            evictEdgeListingCache([savedListing.id, savedListing.slug]).catch(() => { });
             return savedListing;
           }
           // Rollback if service rejected (e.g. unauthenticated / unauthorized / not found)
@@ -6267,7 +6267,7 @@ export function MarketplaceProvider({ children }) {
       const updatedSaved = prev.filter((id) => id !== targetId && id !== targetSlug);
       try {
         localStorage.setItem('srmart_saved_product_ids', JSON.stringify(updatedSaved));
-      } catch (e) {}
+      } catch (e) { }
       return updatedSaved;
     });
 
@@ -6305,7 +6305,7 @@ export function MarketplaceProvider({ children }) {
         }
         localStorage.setItem('srmart_conversations', JSON.stringify(updatedConvs));
         sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(updatedConvs));
-      } catch (e) {}
+      } catch (e) { }
       return updatedConvs;
     });
 
@@ -6329,7 +6329,7 @@ export function MarketplaceProvider({ children }) {
         try {
           localStorage.setItem('srmart_saved_product_ids', JSON.stringify(previousSaved));
           localStorage.setItem('srmart_conversations', JSON.stringify(previousConvs));
-        } catch (e) {}
+        } catch (e) { }
         throw err;
       }
     }
@@ -6342,7 +6342,7 @@ export function MarketplaceProvider({ children }) {
       let decodedSlug = String(slug);
       try {
         decodedSlug = decodeURIComponent(decodedSlug);
-      } catch (e) {}
+      } catch (e) { }
       const clean = decodedSlug.replace(/\/+$/, '').trim().toLowerCase();
       if (deletedIds.has(clean)) return null;
       const found = products.find(
@@ -6350,8 +6350,8 @@ export function MarketplaceProvider({ children }) {
           p &&
           !p.isDeleted &&
           ((p.slug && p.slug.toLowerCase() === clean) ||
-           (p.id && String(p.id).toLowerCase() === clean) ||
-           (p.title && p.title.toLowerCase().trim() === clean))
+            (p.id && String(p.id).toLowerCase() === clean) ||
+            (p.title && p.title.toLowerCase().trim() === clean))
       );
       if (found && (deletedIds.has(String(found.id).toLowerCase()) || (found.slug && deletedIds.has(String(found.slug).toLowerCase())))) {
         return null;
@@ -6382,7 +6382,7 @@ export function MarketplaceProvider({ children }) {
         localStorage.removeItem('srmart_recovery_in_progress');
       }
       setIsPasswordRecoveryMode(false);
-    } catch (e) {}
+    } catch (e) { }
   };
 
   const loginUser = async (email, password) => {
@@ -6416,7 +6416,7 @@ export function MarketplaceProvider({ children }) {
               setProducts(dbListings);
               saveProductsToLocalStorage(dbListings);
             }
-          } catch (e) {}
+          } catch (e) { }
         }
         logger.info('Context: Login successful');
         return { user, error: null };
@@ -6494,7 +6494,7 @@ export function MarketplaceProvider({ children }) {
               setProducts(dbListings);
               saveProductsToLocalStorage(dbListings);
             }
-          } catch (e) {}
+          } catch (e) { }
         }
         return { user, requiresConfirmation: false, error: null };
       } else {
@@ -6635,14 +6635,14 @@ export function MarketplaceProvider({ children }) {
   const logoutUser = async (options = { scope: 'local' }) => {
     try {
       sessionStorage.setItem('srmart_intentional_signout', 'true');
-    } catch (e) {}
+    } catch (e) { }
     sessionStorage.removeItem('isPasswordRecovery');
     sessionStorage.removeItem('recoveryEmail');
     clearRecoveryInProgress();
     if (typeof window !== 'undefined' && (window.location.search.includes('type=recovery') || window.location.hash.includes('type=recovery'))) {
       try {
         window.history.replaceState(null, '', '/login');
-      } catch (e) {}
+      } catch (e) { }
     }
     if (isSupabaseConfigured) {
       try {
@@ -6669,8 +6669,8 @@ export function MarketplaceProvider({ children }) {
           if (
             k &&
             (k.startsWith('srmart_publish_draft') ||
-             k.startsWith('srmart_chat_draft') ||
-             k.startsWith('discarded_draft_'))
+              k.startsWith('srmart_chat_draft') ||
+              k.startsWith('discarded_draft_'))
           ) {
             keysToRemove.push(k);
           }
@@ -6679,7 +6679,7 @@ export function MarketplaceProvider({ children }) {
       };
       cleanKeys(window.localStorage);
       cleanKeys(window.sessionStorage);
-    } catch (e) {}
+    } catch (e) { }
 
     sessionStorage.removeItem('srmart_selected_category');
     sessionStorage.removeItem('srmart_search_query');
@@ -6711,7 +6711,7 @@ export function MarketplaceProvider({ children }) {
         const nowMs = Date.now();
         localStorage.setItem(`srmart_recovery_requested_${cleanEmail}`, String(nowMs));
         localStorage.setItem('srmart_latest_recovery_request_time', String(nowMs));
-      } catch (e) {}
+      } catch (e) { }
       return { success: true, message: res?.message, rateLimit: res?.rateLimit, error: null };
     } catch (err) {
       const msg = err?.message || '';
@@ -6743,7 +6743,7 @@ export function MarketplaceProvider({ children }) {
       sessionStorage.removeItem('isPasswordRecovery');
       sessionStorage.removeItem('recoveryEmail');
       clearRecoveryInProgress();
-      try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) {}
+      try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) { }
       localStorage.removeItem('srmart_active_recovery_token');
       localStorage.removeItem('srmart_active_recovery_session');
       localStorage.removeItem('srmart_auth_session');
@@ -6754,13 +6754,13 @@ export function MarketplaceProvider({ children }) {
         try {
           const cleanPath = (window.location.pathname || '/').split('?')[0];
           window.history.replaceState(null, '', cleanPath);
-        } catch (e) {}
+        } catch (e) { }
       }
       if (isSupabaseConfigured) {
         try {
           await supabase.auth.signOut({ scope: 'local' });
         } catch (e) {
-          try { await supabase.auth.signOut(); } catch (err) {}
+          try { await supabase.auth.signOut(); } catch (err) { }
         }
       }
     } catch (err) {
@@ -6786,7 +6786,7 @@ export function MarketplaceProvider({ children }) {
     sessionStorage.removeItem('isPasswordRecovery');
     sessionStorage.removeItem('recoveryEmail');
     clearRecoveryInProgress();
-    try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) {}
+    try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) { }
     localStorage.removeItem('srmart_active_recovery_token');
     localStorage.removeItem('srmart_active_recovery_session');
     localStorage.removeItem('srmart_auth_session');
@@ -6798,21 +6798,21 @@ export function MarketplaceProvider({ children }) {
           }
         });
       }
-    } catch (e) {}
+    } catch (e) { }
     setIsPasswordRecoveryMode(false);
     setCurrentUser(null);
     lastSyncedUserRef.current = null;
     if (typeof window !== 'undefined' && window.history?.replaceState) {
       try {
         window.history.replaceState(null, '', '/login');
-      } catch (e) {}
+      } catch (e) { }
     }
     try {
       await logoutUser({ scope: 'global' });
-    } catch (e) {}
+    } catch (e) { }
     try {
       await supabase.auth.signOut({ scope: 'local' });
-    } catch (e) {}
+    } catch (e) { }
     setCurrentUser(null);
     lastSyncedUserRef.current = null;
     return user;
@@ -6848,7 +6848,7 @@ export function MarketplaceProvider({ children }) {
         if (idsToAdd.length > 0) {
           setReportedListingIds((prev) => {
             const next = Array.from(new Set([...prev, ...idsToAdd]));
-            try { localStorage.setItem('srmart_reported_listing_ids', JSON.stringify(next)); } catch (e) {}
+            try { localStorage.setItem('srmart_reported_listing_ids', JSON.stringify(next)); } catch (e) { }
             return next;
           });
         }
@@ -6865,7 +6865,7 @@ export function MarketplaceProvider({ children }) {
         if (fallbackIds.length > 0) {
           setReportedListingIds((prev) => {
             const next = Array.from(new Set([...prev, ...fallbackIds]));
-            try { localStorage.setItem('srmart_reported_listing_ids', JSON.stringify(next)); } catch (e) {}
+            try { localStorage.setItem('srmart_reported_listing_ids', JSON.stringify(next)); } catch (e) { }
             return next;
           });
         }
@@ -7020,15 +7020,15 @@ export function MarketplaceProvider({ children }) {
       prev.map((c) =>
         String(c.id) === strId
           ? {
-              ...c,
-              unread: false,
-              unreadCount: 0,
-              messages: (c.messages || []).map((m) =>
-                m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
-                  ? { ...m, read: true }
-                  : m
-              ),
-            }
+            ...c,
+            unread: false,
+            unreadCount: 0,
+            messages: (c.messages || []).map((m) =>
+              m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+                ? { ...m, read: true }
+                : m
+            ),
+          }
           : c
       )
     );
@@ -7285,8 +7285,8 @@ export function MarketplaceProvider({ children }) {
     const sourceList = (Array.isArray(sessionFeedProducts) && sessionFeedProducts.length > 0)
       ? sessionFeedProducts
       : (hasInitializedSessionFeedRef.current
-          ? []
-          : (Array.isArray(products) ? products.filter((p) => p && !p.isDeleted && String(p.status || '').toLowerCase().trim() === 'available') : []));
+        ? []
+        : (Array.isArray(products) ? products.filter((p) => p && !p.isDeleted && String(p.status || '').toLowerCase().trim() === 'available') : []));
 
     return sourceList.filter((product) => {
       if (!product) return false;
