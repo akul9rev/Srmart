@@ -6,6 +6,7 @@ import { savedService } from '../services/savedService';
 import { compressImage } from '../utils/imageCompressor';
 import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
@@ -436,34 +437,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }, []);
 
   const anyModalOpen = Boolean(isEditModalOpen || isPhotoModalOpen || soldModalItem || deleteModalItem);
+  const activeModalRef = useRef(null);
 
-  useEffect(() => {
-    if (anyModalOpen) {
-      document.body.style.overflow = 'hidden';
-
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          if (!isSavingProfile && !isUploadingAvatar && !isDeleting) {
-            setIsEditModalOpen(false);
-            setIsPhotoModalOpen(false);
-            setSoldModalItem(null);
-            setDeleteModalItem(null);
-          }
-        }
-      };
-      window.addEventListener('keydown', handleKeyDown);
-
-      return () => {
-        document.body.style.overflow = '';
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    } else {
-      document.body.style.overflow = '';
+  useModalFocusTrap(anyModalOpen, activeModalRef, () => {
+    if (!isSavingProfile && !isUploadingAvatar && !isDeleting) {
+      setIsEditModalOpen(false);
+      setIsPhotoModalOpen(false);
+      setSoldModalItem(null);
+      setDeleteModalItem(null);
     }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [anyModalOpen]);
+  });
 
   const handleOpenEditModal = () => {
     setEditName(currentUser?.name || '');
@@ -1612,7 +1595,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
       {/* EDIT PROFILE MODAL */}
       {isEditModalOpen && (
-        <div 
+        <div
+          ref={activeModalRef}
+          role="dialog"
+          aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-fadeIn overflow-y-auto"
           onClick={() => setIsEditModalOpen(false)}
         >
@@ -1830,7 +1816,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
       {/* Profile Photo Options Modal (Change / Remove Photo) */}
       {isPhotoModalOpen && (
-        <div 
+        <div
+          ref={activeModalRef}
+          role="dialog"
+          aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
           onClick={() => setIsPhotoModalOpen(false)}
         >
@@ -1890,7 +1879,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         const isCurrentlySold = checkIsSold(soldModalItem);
 
         return (
-          <div 
+          <div
+            ref={activeModalRef}
+            role="dialog"
+            aria-modal="true"
             className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn cursor-pointer"
             onClick={() => setSoldModalItem(null)}
           >
@@ -2001,7 +1993,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
       {/* Standardized Delete Confirmation Modal */}
       {deleteModalItem && (
-        <div 
+        <div
+          ref={activeModalRef}
+          role="dialog"
+          aria-modal="true"
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn cursor-pointer"
           onClick={() => setDeleteModalItem(null)}
         >
