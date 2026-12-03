@@ -6273,11 +6273,16 @@ export function MarketplaceProvider({ children }) {
       try {
         await listingService.deleteListing(targetId || targetSlug);
         if (typeof fetch === 'function') {
-          for (const key of new Set([targetId, targetSlug].filter(Boolean))) {
-            fetch(`/api/listing/${encodeURIComponent(String(key).toLowerCase())}`, {
-              headers: { 'Cache-Control': 'no-cache' },
-            }).catch(() => {});
-          }
+          await Promise.race([
+            Promise.allSettled(
+              Array.from(new Set([targetId, targetSlug].filter(Boolean))).map((key) =>
+                fetch(`/api/listing/${encodeURIComponent(String(key).toLowerCase())}`, {
+                  headers: { 'Cache-Control': 'no-cache' },
+                })
+              )
+            ),
+            new Promise((resolve) => setTimeout(resolve, 1500)),
+          ]);
         }
       } catch (err) {
         console.error('Error deleting listing in Supabase:', err);

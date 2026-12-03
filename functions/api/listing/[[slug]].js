@@ -67,6 +67,7 @@ export async function onRequest(context) {
   } else {
     params.set('slug', `eq.${cleanSlug}`);
   }
+  params.set('status', 'neq.deleted');
   params.set('limit', '1');
 
   const targetUrl = `${supabaseHost}/rest/v1/listings?${params.toString()}`;
@@ -144,9 +145,9 @@ export async function onRequest(context) {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'public, max-age=5, s-maxage=15, stale-while-revalidate=60',
-        'CDN-Cache-Control': 'max-age=15',
-        'Cloudflare-CDN-Cache-Control': 'max-age=15',
+        'Cache-Control': 'public, max-age=0, s-maxage=10',
+        'CDN-Cache-Control': 'max-age=10',
+        'Cloudflare-CDN-Cache-Control': 'max-age=10',
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'strict-origin-when-cross-origin',
