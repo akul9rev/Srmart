@@ -322,10 +322,19 @@ function ProductCardComponent({
         {/* Mobile Web App View */}
         <div className="block md:hidden pt-0.5">
           {isFlatDeal ? (
-            <div className="flex items-center min-w-0 overflow-hidden h-[19px]">
-              <span className="inline-flex items-center text-[9.5px] font-sans font-medium px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15 truncate max-w-full">
+            <div className="flex items-center gap-1 min-w-0 overflow-hidden h-[19px]">
+              <span className={`inline-flex items-center text-[9.5px] font-sans font-medium px-2 py-0.5 rounded-full truncate max-w-full ${
+                isZeroBrokerage
+                  ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
+                  : 'bg-white/10 text-white/80 border border-white/15'
+              }`}>
                 {brokerageText}
               </span>
+              {product.peopleCount && (
+                <span className="inline-flex items-center text-[9.5px] font-sans font-medium px-1.5 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15 truncate">
+                  {product.peopleCount}
+                </span>
+              )}
             </div>
           ) : (product.short_description || product.description) ? (
             <p

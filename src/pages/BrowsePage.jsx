@@ -21,6 +21,7 @@ function areItemsIdentical(a, b) {
     imgA === imgB &&
     a.specifications?.coverImage === b.specifications?.coverImage &&
     a.description === b.description &&
+    a.short_description === b.short_description &&
     a.condition === b.condition &&
     (a.pickupLocation || a.pickup_location) === (b.pickupLocation || b.pickup_location) &&
     (a.brokerage ?? a.specifications?.brokerage) === (b.brokerage ?? b.specifications?.brokerage) &&

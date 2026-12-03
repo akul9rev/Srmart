@@ -1719,7 +1719,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   )}
                   {product.securityDeposit !== undefined && product.securityDeposit !== null && (
                     <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
-                      Security: {Number(product.securityDeposit ?? 0) === 0 || String(product.securityDeposit).toLowerCase().includes('nil') || String(product.securityDeposit).toLowerCase().includes('zero') || String(product.securityDeposit).toLowerCase().includes('no') ? 'Nil' : `₹${Number(product.securityDeposit).toLocaleString('en-IN')}`}
+                      Security: {Number(product.securityDeposit ?? 0) === 0 || String(product.securityDeposit).toLowerCase().includes('nil') || String(product.securityDeposit).toLowerCase().includes('zero') || String(product.securityDeposit).toLowerCase().includes('no') ? 'Nil' : !isNaN(Number(product.securityDeposit)) ? `₹${Number(product.securityDeposit).toLocaleString('en-IN')}` : product.securityDeposit}
                     </span>
                   )}
                   {product.peopleCount && (
@@ -2184,7 +2184,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   <div>
                     <span className="text-dark-grey/60 text-xs block uppercase font-medium">Security Deposit</span>
                     <span className="font-semibold text-black">
-                      {Number(product.securityDeposit ?? 0) === 0 || String(product.securityDeposit).toLowerCase().includes('nil') || String(product.securityDeposit).toLowerCase().includes('zero') || String(product.securityDeposit).toLowerCase().includes('no') ? 'Nil' : `₹${Number(product.securityDeposit).toLocaleString('en-IN')}`}
+                      {Number(product.securityDeposit ?? 0) === 0 || String(product.securityDeposit).toLowerCase().includes('nil') || String(product.securityDeposit).toLowerCase().includes('zero') || String(product.securityDeposit).toLowerCase().includes('no') ? 'Nil' : !isNaN(Number(product.securityDeposit)) ? `₹${Number(product.securityDeposit).toLocaleString('en-IN')}` : product.securityDeposit}
                     </span>
                   </div>
                 )}
@@ -2277,19 +2277,21 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         </div>
 
         <div className="flex items-center gap-2 flex-shrink-0">
-          <button
-            onClick={() => toggleSaveProduct(product?.id || product?.slug, product)}
-            className={`p-3 rounded-full border transition-all cursor-pointer ${
-              isSaved
-                ? 'bg-[#70D100] text-black border-[#70D100] shadow-[0_0_12px_rgba(112,209,0,0.4)]'
-                : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
-            }`}
-            aria-label={isSaved ? 'Unsave item' : 'Save item'}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
-              <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-            </svg>
-          </button>
+          {!isOwner && (
+            <button
+              onClick={() => toggleSaveProduct(product?.id || product?.slug, product)}
+              className={`p-3 rounded-full border transition-all cursor-pointer ${
+                isSaved
+                  ? 'bg-[#70D100] text-black border-[#70D100] shadow-[0_0_12px_rgba(112,209,0,0.4)]'
+                  : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+              }`}
+              aria-label={isSaved ? 'Unsave item' : 'Save item'}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
+                <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+              </svg>
+            </button>
+          )}
 
           {isOwner ? (
             <button

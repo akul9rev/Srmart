@@ -2484,6 +2484,15 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   </>
                 )}
 
+                {category === 'Electronics' && (
+                  <>
+                    {brand && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Brand</span><span className="font-semibold text-black">{brand}</span></div>}
+                    {model && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Model</span><span className="font-semibold text-black">{model}</span></div>}
+                    {usageDuration && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Usage Duration</span><span className="font-semibold text-black">{usageDuration}</span></div>}
+                    {accessories && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Accessories</span><span className="font-semibold text-black">{accessories}</span></div>}
+                  </>
+                )}
+
                 {category === 'Flat Deals' && (
                   <>
                     {(brokerage !== undefined && brokerage !== null && brokerage !== '') && (
@@ -2498,7 +2507,18 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                         </span>
                       </div>
                     )}
-                    {securityDeposit && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">Security Deposit</span><span className="font-semibold text-black">₹{Number(securityDeposit).toLocaleString('en-IN')}</span></div>}
+                    {(securityDeposit !== undefined && securityDeposit !== null && securityDeposit !== '') && (
+                      <div>
+                        <span className="text-dark-grey/60 text-xs block uppercase font-medium">Security Deposit</span>
+                        <span className="font-semibold text-black">
+                          {Number(securityDeposit) === 0 || String(securityDeposit).toLowerCase().includes('nil') || String(securityDeposit).toLowerCase().includes('zero') || String(securityDeposit).toLowerCase().includes('no')
+                            ? 'Nil'
+                            : !isNaN(Number(securityDeposit))
+                              ? `₹${Number(securityDeposit).toLocaleString('en-IN')}`
+                              : securityDeposit}
+                        </span>
+                      </div>
+                    )}
                     {peopleCount && <div><span className="text-dark-grey/60 text-xs block uppercase font-medium">BHK Configuration</span><span className="font-semibold text-black">{peopleCount}</span></div>}
                   </>
                 )}

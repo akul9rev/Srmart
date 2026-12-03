@@ -101,7 +101,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const fileInputRef = useRef(null);
   const isDeletingRef = useRef(false);
 
-  const handleNav = (path, e) => {
+  const handleNav = (path, e, options = {}) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     try {
       const currentFull = `/myspace?tab=${activeTab}`;
@@ -117,9 +117,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       }
     } catch { }
     if (typeof onNavigate === 'function') {
-      onNavigate(path);
+      onNavigate(path, options);
     } else if (typeof window !== 'undefined') {
-      window.history.pushState({}, '', path);
+      if (options?.replace) {
+        window.history.replaceState({}, '', path);
+      } else {
+        window.history.pushState({}, '', path);
+      }
       window.dispatchEvent(new Event('popstate'));
     }
   };
