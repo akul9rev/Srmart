@@ -113,7 +113,7 @@ BEGIN
     END IF;
 
     RETURN jsonb_build_object(
-      'allowed', v_count <= 3,
+      'allowed', v_count < 3,
       'is_limited', v_count >= 3,
       'count', v_count,
       'max', 3,
