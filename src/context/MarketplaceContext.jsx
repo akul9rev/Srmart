@@ -3640,8 +3640,8 @@ export function MarketplaceProvider({ children }) {
       }
     };
 
-    // Client-side 1s interval: runs purely in-memory with 0 network egress for instant realtime reaction
-    const interval = setInterval(checkExpiredSold, 1000);
+    // Client-side 15s interval: runs purely in-memory with 0 network egress for expired sold reaction
+    const interval = setInterval(checkExpiredSold, 15000);
     const handleVisibility = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         checkExpiredSold();

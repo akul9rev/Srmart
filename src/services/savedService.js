@@ -101,7 +101,7 @@ export const savedService = {
               sold_at,
               auto_delete_at,
               created_at,
-              specifications
+              photos_purged:specifications->>photos_purged
             )
           `)
           .eq('user_id', userId)
@@ -125,7 +125,8 @@ export const savedService = {
         const l = item.listing;
         const isSold = l.status === 'sold' || l.status === 'archived';
         const isPastGrace = isSold && Boolean(
-          l.specifications?.photos_purged ||
+          l.photos_purged === true ||
+          l.photos_purged === 'true' ||
           (l.auto_delete_at && new Date(l.auto_delete_at).getTime() <= nowMs) ||
           (l.sold_at && (nowMs - new Date(l.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
         );
