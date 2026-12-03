@@ -540,10 +540,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
     const search = typeof window !== 'undefined' ? window.location.search || '' : '';
     const isRecoveryFlow =
       Boolean(isPasswordRecoveryMode && !isTokenAlreadyUsedSync) ||
-      Boolean(isForgotPassword) ||
       recoveryStage === 'reset' ||
       recoveryStage === 'confirm' ||
-      Boolean(currentPath && (currentPath === '/forgot-password' || currentPath.includes('type=recovery'))) ||
+      Boolean(currentPath && currentPath.includes('type=recovery')) ||
       Boolean((search.includes('type=recovery') || hash.includes('type=recovery')) && !isTokenAlreadyUsedSync) ||
       safeSession.getItem('isPasswordRecovery') === 'true' ||
       safeSession.getItem('isRecoveryTabOwner') === 'true';
@@ -1741,7 +1740,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }, 1000);
   };
 
-  if (currentUser && !isForgotPassword && recoveryStage !== 'reset') {
+  if (currentUser && recoveryStage !== 'reset' && !isPasswordRecoveryMode) {
     return null;
   }
 

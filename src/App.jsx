@@ -32,10 +32,8 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   const cleanPath = (currentPath || '/').split('?')[0];
 
   const isAuthRoute = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
-  const isForgotPasswordPage = cleanPath === '/forgot-password';
   const isRecovery = isAuthRoute && (
     (isPasswordRecoveryMode && typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true')) ||
-    isForgotPasswordPage ||
     (typeof window !== 'undefined' && (
       window.location.search.includes('type=recovery') ||
       window.location.hash.includes('type=recovery') ||
@@ -66,14 +64,14 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   };
 
   useEffect(() => {
-    if (currentUser && isAuthRoute && !isRecovery && !isForgotPasswordPage) {
+    if (currentUser && isAuthRoute && !isRecovery) {
       const safeReturn = getSafeReturnPath();
       try {
         sessionStorage.removeItem('authRedirectUrl');
       } catch (e) {}
       navigate(safeReturn, { replace: true });
     }
-  }, [currentUser, isAuthRoute, isRecovery, isForgotPasswordPage, navigate]);
+  }, [currentUser, isAuthRoute, isRecovery, navigate]);
 
   // Proactively check for service worker code updates across devices on route navigation
   useEffect(() => {
@@ -143,7 +141,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     } catch {}
   }, [cleanPath, isAuthRoute]);
 
-  const isAuthPage = isAuthRoute && (!currentUser || isRecovery || isForgotPasswordPage);
+  const isAuthPage = isAuthRoute && (!currentUser || isRecovery);
 
   // Smoothly fade out and remove the initial pitch-black HTML splash loader once app initialization finishes
   useEffect(() => {
@@ -168,7 +166,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     return null;
   }
 
-  const contentToRender = (currentUser && isAuthRoute && !isRecovery && !isForgotPasswordPage)
+  const contentToRender = (currentUser && isAuthRoute && !isRecovery)
     ? (() => {
         const dest = getSafeReturnPath();
         if (dest === '/' || dest === '') return <HomePage onNavigate={navigate} />;
