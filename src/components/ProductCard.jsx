@@ -291,19 +291,13 @@ function ProductCardComponent({
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5 min-h-[22px]">
             {product.category === 'Flat Deals' ? (
               <>
-                {(product.brokerage !== undefined && product.brokerage !== null) && (
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                    Number(product.brokerage) === 0 || String(product.brokerage).toLowerCase().includes('zero') || String(product.brokerage).toLowerCase().includes('no')
-                      ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
-                      : 'bg-white/10 text-white/80 border border-white/15'
-                  }`}>
-                    {Number(product.brokerage) === 0 || String(product.brokerage).toLowerCase().includes('zero') || String(product.brokerage).toLowerCase().includes('no')
-                      ? 'Zero Brokerage'
-                      : !isNaN(Number(product.brokerage))
-                        ? `₹${Number(product.brokerage).toLocaleString('en-IN')} Brokerage`
-                        : product.brokerage}
-                  </span>
-                )}
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                  isZeroBrokerage
+                    ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
+                    : 'bg-white/10 text-white/80 border border-white/15'
+                }`}>
+                  {brokerageText}
+                </span>
                 {product.peopleCount && (
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
                     {product.peopleCount}
