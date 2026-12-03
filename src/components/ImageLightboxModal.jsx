@@ -16,6 +16,7 @@ export default function ImageLightboxModal({
   onClose,
   title = '',
   onIndexChange,
+  returnFocusTo = null,
 }) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [scale, setScale] = useState(1);
@@ -216,8 +217,12 @@ export default function ImageLightboxModal({
     if (!isOpen) return;
     lastFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
     return () => {
-      const returnTarget = lastFocusedRef.current;
+      const preferredTarget = returnFocusTo?.current;
+      const returnTarget = (preferredTarget && preferredTarget.isConnected) ? preferredTarget : lastFocusedRef.current;
       lastFocusedRef.current = null;
+      if (returnFocusTo && returnFocusTo.current === preferredTarget) {
+        returnFocusTo.current = null;
+      }
       if (returnTarget && returnTarget.isConnected && typeof returnTarget.focus === 'function') {
         setTimeout(() => {
           try {
@@ -226,7 +231,7 @@ export default function ImageLightboxModal({
         }, 0);
       }
     };
-  }, [isOpen]);
+  }, [isOpen, returnFocusTo]);
 
   // Keyboard controls + focus trap
   useEffect(() => {

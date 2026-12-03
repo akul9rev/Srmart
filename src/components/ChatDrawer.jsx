@@ -241,12 +241,14 @@ export default function ChatDrawer({ onNavigate }) {
       sessionStorage.setItem('srmart_chat_open', 'true');
       if (currentConvId) {
         sessionStorage.setItem('srmart_active_conv_id', String(currentConvId));
+        sessionStorage.removeItem(`srmart_conv_messages_${currentConvId}`);
+        chatService.invalidateMessagesCache(currentConvId);
+      }
+      if (currentUser?.id) {
+        chatService.invalidateConversationsCache(currentUser.id);
       }
       if (activeChatProduct) {
         sessionStorage.setItem('srmart_active_chat_product', JSON.stringify(activeChatProduct));
-      }
-      if (currentConvId && activeMessages && activeMessages.length > 0) {
-        sessionStorage.setItem(`srmart_conv_messages_${currentConvId}`, JSON.stringify(activeMessages.slice(-50)));
       }
     } catch {}
     window.location.reload();
@@ -1286,9 +1288,9 @@ export default function ChatDrawer({ onNavigate }) {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(currentConvId));
 
     if (currentUser?.id && currentConvId && !String(currentConvId).startsWith('draft-')) {
-      // 1. Fetch message history
+      // 1. Fetch fresh message history (bypass stale sessionStorage cache so browser reloads reflect latest replies/unsends)
       if (isUuid && isSupabaseConfigured) {
-        chatService.getMessages(currentConvId, currentUser.id).then((fetchedMsgs) => {
+        chatService.getMessages(currentConvId, currentUser.id, true).then((fetchedMsgs) => {
           const freshUnsent = chatService.getUnsentMessageIds();
           freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
           if (fetchedMsgs && Array.isArray(fetchedMsgs)) {
@@ -1431,6 +1433,7 @@ export default function ChatDrawer({ onNavigate }) {
 
           if (deletedMsgIdsRef.current.has(formatted.id)) return;
           if (formatted.text === '[UNSENT]' || formatted.text?.startsWith?.('[UNSENT]')) return;
+          chatService.invalidateMessagesCache(currentConvId);
 
           if (isMe) {
             // Reconcile sender's optimistic message with confirmed server message row
@@ -1519,6 +1522,7 @@ export default function ChatDrawer({ onNavigate }) {
             const strId = String(targetId);
             deletedMsgIdsRef.current.add(strId);
             chatService.rememberUnsentMessageId(strId);
+            chatService.invalidateMessagesCache(currentConvId);
             setActiveMessages((prev) => {
               const remaining = prev.filter((m) => String(m.id) !== strId && String(m.clientMsgId) !== strId);
               updateConvFromLastMessage(currentConvId, remaining, true);
@@ -5066,13 +5070,8 @@ export default function ChatDrawer({ onNavigate }) {
         isOpen={Boolean(lightboxImage)}
         onClose={() => {
           setLightboxImage(null);
-          setTimeout(() => {
-            if (lightboxReturnFocusRef.current && typeof lightboxReturnFocusRef.current.focus === 'function') {
-              lightboxReturnFocusRef.current.focus();
-            }
-            lightboxReturnFocusRef.current = null;
-          }, 0);
         }}
+        returnFocusTo={lightboxReturnFocusRef}
         images={lightboxImage ? [lightboxImage] : []}
         initialIndex={0}
         title="Chat Photo"
