@@ -199,6 +199,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const [editError, setEditError] = useState('');
   const [editSuccess, setEditSuccess] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const isSavingProfileRef = useRef(false);
   const [imgError, setImgError] = useState(false);
   const [deptDropdownOpen, setDeptDropdownOpen] = useState(false);
   const [yearDropdownOpen, setYearDropdownOpen] = useState(false);
@@ -502,6 +503,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
+    if (isSavingProfileRef.current || isSavingProfile) return;
     setEditError('');
     setEditSuccess('');
 
@@ -522,6 +524,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       return;
     }
 
+    isSavingProfileRef.current = true;
     try {
       setIsSavingProfile(true);
       await updateUserProfile({
@@ -537,6 +540,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     } catch (err) {
       setEditError(normalizeError(err, 'profile').userMessage || 'Failed to update profile.');
     } finally {
+      isSavingProfileRef.current = false;
       setIsSavingProfile(false);
     }
   };

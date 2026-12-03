@@ -207,6 +207,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return () => clearInterval(timer);
   }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingAuthRef = useRef(false);
+  const isResendingVerificationRef = useRef(false);
   const isUpdatingPasswordRef = useRef(false);
   const isSubmittingRecoveryRef = useRef(false);
   const isCancellingRecoveryRef = useRef(false);
@@ -475,6 +477,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
   }, [clockTick, forgotEmail, isForgotPassword, isRegister, loginEmail, regEmail, unconfirmedEmailPending]);
 
   const handleResendVerification = async () => {
+    if (isResendingVerificationRef.current || isResendingVerification) return;
     const targetEmail = verificationEmail;
     if (!targetEmail) {
       showError('Please enter your email address to resend the activation link.');
@@ -488,15 +491,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
       showError(`Please wait ${resendCooldown} seconds before requesting another activation link.`);
       return;
     }
-    const status = await fetchServerRateLimit(targetEmail, 'verification');
-    if (status.isLimited) {
-      showError(`Hourly limit reached: 3 verification emails have already been sent to ${targetEmail} in the last hour. Please check your Spam / Junk folder or try again in ${status.minutesLeft} minute${status.minutesLeft > 1 ? 's' : ''}.`);
-      setRateLimitSyncTick((prev) => prev + 1);
-      return;
-    }
 
+    isResendingVerificationRef.current = true;
     try {
       setIsResendingVerification(true);
+      const status = await fetchServerRateLimit(targetEmail, 'verification');
+      if (status.isLimited) {
+        showError(`Hourly limit reached: 3 verification emails have already been sent to ${targetEmail} in the last hour. Please check your Spam / Junk folder or try again in ${status.minutesLeft} minute${status.minutesLeft > 1 ? 's' : ''}.`);
+        setRateLimitSyncTick((prev) => prev + 1);
+        return;
+      }
+
       setErrorMessage('');
       setResendNotice('');
       const res = await resendVerificationEmail(targetEmail);
@@ -515,6 +520,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const norm = normalizeError(err, 'auth');
       showError(norm.userMessage || norm.message || String(err?.message || err));
     } finally {
+      isResendingVerificationRef.current = false;
       setIsResendingVerification(false);
     }
   };
@@ -1235,7 +1241,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmittingAuthRef.current || isSubmitting) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       showError("You're offline. Please check your internet connection.");
       return;
@@ -1259,6 +1265,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
 
+    isSubmittingAuthRef.current = true;
     try {
       setIsSubmitting(true);
       const res = await loginUser(loginEmail.trim(), loginPassword);
@@ -1295,13 +1302,14 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const norm = normalizeError(err, 'auth');
       showError(norm.userMessage || norm.message || String(err?.message || err));
     } finally {
+      isSubmittingAuthRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmittingAuthRef.current || isSubmitting) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       showError("You're offline. Please check your internet connection.");
       return;
@@ -1349,6 +1357,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
     const cleanRegEmail = regEmail.trim().toLowerCase();
 
+    isSubmittingAuthRef.current = true;
     try {
       setIsSubmitting(true);
       const rateStatus = await fetchServerRateLimit(cleanRegEmail, 'verification');
@@ -1384,6 +1393,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const norm = normalizeError(err, 'auth');
       showError(norm.userMessage || norm.message || String(err?.message || err));
     } finally {
+      isSubmittingAuthRef.current = false;
       setIsSubmitting(false);
     }
   };
