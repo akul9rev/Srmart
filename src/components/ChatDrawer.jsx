@@ -2002,7 +2002,7 @@ export default function ChatDrawer({ onNavigate }) {
         window.removeEventListener('srmart_chat_sync', handleWindowSync);
       }
     };
-  }, [currentConvId, activeConversationId, activeChatProduct?.id, activeChatProduct?.slug, currentUser?.id, isSupabaseConfigured, isChatDrawerOpen, conversations]);
+  }, [currentConvId, activeConversationId, activeChatProduct?.id, activeChatProduct?.slug, currentUser?.id, isSupabaseConfigured, isChatDrawerOpen]);
 
   // When user returns to window/tab while actively viewing ongoing conversation, mark unread messages seen
   useEffect(() => {

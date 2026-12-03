@@ -2379,6 +2379,7 @@ export const chatService = {
 
     try {
       // 6. PERMANENT DATABASE DELETION (Hard delete only, NO soft-delete)
+      let deletedPrimary = false;
       for (const delId of idsToDelete) {
         if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(delId)) {
           // Direct DELETE on public.messages
@@ -2390,6 +2391,7 @@ export const chatService = {
             if (delErr) {
               logger.warn('[CHAT] Supabase direct delete notice:', delErr.message);
             } else {
+              deletedPrimary = true;
               logger.debug('[CHAT] Message deleted permanently from Supabase messages table:', delId);
             }
           } catch (delEx) {
@@ -2397,21 +2399,30 @@ export const chatService = {
           }
 
           // Server-side RPC unsend_message as secondary enforcement (SECURITY DEFINER)
-          try {
-            const { error: rpcErr } = await supabase.rpc('unsend_message', {
-              p_message_id: delId,
-              p_conversation_id: convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId)) ? convId : null,
-              p_text: targetMessageText || null,
-            });
-            if (rpcErr) {
-              logger.warn('[CHAT] RPC unsend_message notice:', rpcErr);
-            }
-          } catch (rpcEx) {}
+          if (!deletedPrimary) {
+            try {
+              const { error: rpcErr } = await supabase.rpc('unsend_message', {
+                p_message_id: delId,
+                p_conversation_id: convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId)) ? convId : null,
+                p_text: targetMessageText || null,
+              });
+              if (rpcErr) {
+                logger.warn('[CHAT] RPC unsend_message notice:', rpcErr);
+              } else {
+                deletedPrimary = true;
+              }
+            } catch (rpcEx) {}
+          }
         }
       }
 
-      // Direct content deletion as backup if client UUID differed from server UUID
-      if (convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
+      // Broadcast immediately once primary DB delete completes so recipient's open chat updates without lag
+      if (deletedPrimary) {
+        this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
+      }
+
+      // Direct content deletion ONLY as backup if primary UUID deletion did not succeed
+      if (!deletedPrimary && convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
         const textCandidates = new Set();
         if (targetMessageText) {
           textCandidates.add(targetMessageText);
@@ -2449,8 +2460,9 @@ export const chatService = {
         }
       }
 
-      // Broadcast permanent deletion after DB delete completes so remote fetches never see the deleted row
-      this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
+      if (!deletedPrimary) {
+        this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
+      }
 
       // 7. Update conversation last_message snippet and broadcast exact new state in real time
       if (convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
