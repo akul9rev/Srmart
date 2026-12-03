@@ -375,11 +375,19 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const [toastMessage, setToastMessage] = useState(null);
+  const toastTimerRef = useRef(null);
 
   const showToast = (msg) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 4000);
   };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const deletedMsgIdsRef = useRef(chatService.getUnsentMessageIds());
   const lastActiveConvIdRef = useRef(null);
@@ -2838,6 +2846,12 @@ export default function ChatDrawer({ onNavigate }) {
       return;
     }
 
+    if (file.size === 0) {
+      showToast('Selected image file is empty (0 bytes). Please choose a valid photo.');
+      try { e.target.value = ''; } catch {}
+      return;
+    }
+
     const MAX_FILE_SIZE = 15 * 1024 * 1024;
     if (file.size > MAX_FILE_SIZE) {
       showToast('Image size exceeds the 15 MB limit. Please select a smaller photo.');
@@ -5061,6 +5075,19 @@ export default function ChatDrawer({ onNavigate }) {
         )}
 
         </>
+        )}
+
+        {toastMessage && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="pointer-events-none absolute left-3 right-3 bottom-[76px] z-50 flex justify-center"
+          >
+            <div className="pointer-events-auto max-w-full px-3.5 py-2 rounded-xl bg-[#181b15]/95 border border-red-400/35 text-white text-xs font-medium shadow-xl backdrop-blur-md flex items-center gap-2">
+              <span className="text-[#70D100] font-bold">•</span>
+              <span className="break-words">{toastMessage}</span>
+            </div>
+          </div>
         )}
 
       </div>
