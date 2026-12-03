@@ -2911,8 +2911,8 @@ export default function ChatDrawer({ onNavigate }) {
               showToast("Couldn't upload photo. Please check your connection and try again.");
             } finally {
               setUploadingImage(false);
-              if (task.localPreviewUrl) {
-                // Safely delay revoking object URL so the preview transitions seamlessly to the uploaded image without flicker
+              if (uploadedUrl && task.localPreviewUrl) {
+                // Safely delay revoking object URL only after upload succeeded so failed Retry keeps its preview
                 setTimeout(() => {
                   try {
                     URL.revokeObjectURL(task.localPreviewUrl);
