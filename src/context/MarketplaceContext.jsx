@@ -1578,8 +1578,19 @@ export function MarketplaceProvider({ children }) {
 
   // Realtime cross-tab & multi-window instant synchronization
   useEffect(() => {
+    const recentSyncEvents = new Map();
     const applyIncomingListingSync = (data) => {
       if (!data || !data.action) return;
+      const dedupKey = `${data.action}:${data.listingId || data.listing?.id || ''}:${data.status || ''}:${data.ts || ''}`;
+      const nowTick = Date.now();
+      const prevTick = recentSyncEvents.get(dedupKey);
+      if (prevTick && nowTick - prevTick < 150) return;
+      recentSyncEvents.set(dedupKey, nowTick);
+      if (recentSyncEvents.size > 50) {
+        for (const [k, t] of recentSyncEvents.entries()) {
+          if (nowTick - t > 2000) recentSyncEvents.delete(k);
+        }
+      }
       if (data.action === 'INSERT' && data.listing) {
         setProducts((prev) => {
           if (prev.some((p) => p.id === data.listing.id || p.slug === data.listing.slug)) {

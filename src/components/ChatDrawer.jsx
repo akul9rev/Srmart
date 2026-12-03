@@ -416,6 +416,8 @@ export default function ChatDrawer({ onNavigate }) {
   );
 
   const currentConvId = activeConversationId || (activeChatProduct && !isOwnActiveProduct ? `draft-${activeChatProduct.id}` : null);
+  const currentConvIdRef = useRef(currentConvId);
+  currentConvIdRef.current = currentConvId;
   const lastKnownConvMapRef = useRef(new Map());
 
   const matchedConv =

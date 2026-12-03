@@ -316,8 +316,16 @@ export default function App() {
       }
     }
 
+    const bypassNextPopGuardRef = useRef(false);
+
     const handlePopState = () => {
       document.body.style.overflow = '';
+      if (bypassNextPopGuardRef.current) {
+        bypassNextPopGuardRef.current = false;
+        const bypassedPath = (window.location.pathname + window.location.search) || '/';
+        setCurrentPath(bypassedPath);
+        return;
+      }
       const exited = currentPathRef.current || window.location.pathname || '';
       try {
         sessionStorage.setItem('srmart_last_exited_path', exited);
@@ -383,8 +391,8 @@ export default function App() {
       if (navGuardRef.current) {
         const canLeave = navGuardRef.current(() => {
           document.body.style.overflow = '';
-          window.history.replaceState(null, '', nextPath);
-          setCurrentPath(nextPath);
+          bypassNextPopGuardRef.current = true;
+          window.history.back();
           if (isAuthTarget) {
             window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
             if (document.documentElement) document.documentElement.scrollTop = 0;
