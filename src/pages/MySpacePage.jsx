@@ -99,6 +99,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     };
   }, []);
   const fileInputRef = useRef(null);
+  const isDeletingRef = useRef(false);
 
   const handleNav = (path, e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
@@ -2036,7 +2037,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   type="button"
                   disabled={isDeleting}
                   onClick={async () => {
-                    if (!deleteModalItem || isDeleting) return;
+                    if (!deleteModalItem || isDeleting || isDeletingRef.current) return;
                     const itemSellerId = deleteModalItem.seller_id || deleteModalItem.seller?.id;
                     if (currentUser?.id && itemSellerId && String(itemSellerId) !== String(currentUser.id)) {
                       showToastNotice({
@@ -2049,10 +2050,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     }
                     const itemTitle = deleteModalItem.title || 'Item';
                     const itemId = deleteModalItem.id || deleteModalItem.slug;
+                    isDeletingRef.current = true;
                     setIsDeleting(true);
                     try {
                       await deleteListing(itemId);
                       setDeleteModalItem(null);
+                      isDeletingRef.current = false;
                       setIsDeleting(false);
                       showToastNotice({
                         type: 'success',
@@ -2062,6 +2065,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       }, 5000);
                     } catch (err) {
                       console.error('Error deleting listing:', err);
+                      isDeletingRef.current = false;
                       setIsDeleting(false);
                       showToastNotice({
                         type: 'error',
