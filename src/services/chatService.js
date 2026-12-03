@@ -2297,19 +2297,14 @@ export const chatService = {
       }
     }
 
-    // 3. Permanently remove any uploaded image attachment from Supabase Storage bucket 'listing-images'
+    // 3. Extract image attachment path (delete from storage non-blocking after DB delete + broadcast so live unsend is instant)
+    let imgUrlToDelete = null;
     if (targetMessageText) {
       try {
         const rawMatch = String(targetMessageText).match(/\[IMAGE:\s*([^\]]+)\]/);
         const parsed = this.parseMessageContent(targetMessageText);
-        const imgUrlToDelete = (parsed && parsed.imageUrl) ? parsed.imageUrl : (rawMatch ? rawMatch[1].trim() : null);
-        if (imgUrlToDelete) {
-          await deleteStorageFile(imgUrlToDelete, 'listing-images');
-          logger.info('[CHAT] Unsent chat image permanently purged from storage:', imgUrlToDelete);
-        }
-      } catch (storageErr) {
-        logger.warn('[CHAT] Notice deleting unsent chat image from storage:', storageErr);
-      }
+        imgUrlToDelete = (parsed && parsed.imageUrl) ? parsed.imageUrl : (rawMatch ? rawMatch[1].trim() : null);
+      } catch (storageErr) {}
     }
 
     // 4. Calculate remaining messages, snippet, timestamp, and unread count upfront
@@ -2462,6 +2457,12 @@ export const chatService = {
 
       if (!deletedPrimary) {
         this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
+      }
+
+      if (imgUrlToDelete) {
+        deleteStorageFile(imgUrlToDelete, 'listing-images').catch((storageErr) => {
+          logger.warn('[CHAT] Notice deleting unsent chat image from storage:', storageErr);
+        });
       }
 
       // 7. Update conversation last_message snippet and broadcast exact new state in real time
@@ -2787,9 +2788,11 @@ export const chatService = {
         'broadcast',
         { event: 'unsend_message' },
         (payload) => {
-          const targetId = payload?.payload?.messageId || payload?.messageId || payload?.id;
-          if (onDeleteMessage && targetId) {
-            onDeleteMessage({ id: String(targetId) });
+          const p = payload?.payload || payload;
+          const targetId = p?.messageId || p?.id;
+          const targetText = p?.targetText || null;
+          if (onDeleteMessage && (targetId || targetText)) {
+            onDeleteMessage({ id: targetId ? String(targetId) : '', targetText });
           }
         }
       )

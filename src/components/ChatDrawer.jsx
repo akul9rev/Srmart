@@ -1526,13 +1526,21 @@ export default function ChatDrawer({ onNavigate }) {
         },
         (deletedMsgRow) => {
           const targetId = deletedMsgRow?.id || deletedMsgRow?.messageId;
-          if (targetId) {
-            const strId = String(targetId);
-            deletedMsgIdsRef.current.add(strId);
-            chatService.rememberUnsentMessageId(strId);
+          const targetText = deletedMsgRow?.targetText || null;
+          const parsedTarget = targetText ? chatService.parseMessageContent(targetText) : null;
+          if (targetId || targetText) {
+            const strId = targetId ? String(targetId) : '';
+            if (strId) {
+              deletedMsgIdsRef.current.add(strId);
+              chatService.rememberUnsentMessageId(strId);
+            }
             chatService.invalidateMessagesCache(currentConvId);
             setActiveMessages((prev) => {
-              const remaining = prev.filter((m) => String(m.id) !== strId && String(m.clientMsgId) !== strId);
+              const remaining = prev.filter((m) => {
+                if (strId && (String(m.id) === strId || String(m.clientMsgId) === strId)) return false;
+                if (parsedTarget?.imageUrl && m.imageUrl === parsedTarget.imageUrl) return false;
+                return true;
+              });
               updateConvFromLastMessage(currentConvId, remaining, true);
               return remaining;
             });
@@ -1936,8 +1944,10 @@ export default function ChatDrawer({ onNavigate }) {
         if (matchesThisConv) {
           const unsentConvId = currentConvId || targetConvId;
           setActiveMessages((prev) => {
+            const parsedTarget = targetText ? chatService.parseMessageContent(targetText) : null;
             const remaining = prev.filter((m) => {
               if (String(m.id) === unsendId || (m.clientMsgId && String(m.clientMsgId) === unsendId)) return false;
+              if (parsedTarget?.imageUrl && m.imageUrl === parsedTarget.imageUrl) return false;
               if (targetText && (m.text === targetText || (chatService.parseMessageContent(m.text).text === targetText))) return false;
               return true;
             });
