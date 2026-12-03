@@ -52,6 +52,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [isPortrait, setIsPortrait] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
+  const submittingReportRef = useRef(false);
   const [isDescExpanded, setIsDescExpanded] = useState(false);
   const touchStartXRef = useRef(null);
   const touchStartYRef = useRef(null);
@@ -885,6 +886,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       return;
     }
 
+    if (submittingReport || submittingReportRef.current) return;
+    submittingReportRef.current = true;
     setSubmittingReport(true);
     try {
       const targetPayload = {
@@ -903,6 +906,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     } catch (err) {
       showToast(err?.message || "Couldn't submit the report. Please try again.");
     } finally {
+      submittingReportRef.current = false;
       setSubmittingReport(false);
     }
   };
@@ -1585,7 +1589,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
             {/* Thumbnail Row */}
             {!expiredSold && productImages.length > 1 && (
-              <div className={`flex gap-3 overflow-x-auto py-2 px-1.5 scrollbar-none ${isPortrait ? 'max-w-[500px] mx-auto' : ''}`}>
+              <div className={`flex gap-3 overflow-x-auto py-3 px-2.5 scrollbar-none ${isPortrait ? 'max-w-[500px] mx-auto' : ''}`}>
                 {productImages.map((img, idx) => (
                   <button
                     key={idx}
