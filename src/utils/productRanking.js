@@ -280,6 +280,11 @@ export function sortProducts(
 
   // Sort phase: compare lightweight precomputed numbers
   mapped.sort((a, b) => {
+    // 0. Mandatory availability tier: Available items always outrank Sold items
+    if (a.isAvailable !== b.isAvailable) {
+      return a.isAvailable ? -1 : 1;
+    }
+
     // 1. Score comparison (55-point recommendation model including freshness, launch boost, saves, and inquiries)
     if (b.score !== a.score) {
       return b.score - a.score;

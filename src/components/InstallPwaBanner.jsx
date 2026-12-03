@@ -196,7 +196,6 @@ export default function InstallPwaBanner() {
       attributes: true,
       attributeFilter: ['style'],
       childList: true,
-      subtree: true,
     });
     return () => observer.disconnect();
   }, []);

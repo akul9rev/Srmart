@@ -158,6 +158,7 @@ function ProductCardComponent({
     rawBrokerage === '0' ||
     rawBrokerage === undefined ||
     rawBrokerage === null ||
+    String(rawBrokerage).trim() === '' ||
     String(rawBrokerage).toLowerCase().includes('zero') ||
     String(rawBrokerage).toLowerCase().includes('no');
 

@@ -486,6 +486,8 @@ export default function BrowsePage({ onNavigate }) {
 
   const canLoadMore = Boolean(visibleProducts.length < browseProducts.length || hasMoreListings);
 
+  const pendingPaginationAppendRef = useRef(false);
+
   const handleLoadMore = async () => {
     if (isLoadingMore) return;
     const nextVisible = visibleCount + PAGE_SIZE;
@@ -494,7 +496,12 @@ export default function BrowsePage({ onNavigate }) {
       sessionStorage.setItem('srmart_browse_visible_count', String(nextVisible));
     } catch (e) {}
     if (hasMoreListings && (browseProducts.length < nextVisible || browseProducts.length - nextVisible < PAGE_SIZE)) {
-      await loadMoreListings();
+      pendingPaginationAppendRef.current = true;
+      try {
+        await loadMoreListings();
+      } catch (e) {
+        pendingPaginationAppendRef.current = false;
+      }
     }
   };
 
@@ -584,8 +591,9 @@ export default function BrowsePage({ onNavigate }) {
       // 2. Identify newly fetched pagination items
       const trulyNew = (freshSorted || []).filter((f) => f && f.id && !prevIds.has(String(f.id)));
       if (trulyNew.length > 0) {
-        // If user is paginating (visibleCount > prev.length or isLoadingMore), append to the bottom
-        if (visibleCount > prev.length || isLoadingMore) {
+        // If user is paginating (visibleCount > prev.length, isLoadingMore, or pending pagination append), append to the bottom
+        if (visibleCount > prev.length || isLoadingMore || pendingPaginationAppendRef.current) {
+          pendingPaginationAppendRef.current = false;
           hasChanges = true;
           return [...updatedPrev, ...trulyNew];
         }

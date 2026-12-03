@@ -1782,6 +1782,9 @@ export async function fetchServerRateLimit(email, type = 'recovery') {
         minutesLeft: data.minutes_left || 0,
       };
     }
+    if (error) {
+      throw error;
+    }
   } catch (e) {
     try {
       if (type === 'recovery') {
