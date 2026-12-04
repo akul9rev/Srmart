@@ -1,0 +1,237 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import { BOOST_PLANS, getActiveBoostInfo, startBoostCheckout } from '../services/paymentService';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
+
+const PLAN_ORDER = ['urgent', 'quick', 'spotlight'];
+
+const PLAN_BADGES = {
+  urgent: 'Best value for quick sales',
+  quick: 'Most popular',
+  spotlight: 'Maximum visibility',
+};
+
+/**
+ * Shared accessible modal allowing listing owners to choose a paid Boost plan
+ * and launch Razorpay Checkout cleanly from ProductDetailPage, MySpacePage, or PublishPage.
+ */
+export default function BoostListingModal({
+  isOpen,
+  listing,
+  user,
+  onClose,
+  onBoostSuccess,
+}) {
+  const modalRef = useRef(null);
+  const submittingRef = useRef(false);
+  const [selectedPlanId, setSelectedPlanId] = useState('quick');
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useModalFocusTrap(isOpen, modalRef, () => {
+    if (!submittingRef.current && !isProcessing) {
+      onClose?.();
+    }
+  });
+
+  useEffect(() => {
+    if (isOpen) {
+      setErrorMsg('');
+      setIsProcessing(false);
+      submittingRef.current = false;
+      const active = getActiveBoostInfo(listing);
+      setSelectedPlanId(active.isActive && active.tier ? active.tier : 'quick');
+    }
+  }, [isOpen, listing?.id]);
+
+  if (!isOpen || !listing || typeof document === 'undefined') return null;
+
+  const activeBoost = getActiveBoostInfo(listing);
+  const selectedPlan = BOOST_PLANS[selectedPlanId] || BOOST_PLANS.quick;
+  const thumbRaw =
+    listing.specifications?.coverViewImages?.[0] ||
+    listing.specifications?.coverViewImages?.['0'] ||
+    listing.cover_image_url ||
+    listing.coverImage ||
+    listing.specifications?.coverImage ||
+    (Array.isArray(listing.images) && (typeof listing.images[0] === 'string' ? listing.images[0] : listing.images[0]?.image_url)) ||
+    listing.image ||
+    '/images/placeholder.svg';
+
+  const handleCheckout = async () => {
+    if (submittingRef.current || isProcessing) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setErrorMsg("You're offline. Reconnect to start Razorpay checkout.");
+      return;
+    }
+
+    setErrorMsg('');
+    submittingRef.current = true;
+    setIsProcessing(true);
+
+    await startBoostCheckout({
+      listing,
+      planId: selectedPlan.id,
+      user,
+      onSuccess: (payload) => {
+        submittingRef.current = false;
+        setIsProcessing(false);
+        onBoostSuccess?.(payload, selectedPlan);
+        onClose?.();
+      },
+      onDismiss: () => {
+        submittingRef.current = false;
+        setIsProcessing(false);
+      },
+      onError: (err) => {
+        submittingRef.current = false;
+        setIsProcessing(false);
+        setErrorMsg(err?.message || 'Could not complete Boost payment. Please try again.');
+      },
+    });
+  };
+
+  return createPortal(
+    <div
+      ref={modalRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="boost-listing-modal-title"
+      className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fadeIn overflow-y-auto"
+      onClick={() => {
+        if (!submittingRef.current && !isProcessing) onClose?.();
+      }}
+    >
+      <div
+        className="bg-[#0f110d] text-white border border-white/15 rounded-[24px] p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4 my-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="flex items-center gap-2">
+            <span className="w-7 h-7 rounded-full bg-[#70D100]/15 border border-[#70D100]/40 text-[#70D100] flex items-center justify-center text-sm">
+              ⚡
+            </span>
+            <h3 id="boost-listing-modal-title" className="font-unica text-xl text-white uppercase tracking-wider">
+              {activeBoost.isActive ? 'Upgrade or Renew Boost' : 'Boost Listing'}
+            </h3>
+          </div>
+          <button
+            type="button"
+            disabled={isProcessing}
+            onClick={() => onClose?.()}
+            className="text-white/50 hover:text-white p-1.5 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm disabled:opacity-40"
+            aria-label="Close"
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Listing Summary */}
+        <div className="flex items-center gap-3 p-3 rounded-xl bg-[#171914] border border-white/10">
+          <img
+            src={getOptimizedImageUrl(thumbRaw)}
+            alt={listing.title || 'Listing'}
+            className="w-12 h-12 rounded-lg object-cover border border-white/10 shrink-0"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = '/images/placeholder.svg';
+            }}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs sm:text-sm font-semibold text-white truncate">{listing.title}</p>
+            <p className="text-xs font-unica text-[#70D100]">
+              ₹{(Number.isFinite(Number(listing.price)) ? Number(listing.price) : 0).toLocaleString('en-IN')}
+            </p>
+          </div>
+        </div>
+
+        {activeBoost.isActive && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#70D100]/10 border border-[#70D100]/30 text-xs text-[#70D100] flex items-center justify-between gap-2">
+            <span className="font-semibold">
+              {activeBoost.plan.name} active
+            </span>
+            <span className="text-[11px] text-white/70 font-mono">
+              Until {new Date(activeBoost.boostedUntilMs).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+            </span>
+          </div>
+        )}
+
+        {/* Plan Selector */}
+        <div className="space-y-2.5" role="radiogroup" aria-label="Select a boost plan">
+          {PLAN_ORDER.map((planKey) => {
+            const plan = BOOST_PLANS[planKey];
+            const selected = selectedPlanId === plan.id;
+            return (
+              <button
+                key={plan.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setSelectedPlanId(plan.id);
+                  if (errorMsg) setErrorMsg('');
+                }}
+                className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                  selected
+                    ? 'bg-[#70D100]/15 border-[#70D100] shadow-[0_0_20px_rgba(112,209,0,0.12)]'
+                    : 'bg-[#171914] border-white/10 hover:border-white/25'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-white">{plan.name}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 font-mono">
+                        {plan.durationLabel}
+                      </span>
+                      {plan.id === 'quick' && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#70D100] text-black font-bold uppercase tracking-wider">
+                          {PLAN_BADGES[plan.id]}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-white/65 mt-1 leading-relaxed">{plan.description}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="font-unica text-xl text-[#70D100]">₹{plan.priceInr}</span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {errorMsg && (
+          <div role="alert" className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-200 leading-relaxed">
+            {errorMsg}
+          </div>
+        )}
+
+        <p className="text-[11px] text-white/45 leading-relaxed">
+          Processed securely in INR via Razorpay (UPI, Cards, NetBanking). Boosts activate immediately upon confirmation and are non-refundable once applied.
+        </p>
+
+        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-white/10">
+          <button
+            type="button"
+            disabled={isProcessing}
+            onClick={() => onClose?.()}
+            className="px-4 py-2.5 rounded-full text-white/70 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={isProcessing}
+            onClick={handleCheckout}
+            className="px-5 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+          >
+            <span>{isProcessing ? 'Opening Checkout...' : `Pay ₹${selectedPlan.priceInr} & Boost`}</span>
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}

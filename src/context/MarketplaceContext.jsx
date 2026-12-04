@@ -483,6 +483,8 @@ export function MarketplaceProvider({ children }) {
       if (a.isEdited !== b.isEdited) return false;
       if (a.lastUpdated !== b.lastUpdated) return false;
       if (a.updated_at !== b.updated_at) return false;
+      if (a.boost_tier !== b.boost_tier) return false;
+      if (a.boosted_until !== b.boosted_until) return false;
       const aImgs = a.images ? a.images.length : (a.image ? 1 : 0);
       const bImgs = b.images ? b.images.length : (b.image ? 1 : 0);
       if (aImgs !== bImgs) return false;
@@ -6240,6 +6242,61 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
+  /**
+   * Synchronizes verified Razorpay Boost state locally across cards, session feed, caches, and tabs.
+   */
+  const applyListingBoost = (listingId, { boostTier, boostedUntil } = {}) => {
+    if (!listingId || !boostTier) return;
+    const strTarget = String(listingId).toLowerCase();
+    const targetListing = products.find(
+      (p) => p && (String(p.id).toLowerCase() === strTarget || (p.slug && String(p.slug).toLowerCase() === strTarget))
+    );
+    const ownerId = targetListing?.seller?.id || targetListing?.seller_id;
+    if (ownerId && currentUser?.id && String(ownerId).toLowerCase() !== String(currentUser.id).toLowerCase()) {
+      return;
+    }
+
+    const patchItem = (p) => {
+      if (!p) return p;
+      const matches =
+        String(p.id || '').toLowerCase() === strTarget ||
+        (p.slug && String(p.slug).toLowerCase() === strTarget);
+      if (!matches) return p;
+      return {
+        ...p,
+        boost_tier: boostTier,
+        boosted_until: boostedUntil || p.boosted_until || null,
+        updated_at: new Date().toISOString(),
+      };
+    };
+
+    setProducts((prev) => {
+      const next = (prev || []).map(patchItem);
+      saveProductsToLocalStorage(next);
+      return next;
+    });
+
+    setSessionFeedProducts((prev) => {
+      if (!Array.isArray(prev) || prev.length === 0) return prev;
+      return prev.map(patchItem);
+    });
+
+    const canonicalId = targetListing?.id || listingId;
+    const canonicalSlug = targetListing?.slug;
+    listingService.invalidateListingCache(canonicalId);
+    if (canonicalSlug) listingService.invalidateListingCache(canonicalSlug);
+    evictEdgeListingCache([canonicalId, canonicalSlug].filter(Boolean)).catch(() => { });
+    broadcastMarketplaceEvent({
+      action: 'UPDATE',
+      listing: {
+        id: canonicalId,
+        ...(canonicalSlug ? { slug: canonicalSlug } : {}),
+        boost_tier: boostTier,
+        boosted_until: boostedUntil || null,
+      },
+    });
+  };
+
   const deleteListing = async (listingId, options = {}) => {
     const target = products.find((p) => p.id === listingId || p.slug === listingId);
     const targetId = target?.id || listingId;
@@ -7353,6 +7410,7 @@ export function MarketplaceProvider({ children }) {
         toggleSaveProduct,
         toggleSoldStatus,
         updateProduct,
+        applyListingBoost,
         deleteListing,
         getProductBySlug,
         activeChatProduct,

@@ -3,6 +3,7 @@ import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { preloadRoute } from '../App';
 import { getCachedProfile } from '../context/MarketplaceContext';
+import { getActiveBoostInfo } from '../services/paymentService';
 
 function ProductCardComponent({
   product,
@@ -43,7 +44,7 @@ function ProductCardComponent({
 
   const isSaved = Boolean(propIsSaved);
   const isOwner = Boolean(propIsOwner);
-  const isSold = product?.status === 'sold';
+  const isSold = product?.status === 'sold' || product?.status === 'archived';
   const isUnavailable = product?.status === 'deleted' || product?.status === 'hidden' || product?.status === 'unavailable' || Boolean(product?.isDeleted);
   const isInactive = isSold || isUnavailable;
 
@@ -148,7 +149,8 @@ function ProductCardComponent({
     (product?.specifications?.seller_department && product.specifications.seller_department !== 'Engineering' && product.specifications.seller_department !== '—' ? product.specifications.seller_department : null) ||
     (product?.seller?.department && product.seller.department !== 'Engineering' ? product.seller.department : '—');
 
-  // Flat Deals special tags
+  const boostInfo = getActiveBoostInfo(product);
+  const isSpotlight = boostInfo.isActive && boostInfo.tier === 'spotlight';
   const isFlatDeal = product.category === 'Flat Deals';
   const safePrice = Number.isFinite(Number(product?.price)) ? Number(product.price) : 0;
 
@@ -187,7 +189,11 @@ function ProductCardComponent({
         if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
       }}
       onClick={handleClick}
-      className={`group relative rounded-[16px] md:rounded-[22px] bg-[#171914] border border-white/10 p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${isUnavailable ? "cursor-default opacity-75" : "md:hover:border-[#70D100]/60 md:hover:-translate-y-1 shadow-lg md:hover:shadow-2xl cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`}
+      className={`group relative rounded-[16px] md:rounded-[22px] bg-[#171914] p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
+        isSpotlight && !isUnavailable
+          ? 'border-2 border-[#70D100]/75 shadow-[0_0_24px_rgba(112,209,0,0.18)]'
+          : 'border border-white/10'
+      } ${isUnavailable ? "cursor-default opacity-75" : "md:hover:border-[#70D100]/60 md:hover:-translate-y-1 shadow-lg md:hover:shadow-2xl cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`}
     >
       {/* Radial Ambient Glow on Hover */}
       <div 
@@ -229,6 +235,21 @@ function ProductCardComponent({
                 {isSold ? 'Sold Out' : 'Deleted'}
               </span>
             </div>
+          )}
+
+          {/* Active Boost Badge (Urgent / Boosted / Spotlight) */}
+          {boostInfo.isActive && !isInactive && (
+            <span
+              className={`absolute top-2 left-2 md:top-3 md:left-3 z-20 px-2 py-0.5 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider shadow-md pointer-events-none select-none ${
+                boostInfo.tier === 'urgent'
+                  ? 'bg-amber-400 text-black'
+                  : boostInfo.tier === 'spotlight'
+                    ? 'bg-gradient-to-r from-[#70D100] to-amber-300 text-black'
+                    : 'bg-[#70D100] text-black'
+              }`}
+            >
+              {boostInfo.tier === 'urgent' ? 'Urgent' : boostInfo.tier === 'spotlight' ? 'Spotlight' : 'Boosted'}
+            </span>
           )}
 
           {/* Minimal Save / Heart Button */}
@@ -470,6 +491,8 @@ function areCardsEqual(prevProps, nextProps) {
     (pA.brokerage ?? pA.specifications?.brokerage) === (pB.brokerage ?? pB.specifications?.brokerage) &&
     (pA.peopleCount ?? pA.specifications?.peopleCount) === (pB.peopleCount ?? pB.specifications?.peopleCount) &&
     pA.brand === pB.brand &&
+    pA.boost_tier === pB.boost_tier &&
+    pA.boosted_until === pB.boosted_until &&
     pA.photos_purged === pB.photos_purged &&
     pA.specifications?.photos_purged === pB.specifications?.photos_purged &&
     pA.seller?.name === pB.seller?.name &&

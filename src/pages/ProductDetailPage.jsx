@@ -8,6 +8,8 @@ import { normalizeError } from '../utils/errorHandler';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import ImageLightboxModal from '../components/ImageLightboxModal';
+import BoostListingModal from '../components/BoostListingModal';
+import { getActiveBoostInfo } from '../services/paymentService';
 import { supabase } from '../lib/supabaseClient';
 
 export default function ProductDetailPage({ slug, onNavigate }) {
@@ -19,6 +21,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     toggleSaveProduct,
     toggleSoldStatus,
     updateProduct,
+    applyListingBoost,
     deleteListing,
     openChatForProduct,
     submitReport,
@@ -47,6 +50,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [toastMessage, setToastMessage] = useState(null);
   const [confirmSoldModalOpen, setConfirmSoldModalOpen] = useState(false);
   const [confirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
+  const [boostModalOpen, setBoostModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMarkingSold, setIsMarkingSold] = useState(false);
   const isMarkingSoldRef = useRef(false);
@@ -247,6 +251,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           status: liveProduct?.status || asyncProduct.status,
           sold_at: liveProduct?.sold_at !== undefined ? liveProduct.sold_at : asyncProduct.sold_at,
           auto_delete_at: liveProduct?.auto_delete_at !== undefined ? liveProduct.auto_delete_at : asyncProduct.auto_delete_at,
+          boost_tier: liveProduct?.boost_tier || asyncProduct.boost_tier || null,
+          boosted_until: liveProduct?.boosted_until || asyncProduct.boosted_until || null,
           photos_purged: liveProduct?.photos_purged !== undefined ? liveProduct.photos_purged : asyncProduct.photos_purged,
           isDeleted: Boolean(asyncProduct.isDeleted || liveProduct?.isDeleted),
         }
@@ -1343,6 +1349,27 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         onIndexChange={setSelectedImageIndex}
       />
 
+      {/* BOOST LISTING MODAL (Razorpay Checkout) */}
+      <BoostListingModal
+        isOpen={boostModalOpen}
+        listing={product}
+        user={currentUser}
+        onClose={() => setBoostModalOpen(false)}
+        onBoostSuccess={(payload, plan) => {
+          const boostTier = payload?.boostTier || plan?.id;
+          const boostedUntil = payload?.boostedUntil || null;
+          setAsyncProduct((prev) =>
+            prev
+              ? { ...prev, boost_tier: boostTier, boosted_until: boostedUntil, updated_at: new Date().toISOString() }
+              : prev
+          );
+          if (typeof applyListingBoost === 'function') {
+            applyListingBoost(product?.id, { boostTier, boostedUntil });
+          }
+          showToast(`${plan?.name || 'Boost'} activated for your listing!`);
+        }}
+      />
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Mobile Quick Back Navigation */}
@@ -1669,6 +1696,24 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   </button>
                 )}
 
+                {(() => {
+                  const activeBoost = getActiveBoostInfo(product);
+                  if (!activeBoost.isActive) return null;
+                  return (
+                    <span
+                      className={`px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[10px] lg:text-[11px] font-bold uppercase tracking-wider border ${
+                        activeBoost.tier === 'urgent'
+                          ? 'bg-amber-400/20 text-amber-300 border-amber-400/40'
+                          : activeBoost.tier === 'spotlight'
+                            ? 'bg-gradient-to-r from-[#70D100]/25 to-amber-400/25 text-[#70D100] border-[#70D100]/50'
+                            : 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/40'
+                      }`}
+                    >
+                      {activeBoost.tier === 'urgent' ? 'Urgent' : activeBoost.tier === 'spotlight' ? 'Spotlight' : 'Boosted'}
+                    </span>
+                  );
+                })()}
+
                 <span className={`px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[11px] lg:text-xs font-semibold uppercase tracking-wider border ${
                   isSold 
                     ? 'bg-red-500/20 text-red-400 border-red-500/40' 
@@ -1895,6 +1940,29 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                         <span>Delete</span>
                       </button>
                     </div>
+
+                    {!isSold && !expiredSold && (() => {
+                      const activeBoost = getActiveBoostInfo(product);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setBoostModalOpen(true)}
+                          className={`w-full py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
+                            activeBoost.isActive
+                              ? 'bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border-[#70D100]/40'
+                              : 'bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border-amber-400/40'
+                          }`}
+                          title="Boost listing visibility"
+                        >
+                          <span>⚡</span>
+                          <span>
+                            {activeBoost.isActive
+                              ? `${activeBoost.plan.name} Active • Extend Boost`
+                              : 'Boost Listing (From ₹9)'}
+                          </span>
+                        </button>
+                      );
+                    })()}
                   </div>
                 ) : (
                   <div className="flex items-center gap-2">
@@ -1967,42 +2035,67 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
                 {/* Action Buttons Row */}
                 {isOwner ? (
-                  <div className="flex gap-2.5">
-                    {!(isSold && expiredSold) && (
+                  <div className="space-y-2.5">
+                    <div className="flex gap-2.5">
+                      {!(isSold && expiredSold) && (
+                        <button
+                          onClick={handleEditListing}
+                          className="flex-1 py-3 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                          title="Edit listing details"
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                          </svg>
+                          <span>Edit</span>
+                        </button>
+                      )}
+
+                      {!(isSold && expiredSold) && (
+                        <button
+                          onClick={() => setConfirmSoldModalOpen(true)}
+                          className="flex-1 py-3 bg-white/5 text-white/90 hover:text-white border border-white/20 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                          title="Mark item status"
+                        >
+                          <span>{isSold ? 'Re-List' : 'Mark Sold'}</span>
+                        </button>
+                      )}
+
                       <button
-                        onClick={handleEditListing}
-                        className="flex-1 py-3 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                        title="Edit listing details"
+                        onClick={() => setConfirmDeleteModalOpen(true)}
+                        className={`${isSold && expiredSold ? 'w-full py-3.5 rounded-[39px]' : 'px-4 py-3 rounded-[39px]'} bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5`}
+                        title="Delete listing permanently"
                       >
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                         </svg>
-                        <span>Edit</span>
+                        <span>Delete</span>
                       </button>
-                    )}
+                    </div>
 
-                    {!(isSold && expiredSold) && (
-                      <button
-                        onClick={() => setConfirmSoldModalOpen(true)}
-                        className="flex-1 py-3 bg-white/5 text-white/90 hover:text-white border border-white/20 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                        title="Mark item status"
-                      >
-                        <span>{isSold ? 'Re-List' : 'Mark Sold'}</span>
-                      </button>
-                    )}
-
-                    <button
-                      onClick={() => setConfirmDeleteModalOpen(true)}
-                      className={`${isSold && expiredSold ? 'w-full py-3.5 rounded-[39px]' : 'px-4 py-3 rounded-[39px]'} bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5`}
-                      title="Delete listing permanently"
-                    >
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <polyline points="3 6 5 6 21 6" />
-                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                      </svg>
-                      <span>Delete</span>
-                    </button>
+                    {!isSold && !expiredSold && (() => {
+                      const activeBoost = getActiveBoostInfo(product);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setBoostModalOpen(true)}
+                          className={`w-full py-3 rounded-[39px] text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 border ${
+                            activeBoost.isActive
+                              ? 'bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border-[#70D100]/40'
+                              : 'bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border-amber-400/40'
+                          }`}
+                          title="Boost listing visibility"
+                        >
+                          <span>⚡</span>
+                          <span>
+                            {activeBoost.isActive
+                              ? `${activeBoost.plan.name} Active • Extend Boost`
+                              : 'Boost Listing (From ₹9)'}
+                          </span>
+                        </button>
+                      );
+                    })()}
                   </div>
                 ) : (
                   <div className="flex gap-3">

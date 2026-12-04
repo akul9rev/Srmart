@@ -14,6 +14,33 @@ function setBoundedCache(map, key, value, maxSize = 100) {
   map.set(key, value);
 }
 
+let supportsBoostColumns = true;
+
+function isMissingBoostColumnError(error) {
+  if (!error) return false;
+  const msg = String(error.message || error.details || error.hint || '');
+  return (
+    String(error.code || '') === '42703' ||
+    /boosted_until|boost_tier/i.test(msg)
+  );
+}
+
+function withBoostColumns(fields) {
+  if (!supportsBoostColumns) return fields;
+  const trimmed = String(fields || '').trim();
+  if (trimmed.includes('boosted_until')) return trimmed;
+  return `${trimmed}, boosted_until, boost_tier`;
+}
+
+async function runWithBoostColumnFallback(buildQuery) {
+  let result = await buildQuery(true);
+  if (result?.error && supportsBoostColumns && isMissingBoostColumnError(result.error)) {
+    supportsBoostColumns = false;
+    result = await buildQuery(false);
+  }
+  return result;
+}
+
 const LISTING_DETAIL_FIELDS =
   'id, seller_id, slug, title, price, category, condition, description, pickup_location, negotiable, status, sold_at, auto_delete_at, specifications, cover_image_url, created_at, updated_at,' +
   ' images:listing_images ( image_url, sort_order ), seller:profiles!seller_id!left ( id, full_name, year_of_study, department, avatar_url )';
@@ -317,10 +344,7 @@ export const listingService = {
         const from = (page - 1) * limit;
         const to = from + limit - 1;
 
-        let query = supabase
-          .from('listings')
-          .select(
-            `
+        const LIST_FEED_FIELDS = `
             id,
             seller_id,
             slug,
@@ -347,50 +371,52 @@ export const listingService = {
               department,
               avatar_url
             )
-          `,
-            { count: 'exact' }
-          );
+          `;
 
-        // Status Filter (defaults to 'available' only so sold items do not inflate catalog count)
-        if (status) {
-          if (Array.isArray(status)) {
-            query = query.in('status', status);
-          } else if (status !== 'all') {
-            query = query.eq('status', status);
-          }
-        } else {
-          query = query.eq('status', 'available');
-        }
+        const { data, error, count } = await runWithBoostColumnFallback(() => {
+          let query = supabase
+            .from('listings')
+            .select(withBoostColumns(LIST_FEED_FIELDS), { count: 'exact' });
 
-        // Filter by Category
-        if (category && category !== 'All') {
-          if (category === 'Books' || category === 'Textbooks & Notes') {
-            query = query.in('category', ['Books', 'Textbooks & Notes']);
+          // Status Filter (defaults to 'available' only so sold items do not inflate catalog count)
+          if (status) {
+            if (Array.isArray(status)) {
+              query = query.in('status', status);
+            } else if (status !== 'all') {
+              query = query.eq('status', status);
+            }
           } else {
-            query = query.eq('category', category);
+            query = query.eq('status', 'available');
           }
-        }
 
-        // Filter by Search Query (targets pg_trgm GIN indexed columns: title, short_description, category)
-        if (searchQuery && searchQuery.trim()) {
-          const q = searchQuery.trim().replace(/[,()"'\\;%]/g, ' ').replace(/\s+/g, ' ').trim();
-          if (q) {
-            query = query.or(`title.ilike.%${q}%,short_description.ilike.%${q}%,category.ilike.%${q}%`);
+          // Filter by Category
+          if (category && category !== 'All') {
+            if (category === 'Books' || category === 'Textbooks & Notes') {
+              query = query.in('category', ['Books', 'Textbooks & Notes']);
+            } else {
+              query = query.eq('category', category);
+            }
           }
-        }
 
-        // Apply Sorting (explicitly placing NULL prices last so null rows don't hijack top spots)
-        if (sortBy === 'price-asc') {
-          query = query.order('price', { ascending: true, nullsFirst: false });
-        } else if (sortBy === 'price-desc') {
-          query = query.order('price', { ascending: false, nullsFirst: false });
-        } else {
-          query = query.order('created_at', { ascending: false, nullsFirst: false });
-        }
+          // Filter by Search Query (targets pg_trgm GIN indexed columns: title, short_description, category)
+          if (searchQuery && searchQuery.trim()) {
+            const q = searchQuery.trim().replace(/[,()"'\\;%]/g, ' ').replace(/\s+/g, ' ').trim();
+            if (q) {
+              query = query.or(`title.ilike.%${q}%,short_description.ilike.%${q}%,category.ilike.%${q}%`);
+            }
+          }
 
-        query = query.order('id', { ascending: true }).range(from, to);
+          // Apply Sorting (explicitly placing NULL prices last so null rows don't hijack top spots)
+          if (sortBy === 'price-asc') {
+            query = query.order('price', { ascending: true, nullsFirst: false });
+          } else if (sortBy === 'price-desc') {
+            query = query.order('price', { ascending: false, nullsFirst: false });
+          } else {
+            query = query.order('created_at', { ascending: false, nullsFirst: false });
+          }
 
-        const { data, error, count } = await query;
+          return query.order('id', { ascending: true }).range(from, to);
+        });
         if (error) throw error;
 
         // Transform DB snake_case to frontend camelCase
@@ -432,11 +458,7 @@ export const listingService = {
 
       const data = [];
       const syncEnd = new Date().toISOString();
-      for (let offset = 0; ; offset += 100) {
-        const { data: batch, error } = await supabase
-        .from('listings')
-        .select(
-          `
+      const DELTA_FEED_FIELDS = `
           id,
           seller_id,
           slug,
@@ -463,11 +485,16 @@ export const listingService = {
             department,
             avatar_url
           )
-        `
-        )
-        .gt('updated_at', sinceTimestamp)
-        .order('updated_at', { ascending: true }).order('id')
-        .lte('updated_at', syncEnd).range(offset, offset + 99);
+        `;
+      for (let offset = 0; ; offset += 100) {
+        const { data: batch, error } = await runWithBoostColumnFallback(() =>
+          supabase
+            .from('listings')
+            .select(withBoostColumns(DELTA_FEED_FIELDS))
+            .gt('updated_at', sinceTimestamp)
+            .order('updated_at', { ascending: true }).order('id')
+            .lte('updated_at', syncEnd).range(offset, offset + 99)
+        );
 
         if (error) throw error;
         data.push(...(batch || []));
@@ -685,10 +712,7 @@ export const listingService = {
 
     const fetchPromise = (async () => {
       try {
-        const { data, error } = await supabase
-          .from('listings')
-          .select(
-            `
+        const MY_LISTINGS_FIELDS = `
             id,
             seller_id,
             slug,
@@ -711,12 +735,16 @@ export const listingService = {
             brokerage:specifications->>brokerage,
             peopleCount:specifications->>peopleCount,
             brand:specifications->>brand
-          `
-          )
-          .eq('seller_id', sellerId)
-          .not('status', 'in', '("deleted","hidden")')
-          .order('created_at', { ascending: false })
-          .limit(60);
+          `;
+        const { data, error } = await runWithBoostColumnFallback(() =>
+          supabase
+            .from('listings')
+            .select(withBoostColumns(MY_LISTINGS_FIELDS))
+            .eq('seller_id', sellerId)
+            .not('status', 'in', '("deleted","hidden")')
+            .order('created_at', { ascending: false })
+            .limit(60)
+        );
 
         if (error) throw error;
         const transformed = (data || []).map((row) => listingService.transformListing(row));
@@ -800,17 +828,19 @@ export const listingService = {
 
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
 
-        let query = supabase
-          .from('listings')
-          .select(LISTING_DETAIL_FIELDS);
+        const { data, error } = await runWithBoostColumnFallback(() => {
+          let query = supabase
+            .from('listings')
+            .select(withBoostColumns(LISTING_DETAIL_FIELDS));
 
-        if (isUuid) {
-          query = query.or(`slug.eq.${cleanSlug},id.eq.${cleanSlug}`);
-        } else {
-          query = query.eq('slug', cleanSlug);
-        }
+          if (isUuid) {
+            query = query.or(`slug.eq.${cleanSlug},id.eq.${cleanSlug}`);
+          } else {
+            query = query.eq('slug', cleanSlug);
+          }
 
-        const { data, error } = await query.maybeSingle();
+          return query.maybeSingle();
+        });
 
         if (error) throw error;
         const transformed = data ? listingService.transformListing(data) : null;
@@ -878,10 +908,7 @@ export const listingService = {
           } catch (edgeErr) { }
         }
 
-        let query = supabase
-          .from('listings')
-          .select(
-            `
+        const RELATED_FIELDS = `
             id,
             seller_id,
             slug,
@@ -903,30 +930,35 @@ export const listingService = {
               avatar_url,
               department
             )
-          `
-          );
+          `;
 
-        if (category === 'Books' || category === 'Textbooks & Notes') {
-          query = query.in('category', ['Books', 'Textbooks & Notes']);
-        } else {
-          query = query.eq('category', category);
-        }
+        const { data, error } = await runWithBoostColumnFallback(() => {
+          let query = supabase
+            .from('listings')
+            .select(withBoostColumns(RELATED_FIELDS));
 
-        query = query
-          .eq('status', 'available')
-          .order('created_at', { ascending: false })
-          .limit(limit + 4);
-
-        if (excludeId) {
-          const cleanExclude = String(excludeId).trim();
-          if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanExclude)) {
-            query = query.neq('id', cleanExclude);
+          if (category === 'Books' || category === 'Textbooks & Notes') {
+            query = query.in('category', ['Books', 'Textbooks & Notes']);
           } else {
-            query = query.neq('slug', cleanExclude);
+            query = query.eq('category', category);
           }
-        }
 
-        const { data, error } = await query;
+          query = query
+            .eq('status', 'available')
+            .order('created_at', { ascending: false })
+            .limit(limit + 4);
+
+          if (excludeId) {
+            const cleanExclude = String(excludeId).trim();
+            if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanExclude)) {
+              query = query.neq('id', cleanExclude);
+            } else {
+              query = query.neq('slug', cleanExclude);
+            }
+          }
+
+          return query;
+        });
         if (error) {
           console.warn('Error fetching related listings:', error);
           return [];
@@ -2312,6 +2344,8 @@ export const listingService = {
       status: row.status,
       sold_at: row.sold_at || null,
       auto_delete_at: row.auto_delete_at || null,
+      boosted_until: row.boosted_until || null,
+      boost_tier: row.boost_tier || null,
       photos_purged: isPastGrace,
     };
   },

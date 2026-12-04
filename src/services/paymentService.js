@@ -24,6 +24,43 @@ export const BOOST_PLANS = {
   },
 };
 
+export const BOOST_PLAN_PRIORITY = {
+  spotlight: 2,
+  quick: 1,
+  urgent: 0,
+};
+
+/**
+ * Evaluates whether a listing currently has an active, non-expired paid boost.
+ */
+export function getActiveBoostInfo(listing, nowMs = Date.now()) {
+  if (!listing || typeof listing !== 'object') {
+    return { isActive: false, tier: null, plan: null, boostedUntilMs: null };
+  }
+  const status = String(listing.status || 'available').toLowerCase().trim();
+  if (status !== 'available' || listing.isSold || listing.sold_at || listing.isDeleted) {
+    return { isActive: false, tier: null, plan: null, boostedUntilMs: null };
+  }
+  const rawUntil = listing.boosted_until || listing.boostedUntil || null;
+  const rawTier = listing.boost_tier || listing.boostTier || null;
+  if (!rawUntil || !rawTier) {
+    return { isActive: false, tier: null, plan: null, boostedUntilMs: null };
+  }
+  const tier = String(rawTier).toLowerCase().trim();
+  const plan = BOOST_PLANS[tier] || null;
+  const untilMs = new Date(rawUntil).getTime();
+  if (!plan || !Number.isFinite(untilMs) || untilMs <= nowMs) {
+    return { isActive: false, tier: null, plan: null, boostedUntilMs: null };
+  }
+  return {
+    isActive: true,
+    tier,
+    plan,
+    boostedUntilMs: untilMs,
+    badgeLabel: tier === 'spotlight' ? 'Spotlight' : tier === 'quick' ? 'Boosted' : 'Urgent',
+  };
+}
+
 let razorpayLoaderPromise = null;
 
 /**
@@ -52,7 +89,8 @@ export function loadRazorpayCheckoutScript() {
 /**
  * Starts Razorpay checkout for a listing boost via /api/razorpay/create-order & verify-payment.
  */
-export async function startBoostCheckout({ listing, planId, user, onSuccess, onError }) {
+export async function startBoostCheckout({ listing, planId, user, onSuccess, onError, onDismiss }) {
+  let settled = false;
   try {
     if (!listing?.id || !BOOST_PLANS[planId]) {
       throw new Error('Invalid listing or boost plan.');
@@ -101,7 +139,17 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
       theme: {
         color: '#70D100',
       },
+      modal: {
+        ondismiss: () => {
+          if (!settled) {
+            settled = true;
+            onDismiss?.();
+          }
+        },
+      },
       handler: async (response) => {
+        if (settled) return;
+        settled = true;
         try {
           const { data: freshSessionData } = await supabase.auth.getSession();
           const freshToken = freshSessionData?.session?.access_token || accessToken;
@@ -131,12 +179,17 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
     });
 
     rzp.on('payment.failed', (failure) => {
+      if (settled) return;
+      settled = true;
       const msg = failure?.error?.description || 'Payment failed or was cancelled.';
       onError?.(new Error(msg));
     });
 
     rzp.open();
   } catch (err) {
-    onError?.(err);
+    if (!settled) {
+      settled = true;
+      onError?.(err);
+    }
   }
 }

@@ -6,7 +6,9 @@ import { compressImage } from '../utils/imageCompressor';
 import ImageCropModal from '../components/ImageCropModal';
 import ImageLightboxModal from '../components/ImageLightboxModal';
 import CoverViewModal from '../components/CoverViewModal';
+import BoostListingModal from '../components/BoostListingModal';
 import AppSelect from '../components/AppSelect';
+import { getActiveBoostInfo } from '../services/paymentService';
 import { useSEO } from '../hooks/useSEO';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { normalizeError } from '../utils/errorHandler';
@@ -73,7 +75,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     noindex: true,
   });
 
-  const { addProduct, updateProduct, currentUser } = marketplace;
+  const { addProduct, updateProduct, applyListingBoost, currentUser } = marketplace;
   const MAX_IMAGES = 5;
   const [editingItem, setEditingItem] = useState(null);
 
@@ -168,6 +170,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   const previewTouchStartYRef = React.useRef(null);
   const [errors, setErrors] = useState({});
   const [publishedItem, setPublishedItem] = useState(null);
+  const [boostPublishedModalOpen, setBoostPublishedModalOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [hasRestoredDraft, setHasRestoredDraft] = useState(() => Boolean(initialDraft && (initialDraft.title || initialDraft.category || initialDraft.price || (initialDraft.images && initialDraft.images.length > 0))));
   const [editLoadError, setEditLoadError] = useState('');
@@ -767,6 +770,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   };
 
   const handleSellAnotherItem = () => {
+    setBoostPublishedModalOpen(false);
     setPublishedItem(null);
     setEditingItem(null);
     initialEditSnapshotRef.current = null;
@@ -2008,8 +2012,50 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                 <span>+ Sell Another Item</span>
               </button>
             </div>
+
+            {/* Optional Post-Publish Boost Upgrade */}
+            {publishedItem.status !== 'sold' && (() => {
+              const activeBoost = getActiveBoostInfo(publishedItem);
+              return (
+                <div className="mt-4 pt-4 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setBoostPublishedModalOpen(true)}
+                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 border ${
+                      activeBoost.isActive
+                        ? 'bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border-[#70D100]/40'
+                        : 'bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border-amber-400/40'
+                    }`}
+                  >
+                    <span>⚡</span>
+                    <span>
+                      {activeBoost.isActive
+                        ? `${activeBoost.plan.name} Active • Manage Boost`
+                        : 'Sell Faster — Boost Listing (From ₹9)'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         </div>
+
+        <BoostListingModal
+          isOpen={boostPublishedModalOpen}
+          listing={publishedItem}
+          user={currentUser}
+          onClose={() => setBoostPublishedModalOpen(false)}
+          onBoostSuccess={(payload, plan) => {
+            const boostTier = payload?.boostTier || plan?.id;
+            const boostedUntil = payload?.boostedUntil || null;
+            setPublishedItem((prev) =>
+              prev ? { ...prev, boost_tier: boostTier, boosted_until: boostedUntil } : prev
+            );
+            if (publishedItem?.id && typeof applyListingBoost === 'function') {
+              applyListingBoost(publishedItem.id, { boostTier, boostedUntil });
+            }
+          }}
+        />
       </div>
     );
   }

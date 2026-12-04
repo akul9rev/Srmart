@@ -3,6 +3,10 @@
  * Intercepts /api/listings on Cloudflare Pages
  * Caches marketplace feeds at Cloudflare Edge nodes (Chennai/Mumbai) with 0 PostgREST bytes billed to Supabase
  */
+const BASE_SELECT_FIELDS =
+  'id,seller_id,slug,title,price,category,condition,short_description,pickup_location,negotiable,status,sold_at,auto_delete_at,cover_image_url,created_at,updated_at,brokerage:specifications->>brokerage,peopleCount:specifications->>peopleCount,brand:specifications->>brand,seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
+let supportsBoostColumns = true;
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -80,7 +84,7 @@ export async function onRequest(context) {
   const params = new URLSearchParams();
   params.set(
     'select',
-    'id,seller_id,slug,title,price,category,condition,short_description,pickup_location,negotiable,status,sold_at,auto_delete_at,cover_image_url,created_at,updated_at,brokerage:specifications->>brokerage,peopleCount:specifications->>peopleCount,brand:specifications->>brand,seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)'
+    supportsBoostColumns ? `${BASE_SELECT_FIELDS},boosted_until,boost_tier` : BASE_SELECT_FIELDS
   );
 
   if (effectiveSinceTimestamp) {
@@ -141,6 +145,23 @@ export async function onRequest(context) {
       });
     } finally {
       clearTimeout(timeoutId);
+    }
+
+    if (!originResponse.ok && supportsBoostColumns && originResponse.status === 400) {
+      const errText = await originResponse.text().catch(() => '');
+      if (/boosted_until|boost_tier/i.test(errText)) {
+        supportsBoostColumns = false;
+        params.set('select', BASE_SELECT_FIELDS);
+        originResponse = await fetch(`${supabaseHost}/rest/v1/listings?${params.toString()}`, {
+          method: 'GET',
+          headers: originHeaders,
+        });
+      } else {
+        return new Response(errText, {
+          status: originResponse.status,
+          headers: { 'Access-Control-Allow-Origin': '*' },
+        });
+      }
     }
 
     if (!originResponse.ok) {

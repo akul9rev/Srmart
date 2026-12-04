@@ -1,3 +1,5 @@
+import { BOOST_PLAN_PRIORITY, getActiveBoostInfo } from '../services/paymentService';
+
 /**
  * SRMART Campus Marketplace — Production Algorithmic Ranking Strategy
  * 
@@ -267,12 +269,17 @@ export function sortProducts(
 
     const isOwnListing = isItemOwnedBy(product, myIdStr);
 
+    const boostInfo = getActiveBoostInfo(product, sortTimestamp);
+    const boostTierPriority = boostInfo.isActive ? (BOOST_PLAN_PRIORITY[boostInfo.tier] || 0) : 0;
+    const boostScoreBonus = boostTierPriority === 2 ? 15 : (boostTierPriority === 1 ? 10 : 0);
+
     return {
       product,
       isAvailable: product.status === 'available',
+      boostTierPriority: isSearchActive ? 0 : boostTierPriority,
       isOwnListing,
       // Round score to 2 decimal places to avoid microsecond floating-point flutter
-      score: Math.round((Number.isFinite(rawScore) ? rawScore : 0) * 100) / 100,
+      score: Math.round((Number.isFinite(rawScore) ? rawScore + (isSearchActive ? boostScoreBonus : 0) : 0) * 100) / 100,
       timestamp: !isNaN(parsedTime) ? parsedTime : 0,
       idStr: String(product.id || ''),
     };
@@ -283,6 +290,11 @@ export function sortProducts(
     // 0. Mandatory availability tier: Available items always outrank Sold items
     if (a.isAvailable !== b.isAvailable) {
       return a.isAvailable ? -1 : 1;
+    }
+
+    // 0b. Paid Boost tier (Spotlight > Quick Boost > Standard, Urgent stays organic with badge)
+    if (b.boostTierPriority !== a.boostTierPriority) {
+      return b.boostTierPriority - a.boostTierPriority;
     }
 
     // 1. Score comparison (55-point recommendation model including freshness, launch boost, saves, and inquiries)

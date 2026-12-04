@@ -5,6 +5,8 @@ import { listingService } from '../services/listingService';
 import { savedService } from '../services/savedService';
 import { compressImage } from '../utils/imageCompressor';
 import ProductCard from '../components/ProductCard';
+import BoostListingModal from '../components/BoostListingModal';
+import { getActiveBoostInfo } from '../services/paymentService';
 import { useSEO } from '../hooks/useSEO';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { normalizeError } from '../utils/errorHandler';
@@ -56,6 +58,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     toggleSaveProduct,
     openUserProfileModal,
     toggleSoldStatus,
+    applyListingBoost,
     deleteListing,
     isSupabaseConfigured,
     refreshUserData,
@@ -196,6 +199,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
   const [soldModalItem, setSoldModalItem] = useState(null);
   const [deleteModalItem, setDeleteModalItem] = useState(null);
+  const [boostModalItem, setBoostModalItem] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDepartment, setEditDepartment] = useState('');
@@ -1480,11 +1484,28 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                   )}
                                 </div>
                               ) : (
-                                <span className="text-[11px] text-[#70D100] font-mono">
-                                  {shouldShowUpdated(item)
-                                    ? `Updated ${item.lastUpdated}`
-                                    : `Listed ${item.listedDate || 'Recently'}`}
-                                </span>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-[11px] text-[#70D100] font-mono">
+                                    {shouldShowUpdated(item)
+                                      ? `Updated ${item.lastUpdated}`
+                                      : `Listed ${item.listedDate || 'Recently'}`}
+                                  </span>
+                                  {(() => {
+                                    const activeBoost = getActiveBoostInfo(item, liveClock);
+                                    if (!activeBoost.isActive) return null;
+                                    return (
+                                      <span
+                                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                                          activeBoost.tier === 'urgent'
+                                            ? 'bg-amber-400/15 text-amber-300 border-amber-400/40'
+                                            : 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/40'
+                                        }`}
+                                      >
+                                        ⚡ {activeBoost.plan.name}
+                                      </span>
+                                    );
+                                  })()}
+                                </div>
                               )}
                             </div>
 
@@ -1511,6 +1532,28 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         >
                           {!(isItemSold && isItemPastGrace) && (
                             <>
+                              {!isItemSold && (() => {
+                                const activeBoost = getActiveBoostInfo(item, liveClock);
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setBoostModalItem(item);
+                                    }}
+                                    className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1 border ${
+                                      activeBoost.isActive
+                                        ? 'bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border-[#70D100]/40'
+                                        : 'bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border-amber-400/40'
+                                    }`}
+                                    title="Boost listing visibility"
+                                  >
+                                    <span>⚡</span>
+                                    <span>{activeBoost.isActive ? 'Boosted' : 'Boost'}</span>
+                                  </button>
+                                );
+                              })()}
+
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -2079,6 +2122,27 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           </div>
         </div>
       )}
+
+      {/* Boost Listing Modal */}
+      <BoostListingModal
+        isOpen={Boolean(boostModalItem)}
+        listing={boostModalItem}
+        user={currentUser}
+        onClose={() => setBoostModalItem(null)}
+        onBoostSuccess={(payload, plan) => {
+          const targetId = boostModalItem?.id || payload?.listingId;
+          const boostTier = payload?.boostTier || plan?.id;
+          const boostedUntil = payload?.boostedUntil || null;
+          if (targetId && typeof applyListingBoost === 'function') {
+            applyListingBoost(targetId, { boostTier, boostedUntil });
+          }
+          showToastNotice({
+            type: 'success',
+            title: `${plan?.name || 'Boost'} Activated`,
+            text: `Your listing is now boosted with ${plan?.name || 'increased visibility'}.`,
+          }, 5000);
+        }}
+      />
 
     </div>
   );

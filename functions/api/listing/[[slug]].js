@@ -3,6 +3,10 @@
  * Intercepts /api/listing/:slug on Cloudflare Pages
  * Caches product detail pages at Cloudflare Edge nodes with 0 PostgREST bytes billed to Supabase
  */
+const BASE_DETAIL_SELECT_COLS =
+  'id,seller_id,slug,title,price,category,condition,description,pickup_location,negotiable,status,sold_at,auto_delete_at,specifications,cover_image_url,created_at,updated_at,images:listing_images(image_url,sort_order),seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
+let supportsBoostColumns = true;
+
 export async function onRequest(context) {
   const { request, env, params: routeParams } = context;
   const url = new URL(request.url);
@@ -60,7 +64,9 @@ export async function onRequest(context) {
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
 
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
-  const selectCols = 'id,seller_id,slug,title,price,category,condition,description,pickup_location,negotiable,status,sold_at,auto_delete_at,specifications,cover_image_url,created_at,updated_at,images:listing_images(image_url,sort_order),seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
+  const selectCols = supportsBoostColumns
+    ? `${BASE_DETAIL_SELECT_COLS},boosted_until,boost_tier`
+    : BASE_DETAIL_SELECT_COLS;
 
   const params = new URLSearchParams();
   params.set('select', selectCols);
@@ -90,6 +96,27 @@ export async function onRequest(context) {
       });
     } finally {
       clearTimeout(timeoutId);
+    }
+
+    if (!originResponse.ok && supportsBoostColumns && originResponse.status === 400) {
+      const errText = await originResponse.text().catch(() => '');
+      if (/boosted_until|boost_tier/i.test(errText)) {
+        supportsBoostColumns = false;
+        params.set('select', BASE_DETAIL_SELECT_COLS);
+        originResponse = await fetch(`${supabaseHost}/rest/v1/listings?${params.toString()}`, {
+          method: 'GET',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`,
+            'Content-Type': 'application/json',
+          },
+        });
+      } else {
+        return new Response(errText, {
+          status: originResponse.status,
+          headers: { 'Access-Control-Allow-Origin': '*' },
+        });
+      }
     }
 
     if (!originResponse.ok) {
