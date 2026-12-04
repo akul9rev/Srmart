@@ -4,6 +4,7 @@ import { CATEGORIES } from '../data/products';
 import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
 import { sortProducts, isItemOwnedBy } from '../utils/productRanking';
+import { getActiveBoostInfo } from '../services/paymentService';
 import { useSEO } from '../hooks/useSEO';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
@@ -30,6 +31,8 @@ function areItemsIdentical(a, b) {
     a.category === b.category &&
     a.negotiable === b.negotiable &&
     a.updated_at === b.updated_at &&
+    a.boost_tier === b.boost_tier &&
+    a.boosted_until === b.boosted_until &&
     a.photos_purged === b.photos_purged &&
     a.specifications?.photos_purged === b.specifications?.photos_purged &&
     a.seller?.name === b.seller?.name &&
@@ -97,7 +100,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       allProducts: products,
       currentUserId: currentUser?.id,
       isSearchActive: false,
-    }).slice(0, 2);
+    }).slice(0, 6);
   }, [products, savedProductIds, currentUser?.id, conversations]);
 
   // Stabilized campus deals: maintain rock-solid card positions during app boot to eliminate flickering
@@ -144,9 +147,26 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         return freshDeals;
       }
 
+      const hasNewPromotedDeal = freshDeals.some((fd) => {
+        const info = getActiveBoostInfo(fd);
+        return (
+          info.isActive &&
+          (info.tier === 'spotlight' || info.tier === 'quick') &&
+          !cleanPrev.some(
+            (oldP) =>
+              String(oldP.id) === String(fd.id) &&
+              oldP.boost_tier === fd.boost_tier &&
+              oldP.boosted_until === fd.boosted_until
+          )
+        );
+      });
+      if (hasNewPromotedDeal) {
+        return freshDeals;
+      }
+
       // If existing displayed deals are still valid, update them in-place with latest data (e.g. price updates)
       // without swapping card positions so the UI never flickers on app open
-      if (prevAvailable && cleanPrev.length >= Math.min(2, valid.length)) {
+      if (prevAvailable && cleanPrev.length >= Math.min(6, valid.length)) {
         let hasAnyChange = false;
         const updated = cleanPrev.map((oldP) => {
           const fresh = valid.find((v) => v && String(v.id) === String(oldP.id));
@@ -248,6 +268,23 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         (p) => p && p.status === 'available' && !isItemOwnedBy(p, myId)
       );
       if (hasOwnAtTopInPrev && hasOtherItems) {
+        return freshTop6;
+      }
+
+      const hasNewPromotedTop = freshTop6.some((ft) => {
+        const info = getActiveBoostInfo(ft);
+        return (
+          info.isActive &&
+          (info.tier === 'spotlight' || info.tier === 'quick') &&
+          !updatedInPlace.some(
+            (oldP) =>
+              String(oldP.id) === String(ft.id) &&
+              oldP.boost_tier === ft.boost_tier &&
+              oldP.boosted_until === ft.boosted_until
+          )
+        );
+      });
+      if (hasNewPromotedTop) {
         return freshTop6;
       }
 
@@ -745,7 +782,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
               </div>
             ) : activeDeals.length > 0 ? (
               <div className="grid grid-cols-2 gap-3.5">
-                {activeDeals.map((product) => (
+                {activeDeals.map((product, index) => (
                   <ProductCard
                     key={product.id || product.slug || 'deal'}
                     product={product}
@@ -757,7 +794,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                     ownerProfile={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId)) ? currentUser : null}
                     onToggleSave={toggleSaveProduct}
                     onOpenProfile={openUserProfileModal}
-                    priority={true}
+                    priority={index < 4}
                     onNavigate={handleNav}
                   />
                 ))}

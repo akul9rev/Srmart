@@ -13,14 +13,14 @@ export const BOOST_PLANS = {
     name: 'Quick Boost',
     priceInr: 19,
     durationLabel: '24 hours',
-    description: 'Enters the top rotating slots in Browse.',
+    description: 'Priority placement in Browse and the 6-spot Home showcase.',
   },
   spotlight: {
     id: 'spotlight',
     name: 'Spotlight',
     priceInr: 49,
     durationLabel: '72 hours',
-    description: 'Top of Browse + Home Featured strip + highlighted border.',
+    description: 'Top of Browse + 6-spot Home showcase + highlighted border.',
   },
 };
 
