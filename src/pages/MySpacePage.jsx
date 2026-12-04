@@ -385,8 +385,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       item.user_edited === true ||
       item.specifications?.user_edited === true ||
       item.specifications?.user_edited_at ||
-      item.specifications?.is_edited === true ||
-      item.lastUpdated
+      item.specifications?.is_edited === true
     );
   };
 

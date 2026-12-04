@@ -2317,7 +2317,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                       )}
                       {(securityDeposit !== undefined && securityDeposit !== null && securityDeposit !== '') && (
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
-                          Security: {Number(securityDeposit) === 0 ? 'Nil' : `₹${Number(securityDeposit).toLocaleString('en-IN')}`}
+                          Security: {Number(securityDeposit) === 0 || String(securityDeposit).toLowerCase().includes('nil') || String(securityDeposit).toLowerCase().includes('zero') || String(securityDeposit).toLowerCase().includes('no') ? 'Nil' : !isNaN(Number(securityDeposit)) ? `₹${Number(securityDeposit).toLocaleString('en-IN')}` : securityDeposit}
                         </span>
                       )}
                       {peopleCount && (

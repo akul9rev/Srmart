@@ -1,20 +1,20 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-let activeTrapScrollLocks = 0;
+const activeBodyScrollLocks = new Set();
 
-function lockTrapBodyScroll() {
+export function acquireBodyScrollLock(lockKey) {
   if (typeof document === 'undefined') return;
-  activeTrapScrollLocks += 1;
+  activeBodyScrollLocks.add(String(lockKey));
   document.body.style.overflow = 'hidden';
 }
 
-function unlockTrapBodyScroll() {
+export function releaseBodyScrollLock(lockKey) {
   if (typeof document === 'undefined') return;
-  activeTrapScrollLocks = Math.max(0, activeTrapScrollLocks - 1);
-  if (activeTrapScrollLocks === 0) {
+  activeBodyScrollLocks.delete(String(lockKey));
+  if (activeBodyScrollLocks.size === 0) {
     document.body.style.overflow = '';
   }
 }
@@ -24,6 +24,7 @@ function unlockTrapBodyScroll() {
  * handles Escape via onClose, and restores trigger focus on close.
  */
 export function useModalFocusTrap(isOpen, modalRef, onClose) {
+  const lockId = useId();
   const lastFocusedRef = useRef(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -31,8 +32,9 @@ export function useModalFocusTrap(isOpen, modalRef, onClose) {
   useEffect(() => {
     if (!isOpen) return;
 
+    const lockKey = `focus-trap-${lockId}`;
     lastFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
-    lockTrapBodyScroll();
+    acquireBodyScrollLock(lockKey);
 
     const getFocusables = () => {
       if (!modalRef.current) return [];
@@ -75,7 +77,7 @@ export function useModalFocusTrap(isOpen, modalRef, onClose) {
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       clearTimeout(focusTimer);
-      unlockTrapBodyScroll();
+      releaseBodyScrollLock(lockKey);
       window.removeEventListener('keydown', handleKeyDown);
       const returnTarget = lastFocusedRef.current;
       lastFocusedRef.current = null;
@@ -87,5 +89,5 @@ export function useModalFocusTrap(isOpen, modalRef, onClose) {
         }, 0);
       }
     };
-  }, [isOpen, modalRef]);
+  }, [isOpen, modalRef, lockId]);
 }

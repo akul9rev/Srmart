@@ -29,7 +29,7 @@ export async function onRequest(context) {
     });
   }
 
-  if (request.method !== 'GET') {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method not allowed', { status: 405 });
   }
 
@@ -42,7 +42,7 @@ export async function onRequest(context) {
     try {
       const cached = await cache.match(cacheKey);
       if (cached) {
-        return cached;
+        return request.method === 'HEAD' ? new Response(null, { status: cached.status, headers: cached.headers }) : cached;
       }
     } catch (e) {}
   }
@@ -119,7 +119,9 @@ export async function onRequest(context) {
       } catch (e) {}
     }
 
-    return response;
+    return request.method === 'HEAD'
+      ? new Response(null, { status: response.status, headers: response.headers })
+      : response;
   } catch (err) {
     return new Response(JSON.stringify({ error: err.message }), {
       status: 502,

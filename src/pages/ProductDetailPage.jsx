@@ -272,8 +272,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       prod.user_edited === true ||
       prod.specifications?.user_edited === true ||
       prod.specifications?.user_edited_at ||
-      prod.specifications?.is_edited === true ||
-      prod.lastUpdated
+      prod.specifications?.is_edited === true
     );
   };
 

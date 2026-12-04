@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
+import { acquireBodyScrollLock, releaseBodyScrollLock } from '../hooks/useModalFocusTrap';
 
 /**
  * Pure helper: compute normalized crop rect for a given mode.
@@ -134,12 +135,12 @@ export default function ImageCropModal({
   // Lock body scroll, trap Tab focus, and restore trigger focus on close
   useEffect(() => {
     if (!isOpen) {
-      document.body.style.overflow = '';
+      releaseBodyScrollLock('image-crop-modal');
       return;
     }
 
     lastFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
-    document.body.style.overflow = 'hidden';
+    acquireBodyScrollLock('image-crop-modal');
 
     const getFocusables = () => {
       if (!modalContainerRef.current) return [];
@@ -184,7 +185,7 @@ export default function ImageCropModal({
 
     return () => {
       clearTimeout(focusTimer);
-      document.body.style.overflow = '';
+      releaseBodyScrollLock('image-crop-modal');
       window.removeEventListener('keydown', handleKeyDown);
       const returnTarget = lastFocusedRef.current;
       lastFocusedRef.current = null;

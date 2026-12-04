@@ -318,7 +318,6 @@ export default function App() {
     }
 
     const handlePopState = () => {
-      document.body.style.overflow = '';
       if (bypassNextPopGuardRef.current) {
         bypassNextPopGuardRef.current = false;
         const bypassedPath = (window.location.pathname + window.location.search) || '/';
@@ -389,7 +388,6 @@ export default function App() {
       }
       if (navGuardRef.current) {
         const canLeave = navGuardRef.current(() => {
-          document.body.style.overflow = '';
           bypassNextPopGuardRef.current = true;
           window.history.back();
           if (isAuthTarget) {
@@ -414,7 +412,6 @@ export default function App() {
   const navigate = (path, options = {}) => {
     if (!path || typeof path !== 'string') return;
     const shouldReplace = Boolean(options && options.replace);
-    document.body.style.overflow = '';
     const fullCurrent = window.location.pathname + window.location.search;
     if (fullCurrent === path && currentPath === path) {
       if (path === '/publish') {

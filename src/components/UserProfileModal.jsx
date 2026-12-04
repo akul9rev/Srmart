@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
+import { acquireBodyScrollLock, releaseBodyScrollLock } from '../hooks/useModalFocusTrap';
 
 export default function UserProfileModal({ onNavigate }) {
   const {
@@ -19,12 +20,12 @@ export default function UserProfileModal({ onNavigate }) {
 
   useEffect(() => {
     if (!viewingProfile) {
-      document.body.style.overflow = '';
+      releaseBodyScrollLock('user-profile-modal');
       return;
     }
 
     lastFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
-    document.body.style.overflow = 'hidden';
+    acquireBodyScrollLock('user-profile-modal');
 
     const getFocusables = () => {
       if (!dialogRef.current) return [];
@@ -69,7 +70,7 @@ export default function UserProfileModal({ onNavigate }) {
 
     return () => {
       clearTimeout(focusTimer);
-      document.body.style.overflow = '';
+      releaseBodyScrollLock('user-profile-modal');
       window.removeEventListener('keydown', handleKeyDown);
       const returnTarget = lastFocusedRef.current;
       lastFocusedRef.current = null;

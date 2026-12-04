@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
+import { acquireBodyScrollLock, releaseBodyScrollLock } from '../hooks/useModalFocusTrap';
 
 /**
  * CoverViewModal
@@ -76,7 +77,6 @@ export default function CoverViewModal({
   // CRITICAL: Must NEVER re-run while modal is actively open, preventing crop from dragging/resetting back to default!
   useEffect(() => {
     if (!isOpen || !imageUrl) {
-      document.body.style.overflow = '';
       setCrop(null);
       setImageLoaded(false);
       prevIsOpenRef.current = false;
@@ -94,7 +94,6 @@ export default function CoverViewModal({
       return;
     }
 
-    document.body.style.overflow = 'hidden';
     setImageLoaded(false);
     const optimizedUrl = getOptimizedImageUrl(imageUrl);
     const img = new Image();
@@ -139,10 +138,6 @@ export default function CoverViewModal({
       setImageLoaded(true);
     };
     img.src = optimizedUrl;
-
-    return () => {
-      document.body.style.overflow = '';
-    };
   }, [isOpen, imageUrl, initialConfig, getDefaultCrop]);
 
   // Push history state on open so pressing Phone Back / iOS edge-swipe closes modal instead of navigating away
@@ -190,12 +185,12 @@ export default function CoverViewModal({
   // Lock body scroll, trap Tab focus, and restore trigger focus on close
   useEffect(() => {
     if (!isOpen) {
-      document.body.style.overflow = '';
+      releaseBodyScrollLock('cover-view-modal');
       return;
     }
 
     lastFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
-    document.body.style.overflow = 'hidden';
+    acquireBodyScrollLock('cover-view-modal');
 
     const getFocusables = () => {
       if (!modalContainerRef.current) return [];
@@ -240,7 +235,7 @@ export default function CoverViewModal({
 
     return () => {
       clearTimeout(focusTimer);
-      document.body.style.overflow = '';
+      releaseBodyScrollLock('cover-view-modal');
       window.removeEventListener('keydown', handleKeyDown);
       const returnTarget = lastFocusedRef.current;
       lastFocusedRef.current = null;

@@ -337,6 +337,9 @@ export const listingService = {
             cover_image_url,
             created_at,
             updated_at,
+            brokerage:specifications->>brokerage,
+            peopleCount:specifications->>peopleCount,
+            brand:specifications->>brand,
             seller:profiles!seller_id!left (
               id,
               full_name,
@@ -450,6 +453,9 @@ export const listingService = {
           cover_image_url,
           created_at,
           updated_at,
+          brokerage:specifications->>brokerage,
+          peopleCount:specifications->>peopleCount,
+          brand:specifications->>brand,
           seller:profiles!seller_id!left (
             id,
             full_name,

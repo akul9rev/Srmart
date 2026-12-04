@@ -5,6 +5,7 @@ import { generateUUID } from '../utils/uuid';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import ImageLightboxModal from './ImageLightboxModal';
+import { acquireBodyScrollLock, releaseBodyScrollLock } from '../hooks/useModalFocusTrap';
 
 const getChatDraftKey = (convId, prodId) => {
   if (convId) return `srmart_chat_draft_conv_${convId}`;
@@ -2388,15 +2389,15 @@ export default function ChatDrawer({ onNavigate }) {
     };
 
     if (isChatDrawerOpen) {
-      document.body.style.overflow = 'hidden';
+      acquireBodyScrollLock('chat-drawer');
       window.addEventListener('keydown', handleKeyDown);
     } else {
-      document.body.style.overflow = '';
+      releaseBodyScrollLock('chat-drawer');
     }
 
     return () => {
       if (focusTimer) clearTimeout(focusTimer);
-      document.body.style.overflow = '';
+      releaseBodyScrollLock('chat-drawer');
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isChatDrawerOpen, lightboxImage, activeMenuMsgId]);

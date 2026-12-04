@@ -20,7 +20,7 @@ export async function onRequest(context) {
     });
   }
 
-  if (request.method !== 'GET') {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method not allowed', { status: 405 });
   }
 
@@ -68,7 +68,7 @@ export async function onRequest(context) {
     try {
       const cached = await cache.match(cacheKey);
       if (cached) {
-        return cached;
+        return request.method === 'HEAD' ? new Response(null, { status: cached.status, headers: cached.headers }) : cached;
       }
     } catch (e) {}
   }
@@ -80,7 +80,7 @@ export async function onRequest(context) {
   const params = new URLSearchParams();
   params.set(
     'select',
-    'id,seller_id,slug,title,price,category,condition,short_description,pickup_location,negotiable,status,sold_at,auto_delete_at,cover_image_url,created_at,updated_at,seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)'
+    'id,seller_id,slug,title,price,category,condition,short_description,pickup_location,negotiable,status,sold_at,auto_delete_at,cover_image_url,created_at,updated_at,brokerage:specifications->>brokerage,peopleCount:specifications->>peopleCount,brand:specifications->>brand,seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)'
   );
 
   if (effectiveSinceTimestamp) {
@@ -194,7 +194,9 @@ export async function onRequest(context) {
       } catch (e) {}
     }
 
-    return response;
+    return request.method === 'HEAD'
+      ? new Response(null, { status: response.status, headers: response.headers })
+      : response;
   } catch (err) {
     return new Response(JSON.stringify({ error: err.message }), {
       status: 502,

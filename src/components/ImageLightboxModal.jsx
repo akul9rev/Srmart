@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
+import { acquireBodyScrollLock, releaseBodyScrollLock } from '../hooks/useModalFocusTrap';
 
 /**
  * ImageLightboxModal - Fullscreen Image Viewer with Interactive Zoom In / Zoom Out
@@ -117,15 +118,10 @@ export default function ImageLightboxModal({
       setScale(1);
       setPosition({ x: 0, y: 0 });
       setShowThumbnails(false);
-      document.body.style.overflow = 'hidden';
     } else if (!isOpen && wasOpenRef.current) {
       setShowThumbnails(false);
-      document.body.style.overflow = '';
     }
     wasOpenRef.current = isOpen;
-    return () => {
-      document.body.style.overflow = '';
-    };
   }, [isOpen, initialIndex]);
 
   // Reset zoom & pan when image changes
@@ -212,11 +208,16 @@ export default function ImageLightboxModal({
     setPosition(clampPan(offsetX, offsetY, targetScale));
   }, [clampPan]);
 
-  // Capture and restore trigger focus across open/close transitions
+  // Capture and restore trigger focus across open/close transitions + lock body scroll safely
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      releaseBodyScrollLock('image-lightbox-modal');
+      return;
+    }
+    acquireBodyScrollLock('image-lightbox-modal');
     lastFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
     return () => {
+      releaseBodyScrollLock('image-lightbox-modal');
       const preferredTarget = returnFocusTo?.current;
       const returnTarget = (preferredTarget && preferredTarget.isConnected) ? preferredTarget : lastFocusedRef.current;
       lastFocusedRef.current = null;
