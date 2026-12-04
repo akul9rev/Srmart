@@ -704,7 +704,13 @@ export const listingService = {
             sold_at,
             auto_delete_at,
             created_at,
-            updated_at
+            updated_at,
+            photos_purged:specifications->>photos_purged,
+            user_edited:specifications->>user_edited,
+            user_edited_at:specifications->>user_edited_at,
+            brokerage:specifications->>brokerage,
+            peopleCount:specifications->>peopleCount,
+            brand:specifications->>brand
           `
           )
           .eq('seller_id', sellerId)
@@ -885,8 +891,12 @@ export const listingService = {
             condition,
             short_description,
             pickup_location,
+            negotiable,
             status,
             cover_image_url,
+            brokerage:specifications->>brokerage,
+            peopleCount:specifications->>peopleCount,
+            brand:specifications->>brand,
             seller:profiles!seller_id!left (
               id,
               full_name,
@@ -2254,9 +2264,12 @@ export const listingService = {
       })(),
       isEdited: Boolean(
         row.specifications?.user_edited === true ||
+        row.specifications?.user_edited === 'true' ||
         row.specifications?.user_edited_at ||
         row.specifications?.is_edited === true ||
         row.user_edited === true ||
+        row.user_edited === 'true' ||
+        row.user_edited_at ||
         (
           row.status !== 'sold' &&
           row.status !== 'archived' &&
@@ -2272,7 +2285,7 @@ export const listingService = {
         if (row.status === 'sold' || row.status === 'archived' || row.sold_at) {
           return null;
         }
-        const userEditedDate = row.specifications?.user_edited_at || row.specifications?.edited_at;
+        const userEditedDate = row.specifications?.user_edited_at || row.specifications?.edited_at || row.user_edited_at;
         if (userEditedDate) {
           const d = new Date(userEditedDate);
           if (!isNaN(d.getTime())) {
@@ -2291,6 +2304,11 @@ export const listingService = {
       updated_at: row.updated_at,
       specifications: row.specifications || {},
       ...row.specifications,
+      ...(row.brokerage !== undefined && row.brokerage !== null && row.specifications?.brokerage === undefined ? { brokerage: row.brokerage } : {}),
+      ...(row.peopleCount !== undefined && row.peopleCount !== null && row.specifications?.peopleCount === undefined ? { peopleCount: row.peopleCount } : {}),
+      ...(row.brand !== undefined && row.brand !== null && row.specifications?.brand === undefined ? { brand: row.brand } : {}),
+      ...(row.user_edited !== undefined && row.user_edited !== null && row.specifications?.user_edited === undefined ? { user_edited: row.user_edited === true || row.user_edited === 'true' } : {}),
+      ...(row.user_edited_at && !row.specifications?.user_edited_at ? { user_edited_at: row.user_edited_at } : {}),
       status: row.status,
       sold_at: row.sold_at || null,
       auto_delete_at: row.auto_delete_at || null,

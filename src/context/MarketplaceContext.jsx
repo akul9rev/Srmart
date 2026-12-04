@@ -5926,6 +5926,7 @@ export function MarketplaceProvider({ children }) {
       Promise.allSettled(
         uniqueKeys.map((key) =>
           fetch(`/api/listing/${encodeURIComponent(String(key).toLowerCase())}`, {
+            method: 'HEAD',
             headers: { 'Cache-Control': 'no-cache' },
           })
         )

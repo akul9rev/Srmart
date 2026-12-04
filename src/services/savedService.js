@@ -219,7 +219,12 @@ export const savedService = {
               sold_at,
               auto_delete_at,
               created_at,
-              specifications,
+              photos_purged:specifications->>photos_purged,
+              user_edited:specifications->>user_edited,
+              user_edited_at:specifications->>user_edited_at,
+              brokerage:specifications->>brokerage,
+              peopleCount:specifications->>peopleCount,
+              brand:specifications->>brand,
               seller:profiles!seller_id!left (
                 id,
                 full_name,
