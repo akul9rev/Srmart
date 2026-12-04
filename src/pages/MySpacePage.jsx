@@ -378,8 +378,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     if (!item) return false;
     if (checkIsSold(item)) return false; // Sold items always display listed date, never updated
     if (!item.lastUpdated) return false;
-    // Don't show updated if it's the exact same formatted date string as listedDate
-    if (item.lastUpdated === item.listedDate) return false;
     return Boolean(
       item.isEdited ||
       item.user_edited === true ||
