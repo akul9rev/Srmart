@@ -87,7 +87,11 @@ export default function ImageCropModal({
       pushedHistoryRef.current = false;
       isClosingViaBackRef.current = true;
       try {
-        window.history.back();
+        if (window.location.hash === '#crop' && window.history.state?.srmart_crop_view) {
+          window.history.back();
+        } else {
+          unregisterModalHistoryKey('srmart_crop_view');
+        }
       } catch (e) {
         unregisterModalHistoryKey('srmart_crop_view');
       }
@@ -97,7 +101,7 @@ export default function ImageCropModal({
     }
   }, []);
 
-  // Push history state on open so pressing Phone Back / iOS edge-swipe closes crop modal without losing form
+  // Push hash history state on open so Browser Back / iOS edge-swipe closes crop modal without leaving form or timing out
   useEffect(() => {
     if (!isOpen) {
       pushedHistoryRef.current = false;
@@ -107,19 +111,21 @@ export default function ImageCropModal({
 
     try {
       const currentState = window.history.state || {};
-      if (!currentState.srmart_crop_view) {
+      if (!currentState.srmart_crop_view || window.location.hash !== '#crop') {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.hash = 'crop';
         window.history.pushState(
           { ...currentState, srmart_crop_view: true },
           '',
-          window.location.href
+          nextUrl.toString()
         );
         pushedHistoryRef.current = true;
         registerModalHistoryKey('srmart_crop_view');
       }
     } catch (e) {}
 
-    const handlePopState = () => {
-      if (pushedHistoryRef.current && !window.history.state?.srmart_crop_view) {
+    const handleBackClose = () => {
+      if (pushedHistoryRef.current && window.location.hash !== '#crop') {
         pushedHistoryRef.current = false;
         isClosingViaBackRef.current = true;
         if (typeof onCloseRef.current === 'function') {
@@ -128,13 +134,19 @@ export default function ImageCropModal({
       }
     };
 
-    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('popstate', handleBackClose);
+    window.addEventListener('hashchange', handleBackClose);
     return () => {
-      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('popstate', handleBackClose);
+      window.removeEventListener('hashchange', handleBackClose);
       if (pushedHistoryRef.current && !isClosingViaBackRef.current) {
         pushedHistoryRef.current = false;
         try {
-          window.history.back();
+          if (window.location.hash === '#crop' && window.history.state?.srmart_crop_view) {
+            window.history.back();
+          } else {
+            unregisterModalHistoryKey('srmart_crop_view');
+          }
         } catch (e) {
           unregisterModalHistoryKey('srmart_crop_view');
         }

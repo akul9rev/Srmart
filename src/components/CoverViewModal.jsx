@@ -56,7 +56,11 @@ export default function CoverViewModal({
       pushedHistoryRef.current = false;
       isClosingViaBackRef.current = true;
       try {
-        window.history.back();
+        if (window.location.hash === '#cover-frame' && window.history.state?.srmart_cover_view) {
+          window.history.back();
+        } else {
+          unregisterModalHistoryKey('srmart_cover_view');
+        }
       } catch (e) {
         unregisterModalHistoryKey('srmart_cover_view');
       }
@@ -147,7 +151,7 @@ export default function CoverViewModal({
     img.src = optimizedUrl;
   }, [isOpen, imageUrl, initialConfig, getDefaultCrop]);
 
-  // Push history state on open so pressing Phone Back / iOS edge-swipe closes modal instead of navigating away
+  // Push hash history state on open so Browser Back / iOS edge-swipe closes modal without leaving form or timing out
   useEffect(() => {
     if (!isOpen) {
       pushedHistoryRef.current = false;
@@ -157,19 +161,21 @@ export default function CoverViewModal({
 
     try {
       const currentState = window.history.state || {};
-      if (!currentState.srmart_cover_view) {
+      if (!currentState.srmart_cover_view || window.location.hash !== '#cover-frame') {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.hash = 'cover-frame';
         window.history.pushState(
           { ...currentState, srmart_cover_view: true },
           '',
-          window.location.href
+          nextUrl.toString()
         );
         pushedHistoryRef.current = true;
         registerModalHistoryKey('srmart_cover_view');
       }
     } catch (e) {}
 
-    const handlePopState = () => {
-      if (pushedHistoryRef.current && !window.history.state?.srmart_cover_view) {
+    const handleBackClose = () => {
+      if (pushedHistoryRef.current && window.location.hash !== '#cover-frame') {
         pushedHistoryRef.current = false;
         isClosingViaBackRef.current = true;
         if (typeof onCloseRef.current === 'function') {
@@ -178,13 +184,19 @@ export default function CoverViewModal({
       }
     };
 
-    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('popstate', handleBackClose);
+    window.addEventListener('hashchange', handleBackClose);
     return () => {
-      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('popstate', handleBackClose);
+      window.removeEventListener('hashchange', handleBackClose);
       if (pushedHistoryRef.current && !isClosingViaBackRef.current) {
         pushedHistoryRef.current = false;
         try {
-          window.history.back();
+          if (window.location.hash === '#cover-frame' && window.history.state?.srmart_cover_view) {
+            window.history.back();
+          } else {
+            unregisterModalHistoryKey('srmart_cover_view');
+          }
         } catch (e) {
           unregisterModalHistoryKey('srmart_cover_view');
         }
