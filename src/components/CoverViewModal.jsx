@@ -1,6 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
-import { acquireBodyScrollLock, releaseBodyScrollLock } from '../hooks/useModalFocusTrap';
+import {
+  acquireBodyScrollLock,
+  releaseBodyScrollLock,
+  registerModalHistoryKey,
+  unregisterModalHistoryKey,
+} from '../hooks/useModalFocusTrap';
 
 /**
  * CoverViewModal
@@ -52,7 +57,9 @@ export default function CoverViewModal({
       isClosingViaBackRef.current = true;
       try {
         window.history.back();
-      } catch (e) {}
+      } catch (e) {
+        unregisterModalHistoryKey('srmart_cover_view');
+      }
     }
     if (typeof onCloseRef.current === 'function') {
       onCloseRef.current();
@@ -157,11 +164,12 @@ export default function CoverViewModal({
           window.location.href
         );
         pushedHistoryRef.current = true;
+        registerModalHistoryKey('srmart_cover_view');
       }
     } catch (e) {}
 
     const handlePopState = () => {
-      if (pushedHistoryRef.current) {
+      if (pushedHistoryRef.current && !window.history.state?.srmart_cover_view) {
         pushedHistoryRef.current = false;
         isClosingViaBackRef.current = true;
         if (typeof onCloseRef.current === 'function') {
@@ -177,7 +185,9 @@ export default function CoverViewModal({
         pushedHistoryRef.current = false;
         try {
           window.history.back();
-        } catch (e) {}
+        } catch (e) {
+          unregisterModalHistoryKey('srmart_cover_view');
+        }
       }
     };
   }, [isOpen]);

@@ -4,6 +4,28 @@ const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const activeBodyScrollLocks = new Set();
+const activeModalHistoryKeys = new Set();
+
+export function registerModalHistoryKey(key) {
+  if (key) activeModalHistoryKeys.add(String(key));
+}
+
+export function unregisterModalHistoryKey(key) {
+  if (key) activeModalHistoryKeys.delete(String(key));
+}
+
+export function consumePoppedModalHistory() {
+  if (typeof window === 'undefined' || activeModalHistoryKeys.size === 0) return false;
+  const currentState = window.history.state || {};
+  let matched = false;
+  for (const key of Array.from(activeModalHistoryKeys)) {
+    if (!currentState[key]) {
+      activeModalHistoryKeys.delete(key);
+      matched = true;
+    }
+  }
+  return matched;
+}
 
 export function acquireBodyScrollLock(lockKey) {
   if (typeof document === 'undefined') return;

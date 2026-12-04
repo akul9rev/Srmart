@@ -867,15 +867,14 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
     if (hasUnsavedChanges && !isSubmitting && !publishedItem && !(editId && (!editingItem || !isInitialEditLoadedRef.current))) {
       return registerNavGuard((onConfirmLeave, targetPath) => {
+        // Navigating within /publish or staying on the same route after modal history pop needs no discard confirmation
+        if (targetPath && (targetPath.startsWith('/publish') || targetPath.includes('edit='))) {
+          return true;
+        }
         // If user is currently in Preview mode, smooth return to edit form instead of discarding!
         if (showPreview) {
           handleBackToEdit();
           return false;
-        }
-        // If navigating to the same edit page or another publish edit target, allow directly without discard prompt
-        if (targetPath && (targetPath.startsWith('/publish') || targetPath.includes('edit='))) {
-          if (typeof onConfirmLeave === 'function') onConfirmLeave();
-          return true;
         }
         pendingNavigationRef.current = onConfirmLeave;
         setDiscardConfirmMode('leave');

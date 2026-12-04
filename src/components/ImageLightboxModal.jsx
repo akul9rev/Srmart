@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
-import { acquireBodyScrollLock, releaseBodyScrollLock } from '../hooks/useModalFocusTrap';
+import {
+  acquireBodyScrollLock,
+  releaseBodyScrollLock,
+  registerModalHistoryKey,
+  unregisterModalHistoryKey,
+} from '../hooks/useModalFocusTrap';
 
 /**
  * ImageLightboxModal - Fullscreen Image Viewer with Interactive Zoom In / Zoom Out
@@ -56,7 +61,9 @@ export default function ImageLightboxModal({
       isClosingViaBackRef.current = true;
       try {
         window.history.back();
-      } catch (e) {}
+      } catch (e) {
+        unregisterModalHistoryKey('srmart_lightbox');
+      }
     }
     if (typeof onCloseRef.current === 'function') {
       onCloseRef.current();
@@ -82,6 +89,7 @@ export default function ImageLightboxModal({
           nextUrl.toString()
         );
         pushedHistoryRef.current = true;
+        registerModalHistoryKey('srmart_lightbox');
       }
     } catch (e) {}
 
@@ -105,8 +113,12 @@ export default function ImageLightboxModal({
         try {
           if (window.location.hash === '#photo') {
             window.history.back();
+          } else {
+            unregisterModalHistoryKey('srmart_lightbox');
           }
-        } catch (e) {}
+        } catch (e) {
+          unregisterModalHistoryKey('srmart_lightbox');
+        }
       }
     };
   }, [isOpen]);

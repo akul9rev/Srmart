@@ -1,6 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
-import { acquireBodyScrollLock, releaseBodyScrollLock } from '../hooks/useModalFocusTrap';
+import {
+  acquireBodyScrollLock,
+  releaseBodyScrollLock,
+  registerModalHistoryKey,
+  unregisterModalHistoryKey,
+} from '../hooks/useModalFocusTrap';
 
 /**
  * Pure helper: compute normalized crop rect for a given mode.
@@ -83,7 +88,9 @@ export default function ImageCropModal({
       isClosingViaBackRef.current = true;
       try {
         window.history.back();
-      } catch (e) {}
+      } catch (e) {
+        unregisterModalHistoryKey('srmart_crop_view');
+      }
     }
     if (typeof onCloseRef.current === 'function') {
       onCloseRef.current();
@@ -107,11 +114,12 @@ export default function ImageCropModal({
           window.location.href
         );
         pushedHistoryRef.current = true;
+        registerModalHistoryKey('srmart_crop_view');
       }
     } catch (e) {}
 
     const handlePopState = () => {
-      if (pushedHistoryRef.current) {
+      if (pushedHistoryRef.current && !window.history.state?.srmart_crop_view) {
         pushedHistoryRef.current = false;
         isClosingViaBackRef.current = true;
         if (typeof onCloseRef.current === 'function') {
@@ -127,7 +135,9 @@ export default function ImageCropModal({
         pushedHistoryRef.current = false;
         try {
           window.history.back();
-        } catch (e) {}
+        } catch (e) {
+          unregisterModalHistoryKey('srmart_crop_view');
+        }
       }
     };
   }, [isOpen]);

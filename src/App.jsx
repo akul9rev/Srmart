@@ -21,6 +21,7 @@ import AppLoader from './components/AppLoader';
 import { supabase } from './lib/supabaseClient';
 import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
 import { useScrollRestoration } from './hooks/useScrollRestoration';
+import { consumePoppedModalHistory } from './hooks/useModalFocusTrap';
 import ErrorBoundary from './components/ErrorBoundary';
 
 export const preloadRoute = () => {};
@@ -318,6 +319,10 @@ export default function App() {
     }
 
     const handlePopState = () => {
+      // Closing a modal/lightbox/crop overlay pops its ephemeral history state without leaving the active page
+      if (consumePoppedModalHistory()) {
+        return;
+      }
       if (bypassNextPopGuardRef.current) {
         bypassNextPopGuardRef.current = false;
         const bypassedPath = (window.location.pathname + window.location.search) || '/';
