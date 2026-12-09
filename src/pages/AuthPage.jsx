@@ -200,12 +200,16 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   const [clockTick, setClockTick] = useState(0);
+  const needsCountdownTick = Boolean(isForgotPassword || unconfirmedEmailPending || isRegister);
   useEffect(() => {
+    if (!needsCountdownTick) return;
     const timer = setInterval(() => {
-      setClockTick((t) => (t + 1) % 1000000);
+      if (typeof document === 'undefined' || !document.hidden) {
+        setClockTick((t) => (t + 1) % 1000000);
+      }
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [needsCountdownTick]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingAuthRef = useRef(false);
   const isResendingVerificationRef = useRef(false);
@@ -457,7 +461,13 @@ export default function AuthPage({ currentPath, onNavigate }) {
       isMounted = false;
       clearTimeout(timer);
       if (channel) {
-        try { channel.unsubscribe(); } catch (e) {}
+        try {
+          if (typeof supabase.removeChannel === 'function') {
+            supabase.removeChannel(channel);
+          } else {
+            channel.unsubscribe();
+          }
+        } catch (e) {}
       }
     };
   }, [forgotEmail, unconfirmedEmailPending, loginEmail, regEmail, recoveryStage, isForgotPassword, isRegister]);
@@ -632,6 +642,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (savedStage === 'confirm') {
         setRecoveryStage('confirm');
       }
+    } else if (isReg) {
+      setIsForgotPassword(false);
     } else if (currentPath === '/login' && !hasIncomingRecoveryToken && !isRecoveryActive && !hasActiveConfirmSession) {
       safeSession.removeItem('srmart_is_forgot_password');
       safeSession.removeItem('srmart_recovery_stage');
@@ -1034,16 +1046,19 @@ export default function AuthPage({ currentPath, onNavigate }) {
     }
   }, [currentPath, isPasswordRecoveryMode]);
 
+  const isInRecoveryResetRef = useRef(false);
+  isInRecoveryResetRef.current = Boolean(recoveryStage === 'reset' || isPasswordRecoveryMode);
+
   useEffect(() => {
     return () => {
-      if (recoveryStage === 'reset' || isPasswordRecoveryMode) {
+      if (isInRecoveryResetRef.current) {
         safeSession.removeItem('srmart_initial_recovery_token');
         safeSession.removeItem('isPasswordRecovery');
         safeSession.removeItem('isRecoveryTabOwner');
         safeSession.removeItem('recoveryEmail');
       }
     };
-  }, [recoveryStage, isPasswordRecoveryMode]);
+  }, []);
 
   const handleTabSwitch = (toRegister) => {
     isCancellingRecoveryRef.current = true;
@@ -1553,7 +1568,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
 
-    const currentStatus = getSyncedRateLimitStatus(email, 'recovery');
+    const currentStatus = await fetchServerRateLimit(email, 'recovery');
     if (currentStatus.isLimited || currentStatus.count >= 3) {
       const waitTime = currentStatus.formattedTimeLeft || `${currentStatus.minutesLeft || 60}m`;
       showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please try again in ${waitTime}.`);
@@ -1952,7 +1967,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       const status = (cleanEmail && isValidEmail(cleanEmail))
                         ? getSyncedRateLimitStatus(cleanEmail, 'recovery')
                         : { isLimited: false, minutesLeft: 0, secondsLeft: 0, formattedTimeLeft: '', count: 0, remainingAttempts: 3 };
+                      const forgotCooldown = (cleanEmail && isValidEmail(cleanEmail)) ? getEmailCooldown(cleanEmail, 'recovery') : 0;
                       const isLimitedActive = Boolean(status.isLimited && (status.secondsLeft > 0 || status.minutesLeft > 0));
+                      const isBlocked = isSubmitting || isLimitedActive || forgotCooldown > 0;
                       const waitTime = status.formattedTimeLeft || `${status.minutesLeft || 60}m`;
                       return (
                         <>
@@ -1969,15 +1986,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
                           <button
                             type="submit"
-                            disabled={isSubmitting || isLimitedActive}
+                            disabled={isBlocked}
                             className={`w-full py-3 bg-black text-white font-bold rounded-xl text-sm transition-all shadow-md mt-1 ${
-                              isSubmitting || isLimitedActive ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
+                              isBlocked ? 'opacity-60 cursor-not-allowed' : 'hover:bg-black/85 cursor-pointer'
                             }`}
                           >
                             {isSubmitting
                               ? 'Sending Recovery Email...'
                               : isLimitedActive
                               ? `Hourly limit reached (${waitTime} left)`
+                              : forgotCooldown > 0
+                              ? `Wait ${forgotCooldown}s to resend`
                               : 'Send Recovery Email'}
                           </button>
                         </>

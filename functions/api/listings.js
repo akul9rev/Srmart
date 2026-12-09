@@ -4,8 +4,7 @@
  * Caches marketplace feeds at Cloudflare Edge nodes (Chennai/Mumbai) with 0 PostgREST bytes billed to Supabase
  */
 const BASE_SELECT_FIELDS =
-  'id,seller_id,slug,title,price,category,condition,short_description,pickup_location,negotiable,status,sold_at,auto_delete_at,cover_image_url,created_at,updated_at,brokerage:specifications->>brokerage,peopleCount:specifications->>peopleCount,brand:specifications->>brand,seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
-let supportsBoostColumns = true;
+  'id,seller_id,slug,title,price,category,condition,short_description,pickup_location,negotiable,status,sold_at,auto_delete_at,cover_image_url,created_at,updated_at,brokerage:specifications->>brokerage,peopleCount:specifications->>peopleCount,brand:specifications->>brand,user_edited:specifications->>user_edited,user_edited_at:specifications->>user_edited_at,seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -28,30 +27,34 @@ export async function onRequest(context) {
     return new Response('Method not allowed', { status: 405 });
   }
 
-  const isDelta = Boolean(url.searchParams.get('sinceTimestamp'));
-  const sinceTimestamp = url.searchParams.get('sinceTimestamp');
+  const rawSinceTimestamp = url.searchParams.get('sinceTimestamp');
   const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
   const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get('limit') || '18', 10) || 18));
   const offset = (page - 1) * limit;
   const category = (url.searchParams.get('category') || 'All').trim();
-  const searchQuery = (url.searchParams.get('searchQuery') || '').trim().toLowerCase();
+  const searchQuery = (url.searchParams.get('searchQuery') || '').trim().slice(0, 100).toLowerCase();
   const sortBy = (url.searchParams.get('sortBy') || 'recent').trim().toLowerCase();
   const rawStatus = (url.searchParams.get('status') || 'available').trim().toLowerCase();
   const status = ['available', 'sold'].includes(rawStatus) ? rawStatus : 'available';
 
   // Build canonical cache key with 15s bucketing for delta sync to eliminate cache fragmentation
-  let effectiveSinceTimestamp = sinceTimestamp;
-  const canonicalParams = new URLSearchParams();
-  if (isDelta && sinceTimestamp) {
-    const parsedTs = new Date(sinceTimestamp).getTime();
-    if (!isNaN(parsedTs)) {
+  let effectiveSinceTimestamp = '';
+  if (rawSinceTimestamp) {
+    const parsedTs = new Date(rawSinceTimestamp).getTime();
+    if (!isNaN(parsedTs) && parsedTs > 0) {
       effectiveSinceTimestamp = new Date(Math.floor(parsedTs / 15000) * 15000).toISOString();
     } else {
-      effectiveSinceTimestamp = '';
+      return new Response(JSON.stringify({ error: 'Invalid sinceTimestamp' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+      });
     }
-    if (effectiveSinceTimestamp) {
-      canonicalParams.set('since', effectiveSinceTimestamp);
-    }
+  }
+  const isDelta = Boolean(effectiveSinceTimestamp);
+
+  const canonicalParams = new URLSearchParams();
+  if (isDelta) {
+    canonicalParams.set('since', effectiveSinceTimestamp);
   } else {
     canonicalParams.set('category', category);
     canonicalParams.set('limit', String(limit));
@@ -82,13 +85,11 @@ export async function onRequest(context) {
 
   // Build PostgREST parameters
   const params = new URLSearchParams();
-  params.set(
-    'select',
-    supportsBoostColumns ? `${BASE_SELECT_FIELDS},boosted_until,boost_tier` : BASE_SELECT_FIELDS
-  );
+  params.set('select', `${BASE_SELECT_FIELDS},boosted_until,boost_tier`);
 
   if (effectiveSinceTimestamp) {
     params.set('updated_at', `gt.${effectiveSinceTimestamp}`);
+    params.set('status', 'in.(available,sold)');
     params.set('order', 'updated_at.desc');
     params.set('limit', '100');
   } else {
@@ -104,7 +105,7 @@ export async function onRequest(context) {
     }
 
     if (searchQuery) {
-      const q = searchQuery.replace(/[.,()"'\\;%]/g, ' ').replace(/\s+/g, ' ').trim();
+      const q = searchQuery.replace(/[.,()"'\\;%*]/g, ' ').replace(/\s+/g, ' ').trim();
       if (q) {
         params.set('or', `(title.ilike.%${q}%,short_description.ilike.%${q}%,category.ilike.%${q}%)`);
       }
@@ -147,10 +148,9 @@ export async function onRequest(context) {
       clearTimeout(timeoutId);
     }
 
-    if (!originResponse.ok && supportsBoostColumns && originResponse.status === 400) {
+    if (!originResponse.ok && originResponse.status === 400) {
       const errText = await originResponse.text().catch(() => '');
       if (/boosted_until|boost_tier/i.test(errText)) {
-        supportsBoostColumns = false;
         params.set('select', BASE_SELECT_FIELDS);
         const retryCtrl = new AbortController();
         const retryTid = setTimeout(() => retryCtrl.abort(), 8000);

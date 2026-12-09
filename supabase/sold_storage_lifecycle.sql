@@ -51,8 +51,8 @@ BEGIN
         NEW.auto_delete_at := NEW.sold_at + INTERVAL '7 days';
       END IF;
     END IF;
-  -- When item is relisted back to available
-  ELSIF NEW.status = 'available' AND OLD.status = 'sold' THEN
+  -- When item is relisted back to available (also guard hidden -> available bypass)
+  ELSIF NEW.status = 'available' AND OLD.status IN ('sold', 'archived', 'hidden') THEN
     -- HARD GUARD: Do NOT allow relisting if 7-day period has passed or photos have been purged!
     IF (OLD.auto_delete_at IS NOT NULL AND OLD.auto_delete_at <= NOW())
        OR (OLD.sold_at IS NOT NULL AND OLD.sold_at <= NOW() - INTERVAL '7 days')

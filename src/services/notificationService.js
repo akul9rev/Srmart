@@ -70,7 +70,7 @@ export const notificationService = {
           if (error?.name !== 'AbortError' && !msg.includes('AbortError')) {
             console.warn('Notifications fetch notice:', msg);
           }
-          return [];
+          return null;
         }
 
         const mapped = (data || []).map((n) => ({
@@ -93,7 +93,7 @@ export const notificationService = {
         if (err?.name !== 'AbortError' && !msg.includes('AbortError')) {
           console.warn('Notifications fetch notice:', msg);
         }
-        return [];
+        return null;
       } finally {
         inFlightNotificationsReq.delete(cacheKey);
       }

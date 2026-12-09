@@ -413,12 +413,20 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     );
   };
 
+  const hasTimingSensitiveListings = useMemo(() => {
+    return (products || []).some((item) => item && (item.boosted_until || checkIsSold(item)));
+  }, [products]);
+
   const [liveClock, setLiveClock] = useState(() => Date.now());
   useEffect(() => {
-    // In-memory 1-second tick: guarantees expired sold cards vanish instantly in realtime without refresh
-    const t = setInterval(() => setLiveClock(Date.now()), 1000);
+    if (!hasTimingSensitiveListings) return;
+    const t = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        setLiveClock(Date.now());
+      }
+    }, 15000);
     return () => clearInterval(t);
-  }, []);
+  }, [hasTimingSensitiveListings]);
 
   const isPastGracePeriod = (item) => {
     if (!item || !checkIsSold(item)) return false;
@@ -469,7 +477,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const activeModalRef = useRef(null);
 
   useModalFocusTrap(anyModalOpen, activeModalRef, () => {
-    if (!isSavingProfile && !isUploadingAvatar && !isDeleting) {
+    if (deptDropdownOpen || yearDropdownOpen) {
+      setDeptDropdownOpen(false);
+      setYearDropdownOpen(false);
+      return;
+    }
+    if (!isSavingProfile && !isUploadingAvatarRef.current && !isUploadingAvatar && !isDeleting) {
       setIsEditModalOpen(false);
       setIsPhotoModalOpen(false);
       setSoldModalItem(null);
@@ -577,8 +590,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   };
 
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const isUploadingAvatarRef = useRef(false);
 
   const handleAvatarChange = async (e) => {
+    if (isUploadingAvatarRef.current) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -624,6 +639,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     }
 
     try {
+      isUploadingAvatarRef.current = true;
       setIsUploadingAvatar(true);
       setImgError(false);
 
@@ -681,6 +697,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         text: norm.message || 'Could not update profile photo. Please try again.',
       }, 5000);
     } finally {
+      isUploadingAvatarRef.current = false;
       setIsUploadingAvatar(false);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
@@ -1519,7 +1536,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                             </span>
                           </div>
 
-                          <div className="space-y-1 truncate">
+                          <div className="space-y-1 min-w-0 flex-1">
                             <div className="flex items-center gap-2">
                               {isItemSold ? (
                                 <div className="flex items-center gap-2 flex-wrap">
@@ -1580,7 +1597,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                             </div>
 
                             <h3
-                              className={`font-medium text-lg text-white truncate max-w-xs sm:max-w-md cursor-pointer ${isItemSold ? 'group-hover:text-amber-400' : 'group-hover:text-[#70D100]'
+                              className={`font-medium text-base sm:text-lg text-white truncate max-w-full cursor-pointer ${isItemSold ? 'group-hover:text-amber-400' : 'group-hover:text-[#70D100]'
                                 } transition-colors`}
                               title={item.title}
                             >
@@ -1713,6 +1730,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           ref={activeModalRef}
           role="dialog"
           aria-modal="true"
+          aria-labelledby="edit-profile-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-fadeIn overflow-y-auto"
           onClick={() => setIsEditModalOpen(false)}
         >
@@ -1724,7 +1742,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/10 flex-shrink-0">
               <div className="flex items-center gap-2">
                 <span className="text-lg">✏️</span>
-                <h3 className="font-unica text-xl sm:text-2xl uppercase tracking-wider text-white">
+                <h3 id="edit-profile-modal-title" className="font-unica text-xl sm:text-2xl uppercase tracking-wider text-white">
                   Edit Profile
                 </h3>
               </div>

@@ -234,6 +234,7 @@ export async function verifyBoostPayment(pendingPayload, { retries = 1, fallback
  */
 export async function startBoostCheckout({ listing, planId, user, onSuccess, onError, onDismiss }) {
   let settled = false;
+  let handlerCalled = false;
   let paymentFailed = false;
   try {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -288,14 +289,18 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
       },
       modal: {
         ondismiss: () => {
-          if (!settled && !paymentFailed) {
-            settled = true;
-            onDismiss?.();
-          }
+          // Delay briefly so mobile UPI flows firing ondismiss right before handler never swallow payment verification
+          setTimeout(() => {
+            if (!handlerCalled && !paymentFailed && !settled) {
+              settled = true;
+              onDismiss?.();
+            }
+          }, 350);
         },
       },
       handler: async (response) => {
-        if (settled) return;
+        if (handlerCalled) return;
+        handlerCalled = true;
         settled = true;
         const pendingPayload = {
           razorpay_order_id: response.razorpay_order_id,
@@ -317,7 +322,7 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
     });
 
     rzp.on('payment.failed', (failure) => {
-      if (settled) return;
+      if (handlerCalled || paymentFailed) return;
       paymentFailed = true;
       settled = true;
       const msg = failure?.error?.description || 'Payment failed or was cancelled.';
@@ -330,7 +335,7 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
       throw new Error(openErr?.message || 'Unable to open Razorpay Checkout window.');
     }
   } catch (err) {
-    if (!settled) {
+    if (!settled && !handlerCalled) {
       settled = true;
       onError?.(err);
     }

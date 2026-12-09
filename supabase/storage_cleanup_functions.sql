@@ -73,8 +73,10 @@ DECLARE
   v_deleted_rows_count INT := 0;
   v_seller_id UUID;
 BEGIN
-  SELECT seller_id INTO v_seller_id FROM public.listings WHERE id = p_listing_id;
-  IF v_seller_id IS NOT NULL AND auth.uid() IS NOT NULL AND auth.uid() <> v_seller_id THEN
+  SELECT seller_id INTO v_seller_id FROM public.listings WHERE id = p_listing_id FOR UPDATE;
+  IF (auth.uid() IS NULL OR (v_seller_id IS NOT NULL AND auth.uid() <> v_seller_id))
+     AND current_user NOT IN ('postgres', 'service_role')
+     AND auth.role() IS DISTINCT FROM 'service_role' THEN
     RETURN jsonb_build_object('success', false, 'error', 'Unauthorized');
   END IF;
 
@@ -107,6 +109,7 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.purge_listing_images(UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.purge_listing_images(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.purge_listing_images(UUID) TO service_role;
 
@@ -148,8 +151,7 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.cleanup_expired_sold_images() TO authenticated;
-GRANT EXECUTE ON FUNCTION public.cleanup_expired_sold_images() TO anon;
+REVOKE ALL ON FUNCTION public.cleanup_expired_sold_images() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.cleanup_expired_sold_images() TO service_role;
 
 COMMIT;

@@ -1,4 +1,4 @@
-import React, { useRef, memo } from 'react';
+import React, { useRef, useEffect, memo } from 'react';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { preloadRoute } from '../App';
@@ -26,6 +26,12 @@ function ProductCardComponent({
 
   const rafRef = useRef(null);
   const mountedAtRef = useRef(Date.now());
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   if (!product) return null;
 
@@ -287,7 +293,7 @@ function ProductCardComponent({
           <h3 className="font-medium text-[16px] sm:text-[18px] md:text-[22px] text-white group-hover:text-[#70D100] transition-colors leading-snug truncate md:line-clamp-2 md:whitespace-normal">
             {product.title}
           </h3>
-          <div className="flex items-baseline gap-1.5 min-w-0 overflow-hidden">
+          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
             <span className="font-unica text-lg md:text-3xl text-[#70D100] tracking-wide font-normal flex-shrink-0">
               ₹{safePrice.toLocaleString('en-IN')}
             </span>
@@ -297,11 +303,12 @@ function ProductCardComponent({
               </span>
             )}
             {product.negotiable && (
-              <span 
-                className="inline-block text-[10px] md:text-xs font-sans font-medium text-[#70D100] tracking-normal truncate min-w-0 select-none"
+              <span
+                className="inline-block text-[10px] md:text-xs font-sans font-medium text-[#70D100] tracking-normal select-none"
                 title="Negotiable"
               >
-                (Negotiable)
+                <span className="sm:hidden">(Neg)</span>
+                <span className="hidden sm:inline">(Negotiable)</span>
               </span>
             )}
           </div>

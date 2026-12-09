@@ -26,13 +26,20 @@ import ErrorBoundary from './components/ErrorBoundary';
 
 export const preloadRoute = () => {};
 
+const AUTH_ROUTES = new Set(['/login', '/register', '/signup', '/auth', '/forgot-password']);
+const normalizeRoutePath = (path) => {
+  const clean = String(path || '/').split('?')[0];
+  return clean.length > 1 ? clean.replace(/\/+$/, '').toLowerCase() : (clean || '/');
+};
+const isAuthRoutePath = (path) => AUTH_ROUTES.has(normalizeRoutePath(path));
+
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage, registerNavGuard }) {
   const { toast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, refreshListings, loading } = useMarketplace();
   useScrollRestoration(currentPath, isAppInitializing);
 
-  const cleanPath = (currentPath || '/').split('?')[0];
+  const cleanPath = normalizeRoutePath(currentPath);
 
-  const isAuthRoute = cleanPath === '/login' || cleanPath === '/register' || cleanPath === '/signup' || cleanPath === '/auth' || cleanPath === '/forgot-password';
+  const isAuthRoute = AUTH_ROUTES.has(cleanPath);
   const isRecovery = isAuthRoute && (
     (isPasswordRecoveryMode && typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true')) ||
     (typeof window !== 'undefined' && (
@@ -53,9 +60,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       ];
       for (const cand of candidates) {
         if (cand && typeof cand === 'string') {
-          const clean = cand.split('?')[0];
-          const isAuth = clean === '/login' || clean === '/register' || clean === '/signup' || clean === '/auth' || clean === '/forgot-password';
-          if (!isAuth && cand.startsWith('/') && !cand.startsWith('//') && !cand.includes('://')) {
+          if (!isAuthRoutePath(cand) && cand.startsWith('/') && !cand.startsWith('//') && !cand.includes('://')) {
             return cand;
           }
         }
@@ -168,19 +173,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   }
 
   const contentToRender = (currentUser && isAuthRoute && !isRecovery)
-    ? (() => {
-        const dest = getSafeReturnPath();
-        if (dest === '/' || dest === '') return <HomePage onNavigate={navigate} />;
-        if (dest.startsWith('/product/')) {
-          const rawSlug = dest.replace('/product/', '').replace(/\/+$/, '').split('?')[0];
-          return <ProductDetailPage slug={rawSlug} onNavigate={navigate} />;
-        }
-        if (dest === '/browse') return <BrowsePage onNavigate={navigate} />;
-        if (dest === '/myspace') return <MySpacePage onNavigate={navigate} currentPath={dest} />;
-        if (dest === '/publish') return <PublishPage onNavigate={navigate} currentPath={dest} registerNavGuard={registerNavGuard} />;
-        if (dest === '/process') return <ProcessPage onNavigate={navigate} />;
-        return <HomePage onNavigate={navigate} />;
-      })()
+    ? renderPage(getSafeReturnPath())
     : renderPage();
 
   const isCatalogRoute = cleanPath === '/' || cleanPath === '' || cleanPath === '/browse' || cleanPath.startsWith('/product/');
@@ -274,8 +267,7 @@ export default function App() {
       const hash = window.location.hash || '';
       const search = window.location.search || '';
       const full = (window.location.pathname + window.location.search) || '/';
-      const clean = full.split('?')[0];
-      const isAuth = clean === '/login' || clean === '/register' || clean === '/signup' || clean === '/auth' || clean === '/forgot-password';
+      const isAuth = isAuthRoutePath(full);
       if (!isAuth) {
         try {
           sessionStorage.setItem('srmart_initial_open_page', full);
@@ -349,8 +341,7 @@ export default function App() {
     const hash = window.location.hash || '';
     const search = window.location.search || '';
     const isRecoveryIncoming = (hash.includes('type=recovery') || search.includes('type=recovery')) && (hash.includes('access_token') || search.includes('access_token'));
-    const currentClean = (window.location.pathname || '/').split('?')[0];
-    const isAuthRouteNow = currentClean === '/login' || currentClean === '/register' || currentClean === '/signup' || currentClean === '/auth' || currentClean === '/forgot-password';
+    const isAuthRouteNow = isAuthRoutePath(window.location.pathname || '/');
 
     if (!isAuthRouteNow) {
       const activeRecovery =
@@ -398,12 +389,12 @@ export default function App() {
       );
       const isUserAuthenticated = hasAuthSession && !isTabInActiveRecovery;
 
-      const isAuthTarget = cleanNext === '/login' || cleanNext === '/register' || cleanNext === '/signup' || cleanNext === '/auth' || cleanNext === '/forgot-password';
+      const isAuthTarget = isAuthRoutePath(cleanNext);
 
       // IF USER IS ALREADY LOGGED IN:
       // Pressing back button into /login, /register, or recovery MUST NEVER LOG THEM OUT!
       if (isUserAuthenticated && isAuthTarget) {
-        const safeReturn = exited && !exited.startsWith('/login') && !exited.startsWith('/register') && !exited.startsWith('/forgot-password')
+        const safeReturn = exited && !isAuthRoutePath(exited)
           ? exited
           : '/browse';
         window.history.pushState(null, '', safeReturn);
@@ -481,10 +472,10 @@ export default function App() {
       return;
     }
 
-    const currentClean = fullCurrent.split('?')[0];
-    const targetClean = path.split('?')[0];
-    const isCurrentAuth = currentClean === '/login' || currentClean === '/register' || currentClean === '/signup' || currentClean === '/auth' || currentClean === '/forgot-password';
-    const isTargetAuth = targetClean === '/login' || targetClean === '/register' || targetClean === '/signup' || targetClean === '/auth' || targetClean === '/forgot-password';
+    const currentClean = normalizeRoutePath(fullCurrent);
+    const targetClean = normalizeRoutePath(path);
+    const isCurrentAuth = AUTH_ROUTES.has(currentClean);
+    const isTargetAuth = AUTH_ROUTES.has(targetClean);
 
     if (!isTargetAuth) {
       if (typeof sessionStorage !== 'undefined') {
@@ -495,8 +486,8 @@ export default function App() {
         sessionStorage.removeItem('recoveryEmail');
       }
     }
-    const isNavigatingToItem = targetClean.startsWith('/product/') || targetClean.startsWith('/publish');
-    const isReturningToPreserved = (currentClean.startsWith('/product/') || currentClean.startsWith('/publish')) && (
+    const isNavigatingToItem = targetClean.startsWith('/product/') || targetClean === '/publish' || targetClean === '/sell' || targetClean === '/post';
+    const isReturningToPreserved = (currentClean.startsWith('/product/') || currentClean === '/publish' || currentClean === '/sell' || currentClean === '/post') && (
       targetClean === '/browse' || targetClean === '/' || targetClean === '/myspace'
     );
 
@@ -592,12 +583,13 @@ export default function App() {
     }
   };
 
-  const renderPage = () => {
-    const rawCleanPath = (currentPath || '/').split('?')[0];
-    const cleanPath = rawCleanPath.length > 1 ? rawCleanPath.replace(/\/+$/, '').toLowerCase() : rawCleanPath;
+  const renderPage = (pathOverride) => {
+    const targetPath = typeof pathOverride === 'string' ? pathOverride : currentPath;
+    const rawCleanPath = (targetPath || '/').split('?')[0];
+    const cleanPath = normalizeRoutePath(targetPath);
 
     if (cleanPath.startsWith('/product/')) {
-      let rawSlug = rawCleanPath.replace('/product/', '').replace(/\/+$/, '');
+      let rawSlug = rawCleanPath.replace(/^\/product\//i, '').replace(/\/+$/, '');
       try {
         rawSlug = decodeURIComponent(rawSlug);
       } catch (e) {}
@@ -613,17 +605,17 @@ export default function App() {
       case '/signup':
       case '/auth':
       case '/forgot-password':
-        return <AuthPage currentPath={currentPath} onNavigate={navigate} />;
+        return <AuthPage currentPath={targetPath} onNavigate={navigate} />;
       case '/publish':
       case '/sell':
       case '/post':
-        return <PublishPage onNavigate={navigate} currentPath={currentPath} registerNavGuard={registerNavGuard} />;
+        return <PublishPage onNavigate={navigate} currentPath={targetPath} registerNavGuard={registerNavGuard} />;
       case '/myspace':
       case '/saved':
       case '/profile':
       case '/my-items':
       case '/myitems':
-        return <MySpacePage onNavigate={navigate} currentPath={currentPath} />;
+        return <MySpacePage onNavigate={navigate} currentPath={targetPath} />;
       case '/process':
         return <ProcessPage onNavigate={navigate} />;
       case '/privacy':
@@ -666,6 +658,13 @@ export default function App() {
       '/contact', '/contact-us',
       '/browse',
     ]);
+    if (normalizedCleanPath === '/product') {
+      try {
+        window.history.replaceState(null, '', '/browse');
+      } catch (e) {}
+      setCurrentPath('/browse');
+      return;
+    }
     if (!normalizedCleanPath.startsWith('/product/') && !knownRoutes.has(normalizedCleanPath)) {
       try {
         window.history.replaceState(null, '', '/');

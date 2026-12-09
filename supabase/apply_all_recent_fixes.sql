@@ -90,8 +90,6 @@ CREATE TRIGGER trg_sync_listing_cover_image
 -- 2.5 Drop sort_order unique constraint that prevents in-place photo reordering
 DROP INDEX IF EXISTS idx_uq_listing_images_listing_sort;
 CREATE INDEX IF NOT EXISTS idx_listing_images_listing ON public.listing_images(listing_id, sort_order ASC);
-  FOR EACH ROW
-  EXECUTE FUNCTION public.fn_sync_listing_cover_image();
 
 -- 2.5 Strip Legacy Embedded Base64 Data & Enforce Future Firewall Trigger
 UPDATE public.listings

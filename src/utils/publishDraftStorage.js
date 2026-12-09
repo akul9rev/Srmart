@@ -147,13 +147,13 @@ export function savePublishDraft(userId, editId, draftData) {
             return orig;
           }
           return '';
-        }).filter(Boolean),
+        }).map((img) => img || ''),
         originalImages: (draftData.originalImages || []).map((img) => {
           if (typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048) {
             return img;
           }
           return '';
-        }).filter(Boolean),
+        }),
       };
       const textJson = JSON.stringify(textSafeDraft);
       try { window.localStorage.setItem(primaryKey, textJson); } catch (e) {}

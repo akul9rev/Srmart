@@ -106,9 +106,9 @@ export async function onRequest(context) {
     const responseHeaders = new Headers({
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Cache-Control': 'public, max-age=5, s-maxage=30, stale-while-revalidate=120',
-      'CDN-Cache-Control': 'max-age=30',
-      'Cloudflare-CDN-Cache-Control': 'max-age=30',
+      'Cache-Control': 'public, max-age=2, s-maxage=5, stale-while-revalidate=10',
+      'CDN-Cache-Control': 'max-age=5',
+      'Cloudflare-CDN-Cache-Control': 'max-age=5',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'strict-origin-when-cross-origin',

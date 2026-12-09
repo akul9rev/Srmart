@@ -19,7 +19,7 @@ export default function ContactPage({ onNavigate }) {
     }
   };
 
-  const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL || 'support@srmart.pages.dev';
+  const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL || 'support@srmart.in';
   const supportPhone = import.meta.env.VITE_SUPPORT_PHONE || '';
   const whatsappCommunityUrl = 'https://chat.whatsapp.com/YOUR_COMMUNITY_INVITE';
 

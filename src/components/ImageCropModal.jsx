@@ -170,7 +170,11 @@ export default function ImageCropModal({
         modalContainerRef.current.querySelectorAll(
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
         )
-      ).filter((el) => el.offsetParent !== null);
+      ).filter((el) => {
+        if (el.getClientRects().length === 0) return false;
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      });
     };
 
     const focusTimer = setTimeout(() => {
@@ -488,16 +492,23 @@ export default function ImageCropModal({
     }
   }, [normCrop, cropMode, getImageDrawRect]);
 
-  // Redraw loop
+  // Event-driven redraw when crop/mode/size changes (eliminates 60fps idle CPU/GPU blur loop)
   useEffect(() => {
-    let animId;
-    const render = () => {
-      drawPreview();
-      animId = requestAnimationFrame(render);
+    if (!isOpen || !isImageReady) return;
+    let frameId = requestAnimationFrame(() => drawPreview());
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined' && canvasRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        cancelAnimationFrame(frameId);
+        frameId = requestAnimationFrame(() => drawPreview());
+      });
+      resizeObserver.observe(canvasRef.current);
+    }
+    return () => {
+      cancelAnimationFrame(frameId);
+      if (resizeObserver) resizeObserver.disconnect();
     };
-    animId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(animId);
-  }, [drawPreview]);
+  }, [isOpen, isImageReady, drawPreview]);
 
 // Helper to identify what part of the crop box the pointer is interacting with
 function getPointerTarget(x, y, box, cropMode) {

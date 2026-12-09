@@ -701,6 +701,16 @@ export const authService = {
 
         const preservedName = existing.full_name || name;
 
+        const hasProfileChanges =
+          preservedName !== existing.full_name ||
+          preservedDepartment !== existing.department ||
+          preservedYear !== existing.year_of_study ||
+          preservedAvatar !== (existing.avatar_url || null);
+
+        if (!hasProfileChanges) {
+          return existing;
+        }
+
         const { data: updated, error: updateErr } = await supabase
           .from('profiles')
           .update({
@@ -907,19 +917,32 @@ export const authService = {
         config: { private: true },
       });
       if (listingsChannel) {
-        listingsChannel.send({
-          type: 'broadcast',
-          event: 'profile_updated',
-          payload,
-        }).catch((err) => {
-          logger.warn('[REALTIME] listingsChannel broadcastProfileUpdate notice:', err?.message || err);
-        }).finally(() => {
-          if (!existingListings && typeof supabase.removeChannel === 'function') {
-            setTimeout(() => {
+        const sendProfileBroadcast = () => {
+          listingsChannel.send({
+            type: 'broadcast',
+            event: 'profile_updated',
+            payload,
+          }).catch((err) => {
+            logger.warn('[REALTIME] listingsChannel broadcastProfileUpdate notice:', err?.message || err);
+          }).finally(() => {
+            if (!existingListings && typeof supabase.removeChannel === 'function') {
+              setTimeout(() => {
+                try { supabase.removeChannel(listingsChannel); } catch (e) {}
+              }, 2000);
+            }
+          });
+        };
+        if (listingsChannel.state === 'joined' || listingsChannel.state === 'subscribed') {
+          sendProfileBroadcast();
+        } else {
+          listingsChannel.subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              sendProfileBroadcast();
+            } else if ((status === 'CHANNEL_ERROR' || status === 'CLOSED') && !existingListings && typeof supabase.removeChannel === 'function') {
               try { supabase.removeChannel(listingsChannel); } catch (e) {}
-            }, 3000);
-          }
-        });
+            }
+          });
+        }
       }
     } catch (err) {
       logger.warn('[REALTIME] listingsChannel broadcastProfileUpdate notice:', err?.message || err);
@@ -1394,6 +1417,22 @@ export const RECOVERY_LIMITS = {
   WINDOW_MS: 60 * 60 * 1000, // 1 hour
 };
 
+function normalizeRateLimitEmailKey(email) {
+  const raw = String(email || '').trim().toLowerCase();
+  const atIdx = raw.lastIndexOf('@');
+  if (atIdx <= 0) return raw;
+  let local = raw.slice(0, atIdx);
+  const domain = raw.slice(atIdx + 1);
+  const plusIdx = local.indexOf('+');
+  if (plusIdx > 0) {
+    local = local.slice(0, plusIdx);
+  }
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    local = local.replace(/\./g, '');
+  }
+  return `${local}@${domain}`;
+}
+
 export function getRecoveryRateLimitStatus(email) {
   // Always purge legacy device-wide global limit keys so they NEVER block accounts in this browser
   if (typeof window !== 'undefined' && window.localStorage) {
@@ -1403,7 +1442,7 @@ export function getRecoveryRateLimitStatus(email) {
     } catch (e) {}
   }
 
-  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanEmail = normalizeRateLimitEmailKey(email);
   if (!cleanEmail || typeof window === 'undefined' || !window.localStorage) {
     return {
       isLimited: false,
@@ -1502,7 +1541,7 @@ export const VERIFICATION_LIMITS = {
 };
 
 export function getVerificationRateLimitStatus(email) {
-  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanEmail = normalizeRateLimitEmailKey(email);
   if (!cleanEmail || typeof window === 'undefined' || !window.localStorage) {
     return {
       isLimited: false,
@@ -1592,7 +1631,7 @@ export function getVerificationRateLimitStatus(email) {
 }
 
 export function recordRecoveryEmailSent(email) {
-  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanEmail = normalizeRateLimitEmailKey(email);
   if (!cleanEmail || typeof window === 'undefined' || !window.localStorage) return;
   const now = Date.now();
   let emailHistory = [];
@@ -1615,7 +1654,7 @@ export function recordRecoveryEmailSent(email) {
 }
 
 export function recordVerificationEmailSent(email) {
-  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanEmail = normalizeRateLimitEmailKey(email);
   if (!cleanEmail || typeof window === 'undefined' || !window.localStorage) return;
   const now = Date.now();
   let emailHistory = [];
@@ -1641,7 +1680,7 @@ export function recordVerificationEmailSent(email) {
  */
 export function resetLocalRateLimit(email) {
   if (typeof window === 'undefined' || !window.localStorage) return;
-  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanEmail = normalizeRateLimitEmailKey(email);
   if (!cleanEmail) return;
   try {
     localStorage.removeItem(`srmart_recovery_history_${cleanEmail}`);
@@ -1651,7 +1690,7 @@ export function resetLocalRateLimit(email) {
   } catch (e) {}
 }
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && import.meta.env.DEV) {
   window.resetEmailRateLimit = resetLocalRateLimit;
 }
 
@@ -1660,7 +1699,7 @@ if (typeof window !== 'undefined') {
  */
 export function applyServerRateLimitToLocal(email, type, data) {
   if (typeof window === 'undefined' || !window.localStorage) return;
-  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanEmail = normalizeRateLimitEmailKey(email);
   if (!cleanEmail || !data) return;
 
   const storageKey = type === 'verification' 
@@ -1708,7 +1747,7 @@ export function applyServerRateLimitToLocal(email, type, data) {
  * Synchronous accessor for the authoritative rate limit status (cache-first + real-time synced)
  */
 export function getSyncedRateLimitStatus(email, type = 'recovery') {
-  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanEmail = normalizeRateLimitEmailKey(email);
   if (!cleanEmail) {
     return { isLimited: false, count: 0, max: 3, remainingAttempts: 3, minutesLeft: 0, secondsLeft: 0, formattedTimeLeft: '', email: '' };
   }
@@ -1786,7 +1825,7 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
  * Fetch authoritative cross-device rate limit status from Supabase
  */
 export async function fetchServerRateLimit(email, type = 'recovery') {
-  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanEmail = normalizeRateLimitEmailKey(email);
   if (!cleanEmail) {
     return { isLimited: false, count: 0, max: 3, remainingAttempts: 3, minutesLeft: 0 };
   }
@@ -1852,7 +1891,7 @@ export async function fetchServerRateLimit(email, type = 'recovery') {
  * Record an email send attempt on the server and broadcast real-time update to all active devices
  */
 export async function recordServerRateLimit(email, type = 'recovery') {
-  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanEmail = normalizeRateLimitEmailKey(email);
   if (!cleanEmail) return { allowed: false, count: 0, isLimited: true, minutesLeft: 60 };
 
   // 1. Immediately record in local storage
@@ -1919,6 +1958,19 @@ export async function recordServerRateLimit(email, type = 'recovery') {
   try {
     const cleanChanName = `rate_sync_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
     const broadcastChan = supabase.channel(cleanChanName, { config: { broadcast: { self: false } } });
+    let cleanedUp = false;
+    const cleanupRateChan = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      try {
+        if (typeof supabase.removeChannel === 'function') {
+          supabase.removeChannel(broadcastChan);
+        } else {
+          broadcastChan.unsubscribe();
+        }
+      } catch (e) {}
+    };
+    const safetyTimer = setTimeout(cleanupRateChan, 5000);
     broadcastChan.subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         broadcastChan.send({
@@ -1926,8 +1978,12 @@ export async function recordServerRateLimit(email, type = 'recovery') {
           event: 'email_sent',
           payload: { email: cleanEmail, rateType: type, timestamp: Date.now(), status: result },
         }).finally(() => {
-          setTimeout(() => { broadcastChan.unsubscribe(); }, 1500);
+          clearTimeout(safetyTimer);
+          setTimeout(cleanupRateChan, 1500);
         });
+      } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        clearTimeout(safetyTimer);
+        cleanupRateChan();
       }
     });
   } catch (e) {}

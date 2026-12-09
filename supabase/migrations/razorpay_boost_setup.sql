@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS public.boost_orders (
   razorpay_payment_id TEXT,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'failed', 'refunded')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  paid_at TIMESTAMPTZ
+  paid_at TIMESTAMPTZ,
+  boost_applied_at TIMESTAMPTZ
 );
 
 ALTER TABLE public.boost_orders ENABLE ROW LEVEL SECURITY;

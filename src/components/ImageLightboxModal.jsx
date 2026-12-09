@@ -91,7 +91,7 @@ export default function ImageLightboxModal({
         pushedHistoryRef.current = true;
         registerModalHistoryKey('srmart_lightbox');
       }
-    } catch (e) {}
+    } catch (e) { }
 
     const handleBackClose = () => {
       if (window.location.hash !== '#photo') {
@@ -111,7 +111,7 @@ export default function ImageLightboxModal({
       if (pushedHistoryRef.current && !isClosingViaBackRef.current) {
         pushedHistoryRef.current = false;
         try {
-          if (window.location.hash === '#photo') {
+          if (window.location.hash === '#photo' && window.history.state?.srmart_lightbox) {
             window.history.back();
           } else {
             unregisterModalHistoryKey('srmart_lightbox');
@@ -240,7 +240,7 @@ export default function ImageLightboxModal({
         setTimeout(() => {
           try {
             returnTarget.focus();
-          } catch (e) {}
+          } catch (e) { }
         }, 0);
       }
     };
@@ -258,7 +258,11 @@ export default function ImageLightboxModal({
       if (e.key === 'Tab' && dialogRef.current) {
         const focusables = Array.from(
           dialogRef.current.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
-        ).filter((el) => el.offsetParent !== null);
+        ).filter((el) => {
+          if (el.getClientRects().length === 0) return false;
+          const style = window.getComputedStyle(el);
+          return style.display !== 'none' && style.visibility !== 'hidden';
+        });
         if (focusables.length === 0) return;
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
@@ -464,11 +468,10 @@ export default function ImageLightboxModal({
             <button
               type="button"
               onClick={() => setShowThumbnails((prev) => !prev)}
-              className={`hidden md:flex shrink-0 px-3 py-1.5 rounded-full border text-xs font-mono items-center gap-1.5 transition-all shadow-xl cursor-pointer ${
-                showThumbnails
-                  ? 'bg-[#70D100]/20 border-[#70D100] text-[#70D100]'
-                  : 'bg-[#171914] hover:bg-[#20241b] border-white/20 text-white/80 hover:text-white'
-              }`}
+              className={`hidden md:flex shrink-0 px-3 py-1.5 rounded-full border text-xs font-mono items-center gap-1.5 transition-all shadow-xl cursor-pointer ${showThumbnails
+                ? 'bg-[#70D100]/20 border-[#70D100] text-[#70D100]'
+                : 'bg-[#171914] hover:bg-[#20241b] border-white/20 text-white/80 hover:text-white'
+                }`}
               title="All Photos"
               aria-label="Toggle all photos thumbnails drawer"
             >
@@ -650,33 +653,32 @@ export default function ImageLightboxModal({
           onClick={(e) => e.stopPropagation()}
         >
           <div className="max-w-full px-3 py-3 bg-[#171914] border border-white/20 rounded-2xl shadow-2xl flex items-center gap-2 overflow-x-auto scrollbar-none">
-          {images.map((img, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => handleIndexChange(idx)}
-              className={`relative w-12 h-12 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer touch-manipulation ${
-                currentIndex === idx
+            {images.map((img, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleIndexChange(idx)}
+                className={`relative w-12 h-12 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer touch-manipulation ${currentIndex === idx
                   ? 'border-[#70D100] scale-105 shadow-[0_0_12px_rgba(112,209,0,0.5)]'
                   : 'border-white/20 opacity-60 hover:opacity-100 hover:border-white/50'
-              }`}
-              title={`View Photo ${idx + 1}`}
-              aria-label={`View Photo ${idx + 1}`}
-            >
-              <img
-                src={getOptimizedImageUrl(img)}
-                alt={`Thumbnail ${idx + 1}`}
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = '/images/placeholder.svg';
-                }}
-                className="w-full h-full object-cover"
-              />
-              {currentIndex === idx && (
-                <div className="absolute inset-0 bg-[#70D100]/10 pointer-events-none" />
-              )}
-            </button>
-          ))}
+                  }`}
+                title={`View Photo ${idx + 1}`}
+                aria-label={`View Photo ${idx + 1}`}
+              >
+                <img
+                  src={getOptimizedImageUrl(img)}
+                  alt={`Thumbnail ${idx + 1}`}
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = '/images/placeholder.svg';
+                  }}
+                  className="w-full h-full object-cover"
+                />
+                {currentIndex === idx && (
+                  <div className="absolute inset-0 bg-[#70D100]/10 pointer-events-none" />
+                )}
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -730,11 +732,10 @@ export default function ImageLightboxModal({
                     handleIndexChange(idx);
                     setShowThumbnails(false);
                   }}
-                  className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${
-                    currentIndex === idx
-                      ? 'border-[#70D100] scale-105 shadow-[0_0_14px_rgba(112,209,0,0.6)]'
-                      : 'border-white/15 opacity-60 hover:opacity-100 hover:border-white/40'
-                  }`}
+                  className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 transition-all flex-shrink-0 cursor-pointer ${currentIndex === idx
+                    ? 'border-[#70D100] scale-105 shadow-[0_0_14px_rgba(112,209,0,0.6)]'
+                    : 'border-white/15 opacity-60 hover:opacity-100 hover:border-white/40'
+                    }`}
                   title={`View Photo ${idx + 1}`}
                 >
                   <img

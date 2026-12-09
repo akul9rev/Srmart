@@ -122,6 +122,10 @@ export default function ChatDrawer({ onNavigate }) {
   const unreadSessionRef = useRef({ convId: null, unreadCount: 0, initialUnread: false });
   const isProgrammaticScrollRef = useRef(false);
   const dismissTimerRef = useRef(null);
+  const dividerInnerTimerRef = useRef(null);
+  const pendingFilesMapRef = useRef(new Map());
+  const activeMenuMsgIdRef = useRef(activeMenuMsgId);
+  activeMenuMsgIdRef.current = activeMenuMsgId;
   const openMessagesBtnRef = useRef(null);
   const chatDrawerPanelRef = useRef(null);
   const wasChatDrawerOpenRef = useRef(isChatDrawerOpen);
@@ -141,6 +145,13 @@ export default function ChatDrawer({ onNavigate }) {
       if (shouldRestore && btn && typeof btn.focus === 'function' && btn.getClientRects().length > 0) {
         requestAnimationFrame(() => btn.focus());
       }
+      setSelectedFile(null);
+      setImagePreviewUrl((prevUrl) => {
+        if (prevUrl && !sendQueueRef.current.some((t) => t?.localPreviewUrl === prevUrl)) {
+          try { URL.revokeObjectURL(prevUrl); } catch { }
+        }
+        return null;
+      });
     }
     wasChatDrawerOpenRef.current = isChatDrawerOpen;
   }, [isChatDrawerOpen]);
@@ -161,10 +172,12 @@ export default function ChatDrawer({ onNavigate }) {
       return;
     }
     if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+    if (dividerInnerTimerRef.current) clearTimeout(dividerInnerTimerRef.current);
 
     dismissTimerRef.current = setTimeout(() => {
       setIsDividerFading(true);
-      setTimeout(() => {
+      dividerInnerTimerRef.current = setTimeout(() => {
+        dividerInnerTimerRef.current = null;
         setNewMessagesDividerId(null);
         setIsDividerFading(false);
       }, 700);
@@ -172,6 +185,10 @@ export default function ChatDrawer({ onNavigate }) {
 
     return () => {
       if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+      if (dividerInnerTimerRef.current) {
+        clearTimeout(dividerInnerTimerRef.current);
+        dividerInnerTimerRef.current = null;
+      }
     };
   }, [newMessagesDividerId]);
   const messagesEndRef = useRef(null);
@@ -222,6 +239,9 @@ export default function ChatDrawer({ onNavigate }) {
   // Mobile Viewport and Keyboard Tracking
   const [viewportHeight, setViewportHeight] = useState(() =>
     typeof window !== 'undefined' ? (window.visualViewport?.height || window.innerHeight) : 800
+  );
+  const [viewportTop, setViewportTop] = useState(() =>
+    typeof window !== 'undefined' ? (window.visualViewport?.offsetTop || 0) : 0
   );
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [isMobile, setIsMobile] = useState(() =>
@@ -618,6 +638,16 @@ export default function ChatDrawer({ onNavigate }) {
   useEffect(() => {
     if (activeDraftConvKeyRef.current !== currentConvId) {
       activeDraftConvKeyRef.current = currentConvId;
+      setSelectedFile(null);
+      setImagePreviewUrl((prevUrl) => {
+        if (prevUrl && !sendQueueRef.current.some((t) => t?.localPreviewUrl === prevUrl)) {
+          try { URL.revokeObjectURL(prevUrl); } catch { }
+        }
+        return null;
+      });
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
       try {
         if (currentConvId || activeChatProduct?.id) {
           const draft = getStoredChatDraft(currentConvId, activeChatProduct?.id);
@@ -949,7 +979,7 @@ export default function ChatDrawer({ onNavigate }) {
     });
   };
 
-  // Capture unread status when switching conversation
+  // Reset scroll tracking ONLY when conversation ID actually switches
   useEffect(() => {
     lastScrolledConvIdRef.current = null;
     scrolledForConvIdRef.current = null;
@@ -958,7 +988,11 @@ export default function ChatDrawer({ onNavigate }) {
     setShowScrollBottomBtn(false);
     animatedMsgIdsRef.current = new Set();
     prevMsgCountRef.current = 0;
-    if (trackedConvIdRef.current !== currentConvId) {
+  }, [currentConvId]);
+
+  // Capture unread status when switching conversation
+  useEffect(() => {
+    if (trackedConvIdRef.current !== currentConvId || (currentConvId && currentConv && !unreadSessionRef.current.convId && (currentConv.unread || Number(currentConv.unreadCount) > 0))) {
       trackedConvIdRef.current = currentConvId;
       // Preserve active unread session initialized by handleOpenConversation
       if (unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.initialUnread) {
@@ -1267,6 +1301,8 @@ export default function ChatDrawer({ onNavigate }) {
     // A conversation's messages are ONLY marked as seen when user opens that specific chat detail page in an open drawer (just like Instagram)
     if (!currentConvId || !isChatDrawerOpen) return;
 
+    let isEffectCancelled = false;
+    const effectConvId = String(currentConvId);
     const isConvSwitch = lastActiveConvIdRef.current !== currentConvId;
     lastActiveConvIdRef.current = currentConvId;
 
@@ -1309,6 +1345,7 @@ export default function ChatDrawer({ onNavigate }) {
       // 1. Fetch fresh message history (bypass stale sessionStorage cache so browser reloads reflect latest replies/unsends)
       if (isUuid && isSupabaseConfigured) {
         chatService.getMessages(currentConvId, currentUser.id, true).then((fetchedMsgs) => {
+          if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
           setMessagesLoadError('');
           const freshUnsent = chatService.getUnsentMessageIds();
           freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
@@ -1378,11 +1415,13 @@ export default function ChatDrawer({ onNavigate }) {
             }
           }
         }).catch((err) => {
+          if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
           const norm = normalizeError(err, 'chat');
           setMessagesLoadError(norm.message || "Couldn't load message history. Tap Retry.");
         });
       } else {
         chatService.getMessages(currentConvId, currentUser?.id).then((localMsgs) => {
+          if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
           const sourceMsgs = (localMsgs && localMsgs.length > 0) ? localMsgs : (currentConv?.messages || []);
           const filtered = (sourceMsgs || []).filter((m) => !isDeletedMsg(m));
           const isSessionUnread = Boolean(
@@ -1431,6 +1470,7 @@ export default function ChatDrawer({ onNavigate }) {
             }
           }
         }).catch((err) => {
+          if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
           const norm = normalizeError(err, 'chat');
           setMessagesLoadError(norm.message || "Couldn't load message history. Tap Retry.");
         });
@@ -1714,6 +1754,7 @@ export default function ChatDrawer({ onNavigate }) {
       }
 
       return () => {
+        isEffectCancelled = true;
         if (pollInterval) clearInterval(pollInterval);
         if (typeof window !== 'undefined') {
           window.removeEventListener('mousemove', markActive);
@@ -2093,9 +2134,11 @@ export default function ChatDrawer({ onNavigate }) {
         const kbHeight = Math.max(0, winHeight - (vv.height + vv.offsetTop));
         setKeyboardOffset(kbHeight);
         setViewportHeight(vv.height);
+        setViewportTop(vv.offsetTop || 0);
       } else {
         setKeyboardOffset(0);
         setViewportHeight(window.innerHeight);
+        setViewportTop(0);
       }
     };
 
@@ -2399,7 +2442,7 @@ export default function ChatDrawer({ onNavigate }) {
         return;
       }
       if (e.key === 'Escape') {
-        if (activeMenuMsgId) {
+        if (activeMenuMsgIdRef.current) {
           setActiveMenuMsgId(null);
           return;
         }
@@ -2419,7 +2462,7 @@ export default function ChatDrawer({ onNavigate }) {
       releaseBodyScrollLock('chat-drawer');
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isChatDrawerOpen, lightboxImage, activeMenuMsgId]);
+  }, [isChatDrawerOpen, lightboxImage]);
 
   const convProduct = (() => {
     if (!currentConv || !currentConv.productId) return null;
@@ -2924,9 +2967,9 @@ export default function ChatDrawer({ onNavigate }) {
           continue;
         }
 
-        let uploadedUrl = null;
+        let uploadedUrl = task.uploadedRetryUrl || null;
         try {
-          if (task.fileToSend) {
+          if (!uploadedUrl && task.fileToSend) {
             setUploadingImage(true);
             try {
               uploadedUrl = await chatService.uploadChatImage(currentUser?.id, task.fileToSend);
@@ -2938,21 +2981,26 @@ export default function ChatDrawer({ onNavigate }) {
               showToast("Couldn't upload photo. Please check your connection and try again.");
             } finally {
               setUploadingImage(false);
-              if (uploadedUrl && task.localPreviewUrl) {
-                // Safely delay revoking object URL only after upload succeeded so failed Retry keeps its preview
-                setTimeout(() => {
-                  try {
-                    URL.revokeObjectURL(task.localPreviewUrl);
-                  } catch (e) { }
-                }, 3500);
+              if (uploadedUrl) {
+                pendingFilesMapRef.current.delete(task.clientTempId);
+                if (task.localPreviewUrl) {
+                  setTimeout(() => {
+                    try {
+                      URL.revokeObjectURL(task.localPreviewUrl);
+                    } catch (e) { }
+                  }, 3500);
+                }
               }
             }
             if (!uploadedUrl) {
+              if (task.fileToSend) {
+                pendingFilesMapRef.current.set(task.clientTempId, task.fileToSend);
+              }
               if (!task.targetConvId || currentConvIdRef.current === task.targetConvId) {
                 setActiveMessages((prev) =>
                   prev.map((m) =>
                     (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
-                      ? { ...m, failed: true, _pendingFile: task.fileToSend }
+                      ? { ...m, failed: true, _hasPendingFile: Boolean(task.fileToSend) }
                       : m
                   )
                 );
@@ -2964,7 +3012,7 @@ export default function ChatDrawer({ onNavigate }) {
                         ...c,
                         messages: (c.messages || []).map((m) =>
                           (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
-                            ? { ...m, failed: true, _pendingFile: task.fileToSend }
+                            ? { ...m, failed: true, _hasPendingFile: Boolean(task.fileToSend) }
                             : m
                         ),
                       }
@@ -2996,6 +3044,7 @@ export default function ChatDrawer({ onNavigate }) {
 
           const isStillSameConv = !task.targetConvId || currentConvIdRef.current === task.targetConvId;
           if (sentMsg) {
+            pendingFilesMapRef.current.delete(task.clientTempId);
             if (isStillSameConv) {
               setActiveMessages((prev) =>
                 prev.map((m) => {
@@ -3013,7 +3062,7 @@ export default function ChatDrawer({ onNavigate }) {
                       _seq: m._seq,
                       read: Boolean(sentMsg.read),
                       failed: false,
-                      _pendingFile: null,
+                      _hasPendingFile: false,
                     };
                   }
                   return m;
@@ -3021,11 +3070,14 @@ export default function ChatDrawer({ onNavigate }) {
               );
             }
           } else {
+            if (task.fileToSend) {
+              pendingFilesMapRef.current.set(task.clientTempId, task.fileToSend);
+            }
             if (isStillSameConv) {
               setActiveMessages((prev) =>
                 prev.map((m) =>
                   (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
-                    ? { ...m, failed: true, _pendingFile: task.fileToSend || m._pendingFile || null }
+                    ? { ...m, failed: true, _hasPendingFile: Boolean(task.fileToSend || m._hasPendingFile) }
                     : m
                 )
               );
@@ -3037,7 +3089,7 @@ export default function ChatDrawer({ onNavigate }) {
                       ...c,
                       messages: (c.messages || []).map((m) =>
                         (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
-                          ? { ...m, failed: true, _pendingFile: task.fileToSend || m._pendingFile || null }
+                          ? { ...m, failed: true, _hasPendingFile: Boolean(task.fileToSend || m._hasPendingFile) }
                           : m
                       ),
                     }
@@ -3068,7 +3120,11 @@ export default function ChatDrawer({ onNavigate }) {
       showToast("You're offline. Connect to Wi-Fi or mobile data and tap Retry.");
       return;
     }
-    const isLostBlobPhoto = !msg._pendingFile && typeof msg.imageUrl === 'string' && msg.imageUrl.startsWith('blob:');
+    const retryKey = msg.clientMsgId || msg.id;
+    const storedPendingFile = pendingFilesMapRef.current.get(retryKey) || null;
+    const validFile = storedPendingFile instanceof Blob ? storedPendingFile : null;
+    const hasUploadedImg = typeof msg.imageUrl === 'string' && !msg.imageUrl.startsWith('blob:') && msg.imageUrl.length > 0;
+    const isLostBlobPhoto = !validFile && typeof msg.imageUrl === 'string' && msg.imageUrl.startsWith('blob:');
     if (isLostBlobPhoto && !msg.text) {
       showToast('Please re-attach the photo to resend.');
       return;
@@ -3082,9 +3138,10 @@ export default function ChatDrawer({ onNavigate }) {
     );
     sendQueueRef.current.push({
       textToSend: msg.text || '',
-      fileToSend: msg._pendingFile || null,
+      fileToSend: hasUploadedImg ? null : validFile,
+      uploadedRetryUrl: hasUploadedImg ? msg.imageUrl : null,
       localPreviewUrl: msg.imageUrl || null,
-      clientTempId: msg.clientMsgId || msg.id,
+      clientTempId: retryKey,
       targetConvId: currentConvId,
     });
     processSendQueue();
@@ -3094,8 +3151,8 @@ export default function ChatDrawer({ onNavigate }) {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
     }
-    const visibleText = inputText.replace(/[\u200B-\u200D\uFEFF\u2060]/g, '').trim();
-    if (!visibleText && !selectedFile) return;
+    const sanitizedText = inputText.replace(/[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '').trim();
+    if (!sanitizedText && !selectedFile) return;
 
     if (uploadingImage) return;
 
@@ -3105,7 +3162,7 @@ export default function ChatDrawer({ onNavigate }) {
       return;
     }
 
-    const textToSend = inputText.trim();
+    const textToSend = sanitizedText;
     const fileToSend = selectedFile;
     const maxAllowedLength = fileToSend ? 1750 : 2000;
     if (Array.from(textToSend).length > maxAllowedLength) {
@@ -3314,6 +3371,8 @@ export default function ChatDrawer({ onNavigate }) {
   const handleViewProduct = (productId) => {
     const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
     if (isDesktop) {
+      chatPushesRef.current = 0;
+      setIsChatDrawerOpen(false);
       if (productId) {
         handleNav(`/product/${productId}`);
       }
@@ -3399,7 +3458,7 @@ export default function ChatDrawer({ onNavigate }) {
               ? `${Math.max(200, Math.floor(viewportHeight - 12))}px`
               : 'calc(100dvh - 2.5rem)',
             bottom: keyboardOffset > 0 ? `${keyboardOffset}px` : '0px',
-            top: keyboardOffset > 0 ? '10px' : 'auto',
+            top: keyboardOffset > 0 ? `${Math.max(8, Math.round(viewportTop + 8))}px` : 'auto',
             transition: keyboardOffset > 0 ? 'none' : undefined,
           } : {})
         }}
@@ -3437,13 +3496,13 @@ export default function ChatDrawer({ onNavigate }) {
         ) : (
           <>
             {/* PANEL HEADER */}
-            <div className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between bg-black/60 flex-shrink-0">
+            <div className="px-3.5 sm:px-5 py-3.5 sm:py-5 border-b border-white/10 flex items-center justify-between gap-2 bg-black/60 flex-shrink-0">
               {currentConvId && currentConv ? (
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={handleBackToConversations}
-                    className="text-white/70 hover:text-white transition-colors cursor-pointer text-lg font-bold p-2 sm:p-1.5 touch-manipulation flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-95"
+                    className="text-white/70 hover:text-white transition-colors cursor-pointer text-lg font-bold p-1.5 touch-manipulation flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-95 shrink-0"
                     aria-label="Back to conversations"
                     title="Back to conversations"
                   >
@@ -3469,7 +3528,7 @@ export default function ChatDrawer({ onNavigate }) {
                             });
                           }
                         }}
-                        className="flex items-center gap-2.5 cursor-pointer hover:opacity-90 group/convuser"
+                        className="flex items-center gap-2.5 cursor-pointer hover:opacity-90 group/convuser min-w-0 flex-1"
                         title={isUnsentView ? 'Buyer' : 'Click to view profile'}
                       >
                         {displayAvatar ? (
@@ -3482,17 +3541,17 @@ export default function ChatDrawer({ onNavigate }) {
                                 e.target.nextElementSibling.style.display = 'flex';
                               }
                             }}
-                            className="w-10 h-10 rounded-full object-cover border-2 border-[#70D100] shadow-[0_0_14px_rgba(112,209,0,0.35)] group-hover/convuser:scale-105 transition-transform"
+                            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover border-2 border-[#70D100] shadow-[0_0_14px_rgba(112,209,0,0.35)] group-hover/convuser:scale-105 transition-transform shrink-0"
                           />
                         ) : null}
                         <div
                           style={{ display: displayAvatar ? 'none' : 'flex' }}
-                          className="w-10 h-10 rounded-full bg-[#70D100] text-black border-2 border-[#70D100] items-center justify-center font-unica text-base font-bold uppercase shadow-[0_0_14px_rgba(112,209,0,0.35)] flex-shrink-0 group-hover/convuser:scale-105 transition-transform"
+                          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#70D100] text-black border-2 border-[#70D100] items-center justify-center font-unica text-base font-bold uppercase shadow-[0_0_14px_rgba(112,209,0,0.35)] flex-shrink-0 group-hover/convuser:scale-105 transition-transform"
                         >
                           {displayInitial}
                         </div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-base sm:text-lg text-white group-hover/convuser:text-[#70D100] transition-colors truncate max-w-[140px] sm:max-w-[180px]">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          <h3 className="font-bold text-sm sm:text-lg text-white group-hover/convuser:text-[#70D100] transition-colors truncate">
                             {displayName}
                           </h3>
                           {isSellerView && (
@@ -3518,7 +3577,7 @@ export default function ChatDrawer({ onNavigate }) {
                 </div>
               )}
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {currentConvId && currentConv && (
                   <>
                     {!(spamConvIds || []).includes(currentConv.id) && (

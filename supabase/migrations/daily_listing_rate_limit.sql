@@ -16,6 +16,8 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  PERFORM pg_advisory_xact_lock(hashtext('daily_listing:' || NEW.seller_id::text));
+
   SELECT COUNT(*) INTO v_recent_count
   FROM public.listings
   WHERE seller_id = NEW.seller_id

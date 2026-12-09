@@ -31,7 +31,7 @@ export default function PrivacyPage({ onNavigate }) {
             ← Back to Marketplace
           </a>
           <span className="text-xs font-mono text-black/50 uppercase tracking-wider">
-            Last updated: Nov 2026
+            Last updated: Dec 2026
           </span>
         </div>
 
@@ -70,16 +70,25 @@ export default function PrivacyPage({ onNavigate }) {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">4. Local Browser Storage &amp; Security</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">4. Paid Boosts &amp; Razorpay Payment Processing</h2>
+            <p className="text-sm text-white/75 leading-relaxed">
+              When you purchase an optional promotional listing Boost, payments are processed securely in INR through Razorpay. SRMART does not store your raw card numbers, UPI PINs, or netbanking passwords; we store only the Razorpay order ID, payment ID, verification signature status, and boost activation window for accounting and support.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base sm:text-lg font-bold text-white">5. Local Browser Storage &amp; Security</h2>
             <p className="text-sm text-white/75 leading-relaxed">
               SRMART uses browser storage (<code className="text-[#70D100]">localStorage</code>, <code className="text-[#70D100]">sessionStorage</code>, and <code className="text-[#70D100]">IndexedDB</code>) to keep you signed in, cache listings for fast browsing, and preserve unsaved listing drafts across refreshes. We do not sell your personal data or run third-party ad trackers.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">5. Your Controls &amp; Contact</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">6. Your Controls &amp; Contact</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              You can update your profile, delete your listings, unsend messages, or delete your account from <a href="/myspace" onClick={(e) => handleNav('/myspace', e)} className="text-[#70D100] underline hover:no-underline">MySpace</a>. For questions or data requests, reach out through the official SRMART WhatsApp Community linked in the site footer.
+              You can update your profile, delete your listings, unsend messages, or delete your account from <a href="/myspace" onClick={(e) => handleNav('/myspace', e)} className="text-[#70D100] underline hover:no-underline">MySpace</a>. For privacy questions or data requests, email{' '}
+              <a href="mailto:support@srmart.in" className="text-[#70D100] underline hover:no-underline">support@srmart.in</a> or visit our{' '}
+              <a href="/contact" onClick={(e) => handleNav('/contact', e)} className="text-[#70D100] underline hover:no-underline">Contact Us</a> page.
             </p>
           </section>
         </article>

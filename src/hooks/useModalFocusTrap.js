@@ -60,9 +60,11 @@ export function useModalFocusTrap(isOpen, modalRef, onClose) {
 
     const getFocusables = () => {
       if (!modalRef.current) return [];
-      return Array.from(modalRef.current.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
-        (el) => el.offsetParent !== null
-      );
+      return Array.from(modalRef.current.querySelectorAll(FOCUSABLE_SELECTOR)).filter((el) => {
+        if (el.getClientRects().length === 0) return false;
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      });
     };
 
     const focusTimer = setTimeout(() => {

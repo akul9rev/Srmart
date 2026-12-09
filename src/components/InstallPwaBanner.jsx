@@ -67,9 +67,8 @@ export default function InstallPwaBanner() {
     const ua = (window.navigator && window.navigator.userAgent) ? window.navigator.userAgent.toLowerCase() : '';
     const isApple = /iphone|ipad|ipod/.test(ua) || (window.navigator?.platform === 'MacIntel' && window.navigator?.maxTouchPoints > 1);
     const isWebKit = /webkit/.test(ua);
-    const isChromeOrCriOS = /crios|chrome/.test(ua);
-    const isFxIOS = /fxios/.test(ua);
-    const isSafariBrowser = isWebKit && !isChromeOrCriOS && !isFxIOS;
+    const isExcludedBrowser = /crios|chrome|fxios|edgios|opios|duckduckgo|gsa/.test(ua);
+    const isSafariBrowser = isWebKit && !isExcludedBrowser;
 
     if (isApple) {
       setIsIOS(true);
@@ -194,8 +193,9 @@ export default function InstallPwaBanner() {
     const observer = new MutationObserver(checkModalState);
     observer.observe(document.body, {
       attributes: true,
-      attributeFilter: ['style'],
+      attributeFilter: ['style', 'role', 'aria-modal'],
       childList: true,
+      subtree: true,
     });
     return () => observer.disconnect();
   }, []);
@@ -231,7 +231,7 @@ export default function InstallPwaBanner() {
   }
 
   return (
-    <div className="fixed bottom-[74px] sm:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-sm z-40 animate-fadeIn">
+    <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+74px)] sm:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-sm z-40 animate-fadeIn">
       <div className="bg-[#0f110d]/95 backdrop-blur-xl border border-[#70D100]/40 rounded-2xl p-3.5 shadow-[0_10px_35px_rgba(0,0,0,0.6)] flex items-center justify-between gap-3 text-white">
         
         {/* App Icon + Information */}

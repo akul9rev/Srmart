@@ -77,6 +77,11 @@ BEGIN
   IF NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'Profile creation timestamp cannot be altered.';
   END IF;
+  IF auth.role() IS DISTINCT FROM 'service_role' AND current_user NOT IN ('postgres', 'service_role') THEN
+    IF NEW.is_suspended IS DISTINCT FROM OLD.is_suspended OR NEW.suspended_at IS DISTINCT FROM OLD.suspended_at THEN
+      RAISE EXCEPTION 'Suspension status cannot be altered directly.';
+    END IF;
+  END IF;
   RETURN NEW;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
@@ -318,10 +323,20 @@ WHERE specifications::text LIKE '%data:image%';
 CREATE OR REPLACE FUNCTION public.fn_prevent_base64_in_listings()
 RETURNS TRIGGER
 LANGUAGE plpgsql
+SET search_path = public, pg_temp
 AS $$
 BEGIN
-  IF NEW.specifications IS NOT NULL AND NEW.specifications::text LIKE '%data:image%' THEN
-    NEW.specifications := (((NEW.specifications - 'coverViewImages') - 'coverImage') - 'originalImages') - 'cover_image';
+  IF NEW.cover_image_url IS NOT NULL AND NEW.cover_image_url ~* '^\s*(data:|blob:|javascript:)' THEN
+    NEW.cover_image_url := NULL;
+  END IF;
+  IF NEW.specifications IS NOT NULL THEN
+    IF NEW.specifications::text LIKE '%data:image%' THEN
+      NEW.specifications := (((NEW.specifications - 'coverViewImages') - 'coverImage') - 'originalImages') - 'cover_image';
+    END IF;
+    IF NEW.specifications::text LIKE '%data:image%' OR octet_length(NEW.specifications::text) > 24576 THEN
+      RAISE EXCEPTION 'Listing metadata contains disallowed binary data or exceeds maximum size.'
+        USING ERRCODE = 'P0001';
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -546,23 +561,24 @@ RETURNS TRIGGER AS $$
 DECLARE
   actual_seller_id UUID;
 BEGIN
-  -- Strict Immutability on UPDATE: Allow listing dissociation (ON DELETE SET NULL)
+  -- Strict Immutability on UPDATE: Allow listing dissociation only via system/cascade/RPC
   IF TG_OP = 'UPDATE' THEN
-    IF NEW.listing_id IS NULL THEN
-      -- Listing was deleted or dissociated; preserve conversations and messages
-      IF NEW.id IS DISTINCT FROM OLD.id 
+    IF NEW.id IS DISTINCT FROM OLD.id 
          OR NEW.buyer_id IS DISTINCT FROM OLD.buyer_id 
          OR NEW.seller_id IS DISTINCT FROM OLD.seller_id THEN
-        RAISE EXCEPTION 'Conversation identity, buyer, and seller cannot be altered.';
-      END IF;
-      RETURN NEW;
+      RAISE EXCEPTION 'Conversation identity, buyer, and seller cannot be altered.';
     END IF;
-
-    IF NEW.id IS DISTINCT FROM OLD.id 
-       OR (NEW.listing_id IS DISTINCT FROM OLD.listing_id)
-       OR NEW.buyer_id IS DISTINCT FROM OLD.buyer_id 
-       OR NEW.seller_id IS DISTINCT FROM OLD.seller_id THEN
-      RAISE EXCEPTION 'Conversation identity, listing, buyer, and seller cannot be altered.';
+    IF NEW.listing_id IS DISTINCT FROM OLD.listing_id THEN
+      IF NOT (
+        NEW.listing_id IS NULL
+        AND (
+          current_user IN ('postgres', 'service_role')
+          OR auth.role() = 'service_role'
+          OR pg_trigger_depth() > 1
+        )
+      ) THEN
+        RAISE EXCEPTION 'Conversation listing reference cannot be altered.';
+      END IF;
     END IF;
     RETURN NEW;
   END IF;
@@ -696,14 +712,16 @@ DROP POLICY IF EXISTS "Participants can update messages" ON public.messages;
 CREATE POLICY "Participants can update messages"
   ON public.messages FOR UPDATE TO authenticated
   USING (
-    EXISTS (
+    auth.uid() <> messages.sender_id
+    AND EXISTS (
       SELECT 1 FROM public.conversations c
       WHERE c.id = messages.conversation_id
       AND (c.buyer_id = auth.uid() OR c.seller_id = auth.uid())
     )
   )
   WITH CHECK (
-    EXISTS (
+    auth.uid() <> messages.sender_id
+    AND EXISTS (
       SELECT 1 FROM public.conversations c
       WHERE c.id = messages.conversation_id
       AND (c.buyer_id = auth.uid() OR c.seller_id = auth.uid())
@@ -771,16 +789,15 @@ BEGIN
         OR TRIM(text) = TRIM(p_text)
         OR text = ('[IMAGE: ' || p_text || ']')
       );
-  ELSIF v_conv_id IS NULL AND p_text IS NOT NULL AND length(trim(p_text)) > 0 THEN
-    SELECT conversation_id INTO v_conv_id
-    FROM public.messages
-    WHERE sender_id = auth.uid()
-      AND (text = p_text OR TRIM(text) = TRIM(p_text))
-    LIMIT 1;
+  END IF;
 
-    DELETE FROM public.messages
-    WHERE sender_id = auth.uid()
-      AND (text = p_text OR TRIM(text) = TRIM(p_text));
+  -- Verify participant membership on v_conv_id before mutating conversation or notifications
+  IF v_conv_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.conversations c
+    WHERE c.id = v_conv_id
+      AND (c.buyer_id = auth.uid() OR c.seller_id = auth.uid())
+  ) THEN
+    v_conv_id := NULL;
   END IF;
 
   -- 3. Safely update conversation last_message snippet
@@ -1290,15 +1307,6 @@ BEGIN
       ON realtime.messages FOR SELECT TO authenticated
       USING (
         auth.uid() = public.get_user_id_from_topic(realtime.topic())
-        OR
-        EXISTS (
-          SELECT 1 FROM public.conversations c
-          WHERE (
-            (c.buyer_id = auth.uid() AND c.seller_id = public.get_user_id_from_topic(realtime.topic()))
-            OR
-            (c.seller_id = auth.uid() AND c.buyer_id = public.get_user_id_from_topic(realtime.topic()))
-          )
-        )
       )';
 
     EXECUTE 'DROP POLICY IF EXISTS "realtime_inbox_insert_policy" ON realtime.messages';
@@ -1327,21 +1335,17 @@ BEGIN
 
     EXECUTE 'DROP POLICY IF EXISTS "realtime_marketplace_insert_policy" ON realtime.messages';
     EXECUTE 'CREATE POLICY "realtime_marketplace_insert_policy"
-      ON realtime.messages FOR INSERT TO authenticated, anon
+      ON realtime.messages FOR INSERT TO authenticated
       WITH CHECK (
         realtime.topic() IN (''marketplace_live_feed'', ''realtime:marketplace_live_feed'')
-        OR realtime.topic() LIKE ''%marketplace_live_feed%''
       )';
   END IF;
 EXCEPTION
   WHEN OTHERS THEN NULL;
 END $$;
 
--- Explicit schema & table grant refresher
+-- Preserve explicit schema usage without re-granting revoked PII tables/admin RPCs
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated;
 
 -- =========================================================================
 -- PROMPT 3 DATABASE SECURITY ENHANCEMENTS
@@ -1678,6 +1682,8 @@ CREATE POLICY "Users can delete own spam conversations"
   ON public.user_spam_conversations FOR DELETE TO authenticated
   USING (auth.uid() = user_id);
 
+ALTER TABLE public.user_spam_conversations REPLICA IDENTITY FULL;
+
 
 -- =========================================================================
 -- 16. PERMANENT DELETION & EXPIRED PHOTOS PURGE RPCS
@@ -1699,9 +1705,9 @@ DECLARE
   v_image_urls TEXT[];
 BEGIN
   IF p_listing_id ~ '^[0-9a-fA-F-]{36}$' THEN
-    SELECT id, seller_id, cover_image_url INTO v_target_id, v_seller_id, v_cover_url FROM public.listings WHERE id = p_listing_id::UUID;
+    SELECT id, seller_id, cover_image_url INTO v_target_id, v_seller_id, v_cover_url FROM public.listings WHERE id = p_listing_id::UUID FOR UPDATE;
   ELSE
-    SELECT id, seller_id, cover_image_url INTO v_target_id, v_seller_id, v_cover_url FROM public.listings WHERE slug = p_listing_id LIMIT 1;
+    SELECT id, seller_id, cover_image_url INTO v_target_id, v_seller_id, v_cover_url FROM public.listings WHERE slug = p_listing_id LIMIT 1 FOR UPDATE;
   END IF;
 
   IF v_target_id IS NULL THEN
@@ -2177,49 +2183,7 @@ BEGIN
   END IF;
 
   -- Auto-deduplicate burst duplicate records created within 10 seconds of each other
-  DELETE FROM public.email_rate_limits a
-  USING public.email_rate_limits b
-  WHERE a.id > b.id
-    AND lower(trim(a.email)) = v_clean_email
-    AND a.rate_type = v_type
-    AND abs(extract(epoch from (a.requested_at - b.requested_at))) < 10;
-
-  -- De-duplicate: If a send for this email & type was already recorded within the last 10s, return current count without inserting
-  IF EXISTS (
-    SELECT 1 FROM public.email_rate_limits
-    WHERE lower(trim(email)) = v_clean_email
-      AND rate_type = v_type
-      AND requested_at > now() - INTERVAL '10 seconds'
-  ) THEN
-  SELECT count(*), min(requested_at)
-    INTO v_count, v_oldest
-    FROM public.email_rate_limits
-    WHERE lower(trim(email)) = v_clean_email
-      AND rate_type = v_type
-      AND requested_at > now() - INTERVAL '1 hour';
-
-    IF v_count >= 3 THEN
-      v_minutes_left := GREATEST(1, CEIL(EXTRACT(EPOCH FROM ((v_oldest + INTERVAL '1 hour') - now())) / 60));
-    END IF;
-
-    RETURN jsonb_build_object(
-      'allowed', v_count < 3,
-      'is_limited', v_count >= 3,
-      'count', v_count,
-      'max', 3,
-      'remaining_attempts', GREATEST(0, 3 - v_count),
-      'minutes_left', v_minutes_left
-    );
-  END IF;
-
-  -- Check existing count within last 1 hour BEFORE inserting
-  -- Auto-deduplicate burst duplicate records created within 10 seconds of each other
-  DELETE FROM public.email_rate_limits a
-  USING public.email_rate_limits b
-  WHERE a.id > b.id
-    AND lower(trim(a.email)) = v_clean_email
-    AND a.rate_type = v_type
-    AND abs(extract(epoch from (a.requested_at - b.requested_at))) < 10;
+  PERFORM pg_advisory_xact_lock(hashtext('email_rl:' || v_clean_email || ':' || v_type));
 
   SELECT count(*), min(requested_at)
   INTO v_count, v_oldest
@@ -2370,7 +2334,8 @@ CREATE TABLE IF NOT EXISTS public.boost_orders (
   razorpay_payment_id TEXT,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'failed', 'refunded')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  paid_at TIMESTAMPTZ
+  paid_at TIMESTAMPTZ,
+  boost_applied_at TIMESTAMPTZ
 );
 
 ALTER TABLE public.boost_orders ENABLE ROW LEVEL SECURITY;

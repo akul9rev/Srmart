@@ -381,6 +381,8 @@ export const listingService = {
             brokerage:specifications->>brokerage,
             peopleCount:specifications->>peopleCount,
             brand:specifications->>brand,
+            user_edited:specifications->>user_edited,
+            user_edited_at:specifications->>user_edited_at,
             seller:profiles!seller_id!left (
               id,
               full_name,
@@ -495,6 +497,8 @@ export const listingService = {
           brokerage:specifications->>brokerage,
           peopleCount:specifications->>peopleCount,
           brand:specifications->>brand,
+          user_edited:specifications->>user_edited,
+          user_edited_at:specifications->>user_edited_at,
           seller:profiles!seller_id!left (
             id,
             full_name,
@@ -503,7 +507,7 @@ export const listingService = {
             avatar_url
           )
         `;
-      for (let offset = 0; ; offset += 100) {
+      for (let offset = 0; offset < 2000; offset += 100) {
         const { data: batch, error } = await runWithBoostColumnFallback(() =>
           supabase
             .from('listings')
@@ -515,7 +519,7 @@ export const listingService = {
 
         if (error) throw error;
         data.push(...(batch || []));
-        if (batch.length < 100) break;
+        if (!batch || batch.length < 100) break;
       }
 
 
@@ -562,6 +566,7 @@ export const listingService = {
         const { data, count, error } = await supabase
           .from('listings')
           .select('id, updated_at', { count: 'exact' })
+          .eq('status', 'available')
           .order('updated_at', { ascending: false })
           .limit(1);
 
@@ -608,6 +613,7 @@ export const listingService = {
     try {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.removeItem('srmart_sc_active_ids');
+        sessionStorage.removeItem('srmart_sc_active_ids_v2');
       }
     } catch (e) {}
   },
@@ -941,6 +947,8 @@ export const listingService = {
             brokerage:specifications->>brokerage,
             peopleCount:specifications->>peopleCount,
             brand:specifications->>brand,
+            user_edited:specifications->>user_edited,
+            user_edited_at:specifications->>user_edited_at,
             seller:profiles!seller_id!left (
               id,
               full_name,
@@ -1040,6 +1048,11 @@ export const listingService = {
     for (let i = 0; i < filesOrDataUrls.length; i++) {
       const item = filesOrDataUrls[i];
       if (!item) continue;
+
+      // Ignore bundled local UI placeholder assets cleanly
+      if (typeof item === 'string' && item.startsWith('/images/')) {
+        continue;
+      }
 
       // If already a public HTTP URL, verify it is hosted on trusted storage
       if (typeof item === 'string' && item.startsWith('http')) {
@@ -1505,9 +1518,12 @@ export const listingService = {
       'notesIncluded', 'brokerage', 'securityDeposit', 'peopleCount', 'projectCourse',
       'components', 'projectStatus', 'fitMode', 'fit_mode'
     ];
+    const baseSpecs = (existingListing?.specifications && typeof existingListing.specifications === 'object')
+      ? { ...existingListing.specifications }
+      : {};
     let finalSpecifications = updatedFields.specifications
-      ? { ...updatedFields.specifications }
-      : (knownSpecKeys.some((k) => updatedFields[k] !== undefined) ? {} : undefined);
+      ? { ...baseSpecs, ...updatedFields.specifications }
+      : (knownSpecKeys.some((k) => updatedFields[k] !== undefined) ? { ...baseSpecs } : undefined);
 
     if (finalSpecifications) {
       knownSpecKeys.forEach((key) => {
@@ -1863,6 +1879,7 @@ export const listingService = {
       } else {
         delQuery = delQuery.eq('slug', targetUuid);
       }
+      const { error: delError } = await delQuery;
 
       if (delError) {
         console.error('Supabase direct permanent delete listing error:', delError);
@@ -2352,15 +2369,22 @@ export const listingService = {
           ? new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
           : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
       })(),
-      isEdited: Boolean(
-        row.specifications?.user_edited === true ||
-        row.specifications?.user_edited === 'true' ||
-        row.specifications?.user_edited_at ||
-        row.specifications?.is_edited === true ||
-        row.user_edited === true ||
-        row.user_edited === 'true' ||
-        row.user_edited_at ||
-        (
+      isEdited: (() => {
+        const hasExplicitFlag = Boolean(
+          row.specifications?.user_edited === true ||
+          row.specifications?.user_edited === 'true' ||
+          row.specifications?.user_edited_at ||
+          row.specifications?.is_edited === true ||
+          row.user_edited === true ||
+          row.user_edited === 'true' ||
+          row.user_edited_at
+        );
+        if (hasExplicitFlag) return true;
+        // Do not misclassify Boost or Sold/Re-list timestamp bumps as owner edits when explicit user_edited flag is absent
+        if (row.boosted_until || row.boost_tier || row.specifications?.user_edited === false || row.user_edited === false) {
+          return false;
+        }
+        return Boolean(
           row.status !== 'sold' &&
           row.status !== 'archived' &&
           !row.sold_at &&
@@ -2369,8 +2393,8 @@ export const listingService = {
           !isNaN(new Date(row.updated_at).getTime()) &&
           !isNaN(new Date(row.created_at).getTime()) &&
           new Date(row.updated_at).getTime() - new Date(row.created_at).getTime() > 60000
-        )
-      ),
+        );
+      })(),
       lastUpdated: (() => {
         if (row.status === 'sold' || row.status === 'archived' || row.sold_at) {
           return null;
@@ -2382,10 +2406,23 @@ export const listingService = {
             return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
           }
         }
+        const hasExplicitFlag = Boolean(
+          row.specifications?.user_edited === true ||
+          row.specifications?.user_edited === 'true' ||
+          row.specifications?.is_edited === true ||
+          row.user_edited === true ||
+          row.user_edited === 'true'
+        );
         if (!row.updated_at || !row.created_at) return null;
         const dUpdated = new Date(row.updated_at);
         const dCreated = new Date(row.created_at);
         if (isNaN(dUpdated.getTime()) || isNaN(dCreated.getTime())) return null;
+        if (hasExplicitFlag) {
+          return dUpdated.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+        if (row.boosted_until || row.boost_tier || row.specifications?.user_edited === false || row.user_edited === false) {
+          return null;
+        }
         return (dUpdated.getTime() - dCreated.getTime() > 60000)
           ? dUpdated.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
           : null;

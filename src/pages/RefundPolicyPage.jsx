@@ -79,7 +79,8 @@ export default function RefundPolicyPage({ onNavigate }) {
           <section className="space-y-2">
             <h2 className="text-base sm:text-lg font-bold text-white">5. How to Request a Payment Review</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              For billing or refund assistance, please share your Razorpay Payment ID / Order ID and registered email via our{' '}
+              For billing, refund, or grievance assistance (initial response within 48 hours), please share your Razorpay Payment ID / Order ID and registered email at{' '}
+              <a href="mailto:support@srmart.in" className="text-[#70D100] underline hover:no-underline">support@srmart.in</a> or via our{' '}
               <a href="/contact" onClick={(e) => handleNav('/contact', e)} className="text-[#70D100] underline hover:no-underline">
                 Contact Us
               </a>{' '}

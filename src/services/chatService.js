@@ -2193,6 +2193,10 @@ export const chatService = {
                 const tTrimmed = (targetMessageText || '').trim();
                 const tTextTrimmed = (tParsed.text || '').trim();
                 matched = convMsgs.find((m) => {
+                  const isSender = (!activeAuthId && !currentUserId)
+                    ? true
+                    : ((activeAuthId && String(m.sender_id) === String(activeAuthId)) || (currentUserId && String(m.sender_id) === String(currentUserId)));
+                  if (!isSender) return false;
                   const mParsed = this.parseMessageContent(m.text);
                   const mTrimmed = (m.text || '').trim();
                   const mTextTrimmed = (mParsed.text || '').trim();
@@ -2227,25 +2231,25 @@ export const chatService = {
           } catch (e) {}
         }
 
-        // Global content lookup in Supabase messages table if ID wasn't matched yet
-        if (targetMessageText && (!convId || !Array.from(idsToDelete).some((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))) {
+        // Conversation-scoped fallback content lookup if UUID ID wasn't matched yet
+        if (targetMessageText && convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId)) && !Array.from(idsToDelete).some((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) {
           try {
             const tTrimmed = (targetMessageText || '').trim();
             if (tTrimmed) {
               let query = supabase
                 .from('messages')
                 .select('id, conversation_id, sender_id, text')
+                .eq('conversation_id', convId)
                 .eq('text', tTrimmed);
               if (activeAuthId || currentUserId) {
                 query = query.eq('sender_id', activeAuthId || currentUserId);
               }
               const { data: textMatches } = await query
                 .order('created_at', { ascending: false })
-                .limit(5);
+                .limit(1);
               if (Array.isArray(textMatches) && textMatches.length > 0) {
                 textMatches.forEach((tm) => {
                   idsToDelete.add(String(tm.id));
-                  if (!convId && tm.conversation_id) convId = tm.conversation_id;
                   if (!targetSenderId) targetSenderId = tm.sender_id;
                 });
               }
@@ -2307,17 +2311,24 @@ export const chatService = {
 
     if (isSupabaseConfigured && convId) {
       try {
-        const { data: remainingRows } = await supabase
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const excludedIds = new Set(Array.from(idsToDelete).map((x) => String(x)));
+        const firstUuidExclude = Array.from(excludedIds).find((x) => uuidRegex.test(x)) || (uuidRegex.test(strId) ? strId : null);
+
+        let remQuery = supabase
           .from('messages')
           .select('id, text, created_at, read, sender_id')
           .eq('conversation_id', convId)
-          .neq('id', strId)
           .neq('text', '[UNSENT]')
           .not('text', 'like', '[UNSENT]%')
           .order('created_at', { ascending: false })
           .limit(10);
+        if (firstUuidExclude) {
+          remQuery = remQuery.neq('id', firstUuidExclude);
+        }
+        const { data: remainingRows } = await remQuery;
 
-        const remaining = (remainingRows || []).filter((m) => String(m.id) !== strId && !this.getUnsentMessageIds().has(String(m.id)));
+        const remaining = (remainingRows || []).filter((m) => !excludedIds.has(String(m.id)) && !this.getUnsentMessageIds().has(String(m.id)));
         if (remaining.length > 0) {
           hasRemaining = true;
           const parsed = this.parseMessageContent(remaining[0].text);
@@ -2328,16 +2339,19 @@ export const chatService = {
 
           if (recipientId) {
             try {
-              const { count } = await supabase
+              let cntQuery = supabase
                 .from('messages')
                 .select('id', { count: 'exact', head: true })
                 .eq('conversation_id', convId)
-                .neq('id', strId)
                 .eq('read', false)
                 .neq('sender_id', recipientId)
                 .neq('text', '[UNSENT]')
                 .not('text', 'like', '[UNSENT]%');
-              if (typeof count === 'number') {
+              if (firstUuidExclude) {
+                cntQuery = cntQuery.neq('id', firstUuidExclude);
+              }
+              const { count } = await cntQuery;
+              if (typeof count === 'number' && excludedIds.size <= 1) {
                 recipientUnreadCount = count;
               } else {
                 recipientUnreadCount = remaining.filter((m) => !m.read && String(m.sender_id) !== String(recipientId)).length;
@@ -2668,8 +2682,8 @@ export const chatService = {
           .neq('sender_id', safeUserId)
           .eq('read', false);
 
-        if (upToTimestamp) {
-          query = query.lte('created_at', upToTimestamp);
+        if (safeUpToTs) {
+          query = query.lte('created_at', safeUpToTs);
         }
 
         const { error } = await query;
@@ -2689,7 +2703,7 @@ export const chatService = {
             recipientId = String(currentUserId).trim().toLowerCase() === String(convData.seller_id).trim().toLowerCase()
               ? convData.buyer_id
               : convData.seller_id;
-            this.broadcastMessagesRead(conversationId, currentUserId, recipientId, upToMessageId, upToTimestamp);
+            this.broadcastMessagesRead(conversationId, currentUserId, recipientId, upToMessageId, safeUpToTs);
           }
         }
 
@@ -2825,6 +2839,7 @@ export const chatService = {
       )
     let isClosed = false;
     let pollTimeout = null;
+    let reconnectTimeout = null;
     let lastPolledTimestamp = new Date(Date.now() - 5000).toISOString();
     let idleCycles = 0;
 
@@ -2832,6 +2847,10 @@ export const chatService = {
       if (pollTimeout) {
         clearTimeout(pollTimeout);
         pollTimeout = null;
+      }
+      if (reconnectTimeout) {
+        clearTimeout(reconnectTimeout);
+        reconnectTimeout = null;
       }
     };
 
@@ -2926,10 +2945,14 @@ export const chatService = {
             }
             startAdaptivePolling();
             if (!isClosed && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
-              setTimeout(async () => {
+              if (reconnectTimeout) clearTimeout(reconnectTimeout);
+              reconnectTimeout = setTimeout(async () => {
+                reconnectTimeout = null;
                 if (isClosed || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
                 await this.ensureRealtimeAuth();
-                channel.subscribe();
+                if (!isClosed) {
+                  channel.subscribe();
+                }
               }, 4000);
             }
           }

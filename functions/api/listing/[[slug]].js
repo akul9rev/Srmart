@@ -5,7 +5,6 @@
  */
 const BASE_DETAIL_SELECT_COLS =
   'id,seller_id,slug,title,price,category,condition,description,pickup_location,negotiable,status,sold_at,auto_delete_at,specifications,cover_image_url,created_at,updated_at,images:listing_images(image_url,sort_order),seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
-let supportsBoostColumns = true;
 
 export async function onRequest(context) {
   const { request, env, params: routeParams } = context;
@@ -64,9 +63,7 @@ export async function onRequest(context) {
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
 
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
-  const selectCols = supportsBoostColumns
-    ? `${BASE_DETAIL_SELECT_COLS},boosted_until,boost_tier`
-    : BASE_DETAIL_SELECT_COLS;
+  const selectCols = `${BASE_DETAIL_SELECT_COLS},boosted_until,boost_tier`;
 
   const params = new URLSearchParams();
   params.set('select', selectCols);
@@ -98,10 +95,9 @@ export async function onRequest(context) {
       clearTimeout(timeoutId);
     }
 
-    if (!originResponse.ok && supportsBoostColumns && originResponse.status === 400) {
+    if (!originResponse.ok && originResponse.status === 400) {
       const errText = await originResponse.text().catch(() => '');
       if (/boosted_until|boost_tier/i.test(errText)) {
-        supportsBoostColumns = false;
         params.set('select', BASE_DETAIL_SELECT_COLS);
         const retryCtrl = new AbortController();
         const retryTid = setTimeout(() => retryCtrl.abort(), 8000);
@@ -158,28 +154,44 @@ export async function onRequest(context) {
       });
     }
 
-    // ⚡ Egress Optimization: Purge any raw base64 binary blobs from specifications
-    if (item.specifications && typeof item.specifications === 'object') {
-      const specs = item.specifications;
-      if (Array.isArray(specs.originalImages)) {
-        specs.originalImages = specs.originalImages.map(img => typeof img === 'string' && !/^(data:|blob:)/i.test(img) && img.length <= 2048 ? img : null);
-        if (!specs.originalImages.some(Boolean)) delete specs.originalImages;
-      }
-      if (specs.coverViewImages && typeof specs.coverViewImages === 'object') {
-        for (const k of Object.keys(specs.coverViewImages)) {
-          const v = specs.coverViewImages[k];
-          if (typeof v === 'string' && (v.startsWith('data:image/') || v.length > 2048)) {
-            delete specs.coverViewImages[k];
+    // ⚡ Egress Optimization: Purge any raw base64/blob binary strings recursively from specifications
+    const scrubSpecs = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (let i = node.length - 1; i >= 0; i--) {
+          const val = node[i];
+          if (typeof val === 'string' && (/^(data:image\/|blob:)/i.test(val) || (val.length > 2048 && val.includes('base64,')))) {
+            node.splice(i, 1);
+          } else if (val && typeof val === 'object') {
+            scrubSpecs(val);
           }
         }
-        if (Object.keys(specs.coverViewImages).length === 0) delete specs.coverViewImages;
+        return;
       }
-      if (typeof specs.coverImage === 'string' && (specs.coverImage.startsWith('data:image/') || specs.coverImage.length > 2048)) {
-        delete specs.coverImage;
+      for (const k of Object.keys(node)) {
+        const val = node[k];
+        if (typeof val === 'string' && (/^(data:image\/|blob:)/i.test(val) || (val.length > 2048 && val.includes('base64,')))) {
+          delete node[k];
+        } else if (val && typeof val === 'object') {
+          scrubSpecs(val);
+          if (Array.isArray(val) && val.length === 0 && k === 'originalImages') {
+            delete node[k];
+          } else if (!Array.isArray(val) && Object.keys(val).length === 0 && k === 'coverViewImages') {
+            delete node[k];
+          }
+        }
       }
-      if (typeof specs.cover_image === 'string' && (specs.cover_image.startsWith('data:image/') || specs.cover_image.length > 2048)) {
-        delete specs.cover_image;
+    };
+    if (item.specifications && typeof item.specifications === 'object') {
+      if (Array.isArray(item.specifications.originalImages)) {
+        item.specifications.originalImages = item.specifications.originalImages.filter(
+          (img) => typeof img === 'string' && !/^(data:|blob:)/i.test(img) && img.length <= 2048
+        );
+        if (item.specifications.originalImages.length === 0) {
+          delete item.specifications.originalImages;
+        }
       }
+      scrubSpecs(item.specifications);
     }
 
     const response = new Response(JSON.stringify(item), {

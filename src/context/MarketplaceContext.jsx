@@ -10,6 +10,7 @@ import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar, sanitizeAvatar } from '../utils/avatarUtils';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from '../utils/safeStorage';
 
 export { isGoogleAvatar, sanitizeAvatar };
@@ -1676,10 +1677,14 @@ export function MarketplaceProvider({ children }) {
           window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
         } catch (e) { }
       } else if (data.action === 'STATUS' && data.listingId) {
-        if (data.status === 'sold') {
-          updateTotalListingsCount((prev) => Math.max(0, prev - 1));
-        } else if (data.status === 'available') {
-          updateTotalListingsCount((prev) => prev + 1);
+        const existingItem = (productsRef.current || []).find((p) => p && (p.id === data.listingId || p.slug === data.listingId));
+        const prevStatus = existingItem?.status;
+        if (prevStatus && prevStatus !== data.status) {
+          if (prevStatus === 'available' && data.status === 'sold') {
+            updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+          } else if (prevStatus !== 'available' && data.status === 'available') {
+            updateTotalListingsCount((prev) => prev + 1);
+          }
         }
         const nowIso = new Date().toISOString();
         const autoDeleteIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -1701,13 +1706,18 @@ export function MarketplaceProvider({ children }) {
           window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: data }));
         } catch (e) { }
       } else if (data.action === 'DELETE' && data.listingId) {
-        updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+        const existingItem = (productsRef.current || []).find((p) => p && (p.id === data.listingId || p.slug === data.listingId));
+        if (existingItem?.status === 'available') {
+          updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+        }
         markListingAsDeletedLocal(data.listingId);
+        listingCache.delete(data.listingId);
         setProducts((prev) => {
           const next = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
           saveProductsToLocalStorage(next);
           return next;
         });
+        setSessionFeedProducts((prev) => prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId));
         setSavedProductIds((prev) => prev.filter((id) => id !== data.listingId));
         setConversations((prev) => {
           const next = prev.map((c) => {
@@ -2239,6 +2249,18 @@ export function MarketplaceProvider({ children }) {
       );
     if (isTabInRecovery) return; // Tab is the recovery owner, don't disrupt it!
 
+    const prevLoggedInUserId = lastSyncedUserRef.current || currentUserRef.current?.id;
+    const prevLoggedInEmail = (currentUserRef.current?.email || '').trim().toLowerCase();
+    const cleanTargetEmail = (targetEmail || '').trim().toLowerCase();
+
+    // If another user is logged in here, do not clear their session for someone else's password reset
+    if (prevLoggedInUserId && targetUserId && String(prevLoggedInUserId).toLowerCase() !== String(targetUserId).toLowerCase()) {
+      return;
+    }
+    if (prevLoggedInEmail && cleanTargetEmail && prevLoggedInEmail !== cleanTargetEmail) {
+      return;
+    }
+
     setIsPasswordRecoveryMode(false);
     try {
       sessionStorage.removeItem('isPasswordRecovery');
@@ -2250,7 +2272,6 @@ export function MarketplaceProvider({ children }) {
     lastSyncedUserRef.current = null;
 
     // Bystander tabs must NOT be redirected to /login or show update password!
-    const prevLoggedInUserId = lastSyncedUserRef.current || currentUserRef.current?.id;
     if (prevLoggedInUserId) {
       setConversations([]);
       setActiveConversationId(null);
@@ -2746,12 +2767,22 @@ export function MarketplaceProvider({ children }) {
         typeof localStorage !== 'undefined' &&
         localStorage.getItem('srmart_auth_session')
       );
+      const isAuthRouteWindow = typeof window !== 'undefined' &&
+        ['/login', '/register', '/signup', '/auth'].includes(
+          (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase()
+        );
+      const isExplicitFreshSignIn = event === 'SIGNED_IN' &&
+        isAuthRouteWindow &&
+        !isRecoverySession(session) &&
+        !hasUrlRecovery &&
+        !isThisTabRecovery &&
+        !isGlobalRecoveryActive;
 
       // CRITICAL TAB ISOLATION:
       // If this tab is NOT the recovery tab:
       // 1) If recovery is globally active or session is recovery, DO NOT auto-login!
-      // 2) If tab has NO established auth session and is NOT Google, DO NOT auto-login!
-      if (!isThisTabRecovery && !isGoogleUser && (!hasAuthSession || isRecoverySession(session) || isGlobalRecoveryActive)) {
+      // 2) If tab has NO established auth session and is NOT Google or an explicit fresh auth-route sign-in, DO NOT auto-login!
+      if (!isThisTabRecovery && !isGoogleUser && !isExplicitFreshSignIn && (!hasAuthSession || isRecoverySession(session) || isGlobalRecoveryActive)) {
         setCurrentUser(null);
         lastSyncedUserRef.current = null;
         setIsPasswordRecoveryMode(false);
@@ -2981,7 +3012,13 @@ export function MarketplaceProvider({ children }) {
             setCurrentUser(null);
             lastSyncedUserRef.current = null;
             localStorage.removeItem('srmart_auth_session');
-            sessionStorage.clear();
+            try {
+              sessionStorage.removeItem('isPasswordRecovery');
+              sessionStorage.removeItem('isRecoveryTabOwner');
+              sessionStorage.removeItem('srmart_active_conv_id');
+              sessionStorage.removeItem('srmart_active_chat_product');
+              sessionStorage.removeItem('srmart_myspace_active_tab');
+            } catch (e) { }
             showToast({
               type: 'warning',
               title: 'Session Expired',
@@ -2992,26 +3029,12 @@ export function MarketplaceProvider({ children }) {
       } catch (e) { }
     };
 
-    const handleOnlineSync = async () => {
-      if (!isSupabaseConfigured) return;
-      try {
-        const session = await authService.getSession();
-        if (session?.user) {
-          lastSyncedUserRef.current = session.user.id;
-          await syncUserData(session.user);
-          await refreshListings(true);
-        }
-      } catch (e) { }
-    };
-
     window.addEventListener('focus', handleFocusCheck);
-    window.addEventListener('online', handleOnlineSync);
 
     return () => {
       authListener?.subscription?.unsubscribe();
       authRecoveryChannelRef.current?.close();
       window.removeEventListener('focus', handleFocusCheck);
-      window.removeEventListener('online', handleOnlineSync);
     };
   }, []);
 
@@ -3244,13 +3267,47 @@ export function MarketplaceProvider({ children }) {
                   const next = prev.map((p, idx) => {
                     if (idx !== existsIdx) return p;
 
-                    const nextCoverUrl = newRow.cover_image_url || p.cover_image_url || p.coverImage;
+                    const optimizedNewCover = newRow.cover_image_url ? getOptimizedImageUrl(newRow.cover_image_url) : null;
+                    const nextCoverUrl = optimizedNewCover || p.cover_image_url || p.coverImage;
                     let nextImages = p.images || [];
-                    if (newRow.cover_image_url) {
-                      if (!nextImages.includes(newRow.cover_image_url)) {
-                        nextImages = [newRow.cover_image_url, ...nextImages];
+                    if (optimizedNewCover) {
+                      if (!nextImages.includes(optimizedNewCover)) {
+                        nextImages = [optimizedNewCover, ...nextImages];
                       } else {
-                        nextImages = [newRow.cover_image_url, ...nextImages.filter((img) => img !== newRow.cover_image_url)];
+                        nextImages = [optimizedNewCover, ...nextImages.filter((img) => img !== optimizedNewCover)];
+                      }
+                    }
+
+                    const nextSpecs = newRow.specifications ? { ...p.specifications, ...newRow.specifications } : p.specifications;
+                    const nextStatus = updatedStatus !== undefined ? updatedStatus : p.status;
+                    const nextSoldAt = newRow.sold_at !== undefined ? newRow.sold_at : (nextStatus === 'available' ? null : p.sold_at);
+                    const nextBoostUntil = newRow.boosted_until !== undefined ? newRow.boosted_until : p.boosted_until;
+                    const nextBoostTier = newRow.boost_tier !== undefined ? newRow.boost_tier : p.boost_tier;
+                    const nextCreatedAt = newRow.created_at !== undefined ? newRow.created_at : p.created_at;
+                    const nextUpdatedAt = newRow.updated_at || new Date().toISOString();
+                    const isSoldOrArchived = nextStatus === 'sold' || nextStatus === 'archived' || Boolean(nextSoldAt);
+                    const hasExplicitEditFlag = Boolean(
+                      nextSpecs?.user_edited === true ||
+                      nextSpecs?.user_edited === 'true' ||
+                      nextSpecs?.user_edited_at ||
+                      nextSpecs?.is_edited === true
+                    );
+                    const nextIsEdited = isSoldOrArchived
+                      ? false
+                      : (hasExplicitEditFlag || Boolean(
+                          !nextBoostUntil &&
+                          !nextBoostTier &&
+                          nextSpecs?.user_edited !== false &&
+                          nextUpdatedAt &&
+                          nextCreatedAt &&
+                          (new Date(nextUpdatedAt).getTime() - new Date(nextCreatedAt).getTime() > 60000)
+                        ));
+                    let nextLastUpdated = null;
+                    if (!isSoldOrArchived && nextIsEdited) {
+                      const editDateRaw = nextSpecs?.user_edited_at || nextSpecs?.edited_at || nextUpdatedAt;
+                      const parsedEditDate = editDateRaw ? new Date(editDateRaw) : null;
+                      if (parsedEditDate && !isNaN(parsedEditDate.getTime())) {
+                        nextLastUpdated = parsedEditDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
                       }
                     }
 
@@ -3265,17 +3322,21 @@ export function MarketplaceProvider({ children }) {
                       pickup_location: newRow.pickup_location !== undefined ? newRow.pickup_location : p.pickup_location,
                       pickupLocation: newRow.pickup_location !== undefined ? newRow.pickup_location : (p.pickupLocation || p.pickup_location),
                       negotiable: newRow.negotiable !== undefined ? newRow.negotiable : p.negotiable,
-                      status: updatedStatus !== undefined ? updatedStatus : p.status,
-                      sold_at: newRow.sold_at !== undefined ? newRow.sold_at : p.sold_at,
-                      created_at: newRow.created_at !== undefined ? newRow.created_at : p.created_at,
+                      status: nextStatus,
+                      sold_at: nextSoldAt,
+                      created_at: nextCreatedAt,
                       auto_delete_at: newRow.auto_delete_at !== undefined ? newRow.auto_delete_at : p.auto_delete_at,
-                      specifications: newRow.specifications ? { ...p.specifications, ...newRow.specifications } : p.specifications,
+                      boosted_until: nextBoostUntil || null,
+                      boost_tier: nextBoostTier || null,
+                      specifications: nextSpecs,
+                      isEdited: nextIsEdited,
+                      lastUpdated: nextLastUpdated,
                       photos_purged: isPastGrace ? true : Boolean(p.photos_purged || newRow.specifications?.photos_purged),
                       coverImage: isPastGrace ? '/images/placeholder.svg' : (nextCoverUrl || p.coverImage),
                       cover_image_url: isPastGrace ? '/images/placeholder.svg' : (nextCoverUrl || p.cover_image_url),
                       images: isPastGrace ? ['/images/placeholder.svg'] : (nextImages.length > 0 ? nextImages : p.images),
                       image: isPastGrace ? '/images/placeholder.svg' : (nextCoverUrl || p.image),
-                      updated_at: newRow.updated_at || new Date().toISOString(),
+                      updated_at: nextUpdatedAt,
                     };
 
                     mergedProductForBroadcast = merged;
@@ -3398,12 +3459,17 @@ export function MarketplaceProvider({ children }) {
             if (!data || !data.action) return;
 
             if (data.action === 'DELETE' && data.listingId) {
-              updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+              const existingItem = (productsRef.current || []).find((p) => p && (p.id === data.listingId || p.slug === data.listingId));
+              if (existingItem?.status === 'available') {
+                updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+              }
+              listingCache.delete(data.listingId);
               setProducts((prev) => {
                 const filtered = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
                 saveProductsToLocalStorage(filtered);
                 return filtered;
               });
+              setSessionFeedProducts((prev) => prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId));
               setSavedProductIds((prev) => prev.filter((id) => id !== data.listingId));
               setConversations((prev) => {
                 const updated = prev.map((c) => {
@@ -3423,10 +3489,14 @@ export function MarketplaceProvider({ children }) {
                 return updated;
               });
             } else if (data.action === 'STATUS' && data.listingId) {
-              if (data.status === 'sold') {
-                updateTotalListingsCount((prev) => Math.max(0, prev - 1));
-              } else if (data.status === 'available') {
-                updateTotalListingsCount((prev) => prev + 1);
+              const existingItem = (productsRef.current || []).find((p) => p && (p.id === data.listingId || p.slug === data.listingId));
+              const prevStatus = existingItem?.status;
+              if (prevStatus && prevStatus !== data.status) {
+                if (prevStatus === 'available' && data.status === 'sold') {
+                  updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+                } else if (prevStatus !== 'available' && data.status === 'available') {
+                  updateTotalListingsCount((prev) => prev + 1);
+                }
               }
               setProducts((prev) => {
                 const updated = prev.map((p) =>
@@ -3443,6 +3513,9 @@ export function MarketplaceProvider({ children }) {
             } else if (data.action === 'UPDATE' && data.listing) {
               setProducts((prev) => {
                 const exists = prev.some((p) => p.id === data.listing.id || p.slug === data.listing.slug);
+                if (!exists && (!data.listing.title || data.listing.price === undefined)) {
+                  return prev;
+                }
                 const updated = exists
                   ? prev.map((p) => {
                     if (p.id === data.listing.id || p.slug === data.listing.slug) {
@@ -3612,8 +3685,9 @@ export function MarketplaceProvider({ children }) {
     let lastPulseCheckTime = 0;
     const heartbeatTimer = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       const now = Date.now();
-      const pulseThreshold = isSubscribed ? 120000 : 8000;
+      const pulseThreshold = isSubscribed ? 120000 : 12000;
       if (now - lastPulseCheckTime < pulseThreshold) return;
       lastPulseCheckTime = now;
 
@@ -3654,90 +3728,93 @@ export function MarketplaceProvider({ children }) {
   // Automatically evicts sold items that cross the 7-day mark while the tab remains open
   useEffect(() => {
     const checkExpiredSold = () => {
-      if (!Array.isArray(products) || products.length === 0) return;
+      const currentList = productsRef.current;
+      if (!Array.isArray(currentList) || currentList.length === 0) return;
       const nowMs = Date.now();
       const expiredIds = [];
+      const activeUserIdStr = currentUserRef.current?.id ? String(currentUserRef.current.id).toLowerCase() : '';
 
-      let hasExpired = false;
-      const updatedProducts = products.map((p) => {
-        if (!p) return p;
-        const isSold = p.status === 'sold' || p.status === 'archived';
-        if (!isSold) return p;
+      let hasStateMutation = false;
+      setProducts((prev) => {
+        if (!Array.isArray(prev) || prev.length === 0) return prev;
+        const nextList = [];
+        for (const p of prev) {
+          if (!p) continue;
+          const isSold = p.status === 'sold' || p.status === 'archived';
+          if (!isSold) {
+            nextList.push(p);
+            continue;
+          }
 
-        const isPast = Boolean(
-          p.photos_purged ||
-          p.specifications?.photos_purged ||
-          (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
-          (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
-        );
+          const isPast = Boolean(
+            p.photos_purged ||
+            p.specifications?.photos_purged ||
+            (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
+            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
+          );
 
-        if (isPast) {
+          if (!isPast) {
+            nextList.push(p);
+            continue;
+          }
+
           const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
-          const isOwner = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
+          const isOwner = Boolean(activeUserIdStr && sId === activeUserIdStr);
+          expiredIds.push(String(p.id));
+
+          if (!isOwner) {
+            hasStateMutation = true;
+            continue;
+          }
+
           if (!p.photos_purged) {
-            expiredIds.push(String(p.id));
-            hasExpired = true;
-            return {
+            hasStateMutation = true;
+            nextList.push({
               ...p,
               photos_purged: true,
               coverImage: '/images/placeholder.svg',
               image: '/images/placeholder.svg',
               images: ['/images/placeholder.svg'],
-            };
-          }
-          if (!isOwner) {
-            expiredIds.push(String(p.id));
+            });
+          } else {
+            nextList.push(p);
           }
         }
-        return p;
+        if (hasStateMutation) {
+          saveProductsToLocalStorage(nextList);
+          return nextList;
+        }
+        return prev;
       });
 
       if (expiredIds.length > 0) {
         const expiredSet = new Set(expiredIds.map((id) => id.toLowerCase()));
-        savedService.clearCache?.(currentUser?.id);
-        listingService.clearMyListingsCache?.(currentUser?.id);
+        savedService.clearCache?.(currentUserRef.current?.id);
+        listingService.clearMyListingsCache?.(currentUserRef.current?.id);
 
         setSavedProductIds((prevSaved) => {
           const nextSaved = (prevSaved || []).filter((id) => !expiredSet.has(String(id).toLowerCase()));
-          try {
-            localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSaved));
-          } catch (e) { }
-          return nextSaved;
+          if (nextSaved.length !== (prevSaved || []).length) {
+            try {
+              localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSaved));
+            } catch (e) { }
+            return nextSaved;
+          }
+          return prevSaved;
         });
 
-        if (currentUser?.id) {
+        if (currentUserRef.current?.id) {
           supabase
             .from('saved_items')
             .delete()
-            .eq('user_id', currentUser.id)
+            .eq('user_id', currentUserRef.current.id)
             .in('listing_id', expiredIds)
             .then(() => { }, () => { });
         }
 
-        // Non-sellers must immediately evict expired items from products array so they disappear in real-time
-        setProducts((prev) => {
-          const next = (prev || []).filter((p) => {
-            const pId = String(p?.id || '').toLowerCase();
-            const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
-            const isOwner = Boolean(currentUser?.id && sId === String(currentUser.id).toLowerCase());
-            if (isOwner) return true;
-            return !expiredSet.has(pId);
-          });
-          if (next.length !== prev.length) {
-            saveProductsToLocalStorage(next);
-            return next;
-          }
-          return prev;
-        });
-
         try {
           window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'EXPIRE_SOLD', expiredIds } }));
         } catch (e) { }
-      }
-
-      if (hasExpired) {
-        setProducts(updatedProducts);
-        saveProductsToLocalStorage(updatedProducts);
       }
     };
 
@@ -3886,12 +3963,6 @@ export function MarketplaceProvider({ children }) {
           refreshConvsDebounced();
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
             if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
-          }).catch(() => { });
-          savedService.getSavedListingIds(currentUser.id, true).then((freshIds) => {
-            if (Array.isArray(freshIds)) {
-              setSavedProductIds(freshIds);
-              try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(freshIds)); } catch (e) { }
-            }
           }).catch(() => { });
         }
       };
@@ -4821,10 +4892,10 @@ export function MarketplaceProvider({ children }) {
       const lastFetch = parseInt(localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
       if (Date.now() - lastFetch < 60000) return;
       try {
+        await refreshListings(true, true);
         const nowTs = String(Date.now());
         localStorage.setItem('srmart_listings_last_fetch', nowTs);
         sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
-        await refreshListings(true);
       } catch (e) { }
 
       if (currentUser?.id) {
@@ -5160,7 +5231,7 @@ export function MarketplaceProvider({ children }) {
         const existingIdx = prev.findIndex(
           (c) =>
             String(c.id) === String(convId) ||
-            (activeChatProduct &&
+            (!explicitTargetConvId && activeChatProduct &&
               (String(c.productId) === String(activeChatProduct.id) ||
                 (activeChatProduct.slug && String(c.productId) === String(activeChatProduct.slug))))
         );
@@ -6443,6 +6514,7 @@ export function MarketplaceProvider({ children }) {
     const targetSlug = target?.slug || listingId;
     const targetTitle = target?.title;
     const previousProducts = products;
+    const previousSessionFeed = sessionFeedProducts;
     const previousSaved = savedProductIds;
     const previousConvs = conversations;
 
@@ -6452,6 +6524,11 @@ export function MarketplaceProvider({ children }) {
     }
 
     // 1. Optimistically purge from local state and local storage
+    listingCache.delete(targetId);
+    if (targetSlug) listingCache.delete(targetSlug);
+    if (target?.status === 'available') {
+      updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+    }
     setProducts((prev) => {
       const updated = prev.filter(
         (p) =>
@@ -6463,6 +6540,15 @@ export function MarketplaceProvider({ children }) {
       saveProductsToLocalStorage(updated);
       return updated;
     });
+    setSessionFeedProducts((prev) =>
+      prev.filter(
+        (p) =>
+          p.id !== targetId &&
+          p.slug !== targetId &&
+          p.id !== targetSlug &&
+          p.slug !== targetSlug
+      )
+    );
 
     setSavedProductIds((prev) => {
       const updatedSaved = prev.filter((id) => id !== targetId && id !== targetSlug);
@@ -6514,6 +6600,7 @@ export function MarketplaceProvider({ children }) {
         unmarkListingAsDeletedLocal(targetId);
         if (targetSlug) unmarkListingAsDeletedLocal(targetSlug);
         setProducts(previousProducts);
+        setSessionFeedProducts(previousSessionFeed);
         setSavedProductIds(previousSaved);
         setConversations(previousConvs);
         saveProductsToLocalStorage(previousProducts);
@@ -6845,9 +6932,15 @@ export function MarketplaceProvider({ children }) {
       }
     }
     chatService.clearUserCache(currentUser?.id);
+    listingService.clearMyListingsCache?.(currentUser?.id);
+    savedService.clearCache?.(currentUser?.id);
+    notificationService.invalidateNotificationCache?.(currentUser?.id);
     safeStorageRemove(loc, 'srmart_saved_product_ids');
     safeStorageRemove(loc, 'srmart_auth_session');
     safeStorageRemove(loc, 'srmart_notifications');
+    safeStorageRemove(loc, 'srmart_spam_conv_ids');
+    safeStorageRemove(loc, 'srmart_pinned_conv_ids');
+    safeStorageRemove(loc, 'srmart_reported_listing_ids');
     safeStorageRemove(loc, 'srmart_publish_draft_new');
     safeStorageRemove(loc, 'srmart_publish_draft');
     safeStorageRemove(loc, 'srmart_chat_draft_last_key');
@@ -6885,6 +6978,11 @@ export function MarketplaceProvider({ children }) {
     setSavedProductIds([]);
     setConversations([]);
     setNotifications([]);
+    setActiveConversationId(null);
+    setActiveChatProduct(null);
+    setPinnedConvIds([]);
+    setSpamConvIds([]);
+    setReportedListingIds([]);
     setSelectedCategory('All');
     setSearchQuery('');
     // Direct directly to login page on logout
@@ -7256,6 +7354,11 @@ export function MarketplaceProvider({ children }) {
     setHasMoreListings(true);
 
     if (!isSupabaseConfigured || !selectedCategory || selectedCategory === 'All') return;
+    const curProducts = productsRef.current;
+    const curTotal = totalListingsCountRef.current;
+    if (Array.isArray(curProducts) && curTotal > 0 && curTotal <= 100 && curProducts.length >= curTotal) {
+      return;
+    }
 
     const reqId = ++activeCategoryReqRef.current;
     const activeSort = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
@@ -7289,6 +7392,14 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => {
     const trimmed = (searchQuery || '').trim();
     if (!trimmed || trimmed.length < 2 || !isSupabaseConfigured) {
+      setIsDeepSearching(false);
+      setBrowseActionError(null);
+      return;
+    }
+
+    const curProducts = productsRef.current;
+    const curTotal = totalListingsCountRef.current;
+    if (Array.isArray(curProducts) && curTotal > 0 && curTotal <= 100 && curProducts.length >= curTotal) {
       setIsDeepSearching(false);
       setBrowseActionError(null);
       return;

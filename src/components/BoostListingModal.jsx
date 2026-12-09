@@ -12,6 +12,7 @@ import {
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 const PLAN_ORDER = ['urgent', 'quick', 'spotlight'];
+const TIER_RANK = { urgent: 1, quick: 2, spotlight: 3 };
 
 const PLAN_BADGES = {
   urgent: 'Best value for quick sales',
@@ -32,27 +33,42 @@ export default function BoostListingModal({
 }) {
   const modalRef = useRef(null);
   const submittingRef = useRef(false);
+  const stuckTimerRef = useRef(null);
   const [selectedPlanId, setSelectedPlanId] = useState('quick');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [canForceCancel, setCanForceCancel] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [pendingVerification, setPendingVerification] = useState(null);
 
   useModalFocusTrap(isOpen, modalRef, () => {
-    if (!submittingRef.current && !isProcessing) {
+    if ((!submittingRef.current && !isProcessing) || canForceCancel) {
+      submittingRef.current = false;
+      setIsProcessing(false);
       onClose?.();
     }
   });
 
   useEffect(() => {
+    if (stuckTimerRef.current) {
+      clearTimeout(stuckTimerRef.current);
+      stuckTimerRef.current = null;
+    }
     if (isOpen) {
       setErrorMsg('');
       setIsProcessing(false);
+      setCanForceCancel(false);
       submittingRef.current = false;
       const pending = listing?.id ? getPendingBoostVerification(listing.id) : null;
       setPendingVerification(pending);
       const active = getActiveBoostInfo(listing);
       setSelectedPlanId(pending?.planId || (active.isActive && active.tier ? active.tier : 'quick'));
     }
+    return () => {
+      if (stuckTimerRef.current) {
+        clearTimeout(stuckTimerRef.current);
+        stuckTimerRef.current = null;
+      }
+    };
   }, [isOpen, listing?.id]);
 
   if (!isOpen || !listing || typeof document === 'undefined') return null;
@@ -110,6 +126,9 @@ export default function BoostListingModal({
     setErrorMsg('');
     submittingRef.current = true;
     setIsProcessing(true);
+    setCanForceCancel(false);
+    if (stuckTimerRef.current) clearTimeout(stuckTimerRef.current);
+    stuckTimerRef.current = setTimeout(() => setCanForceCancel(true), 20000);
 
     try {
       await startBoostCheckout({
@@ -117,19 +136,25 @@ export default function BoostListingModal({
         planId: selectedPlan.id,
         user,
         onSuccess: (payload) => {
+          if (stuckTimerRef.current) clearTimeout(stuckTimerRef.current);
           submittingRef.current = false;
           setIsProcessing(false);
+          setCanForceCancel(false);
           setPendingVerification(null);
           onBoostSuccess?.(payload, selectedPlan);
           onClose?.();
         },
         onDismiss: () => {
+          if (stuckTimerRef.current) clearTimeout(stuckTimerRef.current);
           submittingRef.current = false;
           setIsProcessing(false);
+          setCanForceCancel(false);
         },
         onError: (err) => {
+          if (stuckTimerRef.current) clearTimeout(stuckTimerRef.current);
           submittingRef.current = false;
           setIsProcessing(false);
+          setCanForceCancel(false);
           if (err?.pendingVerification) {
             setPendingVerification(err.pendingVerification);
           }
@@ -137,8 +162,10 @@ export default function BoostListingModal({
         },
       });
     } catch (err) {
+      if (stuckTimerRef.current) clearTimeout(stuckTimerRef.current);
       submittingRef.current = false;
       setIsProcessing(false);
+      setCanForceCancel(false);
       setErrorMsg(err?.message || 'Could not start Razorpay Checkout. Please try again.');
     }
   };
@@ -169,8 +196,12 @@ export default function BoostListingModal({
           </div>
           <button
             type="button"
-            disabled={isProcessing}
-            onClick={() => onClose?.()}
+            disabled={isProcessing && !canForceCancel}
+            onClick={() => {
+              submittingRef.current = false;
+              setIsProcessing(false);
+              onClose?.();
+            }}
             className="text-white/50 hover:text-white p-1.5 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm disabled:opacity-40"
             aria-label="Close"
           >
@@ -198,7 +229,7 @@ export default function BoostListingModal({
         </div>
 
         {activeBoost.isActive && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-[#70D100]/10 border border-[#70D100]/30 text-xs text-[#70D100] flex items-center justify-between gap-2">
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#70D100]/10 border border-[#70D100]/30 text-xs text-[#70D100] flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold">
               {activeBoost.plan.name} active
             </span>
@@ -209,7 +240,21 @@ export default function BoostListingModal({
         )}
 
         {/* Plan Selector */}
-        <div className="space-y-2.5" role="radiogroup" aria-label="Select a boost plan">
+        <div
+          className="space-y-2.5"
+          role="radiogroup"
+          aria-label="Select a boost plan"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+              e.preventDefault();
+              const curIdx = Math.max(0, PLAN_ORDER.indexOf(selectedPlanId));
+              const delta = (e.key === 'ArrowDown' || e.key === 'ArrowRight') ? 1 : -1;
+              const nextPlanId = PLAN_ORDER[(curIdx + delta + PLAN_ORDER.length) % PLAN_ORDER.length];
+              setSelectedPlanId(nextPlanId);
+              if (errorMsg) setErrorMsg('');
+            }
+          }}
+        >
           {PLAN_ORDER.map((planKey) => {
             const plan = BOOST_PLANS[planKey];
             const selected = selectedPlanId === plan.id;
@@ -270,11 +315,19 @@ export default function BoostListingModal({
           </div>
         )}
 
+        {activeBoost.isActive && TIER_RANK[selectedPlan.id] <= TIER_RANK[activeBoost.tier] && (
+          <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2 leading-relaxed">
+            {TIER_RANK[selectedPlan.id] === TIER_RANK[activeBoost.tier]
+              ? `You already have an active ${activeBoost.plan.name}. Purchasing again extends its expiry from your current end time.`
+              : `Your active ${activeBoost.plan.name} perks stay active—selecting ${selectedPlan.name} extends duration without downgrading existing priority.`}
+          </p>
+        )}
+
         <p className="text-[11px] text-white/45 leading-relaxed">
           Processed securely in INR via Razorpay (UPI, Cards, NetBanking). Boosts activate immediately upon confirmation and are non-refundable once applied.
         </p>
 
-        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-white/10">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-white/10">
           {pendingVerification && (
             <button
               type="button"
@@ -291,11 +344,15 @@ export default function BoostListingModal({
           )}
           <button
             type="button"
-            disabled={isProcessing}
-            onClick={() => onClose?.()}
+            disabled={isProcessing && !canForceCancel}
+            onClick={() => {
+              submittingRef.current = false;
+              setIsProcessing(false);
+              onClose?.();
+            }}
             className="px-4 py-2.5 rounded-full text-white/70 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
           >
-            Cancel
+            {canForceCancel ? 'Cancel Wait' : 'Cancel'}
           </button>
           <button
             type="button"

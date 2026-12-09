@@ -45,14 +45,25 @@ export async function onRequest(context) {
     return new Response('Forbidden: Only public listing images may be proxied.', { status: 403 });
   }
 
-  // Derive target Supabase storage URL
+  // Derive target Supabase storage URL & canonicalize query string to prevent cache-busting egress drain
   const supabaseHost = env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co';
   const cleanHost = supabaseHost.replace(/\/+$/, '');
-  const targetUrl = `${cleanHost}${url.pathname}${url.search}`;
+  const isRenderPath = decodedPath.startsWith('/storage/v1/render/image/public/listing-images/');
+  let cleanSearch = '';
+  if (isRenderPath && url.search) {
+    const allowedRenderParams = new URLSearchParams();
+    for (const key of ['width', 'height', 'quality', 'resize', 'format']) {
+      const val = url.searchParams.get(key);
+      if (val) allowedRenderParams.set(key, val);
+    }
+    const qs = allowedRenderParams.toString();
+    cleanSearch = qs ? `?${qs}` : '';
+  }
+  const targetUrl = `${cleanHost}${url.pathname}${cleanSearch}`;
 
   const isGet = request.method === 'GET';
   const cache = caches.default;
-  const canonicalUrl = `${url.origin}${url.pathname}${url.search}`;
+  const canonicalUrl = `${url.origin}${url.pathname}${cleanSearch}`;
   const cacheKey = new Request(canonicalUrl, { method: 'GET' });
 
   if (isGet) {
@@ -91,9 +102,9 @@ export async function onRequest(context) {
       });
     }
 
-    // Add aggressive edge and browser caching headers (1 year immutable)
+    // Add strong edge caching (1 year) and clean browser caching (7 days)
     const newHeaders = new Headers(originResponse.headers);
-    newHeaders.set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
+    newHeaders.set('Cache-Control', 'public, max-age=604800, s-maxage=31536000, stale-while-revalidate=86400');
     newHeaders.set('CDN-Cache-Control', 'max-age=31536000');
     newHeaders.set('Cloudflare-CDN-Cache-Control', 'max-age=31536000');
     newHeaders.set('Access-Control-Allow-Origin', '*');

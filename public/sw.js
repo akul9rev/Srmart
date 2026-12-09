@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v378';
+const CACHE_NAME = 'srmart-cache-v379';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -98,6 +98,7 @@ const PRECACHE_ASSETS = [
   '/index.html',
   '/manifest.json',
   '/manifest.json?v=restore-2',
+  '/manifest.json?v=restore-5',
   '/favicon.ico',
   '/favicon.ico?v=restore-2',
   '/favicon.png',
@@ -119,6 +120,7 @@ const PRECACHE_ASSETS = [
   '/images/apple-touch-icon.png?v=restore-2',
   '/images/pwa-192x192.png',
   '/images/pwa-192x192.png?v=restore-2',
+  '/images/pwa-192x192.png?v=pwa-orig-1',
   '/images/pwa-512x512.png',
   '/images/pwa-512x512.png?v=restore-2',
   '/images/pwa-maskable-512x512.png',
@@ -265,7 +267,7 @@ self.addEventListener('fetch', (event) => {
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache));
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache).catch(() => {})).catch(() => {});
           }
           return networkResponse;
         })
@@ -293,8 +295,11 @@ self.addEventListener('fetch', (event) => {
             });
             if (timeoutId) clearTimeout(timeoutId);
             if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
-              const cache = await caches.open(CACHE_NAME);
-              await cache.put('/index.html', networkResponse.clone());
+              const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
+              if (contentType.includes('text/html') || networkResponse.type === 'opaque') {
+                const cache = await caches.open(CACHE_NAME);
+                await cache.put('/index.html', networkResponse.clone()).catch(() => {});
+              }
               return networkResponse;
             }
             if (networkResponse) return networkResponse;
@@ -335,7 +340,7 @@ self.addEventListener('fetch', (event) => {
           const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
           // Guard against SPA fallback returning text/html (200 OK) for missing/old hashed /assets/*.js
           if (networkResponse && networkResponse.status === 200 && !contentType.includes('text/html')) {
-            cache.put(event.request, networkResponse.clone());
+            cache.put(event.request, networkResponse.clone()).catch(() => {});
           }
           if (contentType.includes('text/html')) {
             return new Response('Stale asset', { status: 404 });
@@ -363,8 +368,8 @@ self.addEventListener('fetch', (event) => {
         ) {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
+            cache.put(event.request, responseToCache).catch(() => {});
+          }).catch(() => {});
         }
         return networkResponse;
       })

@@ -200,9 +200,7 @@ export const savedService = {
 
     const fetchPromise = (async () => {
       try {
-        const { data, error } = await supabase
-          .from('saved_items')
-          .select(`
+        const savedSelectFields = (includeBoostCols = true) => `
             listing_id,
             listing:listings!listing_id (
               id,
@@ -220,6 +218,8 @@ export const savedService = {
               sold_at,
               auto_delete_at,
               created_at,
+              updated_at,
+              ${includeBoostCols ? 'boosted_until, boost_tier,' : ''}
               photos_purged:specifications->>photos_purged,
               user_edited:specifications->>user_edited,
               user_edited_at:specifications->>user_edited_at,
@@ -234,10 +234,21 @@ export const savedService = {
                 avatar_url
               )
             )
-          `)
+          `;
+        let { data, error } = await supabase
+          .from('saved_items')
+          .select(savedSelectFields(true))
           .eq('user_id', userId)
           .order('created_at', { ascending: false })
           .limit(100);
+        if (error && (String(error.code || '') === '42703' || /boosted_until|boost_tier/i.test(String(error.message || '')))) {
+          ({ data, error } = await supabase
+            .from('saved_items')
+            .select(savedSelectFields(false))
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(100));
+        }
 
         if (error) throw error;
         const nowMs = Date.now();

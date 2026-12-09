@@ -229,8 +229,19 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       }
       return copy;
     });
-    // Decoupled: Do not erase coverViewImages or coverViewConfigs when updating the listing gallery crop!
-    // Cover View (for marketplace cards & view listing modal) stays intact.
+    // Invalidate stale Cover View framing for this slot when its cropped source photo changes
+    setCoverViewImages((prev) => {
+      if (!prev || prev[targetIdx] === undefined) return prev;
+      const next = { ...prev };
+      delete next[targetIdx];
+      return next;
+    });
+    setCoverViewConfigs((prev) => {
+      if (!prev || prev[targetIdx] === undefined) return prev;
+      const next = { ...prev };
+      delete next[targetIdx];
+      return next;
+    });
     if (cropConfig) {
       setSavedCropConfigs((prev) => ({
         ...prev,
@@ -876,8 +887,8 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
         if (targetPath && (targetPath.startsWith('/publish') || targetPath.includes('edit='))) {
           return true;
         }
-        // If user is currently in Preview mode, smooth return to edit form instead of discarding!
-        if (showPreview) {
+        // Only intercept Preview Back-step when targetPath isn't an explicit Navbar route transition
+        if (showPreview && !targetPath) {
           handleBackToEdit();
           return false;
         }
@@ -1221,11 +1232,6 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     setErrors((prev) => ({ ...prev, images: null }));
   };
 
-  const handleSetCover = (index) => {
-    setCoverIndex(index);
-    setPreviewActiveImageIndex(0);
-  };
-
   const handleThumbDragStart = (e, index) => {
     setDraggedThumbIdx(index);
     try {
@@ -1435,11 +1441,13 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       errs.images = 'At least one photo is required to list your item on the marketplace.';
     }
 
-    if (!title.trim()) {
+    const cleanText = (val) => String(val || '').replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '').trim();
+    const cleanedTitle = cleanText(title);
+    if (!cleanedTitle) {
       errs.title = titleFieldInfo.errorMsg;
-    } else if ([...title.trim()].length < 2) {
+    } else if ([...cleanedTitle].length < 2) {
       errs.title = 'Title must be at least 2 characters long.';
-    } else if ([...title.trim()].length > 150) {
+    } else if ([...cleanedTitle].length > 150) {
       errs.title = 'Title cannot exceed 150 characters.';
     }
 
@@ -1452,6 +1460,8 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       errs.price = 'Please enter a valid price in ₹.';
     } else if (!/^\d+$/.test(rawPrice)) {
       errs.price = 'Please enter whole rupees only (no decimals, negative signs, or letters).';
+    } else if (Number(rawPrice) < 1) {
+      errs.price = 'Price must be at least ₹1.';
     } else if (Number(rawPrice) > 1000000) {
       errs.price = 'Price cannot exceed ₹10,00,000 (₹10 lakh).';
     }
@@ -1460,22 +1470,27 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       const rawBrokerage = cleanRupeeInput(brokerage).trim();
       if (rawBrokerage && !/^\d+$/.test(rawBrokerage)) {
         errs.brokerage = 'Please enter whole rupees only (no decimals, negative signs, or letters).';
+      } else if (rawBrokerage && Number(rawBrokerage) > 1000000) {
+        errs.brokerage = 'Brokerage cannot exceed ₹10,00,000.';
       }
       const rawDeposit = cleanRupeeInput(securityDeposit).trim();
       if (rawDeposit && !/^\d+$/.test(rawDeposit)) {
         errs.securityDeposit = 'Please enter whole rupees only (no decimals, negative signs, or letters).';
+      } else if (rawDeposit && Number(rawDeposit) > 1000000) {
+        errs.securityDeposit = 'Security deposit cannot exceed ₹10,00,000.';
       }
     }
 
-    if (!description.trim()) {
+    const cleanedDescription = cleanText(description);
+    if (!cleanedDescription) {
       errs.description = 'Please write a brief description of your item.';
-    } else if (description.trim().length < 10) {
+    } else if ([...cleanedDescription].length < 10) {
       errs.description = 'Description should be at least 10 characters long.';
-    } else if ([...description.trim()].length > 3000) {
+    } else if ([...cleanedDescription].length > 3000) {
       errs.description = 'Description cannot exceed 3,000 characters.';
     }
 
-    if (locationSelect === 'Custom' && !customLocation.trim()) {
+    if (locationSelect === 'Custom' && !cleanText(customLocation)) {
       errs.location = 'Please specify your custom pickup location.';
     }
 
@@ -1521,8 +1536,17 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     try {
       const reorderedImages = getReorderedImages();
 
-      // 1. Instant local text safety check
-      const textSafety = checkPostTextSafety({ title, description });
+      // 1. Instant local text safety check (normalize invisible formatting characters)
+      const sanitizeInvisible = (v) => String(v || '').replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '').trim();
+      const extraDetails = [
+        brand, model, usageDuration, accessories, gearCount, engine, age, material,
+        dimensions, size, departmentSpec, author, edition, subject, notesIncluded,
+        locationSelect === 'Custom' ? customLocation : '', projectCourse, components, projectStatus,
+      ].map(sanitizeInvisible).filter(Boolean).join(', ');
+      const textSafety = checkPostTextSafety({
+        title: sanitizeInvisible(title),
+        description: `${sanitizeInvisible(description)} ${extraDetails}`.trim(),
+      });
       if (!textSafety.allowed) {
         const safetyErr = { general: textSafety.reason };
         setErrors((prev) => ({ ...prev, ...safetyErr }));
@@ -1544,22 +1568,24 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       }
 
       // 3. Server-side AI safety check (/api/moderate)
-      // Skip re-moderating if editing an existing listing and title, description, and photos are unchanged
+      // Skip re-moderating if editing an existing listing and title, description, details, and photos are unchanged
       const existingImgs = Array.isArray(editingItem?.images)
         ? editingItem.images.map((im) => (typeof im === 'string' ? im : im?.image_url || '')).filter(Boolean)
         : [];
       const isEditContentUnchanged = Boolean(
         editingItem &&
-        title.trim() === String(editingItem.title || '').trim() &&
-        description.trim() === String(editingItem.description || '').trim() &&
+        sanitizeInvisible(title) === sanitizeInvisible(editingItem.title) &&
+        sanitizeInvisible(description) === sanitizeInvisible(editingItem.description) &&
+        !extraDetails &&
         JSON.stringify(reorderedImages) === JSON.stringify(existingImgs)
       );
 
       if (!isEditContentUnchanged) {
         const aiSafety = await moderateListingWithAI({
-          title,
-          description,
+          title: sanitizeInvisible(title),
+          description: sanitizeInvisible(description),
           category,
+          details: extraDetails,
           images: reorderedImages,
         });
         if (!aiSafety.allowed) {
@@ -1831,7 +1857,8 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             <button
               onClick={() => {
                 try {
-                  sessionStorage.setItem('authRedirectUrl', '/publish');
+                  const fullPublishPath = (typeof window !== 'undefined' ? (window.location.pathname + window.location.search) : '/publish') || '/publish';
+                  sessionStorage.setItem('authRedirectUrl', fullPublishPath.startsWith('/publish') ? fullPublishPath : '/publish');
                   sessionStorage.removeItem('srmart_scroll_/login');
                   sessionStorage.removeItem('srmart_scroll_/register');
                 } catch (e) { }

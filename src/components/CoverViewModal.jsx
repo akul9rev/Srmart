@@ -153,7 +153,7 @@ export default function CoverViewModal({
 
   // Push hash history state on open so Browser Back / iOS edge-swipe closes modal without leaving form or timing out
   useEffect(() => {
-    if (!isOpen) {
+    if (!isOpen || !imageUrl) {
       pushedHistoryRef.current = false;
       isClosingViaBackRef.current = false;
       return;
@@ -202,11 +202,11 @@ export default function CoverViewModal({
         }
       }
     };
-  }, [isOpen]);
+  }, [isOpen, imageUrl]);
 
   // Lock body scroll, trap Tab focus, and restore trigger focus on close
   useEffect(() => {
-    if (!isOpen) {
+    if (!isOpen || !imageUrl) {
       releaseBodyScrollLock('cover-view-modal');
       return;
     }
@@ -220,7 +220,11 @@ export default function CoverViewModal({
         modalContainerRef.current.querySelectorAll(
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
         )
-      ).filter((el) => el.offsetParent !== null);
+      ).filter((el) => {
+        if (el.getClientRects().length === 0) return false;
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      });
     };
 
     const focusTimer = setTimeout(() => {
@@ -269,7 +273,7 @@ export default function CoverViewModal({
         }, 0);
       }
     };
-  }, [isOpen, handleClose]);
+  }, [isOpen, imageUrl, handleClose]);
 
   // Pointer drag initiation: supports moving AND 4 corner handles
   const startDrag = (handleType, clientX, clientY) => {

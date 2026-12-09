@@ -81,9 +81,10 @@ export default function TermsPage({ onNavigate }) {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">5. Limitation of Liability &amp; Contact</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">5. Limitation of Liability, Jurisdiction &amp; Contact</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              Buyers and sellers are solely responsible for verifying item condition and completing safe, public campus meetups. For support or disputes regarding promotional services, reach out via our{' '}
+              SRMART is an independent student peer-to-peer platform and not an official university commerce entity; buyers and sellers are solely responsible for verifying item condition and completing safe, public campus meetups. These Terms are governed by the laws of India, with courts in Chengalpattu / Chennai, Tamil Nadu having jurisdiction. For support or disputes regarding promotional services, reach out via{' '}
+              <a href="mailto:support@srmart.in" className="text-[#70D100] underline hover:no-underline">support@srmart.in</a> or our{' '}
               <a href="/contact" onClick={(e) => handleNav('/contact', e)} className="text-[#70D100] underline hover:no-underline">
                 Contact Us
               </a>{' '}

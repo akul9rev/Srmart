@@ -8,9 +8,11 @@
 
 BEGIN;
 
--- 1. Grant table-level access (RLS policies below enforce isolation)
-GRANT SELECT ON public.profiles TO anon, authenticated;
-GRANT INSERT, UPDATE ON public.profiles TO authenticated;
+-- 1. Grant column-scoped SELECT and UPDATE access (never exposing sensitive email/phone/suspension fields directly)
+REVOKE SELECT, UPDATE ON public.profiles FROM anon, authenticated;
+GRANT SELECT (id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at) ON public.profiles TO anon, authenticated;
+GRANT INSERT (id, full_name, email, department, year_of_study, phone, avatar_url) ON public.profiles TO authenticated;
+GRANT UPDATE (full_name, department, year_of_study, phone, avatar_url, updated_at) ON public.profiles TO authenticated;
 
 -- 2. Ensure RLS is enabled
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;

@@ -40,25 +40,28 @@ export async function onRequest(context) {
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
 
-  const targetUrl = `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&order=created_at.desc&limit=1000`;
+  const baseTargetUrl = `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&order=created_at.desc`;
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
-    let originResponse;
-    try {
-      originResponse = await fetch(targetUrl, {
-        method: 'GET',
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
-          'Content-Type': 'application/json',
-        },
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const fetchPage = async (offset) => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      try {
+        return await fetch(`${baseTargetUrl}&limit=1000&offset=${offset}`, {
+          method: 'GET',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`,
+            'Content-Type': 'application/json',
+          },
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    };
+
+    const originResponse = await fetchPage(0);
 
     if (!originResponse.ok) {
       return new Response(JSON.stringify({ error: 'Catalog index unavailable' }), {
@@ -67,14 +70,25 @@ export async function onRequest(context) {
       });
     }
 
-    const data = await originResponse.json().catch(() => null);
-    if (!Array.isArray(data)) {
+    const firstData = await originResponse.json().catch(() => null);
+    if (!Array.isArray(firstData)) {
       return new Response(JSON.stringify({ error: 'Invalid catalog index response' }), {
         status: 502,
         headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
       });
     }
-    const ids = (data || []).map((row) => String(row.id));
+
+    let combinedData = firstData;
+    if (firstData.length === 1000) {
+      const secondResponse = await fetchPage(1000).catch(() => null);
+      if (secondResponse && secondResponse.ok) {
+        const secondData = await secondResponse.json().catch(() => null);
+        if (Array.isArray(secondData) && secondData.length > 0) {
+          combinedData = [...firstData, ...secondData];
+        }
+      }
+    }
+    const ids = Array.from(new Set(combinedData.map((row) => String(row.id))));
 
     const response = new Response(JSON.stringify(ids), {
       status: 200,

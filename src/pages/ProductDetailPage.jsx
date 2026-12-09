@@ -293,13 +293,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         if (now - lastVisibilityFetchRef.current < 300000) return;
         lastVisibilityFetchRef.current = now;
         listingService
-          .getListingBySlug(slug)
+          .getListingBySlug(slug, true)
           .then((fresh) => {
-            if (fresh && fresh.status) {
-              setAsyncProduct((prev) => (prev ? { ...prev, status: fresh.status } : fresh));
+            if (fresh && fresh.id) {
+              setAsyncProduct((prev) => (prev ? { ...prev, ...fresh } : fresh));
               if (typeof setProducts === 'function') {
                 setProducts((prev) =>
-                  prev.map((p) => (p.id === fresh.id || p.slug === fresh.slug ? { ...p, status: fresh.status } : p))
+                  prev.map((p) => (p.id === fresh.id || p.slug === fresh.slug ? { ...p, ...fresh } : p))
                 );
               }
             }
@@ -1128,7 +1128,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       
       {/* Sleek Elongated Toast Notification Bar */}
       {toastMessage && (
-        <div className="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-lg animate-fadeIn pointer-events-auto">
+        <div className="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-[100] w-[92vw] max-w-lg animate-fadeIn pointer-events-auto">
           <div className="bg-[#141712]/95 text-white border border-[#70D100]/60 px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.8)] backdrop-blur-xl flex items-start sm:items-center justify-between gap-3 text-xs sm:text-sm font-medium">
             <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
               <span className="w-2 h-2 rounded-full bg-[#70D100] animate-pulse flex-shrink-0 mt-1 sm:mt-0 shadow-[0_0_8px_#70D100]" />

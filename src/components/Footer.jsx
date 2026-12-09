@@ -13,13 +13,13 @@ export default function Footer({ currentPath, onNavigate }) {
   };
 
   const cleanPath = typeof currentPath === 'string' ? currentPath : '';
-  const isHomePage = !cleanPath || cleanPath === '/' || cleanPath.startsWith('/?');
+  const isProductRoute = cleanPath.toLowerCase().startsWith('/product/');
   const whatsappCommunityUrl = 'https://chat.whatsapp.com/YOUR_COMMUNITY_INVITE';
 
   return (
     <>
-      {/* MOBILE FOOTER: Minimal, Compact, and Subtle (Visible on HomePage on mobile) */}
-      {isHomePage && (
+      {/* MOBILE FOOTER: Compact Campus Links & Legal Compliance (Visible across mobile routes) */}
+      {!isProductRoute && (
         <footer 
           className="block md:hidden bg-[#07080a] text-white border-t border-white/5 font-supreme pt-4 pb-20 px-4 select-none relative z-10"
           style={{ paddingBottom: 'calc(5.25rem + env(safe-area-inset-bottom, 0px))' }}

@@ -134,31 +134,60 @@ export async function onRequest(context) {
       return jsonResponse({ error: 'Only active listings can be boosted' }, 400);
     }
 
-    // 2b. Enforce per-category active slot caps for Quick Boost & Spotlight (excluding caller's own listing for renewals/upgrades)
+    // 2b. Enforce per-category active slot caps (active boosted listings + recent pending checkouts, fail-closed)
     const slotCap = CATEGORY_ACTIVE_SLOT_CAPS[plan.id];
-    if (slotCap && serviceRoleKey && listing.category) {
+    if (slotCap && listing.category) {
+      if (!serviceRoleKey) {
+        return jsonResponse({ error: 'Payment configuration incomplete on the server.' }, 503);
+      }
       const nowIso = new Date().toISOString();
-      const slotRes = await fetchWithTimeout(
-        `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&category=eq.${encodeURIComponent(listing.category)}&boost_tier=eq.${plan.id}&boosted_until=gt.${encodeURIComponent(nowIso)}&id=neq.${listingId}&limit=${slotCap}`,
-        {
-          method: 'GET',
-          headers: {
-            apikey: serviceRoleKey,
-            Authorization: `Bearer ${serviceRoleKey}`,
-          },
-        }
-      );
-      if (slotRes.ok) {
-        const activeSlotRows = await slotRes.json().catch(() => []);
-        if (Array.isArray(activeSlotRows) && activeSlotRows.length >= slotCap) {
-          const altSuggestion = plan.id === 'quick' ? 'Spotlight or Urgent Tag' : 'Urgent Tag';
-          return jsonResponse(
-            {
-              error: `All ${slotCap} ${plan.id === 'spotlight' ? 'Spotlight' : 'Quick Boost'} spots in ${listing.category} are currently active. Try ${altSuggestion} instead.`,
+      const pendingSinceIso = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+      const [slotRes, pendingRes] = await Promise.all([
+        fetchWithTimeout(
+          `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&category=eq.${encodeURIComponent(listing.category)}&boost_tier=eq.${plan.id}&boosted_until=gt.${encodeURIComponent(nowIso)}&id=neq.${listingId}&limit=${slotCap}`,
+          {
+            method: 'GET',
+            headers: {
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
             },
-            409
-          );
+          }
+        ),
+        fetchWithTimeout(
+          `${supabaseHost}/rest/v1/boost_orders?select=listing_id,listings!inner(category)&status=eq.pending&plan_id=eq.${plan.id}&created_at=gt.${encodeURIComponent(pendingSinceIso)}&listing_id=neq.${listingId}&listings.category=eq.${encodeURIComponent(listing.category)}&limit=${slotCap}`,
+          {
+            method: 'GET',
+            headers: {
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+            },
+          }
+        ),
+      ]);
+      if (!slotRes.ok) {
+        return jsonResponse({ error: 'Unable to check category boost availability right now. Please try again.' }, 503);
+      }
+      const activeSlotRows = await slotRes.json().catch(() => null);
+      if (!Array.isArray(activeSlotRows)) {
+        return jsonResponse({ error: 'Unable to verify category boost slots right now.' }, 502);
+      }
+      const takenIds = new Set(activeSlotRows.map((r) => String(r.id)));
+      if (pendingRes.ok) {
+        const pendingRows = await pendingRes.json().catch(() => []);
+        if (Array.isArray(pendingRows)) {
+          pendingRows.forEach((p) => {
+            if (p?.listing_id) takenIds.add(String(p.listing_id));
+          });
         }
+      }
+      if (takenIds.size >= slotCap) {
+        const altSuggestion = plan.id === 'quick' ? 'Spotlight or Urgent Tag' : 'Urgent Tag';
+        return jsonResponse(
+          {
+            error: `All ${slotCap} ${plan.id === 'spotlight' ? 'Spotlight' : 'Quick Boost'} spots in ${listing.category} are currently active or reserved. Try ${altSuggestion} instead.`,
+          },
+          409
+        );
       }
     }
 

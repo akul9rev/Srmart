@@ -44,8 +44,20 @@ export default function Toast({ toast, onDismiss }) {
       aria-live={isError ? 'assertive' : 'polite'}
     >
       <div
+        role={typeof toast.onClick === 'function' ? 'button' : undefined}
+        tabIndex={typeof toast.onClick === 'function' ? 0 : undefined}
         onClick={typeof toast.onClick === 'function' ? toast.onClick : undefined}
-        className={`pointer-events-auto w-full bg-[#0f110d]/95 backdrop-blur-md text-white rounded-2xl border ${borderClass} px-4 py-3 shadow-2xl flex items-start gap-3 animate-fadeIn ${typeof toast.onClick === 'function' ? 'cursor-pointer hover:bg-[#171a14]' : ''}`}
+        onKeyDown={
+          typeof toast.onClick === 'function'
+            ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  toast.onClick(e);
+                }
+              }
+            : undefined
+        }
+        className={`pointer-events-auto w-full bg-[#0f110d]/95 backdrop-blur-md text-white rounded-2xl border ${borderClass} px-4 py-3 shadow-2xl flex items-start gap-3 animate-fadeIn ${typeof toast.onClick === 'function' ? 'cursor-pointer hover:bg-[#171a14] focus:outline-none focus:ring-2 focus:ring-[#70D100]/60' : ''}`}
       >
         <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${iconClass}`}>
           <Icon className="w-4 h-4" />

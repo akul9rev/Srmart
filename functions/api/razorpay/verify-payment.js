@@ -63,9 +63,12 @@ export async function onRequest(context) {
     try {
       const origin = new URL(request.url).origin;
       const cache = caches.default;
-      const keys = [id, slug].filter(Boolean);
+      const targets = [
+        `${origin}/api/feed-pulse`,
+        ...[id, slug].filter(Boolean).map((k) => `${origin}/api/listing/${encodeURIComponent(String(k).toLowerCase())}`),
+      ];
       await Promise.allSettled(
-        keys.map((k) => cache.delete(new Request(`${origin}/api/listing/${encodeURIComponent(String(k).toLowerCase())}`, { method: 'GET' })))
+        targets.map((u) => cache.delete(new Request(u, { method: 'GET' })))
       );
     } catch {}
   };
@@ -144,7 +147,7 @@ export async function onRequest(context) {
 
     // 1. Verify the order record in boost_orders (prevents plan tampering, replay, and ownership bypass)
     const orderLookupRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${authUser.id}&select=id,listing_id,plan_id,amount_paise,currency,status,razorpay_payment_id&limit=1`,
+      `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${authUser.id}&select=id,listing_id,plan_id,amount_paise,currency,status,razorpay_payment_id,paid_at&limit=1`,
       {
         method: 'GET',
         headers: {
@@ -170,38 +173,66 @@ export async function onRequest(context) {
       return jsonResponse({ error: 'Order details do not match payment parameters' }, 400);
     }
 
+    // 1b. Prefer atomic Postgres RPC (serializes concurrent verify + webhook with FOR UPDATE + boost_applied_at)
+    const rpcRes = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/activate_listing_boost_atomically`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        p_order_id: orderId,
+        p_payment_id: paymentId,
+        p_user_id: authUser.id,
+        p_listing_id: listingId,
+        p_plan_id: plan.id,
+        p_duration_hours: plan.durationHours,
+      }),
+    });
+    if (rpcRes.ok) {
+      const rpcOut = await rpcRes.json().catch(() => null);
+      if (rpcOut?.ok) {
+        context.waitUntil?.(evictListingEdgeCache(rpcOut.listing_id || order.listing_id, rpcOut.slug));
+        return jsonResponse({
+          verified: true,
+          alreadyVerified: Boolean(rpcOut.already_verified),
+          listingId: rpcOut.listing_id || order.listing_id,
+          boostTier: rpcOut.boost_tier || plan.id,
+          boostedUntil: rpcOut.boosted_until || null,
+        });
+      }
+      return jsonResponse({ error: rpcOut?.error || 'Could not activate boost' }, Number(rpcOut?.status) || 400);
+    }
+
+    // Fallback path only when atomic RPC has not been deployed yet
     if (order.status === 'paid') {
       if (order.razorpay_payment_id === paymentId) {
-        // Ensure listing boost was actually applied (repairs partial failure if step 3 failed earlier)
+        const paidAtMs = order.paid_at ? new Date(order.paid_at).getTime() : 0;
         const lRes = await fetchWithTimeout(
-          `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&select=id,slug,boost_tier,boosted_until&limit=1`,
+          `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&select=id,slug,status,boost_tier,boosted_until&limit=1`,
           { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
         );
-        if (lRes.ok) {
-          const rows = await lRes.json().catch(() => []);
-          const existingListing = rows?.[0];
-          const existingUntilMs = existingListing?.boosted_until ? new Date(existingListing.boosted_until).getTime() : 0;
-          const isBoostActive = Boolean(
-            existingListing &&
-            String(existingListing.boost_tier || '').toLowerCase() === plan.id &&
-            Number.isFinite(existingUntilMs) &&
-            existingUntilMs > nowMs
-          );
-          if (isBoostActive) {
-            context.waitUntil?.(evictListingEdgeCache(order.listing_id, existingListing?.slug));
-            return jsonResponse({
-              verified: true,
-              alreadyVerified: true,
-              listingId: order.listing_id,
-              boostTier: order.plan_id,
-              boostedUntil: existingListing.boosted_until,
-            });
-          }
+        const rows = lRes.ok ? await lRes.json().catch(() => []) : [];
+        const existingListing = rows?.[0];
+        // Never allow free replay on expired orders paid more than 10 minutes ago
+        const isWithinRecoveryWindow = Number.isFinite(paidAtMs) && (nowMs - paidAtMs) <= 10 * 60 * 1000;
+        if (!isWithinRecoveryWindow || existingListing?.boosted_until) {
+          context.waitUntil?.(evictListingEdgeCache(order.listing_id, existingListing?.slug));
+          return jsonResponse({
+            verified: true,
+            alreadyVerified: true,
+            listingId: order.listing_id,
+            boostTier: order.plan_id,
+            boostedUntil: existingListing?.boosted_until || null,
+          });
         }
-        // Paid order exists without active listing boost: repair activation below
+        if (existingListing && existingListing.status !== 'available') {
+          return jsonResponse({ error: 'Only available listings can be boosted' }, 409);
+        }
         const repairUntilIso = new Date(nowMs + plan.durationHours * 60 * 60 * 1000).toISOString();
         const repairRes = await fetchWithTimeout(
-          `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&seller_id=eq.${authUser.id}&select=id,slug`,
+          `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&seller_id=eq.${authUser.id}&status=eq.available&select=id,slug`,
           {
             method: 'PATCH',
             headers: {
@@ -237,22 +268,24 @@ export async function onRequest(context) {
     }
 
     let baseBoostMs = nowMs;
-    try {
-      const existingRes = await fetchWithTimeout(
-        `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&select=boost_tier,boosted_until&limit=1`,
-        { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
-      );
-      if (existingRes.ok) {
-        const rows = await existingRes.json().catch(() => []);
-        const cur = rows?.[0];
-        if (cur && String(cur.boost_tier || '').toLowerCase() === plan.id && cur.boosted_until) {
-          const curUntilMs = new Date(cur.boosted_until).getTime();
-          if (Number.isFinite(curUntilMs) && curUntilMs > nowMs) {
-            baseBoostMs = Math.min(curUntilMs, nowMs + 23 * 24 * 60 * 60 * 1000);
-          }
-        }
+    const existingRes = await fetchWithTimeout(
+      `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&select=status,boost_tier,boosted_until&limit=1`,
+      { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
+    );
+    if (!existingRes.ok) {
+      return jsonResponse({ error: 'Failed to verify listing status' }, 502);
+    }
+    const existingRows = await existingRes.json().catch(() => []);
+    const cur = existingRows?.[0];
+    if (!cur || cur.status !== 'available') {
+      return jsonResponse({ error: 'Only available listings can be boosted' }, 409);
+    }
+    if (String(cur.boost_tier || '').toLowerCase() === plan.id && cur.boosted_until) {
+      const curUntilMs = new Date(cur.boosted_until).getTime();
+      if (Number.isFinite(curUntilMs) && curUntilMs > nowMs) {
+        baseBoostMs = Math.min(curUntilMs, nowMs + 23 * 24 * 60 * 60 * 1000);
       }
-    } catch {}
+    }
     const boostedUntilIso = new Date(baseBoostMs + plan.durationHours * 60 * 60 * 1000).toISOString();
 
     // 2. Atomically transition pending boost order -> paid
@@ -283,7 +316,7 @@ export async function onRequest(context) {
 
     // 3. Activate boost on the listing owned by the authenticated user
     const updateRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&seller_id=eq.${authUser.id}&select=id,slug`,
+      `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&seller_id=eq.${authUser.id}&status=eq.available&select=id,slug`,
       {
         method: 'PATCH',
         headers: {
@@ -305,7 +338,7 @@ export async function onRequest(context) {
     }
     const updatedListings = await updateRes.json().catch(() => []);
     if (!Array.isArray(updatedListings) || updatedListings.length === 0) {
-      return jsonResponse({ error: 'Listing not found or unauthorized' }, 404);
+      return jsonResponse({ error: 'Listing not found, unavailable, or unauthorized' }, 404);
     }
 
     context.waitUntil?.(evictListingEdgeCache(order.listing_id, updatedListings[0]?.slug));

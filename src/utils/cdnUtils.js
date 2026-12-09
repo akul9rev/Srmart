@@ -26,7 +26,19 @@ export function getOptimizedImageUrl(url) {
     const parsed = new URL(url);
     if (parsed.hostname.endsWith('.supabase.co') && (parsed.pathname.includes('/storage/v1/object/public/') || parsed.pathname.includes('/storage/v1/render/image/public/'))) {
       const cleanCdn = cdnBase.replace(/\/+$/, '');
-      return `${cleanCdn}${parsed.pathname}${parsed.search}`;
+      const isRenderPath = parsed.pathname.includes('/storage/v1/render/image/public/');
+      let cleanSearch = '';
+      if (isRenderPath && parsed.search) {
+        const srcParams = new URLSearchParams(parsed.search);
+        const allowed = new URLSearchParams();
+        for (const k of ['width', 'height', 'quality', 'resize', 'format']) {
+          const v = srcParams.get(k);
+          if (v) allowed.set(k, v);
+        }
+        const qs = allowed.toString();
+        cleanSearch = qs ? `?${qs}` : '';
+      }
+      return `${cleanCdn}${parsed.pathname}${cleanSearch}`;
     }
   } catch (e) {}
 
