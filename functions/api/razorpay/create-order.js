@@ -57,8 +57,8 @@ export async function onRequest(context) {
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
 
-  const keyId = env.RAZORPAY_KEY_ID;
-  const keySecret = env.RAZORPAY_KEY_SECRET;
+  const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
+  const keySecret = String(env.RAZORPAY_KEY_SECRET || '').trim();
   if (!keyId || !keySecret) {
     return jsonResponse({ error: 'Razorpay is not configured on the server yet.' }, 503);
   }
@@ -89,7 +89,7 @@ export async function onRequest(context) {
 
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
-  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const serviceRoleKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 
   try {
     // 1. Verify caller's Supabase session
@@ -224,10 +224,10 @@ export async function onRequest(context) {
     const orderData = await rzpRes.json().catch(() => null);
     if (!rzpRes.ok || !orderData?.id) {
       const status = rzpRes.status === 401 ? 401 : 500;
-      return jsonResponse(
-        { error: orderData?.error?.description || 'Failed to create Razorpay order' },
-        status
-      );
+      const errMsg = rzpRes.status === 401
+        ? 'Razorpay authentication failed: verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET match the exact same active key pair in Cloudflare (without extra spaces).'
+        : (orderData?.error?.description || 'Failed to create Razorpay order');
+      return jsonResponse({ error: errMsg }, status);
     }
 
     // 4. Record pending order in Supabase

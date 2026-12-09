@@ -52,8 +52,8 @@ export async function onRequest(context) {
     return new Response('Method not allowed', { status: 405 });
   }
 
-  const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET;
-  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const webhookSecret = String(env.RAZORPAY_WEBHOOK_SECRET || '').trim();
+  const serviceRoleKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!webhookSecret || !serviceRoleKey) {
     return new Response('Webhook not configured', { status: 503 });
   }

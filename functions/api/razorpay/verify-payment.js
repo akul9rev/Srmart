@@ -89,8 +89,8 @@ export async function onRequest(context) {
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
 
-  const keySecret = env.RAZORPAY_KEY_SECRET;
-  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const keySecret = String(env.RAZORPAY_KEY_SECRET || '').trim();
+  const serviceRoleKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!keySecret || !serviceRoleKey) {
     return jsonResponse({ error: 'Payment verification is not configured on the server.' }, 503);
   }
