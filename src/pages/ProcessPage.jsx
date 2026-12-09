@@ -12,6 +12,11 @@ export default function ProcessPage({ onNavigate }) {
 
   const [activeTab, setActiveTab] = useState(0);
   const [formSubmitted, setFormSubmitted] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [supportName, setSupportName] = useState('');
+  const [supportEmail, setSupportEmail] = useState('');
+  const [supportDept, setSupportDept] = useState('');
+  const [supportMessage, setSupportMessage] = useState('');
 
   const handleNav = (path, e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
@@ -25,8 +30,32 @@ export default function ProcessPage({ onNavigate }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    setFormSubmitted(true);
-    setTimeout(() => setFormSubmitted(false), 4000);
+    setFormError('');
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setFormError("You're offline. Connect to Wi-Fi or mobile data to open email support.");
+      return;
+    }
+    const cleanName = supportName.trim();
+    const cleanEmail = supportEmail.trim();
+    const cleanDept = supportDept.trim();
+    const cleanMsg = supportMessage.trim();
+    if (!cleanName || !cleanEmail || !cleanDept || !cleanMsg) {
+      setFormError('Please fill out all fields before submitting.');
+      return;
+    }
+    const subject = encodeURIComponent(`SRMART Campus Support: ${cleanName}`);
+    const body = encodeURIComponent(`Name: ${cleanName}\nEmail: ${cleanEmail}\nDepartment/Hostel: ${cleanDept}\n\nQuery:\n${cleanMsg}`);
+    try {
+      window.location.href = `mailto:support@srmart.in?subject=${subject}&body=${body}`;
+      setFormSubmitted(true);
+      setSupportName('');
+      setSupportEmail('');
+      setSupportDept('');
+      setSupportMessage('');
+      setTimeout(() => setFormSubmitted(false), 5000);
+    } catch {
+      setFormError('Unable to open your email app. Please write directly to support@srmart.in.');
+    }
   };
 
   const tabs = [
@@ -44,6 +73,7 @@ export default function ProcessPage({ onNavigate }) {
           <img 
             alt="LED Matrix" 
             src="/images/led-matrix.png" 
+            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.style.display = 'none'; }}
             className="w-full h-full object-cover scale-y-[-1]" 
           />
         </div>
@@ -180,6 +210,7 @@ export default function ProcessPage({ onNavigate }) {
                 <img 
                   alt="Starburst pattern" 
                   src="/images/starburst-mask.png" 
+                  onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.style.display = 'none'; }}
                   className="w-full h-full object-contain filter brightness-125 saturate-150 -rotate-12 opacity-40" 
                 />
               </div>
@@ -255,32 +286,45 @@ export default function ProcessPage({ onNavigate }) {
 
             <div>
               <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
+                {formError && (
+                  <div className="p-4 bg-red-500/10 border border-red-500/40 text-red-700 rounded-xl text-sm font-medium">
+                    {formError}
+                  </div>
+                )}
                 {formSubmitted && (
                   <div className="p-4 bg-[#70D100]/20 border border-[#70D100] text-black rounded-xl text-sm font-medium">
-                    Thank you! Your query has been submitted to the SRMART support team.
+                    Email draft opened for support@srmart.in! Send the email in your mail app to reach SRMART support.
                   </div>
                 )}
                 <input 
                   type="text" 
                   placeholder="Full Name" 
+                  value={supportName}
+                  onChange={(e) => setSupportName(e.target.value)}
                   required 
                   className="w-full bg-white border border-dark-grey/20 rounded-xl sm:rounded-2xl px-4 sm:px-6 py-2.5 sm:py-3 text-base sm:text-lg text-black placeholder:text-dark-grey outline-none focus:border-[#70D100] transition-colors"
                 />
                 <input 
                   type="email" 
                   placeholder="SRM Work Email (@srmist.edu.in)" 
+                  value={supportEmail}
+                  onChange={(e) => setSupportEmail(e.target.value)}
                   required 
                   className="w-full bg-white border border-dark-grey/20 rounded-xl sm:rounded-2xl px-4 sm:px-6 py-2.5 sm:py-3 text-base sm:text-lg text-black placeholder:text-dark-grey outline-none focus:border-[#70D100] transition-colors"
                 />
                 <input 
                   type="text" 
                   placeholder="Department / Hostel Block (e.g. CTech / Paari)" 
+                  value={supportDept}
+                  onChange={(e) => setSupportDept(e.target.value)}
                   required 
                   className="w-full bg-white border border-dark-grey/20 rounded-xl sm:rounded-2xl px-4 sm:px-6 py-2.5 sm:py-3 text-base sm:text-lg text-black placeholder:text-dark-grey outline-none focus:border-[#70D100] transition-colors"
                 />
                 <div className="bg-white border border-dark-grey/20 rounded-xl sm:rounded-2xl relative">
                   <textarea 
                     placeholder="Tell us about the item you want to sell/rent or query" 
+                    value={supportMessage}
+                    onChange={(e) => setSupportMessage(e.target.value)}
                     rows="5" 
                     required 
                     className="w-full p-4 sm:p-6 text-base sm:text-lg text-black rounded-xl sm:rounded-2xl placeholder:text-dark-grey outline-none resize-none bg-transparent sm:pr-24 focus:outline-none"

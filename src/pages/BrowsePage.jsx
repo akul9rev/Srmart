@@ -55,6 +55,9 @@ export default function BrowsePage({ onNavigate }) {
     openUserProfileModal,
     loading,
     listingsError,
+    browseActionError,
+    setBrowseActionError,
+    showToast,
     isOnline,
     refreshListings,
     checkFeedPulseAndSync,
@@ -492,19 +495,32 @@ export default function BrowsePage({ onNavigate }) {
 
   const handleLoadMore = async () => {
     if (isLoadingMore) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast?.({
+        type: 'error',
+        title: "You're offline",
+        message: 'Connect to Wi-Fi or mobile data to load more listings.',
+      });
+      return;
+    }
     const nextVisible = visibleCount + PAGE_SIZE;
+    if (hasMoreListings && (browseProducts.length < nextVisible || browseProducts.length - nextVisible < PAGE_SIZE)) {
+      pendingPaginationAppendRef.current = true;
+      try {
+        const ok = await loadMoreListings();
+        if (ok === false) {
+          pendingPaginationAppendRef.current = false;
+          return;
+        }
+      } catch (e) {
+        pendingPaginationAppendRef.current = false;
+        return;
+      }
+    }
     setVisibleCount(nextVisible);
     try {
       sessionStorage.setItem('srmart_browse_visible_count', String(nextVisible));
     } catch (e) {}
-    if (hasMoreListings && (browseProducts.length < nextVisible || browseProducts.length - nextVisible < PAGE_SIZE)) {
-      pendingPaginationAppendRef.current = true;
-      try {
-        await loadMoreListings();
-      } catch (e) {
-        pendingPaginationAppendRef.current = false;
-      }
-    }
   };
 
   // Responsive Refresh on Navigation & Click: Instantly scrolls to top smoothly
@@ -891,7 +907,17 @@ export default function BrowsePage({ onNavigate }) {
 
         <button
           type="button"
-          onClick={() => window.location.reload()}
+          onClick={() => {
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+              showToast?.({
+                type: 'error',
+                title: "You're offline",
+                message: 'Connect to Wi-Fi or mobile data to refresh listings.',
+              });
+              return;
+            }
+            window.location.reload();
+          }}
           className="mt-2.5 inline-flex items-center gap-1.5 text-xs sm:text-sm text-black/60 hover:text-black font-normal transition-colors cursor-pointer group touch-manipulation"
         >
           <svg
@@ -944,6 +970,31 @@ export default function BrowsePage({ onNavigate }) {
             </div>
           ) : browseProducts.length > 0 ? (
             <>
+              {browseActionError && (
+                <div className="mb-4 px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300/70 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                  <span>{browseActionError}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBrowseActionError?.(null);
+                        refreshListings(false, true);
+                      }}
+                      className="px-3 py-1 rounded-full bg-black text-white text-[11px] font-semibold uppercase tracking-wider cursor-pointer hover:bg-[#3F7700]"
+                    >
+                      Retry
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBrowseActionError?.(null)}
+                      className="text-amber-900/60 hover:text-amber-950 font-semibold px-1 cursor-pointer"
+                      aria-label="Dismiss alert"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start md:items-stretch">
                 {visibleProducts.map((product, index) => (
                   <ProductCard

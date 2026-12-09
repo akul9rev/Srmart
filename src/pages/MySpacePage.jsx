@@ -222,7 +222,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   useEffect(() => {
     if (currentUser?.id) {
       if (typeof fetchMyListings === 'function') {
-        fetchMyListings(currentUser.id).catch(() => { });
+        setMyItemsSyncError('');
+        fetchMyListings(currentUser.id).catch((err) => {
+          setMyItemsSyncError(normalizeError(err, 'listing').message);
+        });
       }
       const sessionKey = `srmart_myspace_cleaned_${currentUser.id}`;
       const alreadyCleaned = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(sessionKey);
@@ -236,6 +239,13 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }, [currentUser?.id, fetchMyListings]);
 
   const [isSyncingSaved, setIsSyncingSaved] = useState(false);
+  const [savedSyncError, setSavedSyncError] = useState('');
+  const [myItemsSyncError, setMyItemsSyncError] = useState('');
+  const [isTogglingSold, setIsTogglingSold] = useState(false);
+  const isTogglingSoldRef = useRef(false);
+  const isRemovingPhotoRef = useRef(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const isLoggingOutRef = useRef(false);
   const inFlightSyncRef = useRef(false);
   const lastSavedSyncTimeRef = useRef(0);
   const savedProductIdsRef = useRef(savedProductIds);
@@ -252,8 +262,15 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     if (!force && now - lastSavedSyncTimeRef.current < 5000) {
       return;
     }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (!savedProductIdsRef.current || savedProductIdsRef.current.length === 0) {
+        setSavedSyncError("You're offline. Connect to Wi-Fi or mobile data to refresh saved items.");
+      }
+      return;
+    }
     inFlightSyncRef.current = true;
     lastSavedSyncTimeRef.current = now;
+    setSavedSyncError('');
     if (!savedProductIdsRef.current || savedProductIdsRef.current.length === 0) {
       setIsSyncingSaved(true);
     }
@@ -305,7 +322,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           return nextProds;
         });
       }
-    }).catch(() => { }).finally(() => {
+    }).catch((err) => {
+      setSavedSyncError(normalizeError(err, 'listing').message);
+    }).finally(() => {
       inFlightSyncRef.current = false;
       setIsSyncingSaved(false);
     });
@@ -315,7 +334,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     if (currentUser?.id) {
       syncSavedItems(true, true);
       if (typeof fetchMyListings === 'function') {
-        fetchMyListings(currentUser.id, true).catch(() => { });
+        setMyItemsSyncError('');
+        fetchMyListings(currentUser.id, true).catch((err) => {
+          setMyItemsSyncError(normalizeError(err, 'listing').message);
+        });
       }
     }
   }, [currentUser?.id, activeTab, currentPath, syncSavedItems, fetchMyListings]);
@@ -509,6 +531,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (isSavingProfileRef.current || isSavingProfile) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setEditError("You're offline. Connect to Wi-Fi or mobile data to save profile changes.");
+      return;
+    }
     setEditError('');
     setEditSuccess('');
 
@@ -648,10 +674,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       }
     } catch (err) {
       console.error('Failed to update avatar photo:', err);
+      const norm = normalizeError(err, 'upload');
       showToastNotice({
         type: 'error',
-        title: 'Upload Failed',
-        text: 'Could not update profile photo. Please try again.',
+        title: norm.title || 'Upload Failed',
+        text: norm.message || 'Could not update profile photo. Please try again.',
       }, 5000);
     } finally {
       setIsUploadingAvatar(false);
@@ -670,6 +697,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   };
 
   const handleRemovePhoto = async () => {
+    if (isRemovingPhotoRef.current || isRemovingPhoto) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       showToastNotice({
         type: 'error',
@@ -679,15 +707,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       return;
     }
 
+    isRemovingPhotoRef.current = true;
     try {
       setIsRemovingPhoto(true);
       setImgError(false);
-      setIsPhotoModalOpen(false);
 
       const oldAvatar = currentUser?.avatar || currentUser?.avatar_url;
 
       // Global state, PostgreSQL public.profiles, & auth metadata synchronization
       await updateUserProfile({ avatar: null });
+      setIsPhotoModalOpen(false);
 
       // 3. Permanently remove all avatar files from Supabase Storage
       if (currentUser?.id) {
@@ -698,12 +727,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       }
     } catch (err) {
       console.error('Failed to remove avatar photo:', err);
+      const norm = normalizeError(err, 'general');
       showToastNotice({
         type: 'error',
-        title: 'Removal Failed',
-        text: 'Could not remove profile photo. Please try again.',
+        title: norm.title || 'Removal Failed',
+        text: norm.message || 'Could not remove profile photo. Please try again.',
       }, 5000);
     } finally {
+      isRemovingPhotoRef.current = false;
       setIsRemovingPhoto(false);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
@@ -1201,16 +1232,26 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   </button>
 
                   <button
+                    type="button"
+                    disabled={isLoggingOut}
                     onClick={async () => {
+                      if (isLoggingOutRef.current || isLoggingOut) return;
+                      isLoggingOutRef.current = true;
+                      setIsLoggingOut(true);
                       try {
-                        sessionStorage.removeItem('srmart_myspace_active_tab');
-                        sessionStorage.removeItem('srmart_myspace_scroll_pos');
-                        sessionStorage.removeItem('srmart_returning_from_product');
-                      } catch (e) { }
-                      await logoutUser();
-                      handleNav('/login', null, { replace: true });
+                        try {
+                          sessionStorage.removeItem('srmart_myspace_active_tab');
+                          sessionStorage.removeItem('srmart_myspace_scroll_pos');
+                          sessionStorage.removeItem('srmart_returning_from_product');
+                        } catch (e) { }
+                        await logoutUser();
+                        handleNav('/login', null, { replace: true });
+                      } finally {
+                        isLoggingOutRef.current = false;
+                        setIsLoggingOut(false);
+                      }
                     }}
-                    className="w-full sm:w-auto px-5 py-3 bg-white/10 text-white border border-white/20 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-400 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full sm:w-auto px-5 py-3 bg-white/10 text-white border border-white/20 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-400 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
                     title="Sign Out"
                   >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1293,6 +1334,18 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           {/* ========================================================================= */}
           {activeTab === 'saved' && (
             <div className="space-y-4 animate-fadeIn">
+              {savedSyncError && (
+                <div className="px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300/70 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                  <span>{savedSyncError}</span>
+                  <button
+                    type="button"
+                    onClick={() => syncSavedItems(true, true)}
+                    className="px-3 py-1 rounded-full bg-black text-white text-[11px] font-semibold uppercase tracking-wider cursor-pointer hover:bg-[#3F7700]"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
               {savedProducts.length > 0 ? (
                 <div>
                   <div className="mb-4 px-1">
@@ -1353,6 +1406,23 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           {/* ========================================================================= */}
           {activeTab === 'my-items' && (
             <div className="space-y-4 animate-fadeIn">
+              {myItemsSyncError && (
+                <div className="px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300/70 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                  <span>{myItemsSyncError}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMyItemsSyncError('');
+                      fetchMyListings?.(currentUser?.id, true).catch((err) => {
+                        setMyItemsSyncError(normalizeError(err, 'listing').message);
+                      });
+                    }}
+                    className="px-3 py-1 rounded-full bg-black text-white text-[11px] font-semibold uppercase tracking-wider cursor-pointer hover:bg-[#3F7700]"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
               <div className="flex items-center justify-between mb-4 px-1">
                 <div>
                   <h2 className="font-unica text-2xl text-black uppercase tracking-wider">
@@ -1866,7 +1936,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-24 h-24 rounded-full border-2 border-[#70D100] mx-auto overflow-hidden shadow-[0_0_20px_rgba(112,209,0,0.3)] select-none">
-              <img src={getOptimizedImageUrl(currentUser?.avatar)} alt="Profile" className="w-full h-full object-cover" />
+              <img
+                src={getOptimizedImageUrl(currentUser?.avatar)}
+                alt="Profile"
+                onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg'; }}
+                className="w-full h-full object-cover"
+              />
             </div>
             <div>
               <h3 className="font-unica text-2xl font-bold uppercase tracking-wider text-white">Profile Photo</h3>
@@ -1959,8 +2034,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10 flex-wrap">
                   <button
                     type="button"
+                    disabled={isTogglingSold}
                     onClick={() => setSoldModalItem(null)}
-                    className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
                   >
                     Cancel
                   </button>
@@ -1979,7 +2055,17 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   ) : (
                     <button
                       type="button"
+                      disabled={isTogglingSold}
                       onClick={async () => {
+                        if (isTogglingSoldRef.current || isTogglingSold) return;
+                        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                          showToastNotice({
+                            type: 'error',
+                            title: 'Offline',
+                            text: "You're offline. Connect to Wi-Fi or mobile data and try again.",
+                          }, 5000);
+                          return;
+                        }
                         if (isCurrentlySold && isPastGracePeriod(soldModalItem)) {
                           setSoldModalItem(null);
                           showToastNotice({
@@ -1992,9 +2078,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         const wasSold = isCurrentlySold;
                         const targetNewStatus = wasSold ? 'available' : 'sold';
                         const targetItem = soldModalItem;
-                        setSoldModalItem(null);
+                        isTogglingSoldRef.current = true;
+                        setIsTogglingSold(true);
                         try {
                           await toggleSoldStatus(targetItem, targetNewStatus);
+                          setSoldModalItem(null);
                           if (!wasSold) {
                             showToastNotice({
                               type: 'success',
@@ -2009,19 +2097,24 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                             }, 4000);
                           }
                         } catch (err) {
+                          setSoldModalItem(null);
+                          const norm = normalizeError(err, 'listing');
                           showToastNotice({
                             type: 'error',
-                            title: 'Status Update Failed',
-                            text: err?.message || 'Could not update listing status.',
+                            title: norm.title || 'Status Update Failed',
+                            text: norm.message || 'Could not update listing status.',
                           }, 5000);
+                        } finally {
+                          isTogglingSoldRef.current = false;
+                          setIsTogglingSold(false);
                         }
                       }}
-                      className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md ${isCurrentlySold
+                      className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md disabled:opacity-50 ${isCurrentlySold
                         ? 'bg-[#70D100] text-black hover:bg-[#70D100]/90'
                         : 'bg-red-500 text-white hover:bg-red-600'
                         }`}
                     >
-                      {isCurrentlySold ? 'Re-List Item' : 'Mark Sold'}
+                      {isTogglingSold ? 'Updating...' : (isCurrentlySold ? 'Re-List Item' : 'Mark Sold')}
                     </button>
                   )}
                 </div>
@@ -2077,6 +2170,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   disabled={isDeleting}
                   onClick={async () => {
                     if (!deleteModalItem || isDeleting || isDeletingRef.current) return;
+                    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                      showToastNotice({
+                        type: 'error',
+                        title: 'Offline',
+                        text: "You're offline. Connect to Wi-Fi or mobile data and try again.",
+                      }, 5000);
+                      return;
+                    }
                     const itemSellerId = deleteModalItem.seller_id || deleteModalItem.seller?.id;
                     if (currentUser?.id && itemSellerId && String(itemSellerId) !== String(currentUser.id)) {
                       showToastNotice({
@@ -2106,10 +2207,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       console.error('Error deleting listing:', err);
                       isDeletingRef.current = false;
                       setIsDeleting(false);
+                      setDeleteModalItem(null);
+                      const norm = normalizeError(err, 'listing');
                       showToastNotice({
                         type: 'error',
-                        title: 'Delete Failed',
-                        text: `Could not delete "${itemTitle}". Please try again.`,
+                        title: norm.title || 'Delete Failed',
+                        text: norm.message || `Could not delete "${itemTitle}". Please try again.`,
                       }, 5000);
                     }
                   }}

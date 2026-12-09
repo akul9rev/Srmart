@@ -6,6 +6,8 @@ import { logger } from '../utils/logger';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { deleteStorageFile } from '../utils/storageUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
+import { normalizeError } from '../utils/errorHandler';
+import { safeStorageGet, safeStorageSet } from '../utils/safeStorage';
 
 const convsCache = new Map();
 const inFlightConvsReq = new Map();
@@ -432,10 +434,14 @@ export const chatService = {
   setStoredConversations(userId, list) {
     try {
       const key = this.getConversationsStorageKey(userId);
-      const safeList = Array.isArray(list) ? list : [];
-      localStorage.setItem(key, JSON.stringify(safeList));
-      if (userId) {
-        try { sessionStorage.setItem(`srmart_cached_conversations_${userId}`, JSON.stringify(safeList)); } catch (e) {}
+      const safeList = (Array.isArray(list) ? list : []).slice(0, 35).map((conv) => ({
+        ...conv,
+        messages: Array.isArray(conv?.messages) ? conv.messages.slice(-35) : conv?.messages,
+      }));
+      const serialized = JSON.stringify(safeList);
+      safeStorageSet(typeof localStorage !== 'undefined' ? localStorage : null, key, serialized);
+      if (userId && typeof sessionStorage !== 'undefined') {
+        safeStorageSet(sessionStorage, `srmart_cached_conversations_${userId}`, serialized);
       }
     } catch (e) {}
   },
@@ -498,6 +504,19 @@ export const chatService = {
         const arr = Array.from(set);
         const trimmed = arr.slice(-2000); // Retain last 2000 unsent message IDs
         localStorage.setItem('srmart_unsent_message_ids', JSON.stringify(trimmed));
+      }
+    } catch (e) {}
+  },
+
+  forgetUnsentMessageIds(ids = []) {
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    const set = this.getUnsentMessageIds();
+    ids.forEach((id) => {
+      if (id) set.delete(String(id));
+    });
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem('srmart_unsent_message_ids', JSON.stringify(Array.from(set).slice(-2000)));
       }
     } catch (e) {}
   },
@@ -716,17 +735,25 @@ export const chatService = {
   async uploadChatImage(userId, file) {
     if (!isSupabaseConfigured || !file) return null;
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error("You're offline. Connect to Wi-Fi or mobile data to send photos.");
+    }
+
+    if (file.size === 0) {
+      throw new Error('Selected image file is empty (0 bytes). Please choose another photo.');
+    }
+
     // Reject non-image files
     if (file.type && !file.type.startsWith('image/')) {
       console.warn('Rejected non-image file upload attempt in chat:', file.type);
-      return null;
+      throw new Error('Unsupported file type. Please choose a JPG, PNG, or WebP photo.');
     }
 
     // Pre-compression size limit: 15MB ceiling
     const MAX_FILE_SIZE = 15 * 1024 * 1024;
     if (file.size > MAX_FILE_SIZE) {
       console.warn('Chat image file exceeds 15MB limit:', file.size);
-      return null;
+      throw new Error('Photo is too large. Please select an image smaller than 15 MB.');
     }
 
     try {
@@ -741,7 +768,7 @@ export const chatService = {
 
       if (!effectiveUserId) {
         console.warn('Cannot upload chat image: unauthenticated user');
-        return null;
+        throw new Error('Please sign in again to send photos.');
       }
 
       // 2. Ultra-aggressive compress image client-side (~30-45 KB WebP)
@@ -762,17 +789,20 @@ export const chatService = {
 
       if (uploadError) {
         console.error('Chat image upload error:', uploadError);
-        return null;
+        throw new Error(normalizeError(uploadError, 'upload').message);
       }
 
       const { data: publicUrlData } = supabase.storage
         .from('listing-images')
         .getPublicUrl(fileName);
 
-      return publicUrlData?.publicUrl || null;
+      if (!publicUrlData?.publicUrl) {
+        throw new Error("Couldn't upload photo. Please try again.");
+      }
+      return publicUrlData.publicUrl;
     } catch (err) {
       console.error('Failed to compress or upload chat image:', err);
-      return null;
+      throw new Error(normalizeError(err, 'upload').message);
     }
   },
 
@@ -850,7 +880,7 @@ export const chatService = {
 
       if (error) {
         console.warn('Supabase getConversations notice:', error);
-        return [];
+        return this.getStoredConversations(userId);
       }
 
       const localUnsentIds = this.getUnsentMessageIds();
@@ -1558,7 +1588,11 @@ export const chatService = {
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(conversationId));
 
-    if (!isSupabaseConfigured || !isUuid) {
+    if (isSupabaseConfigured && (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      throw new Error("You're offline. Message saved as failed and can be retried when reconnected.");
+    }
+
+    if (!isSupabaseConfigured) {
       const parsed = this.parseMessageContent(dbText);
       const fallbackMsg = {
         id: customMsgId || ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`),
@@ -1572,7 +1606,6 @@ export const chatService = {
         time: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
       };
 
-      // Persist fallback message directly to user-partitioned localStorage
       try {
         const list = this.getStoredConversations(senderId);
         const convIdx = list.findIndex((c) => String(c.id) === String(conversationId));
@@ -1588,18 +1621,11 @@ export const chatService = {
         }
         this.setStoredConversations(senderId, list);
       } catch (e) {}
-
-      if (isSupabaseConfigured) {
-        this.broadcastNewMessage(conversationId, {
-          id: fallbackMsg.id,
-          conversation_id: String(conversationId),
-          sender_id: senderId,
-          text: dbText,
-          created_at: fallbackMsg.createdAt,
-          read: false,
-        }, convMeta);
-      }
       return fallbackMsg;
+    }
+
+    if (!isUuid) {
+      throw new Error('Unable to reach this chat thread right now. Please check your connection and try again.');
     }
 
     try {
@@ -1686,46 +1712,7 @@ export const chatService = {
       }
 
       if (!msgData) {
-        // Fallback: create locally persisted message row
-        const parsedFallback = this.parseMessageContent(dbText);
-        const fallbackMsg = {
-          id: customMsgId || ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`),
-          clientMsgId: customMsgId,
-          sender: 'me',
-          sender_id: activeSenderId,
-          text: parsedFallback.text,
-          imageUrl: parsedFallback.imageUrl,
-          read: false,
-          createdAt: new Date().toISOString(),
-          time: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
-        };
-
-        try {
-          const list = this.getStoredConversations(activeSenderId);
-          const convIdx = list.findIndex((c) => String(c.id) === String(conversationId));
-          if (convIdx >= 0) {
-            const conv = list[convIdx];
-            const msgs = conv.messages || [];
-            if (!msgs.some((m) => String(m.id) === String(fallbackMsg.id))) {
-              conv.messages = [...msgs, fallbackMsg];
-            }
-            conv.lastMessage = fallbackMsg.imageUrl ? (fallbackMsg.text ? `📷 Photo: ${fallbackMsg.text}` : '📷 Photo') : (fallbackMsg.text || '');
-            conv.lastTime = fallbackMsg.time;
-            list[convIdx] = conv;
-          }
-          this.setStoredConversations(activeSenderId, list);
-        } catch (e) {}
-
-        this.broadcastNewMessage(conversationId, {
-          id: fallbackMsg.id,
-          conversation_id: String(conversationId),
-          sender_id: activeSenderId,
-          text: dbText,
-          created_at: fallbackMsg.createdAt,
-          read: false,
-        }, convMeta);
-
-        return fallbackMsg;
+        throw new Error(normalizeError(msgError || new Error("Couldn't send message"), 'chat').message);
       }
 
       // If the user unsent this message while the DB insert was in-flight, permanently delete it immediately
@@ -2092,6 +2079,11 @@ export const chatService = {
   async unsendMessage(messageId, currentUserId, fallbackConvId = null, initialRecipientId = null, initialParticipantIds = [], passedUniqueIds = [], passedMsg = null) {
     if (!messageId) return false;
 
+    const isLocalFailedOnly = Boolean(passedMsg?.failed);
+    if (isSupabaseConfigured && !isLocalFailedOnly && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error("You're offline. Reconnect to unsend this message.");
+    }
+
     const strId = String(messageId);
     const idList = [strId, ...(Array.isArray(passedUniqueIds) ? passedUniqueIds : [])];
     if (passedMsg) {
@@ -2375,8 +2367,11 @@ export const chatService = {
     try {
       // 6. PERMANENT DATABASE DELETION (Hard delete only, NO soft-delete)
       let deletedPrimary = false;
+      let lastDeleteErr = null;
+      let hasUuidCandidate = false;
       for (const delId of idsToDelete) {
         if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(delId)) {
+          hasUuidCandidate = true;
           // Direct DELETE on public.messages
           try {
             const { error: delErr } = await supabase
@@ -2384,12 +2379,14 @@ export const chatService = {
               .delete()
               .eq('id', delId);
             if (delErr) {
+              lastDeleteErr = delErr;
               logger.warn('[CHAT] Supabase direct delete notice:', delErr.message);
             } else {
               deletedPrimary = true;
               logger.debug('[CHAT] Message deleted permanently from Supabase messages table:', delId);
             }
           } catch (delEx) {
+            lastDeleteErr = delEx;
             logger.warn('[CHAT] Direct delete exception:', delEx);
           }
 
@@ -2402,13 +2399,20 @@ export const chatService = {
                 p_text: targetMessageText || null,
               });
               if (rpcErr) {
+                lastDeleteErr = rpcErr;
                 logger.warn('[CHAT] RPC unsend_message notice:', rpcErr);
               } else {
                 deletedPrimary = true;
               }
-            } catch (rpcEx) {}
+            } catch (rpcEx) {
+              lastDeleteErr = rpcEx;
+            }
           }
         }
+      }
+
+      if (hasUuidCandidate && !deletedPrimary && lastDeleteErr && !isLocalFailedOnly) {
+        throw lastDeleteErr;
       }
 
       // Broadcast immediately once primary DB delete completes so recipient's open chat updates without lag
@@ -2536,7 +2540,9 @@ export const chatService = {
         }
       }
     } catch (err) {
+      this.forgetUnsentMessageIds(Array.from(idsToDelete));
       console.warn('Unsend chat operation notice:', err);
+      throw new Error(normalizeError(err, 'chat').message);
     }
 
     return true;

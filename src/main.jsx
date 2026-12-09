@@ -16,7 +16,26 @@ if (typeof window !== 'undefined') {
   });
 
   window.addEventListener('unhandledrejection', (event) => {
-    logger.error('Unhandled promise rejection:', event.reason?.message || event.reason);
+    const reasonMsg = String(event.reason?.message || event.reason || '');
+    logger.error('Unhandled promise rejection:', reasonMsg);
+    if (reasonMsg.includes('ResizeObserver') || reasonMsg.includes('AbortError')) {
+      event.preventDefault();
+    }
+  });
+
+  // Handle stale Vite dynamic chunk/preload errors seamlessly when online
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    try {
+      const reloadKey = 'srmart_vite_preload_reloaded';
+      if (!sessionStorage.getItem(reloadKey)) {
+        sessionStorage.setItem(reloadKey, '1');
+        window.location.reload();
+      }
+    } catch {
+      window.location.reload();
+    }
   });
 }
 
@@ -125,7 +144,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
         }
 
         if (recordedVersion !== newVersion) {
-          // New deployment detected: purge stale catalog and session caches then reload immediately
+          // New deployment detected: purge stale catalog and session caches then reload only when online
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
           try {
             sessionStorage.clear();
             localStorage.removeItem('srmart_local_published_products');

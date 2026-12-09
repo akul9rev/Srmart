@@ -1,4 +1,7 @@
 import { supabase } from '../lib/supabaseClient';
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from '../utils/safeStorage';
+
+const PENDING_BOOST_STORAGE_KEY = 'srmart_pending_boost_verification';
 
 export const BOOST_PLANS = {
   urgent: {
@@ -63,23 +66,92 @@ export function getActiveBoostInfo(listing, nowMs = Date.now()) {
 
 let razorpayLoaderPromise = null;
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller ? controller.signal : undefined,
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Request timed out. Please check your internet connection and try again.');
+    }
+    throw err;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
+export function getPendingBoostVerification(listingId) {
+  if (typeof sessionStorage === 'undefined' || !listingId) return null;
+  try {
+    const raw = safeStorageGet(sessionStorage, PENDING_BOOST_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || String(parsed.listingId) !== String(listingId) || !parsed.razorpay_payment_id) {
+      return null;
+    }
+    // Expire pending proof after 2 hours
+    if (parsed.savedAt && Date.now() - parsed.savedAt > 2 * 60 * 60 * 1000) {
+      safeStorageRemove(sessionStorage, PENDING_BOOST_STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function savePendingBoostVerification(payload) {
+  if (typeof sessionStorage === 'undefined' || !payload?.listingId || !payload?.razorpay_payment_id) return;
+  safeStorageSet(sessionStorage, PENDING_BOOST_STORAGE_KEY, JSON.stringify({ ...payload, savedAt: Date.now() }));
+}
+
+export function clearPendingBoostVerification(listingId = null) {
+  if (typeof sessionStorage === 'undefined') return;
+  if (!listingId) {
+    safeStorageRemove(sessionStorage, PENDING_BOOST_STORAGE_KEY);
+    return;
+  }
+  const existing = getPendingBoostVerification(listingId);
+  if (existing) {
+    safeStorageRemove(sessionStorage, PENDING_BOOST_STORAGE_KEY);
+  }
+}
+
 /**
  * Lazily loads Razorpay Checkout script only when a seller opens Boost checkout.
  */
 export function loadRazorpayCheckoutScript() {
   if (typeof window === 'undefined') return Promise.resolve(false);
   if (window.Razorpay) return Promise.resolve(true);
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(false);
   if (razorpayLoaderPromise) return razorpayLoaderPromise;
 
   razorpayLoaderPromise = new Promise((resolve) => {
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => {
-      razorpayLoaderPromise = null;
-      resolve(false);
+
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(tid);
+      if (!ok) {
+        razorpayLoaderPromise = null;
+        try {
+          if (script.parentNode) script.parentNode.removeChild(script);
+        } catch {}
+      }
+      resolve(ok);
     };
+
+    const tid = setTimeout(() => finish(false), 12000);
+    script.onload = () => finish(Boolean(window.Razorpay));
+    script.onerror = () => finish(false);
     document.head.appendChild(script);
   });
 
@@ -87,11 +159,86 @@ export function loadRazorpayCheckoutScript() {
 }
 
 /**
+ * Verifies a captured Razorpay payment against /api/razorpay/verify-payment with bounded retry.
+ */
+export async function verifyBoostPayment(pendingPayload, { retries = 1, fallbackAccessToken = null } = {}) {
+  if (!pendingPayload?.razorpay_order_id || !pendingPayload?.razorpay_payment_id || !pendingPayload?.razorpay_signature) {
+    throw new Error('Missing payment proof details.');
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const offlineErr = new Error("You're offline. Reconnect and tap Retry Verification — do not pay again.");
+    offlineErr.pendingVerification = pendingPayload;
+    throw offlineErr;
+  }
+
+  savePendingBoostVerification(pendingPayload);
+
+  let lastErr = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const { data: freshSessionData } = await supabase.auth.getSession();
+      const freshToken = freshSessionData?.session?.access_token || fallbackAccessToken;
+      if (!freshToken) {
+        const authErr = new Error('Please sign in again and tap Retry Verification to activate your boost.');
+        authErr.pendingVerification = pendingPayload;
+        throw authErr;
+      }
+
+      const verifyRes = await fetchWithTimeout('/api/razorpay/verify-payment', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${freshToken}`,
+        },
+        body: JSON.stringify({
+          razorpay_order_id: pendingPayload.razorpay_order_id,
+          razorpay_payment_id: pendingPayload.razorpay_payment_id,
+          razorpay_signature: pendingPayload.razorpay_signature,
+          listingId: pendingPayload.listingId,
+          planId: pendingPayload.planId,
+        }),
+      }, 12000);
+
+      const verifyPayload = await verifyRes.json().catch(() => null);
+      if (!verifyRes.ok || !verifyPayload?.verified) {
+        const err = new Error(verifyPayload?.error || 'Payment verification failed. Tap Retry Verification.');
+        err.status = verifyRes.status;
+        err.pendingVerification = pendingPayload;
+        // Retry only on transient 5xx/504 server responses
+        if (verifyRes.status >= 500 && attempt < retries) {
+          lastErr = err;
+          await new Promise((r) => setTimeout(r, 1200));
+          continue;
+        }
+        throw err;
+      }
+
+      clearPendingBoostVerification(pendingPayload.listingId);
+      return verifyPayload;
+    } catch (err) {
+      lastErr = err;
+      if (!err.pendingVerification) err.pendingVerification = pendingPayload;
+      const isRetryable = (!err.status || err.status >= 500) && attempt < retries;
+      if (isRetryable && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        await new Promise((r) => setTimeout(r, 1200));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr || new Error('Payment verification failed.');
+}
+
+/**
  * Starts Razorpay checkout for a listing boost via /api/razorpay/create-order & verify-payment.
  */
 export async function startBoostCheckout({ listing, planId, user, onSuccess, onError, onDismiss }) {
   let settled = false;
+  let paymentFailed = false;
   try {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error("You're offline. Connect to Wi-Fi or mobile data and try again.");
+    }
     if (!listing?.id || !BOOST_PLANS[planId]) {
       throw new Error('Invalid listing or boost plan.');
     }
@@ -107,7 +254,7 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
       throw new Error('Could not load Razorpay Checkout. Please check your connection and try again.');
     }
 
-    const orderRes = await fetch('/api/razorpay/create-order', {
+    const orderRes = await fetchWithTimeout('/api/razorpay/create-order', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -117,7 +264,7 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
         listingId: listing.id,
         planId,
       }),
-    });
+    }, 12000);
 
     const orderPayload = await orderRes.json().catch(() => null);
     if (!orderRes.ok || !orderPayload?.orderId || !orderPayload?.keyId) {
@@ -141,7 +288,7 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
       },
       modal: {
         ondismiss: () => {
-          if (!settled) {
+          if (!settled && !paymentFailed) {
             settled = true;
             onDismiss?.();
           }
@@ -150,27 +297,18 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
       handler: async (response) => {
         if (settled) return;
         settled = true;
+        const pendingPayload = {
+          razorpay_order_id: response.razorpay_order_id,
+          razorpay_payment_id: response.razorpay_payment_id,
+          razorpay_signature: response.razorpay_signature,
+          listingId: listing.id,
+          planId,
+        };
         try {
-          const { data: freshSessionData } = await supabase.auth.getSession();
-          const freshToken = freshSessionData?.session?.access_token || accessToken;
-          const verifyRes = await fetch('/api/razorpay/verify-payment', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${freshToken}`,
-            },
-            body: JSON.stringify({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              listingId: listing.id,
-              planId,
-            }),
+          const verifyPayload = await verifyBoostPayment(pendingPayload, {
+            retries: 1,
+            fallbackAccessToken: accessToken,
           });
-          const verifyPayload = await verifyRes.json().catch(() => null);
-          if (!verifyRes.ok || !verifyPayload?.verified) {
-            throw new Error(verifyPayload?.error || 'Payment verification failed.');
-          }
           onSuccess?.(verifyPayload);
         } catch (verifyErr) {
           onError?.(verifyErr);
@@ -180,12 +318,17 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
 
     rzp.on('payment.failed', (failure) => {
       if (settled) return;
+      paymentFailed = true;
       settled = true;
       const msg = failure?.error?.description || 'Payment failed or was cancelled.';
       onError?.(new Error(msg));
     });
 
-    rzp.open();
+    try {
+      rzp.open();
+    } catch (openErr) {
+      throw new Error(openErr?.message || 'Unable to open Razorpay Checkout window.');
+    }
   } catch (err) {
     if (!settled) {
       settled = true;

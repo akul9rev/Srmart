@@ -59,8 +59,9 @@ function resolveNormalizedError(error, context = 'general') {
     category: context,
   });
 
-  // 1. Browser Offline / Network Disconnect
+  // 1. Browser Offline / Network Disconnect / Timeout
   const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+  const numStatus = Number(status);
   if (
     isOffline ||
     msgLower.includes('failed to fetch') ||
@@ -69,15 +70,71 @@ function resolveNormalizedError(error, context = 'general') {
     msgLower.includes('load failed') ||
     msgLower.includes('connection refused') ||
     msgLower.includes('timeout') ||
+    msgLower.includes('timed out') ||
     msgLower.includes('aborted') ||
     code === 'econnrefused' ||
-    code === 'etimedout'
+    code === 'etimedout' ||
+    code === 'err_network'
   ) {
     return {
-      title: "You're offline",
-      message: 'Please check your internet connection and try again.',
+      title: isOffline ? "You're offline" : 'Connection issue',
+      message: isOffline
+        ? 'No internet connection. Please check your Wi-Fi or mobile data and try again.'
+        : 'Connection timed out or network error occurred. Please check your connection and try again.',
       category: ERROR_CATEGORIES.NETWORK,
       isNetwork: true,
+    };
+  }
+
+  // 1b. HTTP Rate Limiting (429), Server Outage (5xx), Payload Size (413), & Auth/JWT Expiry (401/403)
+  if (numStatus === 429 || msgLower.includes('rate limit') || msgLower.includes('too many requests')) {
+    return {
+      title: 'Too many requests',
+      message: 'Please wait a moment before trying again.',
+      category: ERROR_CATEGORIES.UNKNOWN,
+      isNetwork: false,
+    };
+  }
+  if (numStatus === 413 || msgLower.includes('payload too large') || msgLower.includes('entity too large')) {
+    return {
+      title: 'File too large',
+      message: 'The uploaded file is too large. Please choose a smaller image.',
+      category: ERROR_CATEGORIES.UPLOAD,
+      isNetwork: false,
+    };
+  }
+  if (numStatus >= 500 || msgLower.includes('internal server error') || msgLower.includes('bad gateway') || msgLower.includes('service unavailable')) {
+    return {
+      title: 'Server temporarily unavailable',
+      message: 'Our servers are experiencing a brief hiccup. Please try again in a moment.',
+      category: ERROR_CATEGORIES.DATABASE,
+      isNetwork: false,
+    };
+  }
+  if (numStatus === 401 || code === 'pgrst301' || msgLower.includes('jwt expired') || msgLower.includes('invalid jwt')) {
+    return {
+      title: 'Session expired',
+      message: 'Your sign-in session expired. Please sign in again.',
+      category: ERROR_CATEGORIES.AUTH,
+      isNetwork: false,
+    };
+  }
+  if (numStatus === 403 || code === '42501') {
+    return {
+      title: 'Permission denied',
+      message: 'You do not have permission to perform this action.',
+      category: ERROR_CATEGORIES.PERMISSION,
+      isNetwork: false,
+    };
+  }
+
+  // 1c. QuotaExceeded / Browser Storage Limits
+  if (msgLower.includes('quotaexceeded') || msgLower.includes('quota exceeded') || error?.name === 'QuotaExceededError') {
+    return {
+      title: 'Browser storage full',
+      message: 'Your device storage for this browser is nearly full. Free up space and retry.',
+      category: ERROR_CATEGORIES.UNKNOWN,
+      isNetwork: false,
     };
   }
 
@@ -258,6 +315,32 @@ function resolveNormalizedError(error, context = 'general') {
       title: "Couldn't send message",
       message: 'Unable to send message right now. Please try again.',
       category: ERROR_CATEGORIES.DATABASE,
+      isNetwork: false,
+    };
+  }
+
+  // 5b. Payment / Boost Checkout Scenarios
+  if (context === 'payment' || context === 'boost' || msgLower.includes('razorpay') || msgLower.includes('payment')) {
+    if (msgLower.includes('cancel') || msgLower.includes('dismiss')) {
+      return {
+        title: 'Payment cancelled',
+        message: 'Boost payment was cancelled before completion.',
+        category: ERROR_CATEGORIES.UNKNOWN,
+        isNetwork: false,
+      };
+    }
+    if (msgLower.includes('verify') || msgLower.includes('signature')) {
+      return {
+        title: 'Payment verification pending',
+        message: 'Could not verify your payment right now. Use Retry Verification instead of paying again.',
+        category: ERROR_CATEGORIES.UNKNOWN,
+        isNetwork: false,
+      };
+    }
+    return {
+      title: 'Payment issue',
+      message: rawMsg && rawMsg.length < 110 && !rawMsg.includes('{') ? rawMsg : 'Could not complete Boost checkout. Please try again.',
+      category: ERROR_CATEGORIES.UNKNOWN,
       isNetwork: false,
     };
   }

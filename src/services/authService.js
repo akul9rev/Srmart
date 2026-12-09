@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { logger } from '../utils/logger';
 import { isGoogleAvatar, sanitizeAvatar } from '../utils/avatarUtils';
+import { safeStorageGet } from '../utils/safeStorage';
 
 const profileCache = new Map();
 const inFlightProfileReq = new Map();
@@ -42,16 +43,37 @@ export function formatAuthError(error) {
   logger.error('Supabase Auth error:', error?.message || error);
 
   const msg = error.message || error.error_description || String(error);
-  const status = error.status || error.statusCode || 0;
+  const msgLower = msg.toLowerCase();
+  const status = Number(error.status || error.statusCode || 0);
+
+  // Offline / Network / Timeout
+  if (
+    (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+    msgLower.includes('failed to fetch') ||
+    msgLower.includes('network') ||
+    msgLower.includes('load failed') ||
+    msgLower.includes('timeout') ||
+    msgLower.includes('timed out') ||
+    msgLower.includes('aborted') ||
+    msgLower.includes('econnrefused') ||
+    msgLower.includes('etimedout')
+  ) {
+    return 'No internet connection or network timeout. Please check your Wi-Fi or mobile data and try again.';
+  }
+
+  // Server 5xx Errors
+  if (status >= 500 || msgLower.includes('internal server error') || msgLower.includes('bad gateway') || msgLower.includes('service unavailable')) {
+    return 'Authentication service is temporarily busy. Please try again in a moment.';
+  }
 
   // Rate Limiting (HTTP 429 or text)
   if (
     status === 429 ||
-    msg.includes('rate limit') ||
-    msg.includes('over_email_send_rate_limit') ||
-    msg.includes('over_request_rate_limit') ||
-    msg.includes('security purposes') ||
-    msg.includes('Too many requests')
+    msgLower.includes('rate limit') ||
+    msgLower.includes('over_email_send_rate_limit') ||
+    msgLower.includes('over_request_rate_limit') ||
+    msgLower.includes('security purposes') ||
+    msgLower.includes('too many requests')
   ) {
     return 'Too many requests, try again after some time.';
   }
@@ -127,13 +149,16 @@ export function formatAuthError(error) {
 
   // General session / auth token expiration
   if (
-    msg.includes('Token has expired') ||
-    msg.includes('token is expired') ||
-    msg.includes('invalid_token') ||
-    msg.includes('bad_jwt') ||
-    msg.includes('token is invalid') ||
-    msg.includes('Auth session missing') ||
-    msg.includes('session missing')
+    status === 401 ||
+    msgLower.includes('token has expired') ||
+    msgLower.includes('token is expired') ||
+    msgLower.includes('invalid_token') ||
+    msgLower.includes('bad_jwt') ||
+    msgLower.includes('jwt expired') ||
+    msgLower.includes('invalid jwt') ||
+    msgLower.includes('token is invalid') ||
+    msgLower.includes('auth session missing') ||
+    msgLower.includes('session missing')
   ) {
     return 'Your session has expired. Please sign in again.';
   }
@@ -768,6 +793,10 @@ export const authService = {
       payload.avatar_url = sanitizeAvatar(payload.avatar_url);
     }
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error('No internet connection. Please check your Wi-Fi or mobile data and try again.');
+    }
+
     // 1. Try UPDATE on public.profiles PostgreSQL table
     let { data, error } = await supabase
       .from('profiles')
@@ -776,8 +805,13 @@ export const authService = {
       .select(safeSelect)
       .maybeSingle();
 
-    if (error || !data) {
-      // If profile row doesn't exist yet, fetch user session to insert new row
+    if (error) {
+      console.error('Supabase database profile update error:', error);
+      throw new Error(formatAuthError(error));
+    }
+
+    if (!data) {
+      // Only when no row existed yet (not on DB error), try ensuring profile row exists
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         const authUser = sessionData?.session?.user;
@@ -785,8 +819,11 @@ export const authService = {
           data = await this.ensureProfile(authUser, profileData);
         }
       } catch (upsertError) {
-        console.error('Supabase database profile update error:', upsertError);
+        console.error('Supabase database profile ensure error:', upsertError);
         throw new Error(formatAuthError(upsertError));
+      }
+      if (!data) {
+        throw new Error('Unable to save profile changes right now. Please try again.');
       }
     }
 
@@ -1127,7 +1164,7 @@ export const authService = {
     }
 
     if (userEmail) {
-      const reqTime = localStorage.getItem(`srmart_recovery_requested_${userEmail}`);
+      const reqTime = safeStorageGet(typeof localStorage !== 'undefined' ? localStorage : null, `srmart_recovery_requested_${userEmail}`);
       if (reqTime && Date.now() - Number(reqTime) > 60 * 60 * 1000) {
         throw new Error('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
       }
@@ -1137,7 +1174,7 @@ export const authService = {
     const tokenSig = getTokenSignature(session.access_token);
     const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
     const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
-    if (localStorage.getItem(usedTokenKey)) {
+    if (safeStorageGet(typeof localStorage !== 'undefined' ? localStorage : null, usedTokenKey)) {
       throw new Error('This password reset link has already been used. Please request a new one.');
     }
 

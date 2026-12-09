@@ -486,6 +486,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
   const handleResendVerification = async () => {
     if (isResendingVerificationRef.current || isResendingVerification) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showError("You're offline. Please check your internet connection.");
+      return;
+    }
     const targetEmail = verificationEmail;
     if (!targetEmail) {
       showError('Please enter your email address to resend the activation link.');
@@ -524,8 +528,10 @@ export default function AuthPage({ currentPath, onNavigate }) {
         });
       }
     } catch (err) {
-      startVerificationCooldown(targetEmail);
       const norm = normalizeError(err, 'auth');
+      if (!norm.isNetwork && !norm.message?.toLowerCase().includes('offline')) {
+        startVerificationCooldown(targetEmail);
+      }
       showError(norm.userMessage || norm.message || String(err?.message || err));
     } finally {
       isResendingVerificationRef.current = false;
@@ -1145,9 +1151,16 @@ export default function AuthPage({ currentPath, onNavigate }) {
       try {
         const { data: curSess } = await supabase.auth.getSession();
         if (curSess?.session?.user) {
+          const meta = curSess.session.user.user_metadata || {};
+          const incomplete = !meta.department || !meta.year_of_study;
           setSuccessMessage('Successfully signed in with Google!');
           authRedirectTimerRef.current = setTimeout(() => {
-            finishAuthAndRedirect();
+            if (incomplete) {
+              safeSession.removeItem('authRedirectUrl');
+              handleNav('/myspace?edit=true', null, { replace: true });
+            } else {
+              finishAuthAndRedirect();
+            }
           }, 600);
           return;
         }
@@ -1237,9 +1250,16 @@ export default function AuthPage({ currentPath, onNavigate }) {
     // Trigger Google Identity Services (GSI) native in-page prompt
     if (typeof window !== 'undefined' && window.google?.accounts?.id) {
       try {
-        window.google.accounts.id.prompt();
+        window.google.accounts.id.prompt((notification) => {
+          try {
+            if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
+              showError('Google Sign-In popup was blocked or dismissed by the browser. Please use the Google button above or sign in with email.');
+            }
+          } catch {}
+        });
       } catch (e) {
         console.warn('Google GSI prompt notice:', e);
+        showError('Could not open Google Sign-In prompt. Please try the Google button or email sign-in.');
       }
       return;
     }
@@ -1492,7 +1512,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setRateLimitSyncTick((prev) => prev + 1);
       setSuccessMessage(msg);
     } catch (err) {
-      showError(err.message || 'Failed to send reset email. Please try again later.');
+      const norm = normalizeError(err, 'auth');
+      showError(norm.userMessage || norm.message || 'Failed to send reset email. Please try again later.');
     } finally {
       isSubmittingRecoveryRef.current = false;
       setIsSubmitting(false);
@@ -1576,7 +1597,8 @@ export default function AuthPage({ currentPath, onNavigate }) {
       setRateLimitSyncTick((prev) => prev + 1);
       setSuccessMessage(msg);
     } catch (err) {
-      showError(err.message || 'Failed to send reset email. Please try again later.');
+      const norm = normalizeError(err, 'auth');
+      showError(norm.userMessage || norm.message || 'Failed to send reset email. Please try again later.');
     } finally {
       isSubmittingRecoveryRef.current = false;
       setIsSubmitting(false);
@@ -1689,8 +1711,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
         displayErr = 'Password is too weak. Please use at least 6 characters.';
       } else if (isTokenExpired) {
         displayErr = 'Your password reset link has expired (valid for 1 hour only). Please request a new one.';
-      } else if (err?.message && !err.message.includes('object Object')) {
-        displayErr = err.message;
+      } else {
+        const norm = normalizeError(err, 'recovery');
+        displayErr = norm.userMessage || norm.message || displayErr;
       }
 
       // DO NOT kick the user out to /login! Keep the user right on the Update Password form!
@@ -1772,6 +1795,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             <img 
               src="/images/logo-icon.png?v=restore-2" 
               alt="SRMART Logo" 
+              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.style.display = 'none'; }}
               className="w-8 h-8 object-contain select-none" 
             />
             <span className="font-unica text-2xl sm:text-[26px] leading-none text-black tracking-wider uppercase font-normal select-none">
@@ -1790,6 +1814,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             <img 
               src="/images/logo-icon.png?v=restore-2" 
               alt="SRMART Logo" 
+              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.style.display = 'none'; }}
               className="w-8 h-8 object-contain transition-transform group-hover:scale-105" 
             />
             <span className="font-unica text-2xl sm:text-[26px] leading-none text-black tracking-wider uppercase font-normal">
@@ -1801,13 +1826,18 @@ export default function AuthPage({ currentPath, onNavigate }) {
         {!(recoveryStage === 'reset' || isPasswordRecoveryMode) && (
           <button 
             onClick={async () => {
-              if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true' ) {
-                if (cancelPasswordRecovery) await cancelPasswordRecovery();
+              try {
+                if (isPasswordRecoveryMode || safeSession.getItem('isPasswordRecovery') === 'true') {
+                  if (cancelPasswordRecovery) await cancelPasswordRecovery();
+                }
+              } catch (e) {
+                console.warn('Cancel recovery notice:', e);
+              } finally {
+                safeSession.removeItem('srmart_is_forgot_password');
+                safeSession.removeItem('srmart_recovery_stage');
+                const returnTarget = getSafeInitialPage();
+                handleNav(returnTarget, null, { replace: true });
               }
-              safeSession.removeItem('srmart_is_forgot_password');
-              safeSession.removeItem('srmart_recovery_stage');
-              const returnTarget = getSafeInitialPage();
-              handleNav(returnTarget, null, { replace: true });
             }}
             className="text-xs font-semibold text-black bg-white/90 hover:bg-white px-4 py-2 rounded-full border border-black/10 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
           >

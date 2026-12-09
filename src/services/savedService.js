@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { listingService } from './listingService';
 import { isUUID } from './authService';
+import { normalizeError } from '../utils/errorHandler';
 
 function setBoundedCache(map, key, value, maxSize = 50) {
   if (map.size >= maxSize && !map.has(key)) {
@@ -110,7 +111,7 @@ export const savedService = {
 
         if (error) {
           console.warn('Supabase getSavedListingIds notice:', error.message);
-          return [];
+          throw error;
         }
 
       const nowMs = Date.now();
@@ -152,7 +153,7 @@ export const savedService = {
         return validIds;
       } catch (err) {
         console.warn('getSavedListingIds warning:', err);
-        return [];
+        throw new Error(normalizeError(err, 'listing').message);
       } finally {
         inFlightSavedIdsReq.delete(userKey);
       }
@@ -284,7 +285,7 @@ export const savedService = {
         return validSaved;
       } catch (err) {
         console.warn('getSavedListings warning:', err);
-        return [];
+        throw new Error(normalizeError(err, 'listing').message);
       } finally {
         inFlightSavedListingsReq.delete(userKey);
       }
@@ -331,7 +332,7 @@ export const savedService = {
       this.clearCache(effectiveUserId);
       if (error) {
         console.warn('Supabase unsave notice:', error.message);
-        throw error;
+        throw new Error(normalizeError(error, 'listing').message);
       }
       return false;
     } else {
@@ -350,7 +351,7 @@ export const savedService = {
         if (error.code === '23503' || msg.includes('foreign key constraint') || msg.includes('invalid input syntax')) {
           return true;
         }
-        throw error;
+        throw new Error(normalizeError(error, 'listing').message);
       }
       return true;
     }

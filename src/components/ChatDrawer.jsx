@@ -6,6 +6,8 @@ import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import ImageLightboxModal from './ImageLightboxModal';
 import { acquireBodyScrollLock, releaseBodyScrollLock } from '../hooks/useModalFocusTrap';
+import { copyTextToClipboard } from '../utils/clipboardUtils';
+import { normalizeError } from '../utils/errorHandler';
 
 const getChatDraftKey = (convId, prodId) => {
   if (convId) return `srmart_chat_draft_conv_${convId}`;
@@ -113,6 +115,8 @@ export default function ChatDrawer({ onNavigate }) {
   const lastDrawerTriggerRef = useRef(null);
   const wasDrawerOpenRef = useRef(false);
   const [activeMessages, setActiveMessages] = useState([]);
+  const [messagesLoadError, setMessagesLoadError] = useState('');
+  const [messagesRetryTick, setMessagesRetryTick] = useState(0);
   const [newMessagesDividerId, setNewMessagesDividerId] = useState(null);
   const [isDividerFading, setIsDividerFading] = useState(false);
   const unreadSessionRef = useRef({ convId: null, unreadCount: 0, initialUnread: false });
@@ -237,6 +241,10 @@ export default function ChatDrawer({ onNavigate }) {
   const isPullingRef = useRef(false);
 
   const handleReloadChat = () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast("You're offline. Connect to Wi-Fi or mobile data to reload chat.");
+      return;
+    }
     setIsReloading(true);
     try {
       sessionStorage.setItem('srmart_chat_open', 'true');
@@ -1297,9 +1305,11 @@ export default function ChatDrawer({ onNavigate }) {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(currentConvId));
 
     if (currentUser?.id && currentConvId && !String(currentConvId).startsWith('draft-')) {
+      setMessagesLoadError('');
       // 1. Fetch fresh message history (bypass stale sessionStorage cache so browser reloads reflect latest replies/unsends)
       if (isUuid && isSupabaseConfigured) {
         chatService.getMessages(currentConvId, currentUser.id, true).then((fetchedMsgs) => {
+          setMessagesLoadError('');
           const freshUnsent = chatService.getUnsentMessageIds();
           freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
           if (fetchedMsgs && Array.isArray(fetchedMsgs)) {
@@ -1367,7 +1377,10 @@ export default function ChatDrawer({ onNavigate }) {
               }
             }
           }
-        }).catch(() => { });
+        }).catch((err) => {
+          const norm = normalizeError(err, 'chat');
+          setMessagesLoadError(norm.message || "Couldn't load message history. Tap Retry.");
+        });
       } else {
         chatService.getMessages(currentConvId, currentUser?.id).then((localMsgs) => {
           const sourceMsgs = (localMsgs && localMsgs.length > 0) ? localMsgs : (currentConv?.messages || []);
@@ -1417,7 +1430,10 @@ export default function ChatDrawer({ onNavigate }) {
               safeMarkConversationAsRead(currentConvId, otherUserId, true, upToId, upToTs);
             }
           }
-        }).catch(() => { });
+        }).catch((err) => {
+          const norm = normalizeError(err, 'chat');
+          setMessagesLoadError(norm.message || "Couldn't load message history. Tap Retry.");
+        });
       }
 
       // 3. Subscribe to Realtime incoming, deleted & updated messages
@@ -1690,7 +1706,10 @@ export default function ChatDrawer({ onNavigate }) {
                 return mergedAll;
               });
             }
-          }).catch(() => { });
+          }).catch((err) => {
+          const norm = normalizeError(err, 'chat');
+          setMessagesLoadError(norm.message || "Couldn't load message history. Tap Retry.");
+        });
         }, 90000);
       }
 
@@ -1729,7 +1748,7 @@ export default function ChatDrawer({ onNavigate }) {
         });
       });
     }
-  }, [currentConvId, isChatDrawerOpen, isSupabaseConfigured, currentUser?.id]);
+  }, [currentConvId, isChatDrawerOpen, isSupabaseConfigured, currentUser?.id, messagesRetryTick]);
 
   // Live synchronization: if matchedConv.messages receives new messages or updated read status from context, sync immediately into activeMessages
   useEffect(() => {
@@ -2703,38 +2722,32 @@ export default function ChatDrawer({ onNavigate }) {
     if (!msg) return;
     const textToCopy = msg.text || msg.imageUrl || '';
     if (!textToCopy) return;
-    try {
-      if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(textToCopy);
-      } else {
-        const textArea = document.createElement('textarea');
-        textArea.value = textToCopy;
-        textArea.style.position = 'fixed';
-        textArea.style.opacity = '0';
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textArea);
-      }
+    const copied = await copyTextToClipboard(textToCopy);
+    if (copied) {
       setCopiedMsgId(msg.id);
       setTimeout(() => {
         setCopiedMsgId((current) => (current === msg.id ? null : current));
         setActiveMenuMsgId((current) => (current === msg.id ? null : current));
       }, 1000);
-    } catch (err) {
-      console.warn('Failed to copy message:', err);
+    } else {
+      showToast('Could not copy message right now.');
     }
   };
 
   const handleUnsendMessage = async (msgId) => {
     if (!msgId || deletingMsgId) return;
-    setDeletingMsgId(msgId);
-    setActiveMenuMsgId(null);
-
     const strMsgId = String(msgId);
     const targetMsg = activeMessages.find(
       (m) => m && (String(m.id) === strMsgId || (m.clientMsgId && String(m.clientMsgId) === strMsgId))
     );
+    if (!targetMsg?.failed && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast("You're offline. Connect to Wi-Fi or mobile data to unsend this message.");
+      return;
+    }
+
+    const activeMsgsSnapshot = activeMessages;
+    setDeletingMsgId(msgId);
+    setActiveMenuMsgId(null);
 
     const idList = [strMsgId];
     if (targetMsg) {
@@ -2845,6 +2858,9 @@ export default function ChatDrawer({ onNavigate }) {
       showToast('Message unsent');
     } catch (err) {
       console.warn('Failed to unsend message on backend:', err);
+      setActiveMessages(activeMsgsSnapshot);
+      const norm = normalizeError(err, 'chat');
+      showToast(norm.message || "Couldn't unsend message right now. Please try again.");
     } finally {
       setDeletingMsgId(null);
     }
@@ -2940,6 +2956,21 @@ export default function ChatDrawer({ onNavigate }) {
                       : m
                   )
                 );
+              } else if (task.targetConvId) {
+                setConversations((prev) =>
+                  prev.map((c) =>
+                    String(c.id) === String(task.targetConvId)
+                      ? {
+                        ...c,
+                        messages: (c.messages || []).map((m) =>
+                          (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
+                            ? { ...m, failed: true, _pendingFile: task.fileToSend }
+                            : m
+                        ),
+                      }
+                      : c
+                  )
+                );
               }
               sendQueueRef.current.shift();
               continue;
@@ -2947,14 +2978,18 @@ export default function ChatDrawer({ onNavigate }) {
           }
 
           let sentMsg = null;
+          let lastSendErr = null;
           try {
             sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId, task.targetConvId);
           } catch (firstErr) {
+            lastSendErr = firstErr;
             // Automatic retry before declaring failure to prevent false red warnings
             await new Promise((r) => setTimeout(r, 600));
             try {
               sentMsg = await addMessageToActiveChat(task.textToSend, uploadedUrl, task.clientTempId, task.targetConvId);
+              lastSendErr = null;
             } catch (retryErr) {
+              lastSendErr = retryErr;
               console.warn('Message send attempt notice:', retryErr);
             }
           }
@@ -2985,14 +3020,34 @@ export default function ChatDrawer({ onNavigate }) {
                 })
               );
             }
-          } else if (isStillSameConv) {
-            setActiveMessages((prev) =>
-              prev.map((m) =>
-                (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
-                  ? { ...m, failed: true, _pendingFile: task.fileToSend || m._pendingFile || null }
-                  : m
-              )
-            );
+          } else {
+            if (isStillSameConv) {
+              setActiveMessages((prev) =>
+                prev.map((m) =>
+                  (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
+                    ? { ...m, failed: true, _pendingFile: task.fileToSend || m._pendingFile || null }
+                    : m
+                )
+              );
+            } else if (task.targetConvId) {
+              setConversations((prev) =>
+                prev.map((c) =>
+                  String(c.id) === String(task.targetConvId)
+                    ? {
+                      ...c,
+                      messages: (c.messages || []).map((m) =>
+                        (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
+                          ? { ...m, failed: true, _pendingFile: task.fileToSend || m._pendingFile || null }
+                          : m
+                      ),
+                    }
+                    : c
+                )
+              );
+            }
+            if (lastSendErr) {
+              showToast(normalizeError(lastSendErr, 'chat').message || "Couldn't send message. Tap Retry.");
+            }
           }
         } finally {
           sendQueueRef.current.shift();
@@ -3009,6 +3064,10 @@ export default function ChatDrawer({ onNavigate }) {
 
   const handleRetryMessage = (msg) => {
     if (!msg) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast("You're offline. Connect to Wi-Fi or mobile data and tap Retry.");
+      return;
+    }
     const isLostBlobPhoto = !msg._pendingFile && typeof msg.imageUrl === 'string' && msg.imageUrl.startsWith('blob:');
     if (isLostBlobPhoto && !msg.text) {
       showToast('Please re-attach the photo to resend.');
@@ -3465,10 +3524,14 @@ export default function ChatDrawer({ onNavigate }) {
                     {!(spamConvIds || []).includes(currentConv.id) && (
                       <button
                         type="button"
-                        onClick={() => {
-                          markConvAsSpam(currentConv.id);
-                          showToast('Moved chat to Spam');
-                          handleBackToConversations();
+                        onClick={async () => {
+                          try {
+                            await markConvAsSpam(currentConv.id);
+                            showToast('Moved chat to Spam');
+                            handleBackToConversations();
+                          } catch (err) {
+                            showToast(err?.message || "Couldn't move chat to Spam right now.");
+                          }
                         }}
                         className="p-2 rounded-full text-white/50 hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
                         title="Mark chat as Spam"
@@ -3530,9 +3593,13 @@ export default function ChatDrawer({ onNavigate }) {
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        unmarkConvSpam(currentConv.id);
-                        showToast('Restored chat from Spam');
+                      onClick={async () => {
+                        try {
+                          await unmarkConvSpam(currentConv.id);
+                          showToast('Restored chat from Spam');
+                        } catch (err) {
+                          showToast(err?.message || "Couldn't restore chat right now.");
+                        }
                       }}
                       className="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 flex-shrink-0 transition-all cursor-pointer shadow-sm active:scale-95"
                     >
@@ -3793,6 +3860,24 @@ export default function ChatDrawer({ onNavigate }) {
                         style={{ overflowAnchor: 'none' }}
                         className="flex-1 px-4 sm:px-5 pt-3 pb-4 sm:pb-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
                       >
+                        {messagesLoadError && (
+                          <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-xs text-amber-200 flex items-center justify-between gap-2">
+                            <span>{messagesLoadError}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMessagesLoadError('');
+                                if (currentConvId) {
+                                  chatService.invalidateMessagesCache(currentConvId);
+                                }
+                                setMessagesRetryTick((t) => t + 1);
+                              }}
+                              className="px-3 py-1 rounded-full bg-[#70D100] text-black text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0"
+                            >
+                              Retry
+                            </button>
+                          </div>
+                        )}
 
                         {activeMessages.length === 0 ? (
                           <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto text-white/50 space-y-2.5 select-none animate-fadeIn">
@@ -4280,7 +4365,12 @@ export default function ChatDrawer({ onNavigate }) {
                     {imagePreviewUrl && (
                       <div className="flex items-center justify-between p-2 sm:p-2.5 bg-[#171914] border border-[#70D100]/40 rounded-xl animate-fadeIn">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <img src={imagePreviewUrl} alt="Upload preview" className="w-12 h-12 rounded-lg object-cover border border-white/15 shadow-sm flex-shrink-0" />
+                          <img
+                            src={imagePreviewUrl}
+                            alt="Upload preview"
+                            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg'; }}
+                            className="w-12 h-12 rounded-lg object-cover border border-white/15 shadow-sm flex-shrink-0"
+                          />
                           <div className="min-w-0 space-y-0.5">
                             <div className="text-white text-xs font-medium truncate max-w-[170px] sm:max-w-[220px]">
                               {selectedFile?.name || 'Selected Image'}

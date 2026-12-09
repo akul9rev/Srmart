@@ -1,7 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
-import { BOOST_PLANS, getActiveBoostInfo, startBoostCheckout } from '../services/paymentService';
+import {
+  BOOST_PLANS,
+  getActiveBoostInfo,
+  startBoostCheckout,
+  getPendingBoostVerification,
+  verifyBoostPayment,
+  clearPendingBoostVerification,
+} from '../services/paymentService';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 const PLAN_ORDER = ['urgent', 'quick', 'spotlight'];
@@ -28,6 +35,7 @@ export default function BoostListingModal({
   const [selectedPlanId, setSelectedPlanId] = useState('quick');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [pendingVerification, setPendingVerification] = useState(null);
 
   useModalFocusTrap(isOpen, modalRef, () => {
     if (!submittingRef.current && !isProcessing) {
@@ -40,8 +48,10 @@ export default function BoostListingModal({
       setErrorMsg('');
       setIsProcessing(false);
       submittingRef.current = false;
+      const pending = listing?.id ? getPendingBoostVerification(listing.id) : null;
+      setPendingVerification(pending);
       const active = getActiveBoostInfo(listing);
-      setSelectedPlanId(active.isActive && active.tier ? active.tier : 'quick');
+      setSelectedPlanId(pending?.planId || (active.isActive && active.tier ? active.tier : 'quick'));
     }
   }, [isOpen, listing?.id]);
 
@@ -59,7 +69,38 @@ export default function BoostListingModal({
     listing.image ||
     '/images/placeholder.svg';
 
+  const handleRetryVerification = async () => {
+    if (submittingRef.current || isProcessing || !pendingVerification) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setErrorMsg("You're offline. Connect to Wi-Fi or mobile data and tap Retry Verification.");
+      return;
+    }
+
+    setErrorMsg('');
+    submittingRef.current = true;
+    setIsProcessing(true);
+    try {
+      const payload = await verifyBoostPayment(pendingVerification, { retries: 1 });
+      const plan = BOOST_PLANS[pendingVerification.planId] || selectedPlan;
+      setPendingVerification(null);
+      onBoostSuccess?.(payload, plan);
+      onClose?.();
+    } catch (err) {
+      if (err?.pendingVerification) {
+        setPendingVerification(err.pendingVerification);
+      }
+      setErrorMsg(err?.message || 'Verification failed again. Your payment ID is saved safely—please retry shortly.');
+    } finally {
+      submittingRef.current = false;
+      setIsProcessing(false);
+    }
+  };
+
   const handleCheckout = async () => {
+    if (pendingVerification) {
+      await handleRetryVerification();
+      return;
+    }
     if (submittingRef.current || isProcessing) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setErrorMsg("You're offline. Reconnect to start Razorpay checkout.");
@@ -70,26 +111,36 @@ export default function BoostListingModal({
     submittingRef.current = true;
     setIsProcessing(true);
 
-    await startBoostCheckout({
-      listing,
-      planId: selectedPlan.id,
-      user,
-      onSuccess: (payload) => {
-        submittingRef.current = false;
-        setIsProcessing(false);
-        onBoostSuccess?.(payload, selectedPlan);
-        onClose?.();
-      },
-      onDismiss: () => {
-        submittingRef.current = false;
-        setIsProcessing(false);
-      },
-      onError: (err) => {
-        submittingRef.current = false;
-        setIsProcessing(false);
-        setErrorMsg(err?.message || 'Could not complete Boost payment. Please try again.');
-      },
-    });
+    try {
+      await startBoostCheckout({
+        listing,
+        planId: selectedPlan.id,
+        user,
+        onSuccess: (payload) => {
+          submittingRef.current = false;
+          setIsProcessing(false);
+          setPendingVerification(null);
+          onBoostSuccess?.(payload, selectedPlan);
+          onClose?.();
+        },
+        onDismiss: () => {
+          submittingRef.current = false;
+          setIsProcessing(false);
+        },
+        onError: (err) => {
+          submittingRef.current = false;
+          setIsProcessing(false);
+          if (err?.pendingVerification) {
+            setPendingVerification(err.pendingVerification);
+          }
+          setErrorMsg(err?.message || 'Could not complete Boost payment. Please try again.');
+        },
+      });
+    } catch (err) {
+      submittingRef.current = false;
+      setIsProcessing(false);
+      setErrorMsg(err?.message || 'Could not start Razorpay Checkout. Please try again.');
+    }
   };
 
   return createPortal(
@@ -202,6 +253,17 @@ export default function BoostListingModal({
           })}
         </div>
 
+        {pendingVerification && (
+          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs text-amber-200 leading-relaxed space-y-1">
+            <p className="font-semibold text-amber-300">
+              Payment received — verification pending
+            </p>
+            <p className="text-[11px] text-amber-100/80">
+              Payment ID: <span className="font-mono">{pendingVerification.razorpay_payment_id}</span>. Tap Retry Verification to activate your Boost without paying twice.
+            </p>
+          </div>
+        )}
+
         {errorMsg && (
           <div role="alert" className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-200 leading-relaxed">
             {errorMsg}
@@ -213,6 +275,20 @@ export default function BoostListingModal({
         </p>
 
         <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-white/10">
+          {pendingVerification && (
+            <button
+              type="button"
+              disabled={isProcessing}
+              onClick={() => {
+                clearPendingBoostVerification(listing.id);
+                setPendingVerification(null);
+                setErrorMsg('');
+              }}
+              className="px-3.5 py-2.5 rounded-full text-white/55 hover:text-white bg-white/5 hover:bg-white/10 font-semibold uppercase text-[10px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Discard Pending
+            </button>
+          )}
           <button
             type="button"
             disabled={isProcessing}
@@ -227,7 +303,13 @@ export default function BoostListingModal({
             onClick={handleCheckout}
             className="px-5 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
           >
-            <span>{isProcessing ? 'Opening Checkout...' : `Pay ₹${selectedPlan.priceInr} & Boost`}</span>
+            <span>
+              {isProcessing
+                ? (pendingVerification ? 'Verifying...' : 'Opening Checkout...')
+                : pendingVerification
+                  ? 'Retry Verification'
+                  : `Pay ₹${selectedPlan.priceInr} & Boost`}
+            </span>
           </button>
         </div>
       </div>

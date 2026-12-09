@@ -1,10 +1,11 @@
 import React from 'react';
 import { logger } from '../utils/logger';
+import { copyTextToClipboard } from '../utils/clipboardUtils';
 
 export class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, error: null, copied: false, copyError: false, offlineNotice: false };
   }
 
   static getDerivedStateFromError(error) {
@@ -22,6 +23,10 @@ export class ErrorBoundary extends React.Component {
   }
 
   clearAppCaches = async () => {
+    // Never wipe CacheStorage or unregister Service Worker while offline — doing so bricks offline recovery
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return false;
+    }
     try {
       if (typeof window !== 'undefined' && 'caches' in window) {
         const keys = await caches.keys();
@@ -45,10 +50,18 @@ export class ErrorBoundary extends React.Component {
         localStorage.removeItem('srmart_search_query');
         localStorage.removeItem('srmart_selected_category');
       }
-    } catch (e) {}
+      return true;
+    } catch (e) {
+      return false;
+    }
   };
 
   handleReload = async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.setState({ offlineNotice: true });
+      return;
+    }
+    this.setState({ offlineNotice: false });
     await this.clearAppCaches();
     if (typeof window !== 'undefined') {
       try {
@@ -62,23 +75,25 @@ export class ErrorBoundary extends React.Component {
   };
 
   handleGoHome = async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.setState({ offlineNotice: true });
+      return;
+    }
+    this.setState({ offlineNotice: false });
     await this.clearAppCaches();
     window.location.href = '/';
   };
 
-  handleCopyError = () => {
+  handleCopyError = async () => {
     const errorDetails = [
       `Error: ${this.state.error?.name || 'Error'}: ${this.state.error?.message || this.state.error}`,
-      this.state.error?.stack ? `Stack: ${this.state.error.stack}` : '',
+      import.meta.env.DEV && this.state.error?.stack ? `Stack: ${this.state.error.stack}` : '',
       `URL: ${typeof window !== 'undefined' ? window.location.href : ''}`,
       `Time: ${new Date().toISOString()}`,
     ].filter(Boolean).join('\n\n');
 
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(errorDetails).then(() => {
-        alert('Error details copied to clipboard.');
-      }).catch(() => {});
-    }
+    const ok = await copyTextToClipboard(errorDetails);
+    this.setState({ copied: ok, copyError: !ok });
   };
 
   render() {
@@ -111,8 +126,10 @@ export class ErrorBoundary extends React.Component {
                 <summary className="cursor-pointer text-xs font-semibold text-red-400 select-none pb-1">
                   Technical Details
                 </summary>
-                <p className="font-bold text-red-400 mb-1">{String(this.state.error?.name || 'Error')}: {String(this.state.error?.message || this.state.error)}</p>
-                {this.state.error?.stack && (
+                <p className="font-bold text-red-400 mb-1">
+                  {String(this.state.error?.name || 'Error')}: {import.meta.env.DEV ? String(this.state.error?.message || this.state.error) : 'A rendering error occurred.'}
+                </p>
+                {import.meta.env.DEV && this.state.error?.stack && (
                   <pre className="text-white/50 text-[10px] whitespace-pre-wrap">{this.state.error.stack}</pre>
                 )}
                 <button
@@ -120,9 +137,15 @@ export class ErrorBoundary extends React.Component {
                   onClick={this.handleCopyError}
                   className="mt-2 text-[10px] uppercase tracking-wider text-[#70D100] hover:underline cursor-pointer"
                 >
-                  Copy Error Details
+                  {this.state.copied ? 'Copied Details' : this.state.copyError ? 'Could not copy' : 'Copy Error Details'}
                 </button>
               </details>
+            )}
+
+            {this.state.offlineNotice && (
+              <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">
+                You are currently offline. Connect to Wi-Fi or mobile data before reloading.
+              </p>
             )}
 
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">

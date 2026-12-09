@@ -5,6 +5,7 @@ import ProductCard from '../components/ProductCard';
 import { useSEO } from '../hooks/useSEO';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { normalizeError } from '../utils/errorHandler';
+import { copyTextToClipboard } from '../utils/clipboardUtils';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import ImageLightboxModal from '../components/ImageLightboxModal';
@@ -781,13 +782,17 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       setConfirmDeleteModalOpen(false);
       return;
     }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast("You're offline. Check your connection and try again.");
+      return;
+    }
     const itemTitle = product.title || 'Item';
     const itemId = product.id || product.slug;
     isDeletingRef.current = true;
     setIsDeleting(true);
-    setConfirmDeleteModalOpen(false);
     try {
       await deleteListing(itemId);
+      setConfirmDeleteModalOpen(false);
       try {
         sessionStorage.setItem('myspace_toast', JSON.stringify({
           type: 'success',
@@ -803,7 +808,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       console.error('Error deleting listing:', err);
       isDeletingRef.current = false;
       setIsDeleting(false);
-      showToast(`Could not delete "${itemTitle}". Please try again.`);
+      setConfirmDeleteModalOpen(false);
+      const norm = normalizeError(err, 'listing');
+      showToast(norm.message || `Could not delete "${itemTitle}". Please try again.`);
     }
   };
 
@@ -843,23 +850,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         if (err && err.name === 'AbortError') return;
       }
     }
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(window.location.href);
-        showToast('Link copied to clipboard! Share with your friends');
-      } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = window.location.href;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-        showToast('Link copied to clipboard! Share with your friends');
-      }
-    } catch (e) {
-      showToast('Link copied to clipboard!');
+    const copied = await copyTextToClipboard(window.location.href);
+    if (copied) {
+      showToast('Link copied to clipboard! Share with your friends');
+    } else {
+      showToast('Unable to copy link automatically. Copy it from your browser address bar.');
     }
   };
 
@@ -893,6 +888,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       return;
     }
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast("You're offline. Connect to Wi-Fi or mobile data to submit a report.");
+      return;
+    }
     if (submittingReport || submittingReportRef.current) return;
     submittingReportRef.current = true;
     setSubmittingReport(true);
@@ -908,10 +907,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         setReportDescription('');
         showToast('Report submitted! Our campus moderation team will review it within 24 hours.');
       } else {
-        showToast(res?.error || "Couldn't submit the report. Please try again.");
+        const norm = normalizeError(res?.error || new Error('Submission failed'), 'general');
+        showToast(norm.message || "Couldn't submit the report. Please try again.");
       }
     } catch (err) {
-      showToast(err?.message || "Couldn't submit the report. Please try again.");
+      const norm = normalizeError(err, 'general');
+      showToast(norm.message || "Couldn't submit the report. Please try again.");
     } finally {
       submittingReportRef.current = false;
       setSubmittingReport(false);
@@ -1047,7 +1048,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             <div className="pt-2 flex flex-col sm:flex-row gap-2.5 justify-center">
               <button
                 type="button"
-                onClick={() => refreshListings(false, true)}
+                onClick={() => {
+                  fetchListing(true);
+                  refreshListings(false, true);
+                }}
                 className="px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md"
               >
                 Try Again

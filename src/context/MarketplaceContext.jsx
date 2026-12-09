@@ -10,6 +10,7 @@ import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
 import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar, sanitizeAvatar } from '../utils/avatarUtils';
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from '../utils/safeStorage';
 
 export { isGoogleAvatar, sanitizeAvatar };
 
@@ -290,6 +291,7 @@ export function MarketplaceProvider({ children }) {
     };
   }, []);
 
+  const [browseActionError, setBrowseActionError] = useState(null);
   const [totalListingsCount, setTotalListingsCount] = useState(() => {
     try {
       const stored = sessionStorage.getItem('srmart_total_listings_count') || localStorage.getItem('srmart_total_listings_count');
@@ -1320,14 +1322,31 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
-  const markConvAsSpam = (convId) => {
+  const markConvAsSpam = async (convId) => {
     if (!convId) return;
+    if (isSupabaseConfigured && currentUser?.id && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const msg = "You're offline. Connect to move chats to Spam.";
+      showToast({ type: 'error', title: "You're offline", message: msg });
+      throw new Error(msg);
+    }
+
     const strId = String(convId);
+    const prevSpam = spamConvIds;
+    const prevPinned = pinnedConvIds;
+
     setSpamConvIds((prev) => (prev.some((id) => String(id) === strId) ? prev : [...prev, strId]));
     setPinnedConvIds((prev) => prev.filter((id) => String(id) !== strId));
 
     if (currentUser?.id && isSupabaseConfigured) {
-      chatService.markConversationSpam(currentUser.id, strId).catch(() => { });
+      try {
+        await chatService.markConversationSpam(currentUser.id, strId);
+      } catch (err) {
+        setSpamConvIds(prevSpam);
+        setPinnedConvIds(prevPinned);
+        const norm = normalizeError(err, 'chat');
+        showToast({ type: 'error', title: norm.title, message: norm.message });
+        throw new Error(norm.message);
+      }
     }
 
     setConversations((prev) =>
@@ -1355,13 +1374,27 @@ export function MarketplaceProvider({ children }) {
     }
   };
 
-  const unmarkConvSpam = (convId) => {
+  const unmarkConvSpam = async (convId) => {
     if (!convId) return;
+    if (isSupabaseConfigured && currentUser?.id && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const msg = "You're offline. Connect to restore this chat.";
+      showToast({ type: 'error', title: "You're offline", message: msg });
+      throw new Error(msg);
+    }
+
     const strId = String(convId);
+    const prevSpam = spamConvIds;
     setSpamConvIds((prev) => prev.filter((id) => String(id) !== strId));
 
     if (currentUser?.id && isSupabaseConfigured) {
-      chatService.unmarkConversationSpam(currentUser.id, strId).catch(() => { });
+      try {
+        await chatService.unmarkConversationSpam(currentUser.id, strId);
+      } catch (err) {
+        setSpamConvIds(prevSpam);
+        const norm = normalizeError(err, 'chat');
+        showToast({ type: 'error', title: norm.title, message: norm.message });
+        throw new Error(norm.message);
+      }
     }
   };
 
@@ -1690,14 +1723,7 @@ export function MarketplaceProvider({ children }) {
             }
             return c;
           });
-          try {
-            if (currentUser?.id) {
-              localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(next));
-              sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(next));
-            }
-            localStorage.setItem('srmart_conversations', JSON.stringify(next));
-            sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(next));
-          } catch (e) { }
+          chatService.setStoredConversations(currentUser?.id, next);
           return next;
         });
         try {
@@ -2115,42 +2141,58 @@ export function MarketplaceProvider({ children }) {
         notificationService.getNotifications(sessionUser.id, 20),
         includeMyListings ? listingService.getMyListings(sessionUser.id, true).catch(() => []) : Promise.resolve(null),
         savedService.getSavedListingIds(sessionUser.id, true).then((ids) => {
-          try { localStorage.setItem(`srmart_saved_synced_${sessionUser.id}`, String(Date.now())); } catch (e) { }
+          safeStorageSet(typeof localStorage !== 'undefined' ? localStorage : null, `srmart_saved_synced_${sessionUser.id}`, Date.now());
           return ids;
-        }).catch(() => []),
+        }).catch(() => null),
       ]);
-      const savedIds = (rawSavedIds || []).map((id) => String(id)).filter(Boolean);
-      const savedSet = new Set(savedIds);
-      // Strictly synchronize savedProductIds with valid saved items from server
-      setSavedProductIds(savedIds);
-      try {
-        localStorage.setItem('srmart_saved_product_ids', JSON.stringify(savedIds));
-      } catch (e) { }
+      const savedIds = Array.isArray(rawSavedIds) ? rawSavedIds.map((id) => String(id)).filter(Boolean) : null;
+      if (savedIds !== null) {
+        const savedSet = new Set(savedIds);
+        const prevSavedSnapshot = Array.isArray(savedProductIdsRef.current)
+          ? savedProductIdsRef.current.map(String)
+          : [];
+        // Strictly synchronize savedProductIds with valid saved items from server
+        setSavedProductIds(savedIds);
+        safeStorageSet(typeof localStorage !== 'undefined' ? localStorage : null, 'srmart_saved_product_ids', JSON.stringify(savedIds));
+        savedProductIdsRef.current = savedIds;
 
-      // Evict any expired/unviewable saved listings from products state and merge valid user sub-data
-      setProducts((prev) => {
-        const prevSavedSet = new Set(
-          Array.isArray(savedProductIdsRef.current)
-            ? savedProductIdsRef.current.map(String)
-            : []
-        );
-        const toEvict = new Set(
-          Array.from(prevSavedSet).filter((id) => !savedSet.has(id))
-        );
-        let baseList = prev || [];
-        if (toEvict.size > 0) {
-          baseList = baseList.filter((p) => {
-            const pIdStr = String(p?.id || '');
-            const sId = p?.seller?.id || p?.seller_id;
-            const isUserOwned = Boolean(sId && String(sId) === String(sessionUser.id));
-            if (isUserOwned) return true;
-            return !toEvict.has(pIdStr);
-          });
-        }
+        setProducts((prev) => {
+          const prevSavedSet = new Set(prevSavedSnapshot);
+          const toEvict = new Set(
+            Array.from(prevSavedSet).filter((id) => !savedSet.has(id))
+          );
+          let baseList = prev || [];
+          if (toEvict.size > 0) {
+            baseList = baseList.filter((p) => {
+              const pIdStr = String(p?.id || '');
+              const sId = p?.seller?.id || p?.seller_id;
+              const isUserOwned = Boolean(sId && String(sId) === String(sessionUser.id));
+              if (isUserOwned) return true;
+              return !toEvict.has(pIdStr);
+            });
+          }
 
-        if (Array.isArray(myListings) && myListings.length > 0) {
+          if (Array.isArray(myListings) && myListings.length > 0) {
+            const map = new Map();
+            baseList.forEach((p) => { if (p?.id) map.set(String(p.id), p); });
+            myListings.forEach((p) => {
+              if (p?.id) {
+                const key = String(p.id);
+                const prevItem = map.get(key) || {};
+                map.set(key, { ...prevItem, ...p });
+              }
+            });
+            baseList = Array.from(map.values());
+          }
+
+          if (areProductListsEqual(prev, baseList)) return prev;
+          saveProductsToLocalStorage(baseList);
+          return baseList;
+        });
+      } else if (Array.isArray(myListings) && myListings.length > 0) {
+        setProducts((prev) => {
           const map = new Map();
-          baseList.forEach((p) => { if (p?.id) map.set(String(p.id), p); });
+          (prev || []).forEach((p) => { if (p?.id) map.set(String(p.id), p); });
           myListings.forEach((p) => {
             if (p?.id) {
               const key = String(p.id);
@@ -2158,13 +2200,12 @@ export function MarketplaceProvider({ children }) {
               map.set(key, { ...prevItem, ...p });
             }
           });
-          baseList = Array.from(map.values());
-        }
-
-        if (areProductListsEqual(prev, baseList)) return prev;
-        saveProductsToLocalStorage(baseList);
-        return baseList;
-      });
+          const baseList = Array.from(map.values());
+          if (areProductListsEqual(prev, baseList)) return prev;
+          saveProductsToLocalStorage(baseList);
+          return baseList;
+        });
+      }
       if (Array.isArray(userConvs)) {
         userConvs.__fromServer = true;
         userConvs.__userId = String(sessionUser.id);
@@ -4846,6 +4887,9 @@ export function MarketplaceProvider({ children }) {
     if ('avatar' in updatedData) payload.avatar_url = sanitizeAvatar(updatedData.avatar);
 
     if (isSupabaseConfigured) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error("You're offline. Connect to Wi-Fi or mobile data to save profile changes.");
+      }
       try {
         const dbProfile = await authService.updateProfile(currentUser.id, payload);
         const sanitizedDbAvatar = sanitizeAvatar(dbProfile?.avatar_url);
@@ -4881,33 +4925,10 @@ export function MarketplaceProvider({ children }) {
 
         return;
       } catch (err) {
-        console.warn('Notice updating Supabase profile database, applying locally:', err);
-        const finalAvatar = 'avatar' in updatedData
-          ? sanitizeAvatar(updatedData.avatar)
-          : sanitizeAvatar(currentUser?.avatar);
-        const finalFullName = updatedData.name || currentUser?.name || currentUser?.full_name;
-        const finalDept = updatedData.department || currentUser?.department || '';
-        const finalYear = updatedData.year || currentUser?.year || currentUser?.year_of_study || '';
-
-        applyLiveProfileUpdate({
-          userId: currentUser.id,
-          full_name: finalFullName,
-          avatar_url: finalAvatar,
-          department: finalDept,
-          year_of_study: finalYear,
-        });
-
-        authService.broadcastProfileUpdate(
-          currentUser.id,
-          {
-            full_name: finalFullName,
-            avatar_url: finalAvatar,
-            department: finalDept,
-            year_of_study: finalYear,
-          },
-          conversations
-        );
-        return;
+        console.error('Error updating Supabase profile database:', err);
+        const norm = normalizeError(err, 'general');
+        showToast({ type: 'error', title: norm.title, message: norm.message });
+        throw new Error(norm.message);
       }
     }
 
@@ -5444,6 +5465,15 @@ export function MarketplaceProvider({ children }) {
       if (targetMsg.clientMsgId) idList.push(String(targetMsg.clientMsgId));
     }
     const uniqueIds = [...new Set(idList.filter(Boolean))];
+    const isLocalFailedOnly = Boolean(targetMsg?.failed);
+
+    if (isSupabaseConfigured && !isLocalFailedOnly && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const msg = "You're offline. Connect to Wi-Fi or mobile data to unsend this message.";
+      showToast({ type: 'error', title: "You're offline", message: msg });
+      throw new Error(msg);
+    }
+
+    const previousConversationsSnapshot = conversations;
 
     uniqueIds.forEach((id) => {
       chatService.rememberUnsentMessageId(id);
@@ -5508,15 +5538,7 @@ export function MarketplaceProvider({ children }) {
         })
         .filter(Boolean);
 
-      try {
-        if (currentUser?.id) {
-          localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(updatedList));
-          sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(updatedList));
-        }
-        localStorage.setItem('srmart_conversations', JSON.stringify(updatedList));
-        sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(updatedList));
-      } catch (e) { }
-
+      chatService.setStoredConversations(currentUser?.id, updatedList);
       return updatedList;
     });
 
@@ -5533,6 +5555,12 @@ export function MarketplaceProvider({ children }) {
         }
       } catch (err) {
         console.warn('Error unsending message in Supabase:', err);
+        chatService.forgetUnsentMessageIds(uniqueIds);
+        setConversations(previousConversationsSnapshot);
+        chatService.setStoredConversations(currentUser?.id, previousConversationsSnapshot);
+        const norm = normalizeError(err, 'chat');
+        showToast({ type: 'error', title: norm.title, message: norm.message });
+        throw new Error(norm.message);
       }
     }
 
@@ -5553,6 +5581,11 @@ export function MarketplaceProvider({ children }) {
   };
 
   const addProduct = async (newProduct) => {
+    if (isSupabaseConfigured && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const msg = "You're offline. Connect to Wi-Fi or mobile data before publishing.";
+      showToast({ type: 'error', title: "You're offline", message: msg });
+      throw new Error(msg);
+    }
     const opKey = `add_${newProduct?.title || ''}_${newProduct?.price || ''}`;
     if (inFlightListingOpsRef.current.has(opKey)) {
       return null;
@@ -5875,6 +5908,14 @@ export function MarketplaceProvider({ children }) {
       openAuthModal();
       return;
     }
+    if (isSupabaseConfigured && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast({
+        type: 'error',
+        title: "You're offline",
+        message: 'Connect to Wi-Fi or mobile data to update saved items.',
+      });
+      return;
+    }
 
     const strTargetId = String(productId || '');
     const targetProd = explicitProductObj || products.find((p) => p && (String(p.id).toLowerCase() === strTargetId.toLowerCase() || (p.slug && String(p.slug).toLowerCase() === strTargetId.toLowerCase())));
@@ -6010,6 +6051,11 @@ export function MarketplaceProvider({ children }) {
   };
 
   const toggleSoldStatus = async (productIdOrItem, explicitNewStatus = null) => {
+    if (isSupabaseConfigured && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const msg = "You're offline. Connect to Wi-Fi or mobile data to update listing status.";
+      showToast({ type: 'error', title: "You're offline", message: msg });
+      throw new Error(msg);
+    }
     const itemObj = (typeof productIdOrItem === 'object' && productIdOrItem !== null) ? productIdOrItem : null;
     const rawId = itemObj ? (itemObj.id || itemObj.slug) : productIdOrItem;
     const strProductId = String(rawId || '').toLowerCase().trim();
@@ -6082,6 +6128,7 @@ export function MarketplaceProvider({ children }) {
       return next;
     });
 
+    const previousConvsSnapshot = conversations;
     if (newStatus === 'available') {
       unmarkListingAsDeletedLocal(targetId);
       if (target?.slug) unmarkListingAsDeletedLocal(target.slug);
@@ -6105,13 +6152,6 @@ export function MarketplaceProvider({ children }) {
       );
     }
 
-    broadcastMarketplaceEvent({
-      action: 'STATUS',
-      listingId: targetId,
-      status: newStatus,
-      sold_at: newStatus === 'sold' ? now.toISOString() : null,
-      auto_delete_at: newStatus === 'sold' ? autoDelete.toISOString() : null,
-    });
     listingService.invalidateListingCache(targetId);
     if (target?.slug) listingService.invalidateListingCache(target.slug);
     if (currentUser?.id) listingService.clearMyListingsCache?.(currentUser.id);
@@ -6119,17 +6159,25 @@ export function MarketplaceProvider({ children }) {
     if (isSupabaseConfigured) {
       try {
         await listingService.toggleSoldStatus(targetId, previousStatus);
+        broadcastMarketplaceEvent({
+          action: 'STATUS',
+          listingId: targetId,
+          status: newStatus,
+          sold_at: newStatus === 'sold' ? now.toISOString() : null,
+          auto_delete_at: newStatus === 'sold' ? autoDelete.toISOString() : null,
+        });
         evictEdgeListingCache([targetId, target?.slug]).catch(() => { });
       } catch (err) {
         recentlyToggledSoldRef.current.delete(targetIdLower);
         if (targetSlugLower) recentlyToggledSoldRef.current.delete(targetSlugLower);
 
-        // Rollback optimistic state and count if DB write fails
+        // Rollback optimistic state, conversations, and count if DB write fails
         if (newStatus === 'sold') {
           updateTotalListingsCount((prev) => prev + 1);
         } else if (newStatus === 'available') {
           updateTotalListingsCount((prev) => Math.max(0, prev - 1));
         }
+        setConversations(previousConvsSnapshot);
         setProducts((prev) => {
           const rolledBack = prev.map((p) => {
             const pId = String(p?.id || '').toLowerCase().trim();
@@ -6148,21 +6196,36 @@ export function MarketplaceProvider({ children }) {
           saveProductsToLocalStorage(rolledBack);
           return rolledBack;
         });
+        const norm = normalizeError(err, 'listing');
         showToast({
           type: 'error',
-          title: 'Update failed',
-          message: 'Failed to update listing status. Please try again.',
+          title: norm.title || 'Update failed',
+          message: norm.message || 'Failed to update listing status. Please try again.',
         });
+        throw new Error(norm.message);
       } finally {
         setTimeout(() => {
           recentlyToggledSoldRef.current.delete(targetIdLower);
           if (targetSlugLower) recentlyToggledSoldRef.current.delete(targetSlugLower);
         }, 10000);
       }
+    } else {
+      broadcastMarketplaceEvent({
+        action: 'STATUS',
+        listingId: targetId,
+        status: newStatus,
+        sold_at: newStatus === 'sold' ? now.toISOString() : null,
+        auto_delete_at: newStatus === 'sold' ? autoDelete.toISOString() : null,
+      });
     }
   };
 
   const updateProduct = async (productId, updatedFields) => {
+    if (isSupabaseConfigured && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const msg = "You're offline. Connect to Wi-Fi or mobile data to save listing changes.";
+      showToast({ type: 'error', title: "You're offline", message: msg });
+      throw new Error(msg);
+    }
     const opKey = `update_${productId}`;
     if (inFlightListingOpsRef.current.has(opKey)) {
       return null;
@@ -6370,6 +6433,11 @@ export function MarketplaceProvider({ children }) {
   };
 
   const deleteListing = async (listingId, options = {}) => {
+    if (isSupabaseConfigured && !options.isAutoModeration && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const msg = "You're offline. Connect to Wi-Fi or mobile data to delete this listing.";
+      showToast({ type: 'error', title: "You're offline", message: msg });
+      throw new Error(msg);
+    }
     const target = products.find((p) => p.id === listingId || p.slug === listingId);
     const targetId = target?.id || listingId;
     const targetSlug = target?.slug || listingId;
@@ -6398,13 +6466,9 @@ export function MarketplaceProvider({ children }) {
 
     setSavedProductIds((prev) => {
       const updatedSaved = prev.filter((id) => id !== targetId && id !== targetSlug);
-      try {
-        localStorage.setItem('srmart_saved_product_ids', JSON.stringify(updatedSaved));
-      } catch (e) { }
+      safeStorageSet(typeof localStorage !== 'undefined' ? localStorage : null, 'srmart_saved_product_ids', JSON.stringify(updatedSaved));
       return updatedSaved;
     });
-
-    broadcastMarketplaceEvent({ action: 'DELETE', listingId: targetId });
 
     // Record in persistent deleted listings cache
     markListingAsDeletedLocal(targetId);
@@ -6431,14 +6495,7 @@ export function MarketplaceProvider({ children }) {
         }
         return c;
       });
-      try {
-        if (currentUser?.id) {
-          localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(updatedConvs));
-          sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(updatedConvs));
-        }
-        localStorage.setItem('srmart_conversations', JSON.stringify(updatedConvs));
-        sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(updatedConvs));
-      } catch (e) { }
+      chatService.setStoredConversations(currentUser?.id, updatedConvs);
       return updatedConvs;
     });
 
@@ -6449,6 +6506,7 @@ export function MarketplaceProvider({ children }) {
         if (!deletedOk) {
           throw new Error('Could not delete listing. Please verify you own this listing and try again.');
         }
+        broadcastMarketplaceEvent({ action: 'DELETE', listingId: targetId });
         await evictEdgeListingCache([targetId, targetSlug]);
       } catch (err) {
         console.error('Error deleting listing in Supabase:', err);
@@ -6459,12 +6517,14 @@ export function MarketplaceProvider({ children }) {
         setSavedProductIds(previousSaved);
         setConversations(previousConvs);
         saveProductsToLocalStorage(previousProducts);
-        try {
-          localStorage.setItem('srmart_saved_product_ids', JSON.stringify(previousSaved));
-          localStorage.setItem('srmart_conversations', JSON.stringify(previousConvs));
-        } catch (e) { }
-        throw err;
+        safeStorageSet(typeof localStorage !== 'undefined' ? localStorage : null, 'srmart_saved_product_ids', JSON.stringify(previousSaved));
+        chatService.setStoredConversations(currentUser?.id, previousConvs);
+        const norm = normalizeError(err, 'listing');
+        showToast({ type: 'error', title: norm.title, message: norm.message });
+        throw new Error(norm.message);
       }
+    } else {
+      broadcastMarketplaceEvent({ action: 'DELETE', listingId: targetId });
     }
   };
 
@@ -6766,11 +6826,11 @@ export function MarketplaceProvider({ children }) {
   };
 
   const logoutUser = async (options = { scope: 'local' }) => {
-    try {
-      sessionStorage.setItem('srmart_intentional_signout', 'true');
-    } catch (e) { }
-    sessionStorage.removeItem('isPasswordRecovery');
-    sessionStorage.removeItem('recoveryEmail');
+    const sess = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+    const loc = typeof localStorage !== 'undefined' ? localStorage : null;
+    safeStorageSet(sess, 'srmart_intentional_signout', 'true');
+    safeStorageRemove(sess, 'isPasswordRecovery');
+    safeStorageRemove(sess, 'recoveryEmail');
     clearRecoveryInProgress();
     if (typeof window !== 'undefined' && (window.location.search.includes('type=recovery') || window.location.hash.includes('type=recovery'))) {
       try {
@@ -6785,17 +6845,18 @@ export function MarketplaceProvider({ children }) {
       }
     }
     chatService.clearUserCache(currentUser?.id);
-    localStorage.removeItem('srmart_saved_product_ids');
-    localStorage.removeItem('srmart_auth_session');
-    localStorage.removeItem('srmart_notifications');
-    localStorage.removeItem('srmart_publish_draft_new');
-    localStorage.removeItem('srmart_publish_draft');
-    localStorage.removeItem('srmart_chat_draft_last_key');
-    localStorage.removeItem('srmart_synced_local_msgs');
+    safeStorageRemove(loc, 'srmart_saved_product_ids');
+    safeStorageRemove(loc, 'srmart_auth_session');
+    safeStorageRemove(loc, 'srmart_notifications');
+    safeStorageRemove(loc, 'srmart_publish_draft_new');
+    safeStorageRemove(loc, 'srmart_publish_draft');
+    safeStorageRemove(loc, 'srmart_chat_draft_last_key');
+    safeStorageRemove(loc, 'srmart_synced_local_msgs');
 
     // Clean all user-scoped publish drafts and chat drafts from localStorage and sessionStorage
     try {
       const cleanKeys = (storage) => {
+        if (!storage) return;
         const keysToRemove = [];
         for (let i = 0; i < storage.length; i++) {
           const k = storage.key(i);
@@ -6808,17 +6869,17 @@ export function MarketplaceProvider({ children }) {
             keysToRemove.push(k);
           }
         }
-        keysToRemove.forEach((k) => storage.removeItem(k));
+        keysToRemove.forEach((k) => safeStorageRemove(storage, k));
       };
-      cleanKeys(window.localStorage);
-      cleanKeys(window.sessionStorage);
+      cleanKeys(loc);
+      cleanKeys(sess);
     } catch (e) { }
 
-    sessionStorage.removeItem('srmart_selected_category');
-    sessionStorage.removeItem('srmart_search_query');
-    sessionStorage.removeItem('srmart_myspace_active_tab');
-    sessionStorage.removeItem('srmart_active_conv_id');
-    sessionStorage.removeItem('srmart_active_chat_product');
+    safeStorageRemove(sess, 'srmart_selected_category');
+    safeStorageRemove(sess, 'srmart_search_query');
+    safeStorageRemove(sess, 'srmart_myspace_active_tab');
+    safeStorageRemove(sess, 'srmart_active_conv_id');
+    safeStorageRemove(sess, 'srmart_active_chat_product');
 
     setCurrentUser(null);
     setSavedProductIds([]);
@@ -6827,7 +6888,7 @@ export function MarketplaceProvider({ children }) {
     setSelectedCategory('All');
     setSearchQuery('');
     // Direct directly to login page on logout
-    if (window.location.pathname !== '/login') {
+    if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
       window.history.pushState({}, '', '/login');
       window.dispatchEvent(new Event('popstate'));
     }
@@ -6907,22 +6968,20 @@ export function MarketplaceProvider({ children }) {
     }
     setCurrentUser(null);
     lastSyncedUserRef.current = null;
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem('srmart_prevent_auto_login_after_reset', 'true');
-    }
+    const sess = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+    const loc = typeof localStorage !== 'undefined' ? localStorage : null;
+    safeStorageSet(sess, 'srmart_prevent_auto_login_after_reset', 'true');
     const user = await authService.updatePassword(newPassword);
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem('srmart_login_flash_success', 'Password updated successfully! Kindly login with your new one.');
-    }
+    safeStorageSet(sess, 'srmart_login_flash_success', 'Password updated successfully! Kindly login with your new one.');
     // Cleanly clear recovery state and sign out temporary recovery session
-    sessionStorage.removeItem('isRecoveryTabOwner');
-    sessionStorage.removeItem('isPasswordRecovery');
-    sessionStorage.removeItem('recoveryEmail');
+    safeStorageRemove(sess, 'isRecoveryTabOwner');
+    safeStorageRemove(sess, 'isPasswordRecovery');
+    safeStorageRemove(sess, 'recoveryEmail');
     clearRecoveryInProgress();
     try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) { }
-    localStorage.removeItem('srmart_active_recovery_token');
-    localStorage.removeItem('srmart_active_recovery_session');
-    localStorage.removeItem('srmart_auth_session');
+    safeStorageRemove(loc, 'srmart_active_recovery_token');
+    safeStorageRemove(loc, 'srmart_active_recovery_session');
+    safeStorageRemove(loc, 'srmart_auth_session');
     try {
       if (typeof localStorage !== 'undefined') {
         Object.keys(localStorage).forEach((key) => {
@@ -6955,6 +7014,10 @@ export function MarketplaceProvider({ children }) {
     if (!currentUser) {
       openAuthModal();
       return { success: false, error: 'Authentication required' };
+    }
+
+    if (isSupabaseConfigured && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { success: false, error: "You're offline. Connect to Wi-Fi or mobile data to submit a report." };
     }
 
     if (!isSupabaseConfigured) {
@@ -7003,7 +7066,7 @@ export function MarketplaceProvider({ children }) {
           });
         }
       }
-      return { success: false, error: err.message || 'Submission failed' };
+      return { success: false, error: normalizeError(err, 'general').message || 'Submission failed' };
     }
   };
 
@@ -7115,15 +7178,21 @@ export function MarketplaceProvider({ children }) {
   const unreadTotalCount = unreadInboxesCount;
 
   const markNotificationRead = async (notificationId) => {
+    const prevNotifications = notifications;
     setNotifications((prev) =>
       prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
     );
     if (isSupabaseConfigured && currentUser?.id) {
-      await notificationService.markNotificationRead(notificationId, currentUser.id);
+      const ok = await notificationService.markNotificationRead(notificationId, currentUser.id).catch(() => false);
+      if (ok === false) {
+        setNotifications(prevNotifications);
+      }
     }
   };
 
   const markAllNotificationsRead = async () => {
+    const prevNotifications = notifications;
+    const prevConvs = conversations;
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     setConversations((prev) =>
       prev.map((c) => ({
@@ -7138,7 +7207,11 @@ export function MarketplaceProvider({ children }) {
       }))
     );
     if (isSupabaseConfigured && currentUser?.id) {
-      await notificationService.markAllNotificationsRead(currentUser.id);
+      const ok = await notificationService.markAllNotificationsRead(currentUser.id).catch(() => false);
+      if (ok === false) {
+        setNotifications(prevNotifications);
+        setConversations(prevConvs);
+      }
     }
   };
 
@@ -7217,18 +7290,26 @@ export function MarketplaceProvider({ children }) {
     const trimmed = (searchQuery || '').trim();
     if (!trimmed || trimmed.length < 2 || !isSupabaseConfigured) {
       setIsDeepSearching(false);
+      setBrowseActionError(null);
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setIsDeepSearching(false);
+      setBrowseActionError("You're offline. Showing locally cached results only.");
       return;
     }
 
     currentPageRef.current = 1;
     setHasMoreListings(true);
+    setBrowseActionError(null);
     setIsDeepSearching(true);
     const reqId = ++activeSearchReqRef.current;
 
     const timer = setTimeout(async () => {
       try {
         const activeSort = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
-        const { data: serverMatches } = await listingService.getListings({
+        const { data: serverMatches, error: searchErr } = await listingService.getListings({
           searchQuery: trimmed,
           category: selectedCategory,
           sortBy: activeSort,
@@ -7237,7 +7318,9 @@ export function MarketplaceProvider({ children }) {
         });
 
         if (reqId !== activeSearchReqRef.current) return; // Stale search result discarded
+        if (searchErr) throw searchErr;
 
+        setBrowseActionError(null);
         if (Array.isArray(serverMatches)) {
           if (serverMatches.length < 18) {
             setHasMoreListings(false);
@@ -7254,7 +7337,10 @@ export function MarketplaceProvider({ children }) {
           }
         }
       } catch (err) {
-        console.debug('Deep search notice:', err);
+        if (reqId === activeSearchReqRef.current) {
+          console.debug('Deep search notice:', err);
+          setBrowseActionError(normalizeError(err, 'listing').message);
+        }
       } finally {
         if (reqId === activeSearchReqRef.current) {
           setIsDeepSearching(false);
@@ -7298,10 +7384,16 @@ export function MarketplaceProvider({ children }) {
         isMainFeed;
 
       if (isEntireCatalogInMemory) {
+        setBrowseActionError(null);
         return;
       }
 
-      const { data: sortedData, count } = await listingService.getListings({
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setBrowseActionError("You're offline. Sorting locally cached listings only.");
+        return;
+      }
+
+      const { data: sortedData, count, error: sortErr } = await listingService.getListings({
         page: 1,
         sortBy: activeSort,
         category: activeCategory,
@@ -7309,8 +7401,10 @@ export function MarketplaceProvider({ children }) {
         status: 'available',
         limit: 18,
       });
+      if (sortErr) throw sortErr;
 
       if (reqId !== sortedFetchReqRef.current) return;
+      setBrowseActionError(null);
 
       if (Array.isArray(sortedData)) {
         if (typeof count === 'number' && count >= 0) {
@@ -7341,18 +7435,28 @@ export function MarketplaceProvider({ children }) {
       }
     } catch (err) {
       console.warn('Error fetching server sorted listings:', err);
+      const norm = normalizeError(err, 'listing');
+      setBrowseActionError(norm.message);
+      showToast({ type: 'error', title: norm.title, message: norm.message });
     }
   }, [isSupabaseConfigured]);
 
   const loadMoreListings = async (options = {}) => {
-    if (isLoadingMore || !hasMoreListings || !isSupabaseConfigured) return;
+    if (isLoadingMore || !hasMoreListings || !isSupabaseConfigured) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const msg = "You're offline. Connect to Wi-Fi or mobile data to load more listings.";
+      setBrowseActionError(msg);
+      showToast({ type: 'error', title: "You're offline", message: msg });
+      return false;
+    }
     try {
       setIsLoadingMore(true);
+      setBrowseActionError(null);
       const nextPage = currentPageRef.current + 1;
       const activeSort = options?.sortBy || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
       const activeSearch = (searchQuery || '').trim();
       const isMainFeed = (!selectedCategory || selectedCategory === 'All') && !activeSearch;
-      const { data: moreListings, count } = await listingService.getListings({
+      const { data: moreListings, count, error: loadErr } = await listingService.getListings({
         page: nextPage,
         limit: 18,
         category: selectedCategory,
@@ -7360,6 +7464,7 @@ export function MarketplaceProvider({ children }) {
         searchQuery: activeSearch,
         status: 'available',
       });
+      if (loadErr) throw loadErr;
 
       if (isMainFeed && typeof count === 'number' && count >= 0) {
         updateTotalListingsCount(count);
@@ -7403,8 +7508,13 @@ export function MarketplaceProvider({ children }) {
           });
         }
       }
+      return true;
     } catch (err) {
       console.warn('Error loading more listings:', err);
+      const norm = normalizeError(err, 'listing');
+      setBrowseActionError(norm.message);
+      showToast({ type: 'error', title: norm.title, message: norm.message });
+      return false;
     } finally {
       setIsLoadingMore(false);
     }
@@ -7553,6 +7663,8 @@ export function MarketplaceProvider({ children }) {
         dismissToast,
         isOnline,
         listingsError,
+        browseActionError,
+        setBrowseActionError,
         refreshListings,
         checkFeedPulseAndSync,
         refreshUserData,

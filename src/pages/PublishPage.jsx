@@ -12,6 +12,7 @@ import { getActiveBoostInfo } from '../services/paymentService';
 import { useSEO } from '../hooks/useSEO';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { normalizeError } from '../utils/errorHandler';
+import { copyTextToClipboard } from '../utils/clipboardUtils';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { listingService } from '../services/listingService';
@@ -914,25 +915,14 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   const discardModalRef = React.useRef(null);
   useModalFocusTrap(showDiscardConfirmModal, discardModalRef, handleKeepEditing);
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     if (!publishedItem) return;
     const url = `${window.location.origin}/product/${publishedItem.slug || publishedItem.id}`;
-    try {
-      if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(url).catch(() => { });
-      } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = url;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-      }
-    } catch (e) { }
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+    const copied = await copyTextToClipboard(url);
+    if (copied) {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    }
   };
 
   // Load existing item for Edit Mode
@@ -1098,17 +1088,13 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
     setIsCompressing(true);
     const newItems = [];
+    let failedCount = 0;
+    let lastImageError = '';
     try {
       for (const file of filesToProcess) {
         try {
           // High-definition balanced compression (1600px, WebP, quality 0.85, visually lossless ~100-180KB)
-          let compressed;
-          try {
-            compressed = await compressImage(file, 1600, 0.85);
-          } catch (compressErr) {
-            console.warn('Image compression failed, using original file:', compressErr);
-            compressed = file; // fallback to raw file
-          }
+          const compressed = await compressImage(file, 1600, 0.85);
 
           const dataUrl = await new Promise((resolve) => {
             const reader = new FileReader();
@@ -1120,29 +1106,28 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                 resolve(null);
               }
             };
-            reader.onerror = () => {
-              // Safe fallback: only read original if under 2MB to prevent mobile browser memory exhaustion
-              if (file && file.size <= 2 * 1024 * 1024) {
-                const fallbackReader = new FileReader();
-                fallbackReader.onload = (e2) => {
-                  const res = e2.target.result;
-                  resolve((res && typeof res === 'string' && res.length >= 50) ? res : null);
-                };
-                fallbackReader.onerror = () => resolve(null);
-                fallbackReader.readAsDataURL(file);
-              } else {
-                resolve(null);
-              }
-            };
+            reader.onerror = () => resolve(null);
             reader.readAsDataURL(compressed);
           });
 
           if (dataUrl) {
             newItems.push(dataUrl);
+          } else {
+            failedCount++;
+            lastImageError = 'Could not load one of the selected photos. Please choose a valid JPG, PNG, or WebP photo.';
           }
         } catch (singleFileErr) {
-          console.warn('Error processing single image file, skipping:', singleFileErr);
+          failedCount++;
+          lastImageError = singleFileErr?.message || 'Could not process selected photo. Please try a different image.';
+          console.warn('Error processing single image file:', singleFileErr);
         }
+      }
+
+      if (failedCount > 0) {
+        setErrors((prev) => ({
+          ...prev,
+          images: lastImageError || 'Some selected photos could not be loaded.',
+        }));
       }
 
       // Batch state update: single re-render for all newly uploaded photos
@@ -1166,6 +1151,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       }
     } catch (err) {
       console.error('Error compressing selected photos:', err);
+      setErrors((prev) => ({ ...prev, images: err?.message || 'Failed to load selected photos. Please try again.' }));
     } finally {
       setIsCompressing(false);
     }
@@ -1920,6 +1906,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
           <img
             alt="LED matrix pattern background"
             src="/images/led-matrix.png"
+            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.style.display = 'none'; }}
             className="w-full h-full object-cover"
           />
         </div>
@@ -1957,6 +1944,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                     '/images/placeholder.svg'
                   )}
                   alt={publishedItem.title}
+                  onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg'; }}
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -2185,6 +2173,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                         alt={title || 'Product'}
                         fetchPriority="high"
                         decoding="async"
+                        onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg'; }}
                         onLoad={(e) => {
                           const { naturalWidth, naturalHeight } = e.target;
                           if (naturalHeight && naturalWidth) {
@@ -2299,6 +2288,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                           <img
                             src={thumbSrc}
                             alt={`Thumbnail ${idx + 1}`}
+                            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg'; }}
                             className="w-full h-full object-cover select-none"
                           />
                           {idx === 0 && (
@@ -2807,6 +2797,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                             src={displaySrc}
                             alt={`Photo ${index + 1}`}
                             draggable={false}
+                            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg'; }}
                             onClick={() => setCropTargetIndex(index)}
                             className="w-full h-full object-cover select-none transition-all duration-300 group-hover:scale-105 cursor-pointer"
                             title="Click to crop photo (drag to reorder)"
@@ -3033,7 +3024,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                     <input
                       type="text"
                       value={customLocation}
-                      onChange={(e) => setCustomLocation(e.target.value)}
+                      onChange={(e) => {
+                        setCustomLocation(e.target.value);
+                        if (errors.location) setErrors((prev) => ({ ...prev, location: null }));
+                      }}
                       placeholder={category === 'Flat Deals' ? "Enter flat address / building (e.g. Abode Valley Tower 3, Estancia Block B...)" : "Enter custom location (e.g. Abode Valley Block B, Potheri Gate 1...)"}
                       className={`w-full bg-[#171914] border rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/30 outline-none transition-colors ${errors.location ? 'border-red-500' : 'border-[#70D100]/60 focus:border-[#70D100]'
                         }`}

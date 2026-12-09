@@ -7,13 +7,26 @@
  * - Automatically falls back to JPEG on legacy browsers without WebP support.
  */
 export async function compressImage(file, maxWidth = 1600, quality = 0.85, maxSizeBytes = 300000) {
-  if (!file || typeof file !== 'object' || !(file instanceof Blob) || (typeof file.type === 'string' && !file.type.startsWith('image/'))) {
-    return file;
+  if (!file || typeof file !== 'object' || !(file instanceof Blob)) {
+    throw new Error('Please choose a valid image file.');
+  }
+  if (file.size === 0) {
+    throw new Error('Selected image file appears empty (0 bytes). Please choose another photo.');
+  }
+  if (typeof file.type === 'string' && file.type && !file.type.startsWith('image/')) {
+    throw new Error('Unsupported file format. Please select a JPG, PNG, or WebP photo.');
   }
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    let settled = false;
     let objectUrl = null;
+    let timeoutId = null;
+
     const cleanup = () => {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
       if (objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
         try {
           URL.revokeObjectURL(objectUrl);
@@ -22,82 +35,113 @@ export async function compressImage(file, maxWidth = 1600, quality = 0.85, maxSi
       }
     };
 
+    const fail = (message) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(message));
+    };
+
+    const succeed = (resultFile) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(resultFile);
+    };
+
+    timeoutId = setTimeout(() => {
+      fail('Image processing timed out. Please try a smaller photo.');
+    }, 15000);
+
     const processSrc = (src) => {
       const img = new Image();
 
       img.onload = () => {
-        cleanup();
-        let width = img.width;
-        let height = img.height;
+        try {
+          cleanup();
+          let width = img.naturalWidth || img.width;
+          let height = img.naturalHeight || img.height;
 
-        if (width > maxWidth || height > maxWidth) {
-          if (width > height) {
-            height = Math.round((height * maxWidth) / width);
-            width = maxWidth;
-          } else {
-            width = Math.round((width * maxWidth) / height);
-            height = maxWidth;
+          if (!width || !height) {
+            fail('This image could not be read or appears corrupted. Please choose another photo.');
+            return;
           }
-        }
 
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(10, width);
-        canvas.height = Math.max(10, height);
+          if (width > maxWidth || height > maxWidth) {
+            if (width > height) {
+              height = Math.round((height * maxWidth) / width);
+              width = maxWidth;
+            } else {
+              width = Math.round((width * maxWidth) / height);
+              height = maxWidth;
+            }
+          }
 
-        const ctx = canvas.getContext('2d');
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(10, width);
+          canvas.height = Math.max(10, height);
 
-        const freeCanvas = () => {
-          try {
-            canvas.width = 0;
-            canvas.height = 0;
-          } catch (e) {}
-        };
+          const freeCanvas = () => {
+            try {
+              canvas.width = 0;
+              canvas.height = 0;
+            } catch (e) {}
+          };
 
-        // Try WebP first, fall back to JPEG if canvas.toBlob returns null
-        const tryExport = (format, ext, q) => {
-          canvas.toBlob(
-            (blob) => {
-              if (blob && blob.size > 0) {
-                // If the compressed output exceeds maxSizeBytes (e.g. 300KB), gently tighten without dropping below crisp 0.76 floor
-                if (blob.size > maxSizeBytes && q > 0.78) {
-                  tryExport(format, ext, Math.max(0.76, q - 0.06));
-                  return;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            freeCanvas();
+            // Browser memory/canvas exhausted — reject cleanly rather than hanging forever
+            fail('Unable to process this image on your device right now. Please try a smaller photo.');
+            return;
+          }
+
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          // Try WebP first, fall back to JPEG if canvas.toBlob returns null
+          const tryExport = (format, ext, q) => {
+            canvas.toBlob(
+              (blob) => {
+                if (blob && blob.size > 0) {
+                  // If the compressed output exceeds maxSizeBytes (e.g. 300KB), gently tighten without dropping below crisp 0.76 floor
+                  if (blob.size > maxSizeBytes && q > 0.78) {
+                    tryExport(format, ext, Math.max(0.76, q - 0.06));
+                    return;
+                  }
+
+                  const baseName = (file && typeof file.name === 'string' && file.name)
+                    ? file.name.replace(/\.[^/.]+$/, '')
+                    : `image_${Date.now()}`;
+                  const compressedFile = new File(
+                    [blob],
+                    `${baseName}.${ext}`,
+                    { type: format, lastModified: Date.now() }
+                  );
+                  freeCanvas();
+                  succeed(compressedFile);
+                } else if (format === 'image/webp') {
+                  // WebP not supported — fallback to JPEG
+                  tryExport('image/jpeg', 'jpg', quality);
+                } else {
+                  freeCanvas();
+                  fail('Could not encode this image. Please choose a standard JPG or PNG photo.');
                 }
+              },
+              format,
+              q
+            );
+          };
 
-                const baseName = (file && typeof file.name === 'string' && file.name)
-                  ? file.name.replace(/\.[^/.]+$/, '')
-                  : `image_${Date.now()}`;
-                const compressedFile = new File(
-                  [blob],
-                  `${baseName}.${ext}`,
-                  { type: format, lastModified: Date.now() }
-                );
-                freeCanvas();
-                resolve(compressedFile);
-              } else if (format === 'image/webp') {
-                // WebP not supported — fallback to JPEG
-                tryExport('image/jpeg', 'jpg', quality);
-              } else {
-                // Both WebP and JPEG failed — return original file
-                console.warn('[compressImage] Canvas export failed, returning original file');
-                freeCanvas();
-                resolve(file);
-              }
-            },
-            format,
-            q
-          );
-        };
-
-        tryExport('image/webp', 'webp', quality);
+          tryExport('image/webp', 'webp', quality);
+        } catch {
+          fail('Could not process this image. Please choose another photo.');
+        }
       };
 
       img.onerror = () => {
-        cleanup();
-        resolve(file);
+        fail('This image appears invalid or corrupted. Please pick a JPG, PNG, or WebP photo.');
       };
 
       img.src = src;
@@ -116,7 +160,7 @@ export async function compressImage(file, maxWidth = 1600, quality = 0.85, maxSi
 
     const reader = new FileReader();
     reader.onload = (event) => processSrc(event.target.result);
-    reader.onerror = () => resolve(file);
+    reader.onerror = () => fail('Could not read the selected image file. Please try again.');
     reader.readAsDataURL(file);
   });
 }

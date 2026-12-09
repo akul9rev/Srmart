@@ -99,11 +99,25 @@ export async function onRequest(context) {
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
 
-  const userRes = await fetch(`${supabaseHost}/auth/v1/user`, {
-    method: 'GET',
-    headers: { apikey: anonKey, Authorization: `Bearer ${token}` },
-  }).catch(() => null);
+  const authCtrl = new AbortController();
+  const authTid = setTimeout(() => authCtrl.abort(), 5000);
+  let userRes;
+  let authNetworkErr = false;
+  try {
+    userRes = await fetch(`${supabaseHost}/auth/v1/user`, {
+      method: 'GET',
+      headers: { apikey: anonKey, Authorization: `Bearer ${token}` },
+      signal: authCtrl.signal,
+    });
+  } catch {
+    authNetworkErr = true;
+  } finally {
+    clearTimeout(authTid);
+  }
 
+  if (authNetworkErr) {
+    return jsonResponse({ error: 'Unable to verify session right now. Please try again.' }, 503);
+  }
   if (!userRes || !userRes.ok) {
     return jsonResponse({ error: 'Invalid or expired session' }, 401);
   }

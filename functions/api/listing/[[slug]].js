@@ -103,30 +103,43 @@ export async function onRequest(context) {
       if (/boosted_until|boost_tier/i.test(errText)) {
         supportsBoostColumns = false;
         params.set('select', BASE_DETAIL_SELECT_COLS);
-        originResponse = await fetch(`${supabaseHost}/rest/v1/listings?${params.toString()}`, {
-          method: 'GET',
-          headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
-            'Content-Type': 'application/json',
-          },
-        });
+        const retryCtrl = new AbortController();
+        const retryTid = setTimeout(() => retryCtrl.abort(), 8000);
+        try {
+          originResponse = await fetch(`${supabaseHost}/rest/v1/listings?${params.toString()}`, {
+            method: 'GET',
+            headers: {
+              apikey: anonKey,
+              Authorization: `Bearer ${anonKey}`,
+              'Content-Type': 'application/json',
+            },
+            signal: retryCtrl.signal,
+          });
+        } finally {
+          clearTimeout(retryTid);
+        }
       } else {
-        return new Response(errText, {
+        return new Response(JSON.stringify({ error: 'Invalid listing request' }), {
           status: originResponse.status,
-          headers: { 'Access-Control-Allow-Origin': '*' },
+          headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
         });
       }
     }
 
     if (!originResponse.ok) {
-      return new Response(originResponse.body, {
+      return new Response(JSON.stringify({ error: 'Listing service temporarily unavailable' }), {
         status: originResponse.status,
-        headers: { 'Access-Control-Allow-Origin': '*' },
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
       });
     }
 
-    const data = await originResponse.json();
+    const data = await originResponse.json().catch(() => null);
+    if (data === null) {
+      return new Response(JSON.stringify({ error: 'Invalid listing response' }), {
+        status: 502,
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+      });
+    }
     const item = Array.isArray(data) ? (data[0] || null) : data;
 
     if (!item) {
@@ -193,8 +206,9 @@ export async function onRequest(context) {
       ? new Response(null, { status: response.status, headers: response.headers })
       : response;
   } catch (err) {
-    return new Response(JSON.stringify({ error: err.message }), {
-      status: 502,
+    const isTimeout = err?.name === 'AbortError';
+    return new Response(JSON.stringify({ error: isTimeout ? 'Listing request timed out' : 'Listing service unavailable' }), {
+      status: isTimeout ? 504 : 502,
       headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
     });
   }

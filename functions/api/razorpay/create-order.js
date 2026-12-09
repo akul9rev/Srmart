@@ -28,6 +28,16 @@ function jsonResponse(body, status = 200) {
   });
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
 
@@ -81,138 +91,147 @@ export async function onRequest(context) {
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
   const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY || '';
 
-  // 1. Verify caller's Supabase session
-  const userRes = await fetch(`${supabaseHost}/auth/v1/user`, {
-    method: 'GET',
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${token}`,
-    },
-  });
-  if (!userRes.ok) {
-    return jsonResponse({ error: 'Invalid or expired session' }, 401);
-  }
-  const authUser = await userRes.json().catch(() => null);
-  if (!authUser?.id) {
-    return jsonResponse({ error: 'Unauthorized user' }, 401);
-  }
-
-  // 2. Verify listing exists and belongs to the authenticated seller
-  const listingRes = await fetch(
-    `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status,category&id=eq.${listingId}&limit=1`,
-    {
+  try {
+    // 1. Verify caller's Supabase session
+    const userRes = await fetchWithTimeout(`${supabaseHost}/auth/v1/user`, {
       method: 'GET',
       headers: {
-        apikey: serviceRoleKey || anonKey,
-        Authorization: `Bearer ${serviceRoleKey || token}`,
+        apikey: anonKey,
+        Authorization: `Bearer ${token}`,
       },
+    });
+    if (!userRes.ok) {
+      return jsonResponse({ error: 'Invalid or expired session' }, 401);
     }
-  );
-  if (!listingRes.ok) {
-    return jsonResponse({ error: 'Could not verify listing ownership' }, 502);
-  }
-  const listings = await listingRes.json().catch(() => null);
-  const listing = Array.isArray(listings) ? listings[0] : null;
-  if (!listing) {
-    return jsonResponse({ error: 'Listing not found' }, 404);
-  }
-  if (String(listing.seller_id).toLowerCase() !== String(authUser.id).toLowerCase()) {
-    return jsonResponse({ error: 'You can only boost your own listings' }, 403);
-  }
-  if (listing.status !== 'available') {
-    return jsonResponse({ error: 'Only active listings can be boosted' }, 400);
-  }
+    const authUser = await userRes.json().catch(() => null);
+    if (!authUser?.id) {
+      return jsonResponse({ error: 'Unauthorized user' }, 401);
+    }
 
-  // 2b. Enforce per-category active slot caps for Quick Boost & Spotlight (excluding caller's own listing for renewals/upgrades)
-  const slotCap = CATEGORY_ACTIVE_SLOT_CAPS[plan.id];
-  if (slotCap && serviceRoleKey && listing.category) {
-    const nowIso = new Date().toISOString();
-    const slotRes = await fetch(
-      `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&category=eq.${encodeURIComponent(listing.category)}&boost_tier=eq.${plan.id}&boosted_until=gt.${encodeURIComponent(nowIso)}&id=neq.${listingId}&limit=${slotCap}`,
+    // 2. Verify listing exists and belongs to the authenticated seller
+    const listingRes = await fetchWithTimeout(
+      `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status,category&id=eq.${listingId}&limit=1`,
       {
         method: 'GET',
         headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
+          apikey: serviceRoleKey || anonKey,
+          Authorization: `Bearer ${serviceRoleKey || token}`,
         },
       }
     );
-    if (slotRes.ok) {
-      const activeSlotRows = await slotRes.json().catch(() => []);
-      if (Array.isArray(activeSlotRows) && activeSlotRows.length >= slotCap) {
-        const altSuggestion = plan.id === 'quick' ? 'Spotlight or Urgent Tag' : 'Urgent Tag';
-        return jsonResponse(
-          {
-            error: `All ${slotCap} ${plan.id === 'spotlight' ? 'Spotlight' : 'Quick Boost'} spots in ${listing.category} are currently active. Try ${altSuggestion} instead.`,
+    if (!listingRes.ok) {
+      return jsonResponse({ error: 'Could not verify listing ownership' }, 502);
+    }
+    const listings = await listingRes.json().catch(() => null);
+    const listing = Array.isArray(listings) ? listings[0] : null;
+    if (!listing) {
+      return jsonResponse({ error: 'Listing not found' }, 404);
+    }
+    if (String(listing.seller_id).toLowerCase() !== String(authUser.id).toLowerCase()) {
+      return jsonResponse({ error: 'You can only boost your own listings' }, 403);
+    }
+    if (listing.status !== 'available') {
+      return jsonResponse({ error: 'Only active listings can be boosted' }, 400);
+    }
+
+    // 2b. Enforce per-category active slot caps for Quick Boost & Spotlight (excluding caller's own listing for renewals/upgrades)
+    const slotCap = CATEGORY_ACTIVE_SLOT_CAPS[plan.id];
+    if (slotCap && serviceRoleKey && listing.category) {
+      const nowIso = new Date().toISOString();
+      const slotRes = await fetchWithTimeout(
+        `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&category=eq.${encodeURIComponent(listing.category)}&boost_tier=eq.${plan.id}&boosted_until=gt.${encodeURIComponent(nowIso)}&id=neq.${listingId}&limit=${slotCap}`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
           },
-          409
-        );
+        }
+      );
+      if (slotRes.ok) {
+        const activeSlotRows = await slotRes.json().catch(() => []);
+        if (Array.isArray(activeSlotRows) && activeSlotRows.length >= slotCap) {
+          const altSuggestion = plan.id === 'quick' ? 'Spotlight or Urgent Tag' : 'Urgent Tag';
+          return jsonResponse(
+            {
+              error: `All ${slotCap} ${plan.id === 'spotlight' ? 'Spotlight' : 'Quick Boost'} spots in ${listing.category} are currently active. Try ${altSuggestion} instead.`,
+            },
+            409
+          );
+        }
       }
     }
-  }
 
-  // 3. Create Razorpay Order server-side
-  const receipt = `boost_${listingId.slice(0, 8)}_${Date.now()}`;
-  const basicAuth = btoa(`${keyId}:${keySecret}`);
+    // 3. Create Razorpay Order server-side
+    if (!serviceRoleKey) {
+      return jsonResponse({ error: 'Payment order storage is not configured on the server.' }, 503);
+    }
 
-  const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${basicAuth}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      amount: plan.amountPaise,
-      currency: 'INR',
-      receipt,
-      notes: {
-        listing_id: listingId,
-        user_id: authUser.id,
-        plan_id: plan.id,
-        duration_hours: String(plan.durationHours),
+    const receipt = `boost_${listingId.slice(0, 8)}_${Date.now()}`;
+    const basicAuth = btoa(`${keyId}:${keySecret}`);
+
+    const rzpRes = await fetchWithTimeout('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        'Content-Type': 'application/json',
       },
-    }),
-  });
+      body: JSON.stringify({
+        amount: plan.amountPaise,
+        currency: 'INR',
+        receipt,
+        notes: {
+          listing_id: listingId,
+          user_id: authUser.id,
+          plan_id: plan.id,
+          duration_hours: String(plan.durationHours),
+        },
+      }),
+    }, 10000);
 
-  const orderData = await rzpRes.json().catch(() => null);
-  if (!rzpRes.ok || !orderData?.id) {
+    const orderData = await rzpRes.json().catch(() => null);
+    if (!rzpRes.ok || !orderData?.id) {
+      return jsonResponse(
+        { error: orderData?.error?.description || 'Failed to create Razorpay order' },
+        502
+      );
+    }
+
+    // 4. Record pending order in Supabase
+    const orderInsertRes = await fetchWithTimeout(`${supabaseHost}/rest/v1/boost_orders`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        user_id: authUser.id,
+        listing_id: listingId,
+        plan_id: plan.id,
+        amount_paise: plan.amountPaise,
+        currency: 'INR',
+        razorpay_order_id: orderData.id,
+        status: 'pending',
+      }),
+    });
+    if (!orderInsertRes.ok) {
+      return jsonResponse({ error: 'Failed to record payment order' }, 502);
+    }
+
+    return jsonResponse({
+      orderId: orderData.id,
+      amount: orderData.amount,
+      currency: orderData.currency || 'INR',
+      keyId,
+      plan,
+    });
+  } catch (err) {
+    const isTimeout = err?.name === 'AbortError';
     return jsonResponse(
-      { error: orderData?.error?.description || 'Failed to create Razorpay order' },
-      502
+      { error: isTimeout ? 'Payment service timed out. Please try again.' : 'Unable to reach payment service right now.' },
+      isTimeout ? 504 : 502
     );
   }
-
-  // 4. Record pending order in Supabase
-  if (!serviceRoleKey) {
-    return jsonResponse({ error: 'Payment order storage is not configured on the server.' }, 503);
-  }
-  const orderInsertRes = await fetch(`${supabaseHost}/rest/v1/boost_orders`, {
-    method: 'POST',
-    headers: {
-      apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=minimal',
-    },
-    body: JSON.stringify({
-      user_id: authUser.id,
-      listing_id: listingId,
-      plan_id: plan.id,
-      amount_paise: plan.amountPaise,
-      currency: 'INR',
-      razorpay_order_id: orderData.id,
-      status: 'pending',
-    }),
-  });
-  if (!orderInsertRes.ok) {
-    return jsonResponse({ error: 'Failed to record payment order' }, 502);
-  }
-
-  return jsonResponse({
-    orderId: orderData.id,
-    amount: orderData.amount,
-    currency: orderData.currency || 'INR',
-    keyId,
-    plan,
-  });
 }

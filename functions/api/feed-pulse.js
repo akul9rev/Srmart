@@ -72,13 +72,19 @@ export async function onRequest(context) {
     }
 
     if (!originResponse.ok) {
-      return new Response(originResponse.body, {
+      return new Response(JSON.stringify({ error: 'Feed pulse temporarily unavailable' }), {
         status: originResponse.status,
-        headers: { 'Access-Control-Allow-Origin': '*' },
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
       });
     }
 
-    const data = await originResponse.json();
+    const data = await originResponse.json().catch(() => null);
+    if (!Array.isArray(data)) {
+      return new Response(JSON.stringify({ error: 'Invalid feed pulse response' }), {
+        status: 502,
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+      });
+    }
     const contentRange = originResponse.headers.get('content-range');
     let totalCount = null;
     if (contentRange && contentRange.includes('/')) {
@@ -123,8 +129,9 @@ export async function onRequest(context) {
       ? new Response(null, { status: response.status, headers: response.headers })
       : response;
   } catch (err) {
-    return new Response(JSON.stringify({ error: err.message }), {
-      status: 502,
+    const isTimeout = err?.name === 'AbortError';
+    return new Response(JSON.stringify({ error: isTimeout ? 'Feed pulse timed out' : 'Feed pulse unavailable' }), {
+      status: isTimeout ? 504 : 502,
       headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
     });
   }

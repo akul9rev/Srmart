@@ -152,26 +152,39 @@ export async function onRequest(context) {
       if (/boosted_until|boost_tier/i.test(errText)) {
         supportsBoostColumns = false;
         params.set('select', BASE_SELECT_FIELDS);
-        originResponse = await fetch(`${supabaseHost}/rest/v1/listings?${params.toString()}`, {
-          method: 'GET',
-          headers: originHeaders,
-        });
+        const retryCtrl = new AbortController();
+        const retryTid = setTimeout(() => retryCtrl.abort(), 8000);
+        try {
+          originResponse = await fetch(`${supabaseHost}/rest/v1/listings?${params.toString()}`, {
+            method: 'GET',
+            headers: originHeaders,
+            signal: retryCtrl.signal,
+          });
+        } finally {
+          clearTimeout(retryTid);
+        }
       } else {
-        return new Response(errText, {
+        return new Response(JSON.stringify({ error: 'Invalid catalog query' }), {
           status: originResponse.status,
-          headers: { 'Access-Control-Allow-Origin': '*' },
+          headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
         });
       }
     }
 
     if (!originResponse.ok) {
-      return new Response(originResponse.body, {
+      return new Response(JSON.stringify({ error: 'Catalog service temporarily unavailable' }), {
         status: originResponse.status,
-        headers: { 'Access-Control-Allow-Origin': '*' },
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
       });
     }
 
-    const data = await originResponse.json();
+    const data = await originResponse.json().catch(() => null);
+    if (!Array.isArray(data)) {
+      return new Response(JSON.stringify({ error: 'Invalid catalog response' }), {
+        status: 502,
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+      });
+    }
     const contentRange = originResponse.headers.get('content-range');
     let totalCount = null;
     if (contentRange && contentRange.includes('/')) {
@@ -219,8 +232,9 @@ export async function onRequest(context) {
       ? new Response(null, { status: response.status, headers: response.headers })
       : response;
   } catch (err) {
-    return new Response(JSON.stringify({ error: err.message }), {
-      status: 502,
+    const isTimeout = err?.name === 'AbortError';
+    return new Response(JSON.stringify({ error: isTimeout ? 'Catalog request timed out' : 'Catalog service unavailable' }), {
+      status: isTimeout ? 504 : 502,
       headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
     });
   }
