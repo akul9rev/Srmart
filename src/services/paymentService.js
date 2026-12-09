@@ -268,18 +268,20 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
     }, 12000);
 
     const orderPayload = await orderRes.json().catch(() => null);
-    if (!orderRes.ok || !orderPayload?.orderId || !orderPayload?.keyId) {
+    const resolvedOrderId = orderPayload?.order_id || orderPayload?.orderId;
+    const resolvedKeyId = orderPayload?.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID;
+    if (!orderRes.ok || !resolvedOrderId || !resolvedKeyId) {
       throw new Error(orderPayload?.error || 'Could not initialize payment order.');
     }
 
     const plan = BOOST_PLANS[planId];
     const rzp = new window.Razorpay({
-      key: orderPayload.keyId,
+      key: resolvedKeyId,
       amount: orderPayload.amount,
       currency: orderPayload.currency || 'INR',
       name: 'SRMART',
       description: `${plan.name} — ${listing.title || 'Listing Boost'}`,
-      order_id: orderPayload.orderId,
+      order_id: resolvedOrderId,
       prefill: {
         name: user?.name || '',
         email: user?.email || '',

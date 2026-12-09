@@ -195,6 +195,9 @@ export async function onRequest(context) {
     if (!serviceRoleKey) {
       return jsonResponse({ error: 'Payment order storage is not configured on the server.' }, 503);
     }
+    if (!Number.isFinite(plan.amountPaise) || plan.amountPaise < 100) {
+      return jsonResponse({ error: 'Minimum order amount is 100 paise (₹1).' }, 400);
+    }
 
     const receipt = `boost_${listingId.slice(0, 8)}_${Date.now()}`;
     const basicAuth = btoa(`${keyId}:${keySecret}`);
@@ -220,9 +223,10 @@ export async function onRequest(context) {
 
     const orderData = await rzpRes.json().catch(() => null);
     if (!rzpRes.ok || !orderData?.id) {
+      const status = rzpRes.status === 401 ? 401 : 500;
       return jsonResponse(
         { error: orderData?.error?.description || 'Failed to create Razorpay order' },
-        502
+        status
       );
     }
 
@@ -250,6 +254,7 @@ export async function onRequest(context) {
     }
 
     return jsonResponse({
+      order_id: orderData.id,
       orderId: orderData.id,
       amount: orderData.amount,
       currency: orderData.currency || 'INR',
