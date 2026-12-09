@@ -8,7 +8,11 @@
 
 BEGIN;
 
--- 1. Grant column-scoped SELECT and UPDATE access (never exposing sensitive email/phone/suspension fields directly)
+-- 1. Ensure expected profile columns exist, then grant column-scoped SELECT and UPDATE access
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;
+
 REVOKE SELECT, UPDATE ON public.profiles FROM anon, authenticated;
 GRANT SELECT (id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at) ON public.profiles TO anon, authenticated;
 GRANT INSERT (id, full_name, email, department, year_of_study, phone, avatar_url) ON public.profiles TO authenticated;

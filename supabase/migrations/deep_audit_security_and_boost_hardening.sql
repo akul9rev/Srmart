@@ -4,6 +4,25 @@
 BEGIN;
 
 -- 1. Boost atomic hardening: track boost application separately from payment status
+ALTER TABLE public.listings
+  ADD COLUMN IF NOT EXISTS boosted_until TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS boost_tier TEXT;
+
+CREATE TABLE IF NOT EXISTS public.boost_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  listing_id UUID NOT NULL REFERENCES public.listings(id) ON DELETE CASCADE,
+  plan_id TEXT NOT NULL CHECK (plan_id IN ('urgent', 'quick', 'spotlight')),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  razorpay_order_id TEXT NOT NULL UNIQUE,
+  razorpay_payment_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'failed', 'refunded')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  paid_at TIMESTAMPTZ,
+  boost_applied_at TIMESTAMPTZ
+);
+
 ALTER TABLE public.boost_orders
   ADD COLUMN IF NOT EXISTS boost_applied_at TIMESTAMPTZ;
 
@@ -152,6 +171,10 @@ REVOKE ALL ON FUNCTION public.activate_listing_boost_atomically(TEXT, TEXT, UUID
 GRANT EXECUTE ON FUNCTION public.activate_listing_boost_atomically(TEXT, TEXT, UUID, UUID, TEXT, INTEGER) TO service_role;
 
 -- 2. Profiles PII & Self-Unsuspension Hardening
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;
+
 REVOKE SELECT, UPDATE ON public.profiles FROM anon, authenticated;
 GRANT SELECT (id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at) ON public.profiles TO anon, authenticated;
 GRANT INSERT (id, full_name, email, department, year_of_study, phone, avatar_url) ON public.profiles TO authenticated;
@@ -307,7 +330,15 @@ CREATE POLICY "Participants can update messages"
     )
   );
 
-ALTER TABLE public.user_spam_conversations REPLICA IDENTITY FULL;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'user_spam_conversations'
+  ) THEN
+    EXECUTE 'ALTER TABLE public.user_spam_conversations REPLICA IDENTITY FULL';
+  END IF;
+END $$;
 
 -- 6. Prevent hidden->available relist bypass after sold expiry + enforce atomic lock in delete_listing_permanently & daily limit
 CREATE OR REPLACE FUNCTION public.handle_listing_sold_lifecycle()
