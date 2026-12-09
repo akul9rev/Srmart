@@ -139,7 +139,7 @@ export async function onRequest(context) {
       order.user_id !== userId ||
       order.listing_id !== listingId ||
       order.plan_id !== planId ||
-      paidAmount < order.amount_paise
+      paidAmount < Number(order.amount_paise)
     ) {
       return new Response(JSON.stringify({ received: true, skipped: 'Order mismatch' }), {
         status: 200,
@@ -157,7 +157,7 @@ export async function onRequest(context) {
       },
       body: JSON.stringify({
         p_order_id: orderId,
-        p_payment_id: paymentId || order.razorpay_order_id,
+        p_payment_id: paymentId || orderId,
         p_user_id: order.user_id,
         p_listing_id: order.listing_id,
         p_plan_id: order.plan_id,

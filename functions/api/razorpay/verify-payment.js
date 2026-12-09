@@ -4,9 +4,9 @@
  * Body: { razorpay_order_id, razorpay_payment_id, razorpay_signature, listingId, planId }
  */
 const BOOST_PLANS = {
-  urgent: { id: 'urgent', durationHours: 24 * 7 },
-  quick: { id: 'quick', durationHours: 24 },
-  spotlight: { id: 'spotlight', durationHours: 72 },
+  urgent: { id: 'urgent', durationHours: 24 * 7, amountPaise: 900 },
+  quick: { id: 'quick', durationHours: 24, amountPaise: 1900 },
+  spotlight: { id: 'spotlight', durationHours: 72, amountPaise: 4900 },
 };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -167,7 +167,7 @@ export async function onRequest(context) {
     if (
       order.plan_id !== plan.id ||
       order.listing_id !== listingId ||
-      order.amount_paise !== plan.amountPaise ||
+      Number(order.amount_paise) !== plan.amountPaise ||
       String(order.currency || '').toUpperCase() !== 'INR'
     ) {
       return jsonResponse({ error: 'Order details do not match payment parameters' }, 400);
