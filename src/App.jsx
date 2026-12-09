@@ -27,7 +27,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 export const preloadRoute = () => {};
 
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage, registerNavGuard }) {
-  const { toast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode } = useMarketplace();
+  const { toast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, refreshListings, loading } = useMarketplace();
   useScrollRestoration(currentPath, isAppInitializing);
 
   const cleanPath = (currentPath || '/').split('?')[0];
@@ -76,7 +76,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
 
   // Proactively check for service worker code updates across devices on route navigation
   useEffect(() => {
-    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && import.meta.env.PROD) {
+    if (typeof navigator !== 'undefined' && navigator.onLine && 'serviceWorker' in navigator && import.meta.env.PROD) {
       navigator.serviceWorker.ready.then((reg) => {
         reg.update().catch(() => {});
       }).catch(() => {});
@@ -183,22 +183,74 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       })()
     : renderPage();
 
+  const isCatalogRoute = cleanPath === '/' || cleanPath === '' || cleanPath === '/browse' || cleanPath.startsWith('/product/');
+  const showFullOfflineFallback = !isOnline && (!Array.isArray(products) || products.length === 0) && !loading && isCatalogRoute;
+
   return (
     <div className={`min-h-screen min-h-[100dvh] flex flex-col justify-between ${isAuthPage ? 'bg-off-white text-black' : 'bg-off-white'} selection:bg-[#70D100]/30 selection:text-black font-supreme`}>
       {/* Global Toast Notification System */}
       <Toast toast={toast} onDismiss={dismissToast} />
 
       {!isOnline && (
-        <div className="bg-amber-500 text-black px-4 py-1.5 text-xs font-semibold text-center z-50 flex items-center justify-center gap-2 shadow-sm sticky top-0">
-          <span className="w-2 h-2 rounded-full bg-black/70 animate-pulse"></span>
-          You are currently offline. Changes will sync when reconnected.
+        <div className="bg-[#171a14] text-white border-b border-amber-400/30 px-4 py-2 text-xs font-medium z-50 flex items-center justify-center gap-2.5 shadow-sm sticky top-0">
+          <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse flex-shrink-0"></span>
+          <span className="text-white/90">
+            No internet connection{Array.isArray(products) && products.length > 0 ? ' — showing saved listings' : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => refreshListings(false, true)}
+            className="ml-1 px-2.5 py-0.5 rounded-full bg-[#70D100] text-black text-[10px] font-bold uppercase tracking-wider hover:bg-[#7ce600] active:scale-95 transition-all cursor-pointer flex-shrink-0"
+          >
+            Retry
+          </button>
         </div>
       )}
 
       {!isAuthPage && <Navbar currentPath={currentPath} onNavigate={navigate} />}
       <main className={`flex-1 ${isProductPage ? 'pb-24 lg:pb-0' : (cleanPath === '/' ? 'pb-0' : 'pb-24 md:pb-0')}`}>
         <ErrorBoundary>
-          {contentToRender}
+          {showFullOfflineFallback ? (
+            <div className="min-h-[65vh] flex items-center justify-center px-4 py-12">
+              <div className="max-w-md w-full bg-[#0f110d] text-white rounded-[24px] border border-white/15 p-8 shadow-2xl text-center space-y-4 animate-fadeIn">
+                <div className="w-14 h-14 rounded-2xl bg-[#70D100]/10 border border-[#70D100]/30 text-[#70D100] flex items-center justify-center mx-auto">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <line x1="1" y1="1" x2="23" y2="23" />
+                    <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55" />
+                    <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39" />
+                    <path d="M10.71 5.05A16 16 0 0 1 22.58 9" />
+                    <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88" />
+                    <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                    <line x1="12" y1="20" x2="12.01" y2="20" />
+                  </svg>
+                </div>
+                <h2 className="text-xl font-unica uppercase tracking-wider text-white">No Internet Connection</h2>
+                <p className="text-white/65 text-xs sm:text-sm leading-relaxed">
+                  You appear to be offline. Check your Wi-Fi or mobile data connection and tap Retry to load campus listings.
+                </p>
+                <div className="pt-2 flex flex-col sm:flex-row gap-2.5 justify-center">
+                  <button
+                    type="button"
+                    onClick={() => refreshListings(false, true)}
+                    className="px-7 py-3 bg-[#70D100] hover:bg-[#7ce600] text-black font-bold text-xs uppercase tracking-wider rounded-full transition-all active:scale-95 cursor-pointer shadow-lg"
+                  >
+                    Try Again
+                  </button>
+                  {currentUser && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/myspace')}
+                      className="px-6 py-3 bg-white/10 hover:bg-white/15 text-white font-semibold text-xs uppercase tracking-wider rounded-full border border-white/15 transition-all cursor-pointer"
+                    >
+                      Open MySpace
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            contentToRender
+          )}
         </ErrorBoundary>
       </main>
       {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}

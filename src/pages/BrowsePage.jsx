@@ -55,6 +55,7 @@ export default function BrowsePage({ onNavigate }) {
     openUserProfileModal,
     loading,
     listingsError,
+    isOnline,
     refreshListings,
     checkFeedPulseAndSync,
     fetchSortedListings,
@@ -916,7 +917,7 @@ export default function BrowsePage({ onNavigate }) {
               <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto" />
               <p className="text-white/60 text-sm font-medium">Loading campus listings...</p>
             </div>
-          ) : listingsError && browseProducts.length === 0 ? (
+          ) : (!isOnline || listingsError) && browseProducts.length === 0 ? (
             <div className="text-center py-16 bg-[#0f110d] rounded-3xl border border-red-500/30 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6 animate-fadeIn">
               <div className="w-14 h-14 rounded-2xl bg-red-500/10 text-red-400 flex items-center justify-center mx-auto text-xl font-bold border border-red-500/30">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -925,9 +926,11 @@ export default function BrowsePage({ onNavigate }) {
                   <line x1="12" y1="16" x2="12.01" y2="16"/>
                 </svg>
               </div>
-              <h3 className="font-unica text-2xl text-white uppercase tracking-wider">Couldn't Load Listings</h3>
+              <h3 className="font-unica text-2xl text-white uppercase tracking-wider">
+                {!isOnline ? 'No Internet Connection' : "Couldn't Load Listings"}
+              </h3>
               <p className="text-white/60 text-sm max-w-md mx-auto">
-                {listingsError}
+                {listingsError || 'Please check your Wi-Fi or mobile data connection and try again.'}
               </p>
               <div className="pt-2">
                 <button

@@ -64,6 +64,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     toggleSaveProduct,
     openUserProfileModal,
     listingsError,
+    isOnline,
     refreshListings,
     checkFeedPulseAndSync,
   } = useMarketplace();
@@ -769,12 +770,19 @@ export default function HomePage({ onNavigate, scrollToSection }) {
               Campus Deals
             </h2>
 
-            {listingsError && activeDeals.length === 0 ? (
+            {(listingsError || !isOnline) && activeDeals.length === 0 ? (
               <div className="text-center py-6 px-4 bg-white/70 rounded-2xl border border-black/5 shadow-xs">
-                <p className="text-xs text-black/70 mb-2.5">Couldn't load campus deals right now.</p>
+                <p className="text-xs font-medium text-black/80 mb-1">
+                  {!isOnline ? 'No Internet Connection' : "Couldn't load campus deals right now."}
+                </p>
+                {!isOnline && (
+                  <p className="text-[11px] text-black/55 mb-2.5">
+                    Check your Wi-Fi or mobile data and try again.
+                  </p>
+                )}
                 <button
                   type="button"
-                  onClick={refreshListings}
+                  onClick={() => refreshListings(false, true)}
                   className="px-4 py-1.5 bg-black text-white rounded-full text-[11px] font-semibold uppercase tracking-wider hover:bg-[#3F7700] transition-all cursor-pointer"
                 >
                   Try Again
@@ -913,7 +921,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
           {/* Product Cards Grid (Top 6 Items Preview) */}
           <div className="mt-5 sm:mt-12">
-            {listingsError && homeProducts.length === 0 && filteredProducts.length === 0 ? (
+            {(listingsError || !isOnline) && homeProducts.length === 0 && filteredProducts.length === 0 ? (
               <div className="text-center py-16 bg-white rounded-card border border-black/10 p-8 max-w-md mx-auto">
                 <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto mb-3">
                   <svg className="w-6 h-6 text-red-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -922,12 +930,15 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                     <line x1="12" y1="17" x2="12.01" y2="17" />
                   </svg>
                 </div>
-                <h3 className="text-xl font-medium text-black mb-1">Couldn't load listings</h3>
+                <h3 className="text-xl font-medium text-black mb-1">
+                  {!isOnline ? 'No Internet Connection' : "Couldn't load listings"}
+                </h3>
                 <p className="text-dark-grey text-sm mb-4">
-                  Please check your connection and try again.
+                  Please check your Wi-Fi or mobile data connection and try again.
                 </p>
-                <button 
-                  onClick={refreshListings}
+                <button
+                  type="button"
+                  onClick={() => refreshListings(false, true)}
                   className="px-6 py-2.5 bg-black text-white rounded-full text-xs font-semibold uppercase tracking-wider cursor-pointer hover:bg-black/90 shadow-sm"
                 >
                   Try Again

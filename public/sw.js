@@ -1,5 +1,98 @@
-const CACHE_NAME = 'srmart-cache-v376';
+const CACHE_NAME = 'srmart-cache-v377';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
+const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SRMART | No Internet Connection</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      background: #0f110d;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    .card {
+      max-width: 380px;
+      width: 100%;
+      background: #171a14;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 24px;
+      padding: 32px 24px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+    }
+    .icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: rgba(112,209,0,0.12);
+      border: 1px solid rgba(112,209,0,0.28);
+      color: #70D100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 18px;
+    }
+    .brand {
+      font-size: 12px;
+      letter-spacing: 0.2em;
+      font-weight: 700;
+      color: rgba(255,255,255,0.55);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+    .brand span { color: #70D100; }
+    h1 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+    p { font-size: 13px; line-height: 1.55; color: rgba(255,255,255,0.68); margin-bottom: 22px; }
+    button {
+      width: 100%;
+      padding: 12px 20px;
+      border: none;
+      border-radius: 9999px;
+      background: #70D100;
+      color: #000000;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    button:active { transform: scale(0.98); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">SR<span>MART</span></div>
+    <div class="icon" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="1" y1="1" x2="23" y2="23"></line>
+        <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+        <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+        <path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path>
+        <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+        <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+      </svg>
+    </div>
+    <h1>No Internet Connection</h1>
+    <p>Please check your Wi-Fi or mobile data connection and try again to load SRMART.</p>
+    <button type="button" onclick="window.location.reload()">Try Again</button>
+  </div>
+  <script>
+    window.addEventListener('online', function () {
+      window.location.reload();
+    });
+  </script>
+</body>
+</html>`;
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -63,6 +156,31 @@ self.addEventListener('install', (event) => {
           }
         })
       );
+
+      // Extract & precache Vite-bundled /assets/*.js and /assets/*.css from /index.html so offline launch never breaks after updates
+      try {
+        const indexRes = await cache.match('/index.html');
+        if (indexRes) {
+          const htmlText = await indexRes.clone().text();
+          const assetMatches = htmlText.match(/\/assets\/[A-Za-z0-9_.\-/]+/g) || [];
+          const uniqueAssets = Array.from(new Set(assetMatches));
+          await Promise.all(
+            uniqueAssets.map(async (assetPath) => {
+              try {
+                const assetRes = await fetch(new Request(assetPath, { cache: 'no-cache' }));
+                const contentType = (assetRes.headers.get('content-type') || '').toLowerCase();
+                if (assetRes && assetRes.status === 200 && !contentType.includes('text/html')) {
+                  await cache.put(assetPath, assetRes);
+                }
+              } catch (assetErr) {
+                console.warn(`[SW] Bundle precache notice for ${assetPath}:`, assetErr.message || assetErr);
+              }
+            })
+          );
+        }
+      } catch (parseErr) {
+        console.warn('[SW] Index bundle discovery notice:', parseErr.message || parseErr);
+      }
     }).then(() => self.skipWaiting())
   );
 });
@@ -132,12 +250,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Explicitly bypass Supabase REST API, Auth, and Realtime/WebSocket
+  // 3. Explicitly bypass Supabase REST API, Auth, Realtime/WebSocket, and edge /api/ endpoints
   // Never intercept or cache tokens, auth responses, chat messages, or marketplace database calls
   if (url.hostname.includes('supabase.co')) return;
 
   // 4. Same-origin protection: only apply general caching logic to same-origin first-party requests
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   // 4. Manifest must ALWAYS be Network-First so browsers & Android WebAPK detect updates automatically
   if (url.pathname === '/manifest.json') {
@@ -155,32 +274,43 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 5. For SPA navigation requests: Network-First with forced revalidation & cached index.html fallback
+  // 5. For SPA navigation requests: Network-First with short timeout & cached index.html fallback
   if (event.request.mode === 'navigate') {
     event.respondWith(
       (async () => {
-        try {
-          // Bypasses browser HTTP disk cache completely so Ctrl+R always gets freshest index.html and Vite bundle hashes
-          const networkResponse = await fetch(event.request.url, {
-            cache: 'no-store',
-            headers: {
-              'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        const isOffline = typeof self.navigator !== 'undefined' && self.navigator.onLine === false;
+        if (!isOffline) {
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timeoutId = controller ? setTimeout(() => controller.abort(), 3000) : null;
+          try {
+            // Bypasses browser HTTP disk cache completely so Ctrl+R always gets freshest index.html and Vite bundle hashes
+            const networkResponse = await fetch(event.request.url, {
+              cache: 'no-store',
+              signal: controller ? controller.signal : undefined,
+              headers: {
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+              }
+            });
+            if (timeoutId) clearTimeout(timeoutId);
+            if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
+              const cache = await caches.open(CACHE_NAME);
+              await cache.put('/index.html', networkResponse.clone());
+              return networkResponse;
             }
-          });
-          if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put('/index.html', networkResponse.clone());
-            return networkResponse;
+            if (networkResponse) return networkResponse;
+          } catch (err) {
+            if (timeoutId) clearTimeout(timeoutId);
+            // Network timed out or device is offline - serve precached shell
           }
-          if (networkResponse) return networkResponse;
-        } catch (err) {
-          // Network failed or device is offline - serve precached shell
         }
         const indexMatch = await caches.match('/index.html');
         if (indexMatch) return indexMatch;
         const rootMatch = await caches.match('/');
         if (rootMatch) return rootMatch;
-        return new Response('Network error occurred', { status: 408, statusText: 'Request Timeout' });
+        return new Response(OFFLINE_FALLBACK_HTML, {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' }
+        });
       })()
     );
     return;
@@ -192,11 +322,16 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
-        const cached = await cache.match(event.request);
+        const cached = await cache.match(event.request) || await caches.match(event.request);
         if (cached) return cached;
 
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 5000) : null;
         try {
-          const networkResponse = await fetch(event.request);
+          const networkResponse = await fetch(event.request, {
+            signal: controller ? controller.signal : undefined
+          });
+          if (timeoutId) clearTimeout(timeoutId);
           const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
           // Guard against SPA fallback returning text/html (200 OK) for missing/old hashed /assets/*.js
           if (networkResponse && networkResponse.status === 200 && !contentType.includes('text/html')) {
@@ -207,6 +342,7 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         } catch (err) {
+          if (timeoutId) clearTimeout(timeoutId);
           return new Response('Asset unavailable offline', { status: 503 });
         }
       })

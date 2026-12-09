@@ -49,6 +49,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then((registration) => {
         const triggerUpdate = () => {
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
           registration.update().catch(() => {});
         };
 

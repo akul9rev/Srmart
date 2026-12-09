@@ -35,6 +35,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     openUserProfileModal,
     isListingReported,
     refreshUserData,
+    isOnline,
+    refreshListings,
   } = useMarketplace();
 
   const initialProduct = getProductBySlug(slug);
@@ -1023,6 +1025,45 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   }
 
   if (!product) {
+    if (!isOnline) {
+      return (
+        <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
+          <div className="max-w-md w-full mx-auto bg-[#0f110d] text-white rounded-[24px] border border-white/15 p-8 shadow-2xl space-y-4 animate-fadeIn">
+            <div className="w-12 h-12 rounded-xl bg-[#70D100]/10 border border-[#70D100]/30 text-[#70D100] flex items-center justify-center mx-auto">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="1" y1="1" x2="23" y2="23"/>
+                <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/>
+                <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/>
+                <path d="M10.71 5.05A16 16 0 0 1 22.58 9"/>
+                <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/>
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+                <line x1="12" y1="20" x2="12.01" y2="20"/>
+              </svg>
+            </div>
+            <h2 className="text-xl font-unica uppercase tracking-wider text-white">No Internet Connection</h2>
+            <p className="text-white/60 text-xs sm:text-sm">
+              Connect to Wi-Fi or mobile data and tap Try Again to view this listing.
+            </p>
+            <div className="pt-2 flex flex-col sm:flex-row gap-2.5 justify-center">
+              <button
+                type="button"
+                onClick={() => refreshListings(false, true)}
+                className="px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black font-semibold text-xs uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md"
+              >
+                Try Again
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNav('/browse')}
+                className="px-5 py-2.5 bg-white/10 hover:bg-white/15 text-white/90 font-medium text-xs uppercase tracking-wider rounded-full border border-white/15 transition-all cursor-pointer"
+              >
+                Browse Marketplace
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
         <div className="max-w-md w-full mx-auto bg-[#0f110d] text-white rounded-[24px] border border-white/15 p-8 shadow-2xl space-y-4 animate-fadeIn">

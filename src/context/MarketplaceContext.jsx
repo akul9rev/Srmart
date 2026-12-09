@@ -193,12 +193,23 @@ export function MarketplaceProvider({ children }) {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isAppInitializing, setIsAppInitializing] = useState(true);
+  const refreshListingsRef = useRef(null);
+  const listingsErrorRef = useRef(null);
   useEffect(() => {
-    const safetyTimer = setTimeout(() => {
+    const splashSafetyTimer = setTimeout(() => {
+      setIsAppInitializing(false);
+    }, 2000);
+    const loadingSafetyTimer = setTimeout(() => {
       setIsAppInitializing(false);
       setLoading(false);
-    }, 2000);
-    return () => clearTimeout(safetyTimer);
+      if (!isInitialBootDoneRef.current && (!productsRef.current || productsRef.current.length === 0)) {
+        setListingsError((prev) => prev || 'Connection timed out. Check your Wi-Fi or mobile data and try again.');
+      }
+    }, 5000);
+    return () => {
+      clearTimeout(splashSafetyTimer);
+      clearTimeout(loadingSafetyTimer);
+    };
   }, []);
   const [toast, setToast] = useState(null);
   const toastTimeoutRef = useRef(null);
@@ -251,10 +262,24 @@ export function MarketplaceProvider({ children }) {
   };
 
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [listingsError, setListingsError] = useState(null);
+  listingsErrorRef.current = listingsError;
 
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (refreshListingsRef.current && ((!productsRef.current || productsRef.current.length === 0) || listingsErrorRef.current)) {
+        refreshListingsRef.current(false, true);
+      }
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setIsAppInitializing(false);
+      setLoading(false);
+      if (!productsRef.current || productsRef.current.length === 0) {
+        setListingsError((prev) => prev || 'No internet connection. Please check your Wi-Fi or mobile data and try again.');
+      }
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -265,7 +290,6 @@ export function MarketplaceProvider({ children }) {
     };
   }, []);
 
-  const [listingsError, setListingsError] = useState(null);
   const [totalListingsCount, setTotalListingsCount] = useState(() => {
     try {
       const stored = sessionStorage.getItem('srmart_total_listings_count') || localStorage.getItem('srmart_total_listings_count');
@@ -2284,9 +2308,31 @@ export function MarketplaceProvider({ children }) {
           hashParams.get('type') === 'recovery' ||
           (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true'));
 
-        // Fetch auth session
-        const session = await authService.getSession();
-        if (session?.user) {
+        // Fast-path when device has no network: never hang splash or wipe cached auth
+        const withTimeout = (promise, ms, timeoutVal) =>
+          Promise.race([
+            promise,
+            new Promise((resolve) => setTimeout(() => resolve(timeoutVal), ms))
+          ]);
+
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setIsOnline(false);
+          if (!products || products.length === 0) {
+            setListingsError('No internet connection. Please check your Wi-Fi or mobile data and try again.');
+          }
+          setLoading(false);
+          setIsAppInitializing(false);
+          isInitialBootDoneRef.current = true;
+          return;
+        }
+
+        // Fetch auth session with bounded timeout so slow/dead mobile networks don't hang splash
+        const SESSION_TIMEOUT = Symbol('session_timeout');
+        const sessionResult = await withTimeout(authService.getSession(), 3500, SESSION_TIMEOUT);
+        const session = sessionResult === SESSION_TIMEOUT ? null : sessionResult;
+        if (sessionResult === SESSION_TIMEOUT) {
+          console.warn('Auth session check timed out during boot; preserving local state.');
+        } else if (session?.user) {
           const isGoogleUser =
             session.user.app_metadata?.provider === 'google' ||
             session.user.identities?.some((id) => id.provider === 'google');
@@ -2426,9 +2472,9 @@ export function MarketplaceProvider({ children }) {
             }
           } else {
             lastSyncedUserRef.current = session.user.id;
-            await syncUserData(session.user);
+            await withTimeout(syncUserData(session.user), 4000, null);
           }
-        } else {
+        } else if (sessionResult !== SESSION_TIMEOUT) {
           // If no active cloud session, clear stale cached session so deleted users cannot access the site
           localStorage.removeItem('srmart_auth_session');
           localStorage.removeItem('srmart_active_recovery_token');
@@ -2440,8 +2486,14 @@ export function MarketplaceProvider({ children }) {
           lastSyncedUserRef.current = null;
         }
 
-        // Fetch initial listings from Supabase (Stale-While-Revalidate with active reconciliation)
+        // Fetch initial listings from Supabase (Stale-While-Revalidate with bounded network timeout)
         try {
+          const rejectOnTimeout = (promise, ms, label = 'Network request timed out') =>
+            Promise.race([
+              promise,
+              new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms))
+            ]);
+
           const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
           const hasCachedProducts = Array.isArray(products) && products.length > 0;
 
@@ -2449,10 +2501,10 @@ export function MarketplaceProvider({ children }) {
           let deltaResult = null;
 
           if (hasCachedProducts && lastSyncIso) {
-            deltaResult = await listingService.getDeltaListings(lastSyncIso);
-            activeIds = await listingService.getActiveListingIds(true);
+            deltaResult = await rejectOnTimeout(listingService.getDeltaListings(lastSyncIso), 4500);
+            activeIds = await rejectOnTimeout(listingService.getActiveListingIds(true), 4500);
           } else {
-            activeIds = await listingService.getActiveListingIds(true);
+            activeIds = await rejectOnTimeout(listingService.getActiveListingIds(true), 4500);
           }
 
           if (Array.isArray(activeIds) && activeIds.length > 0) {
@@ -2476,12 +2528,15 @@ export function MarketplaceProvider({ children }) {
             const fetchLimit = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.length <= 100
               ? Math.max(18, activeIds.length)
               : 18;
-            const { data: dbListings, count, error: fetchErr } = await listingService.getListings({
-              page: 1,
-              limit: fetchLimit,
-              status: 'available',
-              bypassCache: true
-            });
+            const { data: dbListings, count, error: fetchErr } = await rejectOnTimeout(
+              listingService.getListings({
+                page: 1,
+                limit: fetchLimit,
+                status: 'available',
+                bypassCache: true
+              }),
+              4500
+            );
             if (fetchErr) throw fetchErr;
 
             if (typeof count === 'number' && count >= 0) {
@@ -2593,6 +2648,9 @@ export function MarketplaceProvider({ children }) {
         }
       } catch (err) {
         console.error('Error fetching Supabase initial data:', err);
+        if (!products || products.length === 0) {
+          setListingsError('No internet connection. Please check your Wi-Fi or mobile data and try again.');
+        }
       } finally {
         isInitialBootDoneRef.current = true;
         setLoading(false);
@@ -5571,6 +5629,19 @@ export function MarketplaceProvider({ children }) {
 
   const refreshListings = async (silent = false, bypassCache = false) => {
     if (!isSupabaseConfigured) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setIsOnline(false);
+      setListingsError('No internet connection. Please check your Wi-Fi or mobile data and try again.');
+      if (!silent) {
+        setLoading(false);
+        showToast({
+          type: 'error',
+          title: 'No Internet Connection',
+          message: 'Check your Wi-Fi or mobile data and try again.',
+        });
+      }
+      return;
+    }
     const now = Date.now();
     const lastFetch = parseInt(sessionStorage.getItem('srmart_listings_last_fetch') || localStorage.getItem('srmart_listings_last_fetch') || '0', 10);
     // If silent heartbeat, use dynamic cooldown (4s if disconnected / >200 users, 25s if connected)
@@ -5732,6 +5803,7 @@ export function MarketplaceProvider({ children }) {
     inFlightRefreshPromiseRef.current = runRefresh();
     return inFlightRefreshPromiseRef.current;
   };
+  refreshListingsRef.current = refreshListings;
 
   /**
    * Fast, 0-egress Edge Pulse Checker on Navigation & Click.
