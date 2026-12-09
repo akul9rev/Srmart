@@ -1,5 +1,15 @@
 import { BOOST_PLAN_PRIORITY, getActiveBoostInfo } from '../services/paymentService';
 
+function hashString32(input) {
+  const str = String(input || '');
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
 /**
  * SRMART Campus Marketplace — Production Algorithmic Ranking Strategy
  * 
@@ -257,6 +267,7 @@ export function sortProducts(
   }
 
   // Map phase: compute metadata once per item
+  const boostBucket = Math.floor(sortTimestamp / 900_000); // 15-min deterministic fair rotation window
   const mapped = cleanProducts.map((product) => {
     const rawScore = calculateRecommendedScore(product, {
       conversations,
@@ -272,16 +283,19 @@ export function sortProducts(
     const boostInfo = getActiveBoostInfo(product, sortTimestamp);
     const boostTierPriority = boostInfo.isActive ? (BOOST_PLAN_PRIORITY[boostInfo.tier] || 0) : 0;
     const boostScoreBonus = boostTierPriority === 2 ? 15 : (boostTierPriority === 1 ? 10 : 0);
+    const idStr = String(product.id || '');
+    const rotationRank = boostTierPriority > 0 ? hashString32(`${boostBucket}:${idStr}`) : 0;
 
     return {
       product,
       isAvailable: product.status === 'available',
       boostTierPriority: isSearchActive ? 0 : boostTierPriority,
+      rotationRank,
       isOwnListing,
       // Round score to 2 decimal places to avoid microsecond floating-point flutter
       score: Math.round((Number.isFinite(rawScore) ? rawScore + (isSearchActive ? boostScoreBonus : 0) : 0) * 100) / 100,
       timestamp: !isNaN(parsedTime) ? parsedTime : 0,
-      idStr: String(product.id || ''),
+      idStr,
     };
   });
 
@@ -297,6 +311,11 @@ export function sortProducts(
       return b.boostTierPriority - a.boostTierPriority;
     }
 
+    // 0c. Fair 15-min deterministic rotation among sellers sharing the same paid boost tier
+    if (a.boostTierPriority > 0 && a.rotationRank !== b.rotationRank) {
+      return a.rotationRank - b.rotationRank;
+    }
+
     // 1. Score comparison (55-point recommendation model including freshness, launch boost, saves, and inquiries)
     if (b.score !== a.score) {
       return b.score - a.score;
@@ -310,6 +329,29 @@ export function sortProducts(
     // 3. Deterministic Tie-breaker: Consistent string order by ID
     return a.idStr.localeCompare(b.idStr);
   });
+
+  // Interleave excess paid boosts when browsing so top 4 appear first while free organic items remain visible on Screen 1
+  if (!isSearchActive) {
+    const promotedAvail = mapped.filter((m) => m.isAvailable && m.boostTierPriority > 0);
+    if (promotedAvail.length > 4) {
+      const organicAvail = mapped.filter((m) => m.isAvailable && m.boostTierPriority === 0);
+      const soldItems = mapped.filter((m) => !m.isAvailable);
+      const topPromoted = promotedAvail.slice(0, 4);
+      const extraPromoted = promotedAvail.slice(4);
+      const interleaved = [...topPromoted];
+      let oIdx = 0;
+      let pIdx = 0;
+      while (oIdx < organicAvail.length || pIdx < extraPromoted.length) {
+        for (let k = 0; k < 3 && oIdx < organicAvail.length; k++) {
+          interleaved.push(organicAvail[oIdx++]);
+        }
+        if (pIdx < extraPromoted.length) {
+          interleaved.push(extraPromoted[pIdx++]);
+        }
+      }
+      return [...interleaved, ...soldItems].map((m) => m.product);
+    }
+  }
 
   // Unmap phase: return original product objects
   return mapped.map((m) => m.product);

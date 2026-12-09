@@ -143,7 +143,24 @@ export async function onRequest(context) {
   }
 
   const nowMs = Date.now();
-  const boostedUntilIso = new Date(nowMs + durationHours * 60 * 60 * 1000).toISOString();
+  let baseBoostMs = nowMs;
+  try {
+    const existingRes = await fetch(
+      `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&select=boost_tier,boosted_until&limit=1`,
+      { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
+    );
+    if (existingRes.ok) {
+      const rows = await existingRes.json().catch(() => []);
+      const cur = rows?.[0];
+      if (cur && String(cur.boost_tier || '').toLowerCase() === order.plan_id && cur.boosted_until) {
+        const curUntilMs = new Date(cur.boosted_until).getTime();
+        if (Number.isFinite(curUntilMs) && curUntilMs > nowMs) {
+          baseBoostMs = Math.min(curUntilMs, nowMs + 23 * 24 * 60 * 60 * 1000);
+        }
+      }
+    }
+  } catch {}
+  const boostedUntilIso = new Date(baseBoostMs + durationHours * 60 * 60 * 1000).toISOString();
 
   const orderPatchRes = await fetch(
     `${supabaseHost}/rest/v1/boost_orders?id=eq.${order.id}&status=eq.pending`,
@@ -174,14 +191,14 @@ export async function onRequest(context) {
   }
 
   const listingPatchRes = await fetch(
-    `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&seller_id=eq.${order.user_id}`,
+    `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&seller_id=eq.${order.user_id}&select=id,slug`,
     {
       method: 'PATCH',
       headers: {
         apikey: serviceRoleKey,
         Authorization: `Bearer ${serviceRoleKey}`,
         'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
+        Prefer: 'return=representation',
       },
       body: JSON.stringify({
         boosted_until: boostedUntilIso,
@@ -193,6 +210,17 @@ export async function onRequest(context) {
   if (!listingPatchRes.ok) {
     return new Response('Failed to activate boost', { status: 500 });
   }
+  const updatedRows = await listingPatchRes.json().catch(() => []);
+  try {
+    const origin = new URL(request.url).origin;
+    const cache = caches.default;
+    const keys = [order.listing_id, updatedRows?.[0]?.slug].filter(Boolean);
+    context.waitUntil?.(
+      Promise.allSettled(
+        keys.map((k) => cache.delete(new Request(`${origin}/api/listing/${encodeURIComponent(String(k).toLowerCase())}`, { method: 'GET' })))
+      )
+    );
+  } catch {}
 
   return new Response(JSON.stringify({ received: true, activated: true }), {
     status: 200,

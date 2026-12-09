@@ -37,3 +37,32 @@ CREATE POLICY "Users can read own boost orders"
   USING (auth.uid() = user_id);
 
 REVOKE INSERT, UPDATE, DELETE ON public.boost_orders FROM anon, authenticated;
+
+-- 3. Protect boosted_until and boost_tier from direct client tampering (server service_role only)
+CREATE OR REPLACE FUNCTION public.guard_listing_boost_fields()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF auth.role() IS DISTINCT FROM 'service_role' AND current_user NOT IN ('postgres', 'service_role') THEN
+    IF TG_OP = 'INSERT' THEN
+      IF NEW.boosted_until IS NOT NULL OR NEW.boost_tier IS NOT NULL THEN
+        RAISE EXCEPTION 'Boost fields can only be set through verified server payment.';
+      END IF;
+    ELSIF TG_OP = 'UPDATE' THEN
+      IF NEW.boosted_until IS DISTINCT FROM OLD.boosted_until OR NEW.boost_tier IS DISTINCT FROM OLD.boost_tier THEN
+        RAISE EXCEPTION 'Boost fields can only be modified through verified server payment.';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_guard_listing_boost_fields ON public.listings;
+CREATE TRIGGER trg_guard_listing_boost_fields
+  BEFORE INSERT OR UPDATE ON public.listings
+  FOR EACH ROW
+  EXECUTE FUNCTION public.guard_listing_boost_fields();

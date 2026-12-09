@@ -10,6 +10,11 @@ const BOOST_PLANS = {
   spotlight: { id: 'spotlight', label: 'Spotlight (72 Hours)', amountPaise: 4900, durationHours: 72 },
 };
 
+const CATEGORY_ACTIVE_SLOT_CAPS = {
+  quick: 4,
+  spotlight: 3,
+};
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function jsonResponse(body, status = 200) {
@@ -94,7 +99,7 @@ export async function onRequest(context) {
 
   // 2. Verify listing exists and belongs to the authenticated seller
   const listingRes = await fetch(
-    `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status&id=eq.${listingId}&limit=1`,
+    `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status,category&id=eq.${listingId}&limit=1`,
     {
       method: 'GET',
       headers: {
@@ -114,8 +119,36 @@ export async function onRequest(context) {
   if (String(listing.seller_id).toLowerCase() !== String(authUser.id).toLowerCase()) {
     return jsonResponse({ error: 'You can only boost your own listings' }, 403);
   }
-  if (listing.status === 'deleted' || listing.status === 'sold') {
+  if (listing.status !== 'available') {
     return jsonResponse({ error: 'Only active listings can be boosted' }, 400);
+  }
+
+  // 2b. Enforce per-category active slot caps for Quick Boost & Spotlight (excluding caller's own listing for renewals/upgrades)
+  const slotCap = CATEGORY_ACTIVE_SLOT_CAPS[plan.id];
+  if (slotCap && serviceRoleKey && listing.category) {
+    const nowIso = new Date().toISOString();
+    const slotRes = await fetch(
+      `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&category=eq.${encodeURIComponent(listing.category)}&boost_tier=eq.${plan.id}&boosted_until=gt.${encodeURIComponent(nowIso)}&id=neq.${listingId}&limit=${slotCap}`,
+      {
+        method: 'GET',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+        },
+      }
+    );
+    if (slotRes.ok) {
+      const activeSlotRows = await slotRes.json().catch(() => []);
+      if (Array.isArray(activeSlotRows) && activeSlotRows.length >= slotCap) {
+        const altSuggestion = plan.id === 'quick' ? 'Spotlight or Urgent Tag' : 'Urgent Tag';
+        return jsonResponse(
+          {
+            error: `All ${slotCap} ${plan.id === 'spotlight' ? 'Spotlight' : 'Quick Boost'} spots in ${listing.category} are currently active. Try ${altSuggestion} instead.`,
+          },
+          409
+        );
+      }
+    }
   }
 
   // 3. Create Razorpay Order server-side

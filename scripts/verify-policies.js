@@ -345,6 +345,23 @@ assert(contextContent.includes('const cleanPath = (window.location.pathname || \
 assert(authPageContent.includes("const isStoredAuth = cleanStored === '/login' || cleanStored === '/register' || cleanStored === '/signup' || cleanStored === '/auth' || cleanStored === '/forgot-password';"),
   'finishAuthAndRedirect prevents auth redirect loops by filtering out auth and recovery pages');
 
+// 17. RAZORPAY BOOST SECURITY HARDENING
+console.log('\n--- 17. Testing Razorpay Boost Security Hardening ---');
+const boostMigrationPath = path.resolve('supabase/migrations/razorpay_boost_setup.sql');
+const boostMigrationContent = fs.existsSync(boostMigrationPath) ? fs.readFileSync(boostMigrationPath, 'utf8') : '';
+
+assert(
+  boostMigrationContent.includes('guard_listing_boost_fields()') &&
+  schemaContent.includes('guard_listing_boost_fields()') &&
+  schemaContent.includes("auth.role() IS DISTINCT FROM 'service_role'"),
+  'guard_listing_boost_fields() blocks non-service_role client edits to boosted_until and boost_tier'
+);
+
+assert(
+  schemaContent.includes('REVOKE INSERT, UPDATE, DELETE ON public.boost_orders FROM anon, authenticated;'),
+  'boost_orders client write access is revoked from anon and authenticated'
+);
+
 console.log(`\n========================================`);
 console.log(`Summary: ${passedTests} Passed, ${failedTests} Failed`);
 console.log(`========================================\n`);
