@@ -223,10 +223,10 @@ select.text-white:-webkit-autofill {
 
 /* Boost Placement Preview Animations (100% GPU compositor transform/opacity) */
 @keyframes quickViewportCycle {
-  0%, 84% {
+  0%, 86% {
     opacity: 1;
   }
-  90%, 94% {
+  91%, 94% {
     opacity: 0;
   }
   99%, 100% {
@@ -235,34 +235,40 @@ select.text-white:-webkit-autofill {
 }
 
 @keyframes quickTrackRocket {
-  0%, 14% {
-    transform: translate3d(0, calc((var(--card-h, 74px) + var(--g, 8px)) * -5), 0);
+  0%, 10% {
+    transform: translate3d(0, calc((var(--card-h, 70px) + var(--g, 8px)) * -10), 0);
   }
-  52%, 91% {
+  42%, 91% {
     transform: translate3d(0, 0, 0);
   }
   93%, 100% {
-    transform: translate3d(0, calc((var(--card-h, 74px) + var(--g, 8px)) * -5), 0);
+    transform: translate3d(0, calc((var(--card-h, 70px) + var(--g, 8px)) * -10), 0);
   }
 }
 
-@keyframes quickCardRocket {
-  0%, 14% {
-    transform: translate3d(0, calc(var(--card-h, 74px) + var(--g, 8px)), 0);
+@keyframes quickCardRocketDiag {
+  0%, 10% {
+    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 70px) + var(--g, 8px)), 0) scale(1);
   }
-  52%, 91% {
-    transform: translate3d(0, 0, 0);
+  42% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  49% {
+    transform: translate3d(0, 0, 0) scale(1.07);
+  }
+  56%, 91% {
+    transform: translate3d(0, 0, 0) scale(1);
   }
   93%, 100% {
-    transform: translate3d(0, calc(var(--card-h, 74px) + var(--g, 8px)), 0);
+    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 70px) + var(--g, 8px)), 0) scale(1);
   }
 }
 
 @keyframes quickCardActiveFade {
-  0%, 13% {
+  0%, 9% {
     opacity: 0;
   }
-  24%, 91% {
+  18%, 91% {
     opacity: 1;
   }
   93%, 100% {
@@ -270,22 +276,51 @@ select.text-white:-webkit-autofill {
   }
 }
 
-@keyframes quickRocketTrail {
-  0%, 13% {
+@keyframes quickRocketTrailDiag {
+  0%, 9% {
     opacity: 0;
-    transform: scaleY(0.2);
+    transform: rotate(-28deg) scaleY(0.2);
   }
-  22% {
+  18% {
     opacity: 0.95;
-    transform: scaleY(1.15);
+    transform: rotate(-28deg) scaleY(1.25);
   }
-  48% {
+  40% {
     opacity: 0;
-    transform: scaleY(0.3);
+    transform: rotate(-28deg) scaleY(0.25);
   }
   100% {
     opacity: 0;
-    transform: scaleY(0.2);
+    transform: rotate(-28deg) scaleY(0.2);
+  }
+}
+
+@keyframes quickWinRingPop {
+  0%, 41% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  44% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  62%, 100% {
+    opacity: 0;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes quickWinSheen {
+  0%, 42% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  48% {
+    opacity: 0.65;
+  }
+  62%, 100% {
+    transform: translateX(220%) skewX(-20deg);
+    opacity: 0;
   }
 }
 
@@ -341,28 +376,38 @@ select.text-white:-webkit-autofill {
 }
 
 .animate-quick-viewport {
-  animation: quickViewportCycle 4.2s ease-in-out infinite;
+  animation: quickViewportCycle 4.1s ease-in-out infinite;
   will-change: opacity;
 }
 
 .animate-quick-track {
-  animation: quickTrackRocket 4.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: quickTrackRocket 4.1s cubic-bezier(0.14, 1, 0.28, 1) infinite;
   will-change: transform;
 }
 
 .animate-quick-card {
-  animation: quickCardRocket 4.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: quickCardRocketDiag 4.1s cubic-bezier(0.14, 1, 0.28, 1) infinite;
   will-change: transform;
 }
 
 .animate-quick-glow {
-  animation: quickCardActiveFade 4.2s ease-out infinite;
+  animation: quickCardActiveFade 4.1s ease-out infinite;
   will-change: opacity;
 }
 
 .animate-quick-trail {
-  animation: quickRocketTrail 4.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: quickRocketTrailDiag 4.1s cubic-bezier(0.14, 1, 0.28, 1) infinite;
   transform-origin: top center;
+  will-change: transform, opacity;
+}
+
+.animate-quick-win-ring {
+  animation: quickWinRingPop 4.1s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-quick-win-sheen {
+  animation: quickWinSheen 4.1s ease-out infinite;
   will-change: transform, opacity;
 }
 
@@ -386,6 +431,8 @@ select.text-white:-webkit-autofill {
   .animate-quick-card,
   .animate-quick-glow,
   .animate-quick-trail,
+  .animate-quick-win-ring,
+  .animate-quick-win-sheen,
   .animate-spotlight-card,
   .animate-spotlight-beam,
   .animate-urgent-highlight {
@@ -395,7 +442,9 @@ select.text-white:-webkit-autofill {
   .animate-quick-glow {
     opacity: 1 !important;
   }
-  .animate-quick-trail {
+  .animate-quick-trail,
+  .animate-quick-win-ring,
+  .animate-quick-win-sheen {
     opacity: 0 !important;
   }
 }

@@ -611,53 +611,59 @@ export default function BoostListingModal({
                   )}
 
                   {selectedPlan.id === 'quick' && (
-                    <div className="space-y-1.5 sm:space-y-2" aria-hidden="true">
+                    <div className="space-y-1 sm:space-y-1.5" aria-hidden="true">
                       <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
                         <span>Browse Feed</span>
-                        <span className="text-[#70D100] font-medium">Rockets to #1</span>
+                        <span className="text-[#70D100] font-medium">#99 → #1</span>
                       </div>
-                      <div className="relative h-[90px] sm:h-[156px] overflow-hidden [--card-h:42px] sm:[--card-h:74px] [--g:6px] sm:[--g:8px] animate-quick-viewport">
-                        {/* 7-row (21-slot) Browse feed scrolling rapidly downward as your card rockets straight up */}
-                        <div className="grid grid-cols-3 gap-[var(--g)] animate-quick-track">
-                          {Array.from({ length: 21 }).map((_, idx) => {
-                            const isDockSlot = idx === 0 || idx === 18;
-                            return (
-                              <div
-                                key={idx}
-                                className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between opacity-55 ${
-                                  isDockSlot ? 'invisible' : ''
-                                }`}
-                              >
-                                <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
-                                <span className="w-full h-1.5 rounded-full bg-white/10" />
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        {/* Your listing card: pure GPU translate3d straight up Column 1 from Row 7 (#19) to Row 1 (#1) */}
-                        <div className="absolute top-0 left-0 w-[calc((100%-var(--g)*2)/3)] h-[var(--card-h)] z-10 animate-quick-card">
-                          {/* Soft rocket thrust trail fading behind during ascent */}
-                          <span className="pointer-events-none absolute left-2 right-2 top-full h-9 sm:h-14 bg-gradient-to-b from-[#70D100]/45 via-[#70D100]/10 to-transparent blur-[1px] animate-quick-trail" />
-
-                          {/* Base muted state when buried deep at the bottom */}
-                          <div className="relative w-full h-full rounded-lg sm:rounded-xl bg-[#171914] border border-white/15 p-1.5 sm:p-2 flex flex-col justify-between">
-                            <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-white/10 text-white/60 text-[7.5px] sm:text-[8.5px] font-semibold uppercase tracking-wider leading-none">
-                              #19
-                            </span>
-                            <span className="text-[9.5px] sm:text-[11px] font-medium text-white/75 truncate">
-                              {listing.title || 'Your listing'}
-                            </span>
+                      <div className="h-[94px] sm:h-[156px] p-1 overflow-hidden [--card-h:40px] sm:[--card-h:70px] [--g:6px] sm:[--g:8px] animate-quick-viewport">
+                        <div className="relative h-full">
+                          {/* 12-row (36-slot) Browse feed rushing past as your card rockets diagonally #99 -> #1 */}
+                          <div className="grid grid-cols-3 gap-[var(--g)] animate-quick-track">
+                            {Array.from({ length: 36 }).map((_, idx) => {
+                              const isDockSlot = idx === 0 || idx === 35;
+                              return (
+                                <div
+                                  key={idx}
+                                  className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between opacity-55 ${
+                                    isDockSlot ? 'invisible' : ''
+                                  }`}
+                                >
+                                  <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
+                                  <span className="w-full h-1.5 rounded-full bg-white/10" />
+                                </div>
+                              );
+                            })}
                           </div>
 
-                          {/* Pre-composited active #1 lime layer fading in via pure GPU opacity */}
-                          <div className="absolute inset-0 rounded-lg sm:rounded-xl bg-[#182211] border border-[#70D100] shadow-[inset_0_0_16px_rgba(112,209,0,0.2)] p-1.5 sm:p-2 flex flex-col justify-between animate-quick-glow">
-                            <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
-                              #1 Boost
-                            </span>
-                            <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
-                              {listing.title || 'Your listing'}
-                            </span>
+                          {/* Your listing card: fast diagonal rocket from bottom-right #99 to top-left #1 + victory pop */}
+                          <div className="absolute top-0 left-0 w-[calc((100%-var(--g)*2)/3)] h-[var(--card-h)] z-10 animate-quick-card">
+                            {/* Diagonal rocket exhaust streak behind card during ascent */}
+                            <span className="pointer-events-none absolute left-1/2 top-full -ml-3 sm:-ml-4 w-6 sm:w-8 h-9 sm:h-12 bg-gradient-to-b from-[#70D100]/45 via-[#70D100]/10 to-transparent blur-[1px] animate-quick-trail" />
+
+                            {/* Expanding victory shockwave ring when locking #1 */}
+                            <span className="pointer-events-none absolute inset-0 rounded-lg sm:rounded-xl border-2 border-[#70D100] animate-quick-win-ring" />
+
+                            {/* Base muted state when buried down at #99 */}
+                            <div className="relative w-full h-full rounded-lg sm:rounded-xl bg-[#171914] border border-white/15 p-1.5 sm:p-2 flex flex-col justify-between">
+                              <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-white/10 text-white/60 text-[7.5px] sm:text-[8.5px] font-semibold uppercase tracking-wider leading-none">
+                                #99
+                              </span>
+                              <span className="text-[9.5px] sm:text-[11px] font-medium text-white/75 truncate">
+                                {listing.title || 'Your listing'}
+                              </span>
+                            </div>
+
+                            {/* Active #1 lime win state + celebratory gleam sweep */}
+                            <div className="absolute inset-0 overflow-hidden rounded-lg sm:rounded-xl bg-[#182211] border border-[#70D100] shadow-[inset_0_0_16px_rgba(112,209,0,0.22)] p-1.5 sm:p-2 flex flex-col justify-between animate-quick-glow">
+                              <span className="pointer-events-none absolute inset-y-0 w-7 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-quick-win-sheen" />
+                              <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
+                                #1 Boost
+                              </span>
+                              <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
+                                {listing.title || 'Your listing'}
+                              </span>
+                            </div>
                           </div>
                         </div>
                       </div>
