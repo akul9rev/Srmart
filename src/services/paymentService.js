@@ -8,22 +8,28 @@ export const BOOST_PLANS = {
     id: 'urgent',
     name: 'Urgent Tag',
     priceInr: 9,
+    durationHours: 24 * 7,
     durationLabel: '7 days',
-    description: 'Adds a highlighted URGENT badge to attract quick buyers.',
+    slotCap: null,
+    description: 'Add an amber Urgent badge to your listing.',
   },
   quick: {
     id: 'quick',
     name: 'Quick Boost',
     priceInr: 19,
+    durationHours: 24,
     durationLabel: '24 hours',
-    description: 'Priority placement in Browse and the 6-spot Home showcase.',
+    slotCap: 4,
+    description: 'Move higher in Browse and become eligible for the Home showcase.',
   },
   spotlight: {
     id: 'spotlight',
     name: 'Spotlight',
     priceInr: 39,
+    durationHours: 72,
     durationLabel: '72 hours',
-    description: 'Top of Browse + 6-spot Home showcase + highlighted border.',
+    slotCap: 3,
+    description: 'Get top-tier Browse placement and a featured spot on Home.',
   },
 };
 
@@ -32,6 +38,50 @@ export const BOOST_PLAN_PRIORITY = {
   quick: 1,
   urgent: 0,
 };
+
+const MAX_EXTENSION_BASE_MS = 23 * 24 * 60 * 60 * 1000;
+
+/**
+ * Computes exact projected expiry timestamp matching backend activation & SQL extension rules.
+ */
+export function getProjectedBoostExpiry(listing, planId, nowMs = Date.now()) {
+  const plan = BOOST_PLANS[planId];
+  if (!plan) return null;
+  const active = getActiveBoostInfo(listing, nowMs);
+  const isSamePlanRenewal = Boolean(active.isActive && active.tier === plan.id && Number.isFinite(active.boostedUntilMs));
+  const isCappedExtension = isSamePlanRenewal && active.boostedUntilMs > nowMs + MAX_EXTENSION_BASE_MS;
+  const baseMs = isSamePlanRenewal
+    ? Math.min(active.boostedUntilMs, nowMs + MAX_EXTENSION_BASE_MS)
+    : nowMs;
+  return {
+    isActive: active.isActive,
+    currentTier: active.tier,
+    currentUntilMs: active.boostedUntilMs,
+    isSamePlanRenewal,
+    isPlanChange: Boolean(active.isActive && active.tier !== plan.id),
+    isCappedExtension,
+    projectedUntilMs: baseMs + plan.durationHours * 60 * 60 * 1000,
+  };
+}
+
+/**
+ * Fetches live category boost slot availability from Cloudflare Pages /api/razorpay/availability.
+ */
+export async function fetchBoostPlanAvailability(listing) {
+  if (!listing?.id && !listing?.category) return null;
+  const params = new URLSearchParams();
+  if (listing?.id) params.set('listingId', String(listing.id));
+  if (listing?.category) params.set('category', String(listing.category));
+  const res = await fetchWithTimeout(`/api/razorpay/availability?${params.toString()}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  }, 6000);
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || !payload?.ok) {
+    throw new Error(payload?.error || 'Could not check category availability.');
+  }
+  return payload;
+}
 
 /**
  * Evaluates whether a listing currently has an active, non-expired paid boost.
@@ -232,7 +282,7 @@ export async function verifyBoostPayment(pendingPayload, { retries = 1, fallback
 /**
  * Starts Razorpay checkout for a listing boost via /api/razorpay/create-order & verify-payment.
  */
-export async function startBoostCheckout({ listing, planId, user, onSuccess, onError, onDismiss }) {
+export async function startBoostCheckout({ listing, planId, user, onSuccess, onError, onDismiss, onStageChange }) {
   let settled = false;
   let handlerCalled = false;
   let paymentFailed = false;
@@ -271,7 +321,9 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
     const resolvedOrderId = orderPayload?.order_id || orderPayload?.orderId;
     const resolvedKeyId = orderPayload?.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID;
     if (!orderRes.ok || !resolvedOrderId || !resolvedKeyId) {
-      throw new Error(orderPayload?.error || 'Could not initialize payment order.');
+      const orderErr = new Error(orderPayload?.error || 'Could not initialize payment order.');
+      orderErr.status = orderRes.status;
+      throw orderErr;
     }
 
     const plan = BOOST_PLANS[planId];
@@ -312,11 +364,12 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
           planId,
         };
         try {
+          onStageChange?.('verifying');
           const verifyPayload = await verifyBoostPayment(pendingPayload, {
             retries: 1,
             fallbackAccessToken: accessToken,
           });
-          onSuccess?.(verifyPayload);
+          onSuccess?.(verifyPayload, pendingPayload);
         } catch (verifyErr) {
           onError?.(verifyErr);
         }
@@ -332,6 +385,7 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
     });
 
     try {
+      onStageChange?.('checkout');
       rzp.open();
     } catch (openErr) {
       throw new Error(openErr?.message || 'Unable to open Razorpay Checkout window.');

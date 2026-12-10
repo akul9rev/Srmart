@@ -2060,6 +2060,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
           listing={publishedItem}
           user={currentUser}
           onClose={() => setBoostPublishedModalOpen(false)}
+          onViewListing={(url) => handleNav(url)}
           onBoostSuccess={(payload, plan) => {
             const boostTier = payload?.boostTier || plan?.id;
             const boostedUntil = payload?.boostedUntil || null;

@@ -1400,6 +1400,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         listing={product}
         user={currentUser}
         onClose={() => setBoostModalOpen(false)}
+        onViewListing={() => setBoostModalOpen(false)}
         onBoostSuccess={(payload, plan) => {
           const boostTier = payload?.boostTier || plan?.id;
           const boostedUntil = payload?.boostedUntil || null;

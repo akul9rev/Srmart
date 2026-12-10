@@ -2250,10 +2250,14 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         listing={boostModalItem}
         user={currentUser}
         onClose={() => setBoostModalItem(null)}
+        onViewListing={(url) => handleNav(url)}
         onBoostSuccess={(payload, plan) => {
           const targetId = boostModalItem?.id || payload?.listingId;
           const boostTier = payload?.boostTier || plan?.id;
           const boostedUntil = payload?.boostedUntil || null;
+          setBoostModalItem((prev) =>
+            prev ? { ...prev, boost_tier: boostTier, boosted_until: boostedUntil } : prev
+          );
           if (targetId && typeof applyListingBoost === 'function') {
             applyListingBoost(targetId, { boostTier, boostedUntil });
           }
