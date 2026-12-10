@@ -221,84 +221,71 @@ select.text-white:-webkit-autofill {
   transition: background-color 5000s ease-in-out 0s;
 }
 
-/* Boost Placement Preview Animations (GPU transform/opacity only) */
-@keyframes quickFeedTrackScroll {
-  0%, 16% {
-    transform: translate3d(0, calc((var(--card-h, 74px) + var(--g, 8px)) * -2), 0);
+/* Boost Placement Preview Animations (100% GPU compositor transform/opacity) */
+@keyframes quickViewportCycle {
+  0%, 84% {
     opacity: 1;
   }
-  56%, 86% {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-  91% {
-    transform: translate3d(0, 0, 0);
+  90%, 94% {
     opacity: 0;
   }
-  93% {
-    transform: translate3d(0, calc((var(--card-h, 74px) + var(--g, 8px)) * -2), 0);
-    opacity: 0;
-  }
-  98%, 100% {
-    transform: translate3d(0, calc((var(--card-h, 74px) + var(--g, 8px)) * -2), 0);
+  99%, 100% {
     opacity: 1;
   }
 }
 
-@keyframes quickGridClimb {
-  0%, 16% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc((var(--card-h, 74px) + var(--g, 8px)) * 3), 0) scale(0.98);
-    border-color: rgba(255, 255, 255, 0.16);
-    background-color: #171914;
-    box-shadow: none;
+@keyframes quickTrackRocket {
+  0%, 14% {
+    transform: translate3d(0, calc((var(--card-h, 74px) + var(--g, 8px)) * -5), 0);
   }
-  34% {
-    transform: translate3d(calc(100% + var(--g, 8px)), calc((var(--card-h, 74px) + var(--g, 8px)) * 1.5), 0) scale(1.03);
-    border-color: #70D100;
-    background-color: #1c2712;
-    box-shadow: 0 10px 26px rgba(112, 209, 0, 0.3);
-  }
-  56%, 91% {
-    transform: translate3d(0, 0, 0) scale(1);
-    border-color: #70D100;
-    background-color: #182211;
-    box-shadow: 0 0 20px rgba(112, 209, 0, 0.24);
+  52%, 91% {
+    transform: translate3d(0, 0, 0);
   }
   93%, 100% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc((var(--card-h, 74px) + var(--g, 8px)) * 3), 0) scale(0.98);
-    border-color: rgba(255, 255, 255, 0.16);
-    background-color: #171914;
-    box-shadow: none;
+    transform: translate3d(0, calc((var(--card-h, 74px) + var(--g, 8px)) * -5), 0);
   }
 }
 
-@keyframes quickGridPeerLeft {
-  0%, 16% {
-    transform: translate3d(calc(-100% - var(--g, 8px)), 0, 0);
-    opacity: 0.72;
+@keyframes quickCardRocket {
+  0%, 14% {
+    transform: translate3d(0, calc(var(--card-h, 74px) + var(--g, 8px)), 0);
   }
-  56%, 91% {
+  52%, 91% {
     transform: translate3d(0, 0, 0);
-    opacity: 0.54;
   }
   93%, 100% {
-    transform: translate3d(calc(-100% - var(--g, 8px)), 0, 0);
-    opacity: 0.72;
+    transform: translate3d(0, calc(var(--card-h, 74px) + var(--g, 8px)), 0);
   }
 }
 
-@keyframes quickGridPeerWrap {
-  0%, 16% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc((var(--card-h, 74px) + var(--g, 8px)) * -1), 0);
-    opacity: 0.72;
+@keyframes quickCardActiveFade {
+  0%, 13% {
+    opacity: 0;
   }
-  56%, 91% {
-    transform: translate3d(0, 0, 0);
-    opacity: 0.54;
+  24%, 91% {
+    opacity: 1;
   }
   93%, 100% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc((var(--card-h, 74px) + var(--g, 8px)) * -1), 0);
-    opacity: 0.72;
+    opacity: 0;
+  }
+}
+
+@keyframes quickRocketTrail {
+  0%, 13% {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  22% {
+    opacity: 0.95;
+    transform: scaleY(1.15);
+  }
+  48% {
+    opacity: 0;
+    transform: scaleY(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.2);
   }
 }
 
@@ -353,23 +340,29 @@ select.text-white:-webkit-autofill {
   }
 }
 
-.animate-quick-track {
-  animation: quickFeedTrackScroll 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  will-change: transform, opacity;
+.animate-quick-viewport {
+  animation: quickViewportCycle 4.2s ease-in-out infinite;
+  will-change: opacity;
 }
 
-.animate-quick-climb {
-  animation: quickGridClimb 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+.animate-quick-track {
+  animation: quickTrackRocket 4.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   will-change: transform;
 }
 
-.animate-quick-peer-left {
-  animation: quickGridPeerLeft 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  will-change: transform, opacity;
+.animate-quick-card {
+  animation: quickCardRocket 4.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform;
 }
 
-.animate-quick-peer-wrap {
-  animation: quickGridPeerWrap 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+.animate-quick-glow {
+  animation: quickCardActiveFade 4.2s ease-out infinite;
+  will-change: opacity;
+}
+
+.animate-quick-trail {
+  animation: quickRocketTrail 4.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  transform-origin: top center;
   will-change: transform, opacity;
 }
 
@@ -388,15 +381,22 @@ select.text-white:-webkit-autofill {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-quick-viewport,
   .animate-quick-track,
-  .animate-quick-climb,
-  .animate-quick-peer-left,
-  .animate-quick-peer-wrap,
+  .animate-quick-card,
+  .animate-quick-glow,
+  .animate-quick-trail,
   .animate-spotlight-card,
   .animate-spotlight-beam,
   .animate-urgent-highlight {
     animation: none !important;
     transform: none !important;
+  }
+  .animate-quick-glow {
+    opacity: 1 !important;
+  }
+  .animate-quick-trail {
+    opacity: 0 !important;
   }
 }
 
