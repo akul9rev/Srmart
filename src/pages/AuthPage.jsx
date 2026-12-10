@@ -199,17 +199,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
     return 0;
   };
 
-  const [clockTick, setClockTick] = useState(0);
-  const needsCountdownTick = Boolean(isForgotPassword || unconfirmedEmailPending || isRegister);
-  useEffect(() => {
-    if (!needsCountdownTick) return;
-    const timer = setInterval(() => {
-      if (typeof document === 'undefined' || !document.hidden) {
-        setClockTick((t) => (t + 1) % 1000000);
-      }
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [needsCountdownTick]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingAuthRef = useRef(false);
   const isResendingVerificationRef = useRef(false);
@@ -411,6 +400,17 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [resendNotice, setResendNotice] = useState('');
   const [rateLimitSyncTick, setRateLimitSyncTick] = useState(0);
+  const [clockTick, setClockTick] = useState(0);
+  const needsCountdownTick = Boolean(isForgotPassword || unconfirmedEmailPending || isRegister);
+  useEffect(() => {
+    if (!needsCountdownTick) return;
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        setClockTick((t) => (t + 1) % 1000000);
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [needsCountdownTick]);
 
 
   // Cross-device synchronization for resend / recovery limits between mobile and PC (debounced to avoid egress spam while typing)
