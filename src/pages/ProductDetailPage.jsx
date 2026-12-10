@@ -1746,15 +1746,26 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   if (!activeBoost.isActive) return null;
                   return (
                     <span
-                      className={`px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[10px] lg:text-[11px] font-bold uppercase tracking-wider border ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[10px] lg:text-[11px] font-bold uppercase tracking-wider border ${
                         activeBoost.tier === 'urgent'
-                          ? 'bg-amber-400/20 text-amber-300 border-amber-400/40'
+                          ? 'bg-amber-400/20 text-amber-300 border-amber-400/50 shadow-[0_0_12px_rgba(251,191,36,0.18)]'
                           : activeBoost.tier === 'spotlight'
-                            ? 'bg-gradient-to-r from-[#70D100]/25 to-amber-400/25 text-[#70D100] border-[#70D100]/50'
-                            : 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/40'
+                            ? 'bg-gradient-to-r from-[#70D100]/25 via-[#70D100]/15 to-amber-400/25 text-amber-200 border-[#70D100]/65 shadow-[0_0_14px_rgba(112,209,0,0.22)]'
+                            : 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/50 shadow-[0_0_12px_rgba(112,209,0,0.18)]'
                       }`}
                     >
-                      {activeBoost.tier === 'urgent' ? 'Urgent' : activeBoost.tier === 'spotlight' ? 'Spotlight' : 'Boosted'}
+                      {activeBoost.tier === 'urgent' ? (
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" aria-hidden="true" />
+                      ) : activeBoost.tier === 'spotlight' ? (
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="text-[#70D100]" aria-hidden="true">
+                          <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
+                        </svg>
+                      ) : (
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="text-[#70D100]" aria-hidden="true">
+                          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                        </svg>
+                      )}
+                      <span>{activeBoost.tier === 'urgent' ? 'Urgent' : activeBoost.tier === 'spotlight' ? 'Spotlight' : 'Boosted'}</span>
                     </span>
                   );
                 })()}
