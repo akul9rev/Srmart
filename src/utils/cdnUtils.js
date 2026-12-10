@@ -24,7 +24,11 @@ export function getOptimizedImageUrl(url) {
 
   try {
     const parsed = new URL(url);
-    if (parsed.hostname.endsWith('.supabase.co') && (parsed.pathname.includes('/storage/v1/object/public/') || parsed.pathname.includes('/storage/v1/render/image/public/'))) {
+    const isProxyableHost =
+      parsed.hostname.endsWith('.supabase.co') ||
+      parsed.hostname === 'srmart.pages.dev' ||
+      parsed.hostname.endsWith('.srmart.pages.dev');
+    if (isProxyableHost && (parsed.pathname.includes('/storage/v1/object/public/') || parsed.pathname.includes('/storage/v1/render/image/public/'))) {
       const cleanCdn = cdnBase.replace(/\/+$/, '');
       const isRenderPath = parsed.pathname.includes('/storage/v1/render/image/public/');
       let cleanSearch = '';

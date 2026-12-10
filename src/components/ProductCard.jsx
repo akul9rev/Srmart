@@ -96,24 +96,28 @@ function ProductCardComponent({
     product?.specifications?.coverViewImages?.['0'] ||
     null;
 
+  const rawFirstGallery = product?.images?.[0];
   const rawFallback =
     product?.cover_image_url ||
     product?.coverImage ||
     product?.specifications?.coverImage ||
-    (product?.images && product?.images[0]) ||
+    rawFirstGallery ||
     product?.cover_image ||
     product?.specifications?.cover_image ||
     product?.image;
 
   const rawPrimary = rawCoverView || rawFallback;
+  const resolvedPrimary = typeof rawPrimary === 'string' ? rawPrimary : (rawPrimary?.image_url || '/images/placeholder.svg');
+  const resolvedFallbackCandidate = typeof rawFallback === 'string' ? rawFallback : (rawFallback?.image_url || '');
+  const resolvedGalleryCandidate = typeof rawFirstGallery === 'string' ? rawFirstGallery : (rawFirstGallery?.image_url || '');
+  const rawSecondaryFallback =
+    (resolvedFallbackCandidate && resolvedFallbackCandidate !== resolvedPrimary ? resolvedFallbackCandidate : '') ||
+    (resolvedGalleryCandidate && resolvedGalleryCandidate !== resolvedPrimary ? resolvedGalleryCandidate : '') ||
+    resolvedFallbackCandidate ||
+    '/images/placeholder.svg';
 
-  const displayImage = getOptimizedImageUrl(
-    typeof rawPrimary === 'string' ? rawPrimary : (rawPrimary?.image_url || '/images/placeholder.svg')
-  );
-
-  const fallbackUrl = getOptimizedImageUrl(
-    typeof rawFallback === 'string' ? rawFallback : (rawFallback?.image_url || '/images/placeholder.svg')
-  );
+  const displayImage = getOptimizedImageUrl(resolvedPrimary);
+  const fallbackUrl = getOptimizedImageUrl(rawSecondaryFallback);
 
   const sellerId = product?.seller_id || product?.seller?.id;
   const cachedProfile = sellerId ? getCachedProfile(sellerId) : null;
