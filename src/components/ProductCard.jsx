@@ -202,14 +202,14 @@ function ProductCardComponent({
         if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
       }}
       onClick={handleClick}
-      className={`group relative rounded-[16px] md:rounded-[22px] bg-[#171914] p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
+      className={`group relative rounded-[16px] md:rounded-[22px] p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
         isSpotlight
-          ? 'border-[1.5px] border-[#70D100]/80 ring-1 ring-[#70D100]/20 shadow-[0_8px_28px_rgba(112,209,0,0.18)] md:hover:border-[#84f011] md:hover:shadow-[0_14px_36px_rgba(112,209,0,0.28)]'
+          ? 'bg-[#151a12] border border-[#70D100]/80 shadow-[inset_0_1px_0_0_rgba(163,255,68,0.35),0_10px_32px_rgba(112,209,0,0.18)] md:hover:border-[#84f011] md:hover:shadow-[inset_0_1px_0_0_rgba(163,255,68,0.5),0_16px_40px_rgba(112,209,0,0.28)]'
           : isQuickBoost
-            ? 'border border-[#70D100]/45 shadow-[0_6px_20px_rgba(112,209,0,0.10)] md:hover:border-[#70D100]/80 md:hover:shadow-[0_12px_28px_rgba(112,209,0,0.20)]'
+            ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85 md:hover:shadow-[inset_0_1px_0_0_rgba(112,209,0,0.35),0_12px_30px_rgba(112,209,0,0.22)]'
             : isUrgentBoost
-              ? 'border border-amber-400/45 shadow-[0_6px_18px_rgba(251,191,36,0.08)] md:hover:border-amber-300/75 md:hover:shadow-[0_12px_26px_rgba(251,191,36,0.16)]'
-              : 'border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
+              ? 'bg-[#181713] border border-amber-400/50 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.22),0_6px_20px_rgba(251,191,36,0.09)] md:hover:border-amber-300/80 md:hover:shadow-[inset_0_1px_0_0_rgba(251,191,36,0.35),0_12px_28px_rgba(251,191,36,0.18)]'
+              : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
       } ${isUnavailable ? "cursor-default opacity-75" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`}
     >
       {/* Radial Ambient Glow on Hover */}
@@ -265,7 +265,7 @@ function ProductCardComponent({
                 isUrgentBoost
                   ? 'bg-amber-400 text-black border border-amber-200/70 shadow-[0_4px_14px_rgba(251,191,36,0.35)]'
                   : isSpotlight
-                    ? 'bg-[#0b0e08]/85 backdrop-blur-md text-[#70D100] border border-[#70D100]/75 shadow-[0_4px_16px_rgba(112,209,0,0.28)]'
+                    ? 'bg-black/80 backdrop-blur-md text-white border border-[#70D100]/75 shadow-[0_4px_16px_rgba(112,209,0,0.28)]'
                     : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
               }`}
             >

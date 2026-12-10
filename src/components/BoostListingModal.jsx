@@ -203,52 +203,52 @@ export default function BoostListingModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="boost-listing-modal-title"
-      className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 animate-fadeIn overflow-y-auto"
+      className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn overflow-y-auto"
       onClick={() => {
         if (!submittingRef.current && !isProcessing) onClose?.();
       }}
     >
       <div
-        className="relative bg-[#0d0f0b] text-white border border-white/15 rounded-[22px] sm:rounded-[26px] p-3.5 sm:p-5 max-w-4xl w-full shadow-[0_24px_80px_rgba(0,0,0,0.85)] space-y-3 my-auto max-h-[96dvh] overflow-y-auto"
+        className="relative bg-[#0b0d09] text-white border border-white/15 rounded-[20px] sm:rounded-[26px] p-3.5 sm:p-5 max-w-4xl w-full shadow-[0_24px_80px_rgba(0,0,0,0.88),inset_0_1px_0_0_rgba(255,255,255,0.08)] space-y-2.5 sm:space-y-3.5 my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Compact Header + Selected Listing Chip */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3">
+        {/* Single Compact Header Bar + Selected Listing Chip */}
+        <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-[#70D100]/15 border border-[#70D100]/40 text-[#70D100] flex items-center justify-center shrink-0">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#70D100]/15 border border-[#70D100]/40 text-[#70D100] flex items-center justify-center shrink-0">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
               </svg>
             </span>
             <div className="min-w-0">
-              <h3 id="boost-listing-modal-title" className="font-unica text-lg sm:text-xl text-white uppercase tracking-wider leading-none">
-                {activeBoost.isActive ? 'Upgrade or Renew Boost' : 'Boost Listing'}
+              <h3 id="boost-listing-modal-title" className="font-unica text-base sm:text-xl text-white uppercase tracking-wider leading-none">
+                {activeBoost.isActive ? 'Upgrade or Renew Boost' : 'Boost Your Listing'}
               </h3>
-              <p className="text-[11px] text-white/50 mt-0.5 truncate">
-                Get seen first by SRM buyers on Home &amp; Browse
+              <p className="text-[10.5px] sm:text-[11px] text-white/50 mt-0.5 truncate">
+                Get seen first by verified SRM buyers
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 ml-auto">
-            <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#151812] border border-white/10 max-w-[260px]">
+          <div className="flex items-center gap-2 ml-auto shrink-0">
+            <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/10 max-w-[260px]">
               <img
                 src={getOptimizedImageUrl(thumbRaw)}
                 alt={listing.title || 'Listing'}
-                className="w-6 h-6 rounded-full object-cover border border-white/15 shrink-0"
+                className="w-5 h-5 rounded-full object-cover border border-white/15 shrink-0"
                 onError={(e) => {
                   e.currentTarget.onerror = null;
                   e.currentTarget.src = '/images/placeholder.svg';
                 }}
               />
-              <span className="text-xs text-white/85 font-medium truncate">{listing.title}</span>
+              <span className="text-[11.5px] text-white/90 font-medium truncate">{listing.title}</span>
               <span className="text-xs font-unica text-[#70D100] shrink-0">
                 ₹{(Number.isFinite(Number(listing.price)) ? Number(listing.price) : 0).toLocaleString('en-IN')}
               </span>
             </div>
 
             {activeBoost.isActive && (
-              <span className="px-2.5 py-1 rounded-full bg-[#70D100]/12 border border-[#70D100]/35 text-[10px] text-[#70D100] font-semibold shrink-0">
+              <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#70D100]/12 border border-[#70D100]/35 text-[9.5px] sm:text-[10px] text-[#70D100] font-semibold">
                 {activeBoost.plan.name} active
               </span>
             )}
@@ -269,9 +269,9 @@ export default function BoostListingModal({
           </div>
         </div>
 
-        {/* Horizontal 3-Column Pricing Plan Grid (Fits Without Scroll on Desktop/Laptop) */}
+        {/* Claude / OpenAI Horizontal Pricing Columns (Zero Scroll on Desktop & Mobile) */}
         <div
-          className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3 items-stretch"
+          className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-3 items-stretch"
           role="radiogroup"
           aria-label="Select a boost plan"
           onKeyDown={(e) => {
@@ -303,30 +303,30 @@ export default function BoostListingModal({
                   setSelectedPlanId(plan.id);
                   if (errorMsg) setErrorMsg('');
                 }}
-                className={`group relative flex flex-col justify-between text-left rounded-2xl p-3 sm:p-4 border transition-all duration-150 cursor-pointer ${
+                className={`group relative flex flex-col justify-between text-left rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border transition-all duration-150 cursor-pointer ${
                   selected
                     ? isUrgentTier
-                      ? 'bg-[#171611] border-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.14)]'
+                      ? 'bg-gradient-to-b from-amber-500/[0.08] to-white/[0.02] border-amber-400 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.35),0_8px_24px_rgba(251,191,36,0.14)]'
                       : isSpotlightTier
-                        ? 'bg-[#131810] border-[#70D100] ring-1 ring-[#70D100]/30 shadow-[0_0_28px_rgba(112,209,0,0.18)]'
-                        : 'bg-[#131810] border-[#70D100] shadow-[0_0_24px_rgba(112,209,0,0.16)]'
+                        ? 'bg-gradient-to-b from-[#70D100]/[0.11] to-white/[0.02] border-[#70D100] shadow-[inset_0_1px_0_0_rgba(163,255,68,0.4),0_10px_28px_rgba(112,209,0,0.18)]'
+                        : 'bg-gradient-to-b from-[#70D100]/[0.09] to-white/[0.02] border-[#70D100] shadow-[inset_0_1px_0_0_rgba(112,209,0,0.35),0_8px_24px_rgba(112,209,0,0.16)]'
                     : isPopular
-                      ? 'bg-[#131611] border-white/20 hover:border-[#70D100]/60'
-                      : 'bg-[#121410] border-white/10 hover:border-white/25'
+                      ? 'bg-white/[0.035] border-white/20 hover:border-[#70D100]/55 hover:bg-white/[0.05]'
+                      : 'bg-white/[0.02] border-white/10 hover:border-white/25 hover:bg-white/[0.04]'
                 }`}
               >
-                <div className="space-y-2.5 w-full">
-                  {/* Tier Label + Badge */}
+                <div className="space-y-1.5 md:space-y-2.5 w-full">
+                  {/* Top Row: Eyebrow + Badge */}
                   <div className="flex items-center justify-between gap-1.5">
                     <span
-                      className={`text-[10px] font-bold uppercase tracking-widest ${
+                      className={`text-[9.5px] sm:text-[10px] font-bold uppercase tracking-widest ${
                         isUrgentTier ? 'text-amber-300' : 'text-[#70D100]'
                       }`}
                     >
                       {meta.eyebrow}
                     </span>
                     <span
-                      className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shrink-0 ${
+                      className={`text-[8.5px] sm:text-[9px] px-1.5 sm:px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shrink-0 ${
                         isPopular
                           ? 'bg-[#70D100] text-black'
                           : isSpotlightTier
@@ -338,62 +338,62 @@ export default function BoostListingModal({
                     </span>
                   </div>
 
-                  {/* Plan Title + Inline Price */}
+                  {/* Plan Name + Price (Compact horizontal on mobile, clean Claude/OpenAI stack on desktop) */}
                   <div className="flex items-baseline justify-between gap-2 md:block">
-                    <h4 className="text-sm sm:text-base font-bold text-white tracking-tight">
+                    <h4 className="text-sm sm:text-base font-semibold text-white tracking-tight">
                       {plan.name}
                     </h4>
-                    <div className="md:mt-1 flex items-baseline gap-1.5">
+                    <div className="md:mt-1 flex items-baseline gap-1 shrink-0">
                       <span
-                        className={`font-unica text-2xl sm:text-3xl leading-none ${
-                          isUrgentTier ? 'text-amber-300' : 'text-[#70D100]'
+                        className={`text-xl sm:text-3xl font-bold tracking-tight tabular-nums leading-none ${
+                          isUrgentTier ? 'text-amber-300' : 'text-white'
                         }`}
                       >
                         ₹{plan.priceInr}
                       </span>
-                      <span className="text-[11px] text-white/50 font-medium">
+                      <span className="text-[10.5px] sm:text-[11px] text-white/45 font-medium">
                         {meta.period}
                       </span>
                     </div>
                   </div>
 
-                  {/* Compact Perks Checklist */}
-                  <ul className="space-y-1.5 pt-2.5 border-t border-white/10">
+                  {/* Perks List (Ultra-compact 1-row tags on small mobile, clean checkmark list on desktop) */}
+                  <p className="md:hidden text-[10.5px] text-white/65 truncate">
+                    {meta.perks.join(' · ')}
+                  </p>
+
+                  <ul className="hidden md:block space-y-1.5 pt-2.5 border-t border-white/10">
                     {meta.perks.map((perk) => (
-                      <li key={perk} className="flex items-center gap-1.5 text-[11px] sm:text-xs text-white/80 leading-tight">
-                        <svg
-                          width="13"
-                          height="13"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className={`shrink-0 ${
-                            isUrgentTier ? 'text-amber-400' : 'text-[#70D100]'
+                      <li key={perk} className="flex items-center gap-2 text-[11.5px] text-white/80 leading-tight">
+                        <span
+                          className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                            isUrgentTier
+                              ? 'bg-amber-400/15 text-amber-300'
+                              : 'bg-[#70D100]/15 text-[#70D100]'
                           }`}
                           aria-hidden="true"
                         >
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        </span>
                         <span>{perk}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                {/* Selection Indicator Pill */}
+                {/* Inside-Card Claude/OpenAI Action Pill (Desktop) */}
                 <div
-                  className={`mt-3 w-full py-1.5 px-2.5 rounded-xl text-center text-[10px] font-bold uppercase tracking-wider transition-all border ${
+                  className={`hidden md:block mt-3 w-full py-1.5 px-2.5 rounded-lg text-center text-[10.5px] font-semibold tracking-wide transition-all border ${
                     selected
                       ? isUrgentTier
-                        ? 'bg-amber-400 text-black border-amber-300'
-                        : 'bg-[#70D100] text-black border-[#70D100]'
-                      : 'bg-white/5 text-white/65 border-white/10 group-hover:bg-white/10 group-hover:text-white'
+                        ? 'bg-amber-400 text-black border-amber-300 shadow-xs'
+                        : 'bg-[#70D100] text-black border-[#70D100] shadow-xs'
+                      : 'bg-white/[0.04] text-white/70 border-white/10 group-hover:bg-white/[0.09] group-hover:text-white'
                   }`}
                 >
-                  {selected ? `✓ Selected • ₹${plan.priceInr}` : `Choose ${plan.name}`}
+                  {selected ? `Selected • ₹${plan.priceInr}` : `Choose ${plan.name}`}
                 </div>
               </button>
             );
@@ -401,35 +401,35 @@ export default function BoostListingModal({
         </div>
 
         {pendingVerification && (
-          <div className="p-2.5 px-3.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs text-amber-200 leading-snug flex flex-wrap items-center justify-between gap-2">
+          <div className="p-2 px-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-[11px] text-amber-200 leading-snug flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-amber-300">Payment received — verification pending</span>
-            <span className="text-[11px] text-amber-100/80 font-mono">
+            <span className="text-[10.5px] text-amber-100/80 font-mono">
               {pendingVerification.razorpay_payment_id} (tap Retry Verification without paying twice)
             </span>
           </div>
         )}
 
         {errorMsg && (
-          <div role="alert" className="p-2.5 px-3.5 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-200 leading-snug">
+          <div role="alert" className="p-2 px-3 rounded-xl bg-red-500/15 border border-red-500/40 text-[11px] text-red-200 leading-snug">
             {errorMsg}
           </div>
         )}
 
         {activeBoost.isActive && TIER_RANK[selectedPlan.id] <= TIER_RANK[activeBoost.tier] && (
-          <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2 leading-snug">
+          <p className="text-[10.5px] text-amber-300/90 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-1.5 leading-snug">
             {TIER_RANK[selectedPlan.id] === TIER_RANK[activeBoost.tier]
-              ? `Active ${activeBoost.plan.name} detected — purchasing again extends its expiry from your current end time.`
+              ? `Active ${activeBoost.plan.name} detected — renewing extends expiry from your current end time.`
               : `Your active ${activeBoost.plan.name} perks stay active — selecting ${selectedPlan.name} extends duration without downgrading priority.`}
           </p>
         )}
 
         {/* Compact Footer Action Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-white/10">
-          <p className="text-[10.5px] text-white/45">
-            Secured by Razorpay · Instant activation · Non-refundable once applied.
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-white/10">
+          <p className="text-[10px] sm:text-[10.5px] text-white/45">
+            Secured by Razorpay (UPI, Cards, NetBanking) · Instant activation · Non-refundable.
           </p>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <div className="flex items-center justify-end gap-2 shrink-0">
             {pendingVerification && (
               <button
                 type="button"
@@ -441,7 +441,7 @@ export default function BoostListingModal({
                 }}
                 className="px-3 py-2 rounded-full text-white/55 hover:text-white bg-white/5 hover:bg-white/10 font-semibold uppercase text-[10px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
               >
-                Discard Pending
+                Discard
               </button>
             )}
             <button
@@ -452,7 +452,7 @@ export default function BoostListingModal({
                 setIsProcessing(false);
                 onClose?.();
               }}
-              className="px-4 py-2 rounded-full text-white/75 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+              className="px-4 py-2 rounded-full text-white/75 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[10.5px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
             >
               {canForceCancel ? 'Cancel Wait' : 'Cancel'}
             </button>
@@ -460,7 +460,7 @@ export default function BoostListingModal({
               type="button"
               disabled={isProcessing}
               onClick={handleCheckout}
-              className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 ${
+              className={`px-5 py-2 font-bold uppercase text-[10.5px] tracking-wider rounded-full transition-all cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 ${
                 selectedPlan.id === 'urgent' && !pendingVerification
                   ? 'bg-amber-400 hover:bg-amber-300 text-black'
                   : 'bg-[#70D100] hover:bg-[#7ce600] text-black'
@@ -471,7 +471,7 @@ export default function BoostListingModal({
                   ? (pendingVerification ? 'Verifying...' : 'Opening Checkout...')
                   : pendingVerification
                     ? 'Retry Verification'
-                    : `Pay ₹${selectedPlan.priceInr} & Activate`}
+                    : `Pay ₹${selectedPlan.priceInr} & Boost →`}
               </span>
             </button>
           </div>
