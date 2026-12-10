@@ -222,71 +222,82 @@ select.text-white:-webkit-autofill {
 }
 
 /* Boost Placement Preview Animations (GPU transform/opacity only) */
-@keyframes quickGridClimb {
-  0%, 10% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(100% + var(--g, 8px)), 0) scale(0.97);
-    border-color: rgba(255, 255, 255, 0.14);
-    background-color: #171914;
-    box-shadow: none;
-    opacity: 0.85;
-  }
-  18% {
-    transform: translate3d(calc(80% + var(--g, 8px)), calc(40% + var(--g, 8px) * 0.4), 0) scale(1.06);
-    border-color: #70D100;
-    background-color: #1d2913;
-    box-shadow: 0 12px 28px rgba(112, 209, 0, 0.34);
+@keyframes quickFeedTrackScroll {
+  0%, 16% {
+    transform: translate3d(0, calc((var(--card-h, 74px) + var(--g, 8px)) * -2), 0);
     opacity: 1;
   }
-  25%, 83% {
+  56%, 86% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  91% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  93% {
+    transform: translate3d(0, calc((var(--card-h, 74px) + var(--g, 8px)) * -2), 0);
+    opacity: 0;
+  }
+  98%, 100% {
+    transform: translate3d(0, calc((var(--card-h, 74px) + var(--g, 8px)) * -2), 0);
+    opacity: 1;
+  }
+}
+
+@keyframes quickGridClimb {
+  0%, 16% {
+    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc((var(--card-h, 74px) + var(--g, 8px)) * 3), 0) scale(0.98);
+    border-color: rgba(255, 255, 255, 0.16);
+    background-color: #171914;
+    box-shadow: none;
+  }
+  34% {
+    transform: translate3d(calc(100% + var(--g, 8px)), calc((var(--card-h, 74px) + var(--g, 8px)) * 1.5), 0) scale(1.03);
+    border-color: #70D100;
+    background-color: #1c2712;
+    box-shadow: 0 10px 26px rgba(112, 209, 0, 0.3);
+  }
+  56%, 91% {
     transform: translate3d(0, 0, 0) scale(1);
     border-color: #70D100;
     background-color: #182211;
     box-shadow: 0 0 20px rgba(112, 209, 0, 0.24);
-    opacity: 1;
   }
-  91% {
-    transform: translate3d(0, 0, 0) scale(0.96);
-    opacity: 0.2;
-  }
-  95% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(100% + var(--g, 8px)), 0) scale(0.96);
-    opacity: 0.2;
-  }
-  100% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(100% + var(--g, 8px)), 0) scale(0.97);
-    border-color: rgba(255, 255, 255, 0.14);
+  93%, 100% {
+    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc((var(--card-h, 74px) + var(--g, 8px)) * 3), 0) scale(0.98);
+    border-color: rgba(255, 255, 255, 0.16);
     background-color: #171914;
     box-shadow: none;
-    opacity: 0.85;
   }
 }
 
 @keyframes quickGridPeerLeft {
-  0%, 10% {
+  0%, 16% {
     transform: translate3d(calc(-100% - var(--g, 8px)), 0, 0);
     opacity: 0.72;
   }
-  24%, 83% {
+  56%, 91% {
     transform: translate3d(0, 0, 0);
-    opacity: 0.52;
+    opacity: 0.54;
   }
-  92%, 100% {
+  93%, 100% {
     transform: translate3d(calc(-100% - var(--g, 8px)), 0, 0);
     opacity: 0.72;
   }
 }
 
 @keyframes quickGridPeerWrap {
-  0%, 10% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(-100% - var(--g, 8px)), 0);
+  0%, 16% {
+    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc((var(--card-h, 74px) + var(--g, 8px)) * -1), 0);
     opacity: 0.72;
   }
-  24%, 83% {
+  56%, 91% {
     transform: translate3d(0, 0, 0);
-    opacity: 0.52;
+    opacity: 0.54;
   }
-  92%, 100% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(-100% - var(--g, 8px)), 0);
+  93%, 100% {
+    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc((var(--card-h, 74px) + var(--g, 8px)) * -1), 0);
     opacity: 0.72;
   }
 }
@@ -342,18 +353,23 @@ select.text-white:-webkit-autofill {
   }
 }
 
-.animate-quick-climb {
-  animation: quickGridClimb 3.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+.animate-quick-track {
+  animation: quickFeedTrackScroll 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform, opacity;
 }
 
+.animate-quick-climb {
+  animation: quickGridClimb 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
 .animate-quick-peer-left {
-  animation: quickGridPeerLeft 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: quickGridPeerLeft 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform, opacity;
 }
 
 .animate-quick-peer-wrap {
-  animation: quickGridPeerWrap 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: quickGridPeerWrap 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform, opacity;
 }
 
@@ -372,6 +388,7 @@ select.text-white:-webkit-autofill {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-quick-track,
   .animate-quick-climb,
   .animate-quick-peer-left,
   .animate-quick-peer-wrap,

@@ -614,34 +614,42 @@ export default function BoostListingModal({
                     <div className="space-y-1.5 sm:space-y-2" aria-hidden="true">
                       <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
                         <span>Browse Feed</span>
-                        <span className="text-[#70D100] font-medium">Jumps to #1</span>
+                        <span className="text-[#70D100] font-medium">Rises to #1</span>
                       </div>
-                      <div className="grid grid-cols-3 [--g:6px] sm:[--g:8px] gap-[var(--g)]">
-                        {/* Your box launches fast from slot #6 (bottom-right) to #1 (top-left) */}
-                        <div className="relative z-10 rounded-lg sm:rounded-xl bg-[#182211] border p-1.5 sm:p-2 h-[42px] sm:h-[74px] flex flex-col justify-between animate-quick-climb">
-                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
-                            #1 Boost
-                          </span>
-                          <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
-                            {listing.title || 'Your listing'}
-                          </span>
-                        </div>
-
-                        {[
-                          'animate-quick-peer-left',
-                          'animate-quick-peer-left',
-                          'animate-quick-peer-wrap',
-                          'animate-quick-peer-left',
-                          'animate-quick-peer-left',
-                        ].map((animClass, idx) => (
-                          <div
-                            key={idx}
-                            className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[42px] sm:h-[74px] flex flex-col justify-between ${animClass}`}
-                          >
-                            <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
-                            <span className="w-full h-1.5 rounded-full bg-white/10" />
+                      <div className="relative h-[90px] sm:h-[156px] overflow-hidden [--card-h:42px] sm:[--card-h:74px] [--g:6px] sm:[--g:8px]">
+                        <div className="grid grid-cols-3 gap-[var(--g)] animate-quick-track">
+                          {/* Your box starts way below at #12 (Row 4) and rises smoothly to #1 (Row 1) */}
+                          <div className="relative z-10 rounded-lg sm:rounded-xl bg-[#182211] border p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between animate-quick-climb">
+                            <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
+                              #1 Boost
+                            </span>
+                            <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
+                              {listing.title || 'Your listing'}
+                            </span>
                           </div>
-                        ))}
+
+                          {[
+                            'animate-quick-peer-left',
+                            'animate-quick-peer-left',
+                            'animate-quick-peer-wrap',
+                            'animate-quick-peer-left',
+                            'animate-quick-peer-left',
+                            'animate-quick-peer-wrap',
+                            'animate-quick-peer-left',
+                            'animate-quick-peer-left',
+                            'animate-quick-peer-wrap',
+                            'animate-quick-peer-left',
+                            'animate-quick-peer-left',
+                          ].map((animClass, idx) => (
+                            <div
+                              key={idx}
+                              className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between ${animClass}`}
+                            >
+                              <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
+                              <span className="w-full h-1.5 rounded-full bg-white/10" />
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   )}
