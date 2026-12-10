@@ -614,7 +614,7 @@ export default function BoostListingModal({
                     <div className="space-y-1 sm:space-y-1.5" aria-hidden="true">
                       <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
                         <span>Browse Feed</span>
-                        <span className="text-[#70D100] font-medium">Rockets to #1</span>
+                        <span className="text-[#70D100] font-medium">Rockets to the top</span>
                       </div>
                       <div className="h-[94px] sm:h-[156px] p-1 overflow-hidden [--card-h:40px] sm:[--card-h:70px] [--g:6px] sm:[--g:8px] animate-quick-viewport">
                         <div className="relative h-full">
