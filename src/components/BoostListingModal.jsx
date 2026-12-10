@@ -209,22 +209,22 @@ export default function BoostListingModal({
       }}
     >
       <div
-        className="relative bg-[#0b0d09] text-white border border-white/15 rounded-[20px] sm:rounded-[26px] p-3.5 sm:p-5 max-w-4xl w-full shadow-[0_24px_80px_rgba(0,0,0,0.88),inset_0_1px_0_0_rgba(255,255,255,0.08)] space-y-2.5 sm:space-y-3.5 my-auto"
+        className="relative bg-[#0b0d09] text-white border border-white/15 rounded-[22px] sm:rounded-[28px] p-4 sm:p-6 max-w-5xl w-full shadow-[0_24px_80px_rgba(0,0,0,0.88),inset_0_1px_0_0_rgba(255,255,255,0.08)] space-y-3 sm:space-y-4 my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Single Compact Header Bar + Selected Listing Chip */}
-        <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+        <div className="flex items-center justify-between gap-2.5 border-b border-white/10 pb-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#70D100]/15 border border-[#70D100]/40 text-[#70D100] flex items-center justify-center shrink-0">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#70D100]/15 border border-[#70D100]/40 text-[#70D100] flex items-center justify-center shrink-0">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
               </svg>
             </span>
             <div className="min-w-0">
-              <h3 id="boost-listing-modal-title" className="font-unica text-base sm:text-xl text-white uppercase tracking-wider leading-none">
+              <h3 id="boost-listing-modal-title" className="font-unica text-lg sm:text-2xl text-white uppercase tracking-wider leading-none">
                 {activeBoost.isActive ? 'Upgrade or Renew Boost' : 'Boost Your Listing'}
               </h3>
-              <p className="text-[10.5px] sm:text-[11px] text-white/50 mt-0.5 truncate">
+              <p className="text-[11px] sm:text-xs text-white/55 mt-0.5 truncate">
                 Get seen first by verified SRM buyers
               </p>
             </div>
@@ -271,7 +271,7 @@ export default function BoostListingModal({
 
         {/* Claude / OpenAI Horizontal Pricing Columns (Zero Scroll on Desktop & Mobile) */}
         <div
-          className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-3 items-stretch"
+          className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-4 items-stretch"
           role="radiogroup"
           aria-label="Select a boost plan"
           onKeyDown={(e) => {
@@ -303,7 +303,7 @@ export default function BoostListingModal({
                   setSelectedPlanId(plan.id);
                   if (errorMsg) setErrorMsg('');
                 }}
-                className={`group relative flex flex-col justify-between text-left rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border transition-all duration-150 cursor-pointer ${
+                className={`group relative flex flex-col justify-between text-left rounded-xl sm:rounded-2xl p-3 sm:p-5 border transition-all duration-150 cursor-pointer ${
                   selected
                     ? isUrgentTier
                       ? 'bg-gradient-to-b from-amber-500/[0.08] to-white/[0.02] border-amber-400 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.35),0_8px_24px_rgba(251,191,36,0.14)]'
@@ -340,31 +340,31 @@ export default function BoostListingModal({
 
                   {/* Plan Name + Price (Compact horizontal on mobile, clean Claude/OpenAI stack on desktop) */}
                   <div className="flex items-baseline justify-between gap-2 md:block">
-                    <h4 className="text-sm sm:text-base font-semibold text-white tracking-tight">
+                    <h4 className="text-sm sm:text-lg font-bold text-white tracking-tight">
                       {plan.name}
                     </h4>
-                    <div className="md:mt-1 flex items-baseline gap-1 shrink-0">
+                    <div className="md:mt-1.5 flex items-baseline gap-1.5 shrink-0">
                       <span
-                        className={`text-xl sm:text-3xl font-bold tracking-tight tabular-nums leading-none ${
-                          isUrgentTier ? 'text-amber-300' : 'text-white'
+                        className={`font-unica text-2xl sm:text-4xl leading-none ${
+                          isUrgentTier ? 'text-amber-300' : 'text-[#70D100]'
                         }`}
                       >
                         ₹{plan.priceInr}
                       </span>
-                      <span className="text-[10.5px] sm:text-[11px] text-white/45 font-medium">
+                      <span className="text-[11px] sm:text-xs text-white/50 font-medium">
                         {meta.period}
                       </span>
                     </div>
                   </div>
 
                   {/* Perks List (Ultra-compact 1-row tags on small mobile, clean checkmark list on desktop) */}
-                  <p className="md:hidden text-[10.5px] text-white/65 truncate">
+                  <p className="md:hidden text-[11px] text-white/65 truncate">
                     {meta.perks.join(' · ')}
                   </p>
 
-                  <ul className="hidden md:block space-y-1.5 pt-2.5 border-t border-white/10">
+                  <ul className="hidden md:block space-y-2 pt-3 border-t border-white/10">
                     {meta.perks.map((perk) => (
-                      <li key={perk} className="flex items-center gap-2 text-[11.5px] text-white/80 leading-tight">
+                      <li key={perk} className="flex items-center gap-2 text-xs sm:text-[13px] text-white/80 leading-tight">
                         <span
                           className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
                             isUrgentTier
@@ -385,7 +385,7 @@ export default function BoostListingModal({
 
                 {/* Inside-Card Claude/OpenAI Action Pill (Desktop) */}
                 <div
-                  className={`hidden md:block mt-3 w-full py-1.5 px-2.5 rounded-lg text-center text-[10.5px] font-semibold tracking-wide transition-all border ${
+                  className={`hidden md:block mt-3.5 w-full py-2 px-3 rounded-xl text-center text-[11px] font-bold uppercase tracking-wider transition-all border ${
                     selected
                       ? isUrgentTier
                         ? 'bg-amber-400 text-black border-amber-300 shadow-xs'
@@ -393,7 +393,7 @@ export default function BoostListingModal({
                       : 'bg-white/[0.04] text-white/70 border-white/10 group-hover:bg-white/[0.09] group-hover:text-white'
                   }`}
                 >
-                  {selected ? `Selected • ₹${plan.priceInr}` : `Choose ${plan.name}`}
+                  {selected ? `✓ Selected • ₹${plan.priceInr}` : `Choose ${plan.name}`}
                 </div>
               </button>
             );
