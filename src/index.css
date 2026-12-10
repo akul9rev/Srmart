@@ -221,3 +221,144 @@ select.text-white:-webkit-autofill {
   transition: background-color 5000s ease-in-out 0s;
 }
 
+/* Boost Placement Preview Animations (GPU transform/opacity only) */
+@keyframes boostClimbUp {
+  0%, 14% {
+    transform: translateY(calc(var(--step-y, 42px) * 3)) scale(0.985);
+    border-color: rgba(255, 255, 255, 0.14);
+    background-color: #171914;
+    box-shadow: none;
+    opacity: 0.92;
+  }
+  26% {
+    transform: translateY(calc(var(--step-y, 42px) * 1.5)) scale(1.025);
+    border-color: #70D100;
+    background-color: #1b2413;
+    box-shadow: 0 10px 26px rgba(112, 209, 0, 0.25);
+    opacity: 1;
+  }
+  40%, 84% {
+    transform: translateY(0px) scale(1);
+    border-color: #70D100;
+    background-color: #1a2312;
+    box-shadow: 0 6px 20px rgba(112, 209, 0, 0.2);
+    opacity: 1;
+  }
+  92% {
+    transform: translateY(0px) scale(0.98);
+    opacity: 0.35;
+  }
+  96% {
+    transform: translateY(calc(var(--step-y, 42px) * 3)) scale(0.98);
+    opacity: 0.35;
+  }
+  100% {
+    transform: translateY(calc(var(--step-y, 42px) * 3)) scale(0.985);
+    border-color: rgba(255, 255, 255, 0.14);
+    background-color: #171914;
+    box-shadow: none;
+    opacity: 0.92;
+  }
+}
+
+@keyframes boostPeerShiftDown {
+  0%, 16% {
+    transform: translateY(0px);
+    opacity: 0.72;
+  }
+  38%, 84% {
+    transform: translateY(var(--step-y, 42px));
+    opacity: 0.45;
+  }
+  93%, 100% {
+    transform: translateY(0px);
+    opacity: 0.72;
+  }
+}
+
+@keyframes spotlightCardGlow {
+  0%, 15% {
+    transform: scale(0.97);
+    border-color: rgba(112, 209, 0, 0.35);
+    box-shadow: 0 0 0 rgba(112, 209, 0, 0);
+  }
+  32%, 82% {
+    transform: scale(1.02);
+    border-color: #70D100;
+    box-shadow: 0 0 22px rgba(112, 209, 0, 0.28);
+  }
+  100% {
+    transform: scale(0.97);
+    border-color: rgba(112, 209, 0, 0.35);
+    box-shadow: 0 0 0 rgba(112, 209, 0, 0);
+  }
+}
+
+@keyframes spotlightBeamSweep {
+  0%, 28% {
+    transform: translateX(-140%) skewX(-18deg);
+    opacity: 0;
+  }
+  42% {
+    opacity: 0.55;
+  }
+  65% {
+    transform: translateX(220%) skewX(-18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes urgentBadgeHighlight {
+  0%, 18% {
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: none;
+  }
+  35%, 82% {
+    border-color: rgba(251, 191, 36, 0.75);
+    box-shadow: 0 0 20px rgba(251, 191, 36, 0.2);
+  }
+  100% {
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: none;
+  }
+}
+
+.animate-boost-climb {
+  animation: boostClimbUp 3.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-boost-shift {
+  animation: boostPeerShiftDown 3.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-spotlight-card {
+  animation: spotlightCardGlow 3.4s ease-in-out infinite;
+  will-change: transform, box-shadow;
+}
+
+.animate-spotlight-beam {
+  animation: spotlightBeamSweep 3.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-urgent-highlight {
+  animation: urgentBadgeHighlight 3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-boost-climb,
+  .animate-boost-shift,
+  .animate-spotlight-card,
+  .animate-spotlight-beam,
+  .animate-urgent-highlight {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+

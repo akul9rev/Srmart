@@ -1,7 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
-import ProductCard from './ProductCard';
 import {
   BOOST_PLANS,
   getActiveBoostInfo,
@@ -12,7 +11,6 @@ import {
   verifyBoostPayment,
   clearPendingBoostVerification,
 } from '../services/paymentService';
-import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 const PLAN_ORDER = ['urgent', 'quick', 'spotlight'];
 
@@ -127,19 +125,6 @@ export default function BoostListingModal({
   }, [isOpen, listing?.id]);
 
   const selectedPlan = BOOST_PLANS[selectedPlanId] || BOOST_PLANS.quick;
-  const previewListing = useMemo(() => {
-    if (!listing) return null;
-    const futureIso = new Date(Date.now() + (selectedPlan.durationHours || 24) * 3600 * 1000).toISOString();
-    return {
-      ...listing,
-      status: 'available',
-      isSold: false,
-      sold_at: null,
-      isDeleted: false,
-      boost_tier: selectedPlan.id,
-      boosted_until: futureIso,
-    };
-  }, [listing, selectedPlan.id, selectedPlan.durationHours]);
 
   if (!isOpen || !listing || typeof document === 'undefined') return null;
 
@@ -151,16 +136,6 @@ export default function BoostListingModal({
 
   const listingSlugOrId = listing.slug || listing.id;
   const listingHref = listingSlugOrId ? `/product/${listingSlugOrId}` : '/';
-
-  const thumbRaw =
-    listing.specifications?.coverViewImages?.[0] ||
-    listing.specifications?.coverViewImages?.['0'] ||
-    listing.cover_image_url ||
-    listing.coverImage ||
-    listing.specifications?.coverImage ||
-    (Array.isArray(listing.images) && (typeof listing.images[0] === 'string' ? listing.images[0] : listing.images[0]?.image_url)) ||
-    listing.image ||
-    '/images/placeholder.svg';
 
   const safePrice = Number.isFinite(Number(listing.price)) ? Number(listing.price) : 0;
 
@@ -432,7 +407,7 @@ export default function BoostListingModal({
           </div>
         ) : (
           <div className="p-3.5 sm:p-6">
-            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_272px] gap-3 sm:gap-6 items-start">
+            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_310px] gap-3 sm:gap-6 items-start">
               {/* LEFT ON DESKTOP / BOTTOM ON MOBILE: 3 Plan Rows + Checkout */}
               <div className="order-2 md:order-1 flex flex-col justify-between gap-2.5 sm:gap-3.5 min-w-0">
                 <div
@@ -598,69 +573,118 @@ export default function BoostListingModal({
                 </div>
               </div>
 
-              {/* RIGHT ON DESKTOP / TOP ON MOBILE: Single Live Listing Preview */}
+              {/* RIGHT ON DESKTOP / TOP ON MOBILE: Animated Placement Preview */}
               <div className="order-1 md:order-2 flex flex-col">
                 <p className="text-xs font-medium text-white/75 mb-1.5 sm:mb-2">
                   How buyers will see it.
                 </p>
 
-                {/* Mobile Compact Live Card (< md) */}
-                <div
-                  className={`md:hidden flex items-center gap-3 p-2.5 rounded-2xl transition-colors ${
-                    selectedPlan.id === 'urgent'
-                      ? 'bg-[#181713] border border-amber-400/50 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.22)]'
-                      : selectedPlan.id === 'spotlight'
-                        ? 'bg-[#151a12] border border-[#70D100]/80 shadow-[inset_0_1px_0_0_rgba(163,255,68,0.35),0_6px_18px_rgba(112,209,0,0.16)]'
-                        : 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22)]'
-                  }`}
-                >
-                  <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-[#12140f] border border-white/10 shrink-0">
-                    <img
-                      src={getOptimizedImageUrl(thumbRaw)}
-                      alt={listing.title || 'Listing preview'}
-                      className="w-full h-full object-cover"
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = '/images/placeholder.svg';
-                      }}
-                    />
-                    <span
-                      className={`absolute top-1 left-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wider leading-none ${
-                        selectedPlan.id === 'urgent'
-                          ? 'bg-amber-400 text-black'
-                          : selectedPlan.id === 'spotlight'
-                            ? 'bg-black/85 text-white border border-[#70D100]/75'
-                            : 'bg-[#70D100] text-black'
-                      }`}
+                {/* Fixed-Size Animated Placement Stage (works generally for every listing) */}
+                <div className="rounded-2xl bg-[#141612] border border-white/10 p-2.5 sm:p-3.5 h-[132px] sm:h-[212px] overflow-hidden flex flex-col justify-center">
+                  {selectedPlan.id === 'urgent' && (
+                    <div className="space-y-1.5 sm:space-y-2.5" aria-hidden="true">
+                      <div className="h-6 sm:h-9 rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 px-2.5 sm:px-3 flex items-center justify-between text-[10px] sm:text-[11px] text-white/40">
+                        <span>Other listing</span>
+                        <span className="w-8 sm:w-10 h-1.5 rounded-full bg-white/10" />
+                      </div>
+
+                      <div className="h-8 sm:h-11 rounded-lg sm:rounded-xl bg-[#181713] border px-2.5 sm:px-3 flex items-center justify-between gap-2 animate-urgent-highlight">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full bg-amber-400 text-black text-[9px] sm:text-[10px] font-bold uppercase tracking-wider shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
+                            Urgent
+                          </span>
+                          <span className="text-[11px] sm:text-xs font-medium text-[#F7F7F5] truncate">
+                            {listing.title || 'Your listing'}
+                          </span>
+                        </div>
+                        <span className="text-[11px] sm:text-xs font-medium text-amber-300 shrink-0 tabular-nums">
+                          ₹{safePrice.toLocaleString('en-IN')}
+                        </span>
+                      </div>
+
+                      <div className="h-6 sm:h-9 rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 px-2.5 sm:px-3 flex items-center justify-between text-[10px] sm:text-[11px] text-white/40">
+                        <span>Other listing</span>
+                        <span className="w-8 sm:w-10 h-1.5 rounded-full bg-white/10" />
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedPlan.id === 'quick' && (
+                    <div
+                      className="relative h-[108px] sm:h-[168px] [--step-y:28px] sm:[--step-y:44px]"
+                      aria-hidden="true"
                     >
-                      {selectedPlan.id === 'urgent' ? 'Urgent' : selectedPlan.id === 'spotlight' ? 'Spotlight' : 'Boosted'}
-                    </span>
-                  </div>
+                      {/* Standard peer rows shifting downward as your listing climbs to #1 */}
+                      {[0, 1, 2].map((idx) => (
+                        <div
+                          key={idx}
+                          style={{ top: `${idx * 100}%` }}
+                          className="hidden"
+                        />
+                      ))}
+                      <div className="absolute inset-x-0 top-0 h-6 sm:h-9 rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 px-2.5 sm:px-3 flex items-center justify-between text-[10px] sm:text-[11px] text-white/45 animate-boost-shift">
+                        <span>Browse listing</span>
+                        <span className="w-8 sm:w-10 h-1.5 rounded-full bg-white/10" />
+                      </div>
+                      <div className="absolute inset-x-0 top-[28px] sm:top-[44px] h-6 sm:h-9 rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 px-2.5 sm:px-3 flex items-center justify-between text-[10px] sm:text-[11px] text-white/45 animate-boost-shift">
+                        <span>Browse listing</span>
+                        <span className="w-8 sm:w-10 h-1.5 rounded-full bg-white/10" />
+                      </div>
+                      <div className="absolute inset-x-0 top-[56px] sm:top-[88px] h-6 sm:h-9 rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 px-2.5 sm:px-3 flex items-center justify-between text-[10px] sm:text-[11px] text-white/45 animate-boost-shift">
+                        <span>Browse listing</span>
+                        <span className="w-8 sm:w-10 h-1.5 rounded-full bg-white/10" />
+                      </div>
 
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[10px] uppercase tracking-wider text-white/55 truncate">
-                      {listing.category || 'Campus'} {listing.condition ? `· ${listing.condition}` : ''}
-                    </p>
-                    <p className="text-xs font-medium text-[#F7F7F5] truncate">{listing.title}</p>
-                    <p className="font-unica text-base text-[#70D100] leading-tight">
-                      ₹{safePrice.toLocaleString('en-IN')}
-                      {listing.category === 'Flat Deals' && (
-                        <span className="font-supreme text-[10px] text-white/60"> / mo</span>
-                      )}
-                    </p>
-                  </div>
+                      {/* Your listing climbing from last position (#4) to absolute top position (#1) */}
+                      <div className="absolute inset-x-0 top-0 h-6 sm:h-9 rounded-lg sm:rounded-xl border px-2.5 sm:px-3 flex items-center justify-between gap-2 animate-boost-climb z-10">
+                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                          <span className="px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[8.5px] sm:text-[9.5px] font-bold uppercase tracking-wider shrink-0">
+                            Boosted ↑
+                          </span>
+                          <span className="text-[11px] sm:text-xs font-medium text-[#F7F7F5] truncate">
+                            {listing.title || 'Your listing'}
+                          </span>
+                        </div>
+                        <span className="text-[11px] sm:text-xs font-semibold text-[#70D100] shrink-0 tabular-nums">
+                          Top #1
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedPlan.id === 'spotlight' && (
+                    <div className="space-y-1.5 sm:space-y-2" aria-hidden="true">
+                      <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
+                        <span>Home 6-Spot Showcase</span>
+                        <span className="text-[#70D100] font-medium">#1 Browse tier</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                        <div className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#151a12] border p-1.5 sm:p-2 h-[42px] sm:h-[74px] flex flex-col justify-between animate-spotlight-card">
+                          <span className="pointer-events-none absolute inset-y-0 w-8 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-spotlight-beam" />
+                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-black/80 border border-[#70D100]/75 text-[#70D100] text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
+                            Spotlight
+                          </span>
+                          <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
+                            {listing.title || 'Your listing'}
+                          </span>
+                        </div>
+
+                        {[1, 2, 3, 4, 5].map((slot) => (
+                          <div
+                            key={slot}
+                            className="rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[42px] sm:h-[74px] flex flex-col justify-between opacity-55"
+                          >
+                            <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
+                            <span className="w-full h-1.5 rounded-full bg-white/10" />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {/* Desktop Existing Single Live Listing Card (Fixed Size Container, md+) */}
-                <div className="hidden md:block w-[272px]">
-                  <ProductCard
-                    product={previewListing}
-                    ownerProfile={user}
-                    previewOnly
-                  />
-                </div>
-
-                {/* One Short Placement Explanation Line Beneath the Card */}
+                {/* One Short Placement Explanation Line Beneath Stage */}
                 <p className="text-[11px] sm:text-xs text-white/55 leading-snug mt-1.5 sm:mt-2 min-h-[28px] sm:min-h-[34px]">
                   {CARD_PLACEMENT_LINES[selectedPlan.id]}
                 </p>
