@@ -337,12 +337,13 @@ select.text-white:-webkit-autofill {
 }
 
 /* Homepage sits on LEFT (0%); Browse starts on RIGHT (-50%).
-   Pulling the app left slides Homepage smoothly into view from the left. */
+   Super-fast #99->#1 (4%->18%), then pulls left onto off-white SRMART Homepage (23%->41%)
+   for a long golden Spotlight showcase finale (41%->88%). */
 @keyframes spotlightPagesSlideLeft {
-  0%, 42% {
+  0%, 23% {
     transform: translate3d(-50%, 0, 0);
   }
-  62%, 92% {
+  41%, 92% {
     transform: translate3d(0%, 0, 0);
   }
   94%, 100% {
@@ -351,46 +352,46 @@ select.text-white:-webkit-autofill {
 }
 
 @keyframes spotlightBrowseTrack {
-  0%, 8% {
-    transform: translate3d(0, calc((var(--card-h, 69px) + var(--g, 8px)) * -10), 0);
+  0%, 4% {
+    transform: translate3d(0, calc((var(--card-h, 68px) + var(--g, 8px)) * -10), 0);
   }
-  36%, 92% {
+  18%, 92% {
     transform: translate3d(0, 0, 0);
   }
   94%, 100% {
-    transform: translate3d(0, calc((var(--card-h, 69px) + var(--g, 8px)) * -10), 0);
+    transform: translate3d(0, calc((var(--card-h, 68px) + var(--g, 8px)) * -10), 0);
   }
 }
 
 @keyframes spotlightHeroCardTravel {
-  0%, 8% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 69px) + var(--g, 8px)), 0) scale(1);
+  0%, 4% {
+    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 68px) + var(--g, 8px)), 0) scale(1);
   }
-  36%, 42% {
+  18%, 23% {
     transform: translate3d(0, 0, 0) scale(1);
   }
-  49% {
+  31% {
     transform: translate3d(-14%, -3px, 0) scale(1.06);
   }
-  62% {
+  41% {
     transform: translate3d(0, 0, 0) scale(1);
   }
-  67% {
-    transform: translate3d(0, 0, 0) scale(1.07);
+  47% {
+    transform: translate3d(0, 0, 0) scale(1.08);
   }
-  74%, 92% {
+  55%, 92% {
     transform: translate3d(0, 0, 0) scale(1);
   }
   94%, 100% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 69px) + var(--g, 8px)), 0) scale(1);
+    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 68px) + var(--g, 8px)), 0) scale(1);
   }
 }
 
 @keyframes spotlightBrowseLayerFade {
-  0%, 7% {
+  0%, 4% {
     opacity: 0;
   }
-  16%, 92% {
+  11%, 92% {
     opacity: 1;
   }
   94%, 100% {
@@ -399,10 +400,10 @@ select.text-white:-webkit-autofill {
 }
 
 @keyframes spotlightHomeLayerFade {
-  0%, 46% {
+  0%, 27% {
     opacity: 0;
   }
-  57%, 92% {
+  38%, 92% {
     opacity: 1;
   }
   94%, 100% {
@@ -411,27 +412,33 @@ select.text-white:-webkit-autofill {
 }
 
 @keyframes spotlightStageConeGlow {
-  0%, 54% {
-    opacity: 0.2;
+  0%, 35% {
+    opacity: 0.15;
   }
-  66%, 88% {
+  46%, 62% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 0.72;
+  }
+  82%, 88% {
     opacity: 1;
   }
   93%, 100% {
-    opacity: 0.2;
+    opacity: 0.15;
   }
 }
 
 @keyframes spotlightTrailDiag {
-  0%, 7% {
+  0%, 3% {
     opacity: 0;
     transform: rotate(-28deg) scaleY(0.2);
   }
-  16% {
-    opacity: 0.9;
-    transform: rotate(-28deg) scaleY(1.2);
+  10% {
+    opacity: 0.95;
+    transform: rotate(-28deg) scaleY(1.25);
   }
-  34% {
+  18% {
     opacity: 0;
     transform: rotate(-28deg) scaleY(0.25);
   }
@@ -442,29 +449,40 @@ select.text-white:-webkit-autofill {
 }
 
 @keyframes spotlightWinRingPop {
-  0%, 60% {
+  0%, 40% {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.95);
   }
-  63% {
-    opacity: 0.95;
+  44% {
+    opacity: 1;
     transform: scale(1);
   }
-  79%, 100% {
+  60%, 100% {
     opacity: 0;
-    transform: scale(1.16);
+    transform: scale(1.2);
   }
 }
 
 @keyframes spotlightBeamSweep {
-  0%, 62% {
+  0%, 44% {
     transform: translateX(-140%) skewX(-20deg);
     opacity: 0;
   }
-  70% {
-    opacity: 0.72;
+  53% {
+    opacity: 0.85;
   }
-  84%, 100% {
+  66% {
+    transform: translateX(220%) skewX(-20deg);
+    opacity: 0;
+  }
+  67%, 72% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  79% {
+    opacity: 0.75;
+  }
+  88%, 100% {
     transform: translateX(220%) skewX(-20deg);
     opacity: 0;
   }
@@ -522,53 +540,53 @@ select.text-white:-webkit-autofill {
 }
 
 .animate-spotlight-viewport {
-  animation: spotlightViewportCycle 7.2s ease-in-out infinite;
+  animation: spotlightViewportCycle 7s ease-in-out infinite;
   will-change: opacity;
 }
 
 .animate-spotlight-pages {
-  animation: spotlightPagesSlideLeft 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: spotlightPagesSlideLeft 7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform;
 }
 
 .animate-spotlight-track {
-  animation: spotlightBrowseTrack 7.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: spotlightBrowseTrack 7s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   will-change: transform;
 }
 
 .animate-spotlight-card {
-  animation: spotlightHeroCardTravel 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: spotlightHeroCardTravel 7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform;
 }
 
 .animate-spotlight-browse-layer {
-  animation: spotlightBrowseLayerFade 7.2s ease-out infinite;
+  animation: spotlightBrowseLayerFade 7s ease-out infinite;
   will-change: opacity;
 }
 
 .animate-spotlight-hero-layer {
-  animation: spotlightHomeLayerFade 7.2s ease-out infinite;
+  animation: spotlightHomeLayerFade 7s ease-out infinite;
   will-change: opacity;
 }
 
 .animate-spotlight-stage-cone {
-  animation: spotlightStageConeGlow 7.2s ease-out infinite;
+  animation: spotlightStageConeGlow 7s ease-out infinite;
   will-change: opacity;
 }
 
 .animate-spotlight-trail {
-  animation: spotlightTrailDiag 7.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: spotlightTrailDiag 7s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   transform-origin: top center;
   will-change: transform, opacity;
 }
 
 .animate-spotlight-win-ring {
-  animation: spotlightWinRingPop 7.2s ease-out infinite;
+  animation: spotlightWinRingPop 7s ease-out infinite;
   will-change: transform, opacity;
 }
 
 .animate-spotlight-beam {
-  animation: spotlightBeamSweep 7.2s ease-out infinite;
+  animation: spotlightBeamSweep 7s ease-out infinite;
   will-change: transform, opacity;
 }
 
