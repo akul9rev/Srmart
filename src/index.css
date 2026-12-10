@@ -324,38 +324,158 @@ select.text-white:-webkit-autofill {
   }
 }
 
-@keyframes spotlightCardGlow {
-  0%, 15% {
-    transform: scale(0.97);
-    border-color: rgba(112, 209, 0, 0.35);
-    box-shadow: 0 0 0 rgba(112, 209, 0, 0);
+@keyframes spotlightViewportCycle {
+  0%, 88% {
+    opacity: 1;
   }
-  32%, 82% {
-    transform: scale(1.02);
-    border-color: #70D100;
-    box-shadow: 0 0 22px rgba(112, 209, 0, 0.28);
+  92%, 95% {
+    opacity: 0;
+  }
+  99%, 100% {
+    opacity: 1;
+  }
+}
+
+@keyframes spotlightPagesSlide {
+  0%, 42% {
+    transform: translate3d(0, 0, 0);
+  }
+  62%, 92% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  94%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes spotlightBrowseTrack {
+  0%, 8% {
+    transform: translate3d(0, calc((var(--card-h, 70px) + var(--g, 8px)) * -10), 0);
+  }
+  36%, 92% {
+    transform: translate3d(0, 0, 0);
+  }
+  94%, 100% {
+    transform: translate3d(0, calc((var(--card-h, 70px) + var(--g, 8px)) * -10), 0);
+  }
+}
+
+@keyframes spotlightHeroCardTravel {
+  0%, 8% {
+    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 70px) + var(--g, 8px)), 0) scale(1);
+  }
+  36%, 42% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  52% {
+    transform: translate3d(10%, -3px, 0) scale(1.06);
+  }
+  62% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  67% {
+    transform: translate3d(0, 0, 0) scale(1.06);
+  }
+  74%, 92% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  94%, 100% {
+    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 70px) + var(--g, 8px)), 0) scale(1);
+  }
+}
+
+@keyframes spotlightBrowseLayerFade {
+  0%, 7% {
+    opacity: 0;
+  }
+  16%, 92% {
+    opacity: 1;
+  }
+  94%, 100% {
+    opacity: 0;
+  }
+}
+
+@keyframes spotlightHomeLayerFade {
+  0%, 43% {
+    opacity: 0;
+  }
+  54%, 92% {
+    opacity: 1;
+  }
+  94%, 100% {
+    opacity: 0;
+  }
+}
+
+@keyframes spotlightTrailDiag {
+  0%, 7% {
+    opacity: 0;
+    transform: rotate(-28deg) scaleY(0.2);
+  }
+  16% {
+    opacity: 0.9;
+    transform: rotate(-28deg) scaleY(1.2);
+  }
+  34% {
+    opacity: 0;
+    transform: rotate(-28deg) scaleY(0.25);
   }
   100% {
-    transform: scale(0.97);
-    border-color: rgba(112, 209, 0, 0.35);
-    box-shadow: 0 0 0 rgba(112, 209, 0, 0);
+    opacity: 0;
+    transform: rotate(-28deg) scaleY(0.2);
+  }
+}
+
+@keyframes spotlightHeadBrowseFade {
+  0%, 40% {
+    opacity: 1;
+  }
+  49%, 92% {
+    opacity: 0;
+  }
+  96%, 100% {
+    opacity: 1;
+  }
+}
+
+@keyframes spotlightHeadHomeFade {
+  0%, 43% {
+    opacity: 0;
+  }
+  52%, 91% {
+    opacity: 1;
+  }
+  94%, 100% {
+    opacity: 0;
+  }
+}
+
+@keyframes spotlightWinRingPop {
+  0%, 60% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  63% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  79%, 100% {
+    opacity: 0;
+    transform: scale(1.16);
   }
 }
 
 @keyframes spotlightBeamSweep {
-  0%, 28% {
-    transform: translateX(-140%) skewX(-18deg);
+  0%, 62% {
+    transform: translateX(-140%) skewX(-20deg);
     opacity: 0;
   }
-  42% {
-    opacity: 0.55;
+  70% {
+    opacity: 0.68;
   }
-  65% {
-    transform: translateX(220%) skewX(-18deg);
-    opacity: 0;
-  }
-  100% {
-    transform: translateX(220%) skewX(-18deg);
+  84%, 100% {
+    transform: translateX(220%) skewX(-20deg);
     opacity: 0;
   }
 }
@@ -411,13 +531,59 @@ select.text-white:-webkit-autofill {
   will-change: transform, opacity;
 }
 
+.animate-spotlight-viewport {
+  animation: spotlightViewportCycle 7s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.animate-spotlight-pages {
+  animation: spotlightPagesSlide 7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.animate-spotlight-track {
+  animation: spotlightBrowseTrack 7s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform;
+}
+
 .animate-spotlight-card {
-  animation: spotlightCardGlow 3.4s ease-in-out infinite;
-  will-change: transform, box-shadow;
+  animation: spotlightHeroCardTravel 7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+.animate-spotlight-browse-layer {
+  animation: spotlightBrowseLayerFade 7s ease-out infinite;
+  will-change: opacity;
+}
+
+.animate-spotlight-hero-layer {
+  animation: spotlightHomeLayerFade 7s ease-out infinite;
+  will-change: opacity;
+}
+
+.animate-spotlight-trail {
+  animation: spotlightTrailDiag 7s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  transform-origin: top center;
+  will-change: transform, opacity;
+}
+
+.animate-spotlight-head-browse {
+  animation: spotlightHeadBrowseFade 7s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.animate-spotlight-head-home {
+  animation: spotlightHeadHomeFade 7s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.animate-spotlight-win-ring {
+  animation: spotlightWinRingPop 7s ease-out infinite;
+  will-change: transform, opacity;
 }
 
 .animate-spotlight-beam {
-  animation: spotlightBeamSweep 3.4s ease-in-out infinite;
+  animation: spotlightBeamSweep 7s ease-out infinite;
   will-change: transform, opacity;
 }
 
@@ -433,18 +599,37 @@ select.text-white:-webkit-autofill {
   .animate-quick-trail,
   .animate-quick-win-ring,
   .animate-quick-win-sheen,
+  .animate-spotlight-viewport,
+  .animate-spotlight-pages,
+  .animate-spotlight-track,
   .animate-spotlight-card,
+  .animate-spotlight-browse-layer,
+  .animate-spotlight-hero-layer,
+  .animate-spotlight-trail,
+  .animate-spotlight-head-browse,
+  .animate-spotlight-head-home,
+  .animate-spotlight-win-ring,
   .animate-spotlight-beam,
   .animate-urgent-highlight {
     animation: none !important;
     transform: none !important;
   }
-  .animate-quick-glow {
+  .animate-spotlight-pages {
+    transform: translate3d(-50%, 0, 0) !important;
+  }
+  .animate-quick-glow,
+  .animate-spotlight-browse-layer,
+  .animate-spotlight-hero-layer,
+  .animate-spotlight-head-home {
     opacity: 1 !important;
   }
   .animate-quick-trail,
   .animate-quick-win-ring,
-  .animate-quick-win-sheen {
+  .animate-quick-win-sheen,
+  .animate-spotlight-trail,
+  .animate-spotlight-head-browse,
+  .animate-spotlight-win-ring,
+  .animate-spotlight-beam {
     opacity: 0 !important;
   }
 }
