@@ -595,7 +595,7 @@ export default function BoostListingModal({
                             Urgent
                           </span>
                           <span className="text-[11px] sm:text-xs font-medium text-[#F7F7F5] truncate">
-                            {listing.title || 'Your listing'}
+                            Item
                           </span>
                         </div>
                         <span className="text-[11px] sm:text-xs font-medium text-amber-300 shrink-0 tabular-nums">
@@ -650,7 +650,7 @@ export default function BoostListingModal({
                                 #99
                               </span>
                               <span className="text-[9.5px] sm:text-[11px] font-medium text-white/75 truncate">
-                                {listing.title || 'Your listing'}
+                                Item
                               </span>
                             </div>
 
@@ -661,7 +661,7 @@ export default function BoostListingModal({
                                 #1 Boost
                               </span>
                               <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
-                                {listing.title || 'Your listing'}
+                                Item
                               </span>
                             </div>
                           </div>
@@ -741,7 +741,7 @@ export default function BoostListingModal({
                                 #99
                               </span>
                               <span className="text-[9.5px] sm:text-[11px] font-medium text-white/75 truncate">
-                                {listing.title || 'Your listing'}
+                                Item
                               </span>
                             </div>
 
@@ -751,7 +751,7 @@ export default function BoostListingModal({
                                 #1 Top
                               </span>
                               <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
-                                {listing.title || 'Your listing'}
+                                Item
                               </span>
                             </div>
 
@@ -762,7 +762,7 @@ export default function BoostListingModal({
                                 Spotlight
                               </span>
                               <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
-                                {listing.title || 'Your listing'}
+                                Item
                               </span>
                             </div>
                           </div>
