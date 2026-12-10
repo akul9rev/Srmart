@@ -671,101 +671,104 @@ export default function BoostListingModal({
                   )}
 
                   {selectedPlan.id === 'spotlight' && (
-                    <div className="space-y-1 sm:space-y-1.5" aria-hidden="true">
-                      {/* Cross-fading header: Browse Feed -> Home 6-Spot Showcase */}
-                      <div className="relative h-4 sm:h-[18px] text-[10px] sm:text-[11px] px-0.5">
-                        <div className="flex items-center justify-between text-white/60 animate-spotlight-head-browse">
-                          <span>Browse Feed</span>
-                          <span className="text-[#70D100] font-medium">Rockets to the top</span>
+                    <div
+                      className="relative h-full w-full overflow-hidden [--card-h:40px] sm:[--card-h:69px] [--g:6px] sm:[--g:8px] animate-spotlight-viewport"
+                      aria-hidden="true"
+                    >
+                      {/* 2-screen phone-like track: LEFT screen = Homepage, RIGHT screen = Browse */}
+                      <div className="w-[200%] h-full flex animate-spotlight-pages">
+                        {/* LEFT SCREEN: Homepage 6-card Showcase under stage spotlight beams */}
+                        <div className="relative w-1/2 shrink-0 h-full px-1 flex flex-col">
+                          <div className="h-4 sm:h-[18px] mb-1 sm:mb-1.5 flex items-center justify-between text-[10px] sm:text-[11px] px-0.5">
+                            <span className="font-semibold text-[#F7F7F5]">Homepage</span>
+                            <span className="text-[#70D100] font-medium">6-Spot Spotlight</span>
+                          </div>
+
+                          <div className="relative mt-[3px] flex-1">
+                            {/* Dual stage spotlight cones illuminating the 6 cards from above */}
+                            <div className="pointer-events-none absolute -inset-x-2 -top-2 bottom-0 rounded-xl bg-[radial-gradient(ellipse_75%_95%_at_25%_-5%,rgba(112,209,0,0.28),transparent_70%),radial-gradient(ellipse_65%_85%_at_75%_-10%,rgba(255,255,255,0.12),transparent_68%)] animate-spotlight-stage-cone" />
+
+                            <div className="relative grid grid-cols-3 gap-[var(--g)]">
+                              {Array.from({ length: 6 }).map((_, idx) => (
+                                <div
+                                  key={idx}
+                                  className={`rounded-lg sm:rounded-xl bg-gradient-to-b from-[#1f2619] to-[#141711] border border-white/15 border-t-[#70D100]/45 shadow-[0_0_12px_rgba(112,209,0,0.08)] p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between opacity-85 ${
+                                    idx === 0 ? 'invisible' : ''
+                                  }`}
+                                >
+                                  <span className="inline-flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#70D100]/75" />
+                                    <span className="w-4 sm:w-6 h-1.5 rounded-full bg-white/25" />
+                                  </span>
+                                  <span className="w-full h-1.5 rounded-full bg-white/15" />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
                         </div>
-                        <div className="absolute inset-0 flex items-center justify-between text-white/65 animate-spotlight-head-home">
-                          <span>Home 6-Spot Showcase</span>
-                          <span className="text-[#70D100] font-medium">Featured #1</span>
+
+                        {/* RIGHT SCREEN: Browse Feed starting view (#99 -> Rockets to the top) */}
+                        <div className="w-1/2 shrink-0 h-full px-1 flex flex-col">
+                          <div className="h-4 sm:h-[18px] mb-1 sm:mb-1.5 flex items-center justify-between text-[10px] sm:text-[11px] px-0.5 text-white/60">
+                            <span>Browse Feed</span>
+                            <span className="text-[#70D100] font-medium">Rockets to the top</span>
+                          </div>
+
+                          <div className="mt-[3px] h-[86px] sm:h-[146px] overflow-hidden">
+                            <div className="grid grid-cols-3 gap-[var(--g)] animate-spotlight-track">
+                              {Array.from({ length: 36 }).map((_, idx) => {
+                                const isDockSlot = idx === 0 || idx === 35;
+                                return (
+                                  <div
+                                    key={idx}
+                                    className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between opacity-55 ${
+                                      isDockSlot ? 'invisible' : ''
+                                    }`}
+                                  >
+                                    <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
+                                    <span className="w-full h-1.5 rounded-full bg-white/10" />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
                         </div>
                       </div>
 
-                      {/* Two-act viewport: Browse Feed slides left while your card rises onto Home Showcase */}
-                      <div className="h-[94px] sm:h-[156px] p-1 overflow-hidden [--card-h:40px] sm:[--card-h:70px] [--g:6px] sm:[--g:8px] animate-spotlight-viewport">
-                        <div className="relative h-full">
-                          {/* Sliding 2-page track (Panel 1: Browse Feed, Panel 2: Home Showcase) */}
-                          <div className="w-[200%] h-full flex animate-spotlight-pages">
-                            {/* Panel 1: 12-row Browse Feed scrolling up cleanly */}
-                            <div className="w-1/2 shrink-0 h-full overflow-hidden">
-                              <div className="grid grid-cols-3 gap-[var(--g)] animate-spotlight-track">
-                                {Array.from({ length: 36 }).map((_, idx) => {
-                                  const isDockSlot = idx === 0 || idx === 35;
-                                  return (
-                                    <div
-                                      key={idx}
-                                      className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between opacity-55 ${
-                                        isDockSlot ? 'invisible' : ''
-                                      }`}
-                                    >
-                                      <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
-                                      <span className="w-full h-1.5 rounded-full bg-white/10" />
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
+                      {/* Floating Item card: #99 Browse -> #1 Top -> drags left onto Homepage Spot #1 */}
+                      <div className="absolute top-[23px] sm:top-[27px] left-1 w-[calc((100%-8px-var(--g)*2)/3)] h-[var(--card-h)] z-10 animate-spotlight-card">
+                        <span className="pointer-events-none absolute left-1/2 top-full -ml-3 sm:-ml-4 w-6 sm:w-8 h-9 sm:h-12 bg-gradient-to-b from-[#70D100]/45 via-[#70D100]/10 to-transparent blur-[1px] animate-spotlight-trail" />
+                        <span className="pointer-events-none absolute inset-0 rounded-lg sm:rounded-xl border-2 border-[#70D100] animate-spotlight-win-ring" />
 
-                            {/* Panel 2: Curated Home 6-Spot Showcase with subtle emerald aura */}
-                            <div className="relative w-1/2 shrink-0 h-full rounded-xl bg-[radial-gradient(ellipse_at_top_left,rgba(112,209,0,0.12),transparent_70%)]">
-                              <div className="grid grid-cols-3 gap-[var(--g)]">
-                                {Array.from({ length: 6 }).map((_, idx) => (
-                                  <div
-                                    key={idx}
-                                    className={`rounded-lg sm:rounded-xl bg-[#181c15]/90 border border-white/12 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between opacity-70 ${
-                                      idx === 0 ? 'invisible' : ''
-                                    }`}
-                                  >
-                                    <span className="inline-flex items-center gap-1">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-[#70D100]/45" />
-                                      <span className="w-4 sm:w-6 h-1.5 rounded-full bg-white/15" />
-                                    </span>
-                                    <span className="w-full h-1.5 rounded-full bg-white/10" />
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
+                        {/* Layer 1: Buried at #99 */}
+                        <div className="relative w-full h-full rounded-lg sm:rounded-xl bg-[#171914] border border-white/15 p-1.5 sm:p-2 flex flex-col justify-between">
+                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-white/10 text-white/60 text-[7.5px] sm:text-[8.5px] font-semibold uppercase tracking-wider leading-none">
+                            #99
+                          </span>
+                          <span className="text-[9.5px] sm:text-[11px] font-medium text-white/75 truncate">
+                            Item
+                          </span>
+                        </div>
 
-                          {/* Floating listing card traveling #99 Browse -> #1 Browse -> Spot #1 Home Showcase */}
-                          <div className="absolute top-0 left-0 w-[calc((100%-var(--g)*2)/3)] h-[var(--card-h)] z-10 animate-spotlight-card">
-                            <span className="pointer-events-none absolute left-1/2 top-full -ml-3 sm:-ml-4 w-6 sm:w-8 h-9 sm:h-12 bg-gradient-to-b from-[#70D100]/45 via-[#70D100]/10 to-transparent blur-[1px] animate-spotlight-trail" />
-                            <span className="pointer-events-none absolute inset-0 rounded-lg sm:rounded-xl border-2 border-[#70D100] animate-spotlight-win-ring" />
+                        {/* Layer 2: Rockets to #1 Browse */}
+                        <div className="absolute inset-0 rounded-lg sm:rounded-xl bg-[#182211] border border-[#70D100] shadow-[inset_0_0_14px_rgba(112,209,0,0.2)] p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-browse-layer">
+                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
+                            #1 Top
+                          </span>
+                          <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
+                            Item
+                          </span>
+                        </div>
 
-                            {/* Layer 1: Buried at #99 */}
-                            <div className="relative w-full h-full rounded-lg sm:rounded-xl bg-[#171914] border border-white/15 p-1.5 sm:p-2 flex flex-col justify-between">
-                              <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-white/10 text-white/60 text-[7.5px] sm:text-[8.5px] font-semibold uppercase tracking-wider leading-none">
-                                #99
-                              </span>
-                              <span className="text-[9.5px] sm:text-[11px] font-medium text-white/75 truncate">
-                                Item
-                              </span>
-                            </div>
-
-                            {/* Layer 2: Rockets to #1 Browse */}
-                            <div className="absolute inset-0 rounded-lg sm:rounded-xl bg-[#182211] border border-[#70D100] shadow-[inset_0_0_14px_rgba(112,209,0,0.2)] p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-browse-layer">
-                              <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
-                                #1 Top
-                              </span>
-                              <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
-                                Item
-                              </span>
-                            </div>
-
-                            {/* Layer 3: Spotlight Home Showcase Hero + Glossy Beam */}
-                            <div className="absolute inset-0 overflow-hidden rounded-lg sm:rounded-xl bg-gradient-to-br from-[#1d2c13] via-[#151e10] to-[#11170e] border border-[#70D100] shadow-[inset_0_0_20px_rgba(112,209,0,0.3)] p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-hero-layer">
-                              <span className="pointer-events-none absolute inset-y-0 w-8 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-spotlight-beam" />
-                              <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-black/85 border border-[#70D100]/80 text-[#70D100] text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
-                                Spotlight
-                              </span>
-                              <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
-                                Item
-                              </span>
-                            </div>
-                          </div>
+                        {/* Layer 3: Spotlight Homepage Hero + Glossy Beam */}
+                        <div className="absolute inset-0 overflow-hidden rounded-lg sm:rounded-xl bg-gradient-to-br from-[#233815] via-[#172310] to-[#11170d] border border-[#70D100] shadow-[inset_0_0_22px_rgba(112,209,0,0.38)] p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-hero-layer">
+                          <span className="pointer-events-none absolute inset-y-0 w-8 bg-gradient-to-r from-transparent via-white/40 to-transparent animate-spotlight-beam" />
+                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-black/85 border border-[#70D100] text-[#70D100] text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
+                            Spotlight
+                          </span>
+                          <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
+                            Item
+                          </span>
                         </div>
                       </div>
                     </div>
