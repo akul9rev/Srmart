@@ -14,6 +14,7 @@ function ProductCardComponent({
   onToggleSave,
   onOpenProfile,
   priority = false,
+  previewOnly = false,
 }) {
   const onToggleSaveRef = useRef(onToggleSave);
   onToggleSaveRef.current = onToggleSave;
@@ -55,6 +56,10 @@ function ProductCardComponent({
   const isInactive = isSold || isUnavailable;
 
   const handleClick = (e) => {
+    if (previewOnly) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      return;
+    }
     // Prevent double-click / ghost-tap click-through from a previous route's button
     if (e && Date.now() - mountedAtRef.current < 350) {
       e.preventDefault();
@@ -183,35 +188,18 @@ function ProductCardComponent({
     ? `₹${Number(rawBrokerage).toLocaleString('en-IN')} Brokerage`
     : `${rawBrokerage} Brokerage`;
 
-  return (
-    <div
-      role="link"
-      tabIndex={0}
-      aria-label={`View ${product.title || 'item'}, price ₹${safePrice.toLocaleString('en-IN')}`}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          handleClick();
-        }
-      }}
-      onMouseMove={handleMouseMove}
-      onMouseEnter={() => {
-        if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
-      }}
-      onTouchStart={() => {
-        if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
-      }}
-      onClick={handleClick}
-      className={`group relative rounded-[16px] md:rounded-[22px] p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
-        isSpotlight
-          ? 'bg-[#151a12] border border-[#70D100]/80 shadow-[inset_0_1px_0_0_rgba(163,255,68,0.35),0_10px_32px_rgba(112,209,0,0.18)] md:hover:border-[#84f011] md:hover:shadow-[inset_0_1px_0_0_rgba(163,255,68,0.5),0_16px_40px_rgba(112,209,0,0.28)]'
-          : isQuickBoost
-            ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85 md:hover:shadow-[inset_0_1px_0_0_rgba(112,209,0,0.35),0_12px_30px_rgba(112,209,0,0.22)]'
-            : isUrgentBoost
-              ? 'bg-[#181713] border border-amber-400/50 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.22),0_6px_20px_rgba(251,191,36,0.09)] md:hover:border-amber-300/80 md:hover:shadow-[inset_0_1px_0_0_rgba(251,191,36,0.35),0_12px_28px_rgba(251,191,36,0.18)]'
-              : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
-      } ${isUnavailable ? "cursor-default opacity-75" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`}
-    >
+  const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
+    isSpotlight
+      ? 'bg-[#151a12] border border-[#70D100]/80 shadow-[inset_0_1px_0_0_rgba(163,255,68,0.35),0_10px_32px_rgba(112,209,0,0.18)] md:hover:border-[#84f011] md:hover:shadow-[inset_0_1px_0_0_rgba(163,255,68,0.5),0_16px_40px_rgba(112,209,0,0.28)]'
+      : isQuickBoost
+        ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85 md:hover:shadow-[inset_0_1px_0_0_rgba(112,209,0,0.35),0_12px_30px_rgba(112,209,0,0.22)]'
+        : isUrgentBoost
+          ? 'bg-[#181713] border border-amber-400/50 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.22),0_6px_20px_rgba(251,191,36,0.09)] md:hover:border-amber-300/80 md:hover:shadow-[inset_0_1px_0_0_rgba(251,191,36,0.35),0_12px_28px_rgba(251,191,36,0.18)]'
+          : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
+  } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`;
+
+  const cardInner = (
+    <>
       {/* Radial Ambient Glow on Hover */}
       <div 
         className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
@@ -222,9 +210,9 @@ function ProductCardComponent({
         }}
       />
 
-      <div className="relative z-10 space-y-2 md:space-y-3.5">
+      <div className={`relative z-10 ${previewOnly ? 'space-y-2' : 'space-y-2 md:space-y-3.5'}`}>
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
-        <div className={`relative aspect-square w-full overflow-hidden rounded-[12px] md:rounded-[18px] bg-[#12140f] border ${
+        <div className={`relative ${previewOnly ? 'aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] border ${
           isSpotlight ? 'border-[#70D100]/35' : 'border-white/10'
         }`}>
           <img
@@ -285,6 +273,7 @@ function ProductCardComponent({
           )}
 
           {/* Minimal Save / Heart Button */}
+          {!previewOnly && (
           <button
             type="button"
             onClick={(e) => {
@@ -302,6 +291,7 @@ function ProductCardComponent({
               <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
             </svg>
           </button>
+          )}
         </div>
 
         {/* Category & Condition Header */}
@@ -316,11 +306,11 @@ function ProductCardComponent({
 
         {/* Title & Price Section */}
         <div className="space-y-1 md:space-y-1">
-          <h3 className="font-medium text-[16px] sm:text-[18px] md:text-[22px] text-white group-hover:text-[#70D100] transition-colors leading-snug truncate md:line-clamp-2 md:whitespace-normal">
+          <h3 className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} text-white group-hover:text-[#70D100] transition-colors`}>
             {product.title}
           </h3>
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
-            <span className="font-unica text-lg md:text-3xl text-[#70D100] tracking-wide font-normal flex-shrink-0">
+            <span className={`font-unica ${previewOnly ? 'text-2xl' : 'text-lg md:text-3xl'} text-[#70D100] tracking-wide font-normal flex-shrink-0`}>
               ₹{safePrice.toLocaleString('en-IN')}
             </span>
             {product.category === 'Flat Deals' && (
@@ -406,12 +396,12 @@ function ProductCardComponent({
       </div>
 
       {/* Seller Owner & Location Footer */}
-      <div className="hidden md:flex relative z-10 pt-2.5 mt-2.5 md:pt-3 md:mt-3.5 border-t border-white/10 items-center justify-between gap-1.5 md:gap-2 text-[11px] md:text-xs">
+      <div className={`hidden md:flex relative z-10 ${previewOnly ? 'pt-2 mt-2 text-[11px]' : 'pt-2.5 mt-2.5 md:pt-3 md:mt-3.5 text-[11px] md:text-xs'} border-t border-white/10 items-center justify-between gap-1.5 md:gap-2`}>
         <div 
-          role="button"
-          tabIndex={0}
-          aria-label={`View seller profile of ${displaySellerName}`}
-          onClick={(e) => {
+          role={previewOnly ? undefined : 'button'}
+          tabIndex={previewOnly ? undefined : 0}
+          aria-label={previewOnly ? undefined : `View seller profile of ${displaySellerName}`}
+          onClick={previewOnly ? undefined : (e) => {
             e.stopPropagation();
             if (onOpenProfileRef.current) {
               onOpenProfileRef.current({
@@ -424,7 +414,7 @@ function ProductCardComponent({
               });
             }
           }}
-          onKeyDown={(e) => {
+          onKeyDown={previewOnly ? undefined : (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.stopPropagation();
               e.preventDefault();
@@ -440,8 +430,8 @@ function ProductCardComponent({
               }
             }
           }}
-          className="flex items-center gap-1.5 min-w-0 flex-1 truncate cursor-pointer hover:opacity-90 group/seller"
-          title="Click to view seller profile"
+          className={`flex items-center gap-1.5 min-w-0 flex-1 truncate ${previewOnly ? '' : 'cursor-pointer hover:opacity-90 group/seller'}`}
+          title={previewOnly ? undefined : 'Click to view seller profile'}
         >
           <div className="w-5 h-5 rounded-full bg-[#70D100] text-black font-bold flex items-center justify-center text-[9px] sm:text-[10px] flex-shrink-0 aspect-square shadow-xs select-none overflow-hidden relative group-hover/seller:scale-105 transition-transform">
             {sellerAvatar ? (
@@ -485,6 +475,35 @@ function ProductCardComponent({
           </span>
         </div>
       </div>
+    </>
+  );
+
+  if (previewOnly) {
+    return <div className={cardClassName}>{cardInner}</div>;
+  }
+
+  return (
+    <div
+      role="link"
+      tabIndex={0}
+      aria-label={`View ${product.title || 'item'}, price ₹${safePrice.toLocaleString('en-IN')}`}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleClick();
+        }
+      }}
+      onMouseMove={handleMouseMove}
+      onMouseEnter={() => {
+        if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
+      }}
+      onTouchStart={() => {
+        if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
+      }}
+      onClick={handleClick}
+      className={cardClassName}
+    >
+      {cardInner}
     </div>
   );
 }
@@ -494,6 +513,7 @@ function areCardsEqual(prevProps, nextProps) {
   if (prevProps.isOwner !== nextProps.isOwner) return false;
   if (prevProps.ownerProfile !== nextProps.ownerProfile) return false;
   if (prevProps.priority !== nextProps.priority) return false;
+  if (prevProps.previewOnly !== nextProps.previewOnly) return false;
 
   const pA = prevProps.product;
   const pB = nextProps.product;
