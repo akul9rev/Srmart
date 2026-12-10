@@ -21,7 +21,7 @@ export const BOOST_PLANS = {
   spotlight: {
     id: 'spotlight',
     name: 'Spotlight',
-    priceInr: 49,
+    priceInr: 39,
     durationLabel: '72 hours',
     description: 'Top of Browse + 6-spot Home showcase + highlighted border.',
   },

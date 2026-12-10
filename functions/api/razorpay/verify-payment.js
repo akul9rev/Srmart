@@ -6,7 +6,7 @@
 const BOOST_PLANS = {
   urgent: { id: 'urgent', durationHours: 24 * 7, amountPaise: 900 },
   quick: { id: 'quick', durationHours: 24, amountPaise: 1900 },
-  spotlight: { id: 'spotlight', durationHours: 72, amountPaise: 4900 },
+  spotlight: { id: 'spotlight', durationHours: 72, amountPaise: 3900 },
 };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

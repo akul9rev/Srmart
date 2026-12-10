@@ -7,7 +7,7 @@
 const BOOST_PLANS = {
   urgent: { id: 'urgent', label: 'Urgent Tag (7 Days)', amountPaise: 900, durationHours: 24 * 7 },
   quick: { id: 'quick', label: 'Quick Boost (24 Hours)', amountPaise: 1900, durationHours: 24 },
-  spotlight: { id: 'spotlight', label: 'Spotlight (72 Hours)', amountPaise: 4900, durationHours: 72 },
+  spotlight: { id: 'spotlight', label: 'Spotlight (72 Hours)', amountPaise: 3900, durationHours: 72 },
 };
 
 const CATEGORY_ACTIVE_SLOT_CAPS = {
