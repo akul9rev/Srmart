@@ -582,30 +582,43 @@ export default function BoostListingModal({
                 {/* Fixed-Size Animated Placement Stage (works generally for every listing) */}
                 <div className="rounded-2xl bg-[#141612] border border-white/10 p-2.5 sm:p-3.5 h-[132px] sm:h-[212px] overflow-hidden flex flex-col justify-center">
                   {selectedPlan.id === 'urgent' && (
-                    <div className="space-y-1.5 sm:space-y-2.5" aria-hidden="true">
-                      <div className="h-6 sm:h-9 rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 px-2.5 sm:px-3 flex items-center justify-between text-[10px] sm:text-[11px] text-white/40">
-                        <span>Other listing</span>
-                        <span className="w-8 sm:w-10 h-1.5 rounded-full bg-white/10" />
+                    <div
+                      className="space-y-1 sm:space-y-1.5 [--card-h:42px] sm:[--card-h:72px] [--g:6px] sm:[--g:8px]"
+                      aria-hidden="true"
+                    >
+                      <div className="h-3.5 sm:h-4 flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
+                        <span>Browse Feed</span>
+                        <span className="text-amber-300 font-medium">Urgent badge</span>
                       </div>
+                      <div className="grid grid-cols-3 gap-[var(--g)]">
+                        {Array.from({ length: 6 }).map((_, idx) => {
+                          if (idx === 4) {
+                            return (
+                              <div
+                                key={idx}
+                                className="rounded-lg sm:rounded-xl bg-[#181713] border p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between animate-urgent-highlight"
+                              >
+                                <span className="inline-flex items-center gap-1 w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-amber-400 text-black text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
+                                  <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-red-600 animate-pulse" />
+                                  Urgent
+                                </span>
+                                <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
+                                  Item
+                                </span>
+                              </div>
+                            );
+                          }
 
-                      <div className="h-8 sm:h-11 rounded-lg sm:rounded-xl bg-[#181713] border px-2.5 sm:px-3 flex items-center justify-between gap-2 animate-urgent-highlight">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full bg-amber-400 text-black text-[9px] sm:text-[10px] font-bold uppercase tracking-wider shrink-0">
-                            <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
-                            Urgent
-                          </span>
-                          <span className="text-[11px] sm:text-xs font-medium text-[#F7F7F5] truncate">
-                            Item
-                          </span>
-                        </div>
-                        <span className="text-[11px] sm:text-xs font-medium text-amber-300 shrink-0 tabular-nums">
-                          ₹{safePrice.toLocaleString('en-IN')}
-                        </span>
-                      </div>
-
-                      <div className="h-6 sm:h-9 rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 px-2.5 sm:px-3 flex items-center justify-between text-[10px] sm:text-[11px] text-white/40">
-                        <span>Other listing</span>
-                        <span className="w-8 sm:w-10 h-1.5 rounded-full bg-white/10" />
+                          return (
+                            <div
+                              key={idx}
+                              className="rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between opacity-55"
+                            >
+                              <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
+                              <span className="w-full h-1.5 rounded-full bg-white/10" />
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -682,14 +695,14 @@ export default function BoostListingModal({
                           {/* Overhead GOLDEN stage spotlight cones shining across Homepage */}
                           <div className="pointer-events-none absolute -inset-x-2 -top-2 bottom-0 bg-[radial-gradient(ellipse_70%_95%_at_22%_-8%,rgba(251,191,36,0.48),rgba(245,158,11,0.14)_45%,transparent_72%),radial-gradient(ellipse_55%_80%_at_76%_-10%,rgba(253,230,138,0.34),transparent_68%)] animate-spotlight-stage-cone" />
 
-                          {/* Homepage Header matching SRMART Homepage style */}
-                          <div className="relative h-3.5 sm:h-4 mb-1 sm:mb-1.5 flex items-center justify-between text-[9.5px] sm:text-[11px] px-0.5">
+                          {/* Homepage Header centered like SRMART Homepage */}
+                          <div className="relative h-3.5 sm:h-4 mb-1 sm:mb-1.5 flex items-center justify-center gap-1.5 text-[9.5px] sm:text-[11px] px-0.5">
                             <span className="inline-flex items-center gap-1 font-bold text-black tracking-tight">
                               <span className="w-1.5 h-1.5 rounded-full bg-[#3F7700]" />
                               Homepage
                             </span>
                             <span className="text-[8.5px] sm:text-[10px] font-semibold text-[#3F7700]">
-                              Explore Campus
+                              · Explore Campus
                             </span>
                           </div>
 
