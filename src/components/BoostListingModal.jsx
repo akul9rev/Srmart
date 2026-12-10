@@ -611,44 +611,37 @@ export default function BoostListingModal({
                   )}
 
                   {selectedPlan.id === 'quick' && (
-                    <div
-                      className="relative h-[108px] sm:h-[168px] [--step-y:28px] sm:[--step-y:44px]"
-                      aria-hidden="true"
-                    >
-                      {/* Standard peer rows shifting downward as your listing climbs to #1 */}
-                      {[0, 1, 2].map((idx) => (
-                        <div
-                          key={idx}
-                          style={{ top: `${idx * 100}%` }}
-                          className="hidden"
-                        />
-                      ))}
-                      <div className="absolute inset-x-0 top-0 h-6 sm:h-9 rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 px-2.5 sm:px-3 flex items-center justify-between text-[10px] sm:text-[11px] text-white/45 animate-boost-shift">
-                        <span>Browse listing</span>
-                        <span className="w-8 sm:w-10 h-1.5 rounded-full bg-white/10" />
+                    <div className="space-y-1.5 sm:space-y-2" aria-hidden="true">
+                      <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
+                        <span>Browse Feed</span>
+                        <span className="text-[#70D100] font-medium">Jumps to #1</span>
                       </div>
-                      <div className="absolute inset-x-0 top-[28px] sm:top-[44px] h-6 sm:h-9 rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 px-2.5 sm:px-3 flex items-center justify-between text-[10px] sm:text-[11px] text-white/45 animate-boost-shift">
-                        <span>Browse listing</span>
-                        <span className="w-8 sm:w-10 h-1.5 rounded-full bg-white/10" />
-                      </div>
-                      <div className="absolute inset-x-0 top-[56px] sm:top-[88px] h-6 sm:h-9 rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 px-2.5 sm:px-3 flex items-center justify-between text-[10px] sm:text-[11px] text-white/45 animate-boost-shift">
-                        <span>Browse listing</span>
-                        <span className="w-8 sm:w-10 h-1.5 rounded-full bg-white/10" />
-                      </div>
-
-                      {/* Your listing climbing from last position (#4) to absolute top position (#1) */}
-                      <div className="absolute inset-x-0 top-0 h-6 sm:h-9 rounded-lg sm:rounded-xl border px-2.5 sm:px-3 flex items-center justify-between gap-2 animate-boost-climb z-10">
-                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                          <span className="px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[8.5px] sm:text-[9.5px] font-bold uppercase tracking-wider shrink-0">
-                            Boosted ↑
+                      <div className="grid grid-cols-3 [--g:6px] sm:[--g:8px] gap-[var(--g)]">
+                        {/* Your box launches fast from slot #6 (bottom-right) to #1 (top-left) */}
+                        <div className="relative z-10 rounded-lg sm:rounded-xl bg-[#182211] border p-1.5 sm:p-2 h-[42px] sm:h-[74px] flex flex-col justify-between animate-quick-climb">
+                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
+                            #1 Boost
                           </span>
-                          <span className="text-[11px] sm:text-xs font-medium text-[#F7F7F5] truncate">
+                          <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
                             {listing.title || 'Your listing'}
                           </span>
                         </div>
-                        <span className="text-[11px] sm:text-xs font-semibold text-[#70D100] shrink-0 tabular-nums">
-                          Top #1
-                        </span>
+
+                        {[
+                          'animate-quick-peer-left',
+                          'animate-quick-peer-left',
+                          'animate-quick-peer-wrap',
+                          'animate-quick-peer-left',
+                          'animate-quick-peer-left',
+                        ].map((animClass, idx) => (
+                          <div
+                            key={idx}
+                            className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[42px] sm:h-[74px] flex flex-col justify-between ${animClass}`}
+                          >
+                            <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
+                            <span className="w-full h-1.5 rounded-full bg-white/10" />
+                          </div>
+                        ))}
                       </div>
                     </div>
                   )}
