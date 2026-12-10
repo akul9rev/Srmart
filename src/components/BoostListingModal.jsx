@@ -4,8 +4,6 @@ import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import {
   BOOST_PLANS,
   getActiveBoostInfo,
-  getProjectedBoostExpiry,
-  fetchBoostPlanAvailability,
   startBoostCheckout,
   getPendingBoostVerification,
   verifyBoostPayment,
@@ -15,37 +13,42 @@ import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 const PLAN_ORDER = ['urgent', 'quick', 'spotlight'];
 
-const PLAN_PREVIEW_LINE = {
-  urgent: 'Shows an amber Urgent badge in Browse and search',
-  quick: 'Higher Browse rank + eligible for Home showcase',
-  spotlight: 'Top Browse tier + featured Home showcase highlight',
+const PLAN_META = {
+  urgent: {
+    eyebrow: 'Fast Sale',
+    badge: '7 Days',
+    period: '/ 7 days',
+    perks: [
+      'Urgent badge on card',
+      'Warm amber highlight rim',
+      'Active for 7 full days',
+    ],
+  },
+  quick: {
+    eyebrow: 'Priority Feed',
+    badge: 'Most Popular',
+    period: '/ 24 hrs',
+    perks: [
+      'Priority rank in Browse',
+      '6-spot Home showcase eligible',
+      'Max 4 active per category',
+    ],
+  },
+  spotlight: {
+    eyebrow: 'Max Reach',
+    badge: 'Flagship',
+    period: '/ 72 hrs',
+    perks: [
+      '#1 Tier top-of-Browse rank',
+      'Featured in Home showcase',
+      'Exclusive 3-slot cap + glow',
+    ],
+  },
 };
 
-function formatDateTime(msOrIso) {
-  if (!msOrIso) return '';
-  const d = typeof msOrIso === 'number' ? new Date(msOrIso) : new Date(msOrIso);
-  if (!Number.isFinite(d.getTime())) return '';
-  return d.toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatRemainingDuration(untilMs, nowMs = Date.now()) {
-  if (!Number.isFinite(untilMs) || untilMs <= nowMs) return '';
-  const totalMinutes = Math.max(1, Math.round((untilMs - nowMs) / 60000));
-  const days = Math.floor(totalMinutes / (60 * 24));
-  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
-  const mins = totalMinutes % 60;
-  if (days > 0) return hours > 0 ? `${days}d ${hours}h left` : `${days}d left`;
-  if (hours > 0) return mins > 0 ? `${hours}h ${mins}m left` : `${hours}h left`;
-  return `${mins}m left`;
-}
-
 /**
- * Simple, compact single-screen Boost Listing popup (~540px wide, zero scroll).
+ * Shared accessible modal allowing listing owners to choose a paid Boost plan
+ * and launch Razorpay Checkout cleanly from ProductDetailPage, MySpacePage, or PublishPage.
  */
 export default function BoostListingModal({
   isOpen,
@@ -53,64 +56,38 @@ export default function BoostListingModal({
   user,
   onClose,
   onBoostSuccess,
-  onViewListing,
 }) {
   const modalRef = useRef(null);
   const submittingRef = useRef(false);
   const stuckTimerRef = useRef(null);
-
   const [selectedPlanId, setSelectedPlanId] = useState('quick');
-  const [phase, setPhase] = useState('idle'); // idle | creating | checkout | verifying | success
+  const [isProcessing, setIsProcessing] = useState(false);
   const [canForceCancel, setCanForceCancel] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [cancelNotice, setCancelNotice] = useState('');
   const [pendingVerification, setPendingVerification] = useState(null);
-  const [showPlacementDetails, setShowPlacementDetails] = useState(false);
-  const [availability, setAvailability] = useState(null);
-  const [activatedResult, setActivatedResult] = useState(null);
-
-  const isProcessing = phase === 'creating' || phase === 'checkout' || phase === 'verifying';
 
   useModalFocusTrap(isOpen, modalRef, () => {
-    if (!isProcessing || canForceCancel) {
+    if ((!submittingRef.current && !isProcessing) || canForceCancel) {
       submittingRef.current = false;
-      setPhase('idle');
+      setIsProcessing(false);
       onClose?.();
     }
   });
-
-  const refreshAvailability = async (targetListing) => {
-    if (!targetListing?.id && !targetListing?.category) return;
-    try {
-      const data = await fetchBoostPlanAvailability(targetListing);
-      if (data?.plans) {
-        setAvailability(data.plans);
-      }
-    } catch {
-      // Transient availability check errors never block checkout
-    }
-  };
 
   useEffect(() => {
     if (stuckTimerRef.current) {
       clearTimeout(stuckTimerRef.current);
       stuckTimerRef.current = null;
     }
-    if (isOpen && listing) {
+    if (isOpen) {
       setErrorMsg('');
-      setCancelNotice('');
-      setPhase('idle');
+      setIsProcessing(false);
       setCanForceCancel(false);
-      setActivatedResult(null);
-      setShowPlacementDetails(false);
       submittingRef.current = false;
-
-      const pending = listing.id ? getPendingBoostVerification(listing.id) : null;
+      const pending = listing?.id ? getPendingBoostVerification(listing.id) : null;
       setPendingVerification(pending);
       const active = getActiveBoostInfo(listing);
       setSelectedPlanId(pending?.planId || (active.isActive && active.tier ? active.tier : 'quick'));
-
-      refreshAvailability(listing);
     }
     return () => {
       if (stuckTimerRef.current) {
@@ -122,16 +99,8 @@ export default function BoostListingModal({
 
   if (!isOpen || !listing || typeof document === 'undefined') return null;
 
-  const selectedPlan = BOOST_PLANS[selectedPlanId] || BOOST_PLANS.quick;
   const activeBoost = getActiveBoostInfo(listing);
-  const projection = getProjectedBoostExpiry(listing, selectedPlan.id);
-  const selectedPlanAvail = availability?.[selectedPlan.id] || null;
-  const isSelectedUnavailable = Boolean(selectedPlanAvail && selectedPlanAvail.available === false);
-  const isUnavailableListing = String(listing.status || 'available').toLowerCase() !== 'available';
-
-  const listingSlugOrId = listing.slug || listing.id;
-  const listingHref = listingSlugOrId ? `/product/${listingSlugOrId}` : '/';
-
+  const selectedPlan = BOOST_PLANS[selectedPlanId] || BOOST_PLANS.quick;
   const thumbRaw =
     listing.specifications?.coverViewImages?.[0] ||
     listing.specifications?.coverViewImages?.['0'] ||
@@ -142,52 +111,30 @@ export default function BoostListingModal({
     listing.image ||
     '/images/placeholder.svg';
 
-  const safePrice = Number.isFinite(Number(listing.price)) ? Number(listing.price) : 0;
-
-  const clearTimer = () => {
-    if (stuckTimerRef.current) {
-      clearTimeout(stuckTimerRef.current);
-      stuckTimerRef.current = null;
-    }
-  };
-
   const handleRetryVerification = async () => {
     if (submittingRef.current || isProcessing || !pendingVerification) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setErrorMsg("You're offline. Reconnect and tap Retry verification.");
+      setErrorMsg("You're offline. Connect to Wi-Fi or mobile data and tap Retry Verification.");
       return;
     }
 
     setErrorMsg('');
-    setCancelNotice('');
     submittingRef.current = true;
-    setPhase('verifying');
-    setCanForceCancel(false);
-    clearTimer();
-    stuckTimerRef.current = setTimeout(() => setCanForceCancel(true), 15000);
-
+    setIsProcessing(true);
     try {
       const payload = await verifyBoostPayment(pendingVerification, { retries: 1 });
-      clearTimer();
       const plan = BOOST_PLANS[pendingVerification.planId] || selectedPlan;
       setPendingVerification(null);
-      setActivatedResult({
-        plan,
-        boostedUntil: payload?.boostedUntil || null,
-        paymentId: pendingVerification.razorpay_payment_id,
-      });
-      setPhase('success');
       onBoostSuccess?.(payload, plan);
+      onClose?.();
     } catch (err) {
-      clearTimer();
       if (err?.pendingVerification) {
         setPendingVerification(err.pendingVerification);
       }
-      setPhase('idle');
-      setErrorMsg(err?.message || 'Verification failed again. Tap Retry verification without paying twice.');
+      setErrorMsg(err?.message || 'Verification failed again. Your payment ID is saved safely—please retry shortly.');
     } finally {
       submittingRef.current = false;
-      setCanForceCancel(false);
+      setIsProcessing(false);
     }
   };
 
@@ -196,18 +143,17 @@ export default function BoostListingModal({
       await handleRetryVerification();
       return;
     }
-    if (submittingRef.current || isProcessing || isSelectedUnavailable || isUnavailableListing) return;
+    if (submittingRef.current || isProcessing) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setErrorMsg("You're offline. Reconnect to start Razorpay checkout.");
       return;
     }
 
     setErrorMsg('');
-    setCancelNotice('');
     submittingRef.current = true;
-    setPhase('creating');
+    setIsProcessing(true);
     setCanForceCancel(false);
-    clearTimer();
+    if (stuckTimerRef.current) clearTimeout(stuckTimerRef.current);
     stuckTimerRef.current = setTimeout(() => setCanForceCancel(true), 20000);
 
     try {
@@ -215,81 +161,39 @@ export default function BoostListingModal({
         listing,
         planId: selectedPlan.id,
         user,
-        onStageChange: (stage) => {
-          if (stage === 'checkout') setPhase('checkout');
-          else if (stage === 'verifying') setPhase('verifying');
-        },
-        onSuccess: (payload, proof) => {
-          clearTimer();
+        onSuccess: (payload) => {
+          if (stuckTimerRef.current) clearTimeout(stuckTimerRef.current);
           submittingRef.current = false;
+          setIsProcessing(false);
           setCanForceCancel(false);
           setPendingVerification(null);
-          const resolvedPlan = BOOST_PLANS[payload?.boostTier || selectedPlan.id] || selectedPlan;
-          setActivatedResult({
-            plan: resolvedPlan,
-            boostedUntil: payload?.boostedUntil || null,
-            paymentId: proof?.razorpay_payment_id || null,
-          });
-          setPhase('success');
-          onBoostSuccess?.(payload, resolvedPlan);
+          onBoostSuccess?.(payload, selectedPlan);
+          onClose?.();
         },
         onDismiss: () => {
-          clearTimer();
+          if (stuckTimerRef.current) clearTimeout(stuckTimerRef.current);
           submittingRef.current = false;
-          setPhase('idle');
+          setIsProcessing(false);
           setCanForceCancel(false);
-          setCancelNotice('Checkout cancelled — no payment was made.');
         },
         onError: (err) => {
-          clearTimer();
+          if (stuckTimerRef.current) clearTimeout(stuckTimerRef.current);
           submittingRef.current = false;
-          setPhase('idle');
+          setIsProcessing(false);
           setCanForceCancel(false);
           if (err?.pendingVerification) {
             setPendingVerification(err.pendingVerification);
-          }
-          if (err?.status === 409) {
-            refreshAvailability(listing);
           }
           setErrorMsg(err?.message || 'Could not complete Boost payment. Please try again.');
         },
       });
     } catch (err) {
-      clearTimer();
+      if (stuckTimerRef.current) clearTimeout(stuckTimerRef.current);
       submittingRef.current = false;
-      setPhase('idle');
+      setIsProcessing(false);
       setCanForceCancel(false);
       setErrorMsg(err?.message || 'Could not start Razorpay Checkout. Please try again.');
     }
-  };
-
-  const handlePrimaryClose = () => {
-    clearTimer();
-    submittingRef.current = false;
-    setPhase('idle');
-    onClose?.();
-  };
-
-  const handleViewListingClick = (e) => {
-    if (e && typeof e.preventDefault === 'function') e.preventDefault();
-    handlePrimaryClose();
-    onViewListing?.(listingHref);
-  };
-
-  const getPrimaryCtaLabel = () => {
-    if (phase === 'creating') return 'Preparing...';
-    if (phase === 'checkout') return 'Pay in Razorpay...';
-    if (phase === 'verifying') return 'Verifying...';
-    if (pendingVerification) return 'Retry verification';
-    if (isUnavailableListing) return 'Listing unavailable';
-    if (isSelectedUnavailable) return 'Spot unavailable';
-    if (projection?.isSamePlanRenewal) {
-      return `Extend ${selectedPlan.durationLabel} · ₹${selectedPlan.priceInr}`;
-    }
-    if (projection?.isPlanChange) {
-      return `Switch & pay ₹${selectedPlan.priceInr}`;
-    }
-    return `Pay ₹${selectedPlan.priceInr} & boost`;
   };
 
   return createPortal(
@@ -298,394 +202,279 @@ export default function BoostListingModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="boost-listing-modal-title"
-      className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fadeIn"
+      className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn overflow-y-auto"
       onClick={() => {
-        if (!isProcessing || canForceCancel) handlePrimaryClose();
+        if (!submittingRef.current && !isProcessing) onClose?.();
       }}
     >
       <div
-        className="relative bg-[#0f110d] text-[#F7F7F5] border-t sm:border border-white/12 rounded-t-[22px] sm:rounded-[22px] w-full max-w-[540px] max-h-[94dvh] flex flex-col overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.85)]"
+        className="relative bg-[#0b0d09] text-white border border-white/15 rounded-[22px] sm:rounded-[28px] p-4 sm:p-6 max-w-5xl w-full shadow-[0_24px_80px_rgba(0,0,0,0.88),inset_0_1px_0_0_rgba(255,255,255,0.08)] space-y-3 sm:space-y-4 my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="shrink-0 flex items-center justify-between gap-3 px-4 pt-3.5 pb-2.5 sm:px-5 sm:pt-4 sm:pb-3 border-b border-white/10">
-          <div className="min-w-0">
-            <h2
-              id="boost-listing-modal-title"
-              className="text-base sm:text-lg font-semibold tracking-tight text-[#F7F7F5] leading-tight"
-            >
-              {phase === 'success'
-                ? 'Boost activated'
-                : activeBoost.isActive
-                  ? 'Manage listing boost'
-                  : 'Boost your listing'}
-            </h2>
-            <p className="text-[11.5px] text-white/55 mt-0.5 truncate">
-              {phase === 'success'
-                ? 'Your listing visibility upgrade is live.'
-                : activeBoost.isActive
-                  ? `Active: ${activeBoost.plan.name} · expires ${formatDateTime(activeBoost.boostedUntilMs)} (${formatRemainingDuration(activeBoost.boostedUntilMs)})`
-                  : 'Give more SRM buyers a chance to see your listing'}
-            </p>
+        {/* Single Compact Header Bar + Selected Listing Chip */}
+        <div className="flex items-center justify-between gap-2.5 border-b border-white/10 pb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#70D100]/15 border border-[#70D100]/40 text-[#70D100] flex items-center justify-center shrink-0">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <h3 id="boost-listing-modal-title" className="font-unica text-lg sm:text-2xl text-white uppercase tracking-wider leading-none">
+                {activeBoost.isActive ? 'Upgrade or Renew Boost' : 'Boost Your Listing'}
+              </h3>
+              <p className="text-[11px] sm:text-xs text-white/55 mt-0.5 truncate">
+                Get seen first by verified SRM buyers
+              </p>
+            </div>
           </div>
 
-          <button
-            type="button"
-            disabled={isProcessing && !canForceCancel}
-            onClick={handlePrimaryClose}
-            className="w-9 h-9 -mr-1 rounded-full flex items-center justify-center text-white/60 hover:text-[#F7F7F5] hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
-            aria-label="Close boost dialog"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
+          <div className="flex items-center gap-2 ml-auto shrink-0">
+            <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/10 max-w-[260px]">
+              <img
+                src={getOptimizedImageUrl(thumbRaw)}
+                alt={listing.title || 'Listing'}
+                className="w-5 h-5 rounded-full object-cover border border-white/15 shrink-0"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = '/images/placeholder.svg';
+                }}
+              />
+              <span className="text-[11.5px] text-white/90 font-medium truncate">{listing.title}</span>
+              <span className="text-xs font-unica text-[#70D100] shrink-0">
+                ₹{(Number.isFinite(Number(listing.price)) ? Number(listing.price) : 0).toLocaleString('en-IN')}
+              </span>
+            </div>
+
+            {activeBoost.isActive && (
+              <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#70D100]/12 border border-[#70D100]/35 text-[9.5px] sm:text-[10px] text-[#70D100] font-semibold">
+                {activeBoost.plan.name} active
+              </span>
+            )}
+
+            <button
+              type="button"
+              disabled={isProcessing && !canForceCancel}
+              onClick={() => {
+                submittingRef.current = false;
+                setIsProcessing(false);
+                onClose?.();
+              }}
+              className="text-white/50 hover:text-white w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer text-xs disabled:opacity-40 shrink-0"
+              aria-label="Close"
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
-        {/* Body */}
-        {phase === 'success' && activatedResult ? (
-          <div className="p-4 sm:p-5 space-y-4">
-            <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#171914] border border-white/12">
-              <span className="w-9 h-9 rounded-full bg-[#70D100]/15 border border-[#70D100]/45 text-[#70D100] flex items-center justify-center shrink-0">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[#F7F7F5]">{activatedResult.plan.name} is active</p>
-                <p className="text-xs text-white/60 truncate">{listing.title} · ₹{safePrice.toLocaleString('en-IN')}</p>
-              </div>
-            </div>
+        {/* Claude / OpenAI Horizontal Pricing Columns (Zero Scroll on Desktop & Mobile) */}
+        <div
+          className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-4 items-stretch"
+          role="radiogroup"
+          aria-label="Select a boost plan"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+              e.preventDefault();
+              const curIdx = Math.max(0, PLAN_ORDER.indexOf(selectedPlanId));
+              const delta = (e.key === 'ArrowDown' || e.key === 'ArrowRight') ? 1 : -1;
+              const nextPlanId = PLAN_ORDER[(curIdx + delta + PLAN_ORDER.length) % PLAN_ORDER.length];
+              setSelectedPlanId(nextPlanId);
+              if (errorMsg) setErrorMsg('');
+            }
+          }}
+        >
+          {PLAN_ORDER.map((planKey) => {
+            const plan = BOOST_PLANS[planKey];
+            const meta = PLAN_META[planKey];
+            const selected = selectedPlanId === plan.id;
+            const isPopular = plan.id === 'quick';
+            const isSpotlightTier = plan.id === 'spotlight';
+            const isUrgentTier = plan.id === 'urgent';
 
-            <dl className="grid grid-cols-2 gap-3 bg-[#141612] border border-white/10 rounded-xl p-3.5 text-xs">
-              <div>
-                <dt className="text-white/50">Plan</dt>
-                <dd className="font-medium text-[#F7F7F5] mt-0.5">{activatedResult.plan.name}</dd>
-              </div>
-              <div>
-                <dt className="text-white/50">Active until</dt>
-                <dd className="font-medium text-[#F7F7F5] mt-0.5">
-                  {activatedResult.boostedUntil
-                    ? formatDateTime(activatedResult.boostedUntil)
-                    : `${activatedResult.plan.durationLabel} from now`}
-                </dd>
-              </div>
-              {activatedResult.paymentId && (
-                <div className="col-span-2 pt-2 border-t border-white/10">
-                  <dt className="text-white/50">Payment ID</dt>
-                  <dd className="font-mono text-[11px] text-white/80 mt-0.5">{activatedResult.paymentId}</dd>
-                </div>
-              )}
-            </dl>
-
-            <div className="flex items-center justify-end gap-2.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))]">
+            return (
               <button
+                key={plan.id}
                 type="button"
-                onClick={handlePrimaryClose}
-                className="px-4 py-2 rounded-full text-xs font-medium text-white/80 hover:text-[#F7F7F5] bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setSelectedPlanId(plan.id);
+                  if (errorMsg) setErrorMsg('');
+                }}
+                className={`group relative flex flex-col justify-between text-left rounded-xl sm:rounded-2xl p-3 sm:p-5 border transition-all duration-150 cursor-pointer ${
+                  selected
+                    ? isUrgentTier
+                      ? 'bg-gradient-to-b from-amber-500/[0.08] to-white/[0.02] border-amber-400 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.35),0_8px_24px_rgba(251,191,36,0.14)]'
+                      : isSpotlightTier
+                        ? 'bg-gradient-to-b from-[#70D100]/[0.11] to-white/[0.02] border-[#70D100] shadow-[inset_0_1px_0_0_rgba(163,255,68,0.4),0_10px_28px_rgba(112,209,0,0.18)]'
+                        : 'bg-gradient-to-b from-[#70D100]/[0.09] to-white/[0.02] border-[#70D100] shadow-[inset_0_1px_0_0_rgba(112,209,0,0.35),0_8px_24px_rgba(112,209,0,0.16)]'
+                    : isPopular
+                      ? 'bg-white/[0.035] border-white/20 hover:border-[#70D100]/55 hover:bg-white/[0.05]'
+                      : 'bg-white/[0.02] border-white/10 hover:border-white/25 hover:bg-white/[0.04]'
+                }`}
               >
-                Done
-              </button>
-              <a
-                href={listingHref}
-                onClick={handleViewListingClick}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-xs font-semibold bg-[#70D100] hover:bg-[#7ce600] text-black transition-colors cursor-pointer"
-              >
-                <span>View listing</span>
-                <span aria-hidden="true">→</span>
-              </a>
-            </div>
-          </div>
-        ) : (
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5 sm:py-3.5 space-y-2.5">
-            {/* Compact Live Listing Preview */}
-            <div
-              className={`flex items-center gap-3 p-2.5 rounded-2xl bg-[#171914] border transition-colors ${
-                selectedPlan.id === 'urgent'
-                  ? 'border-amber-400/50'
-                  : selectedPlan.id === 'spotlight'
-                    ? 'border-[#70D100]/75'
-                    : 'border-[#70D100]/45'
-              }`}
-            >
-              <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-[#12140f] border border-white/10 shrink-0">
-                <img
-                  src={getOptimizedImageUrl(thumbRaw)}
-                  alt={listing.title || 'Listing preview'}
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.onerror = null;
-                    e.currentTarget.src = '/images/placeholder.svg';
-                  }}
-                />
-                <span
-                  className={`absolute top-1 left-1 px-1.5 py-0.5 rounded-full text-[8px] font-bold leading-tight ${
-                    selectedPlan.id === 'urgent'
-                      ? 'bg-amber-400 text-black'
-                      : selectedPlan.id === 'spotlight'
-                        ? 'bg-black/85 text-[#F7F7F5] border border-[#70D100]/75'
-                        : 'bg-[#70D100] text-black'
+                <div className="space-y-1.5 md:space-y-2.5 w-full">
+                  {/* Top Row: Eyebrow + Badge */}
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span
+                      className={`text-[9.5px] sm:text-[10px] font-bold uppercase tracking-widest ${
+                        isUrgentTier ? 'text-amber-300' : 'text-[#70D100]'
+                      }`}
+                    >
+                      {meta.eyebrow}
+                    </span>
+                    <span
+                      className={`text-[8.5px] sm:text-[9px] px-1.5 sm:px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shrink-0 ${
+                        isPopular
+                          ? 'bg-[#70D100] text-black'
+                          : isSpotlightTier
+                            ? 'bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/45'
+                            : 'bg-amber-400/15 text-amber-300 border border-amber-400/35'
+                      }`}
+                    >
+                      {meta.badge}
+                    </span>
+                  </div>
+
+                  {/* Plan Name + Price (Compact horizontal on mobile, clean Claude/OpenAI stack on desktop) */}
+                  <div className="flex items-baseline justify-between gap-2 md:block">
+                    <h4 className="text-sm sm:text-lg font-bold text-white tracking-tight">
+                      {plan.name}
+                    </h4>
+                    <div className="md:mt-1.5 flex items-baseline gap-1.5 shrink-0">
+                      <span
+                        className={`font-unica text-2xl sm:text-4xl leading-none ${
+                          isUrgentTier ? 'text-amber-300' : 'text-[#70D100]'
+                        }`}
+                      >
+                        ₹{plan.priceInr}
+                      </span>
+                      <span className="text-[11px] sm:text-xs text-white/50 font-medium">
+                        {meta.period}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Perks List (Ultra-compact 1-row tags on small mobile, clean checkmark list on desktop) */}
+                  <p className="md:hidden text-[11px] text-white/65 truncate">
+                    {meta.perks.join(' · ')}
+                  </p>
+
+                  <ul className="hidden md:block space-y-2 pt-3 border-t border-white/10">
+                    {meta.perks.map((perk) => (
+                      <li key={perk} className="flex items-center gap-2 text-xs sm:text-[13px] text-white/80 leading-tight">
+                        <span
+                          className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                            isUrgentTier
+                              ? 'bg-amber-400/15 text-amber-300'
+                              : 'bg-[#70D100]/15 text-[#70D100]'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        </span>
+                        <span>{perk}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Inside-Card Claude/OpenAI Action Pill (Desktop) */}
+                <div
+                  className={`hidden md:block mt-3.5 w-full py-2 px-3 rounded-xl text-center text-[11px] font-bold uppercase tracking-wider transition-all border ${
+                    selected
+                      ? isUrgentTier
+                        ? 'bg-amber-400 text-black border-amber-300 shadow-xs'
+                        : 'bg-[#70D100] text-black border-[#70D100] shadow-xs'
+                      : 'bg-white/[0.04] text-white/70 border-white/10 group-hover:bg-white/[0.09] group-hover:text-white'
                   }`}
                 >
-                  {selectedPlan.id === 'urgent' ? 'Urgent' : selectedPlan.id === 'spotlight' ? 'Spotlight' : 'Boosted'}
-                </span>
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs sm:text-sm font-medium text-[#F7F7F5] truncate">{listing.title}</p>
-                  <span className="text-xs sm:text-sm font-semibold text-[#F7F7F5] shrink-0 tabular-nums">
-                    ₹{safePrice.toLocaleString('en-IN')}
-                  </span>
+                  {selected ? `✓ Selected • ₹${plan.priceInr}` : `Choose ${plan.name}`}
                 </div>
-                <p className="text-[11px] text-white/55 truncate mt-0.5">
-                  Buyer preview · {PLAN_PREVIEW_LINE[selectedPlan.id]}
-                </p>
-              </div>
-            </div>
+              </button>
+            );
+          })}
+        </div>
 
-            {/* 3 Simple Plan Rows */}
-            <div
-              className="space-y-2"
-              role="radiogroup"
-              aria-label="Select a boost plan"
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-                  e.preventDefault();
-                  const curIdx = Math.max(0, PLAN_ORDER.indexOf(selectedPlanId));
-                  const delta = (e.key === 'ArrowDown' || e.key === 'ArrowRight') ? 1 : -1;
-                  const nextPlanId = PLAN_ORDER[(curIdx + delta + PLAN_ORDER.length) % PLAN_ORDER.length];
-                  setSelectedPlanId(nextPlanId);
-                  if (errorMsg) setErrorMsg('');
-                  if (cancelNotice) setCancelNotice('');
-                }
-              }}
-            >
-              {PLAN_ORDER.map((planKey) => {
-                const plan = BOOST_PLANS[planKey];
-                const selected = selectedPlanId === plan.id;
-                const planAvail = availability?.[plan.id] || null;
-                const rowUnavailable = isUnavailableListing || Boolean(planAvail && planAvail.available === false);
-                const isCurrentActivePlan = activeBoost.isActive && activeBoost.tier === plan.id;
-                const isRecommended = plan.id === 'quick';
+        {pendingVerification && (
+          <div className="p-2 px-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-[11px] text-amber-200 leading-snug flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-amber-300">Payment received — verification pending</span>
+            <span className="text-[10.5px] text-amber-100/80 font-mono">
+              {pendingVerification.razorpay_payment_id} (tap Retry Verification without paying twice)
+            </span>
+          </div>
+        )}
 
-                return (
-                  <button
-                    key={plan.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    aria-disabled={rowUnavailable}
-                    onClick={() => {
-                      setSelectedPlanId(plan.id);
-                      if (errorMsg) setErrorMsg('');
-                      if (cancelNotice) setCancelNotice('');
-                    }}
-                    className={`w-full text-left rounded-xl px-3.5 py-2.5 border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100] ${
-                      rowUnavailable
-                        ? selected
-                          ? 'bg-[#171914]/70 border-red-400/50 opacity-85'
-                          : 'bg-[#141612] border-white/10 opacity-65 hover:opacity-85'
-                        : selected
-                          ? 'bg-[#70D100]/[0.08] border-[#70D100]'
-                          : 'bg-[#171914] border-white/10 hover:border-white/25'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                          selected ? 'border-[#70D100] bg-[#70D100]/15' : 'border-white/30'
-                        }`}
-                        aria-hidden="true"
-                      >
-                        {selected && <span className="w-2 h-2 rounded-full bg-[#70D100]" />}
-                      </span>
+        {errorMsg && (
+          <div role="alert" className="p-2 px-3 rounded-xl bg-red-500/15 border border-red-500/40 text-[11px] text-red-200 leading-snug">
+            {errorMsg}
+          </div>
+        )}
 
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-medium text-[#F7F7F5]">{plan.name}</span>
-                          {plan.id === 'urgent' && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-400/15 text-amber-300 border border-amber-400/35">
-                              Urgent badge
-                            </span>
-                          )}
-                          {isRecommended && !rowUnavailable && (
-                            <span
-                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium border ${
-                                selected
-                                  ? 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/45'
-                                  : 'bg-white/[0.07] text-white/75 border-white/12'
-                              }`}
-                            >
-                              Recommended
-                            </span>
-                          )}
-                          {isCurrentActivePlan && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-white/10 text-white/80">
-                              Current
-                            </span>
-                          )}
-                          {rowUnavailable && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-500/15 text-red-300 border border-red-400/35">
-                              Unavailable
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-white/60 leading-snug mt-0.5 truncate">
-                          {plan.description}
-                        </p>
-                        {rowUnavailable && (
-                          <p className="text-[11px] text-red-300 mt-0.5 leading-snug">
-                            {isUnavailableListing
-                              ? 'Only available listings can be boosted.'
-                              : planAvail?.reason || `Currently full in ${listing.category || 'this category'}.`}
-                            {!isUnavailableListing && planAvail?.nextAvailableAt && (
-                              <span className="text-white/75">
-                                {' '}Next opens {formatDateTime(planAvail.nextAvailableAt)}.
-                              </span>
-                            )}
-                          </p>
-                        )}
-                      </div>
+        {activeBoost.isActive && (
+          <p className="text-[10.5px] text-amber-300/90 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-1.5 leading-snug">
+            {selectedPlan.id === activeBoost.tier
+              ? `Active ${activeBoost.plan.name} detected — renewing extends expiry from your current end time.`
+              : `Switching from ${activeBoost.plan.name} activates ${selectedPlan.name} immediately for ${selectedPlan.durationLabel} and replaces remaining time on your current boost.`}
+          </p>
+        )}
 
-                      <div className="text-right shrink-0">
-                        <p className={`text-sm sm:text-base font-semibold leading-none tabular-nums ${
-                          selected && !rowUnavailable ? 'text-[#70D100]' : 'text-[#F7F7F5]'
-                        }`}>
-                          ₹{plan.priceInr}
-                        </p>
-                        <p className="text-[11px] text-white/50 mt-1">{plan.durationLabel}</p>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+        {/* Compact Footer Action Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-white/10">
+          <p className="text-[10px] sm:text-[10.5px] text-white/45">
+            Secured by Razorpay (UPI, Cards, NetBanking) · Instant activation · Non-refundable.
+          </p>
 
-            {/* Active Extension / Switch Notice */}
-            {activeBoost.isActive && projection && !isSelectedUnavailable && !isUnavailableListing && (
-              <p className="rounded-xl bg-[#141612] border border-white/10 px-3 py-2 text-[11px] text-white/75 leading-snug">
-                {projection.isSamePlanRenewal
-                  ? `Extends ${selectedPlan.name} by ${selectedPlan.durationLabel}. New expiry: ${formatDateTime(projection.projectedUntilMs)}.`
-                  : `Switching replaces your ${activeBoost.plan.name} (${formatRemainingDuration(activeBoost.boostedUntilMs)}) with ${selectedPlan.name} for ${selectedPlan.durationLabel} starting now.`}
-              </p>
-            )}
-
-            {/* Minimal Placement Details Disclosure */}
-            <div>
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            {pendingVerification && (
               <button
                 type="button"
-                aria-expanded={showPlacementDetails}
-                onClick={() => setShowPlacementDetails((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-[11px] text-white/55 hover:text-[#F7F7F5] transition-colors cursor-pointer"
+                disabled={isProcessing}
+                onClick={() => {
+                  clearPendingBoostVerification(listing.id);
+                  setPendingVerification(null);
+                  setErrorMsg('');
+                }}
+                className="px-3 py-2 rounded-full text-white/55 hover:text-white bg-white/5 hover:bg-white/10 font-semibold uppercase text-[10px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
               >
-                <span>Placement details</span>
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className={`transition-transform duration-150 ${showPlacementDetails ? 'rotate-180' : ''}`}
-                  aria-hidden="true"
-                >
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
+                Discard
               </button>
-
-              {showPlacementDetails && (
-                <div className="mt-1.5 rounded-xl bg-[#141612] border border-white/10 px-3 py-2 text-[11px] text-white/60 space-y-1 leading-relaxed">
-                  <p>
-                    Urgent Tag has no cap; Quick Boost caps at 4 and Spotlight caps at 3 active/reserved listings per category.
-                  </p>
-                  <p>
-                    Spotlight ranks above Quick Boost and organic listings in Browse (top 4 lead before organic interleaving; peers rotate every 15 min) and enters the 6-spot Home showcase.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Alerts */}
-            {pendingVerification && (
-              <div className="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/40 text-[11px] text-amber-200 flex items-center justify-between gap-2">
-                <span className="truncate">
-                  Payment <span className="font-mono">{pendingVerification.razorpay_payment_id}</span> pending — tap Retry.
-                </span>
-                <button
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={() => {
-                    clearPendingBoostVerification(listing.id);
-                    setPendingVerification(null);
-                    setErrorMsg('');
-                  }}
-                  className="text-amber-200/80 hover:text-white underline shrink-0 cursor-pointer"
-                >
-                  Discard
-                </button>
-              </div>
             )}
-
-            {cancelNotice && !errorMsg && (
-              <p role="status" className="px-3 py-2 rounded-xl bg-white/[0.05] border border-white/12 text-[11px] text-white/80">
-                {cancelNotice}
-              </p>
-            )}
-
-            {errorMsg && (
-              <p role="alert" className="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/40 text-[11px] text-red-200">
-                {errorMsg}
-              </p>
-            )}
+            <button
+              type="button"
+              disabled={isProcessing && !canForceCancel}
+              onClick={() => {
+                submittingRef.current = false;
+                setIsProcessing(false);
+                onClose?.();
+              }}
+              className="px-4 py-2 rounded-full text-white/75 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[10.5px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {canForceCancel ? 'Cancel Wait' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              disabled={isProcessing}
+              onClick={handleCheckout}
+              className={`px-5 py-2 font-bold uppercase text-[10.5px] tracking-wider rounded-full transition-all cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 ${
+                selectedPlan.id === 'urgent' && !pendingVerification
+                  ? 'bg-amber-400 hover:bg-amber-300 text-black'
+                  : 'bg-[#70D100] hover:bg-[#7ce600] text-black'
+              }`}
+            >
+              <span>
+                {isProcessing
+                  ? (pendingVerification ? 'Verifying...' : 'Opening Checkout...')
+                  : pendingVerification
+                    ? 'Retry Verification'
+                    : `Pay ₹${selectedPlan.priceInr} & Boost →`}
+              </span>
+            </button>
           </div>
-        )}
-
-        {/* Sticky Safe-Area Footer */}
-        {phase !== 'success' && (
-          <div className="shrink-0 border-t border-white/10 bg-[#0f110d] px-4 pt-2.5 pb-[max(0.85rem,env(safe-area-inset-bottom,0px))] sm:px-5 sm:py-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-[#F7F7F5] truncate">
-                  {pendingVerification
-                    ? `Retry ₹${(BOOST_PLANS[pendingVerification.planId] || selectedPlan).priceInr}`
-                    : `${selectedPlan.name} · ₹${selectedPlan.priceInr} (${selectedPlan.durationLabel})`}
-                </p>
-                <p className="text-[10.5px] text-white/45 truncate">
-                  Secured by Razorpay · Non-refundable once applied
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={isProcessing && !canForceCancel}
-                  onClick={handlePrimaryClose}
-                  className="px-3.5 py-2 rounded-full text-xs font-medium text-white/75 hover:text-[#F7F7F5] bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer disabled:opacity-45"
-                >
-                  {canForceCancel ? 'Cancel wait' : 'Cancel'}
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    isProcessing ||
-                    (!pendingVerification && (isSelectedUnavailable || isUnavailableListing))
-                  }
-                  onClick={handleCheckout}
-                  className="px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-semibold bg-[#70D100] hover:bg-[#7ce600] text-black transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  {isProcessing && (
-                    <span className="w-3 h-3 rounded-full border-2 border-black/30 border-t-black animate-spin" aria-hidden="true" />
-                  )}
-                  <span>{getPrimaryCtaLabel()}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        </div>
       </div>
     </div>,
     document.body
