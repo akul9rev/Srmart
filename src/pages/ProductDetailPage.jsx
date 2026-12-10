@@ -1750,7 +1750,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                         activeBoost.tier === 'urgent'
                           ? 'bg-amber-400/20 text-amber-300 border-amber-400/50 shadow-[0_0_12px_rgba(251,191,36,0.18)]'
                           : activeBoost.tier === 'spotlight'
-                            ? 'bg-gradient-to-r from-[#70D100]/25 via-[#70D100]/15 to-amber-400/25 text-amber-200 border-[#70D100]/65 shadow-[0_0_14px_rgba(112,209,0,0.22)]'
+                            ? 'bg-[#0e130b] text-[#70D100] border-[#70D100]/70 shadow-[0_0_16px_rgba(112,209,0,0.22)]'
                             : 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/50 shadow-[0_0_12px_rgba(112,209,0,0.18)]'
                       }`}
                     >

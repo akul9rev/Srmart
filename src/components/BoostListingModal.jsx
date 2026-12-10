@@ -17,37 +17,32 @@ const TIER_RANK = { urgent: 1, quick: 2, spotlight: 3 };
 const PLAN_META = {
   urgent: {
     eyebrow: 'Fast Sale',
-    badge: null,
-    period: 'for 7 days',
-    accent: 'amber',
+    badge: '7 Days',
+    period: '/ 7 days',
     perks: [
-      'Glowing URGENT badge on card',
-      'Warm amber card accent rim',
+      'Urgent badge on card',
+      'Warm amber highlight rim',
       'Active for 7 full days',
     ],
   },
   quick: {
     eyebrow: 'Priority Feed',
     badge: 'Most Popular',
-    period: 'for 24 hours',
-    accent: 'lime',
+    period: '/ 24 hrs',
     perks: [
-      'Priority ranking in Browse',
-      'Eligible for 6-spot Home showcase',
-      'Neon green Boosted card highlight',
-      'Capped at 3 per category',
+      'Priority rank in Browse',
+      '6-spot Home showcase eligible',
+      'Max 3 active per category',
     ],
   },
   spotlight: {
-    eyebrow: 'Maximum Reach',
+    eyebrow: 'Max Reach',
     badge: 'Flagship',
-    period: 'for 72 hours',
-    accent: 'spotlight',
+    period: '/ 72 hrs',
     perks: [
-      '#1 Tier priority at top of Browse',
-      'Featured in 6-spot Home showcase',
-      'Spotlight aura rim & corner badge',
-      'Exclusive 2-slot category cap',
+      '#1 Tier top-of-Browse rank',
+      'Featured in Home showcase',
+      'Exclusive 2-slot cap + glow',
     ],
   },
 };
@@ -208,89 +203,75 @@ export default function BoostListingModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="boost-listing-modal-title"
-      className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-md flex items-start sm:items-center justify-center p-3 sm:p-5 animate-fadeIn overflow-y-auto"
+      className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 animate-fadeIn overflow-y-auto"
       onClick={() => {
         if (!submittingRef.current && !isProcessing) onClose?.();
       }}
     >
       <div
-        className="relative bg-[#0d0f0b] text-white border border-white/15 rounded-[24px] sm:rounded-[28px] p-4 sm:p-7 max-w-4xl w-full shadow-[0_24px_80px_rgba(0,0,0,0.85)] space-y-5 my-auto overflow-hidden"
+        className="relative bg-[#0d0f0b] text-white border border-white/15 rounded-[22px] sm:rounded-[26px] p-3.5 sm:p-5 max-w-4xl w-full shadow-[0_24px_80px_rgba(0,0,0,0.85)] space-y-3 my-auto max-h-[96dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Subtle top ambient light */}
-        <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-96 h-40 rounded-full bg-[#70D100]/12 blur-3xl" />
-
-        {/* Header */}
-        <div className="relative flex items-start justify-between gap-3 border-b border-white/10 pb-4">
-          <div className="flex items-start gap-3">
-            <span className="w-9 h-9 rounded-xl bg-[#70D100]/15 border border-[#70D100]/40 text-[#70D100] flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(112,209,0,0.18)]">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        {/* Compact Header + Selected Listing Chip */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-[#70D100]/15 border border-[#70D100]/40 text-[#70D100] flex items-center justify-center shrink-0">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
               </svg>
             </span>
-            <div>
-              <h3 id="boost-listing-modal-title" className="font-unica text-xl sm:text-2xl text-white uppercase tracking-wider leading-tight">
-                {activeBoost.isActive ? 'Upgrade or Renew Boost' : 'Boost Your Listing'}
+            <div className="min-w-0">
+              <h3 id="boost-listing-modal-title" className="font-unica text-lg sm:text-xl text-white uppercase tracking-wider leading-none">
+                {activeBoost.isActive ? 'Upgrade or Renew Boost' : 'Boost Listing'}
               </h3>
-              <p className="text-xs text-white/55 mt-0.5">
-                Choose a visibility tier — get seen first by verified SRM campus buyers.
+              <p className="text-[11px] text-white/50 mt-0.5 truncate">
+                Get seen first by SRM buyers on Home &amp; Browse
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            disabled={isProcessing && !canForceCancel}
-            onClick={() => {
-              submittingRef.current = false;
-              setIsProcessing(false);
-              onClose?.();
-            }}
-            className="text-white/50 hover:text-white w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer text-sm disabled:opacity-40 shrink-0"
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
 
-        {/* Listing Summary Bar */}
-        <div className="relative flex flex-wrap items-center justify-between gap-3 p-3 sm:px-4 rounded-2xl bg-[#151812] border border-white/10">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <img
-              src={getOptimizedImageUrl(thumbRaw)}
-              alt={listing.title || 'Listing'}
-              className="w-11 h-11 rounded-xl object-cover border border-white/15 shrink-0"
-              onError={(e) => {
-                e.currentTarget.onerror = null;
-                e.currentTarget.src = '/images/placeholder.svg';
-              }}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs sm:text-sm font-semibold text-white truncate">{listing.title}</p>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className="text-sm font-unica text-[#70D100]">
-                  ₹{(Number.isFinite(Number(listing.price)) ? Number(listing.price) : 0).toLocaleString('en-IN')}
-                </span>
-                {listing.category && (
-                  <span className="text-[11px] text-white/45 truncate">• {listing.category}</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {activeBoost.isActive && (
-            <div className="px-3 py-1.5 rounded-full bg-[#70D100]/12 border border-[#70D100]/35 text-[11px] text-[#70D100] flex items-center gap-2 shrink-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#70D100] animate-pulse" aria-hidden="true" />
-              <span className="font-semibold">{activeBoost.plan.name} active</span>
-              <span className="text-white/60 font-mono text-[10px]">
-                until {new Date(activeBoost.boostedUntilMs).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+          <div className="flex items-center gap-2 ml-auto">
+            <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#151812] border border-white/10 max-w-[260px]">
+              <img
+                src={getOptimizedImageUrl(thumbRaw)}
+                alt={listing.title || 'Listing'}
+                className="w-6 h-6 rounded-full object-cover border border-white/15 shrink-0"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = '/images/placeholder.svg';
+                }}
+              />
+              <span className="text-xs text-white/85 font-medium truncate">{listing.title}</span>
+              <span className="text-xs font-unica text-[#70D100] shrink-0">
+                ₹{(Number.isFinite(Number(listing.price)) ? Number(listing.price) : 0).toLocaleString('en-IN')}
               </span>
             </div>
-          )}
+
+            {activeBoost.isActive && (
+              <span className="px-2.5 py-1 rounded-full bg-[#70D100]/12 border border-[#70D100]/35 text-[10px] text-[#70D100] font-semibold shrink-0">
+                {activeBoost.plan.name} active
+              </span>
+            )}
+
+            <button
+              type="button"
+              disabled={isProcessing && !canForceCancel}
+              onClick={() => {
+                submittingRef.current = false;
+                setIsProcessing(false);
+                onClose?.();
+              }}
+              className="text-white/50 hover:text-white w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer text-xs disabled:opacity-40 shrink-0"
+              aria-label="Close"
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
-        {/* Horizontal 3-Column Pricing Plan Grid (Claude / OpenAI Style) */}
+        {/* Horizontal 3-Column Pricing Plan Grid (Fits Without Scroll on Desktop/Laptop) */}
         <div
-          className="relative grid grid-cols-1 md:grid-cols-3 gap-3.5 items-stretch"
+          className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3 items-stretch"
           role="radiogroup"
           aria-label="Select a boost plan"
           onKeyDown={(e) => {
@@ -322,99 +303,74 @@ export default function BoostListingModal({
                   setSelectedPlanId(plan.id);
                   if (errorMsg) setErrorMsg('');
                 }}
-                className={`group relative flex flex-col justify-between text-left rounded-2xl p-4 sm:p-5 border transition-all duration-200 cursor-pointer overflow-hidden ${
+                className={`group relative flex flex-col justify-between text-left rounded-2xl p-3 sm:p-4 border transition-all duration-150 cursor-pointer ${
                   selected
                     ? isUrgentTier
-                      ? 'bg-gradient-to-b from-[#231b0e] via-[#171813] to-[#121410] border-amber-400 shadow-[0_0_32px_rgba(251,191,36,0.16)] md:-translate-y-0.5'
+                      ? 'bg-[#171611] border-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.14)]'
                       : isSpotlightTier
-                        ? 'bg-gradient-to-b from-[#1c2812] via-[#161b12] to-[#121410] border-[#70D100] ring-1 ring-amber-300/35 shadow-[0_0_36px_rgba(112,209,0,0.22)] md:-translate-y-0.5'
-                        : 'bg-gradient-to-b from-[#172312] via-[#151912] to-[#121410] border-[#70D100] shadow-[0_0_34px_rgba(112,209,0,0.20)] md:-translate-y-0.5'
+                        ? 'bg-[#131810] border-[#70D100] ring-1 ring-[#70D100]/30 shadow-[0_0_28px_rgba(112,209,0,0.18)]'
+                        : 'bg-[#131810] border-[#70D100] shadow-[0_0_24px_rgba(112,209,0,0.16)]'
                     : isPopular
-                      ? 'bg-gradient-to-b from-[#161c12] to-[#121410] border-white/20 hover:border-[#70D100]/60'
-                      : 'bg-[#131610] border-white/10 hover:border-white/25 hover:bg-[#161a13]'
+                      ? 'bg-[#131611] border-white/20 hover:border-[#70D100]/60'
+                      : 'bg-[#121410] border-white/10 hover:border-white/25'
                 }`}
               >
-                {/* Top accent bar */}
-                {selected && (
-                  <div
-                    className={`pointer-events-none absolute inset-x-0 top-0 h-[3px] ${
-                      isUrgentTier
-                        ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-300'
-                        : isSpotlightTier
-                          ? 'bg-gradient-to-r from-amber-300 via-[#70D100] to-amber-300'
-                          : 'bg-[#70D100]'
-                    }`}
-                  />
-                )}
-
-                <div className="space-y-3.5 w-full">
-                  {/* Tier Header & Badge */}
-                  <div className="flex items-center justify-between gap-2">
+                <div className="space-y-2.5 w-full">
+                  {/* Tier Label + Badge */}
+                  <div className="flex items-center justify-between gap-1.5">
                     <span
                       className={`text-[10px] font-bold uppercase tracking-widest ${
-                        isUrgentTier
-                          ? 'text-amber-300/90'
-                          : isSpotlightTier
-                            ? 'text-amber-200/90'
-                            : 'text-[#70D100]'
+                        isUrgentTier ? 'text-amber-300' : 'text-[#70D100]'
                       }`}
                     >
                       {meta.eyebrow}
                     </span>
-
-                    {meta.badge ? (
-                      <span
-                        className={`text-[9.5px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shrink-0 ${
-                          isPopular
-                            ? 'bg-[#70D100] text-black shadow-xs'
-                            : 'bg-gradient-to-r from-[#70D100]/25 to-amber-300/25 text-amber-200 border border-[#70D100]/50'
-                        }`}
-                      >
-                        {meta.badge}
-                      </span>
-                    ) : (
-                      <span className="text-[9.5px] px-2 py-0.5 rounded-full bg-white/8 text-white/65 border border-white/10 font-mono shrink-0">
-                        {plan.durationLabel}
-                      </span>
-                    )}
+                    <span
+                      className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shrink-0 ${
+                        isPopular
+                          ? 'bg-[#70D100] text-black'
+                          : isSpotlightTier
+                            ? 'bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/45'
+                            : 'bg-amber-400/15 text-amber-300 border border-amber-400/35'
+                      }`}
+                    >
+                      {meta.badge}
+                    </span>
                   </div>
 
-                  {/* Plan Title + Big Price Block */}
-                  <div>
-                    <h4 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                  {/* Plan Title + Inline Price */}
+                  <div className="flex items-baseline justify-between gap-2 md:block">
+                    <h4 className="text-sm sm:text-base font-bold text-white tracking-tight">
                       {plan.name}
                     </h4>
-                    <div className="mt-2 flex items-baseline gap-1.5">
+                    <div className="md:mt-1 flex items-baseline gap-1.5">
                       <span
-                        className={`font-unica text-3xl sm:text-4xl leading-none ${
+                        className={`font-unica text-2xl sm:text-3xl leading-none ${
                           isUrgentTier ? 'text-amber-300' : 'text-[#70D100]'
                         }`}
                       >
                         ₹{plan.priceInr}
                       </span>
-                      <span className="text-xs text-white/50 font-medium">
+                      <span className="text-[11px] text-white/50 font-medium">
                         {meta.period}
                       </span>
                     </div>
-                    <p className="text-xs text-white/60 mt-2 leading-relaxed">
-                      {plan.description}
-                    </p>
                   </div>
 
-                  {/* Feature Checklist */}
-                  <ul className="space-y-2 pt-3 border-t border-white/10">
+                  {/* Compact Perks Checklist */}
+                  <ul className="space-y-1.5 pt-2.5 border-t border-white/10">
                     {meta.perks.map((perk) => (
-                      <li key={perk} className="flex items-start gap-2 text-xs text-white/80 leading-snug">
+                      <li key={perk} className="flex items-center gap-1.5 text-[11px] sm:text-xs text-white/80 leading-tight">
                         <svg
-                          width="14"
-                          height="14"
+                          width="13"
+                          height="13"
                           viewBox="0 0 24 24"
                           fill="none"
                           stroke="currentColor"
                           strokeWidth="2.5"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          className={`mt-0.5 shrink-0 ${
+                          className={`shrink-0 ${
                             isUrgentTier ? 'text-amber-400' : 'text-[#70D100]'
                           }`}
                           aria-hidden="true"
@@ -427,14 +383,14 @@ export default function BoostListingModal({
                   </ul>
                 </div>
 
-                {/* Inline Selection Pill (Claude/OpenAI Column CTA Feel) */}
+                {/* Selection Indicator Pill */}
                 <div
-                  className={`mt-5 w-full py-2 px-3 rounded-xl text-center text-[11px] font-bold uppercase tracking-wider transition-all border ${
+                  className={`mt-3 w-full py-1.5 px-2.5 rounded-xl text-center text-[10px] font-bold uppercase tracking-wider transition-all border ${
                     selected
                       ? isUrgentTier
-                        ? 'bg-amber-400 text-black border-amber-300 shadow-sm'
-                        : 'bg-[#70D100] text-black border-[#70D100] shadow-sm'
-                      : 'bg-white/5 text-white/70 border-white/10 group-hover:bg-white/10 group-hover:text-white'
+                        ? 'bg-amber-400 text-black border-amber-300'
+                        : 'bg-[#70D100] text-black border-[#70D100]'
+                      : 'bg-white/5 text-white/65 border-white/10 group-hover:bg-white/10 group-hover:text-white'
                   }`}
                 >
                   {selected ? `✓ Selected • ₹${plan.priceInr}` : `Choose ${plan.name}`}
@@ -445,37 +401,35 @@ export default function BoostListingModal({
         </div>
 
         {pendingVerification && (
-          <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/40 text-xs text-amber-200 leading-relaxed space-y-1">
-            <p className="font-semibold text-amber-300">
-              Payment received — verification pending
-            </p>
-            <p className="text-[11px] text-amber-100/80">
-              Payment ID: <span className="font-mono">{pendingVerification.razorpay_payment_id}</span>. Tap Retry Verification to activate your Boost without paying twice.
-            </p>
+          <div className="p-2.5 px-3.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs text-amber-200 leading-snug flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-amber-300">Payment received — verification pending</span>
+            <span className="text-[11px] text-amber-100/80 font-mono">
+              {pendingVerification.razorpay_payment_id} (tap Retry Verification without paying twice)
+            </span>
           </div>
         )}
 
         {errorMsg && (
-          <div role="alert" className="p-3.5 rounded-2xl bg-red-500/15 border border-red-500/40 text-xs text-red-200 leading-relaxed">
+          <div role="alert" className="p-2.5 px-3.5 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-200 leading-snug">
             {errorMsg}
           </div>
         )}
 
         {activeBoost.isActive && TIER_RANK[selectedPlan.id] <= TIER_RANK[activeBoost.tier] && (
-          <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3.5 py-2.5 leading-relaxed">
+          <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2 leading-snug">
             {TIER_RANK[selectedPlan.id] === TIER_RANK[activeBoost.tier]
-              ? `You already have an active ${activeBoost.plan.name}. Purchasing again extends its expiry from your current end time.`
-              : `Your active ${activeBoost.plan.name} perks stay active—selecting ${selectedPlan.name} extends duration without downgrading existing priority.`}
+              ? `Active ${activeBoost.plan.name} detected — purchasing again extends its expiry from your current end time.`
+              : `Your active ${activeBoost.plan.name} perks stay active — selecting ${selectedPlan.name} extends duration without downgrading priority.`}
           </p>
         )}
 
-        {/* Footer Action Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-white/10">
-          <p className="text-[11px] text-white/45 leading-relaxed">
-            Secured by Razorpay (UPI, Cards, NetBanking). Instant activation · non-refundable.
+        {/* Compact Footer Action Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-white/10">
+          <p className="text-[10.5px] text-white/45">
+            Secured by Razorpay · Instant activation · Non-refundable once applied.
           </p>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
             {pendingVerification && (
               <button
                 type="button"
@@ -485,7 +439,7 @@ export default function BoostListingModal({
                   setPendingVerification(null);
                   setErrorMsg('');
                 }}
-                className="px-3.5 py-2.5 rounded-full text-white/55 hover:text-white bg-white/5 hover:bg-white/10 font-semibold uppercase text-[10px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+                className="px-3 py-2 rounded-full text-white/55 hover:text-white bg-white/5 hover:bg-white/10 font-semibold uppercase text-[10px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
               >
                 Discard Pending
               </button>
@@ -498,7 +452,7 @@ export default function BoostListingModal({
                 setIsProcessing(false);
                 onClose?.();
               }}
-              className="px-4 py-2.5 rounded-full text-white/75 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+              className="px-4 py-2 rounded-full text-white/75 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer disabled:opacity-50"
             >
               {canForceCancel ? 'Cancel Wait' : 'Cancel'}
             </button>
@@ -506,7 +460,7 @@ export default function BoostListingModal({
               type="button"
               disabled={isProcessing}
               onClick={handleCheckout}
-              className={`px-6 py-2.5 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 ${
+              className={`px-5 py-2 font-bold uppercase text-[11px] tracking-wider rounded-full transition-all cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 ${
                 selectedPlan.id === 'urgent' && !pendingVerification
                   ? 'bg-amber-400 hover:bg-amber-300 text-black'
                   : 'bg-[#70D100] hover:bg-[#7ce600] text-black'
@@ -517,7 +471,7 @@ export default function BoostListingModal({
                   ? (pendingVerification ? 'Verifying...' : 'Opening Checkout...')
                   : pendingVerification
                     ? 'Retry Verification'
-                    : `Pay ₹${selectedPlan.priceInr} & Activate ${selectedPlan.name}`}
+                    : `Pay ₹${selectedPlan.priceInr} & Activate`}
               </span>
             </button>
           </div>

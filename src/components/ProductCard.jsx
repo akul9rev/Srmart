@@ -202,40 +202,22 @@ function ProductCardComponent({
         if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
       }}
       onClick={handleClick}
-      className={`group relative rounded-[16px] md:rounded-[22px] p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
+      className={`group relative rounded-[16px] md:rounded-[22px] bg-[#171914] p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
         isSpotlight
-          ? 'bg-gradient-to-b from-[#1c2812] via-[#181d13] to-[#171914] border-[1.5px] border-[#70D100]/85 ring-1 ring-amber-300/25 shadow-[0_8px_32px_rgba(112,209,0,0.22)] md:hover:border-[#84f011] md:hover:shadow-[0_14px_40px_rgba(112,209,0,0.32)]'
+          ? 'border-[1.5px] border-[#70D100]/80 ring-1 ring-[#70D100]/20 shadow-[0_8px_28px_rgba(112,209,0,0.18)] md:hover:border-[#84f011] md:hover:shadow-[0_14px_36px_rgba(112,209,0,0.28)]'
           : isQuickBoost
-            ? 'bg-gradient-to-b from-[#162111] via-[#171a13] to-[#171914] border border-[#70D100]/55 shadow-[0_6px_24px_rgba(112,209,0,0.14)] md:hover:border-[#70D100]/85 md:hover:shadow-[0_12px_32px_rgba(112,209,0,0.24)]'
+            ? 'border border-[#70D100]/45 shadow-[0_6px_20px_rgba(112,209,0,0.10)] md:hover:border-[#70D100]/80 md:hover:shadow-[0_12px_28px_rgba(112,209,0,0.20)]'
             : isUrgentBoost
-              ? 'bg-gradient-to-b from-[#231b0e] via-[#181813] to-[#171914] border border-amber-400/50 shadow-[0_6px_22px_rgba(251,191,36,0.12)] md:hover:border-amber-300/80 md:hover:shadow-[0_12px_30px_rgba(251,191,36,0.20)]'
-              : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
+              ? 'border border-amber-400/45 shadow-[0_6px_18px_rgba(251,191,36,0.08)] md:hover:border-amber-300/75 md:hover:shadow-[0_12px_26px_rgba(251,191,36,0.16)]'
+              : 'border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
       } ${isUnavailable ? "cursor-default opacity-75" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`}
     >
-      {/* Top Tier Accent Rim & Ambient Glow for Boosted Listings */}
-      {isSpotlight && (
-        <>
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-amber-300 via-[#70D100] to-amber-300 z-20" />
-          <div className="pointer-events-none -top-12 -left-12 absolute w-36 h-36 rounded-full bg-[#70D100]/16 blur-2xl" />
-          <div className="pointer-events-none -top-10 -right-10 absolute w-28 h-28 rounded-full bg-amber-400/12 blur-2xl" />
-        </>
-      )}
-      {isQuickBoost && (
-        <>
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#70D100] to-transparent z-20" />
-          <div className="pointer-events-none -top-10 left-1/2 -translate-x-1/2 absolute w-32 h-24 rounded-full bg-[#70D100]/12 blur-2xl" />
-        </>
-      )}
-      {isUrgentBoost && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-400/90 to-transparent z-20" />
-      )}
-
       {/* Radial Ambient Glow on Hover */}
       <div 
         className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
         style={{
           background: isUrgentBoost
-            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.14) 0%, transparent 65%)'
+            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.12) 0%, transparent 65%)'
             : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
         }}
       />
@@ -243,13 +225,7 @@ function ProductCardComponent({
       <div className="relative z-10 space-y-2 md:space-y-3.5">
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
         <div className={`relative aspect-square w-full overflow-hidden rounded-[12px] md:rounded-[18px] bg-[#12140f] border ${
-          isSpotlight
-            ? 'border-[#70D100]/50 ring-1 ring-inset ring-amber-300/15'
-            : isQuickBoost
-              ? 'border-[#70D100]/35'
-              : isUrgentBoost
-                ? 'border-amber-400/35'
-                : 'border-white/10'
+          isSpotlight ? 'border-[#70D100]/35' : 'border-white/10'
         }`}>
           <img
             src={displayImage || '/images/placeholder.svg'}
@@ -289,7 +265,7 @@ function ProductCardComponent({
                 isUrgentBoost
                   ? 'bg-amber-400 text-black border border-amber-200/70 shadow-[0_4px_14px_rgba(251,191,36,0.35)]'
                   : isSpotlight
-                    ? 'bg-black/80 backdrop-blur-md text-amber-200 border border-[#70D100]/80 shadow-[0_4px_16px_rgba(112,209,0,0.32)]'
+                    ? 'bg-[#0b0e08]/85 backdrop-blur-md text-[#70D100] border border-[#70D100]/75 shadow-[0_4px_16px_rgba(112,209,0,0.28)]'
                     : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
               }`}
             >
