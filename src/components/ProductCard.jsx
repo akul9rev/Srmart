@@ -86,7 +86,7 @@ function ProductCardComponent({
         sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
       }
       sessionStorage.setItem('srmart_returning_from_product', 'true');
-    } catch (e) {}
+    } catch (e) { }
     if (typeof onNavigateRef.current === 'function') {
       onNavigateRef.current(`/product/${product.slug || product.id}`);
     } else {
@@ -185,23 +185,22 @@ function ProductCardComponent({
   const brokerageText = isZeroBrokerage
     ? 'Zero Brokerage'
     : !isNaN(Number(rawBrokerage))
-    ? `₹${Number(rawBrokerage).toLocaleString('en-IN')} Brokerage`
-    : `${rawBrokerage} Brokerage`;
+      ? `₹${Number(rawBrokerage).toLocaleString('en-IN')} Brokerage`
+      : `${rawBrokerage} Brokerage`;
 
-  const cardClassName = `group relative rounded-[16px] md:rounded-[22px] p-3 md:p-6 flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
-    isSpotlight
+  const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3.5' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${isSpotlight
       ? 'bg-[#151a12] border border-[#70D100]/80 shadow-[inset_0_1px_0_0_rgba(163,255,68,0.35),0_10px_32px_rgba(112,209,0,0.18)] md:hover:border-[#84f011] md:hover:shadow-[inset_0_1px_0_0_rgba(163,255,68,0.5),0_16px_40px_rgba(112,209,0,0.28)]'
       : isQuickBoost
         ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85 md:hover:shadow-[inset_0_1px_0_0_rgba(112,209,0,0.35),0_12px_30px_rgba(112,209,0,0.22)]'
         : isUrgentBoost
           ? 'bg-[#181713] border border-amber-400/50 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.22),0_6px_20px_rgba(251,191,36,0.09)] md:hover:border-amber-300/80 md:hover:shadow-[inset_0_1px_0_0_rgba(251,191,36,0.35),0_12px_28px_rgba(251,191,36,0.18)]'
           : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
-  } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`;
+    } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`;
 
   const cardInner = (
     <>
       {/* Radial Ambient Glow on Hover */}
-      <div 
+      <div
         className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
         style={{
           background: isUrgentBoost
@@ -210,11 +209,10 @@ function ProductCardComponent({
         }}
       />
 
-      <div className="relative z-10 space-y-2 md:space-y-3.5">
+      <div className={`relative z-10 ${previewOnly ? 'space-y-2' : 'space-y-2 md:space-y-3.5'}`}>
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
-        <div className={`relative aspect-square w-full overflow-hidden rounded-[12px] md:rounded-[18px] bg-[#12140f] border ${
-          isSpotlight ? 'border-[#70D100]/35' : 'border-white/10'
-        }`}>
+        <div className={`relative ${previewOnly ? 'aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] border ${isSpotlight ? 'border-[#70D100]/35' : 'border-white/10'
+          }`}>
           <img
             src={displayImage || '/images/placeholder.svg'}
             alt={`${product?.title || 'Item'} - ${product?.category || 'Item'} on SRMART`}
@@ -227,9 +225,8 @@ function ProductCardComponent({
                 e.currentTarget.src = '/images/placeholder.svg';
               }
             }}
-            className={`w-full h-full object-cover transition-transform duration-300 md:group-hover:scale-105 ${
-              isInactive ? 'opacity-40 grayscale' : 'opacity-100'
-            }`}
+            className={`w-full h-full object-cover transition-transform duration-300 md:group-hover:scale-105 ${isInactive ? 'opacity-40 grayscale' : 'opacity-100'
+              }`}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
@@ -249,13 +246,12 @@ function ProductCardComponent({
           {/* Active Boost Badge (Urgent / Boosted / Spotlight) */}
           {activeTier && (
             <span
-              className={`absolute top-2 left-2 md:top-3 md:left-3 z-20 inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider pointer-events-none select-none ${
-                isUrgentBoost
+              className={`absolute top-2 left-2 md:top-3 md:left-3 z-20 inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider pointer-events-none select-none ${isUrgentBoost
                   ? 'bg-amber-400 text-black border border-amber-200/70 shadow-[0_4px_14px_rgba(251,191,36,0.35)]'
                   : isSpotlight
                     ? 'bg-black/80 backdrop-blur-md text-white border border-[#70D100]/75 shadow-[0_4px_16px_rgba(112,209,0,0.28)]'
                     : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
-              }`}
+                }`}
             >
               {isUrgentBoost ? (
                 <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse shrink-0" aria-hidden="true" />
@@ -274,23 +270,22 @@ function ProductCardComponent({
 
           {/* Minimal Save / Heart Button */}
           {!previewOnly && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleSaveRef.current?.(product?.id || product?.slug, product);
-            }}
-            className={`absolute top-2 right-2 md:top-3 md:right-3 p-2 md:p-2.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-full backdrop-blur-md border transition-all duration-200 z-30 cursor-pointer touch-manipulation ${
-              isSaved
-                ? 'bg-[#70D100] text-black border-[#70D100] scale-105 shadow-[0_0_12px_rgba(112,209,0,0.4)]'
-                : 'bg-black/50 text-white/80 hover:text-white border-white/15 hover:bg-black/70 hover:scale-105'
-            }`}
-            aria-label={isSaved ? 'Unsave item' : 'Save item'}
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" className="md:w-[15px] md:h-[15px]">
-              <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-            </svg>
-          </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSaveRef.current?.(product?.id || product?.slug, product);
+              }}
+              className={`absolute top-2 right-2 md:top-3 md:right-3 p-2 md:p-2.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-full backdrop-blur-md border transition-all duration-200 z-30 cursor-pointer touch-manipulation ${isSaved
+                  ? 'bg-[#70D100] text-black border-[#70D100] scale-105 shadow-[0_0_12px_rgba(112,209,0,0.4)]'
+                  : 'bg-black/50 text-white/80 hover:text-white border-white/15 hover:bg-black/70 hover:scale-105'
+                }`}
+              aria-label={isSaved ? 'Unsave item' : 'Save item'}
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" className="md:w-[15px] md:h-[15px]">
+                <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+              </svg>
+            </button>
           )}
         </div>
 
@@ -306,11 +301,11 @@ function ProductCardComponent({
 
         {/* Title & Price Section */}
         <div className="space-y-1 md:space-y-1">
-          <h3 className="font-medium text-[16px] sm:text-[18px] md:text-[22px] text-white group-hover:text-[#70D100] transition-colors leading-snug truncate md:line-clamp-2 md:whitespace-normal">
+          <h3 className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} text-white group-hover:text-[#70D100] transition-colors`}>
             {product.title}
           </h3>
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
-            <span className="font-unica text-lg md:text-3xl text-[#70D100] tracking-wide font-normal flex-shrink-0">
+            <span className={`font-unica ${previewOnly ? 'text-2xl' : 'text-lg md:text-3xl'} text-[#70D100] tracking-wide font-normal flex-shrink-0`}>
               ₹{safePrice.toLocaleString('en-IN')}
             </span>
             {product.category === 'Flat Deals' && (
@@ -335,11 +330,10 @@ function ProductCardComponent({
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5 min-h-[22px]">
             {product.category === 'Flat Deals' ? (
               <>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                  isZeroBrokerage
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${isZeroBrokerage
                     ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
                     : 'bg-white/10 text-white/80 border border-white/15'
-                }`}>
+                  }`}>
                   {brokerageText}
                 </span>
                 {product.peopleCount && (
@@ -367,11 +361,10 @@ function ProductCardComponent({
         <div className="block md:hidden pt-0.5">
           {isFlatDeal ? (
             <div className="flex items-center gap-1 min-w-0 overflow-hidden h-[19px]">
-              <span className={`inline-flex items-center text-[9.5px] font-sans font-medium px-2 py-0.5 rounded-full truncate max-w-full ${
-                isZeroBrokerage
+              <span className={`inline-flex items-center text-[9.5px] font-sans font-medium px-2 py-0.5 rounded-full truncate max-w-full ${isZeroBrokerage
                   ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
                   : 'bg-white/10 text-white/80 border border-white/15'
-              }`}>
+                }`}>
                 {brokerageText}
               </span>
               {product.peopleCount && (
@@ -396,8 +389,8 @@ function ProductCardComponent({
       </div>
 
       {/* Seller Owner & Location Footer */}
-      <div className="hidden md:flex relative z-10 pt-2.5 mt-2.5 md:pt-3 md:mt-3.5 border-t border-white/10 items-center justify-between gap-1.5 md:gap-2 text-[11px] md:text-xs">
-        <div 
+      <div className={`hidden md:flex relative z-10 ${previewOnly ? 'pt-2 mt-2 text-[11px]' : 'pt-2.5 mt-2.5 md:pt-3 md:mt-3.5 text-[11px] md:text-xs'} border-t border-white/10 items-center justify-between gap-1.5 md:gap-2`}>
+        <div
           role={previewOnly ? undefined : 'button'}
           tabIndex={previewOnly ? undefined : 0}
           aria-label={previewOnly ? undefined : `View seller profile of ${displaySellerName}`}

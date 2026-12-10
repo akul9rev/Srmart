@@ -360,7 +360,7 @@ export default function BoostListingModal({
               </h2>
               {phase !== 'success' && activeBoost.isActive && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#171914] border border-white/15 text-[#F7F7F5]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#70D100]" aria-hidden="true" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-white/70" aria-hidden="true" />
                   <span>
                     Active: {activeBoost.plan.name} · expires {formatDateTime(activeBoost.boostedUntilMs)}
                   </span>
@@ -459,7 +459,7 @@ export default function BoostListingModal({
           </div>
         ) : (
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
-            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] gap-4 md:gap-6 items-start">
+            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,380px)_minmax(0,1fr)] gap-4 md:gap-6 items-start">
               {/* LEFT COLUMN (Desktop) / TOP COMPACT PREVIEW (Mobile): Buyer Preview */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -534,12 +534,12 @@ export default function BoostListingModal({
                 </div>
 
                 {/* Desktop Actual Card + Recognizable Browse / Home Frame (md+) */}
-                <div className="hidden md:block rounded-[20px] bg-[#141612] border border-white/10 p-3.5 space-y-3">
-                  {/* Illustrative Frame Chrome */}
-                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+                <div className="hidden md:block rounded-[18px] bg-[#141612] border border-white/10 p-3 space-y-2.5">
+                  {/* Recognizable Frame Chrome */}
+                  <div className="flex items-center justify-between gap-2 px-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-2 h-2 rounded-full bg-white/25 shrink-0" aria-hidden="true" />
-                      <span className="text-xs font-medium text-white/80 truncate">
+                      <span className="w-2 h-2 rounded-full bg-white/30 shrink-0" aria-hidden="true" />
+                      <span className="text-xs font-medium text-white/85 truncate">
                         {frameCopy.frameTitle}
                       </span>
                     </div>
@@ -547,45 +547,51 @@ export default function BoostListingModal({
                       className={`text-[10.5px] px-2 py-0.5 rounded-full font-medium shrink-0 border ${
                         selectedPlan.id === 'urgent'
                           ? 'bg-amber-400/15 text-amber-300 border-amber-400/35'
-                          : 'bg-white/[0.06] text-white/75 border-white/12'
+                          : 'bg-white/[0.06] text-white/80 border-white/12'
                       }`}
                     >
                       {frameCopy.badgeText}
                     </span>
                   </div>
 
-                  {/* Quick Boost / Spotlight Higher Placement Visual Context */}
-                  {(selectedPlan.id === 'quick' || selectedPlan.id === 'spotlight') && (
-                    <div className="flex items-center justify-between text-[11px] text-white/60 px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-white/8">
-                      <span>
-                        {selectedPlan.id === 'spotlight'
-                          ? 'Top Browse tier & Home 6-spot showcase'
-                          : 'Priority Browse tier & Home showcase pool'}
-                      </span>
-                      <span className="text-white/45 shrink-0">
-                        {selectedPlan.id === 'spotlight' ? 'Tier 1' : 'Priority'}
-                      </span>
-                    </div>
-                  )}
+                  {/* Off-White SRMART Feed Stage Matching Live Browse & Home */}
+                  <div className="rounded-[14px] bg-[#F7F7F5] border border-black/10 p-3 space-y-2">
+                    {selectedPlan.id === 'spotlight' && (
+                      <div className="flex items-center justify-between text-[10.5px] font-medium text-black/65 px-1">
+                        <span>Explore Campus Listings</span>
+                        <span className="text-[#3F7700]">Featured tier</span>
+                      </div>
+                    )}
 
-                  {/* Reused Live ProductCard Component */}
-                  <div className="max-w-[300px] mx-auto">
-                    <ProductCard
-                      product={previewListing}
-                      ownerProfile={user}
-                      previewOnly
-                    />
+                    {selectedPlan.id === 'urgent' && (
+                      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-black/[0.06] text-[10.5px] text-black/55">
+                        <span>Browse · {listing.category || 'Campus'}</span>
+                        <span>Organic order</span>
+                      </div>
+                    )}
+
+                    {/* Reused Live ProductCard Component */}
+                    <div className="max-w-[260px] mx-auto">
+                      <ProductCard
+                        product={previewListing}
+                        ownerProfile={user}
+                        previewOnly
+                      />
+                    </div>
+
+                    {selectedPlan.id !== 'urgent' && (
+                      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-black/[0.06] text-[10.5px] text-black/55">
+                        <span>
+                          {selectedPlan.id === 'spotlight'
+                            ? 'Quick Boost & standard items follow below'
+                            : 'Standard & Urgent listings follow below'}
+                        </span>
+                        <span className="shrink-0">Lower rank</span>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Secondary Peer Ghost Bar to Illustrate Relative Feed Order */}
-                  {selectedPlan.id !== 'urgent' && (
-                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.02] border border-dashed border-white/10 text-[11px] text-white/45">
-                      <span>Standard &amp; Urgent listings follow below</span>
-                      <span>Organic order</span>
-                    </div>
-                  )}
-
-                  <p className="text-xs text-white/55 leading-relaxed">
+                  <p className="text-xs text-white/60 leading-relaxed px-0.5">
                     {frameCopy.note}
                   </p>
                 </div>
