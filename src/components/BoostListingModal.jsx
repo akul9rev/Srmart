@@ -15,15 +15,15 @@ import {
 const PLAN_ORDER = ['urgent', 'spotlight', 'spotlight_ext'];
 
 const PLAN_ROW_BENEFITS = {
-  urgent: ['Full-bleed photo card & "Urgent sale" label in Browse.', 'Stand out cleanly for 7 days.'],
+  urgent: ['Orbiting #60A5FA blue border & animated Urgent tag.', 'Rich cobalt-blue card in Browse for 7 days.'],
   spotlight: ['Rotate through top Homepage & Browse slots.', 'Full Spotlight visibility for 3 days.'],
-  spotlight_ext: ['5-day Homepage & top-tier Browse Spotlight.', 'Includes full-bleed Urgent card in Browse for 5 days.'],
+  spotlight_ext: ['5-day Homepage & top-tier Browse Spotlight.', 'Includes electric blue Urgent card for 5 days.'],
 };
 
 const CARD_PLACEMENT_LINES = {
-  urgent: 'Expands your listing photo edge-to-edge with a clean "Urgent sale" label in Browse.',
+  urgent: 'Highlights your Browse card in rich electric blue with a glowing #60A5FA orbiting line and animated Urgent tag.',
   spotlight: 'Rotates fairly through Homepage & top-tier Browse placements for 3 days.',
-  spotlight_ext: 'Full-bleed Urgent card + top-tier ranking in Browse, plus Gold Spotlight in Home for 5 days.',
+  spotlight_ext: 'Electric blue Urgent card + top-tier ranking in Browse, plus Gold Spotlight in Home for 5 days.',
 };
 
 function formatDateTime(msOrIso) {
@@ -595,7 +595,7 @@ export default function BoostListingModal({
                     >
                       <div className="h-3.5 sm:h-4 flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
                         <span>Browse Feed</span>
-                        <span className="text-white font-medium">Stand out in Browse.</span>
+                        <span className="text-[#60A5FA] font-medium">Stand out in Browse.</span>
                       </div>
                       <div className="grid grid-cols-3 gap-[var(--g)]">
                         {Array.from({ length: 6 }).map((_, idx) => {
@@ -603,19 +603,29 @@ export default function BoostListingModal({
                             return (
                               <div
                                 key={idx}
-                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#171914] border border-white/25 h-[var(--card-h)] flex flex-col justify-between animate-urgent-highlight"
+                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#0e2240] border-2 border-[#60A5FA]/60 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-end shadow-[0_4px_18px_rgba(96,165,250,0.35)]"
                               >
-                                <div className="relative flex-1 bg-white/15">
-                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-gradient-to-t from-black/85 to-transparent" />
-                                  <span className="absolute bottom-1 left-1.5 text-[6px] sm:text-[7.5px] font-semibold text-white tracking-tight leading-none">
-                                    Urgent sale
+                                <div
+                                  className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-urgent-orbit"
+                                  style={{
+                                    background:
+                                      'conic-gradient(from 0deg, rgba(96,165,250,0.22) 0deg 185deg, #3B82F6 230deg, #60A5FA 290deg, #BFDBFE 334deg, #EFF6FF 350deg, #60A5FA 358deg, rgba(96,165,250,0.22) 360deg)',
+                                  }}
+                                />
+                                <div className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-gradient-to-b from-[#16335e] via-[#102546] to-[#0b1932] z-[1]" />
+                                <div className="absolute top-[2px] left-[2px] z-20 inline-flex items-center gap-1 pl-1.5 pr-2 py-0.5 rounded-br-md bg-[#102b52] border-r border-b border-[#60A5FA]">
+                                  <span className="flex items-end gap-[1.5px] h-2">
+                                    <span className="w-[1.5px] h-1 rounded-full bg-[#93C5FD] animate-urgent-bar-1 origin-bottom" />
+                                    <span className="w-[1.5px] h-2 rounded-full bg-white animate-urgent-bar-2 origin-bottom" />
+                                    <span className="w-[1.5px] h-1.5 rounded-full bg-[#60A5FA] animate-urgent-bar-3 origin-bottom" />
+                                  </span>
+                                  <span className="text-[6.5px] sm:text-[8px] font-bold uppercase tracking-wider text-[#EFF6FF] leading-none">
+                                    Urgent
                                   </span>
                                 </div>
-                                <div className="px-1.5 py-1 sm:px-2 sm:py-1.5">
-                                  <span className="block text-[9px] sm:text-[10.5px] font-medium text-white truncate leading-tight">
-                                    {previewTitle}
-                                  </span>
-                                </div>
+                                <span className="relative z-10 text-[9.5px] sm:text-[11px] font-medium text-white truncate">
+                                  {previewTitle}
+                                </span>
                               </div>
                             );
                           }
