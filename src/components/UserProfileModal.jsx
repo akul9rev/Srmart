@@ -98,12 +98,14 @@ export default function UserProfileModal({ onNavigate }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="user-profile-title"
-        className="relative w-full max-w-[390px] sm:max-w-[410px] max-h-[90dvh] overflow-y-auto bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-8 text-white shadow-2xl space-y-5 text-center animate-scaleUp"
+        className="relative w-full max-w-[390px] sm:max-w-[410px] max-h-[90dvh] overflow-y-auto overflow-x-hidden no-scrollbar bg-[#0f110d] rounded-[24px] border border-white/15 p-6 sm:p-8 text-white shadow-2xl space-y-5 text-center animate-scaleUp"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Subtle Ambient Background Glow */}
-        <div className="absolute -top-12 -right-12 w-40 h-40 bg-[#70D100]/12 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-10 -left-10 w-36 h-36 bg-[#70D100]/12 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute inset-0 overflow-hidden rounded-[24px] pointer-events-none">
+          <div className="absolute -top-12 -right-12 w-40 h-40 bg-[#70D100]/12 rounded-full blur-3xl" />
+          <div className="absolute -bottom-10 -left-10 w-36 h-36 bg-[#70D100]/12 rounded-full blur-3xl" />
+        </div>
 
         {/* Single Top Close Button */}
         <button
