@@ -175,7 +175,7 @@ function ProductCardComponent({
   const isHomeShowcase = surface === 'home';
 
   // Home showcase: Spotlight (including Spotlight Extended + Urgent) retains gold Spotlight badge & frame.
-  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses SRMART's black card with a bright orbiting red (#EF4444) perimeter line & sleek Urgent label; Spotlight-only uses regular charcoal.
+  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses SRMART's black card with a refined orbiting rose-crimson perimeter line & sleek Urgent label; Spotlight-only uses regular charcoal.
   const showHomeSpotlight = Boolean(isHomeShowcase && isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && (!isHomeShowcase || !isSpotlightTier));
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
@@ -200,7 +200,7 @@ function ProductCardComponent({
 
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
     showUrgentCard
-      ? 'bg-[#171914] border-2 border-[#EF4444]/55 shadow-[0_10px_34px_rgba(239,68,68,0.34)] md:hover:border-[#FCA5A5] md:hover:shadow-[0_14px_44px_rgba(239,68,68,0.5)]'
+      ? 'bg-[#171914] border border-[#F43F5E]/35 shadow-[0_8px_24px_rgba(225,29,72,0.18)] md:hover:border-[#FDA4AF]/70 md:hover:shadow-[0_12px_32px_rgba(244,63,94,0.28)]'
       : showHomeSpotlight
         ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
         : showLegacyQuick
@@ -210,7 +210,7 @@ function ProductCardComponent({
 
   const cardInner = (
     <>
-      {/* Orbiting Red (#EF4444) Perimeter Line + Matte Black Card Mask for Urgent Cards */}
+      {/* Orbiting Toned-Down Crimson-Rose Perimeter Line + Matte Black Card Mask for Urgent Cards */}
       {showUrgentCard && (
         <>
           <div
@@ -218,12 +218,12 @@ function ProductCardComponent({
             className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-urgent-orbit"
             style={{
               background:
-                'conic-gradient(from 0deg, rgba(239,68,68,0.22) 0deg 185deg, #DC2626 230deg, #EF4444 290deg, #FCA5A5 334deg, #FEE2E2 350deg, #EF4444 358deg, rgba(239,68,68,0.22) 360deg)',
+                'conic-gradient(from 0deg, rgba(225,29,72,0.12) 0deg 190deg, #BE123C 235deg, #F43F5E 295deg, #FDA4AF 340deg, #F43F5E 356deg, rgba(225,29,72,0.12) 360deg)',
             }}
           />
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-[3px] ${previewOnly ? 'rounded-[13px]' : 'rounded-[13px] md:rounded-[19px]'} bg-[#171914] z-[1]`}
+            className={`pointer-events-none absolute inset-[2px] ${previewOnly ? 'rounded-[14px]' : 'rounded-[14px] md:rounded-[20px]'} bg-[#171914] z-[1]`}
           />
         </>
       )}
@@ -233,7 +233,7 @@ function ProductCardComponent({
         className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-[2]"
         style={{
           background: showUrgentCard
-            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(239, 68, 68, 0.2) 0%, transparent 65%)'
+            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(244, 63, 94, 0.12) 0%, transparent 65%)'
             : showHomeSpotlight
               ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.14) 0%, transparent 65%)'
               : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
@@ -284,7 +284,7 @@ function ProductCardComponent({
                   height="12"
                   viewBox="0 0 24 24"
                   fill="currentColor"
-                  className="text-[#EF4444] drop-shadow-[0_0_8px_rgba(239,68,68,0.95)] animate-pulse shrink-0 md:w-[13px] md:h-[13px]"
+                  className="text-[#FB7185] drop-shadow-[0_0_5px_rgba(244,63,94,0.6)] animate-pulse shrink-0 md:w-[13px] md:h-[13px]"
                   aria-hidden="true"
                 >
                   <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />

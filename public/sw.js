@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v403';
+const CACHE_NAME = 'srmart-cache-v404';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -246,7 +246,7 @@ self.addEventListener('fetch', (event) => {
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache).catch(() => {})).catch(() => {});
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache).catch(() => { })).catch(() => { });
           }
           return networkResponse;
         })
@@ -277,7 +277,7 @@ self.addEventListener('fetch', (event) => {
               const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
               if (contentType.includes('text/html') || networkResponse.type === 'opaque') {
                 const cache = await caches.open(CACHE_NAME);
-                await cache.put('/index.html', networkResponse.clone()).catch(() => {});
+                await cache.put('/index.html', networkResponse.clone()).catch(() => { });
               }
               return networkResponse;
             }
@@ -319,11 +319,11 @@ self.addEventListener('fetch', (event) => {
           const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
           // Guard against SPA fallback returning text/html (200 OK) for missing/old hashed /assets/*.js
           if (networkResponse && networkResponse.status === 200 && !contentType.includes('text/html')) {
-            cache.put(event.request, networkResponse.clone()).catch(() => {});
+            cache.put(event.request, networkResponse.clone()).catch(() => { });
           }
           if (contentType.includes('text/html') || networkResponse.status === 404) {
-            cache.delete('/index.html').catch(() => {});
-            cache.delete('/').catch(() => {});
+            cache.delete('/index.html').catch(() => { });
+            cache.delete('/').catch(() => { });
             return new Response('Stale asset', { status: 404 });
           }
           return networkResponse;
@@ -348,7 +348,7 @@ self.addEventListener('fetch', (event) => {
         const networkPromise = fetch(event.request)
           .then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200) {
-              cache.put(event.request, networkResponse.clone()).catch(() => {});
+              cache.put(event.request, networkResponse.clone()).catch(() => { });
             }
             return networkResponse;
           })
@@ -512,7 +512,7 @@ self.addEventListener('notificationclick', (event) => {
                 conversationId,
               });
             } else if (targetUrl && targetUrl.startsWith('/') && typeof client.navigate === 'function') {
-              await client.navigate(targetUrl).catch(() => {});
+              await client.navigate(targetUrl).catch(() => { });
             }
             return;
           }

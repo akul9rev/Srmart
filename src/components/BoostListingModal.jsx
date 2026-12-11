@@ -595,7 +595,7 @@ export default function BoostListingModal({
                     >
                       <div className="h-3.5 sm:h-4 flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
                         <span>Browse Feed</span>
-                        <span className="text-[#F87171] font-medium">Stand out in Browse.</span>
+                        <span className="text-[#FDA4AF] font-medium">Stand out in Browse.</span>
                       </div>
                       <div className="grid grid-cols-3 gap-[var(--g)]">
                         {Array.from({ length: 6 }).map((_, idx) => {
@@ -603,18 +603,18 @@ export default function BoostListingModal({
                             return (
                               <div
                                 key={idx}
-                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#171914] border-2 border-[#EF4444]/55 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between shadow-[0_4px_18px_rgba(239,68,68,0.32)]"
+                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#171914] border border-[#F43F5E]/40 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between shadow-[0_4px_14px_rgba(225,29,72,0.18)]"
                               >
                                 <div
                                   className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-urgent-orbit"
                                   style={{
                                     background:
-                                      'conic-gradient(from 0deg, rgba(239,68,68,0.22) 0deg 185deg, #DC2626 230deg, #EF4444 290deg, #FCA5A5 334deg, #FEE2E2 350deg, #EF4444 358deg, rgba(239,68,68,0.22) 360deg)',
+                                      'conic-gradient(from 0deg, rgba(225,29,72,0.12) 0deg 190deg, #BE123C 235deg, #F43F5E 295deg, #FDA4AF 340deg, #F43F5E 356deg, rgba(225,29,72,0.12) 360deg)',
                                   }}
                                 />
-                                <div className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-[#171914] z-[1]" />
+                                <div className="pointer-events-none absolute inset-[1.5px] rounded-[6px] sm:rounded-[9px] bg-[#171914] z-[1]" />
                                 <div className="relative z-10 inline-flex items-center gap-1">
-                                  <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" className="text-[#EF4444] animate-pulse shrink-0" aria-hidden="true">
+                                  <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" className="text-[#FB7185] animate-pulse shrink-0" aria-hidden="true">
                                     <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                                   </svg>
                                   <span className="text-[7px] sm:text-[8.5px] font-semibold text-white leading-none">
