@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v401';
+const CACHE_NAME = 'srmart-cache-v402';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">

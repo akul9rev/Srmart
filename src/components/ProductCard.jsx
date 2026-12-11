@@ -242,7 +242,7 @@ function ProductCardComponent({
 
       <div className={`relative z-10 ${previewOnly ? 'space-y-2' : 'space-y-2 md:space-y-3.5'}`}>
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
-        <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] ${showUrgentCard ? 'border-2 border-[#60A5FA]/65 shadow-[0_0_16px_rgba(96,165,250,0.24)]' : showHomeSpotlight ? 'border border-amber-400/35' : 'border border-white/10'}`}>
+        <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] ${showHomeSpotlight ? 'border border-amber-400/35' : 'border border-white/10'}`}>
           <img
             src={displayImage || '/images/placeholder.svg'}
             alt={`${product?.title || 'Item'} - ${product?.category || 'Item'} on SRMART`}
