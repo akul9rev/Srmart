@@ -509,8 +509,8 @@ select.text-white:-webkit-autofill {
     box-shadow: none;
   }
   35%, 82% {
-    border-color: rgba(244, 63, 94, 0.65);
-    box-shadow: 0 0 16px rgba(244, 63, 94, 0.25);
+    border-color: rgba(96, 165, 250, 0.95);
+    box-shadow: 0 0 24px rgba(96, 165, 250, 0.45);
   }
   100% {
     border-color: rgba(255, 255, 255, 0.12);
