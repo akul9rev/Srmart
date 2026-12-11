@@ -198,6 +198,10 @@ function ProductCardComponent({
       ? `₹${Number(rawBrokerage).toLocaleString('en-IN')} Brokerage`
       : `${rawBrokerage} Brokerage`;
 
+  const flatConfigText = product.peopleCount
+    ? String(product.peopleCount).replace(/\s*\([^)]*member[^)]*\)/i, '').trim()
+    : '';
+
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${showUrgentCard
     ? 'bg-[#171914] border-2 border-[#60A5FA]/55 shadow-[0_10px_34px_rgba(59,130,246,0.34)] md:hover:border-[#93C5FD] md:hover:shadow-[0_14px_44px_rgba(96,165,250,0.5)]'
     : showHomeSpotlight
@@ -391,9 +395,9 @@ function ProductCardComponent({
                   }`}>
                   {brokerageText}
                 </span>
-                {product.peopleCount && (
+                {flatConfigText && (
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
-                    {product.peopleCount}
+                    {flatConfigText}
                   </span>
                 )}
               </>
@@ -427,9 +431,9 @@ function ProductCardComponent({
                 }`}>
                 <span className="truncate">{brokerageText}</span>
               </span>
-              {product.peopleCount && (
+              {flatConfigText && (
                 <span className="inline-flex items-center max-w-full text-[9.5px] leading-tight font-sans font-medium px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
-                  <span className="truncate">{product.peopleCount}</span>
+                  <span className="truncate">{flatConfigText}</span>
                 </span>
               )}
             </div>
