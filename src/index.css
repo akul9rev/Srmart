@@ -509,8 +509,8 @@ select.text-white:-webkit-autofill {
     box-shadow: none;
   }
   35%, 82% {
-    border-color: rgba(248, 113, 113, 0.85);
-    box-shadow: 0 0 22px rgba(239, 68, 68, 0.32);
+    border-color: rgba(96, 165, 250, 0.9);
+    box-shadow: 0 0 22px rgba(96, 165, 250, 0.36);
   }
   100% {
     border-color: rgba(255, 255, 255, 0.12);
@@ -518,36 +518,37 @@ select.text-white:-webkit-autofill {
   }
 }
 
-@keyframes urgentCardBorderPulse {
-  0%, 100% {
-    background-color: #171914;
-    border-color: rgba(239, 68, 68, 0.5);
-    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.24), 0 6px 18px rgba(0, 0, 0, 0.35);
-    transform: translate3d(0, 0, 0);
+@keyframes urgentBorderOrbit {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
   }
-  50% {
-    background-color: #221315;
-    border-color: rgba(248, 113, 113, 0.95);
-    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.72), 0 12px 32px rgba(239, 68, 68, 0.42), inset 0 0 24px rgba(239, 68, 68, 0.16);
-    transform: translate3d(0, -3px, 0);
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
   }
 }
 
-@keyframes urgentCardSheenSweep {
-  0%, 15% {
-    transform: translate3d(-160%, 0, 0) skewX(-20deg);
+@keyframes urgentTagGleam {
+  0%, 20% {
+    transform: translate3d(-150%, 0, 0) skewX(-20deg);
     opacity: 0;
   }
-  30% {
-    opacity: 1;
-  }
-  58% {
-    transform: translate3d(290%, 0, 0) skewX(-20deg);
+  45% {
     opacity: 0.9;
   }
-  65%, 100% {
-    transform: translate3d(290%, 0, 0) skewX(-20deg);
+  70%, 100% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
     opacity: 0;
+  }
+}
+
+@keyframes urgentSignalBar {
+  0%, 100% {
+    transform: scaleY(0.42);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
   }
 }
 
@@ -647,14 +648,26 @@ select.text-white:-webkit-autofill {
   animation: urgentBadgeHighlight 3s ease-in-out infinite;
 }
 
-.animate-urgent-card {
-  animation: urgentCardBorderPulse 2.4s ease-in-out infinite;
-  will-change: transform, box-shadow, border-color;
+.animate-urgent-orbit {
+  animation: urgentBorderOrbit 2.8s linear infinite;
+  will-change: transform;
 }
 
-.animate-urgent-card-sheen {
-  animation: urgentCardSheenSweep 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+.animate-urgent-tag-sheen {
+  animation: urgentTagGleam 2.4s ease-in-out infinite;
   will-change: transform, opacity;
+}
+
+.animate-urgent-bar-1 {
+  animation: urgentSignalBar 1.05s ease-in-out infinite;
+}
+
+.animate-urgent-bar-2 {
+  animation: urgentSignalBar 1.05s ease-in-out 0.2s infinite;
+}
+
+.animate-urgent-bar-3 {
+  animation: urgentSignalBar 1.05s ease-in-out 0.4s infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -677,8 +690,11 @@ select.text-white:-webkit-autofill {
   .animate-spotlight-beam,
   .animate-spotlight-rotate-peer,
   .animate-urgent-highlight,
-  .animate-urgent-card,
-  .animate-urgent-card-sheen {
+  .animate-urgent-orbit,
+  .animate-urgent-tag-sheen,
+  .animate-urgent-bar-1,
+  .animate-urgent-bar-2,
+  .animate-urgent-bar-3 {
     animation: none !important;
     transform: none !important;
   }
@@ -694,7 +710,7 @@ select.text-white:-webkit-autofill {
   .animate-spotlight-trail,
   .animate-spotlight-win-ring,
   .animate-spotlight-beam,
-  .animate-urgent-card-sheen {
+  .animate-urgent-tag-sheen {
     opacity: 0 !important;
   }
 }
