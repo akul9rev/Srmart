@@ -5,7 +5,7 @@
  */
 const BOOST_PLANS = {
   urgent: 24 * 7,
-  quick: 24,
+  quick: 48,
   spotlight: 72,
 };
 

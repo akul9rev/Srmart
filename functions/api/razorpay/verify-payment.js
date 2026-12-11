@@ -5,7 +5,7 @@
  */
 const BOOST_PLANS = {
   urgent: { id: 'urgent', durationHours: 24 * 7, amountPaise: 900 },
-  quick: { id: 'quick', durationHours: 24, amountPaise: 1900 },
+  quick: { id: 'quick', durationHours: 48, amountPaise: 1900 },
   spotlight: { id: 'spotlight', durationHours: 72, amountPaise: 3900 },
 };
 
