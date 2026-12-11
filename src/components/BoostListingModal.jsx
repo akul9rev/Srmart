@@ -613,11 +613,11 @@ export default function BoostListingModal({
                                   }}
                                 />
                                 <div className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-[#171914] z-[1]" />
-                                <div className="relative z-10 inline-flex w-fit items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#090d16]/90 border border-[#60A5FA]/65 shadow-[0_2px_8px_rgba(59,130,246,0.35)]">
-                                  <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" className="text-[#60A5FA] animate-pulse shrink-0" aria-hidden="true">
+                                <div className="relative z-10 inline-flex w-fit items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-gradient-to-r from-[#0b1930]/95 to-[#10264a]/95 border border-[#60A5FA]/80 shadow-[0_3px_10px_rgba(59,130,246,0.4)]">
+                                  <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" className="text-[#60A5FA] animate-pulse shrink-0 sm:w-2.5 sm:h-2.5" aria-hidden="true">
                                     <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                                   </svg>
-                                  <span className="text-[6.5px] sm:text-[8px] font-bold uppercase tracking-wider text-white leading-none">
+                                  <span className="text-[7.5px] sm:text-[9px] font-bold uppercase tracking-wider text-white leading-none">
                                     Urgent
                                   </span>
                                 </div>
