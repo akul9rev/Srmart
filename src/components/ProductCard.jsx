@@ -90,7 +90,7 @@ function ProductCardComponent({
         sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
       }
       sessionStorage.setItem('srmart_returning_from_product', 'true');
-    } catch (e) {}
+    } catch (e) { }
     if (typeof onNavigateRef.current === 'function') {
       onNavigateRef.current(`/product/${product.slug || product.id}`);
     } else {
@@ -175,7 +175,7 @@ function ProductCardComponent({
   const isHomeShowcase = surface === 'home';
 
   // Home showcase: Spotlight (including Spotlight Extended + Urgent) retains gold Spotlight badge & frame.
-  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses SRMART's black card with a bright orbiting electric-blue (#60A5FA) perimeter line & animated Urgent corner tag; Spotlight-only uses regular charcoal.
+  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses SRMART's black card with a bright orbiting electric-blue (#60A5FA) perimeter line & readable top-left Urgent pill; Spotlight-only uses regular charcoal.
   const showHomeSpotlight = Boolean(isHomeShowcase && isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && (!isHomeShowcase || !isSpotlightTier));
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
@@ -195,18 +195,17 @@ function ProductCardComponent({
   const brokerageText = isZeroBrokerage
     ? 'Zero Brokerage'
     : !isNaN(Number(rawBrokerage))
-    ? `₹${Number(rawBrokerage).toLocaleString('en-IN')} Brokerage`
-    : `${rawBrokerage} Brokerage`;
+      ? `₹${Number(rawBrokerage).toLocaleString('en-IN')} Brokerage`
+      : `${rawBrokerage} Brokerage`;
 
-  const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
-    showUrgentCard
-      ? 'bg-[#171914] border-2 border-[#60A5FA]/55 shadow-[0_10px_34px_rgba(59,130,246,0.34)] md:hover:border-[#93C5FD] md:hover:shadow-[0_14px_44px_rgba(96,165,250,0.5)]'
-      : showHomeSpotlight
-        ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
-        : showLegacyQuick
-          ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85'
-          : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
-  } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`;
+  const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${showUrgentCard
+    ? 'bg-[#171914] border-2 border-[#60A5FA]/55 shadow-[0_10px_34px_rgba(59,130,246,0.34)] md:hover:border-[#93C5FD] md:hover:shadow-[0_14px_44px_rgba(96,165,250,0.5)]'
+    : showHomeSpotlight
+      ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
+      : showLegacyQuick
+        ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85'
+        : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
+    } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`;
 
   const cardInner = (
     <>
@@ -229,7 +228,7 @@ function ProductCardComponent({
       )}
 
       {/* Radial Ambient Glow on Hover */}
-      <div 
+      <div
         className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-[2]"
         style={{
           background: showUrgentCard
@@ -255,9 +254,8 @@ function ProductCardComponent({
                 e.currentTarget.src = '/images/placeholder.svg';
               }
             }}
-            className={`w-full h-full object-cover transition-transform duration-300 md:group-hover:scale-105 ${
-              isInactive ? 'opacity-40 grayscale' : 'opacity-100'
-            }`}
+            className={`w-full h-full object-cover transition-transform duration-300 md:group-hover:scale-105 ${isInactive ? 'opacity-40 grayscale' : 'opacity-100'
+              }`}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
@@ -274,37 +272,35 @@ function ProductCardComponent({
             </div>
           )}
 
-          {/* Sleek Urgent Bottom-Left Label over Subtle Scrim (no bulky box/pill clutter) */}
+          {/* Top-Left Readable Floating Urgent Pill Badge */}
           {showUrgentCard && !isInactive && (
-            <>
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 md:h-16 bg-gradient-to-t from-black/85 via-black/40 to-transparent z-10" />
-              <div className="pointer-events-none select-none absolute bottom-2 left-2.5 md:bottom-3 md:left-3.5 z-20 inline-flex items-center gap-1.5">
+            <div className="pointer-events-none select-none absolute top-2 left-2 md:top-3 md:left-3 z-20 max-w-[calc(100%-3rem)]">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 md:px-3 md:py-1 rounded-full bg-[#090d16]/85 backdrop-blur-md border border-[#60A5FA]/70 shadow-[0_4px_14px_rgba(37,99,235,0.35),inset_0_1px_0_rgba(191,219,254,0.2)]">
                 <svg
-                  width="12"
-                  height="12"
+                  width="11"
+                  height="11"
                   viewBox="0 0 24 24"
                   fill="currentColor"
-                  className="text-[#60A5FA] drop-shadow-[0_0_8px_rgba(96,165,250,0.95)] animate-pulse shrink-0 md:w-[13px] md:h-[13px]"
+                  className="text-[#60A5FA] drop-shadow-[0_0_6px_rgba(96,165,250,0.9)] animate-pulse shrink-0 md:w-3 md:h-3"
                   aria-hidden="true"
                 >
                   <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                 </svg>
-                <span className="font-sans text-[11px] sm:text-xs md:text-[13px] font-semibold tracking-tight text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+                <span className="font-sans text-[10px] md:text-[11px] font-bold uppercase tracking-wider text-white leading-none">
                   Urgent
                 </span>
-              </div>
-            </>
+              </span>
+            </div>
           )}
 
           {/* Photo Boost Badge (Home Showcase Spotlight or legacy active Quick Boost) */}
           {(showHomeSpotlight || showLegacyQuick) && (
             <div className="absolute top-2 left-2 md:top-3 md:left-3 z-20 flex flex-wrap items-center gap-1 pointer-events-none select-none max-w-[calc(100%-3rem)]">
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${
-                  showHomeSpotlight
-                    ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
-                    : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
-                }`}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${showHomeSpotlight
+                  ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
+                  : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
+                  }`}
               >
                 {showHomeSpotlight ? (
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
@@ -321,7 +317,7 @@ function ProductCardComponent({
           )}
 
           {isBundle && !isInactive && (
-            <span className={`absolute bottom-2 ${showUrgentCard ? 'right-2 md:right-2.5' : 'left-2 md:left-2.5'} md:bottom-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] md:text-[10px] font-semibold bg-black/80 backdrop-blur-md text-[#70D100] border border-[#70D100]/45 pointer-events-none select-none`}>
+            <span className="absolute bottom-2 left-2 md:bottom-2.5 md:left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] md:text-[10px] font-semibold bg-black/80 backdrop-blur-md text-[#70D100] border border-[#70D100]/45 pointer-events-none select-none">
               <span>📦</span>
               <span>Bundle{bundleItems.length > 0 ? ` · ${bundleItems.length}` : ''}</span>
             </span>
@@ -329,23 +325,22 @@ function ProductCardComponent({
 
           {/* Minimal Save / Heart Button */}
           {!previewOnly && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleSaveRef.current?.(product?.id || product?.slug, product);
-            }}
-            className={`absolute top-2 right-2 md:top-3 md:right-3 p-2 md:p-2.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-full backdrop-blur-md border transition-all duration-200 z-30 cursor-pointer touch-manipulation ${
-              isSaved
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSaveRef.current?.(product?.id || product?.slug, product);
+              }}
+              className={`absolute top-2 right-2 md:top-3 md:right-3 p-2 md:p-2.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-full backdrop-blur-md border transition-all duration-200 z-30 cursor-pointer touch-manipulation ${isSaved
                 ? 'bg-[#70D100] text-black border-[#70D100] scale-105 shadow-[0_0_12px_rgba(112,209,0,0.4)]'
                 : 'bg-black/50 text-white/80 hover:text-white border-white/15 hover:bg-black/70 hover:scale-105'
-            }`}
-            aria-label={isSaved ? 'Unsave item' : 'Save item'}
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" className="md:w-[15px] md:h-[15px]">
-              <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-            </svg>
-          </button>
+                }`}
+              aria-label={isSaved ? 'Unsave item' : 'Save item'}
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" className="md:w-[15px] md:h-[15px]">
+                <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+              </svg>
+            </button>
           )}
         </div>
 
@@ -390,11 +385,10 @@ function ProductCardComponent({
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5 min-h-[22px]">
             {product.category === 'Flat Deals' ? (
               <>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                  isZeroBrokerage
-                    ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
-                    : 'bg-white/10 text-white/80 border border-white/15'
-                }`}>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${isZeroBrokerage
+                  ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
+                  : 'bg-white/10 text-white/80 border border-white/15'
+                  }`}>
                   {brokerageText}
                 </span>
                 {product.peopleCount && (
@@ -427,11 +421,10 @@ function ProductCardComponent({
         <div className="block md:hidden pt-0.5">
           {isFlatDeal ? (
             <div className="flex items-center gap-1 min-w-0 overflow-hidden h-[19px]">
-              <span className={`inline-flex items-center text-[9.5px] font-sans font-medium px-2 py-0.5 rounded-full truncate max-w-full ${
-                isZeroBrokerage
-                  ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
-                  : 'bg-white/10 text-white/80 border border-white/15'
-              }`}>
+              <span className={`inline-flex items-center text-[9.5px] font-sans font-medium px-2 py-0.5 rounded-full truncate max-w-full ${isZeroBrokerage
+                ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
+                : 'bg-white/10 text-white/80 border border-white/15'
+                }`}>
                 {brokerageText}
               </span>
               {product.peopleCount && (
@@ -457,7 +450,7 @@ function ProductCardComponent({
 
       {/* Seller Owner & Location Footer */}
       <div className={`hidden md:flex relative z-10 ${previewOnly ? 'pt-2 mt-2 text-[11px]' : 'pt-2.5 mt-2.5 md:pt-3 md:mt-3.5 text-[11px] md:text-xs'} border-t border-white/10 items-center justify-between gap-1.5 md:gap-2`}>
-        <div 
+        <div
           role={previewOnly ? undefined : 'button'}
           tabIndex={previewOnly ? undefined : 0}
           aria-label={previewOnly ? undefined : `View seller profile of ${displaySellerName}`}
