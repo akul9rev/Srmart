@@ -278,11 +278,11 @@ function ProductCardComponent({
 
           {/* Top-Left Readable Floating Urgent Pill Badge */}
           {showUrgentCard && !isInactive && (
-            <div className="pointer-events-none select-none absolute top-2 left-2 md:top-3 md:left-3 z-20 max-w-[calc(100%-3.5rem)]">
-              <span className="inline-flex items-center gap-1.5 md:gap-2 px-3 py-1.5 md:px-3.5 md:py-1.5 min-h-[28px] md:min-h-[34px] rounded-full bg-gradient-to-r from-[#0b1930]/95 via-[#10264a]/95 to-[#091529]/95 backdrop-blur-md border border-[#60A5FA]/80 shadow-[0_6px_20px_rgba(37,99,235,0.45),inset_0_1px_0_rgba(191,219,254,0.28)]">
+            <div className="pointer-events-none select-none absolute top-2 left-2 md:top-3 md:left-3 z-20 max-w-[calc(100%-3rem)] md:max-w-[calc(100%-3.5rem)]">
+              <span className="inline-flex items-center gap-1 md:gap-2 px-2 py-1 md:px-3.5 md:py-1.5 md:min-h-[34px] rounded-full bg-gradient-to-r from-[#0b1930]/95 via-[#10264a]/95 to-[#091529]/95 backdrop-blur-md border border-[#60A5FA]/80 shadow-[0_4px_14px_rgba(37,99,235,0.4),inset_0_1px_0_rgba(191,219,254,0.25)] md:shadow-[0_6px_20px_rgba(37,99,235,0.45),inset_0_1px_0_rgba(191,219,254,0.28)]">
                 <svg
-                  width="12"
-                  height="12"
+                  width="9"
+                  height="9"
                   viewBox="0 0 24 24"
                   fill="currentColor"
                   className="text-[#60A5FA] drop-shadow-[0_0_7px_rgba(96,165,250,0.95)] animate-pulse shrink-0 md:w-3.5 md:h-3.5"
@@ -290,7 +290,7 @@ function ProductCardComponent({
                 >
                   <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                 </svg>
-                <span className="font-sans text-[11px] sm:text-xs md:text-[13px] font-bold uppercase tracking-[0.12em] text-white leading-none">
+                <span className="font-sans text-[9px] sm:text-[9.5px] md:text-[13px] font-bold uppercase tracking-[0.08em] md:tracking-[0.12em] text-white leading-none">
                   Urgent
                 </span>
               </span>
