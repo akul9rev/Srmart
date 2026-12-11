@@ -603,7 +603,7 @@ export default function BoostListingModal({
                             return (
                               <div
                                 key={idx}
-                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#171914] border-2 border-[#60A5FA]/55 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between shadow-[0_4px_18px_rgba(96,165,250,0.32)]"
+                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#171914] border-2 border-[#60A5FA]/55 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-end shadow-[0_4px_18px_rgba(96,165,250,0.32)]"
                               >
                                 <div
                                   className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-urgent-orbit"
@@ -613,11 +613,11 @@ export default function BoostListingModal({
                                   }}
                                 />
                                 <div className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-[#171914] z-[1]" />
-                                <div className="relative z-10 inline-flex w-fit items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-gradient-to-r from-[#0b1930]/95 to-[#10264a]/95 border border-[#60A5FA]/80 shadow-[0_3px_10px_rgba(59,130,246,0.4)]">
-                                  <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" className="text-[#60A5FA] animate-pulse shrink-0 sm:w-2.5 sm:h-2.5" aria-hidden="true">
+                                <div className="absolute top-[4px] left-[4px] sm:top-[5px] sm:left-[5px] z-20 inline-flex items-center gap-[2px] sm:gap-0.5 px-1 py-[1.5px] sm:px-1.5 sm:py-[2px] rounded-full bg-gradient-to-r from-[#0b1930]/95 to-[#10264a]/95 border border-[#60A5FA]/75 shadow-[0_2px_6px_rgba(59,130,246,0.35)]">
+                                  <svg width="6" height="6" viewBox="0 0 24 24" fill="currentColor" className="text-[#60A5FA] animate-pulse shrink-0 sm:w-[7.5px] sm:h-[7.5px]" aria-hidden="true">
                                     <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                                   </svg>
-                                  <span className="text-[7.5px] sm:text-[9px] font-bold uppercase tracking-wider text-white leading-none">
+                                  <span className="text-[5.5px] sm:text-[7px] font-bold uppercase tracking-wider text-white leading-none">
                                     Urgent
                                   </span>
                                 </div>
