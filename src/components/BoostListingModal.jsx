@@ -15,15 +15,15 @@ import {
 const PLAN_ORDER = ['urgent', 'quick', 'spotlight'];
 
 const PLAN_ROW_BENEFITS = {
-  urgent: 'Show an Urgent badge on your listing.',
-  quick: 'Move higher in Browse.',
-  spotlight: 'Get top-tier Browse placement and Home showcase exposure (up to 3 per category).',
+  urgent: 'Stand out fast with a bright Urgent badge for 7 days.',
+  quick: 'Jump ahead of standard listings and get Homepage exposure.',
+  spotlight: 'Own #1 top-tier Browse & featured Homepage spotlight (3/category).',
 };
 
 const CARD_PLACEMENT_LINES = {
-  urgent: 'Shown in standard Browse order with an amber Urgent badge.',
-  quick: 'Ranks above Urgent and standard items in Browse; enters the 6-spot Home showcase pool (4/category).',
-  spotlight: 'Ranks #1 tier at the top of Browse with featured Home showcase priority (3/category).',
+  urgent: 'Grabs buyer attention in Browse & search with a glowing amber Urgent tag.',
+  quick: 'Outranks standard & Urgent listings in Browse + enters Homepage (4/category).',
+  spotlight: 'Ranks #1 tier at the top of Browse with featured Homepage spotlight (3/category).',
 };
 
 function formatDateTime(msOrIso) {
@@ -588,7 +588,7 @@ export default function BoostListingModal({
                     >
                       <div className="h-3.5 sm:h-4 flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
                         <span>Browse Feed</span>
-                        <span className="text-amber-300 font-medium">Urgent badge</span>
+                        <span className="text-amber-300 font-medium">Instant eye-catcher</span>
                       </div>
                       <div className="grid grid-cols-3 gap-[var(--g)]">
                         {Array.from({ length: 6 }).map((_, idx) => {
@@ -596,13 +596,13 @@ export default function BoostListingModal({
                             return (
                               <div
                                 key={idx}
-                                className="rounded-lg sm:rounded-xl bg-[#181713] border p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between animate-urgent-highlight"
+                                className="rounded-lg sm:rounded-xl bg-gradient-to-br from-[#231d12] to-[#17140e] border shadow-[inset_0_0_16px_rgba(251,191,36,0.16)] p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between animate-urgent-highlight"
                               >
-                                <span className="inline-flex items-center gap-1 w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-amber-400 text-black text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
+                                <span className="inline-flex items-center gap-1 w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-amber-400 text-black text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none shadow-xs">
                                   <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-red-600 animate-pulse" />
                                   Urgent
                                 </span>
-                                <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
+                                <span className="text-[9.5px] sm:text-[11px] font-medium text-amber-50 truncate">
                                   Item
                                 </span>
                               </div>
@@ -612,10 +612,10 @@ export default function BoostListingModal({
                           return (
                             <div
                               key={idx}
-                              className="rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between opacity-55"
+                              className="rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1 sm:p-1.5 h-[var(--card-h)] flex flex-col justify-between opacity-55"
                             >
-                              <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
-                              <span className="w-full h-1.5 rounded-full bg-white/10" />
+                              <div className="flex-1 rounded-[4px] bg-white/[0.05] mb-1" />
+                              <span className="w-2/3 h-1 sm:h-1.5 rounded-full bg-white/15" />
                             </div>
                           );
                         })}
@@ -638,12 +638,12 @@ export default function BoostListingModal({
                               return (
                                 <div
                                   key={idx}
-                                  className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between opacity-55 ${
+                                  className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1 sm:p-1.5 h-[var(--card-h)] flex flex-col justify-between opacity-55 ${
                                     isDockSlot ? 'invisible' : ''
                                   }`}
                                 >
-                                  <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
-                                  <span className="w-full h-1.5 rounded-full bg-white/10" />
+                                  <div className="flex-1 rounded-[4px] bg-white/[0.05] mb-1" />
+                                  <span className="w-2/3 h-1 sm:h-1.5 rounded-full bg-white/15" />
                                 </div>
                               );
                             })}
@@ -691,7 +691,7 @@ export default function BoostListingModal({
                       {/* 2-screen phone-like track: LEFT screen = SRMART Homepage, RIGHT screen = Browse */}
                       <div className="w-[200%] h-full flex animate-spotlight-pages">
                         {/* LEFT SCREEN: Miniature SRMART Off-White Homepage + Golden 6-Card Spotlight */}
-                        <div className="relative w-1/2 shrink-0 h-full rounded-xl bg-[#F3F4EE] p-1.5 flex flex-col overflow-hidden">
+                        <div className="relative w-1/2 shrink-0 h-full rounded-xl bg-[#F3F4EE] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_8px_24px_rgba(245,158,11,0.12)] p-1.5 flex flex-col overflow-hidden">
                           {/* Overhead GOLDEN stage spotlight cones shining across Homepage */}
                           <div className="pointer-events-none absolute -inset-x-2 -top-2 bottom-0 bg-[radial-gradient(ellipse_70%_95%_at_22%_-8%,rgba(251,191,36,0.48),rgba(245,158,11,0.14)_45%,transparent_72%),radial-gradient(ellipse_55%_80%_at_76%_-10%,rgba(253,230,138,0.34),transparent_68%)] animate-spotlight-stage-cone" />
 
@@ -739,12 +739,12 @@ export default function BoostListingModal({
                                 return (
                                   <div
                                     key={idx}
-                                    className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between opacity-55 ${
+                                    className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1 sm:p-1.5 h-[var(--card-h)] flex flex-col justify-between opacity-55 ${
                                       isDockSlot ? 'invisible' : ''
                                     }`}
                                   >
-                                    <span className="w-5 sm:w-7 h-1.5 rounded-full bg-white/15" />
-                                    <span className="w-full h-1.5 rounded-full bg-white/10" />
+                                    <div className="flex-1 rounded-[4px] bg-white/[0.05] mb-1" />
+                                    <span className="w-2/3 h-1 sm:h-1.5 rounded-full bg-white/15" />
                                   </div>
                                 );
                               })}
