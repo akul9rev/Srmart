@@ -175,7 +175,7 @@ function ProductCardComponent({
   const isHomeShowcase = surface === 'home';
 
   // Home showcase: Spotlight (including Spotlight Extended + Urgent) retains gold Spotlight badge & frame.
-  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses an electric-blue (#60A5FA) orbiting border line, rich cobalt-blue card fill & animated Urgent corner tag; Spotlight-only uses regular charcoal.
+  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses SRMART's black card with a bright orbiting electric-blue (#60A5FA) perimeter line & animated Urgent corner tag; Spotlight-only uses regular charcoal.
   const showHomeSpotlight = Boolean(isHomeShowcase && isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && (!isHomeShowcase || !isSpotlightTier));
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
@@ -200,7 +200,7 @@ function ProductCardComponent({
 
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
     showUrgentCard
-      ? 'bg-[#0e2240] border-2 border-[#60A5FA]/60 shadow-[0_10px_34px_rgba(59,130,246,0.38)] md:hover:border-[#93C5FD] md:hover:shadow-[0_14px_44px_rgba(96,165,250,0.52)]'
+      ? 'bg-[#171914] border-2 border-[#60A5FA]/55 shadow-[0_10px_34px_rgba(59,130,246,0.34)] md:hover:border-[#93C5FD] md:hover:shadow-[0_14px_44px_rgba(96,165,250,0.5)]'
       : showHomeSpotlight
         ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
         : showLegacyQuick
@@ -210,7 +210,7 @@ function ProductCardComponent({
 
   const cardInner = (
     <>
-      {/* Orbiting Electric Blue (#60A5FA) Perimeter Line + Cobalt-Blue Card Mask for Urgent Cards */}
+      {/* Orbiting Electric Blue (#60A5FA) Perimeter Line + Matte Black Card Mask for Urgent Cards */}
       {showUrgentCard && (
         <>
           <div
@@ -223,7 +223,7 @@ function ProductCardComponent({
           />
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-[3px] ${previewOnly ? 'rounded-[13px]' : 'rounded-[13px] md:rounded-[19px]'} bg-gradient-to-b from-[#16335e] via-[#102546] to-[#0b1932] shadow-[inset_0_1px_0_rgba(147,197,253,0.35)] z-[1]`}
+            className={`pointer-events-none absolute inset-[3px] ${previewOnly ? 'rounded-[13px]' : 'rounded-[13px] md:rounded-[19px]'} bg-[#171914] z-[1]`}
           />
         </>
       )}
@@ -242,7 +242,7 @@ function ProductCardComponent({
 
       <div className={`relative z-10 ${previewOnly ? 'space-y-2' : 'space-y-2 md:space-y-3.5'}`}>
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
-        <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden ${showUrgentCard ? 'bg-[#0b1932] border-2 border-[#60A5FA]/70 shadow-[0_0_18px_rgba(96,165,250,0.28)]' : showHomeSpotlight ? 'bg-[#12140f] border border-amber-400/35' : 'bg-[#12140f] border border-white/10'}`}>
+        <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] ${showUrgentCard ? 'border-2 border-[#60A5FA]/65 shadow-[0_0_16px_rgba(96,165,250,0.24)]' : showHomeSpotlight ? 'border border-amber-400/35' : 'border border-white/10'}`}>
           <img
             src={displayImage || '/images/placeholder.svg'}
             alt={`${product?.title || 'Item'} - ${product?.category || 'Item'} on SRMART`}

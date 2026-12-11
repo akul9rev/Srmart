@@ -15,13 +15,13 @@ import {
 const PLAN_ORDER = ['urgent', 'spotlight', 'spotlight_ext'];
 
 const PLAN_ROW_BENEFITS = {
-  urgent: ['Orbiting #60A5FA blue border & animated Urgent tag.', 'Rich cobalt-blue card in Browse for 7 days.'],
+  urgent: ['Orbiting #60A5FA blue border & animated Urgent tag.', 'Stand out cleanly in Browse for 7 days.'],
   spotlight: ['Rotate through top Homepage & Browse slots.', 'Full Spotlight visibility for 3 days.'],
   spotlight_ext: ['5-day Homepage & top-tier Browse Spotlight.', 'Includes electric blue Urgent card for 5 days.'],
 };
 
 const CARD_PLACEMENT_LINES = {
-  urgent: 'Highlights your Browse card in rich electric blue with a glowing #60A5FA orbiting line and animated Urgent tag.',
+  urgent: 'Highlights your black Browse card with a bright orbiting #60A5FA blue border line and animated Urgent corner tag.',
   spotlight: 'Rotates fairly through Homepage & top-tier Browse placements for 3 days.',
   spotlight_ext: 'Electric blue Urgent card + top-tier ranking in Browse, plus Gold Spotlight in Home for 5 days.',
 };
@@ -603,7 +603,7 @@ export default function BoostListingModal({
                             return (
                               <div
                                 key={idx}
-                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#0e2240] border-2 border-[#60A5FA]/60 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-end shadow-[0_4px_18px_rgba(96,165,250,0.35)]"
+                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#171914] border-2 border-[#60A5FA]/55 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-end shadow-[0_4px_18px_rgba(96,165,250,0.32)]"
                               >
                                 <div
                                   className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-urgent-orbit"
@@ -612,7 +612,7 @@ export default function BoostListingModal({
                                       'conic-gradient(from 0deg, rgba(96,165,250,0.22) 0deg 185deg, #3B82F6 230deg, #60A5FA 290deg, #BFDBFE 334deg, #EFF6FF 350deg, #60A5FA 358deg, rgba(96,165,250,0.22) 360deg)',
                                   }}
                                 />
-                                <div className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-gradient-to-b from-[#16335e] via-[#102546] to-[#0b1932] z-[1]" />
+                                <div className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-[#171914] z-[1]" />
                                 <div className="absolute top-[2px] left-[2px] z-20 inline-flex items-center gap-1 pl-1.5 pr-2 py-0.5 rounded-br-md bg-[#102b52] border-r border-b border-[#60A5FA]">
                                   <span className="flex items-end gap-[1.5px] h-2">
                                     <span className="w-[1.5px] h-1 rounded-full bg-[#93C5FD] animate-urgent-bar-1 origin-bottom" />
