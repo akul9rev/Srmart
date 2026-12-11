@@ -15,15 +15,15 @@ import {
 const PLAN_ORDER = ['urgent', 'quick', 'spotlight'];
 
 const PLAN_ROW_BENEFITS = {
-  urgent: 'Stand out fast with a bright Urgent badge for 7 days.',
-  quick: 'Jump ahead of standard listings and get Homepage exposure.',
-  spotlight: 'Own #1 top-tier Browse & featured Homepage spotlight (3/category).',
+  urgent: ['Stand out in Browse.', 'Amber Urgent badge for 7 days.'],
+  quick: ['Priority in Browse.', 'Homepage exposure when space is available.'],
+  spotlight: ['Rotate through top placements.', 'Top-tier Browse placement.'],
 };
 
 const CARD_PLACEMENT_LINES = {
-  urgent: 'Grabs buyer attention in Browse & search with a glowing amber Urgent tag.',
-  quick: 'Outranks standard & Urgent listings in Browse + enters Homepage (4/category).',
-  spotlight: 'Ranks #1 tier at the top of Browse with featured Homepage spotlight (3/category).',
+  urgent: 'Stand out in Browse with a pulsing amber Urgent badge on your real listing.',
+  quick: 'Rockets into Priority in Browse with Homepage exposure when space is available (4/category).',
+  spotlight: 'Rotates through top Homepage slots with top-tier Browse placement (3/category).',
 };
 
 function formatDateTime(msOrIso) {
@@ -478,8 +478,12 @@ export default function BoostListingModal({
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11.5px] sm:text-xs text-white/60 leading-snug mt-0.5">
-                              {PLAN_ROW_BENEFITS[plan.id]}
+                            <p className="text-[11px] sm:text-xs text-white/60 leading-snug mt-0.5 space-y-0.5">
+                              {PLAN_ROW_BENEFITS[plan.id].map((line, i) => (
+                                <span key={i} className={`block ${i === 1 ? 'text-white/50' : ''}`}>
+                                  {line}
+                                </span>
+                              ))}
                             </p>
                             {rowUnavailable && (
                               <p className="text-[11px] text-red-300 mt-1 leading-snug">
@@ -589,7 +593,7 @@ export default function BoostListingModal({
                     >
                       <div className="h-3.5 sm:h-4 flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
                         <span>Browse Feed</span>
-                        <span className="text-amber-300 font-medium">Instant eye-catcher</span>
+                        <span className="text-amber-300 font-medium">Stand out in Browse.</span>
                       </div>
                       <div className="grid grid-cols-3 gap-[var(--g)]">
                         {Array.from({ length: 6 }).map((_, idx) => {
@@ -628,14 +632,14 @@ export default function BoostListingModal({
                     <div className="space-y-1 sm:space-y-1.5" aria-hidden="true">
                       <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
                         <span>Browse Feed</span>
-                        <span className="text-[#70D100] font-medium">Rockets to the top</span>
+                        <span className="text-[#70D100] font-medium">Priority in Browse</span>
                       </div>
                       <div className="h-[94px] sm:h-[156px] p-1 overflow-hidden [--card-h:40px] sm:[--card-h:70px] [--g:6px] sm:[--g:8px] animate-quick-viewport">
                         <div className="relative h-full">
-                          {/* 12-row (36-slot) Browse feed rushing past as your card rockets diagonally #99 -> #1 */}
+                          {/* 12-row (36-slot) Browse feed rushing past as your card rockets diagonally #99 -> Priority */}
                           <div className="grid grid-cols-3 gap-[var(--g)] animate-quick-track">
                             {Array.from({ length: 36 }).map((_, idx) => {
-                              const isDockSlot = idx === 0 || idx === 35;
+                              const isDockSlot = idx === 1 || idx === 35;
                               return (
                                 <div
                                   key={idx}
@@ -650,12 +654,12 @@ export default function BoostListingModal({
                             })}
                           </div>
 
-                          {/* Your listing card: fast diagonal rocket from bottom-right #99 to top-left #1 + victory pop */}
-                          <div className="absolute top-0 left-0 w-[calc((100%-var(--g)*2)/3)] h-[var(--card-h)] z-10 animate-quick-card">
+                          {/* Your listing card: fast diagonal rocket from bottom-right #99 to Priority slot in Browse */}
+                          <div className="absolute top-0 left-[calc((100%+var(--g))/3)] w-[calc((100%-var(--g)*2)/3)] h-[var(--card-h)] z-10 animate-quick-card">
                             {/* Diagonal rocket exhaust streak behind card during ascent */}
                             <span className="pointer-events-none absolute left-1/2 top-full -ml-3 sm:-ml-4 w-6 sm:w-8 h-9 sm:h-12 bg-gradient-to-b from-[#70D100]/45 via-[#70D100]/10 to-transparent blur-[1px] animate-quick-trail" />
 
-                            {/* Expanding victory shockwave ring when locking #1 */}
+                            {/* Expanding shockwave ring when locking Priority placement */}
                             <span className="pointer-events-none absolute inset-0 rounded-lg sm:rounded-xl border-2 border-[#70D100] animate-quick-win-ring" />
 
                             {/* Base muted state when buried down at #99 */}
@@ -668,11 +672,11 @@ export default function BoostListingModal({
                               </span>
                             </div>
 
-                            {/* Active #1 lime win state + celebratory gleam sweep */}
+                            {/* Active Priority lime state + celebratory gleam sweep */}
                             <div className="absolute inset-0 overflow-hidden rounded-lg sm:rounded-xl bg-[#182211] border border-[#70D100] shadow-[inset_0_0_16px_rgba(112,209,0,0.22)] p-1.5 sm:p-2 flex flex-col justify-between animate-quick-glow">
                               <span className="pointer-events-none absolute inset-y-0 w-7 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-quick-win-sheen" />
                               <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
-                                #1 Boost
+                                Priority
                               </span>
                               <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
                                 {previewTitle}
@@ -691,10 +695,10 @@ export default function BoostListingModal({
                     >
                       {/* 2-screen phone-like track: LEFT screen = SRMART Homepage, RIGHT screen = Browse */}
                       <div className="w-[200%] h-full flex animate-spotlight-pages">
-                        {/* LEFT SCREEN: Miniature SRMART Off-White Homepage + Golden 6-Card Spotlight */}
+                        {/* LEFT SCREEN: Miniature SRMART Off-White Homepage + Rotating Golden 6-Card Spotlight */}
                         <div className="relative w-1/2 shrink-0 h-full rounded-xl bg-[#F3F4EE] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_8px_24px_rgba(245,158,11,0.12)] p-1.5 flex flex-col overflow-hidden">
                           {/* Overhead GOLDEN stage spotlight cones shining across Homepage */}
-                          <div className="pointer-events-none absolute -inset-x-2 -top-2 bottom-0 bg-[radial-gradient(ellipse_70%_95%_at_22%_-8%,rgba(251,191,36,0.48),rgba(245,158,11,0.14)_45%,transparent_72%),radial-gradient(ellipse_55%_80%_at_76%_-10%,rgba(253,230,138,0.34),transparent_68%)] animate-spotlight-stage-cone" />
+                          <div className="pointer-events-none absolute -inset-x-2 -top-2 bottom-0 bg-[radial-gradient(ellipse_70%_95%_at_50%_-8%,rgba(251,191,36,0.48),rgba(245,158,11,0.14)_45%,transparent_72%),radial-gradient(ellipse_55%_80%_at_80%_-10%,rgba(253,230,138,0.34),transparent_68%)] animate-spotlight-stage-cone" />
 
                           {/* Homepage Header centered like SRMART Homepage */}
                           <div className="relative h-3.5 sm:h-4 mb-1 sm:mb-1.5 flex items-center justify-center gap-1.5 text-[9.5px] sm:text-[11px] px-0.5">
@@ -707,14 +711,14 @@ export default function BoostListingModal({
                             </span>
                           </div>
 
-                          {/* 6 Dark SRMART Product Cards on Off-White Homepage */}
+                          {/* 6 Dark SRMART Product Cards on Off-White Homepage (Spot #2 <-> Spot #3 rotate smoothly) */}
                           <div className="relative grid grid-cols-3 gap-[var(--g)]">
                             {Array.from({ length: 6 }).map((_, idx) => (
                               <div
                                 key={idx}
                                 className={`rounded-lg sm:rounded-xl bg-[#141612] border border-black/15 border-t-amber-400/60 shadow-[0_4px_12px_rgba(0,0,0,0.18)] p-1 sm:p-1.5 h-[var(--card-h)] flex flex-col justify-between ${
-                                  idx === 0 ? 'invisible' : ''
-                                }`}
+                                  idx === 1 ? 'invisible' : ''
+                                } ${idx === 2 ? 'animate-spotlight-rotate-peer' : ''}`}
                               >
                                 <div className="flex-1 rounded-[4px] sm:rounded-md bg-white/[0.07] mb-1" />
                                 <div className="flex items-center justify-between gap-1">
@@ -726,17 +730,17 @@ export default function BoostListingModal({
                           </div>
                         </div>
 
-                        {/* RIGHT SCREEN: Browse Feed (#99 -> Rockets to the top) */}
+                        {/* RIGHT SCREEN: Browse Feed (#99 -> Top-tier Browse placement) */}
                         <div className="w-1/2 shrink-0 h-full rounded-xl bg-[#141612] p-1.5 flex flex-col">
                           <div className="h-3.5 sm:h-4 mb-1 sm:mb-1.5 flex items-center justify-between text-[9.5px] sm:text-[11px] px-0.5 text-white/60">
                             <span>Browse Feed</span>
-                            <span className="text-[#70D100] font-medium">Rockets to the top</span>
+                            <span className="text-[#70D100] font-medium">Top-tier Browse</span>
                           </div>
 
                           <div className="h-[82px] sm:h-[144px] overflow-hidden">
                             <div className="grid grid-cols-3 gap-[var(--g)] animate-spotlight-track">
                               {Array.from({ length: 36 }).map((_, idx) => {
-                                const isDockSlot = idx === 0 || idx === 35;
+                                const isDockSlot = idx === 1 || idx === 35;
                                 return (
                                   <div
                                     key={idx}
@@ -754,8 +758,8 @@ export default function BoostListingModal({
                         </div>
                       </div>
 
-                      {/* Floating Item card: ultra-fast #99 -> #1 -> drags left onto Homepage Spot #1 in radiant Gold */}
-                      <div className="absolute top-[24px] sm:top-[28px] left-1.5 w-[calc((100%-12px-var(--g)*2)/3)] h-[var(--card-h)] z-10 animate-spotlight-card">
+                      {/* Floating Item card: ultra-fast #99 -> Top-tier -> rotates into Homepage Showcase in radiant Gold */}
+                      <div className="absolute top-[24px] sm:top-[28px] left-[calc(6px+(100%-12px+var(--g))/3)] w-[calc((100%-12px-var(--g)*2)/3)] h-[var(--card-h)] z-10 animate-spotlight-card">
                         <span className="pointer-events-none absolute left-1/2 top-full -ml-3 sm:-ml-4 w-6 sm:w-8 h-9 sm:h-12 bg-gradient-to-b from-amber-400/50 via-amber-400/15 to-transparent blur-[1px] animate-spotlight-trail" />
                         <span className="pointer-events-none absolute inset-0 rounded-lg sm:rounded-xl border-2 border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.55)] animate-spotlight-win-ring" />
 
@@ -769,17 +773,17 @@ export default function BoostListingModal({
                           </span>
                         </div>
 
-                        {/* Layer 2: Fast rocket to #1 Top */}
+                        {/* Layer 2: Fast rocket to Top-tier Browse */}
                         <div className="absolute inset-0 rounded-lg sm:rounded-xl bg-[#182211] border border-[#70D100] shadow-[inset_0_0_14px_rgba(112,209,0,0.25)] p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-browse-layer">
                           <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
-                            #1 Top
+                            Top tier
                           </span>
                           <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
                             {previewTitle}
                           </span>
                         </div>
 
-                        {/* Layer 3: Radiant Golden Spotlight Hero Card on SRMART Homepage */}
+                        {/* Layer 3: Radiant Golden Spotlight Hero Card rotating in Home slot */}
                         <div className="absolute inset-0 overflow-hidden rounded-lg sm:rounded-xl bg-gradient-to-br from-[#2b2209] via-[#1c170a] to-[#13110b] border border-amber-400 shadow-[0_4px_18px_rgba(245,158,11,0.45),inset_0_0_18px_rgba(251,191,36,0.35)] p-1 sm:p-2 flex flex-col justify-between animate-spotlight-hero-layer">
                           <span className="pointer-events-none absolute inset-y-0 w-9 bg-gradient-to-r from-transparent via-amber-200/55 to-transparent animate-spotlight-beam" />
                           <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 text-black text-[7px] sm:text-[8.5px] font-extrabold uppercase tracking-wider leading-none shadow-sm">

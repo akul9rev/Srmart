@@ -248,7 +248,7 @@ select.text-white:-webkit-autofill {
 
 @keyframes quickCardRocketDiag {
   0%, 12% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 70px) + var(--g, 8px)), 0) scale(1);
+    transform: translate3d(calc(100% + var(--g, 8px)), calc(var(--card-h, 70px) + var(--g, 8px)), 0) scale(1);
   }
   46% {
     transform: translate3d(0, 0, 0) scale(1);
@@ -260,7 +260,7 @@ select.text-white:-webkit-autofill {
     transform: translate3d(0, 0, 0) scale(1);
   }
   93%, 100% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 70px) + var(--g, 8px)), 0) scale(1);
+    transform: translate3d(calc(100% + var(--g, 8px)), calc(var(--card-h, 70px) + var(--g, 8px)), 0) scale(1);
   }
 }
 
@@ -365,7 +365,7 @@ select.text-white:-webkit-autofill {
 
 @keyframes spotlightHeroCardTravel {
   0%, 4% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 68px) + var(--g, 8px)), 0) scale(1);
+    transform: translate3d(calc(100% + var(--g, 8px)), calc(var(--card-h, 68px) + var(--g, 8px)), 0) scale(1);
   }
   18%, 23% {
     transform: translate3d(0, 0, 0) scale(1);
@@ -377,13 +377,28 @@ select.text-white:-webkit-autofill {
     transform: translate3d(0, 0, 0) scale(1);
   }
   47% {
-    transform: translate3d(0, 0, 0) scale(1.08);
+    transform: translate3d(0, 0, 0) scale(1.07);
   }
-  55%, 92% {
+  54%, 60% {
     transform: translate3d(0, 0, 0) scale(1);
   }
+  72%, 92% {
+    transform: translate3d(calc(100% + var(--g, 8px)), 0, 0) scale(1);
+  }
   94%, 100% {
-    transform: translate3d(calc(200% + var(--g, 8px) * 2), calc(var(--card-h, 68px) + var(--g, 8px)), 0) scale(1);
+    transform: translate3d(calc(100% + var(--g, 8px)), calc(var(--card-h, 68px) + var(--g, 8px)), 0) scale(1);
+  }
+}
+
+@keyframes spotlightRotatePeer {
+  0%, 60% {
+    transform: translate3d(0, 0, 0);
+  }
+  72%, 92% {
+    transform: translate3d(calc(-100% - var(--g, 8px)), 0, 0);
+  }
+  94%, 100% {
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -590,6 +605,11 @@ select.text-white:-webkit-autofill {
   will-change: transform, opacity;
 }
 
+.animate-spotlight-rotate-peer {
+  animation: spotlightRotatePeer 7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
 .animate-urgent-highlight {
   animation: urgentBadgeHighlight 3s ease-in-out infinite;
 }
@@ -612,6 +632,7 @@ select.text-white:-webkit-autofill {
   .animate-spotlight-trail,
   .animate-spotlight-win-ring,
   .animate-spotlight-beam,
+  .animate-spotlight-rotate-peer,
   .animate-urgent-highlight {
     animation: none !important;
     transform: none !important;
