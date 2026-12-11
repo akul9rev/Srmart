@@ -15,15 +15,15 @@ import {
 const PLAN_ORDER = ['urgent', 'spotlight', 'spotlight_ext'];
 
 const PLAN_ROW_BENEFITS = {
-  urgent: ['Orbiting #60A5FA blue border & animated Urgent tag.', 'Stand out cleanly in Browse for 7 days.'],
+  urgent: ['Orbiting red border & animated Urgent label.', 'Stand out cleanly in Browse for 7 days.'],
   spotlight: ['Rotate through top Homepage & Browse slots.', 'Full Spotlight visibility for 3 days.'],
-  spotlight_ext: ['5-day Homepage & top-tier Browse Spotlight.', 'Includes electric blue Urgent card for 5 days.'],
+  spotlight_ext: ['5-day Homepage & top-tier Browse Spotlight.', 'Includes red Urgent card treatment for 5 days.'],
 };
 
 const CARD_PLACEMENT_LINES = {
-  urgent: 'Highlights your black Browse card with a bright orbiting #60A5FA blue border line and animated Urgent corner tag.',
+  urgent: 'Highlights your black Browse card with a bright orbiting red border line and Urgent label.',
   spotlight: 'Rotates fairly through Homepage & top-tier Browse placements for 3 days.',
-  spotlight_ext: 'Electric blue Urgent card + top-tier ranking in Browse, plus Gold Spotlight in Home for 5 days.',
+  spotlight_ext: 'Red Urgent card + top-tier ranking in Browse, plus Gold Spotlight in Home for 5 days.',
 };
 
 function formatDateTime(msOrIso) {
@@ -595,7 +595,7 @@ export default function BoostListingModal({
                     >
                       <div className="h-3.5 sm:h-4 flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
                         <span>Browse Feed</span>
-                        <span className="text-[#60A5FA] font-medium">Stand out in Browse.</span>
+                        <span className="text-[#F87171] font-medium">Stand out in Browse.</span>
                       </div>
                       <div className="grid grid-cols-3 gap-[var(--g)]">
                         {Array.from({ length: 6 }).map((_, idx) => {
@@ -603,18 +603,18 @@ export default function BoostListingModal({
                             return (
                               <div
                                 key={idx}
-                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#171914] border-2 border-[#60A5FA]/55 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between shadow-[0_4px_18px_rgba(96,165,250,0.32)]"
+                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#171914] border-2 border-[#EF4444]/55 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between shadow-[0_4px_18px_rgba(239,68,68,0.32)]"
                               >
                                 <div
                                   className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-urgent-orbit"
                                   style={{
                                     background:
-                                      'conic-gradient(from 0deg, rgba(96,165,250,0.22) 0deg 185deg, #3B82F6 230deg, #60A5FA 290deg, #BFDBFE 334deg, #EFF6FF 350deg, #60A5FA 358deg, rgba(96,165,250,0.22) 360deg)',
+                                      'conic-gradient(from 0deg, rgba(239,68,68,0.22) 0deg 185deg, #DC2626 230deg, #EF4444 290deg, #FCA5A5 334deg, #FEE2E2 350deg, #EF4444 358deg, rgba(239,68,68,0.22) 360deg)',
                                   }}
                                 />
                                 <div className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-[#171914] z-[1]" />
                                 <div className="relative z-10 inline-flex items-center gap-1">
-                                  <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" className="text-[#60A5FA] animate-pulse shrink-0" aria-hidden="true">
+                                  <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" className="text-[#EF4444] animate-pulse shrink-0" aria-hidden="true">
                                     <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                                   </svg>
                                   <span className="text-[7px] sm:text-[8.5px] font-semibold text-white leading-none">

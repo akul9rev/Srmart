@@ -175,7 +175,7 @@ function ProductCardComponent({
   const isHomeShowcase = surface === 'home';
 
   // Home showcase: Spotlight (including Spotlight Extended + Urgent) retains gold Spotlight badge & frame.
-  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses SRMART's black card with a bright orbiting electric-blue (#60A5FA) perimeter line & animated Urgent corner tag; Spotlight-only uses regular charcoal.
+  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses SRMART's black card with a bright orbiting red (#EF4444) perimeter line & sleek Urgent label; Spotlight-only uses regular charcoal.
   const showHomeSpotlight = Boolean(isHomeShowcase && isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && (!isHomeShowcase || !isSpotlightTier));
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
@@ -200,7 +200,7 @@ function ProductCardComponent({
 
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
     showUrgentCard
-      ? 'bg-[#171914] border-2 border-[#60A5FA]/55 shadow-[0_10px_34px_rgba(59,130,246,0.34)] md:hover:border-[#93C5FD] md:hover:shadow-[0_14px_44px_rgba(96,165,250,0.5)]'
+      ? 'bg-[#171914] border-2 border-[#EF4444]/55 shadow-[0_10px_34px_rgba(239,68,68,0.34)] md:hover:border-[#FCA5A5] md:hover:shadow-[0_14px_44px_rgba(239,68,68,0.5)]'
       : showHomeSpotlight
         ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
         : showLegacyQuick
@@ -210,7 +210,7 @@ function ProductCardComponent({
 
   const cardInner = (
     <>
-      {/* Orbiting Electric Blue (#60A5FA) Perimeter Line + Matte Black Card Mask for Urgent Cards */}
+      {/* Orbiting Red (#EF4444) Perimeter Line + Matte Black Card Mask for Urgent Cards */}
       {showUrgentCard && (
         <>
           <div
@@ -218,7 +218,7 @@ function ProductCardComponent({
             className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-urgent-orbit"
             style={{
               background:
-                'conic-gradient(from 0deg, rgba(96,165,250,0.22) 0deg 185deg, #3B82F6 230deg, #60A5FA 290deg, #BFDBFE 334deg, #EFF6FF 350deg, #60A5FA 358deg, rgba(96,165,250,0.22) 360deg)',
+                'conic-gradient(from 0deg, rgba(239,68,68,0.22) 0deg 185deg, #DC2626 230deg, #EF4444 290deg, #FCA5A5 334deg, #FEE2E2 350deg, #EF4444 358deg, rgba(239,68,68,0.22) 360deg)',
             }}
           />
           <div
@@ -233,7 +233,7 @@ function ProductCardComponent({
         className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-[2]"
         style={{
           background: showUrgentCard
-            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(96, 165, 250, 0.2) 0%, transparent 65%)'
+            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(239, 68, 68, 0.2) 0%, transparent 65%)'
             : showHomeSpotlight
               ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.14) 0%, transparent 65%)'
               : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
@@ -284,7 +284,7 @@ function ProductCardComponent({
                   height="12"
                   viewBox="0 0 24 24"
                   fill="currentColor"
-                  className="text-[#60A5FA] drop-shadow-[0_0_8px_rgba(96,165,250,0.95)] animate-pulse shrink-0 md:w-[13px] md:h-[13px]"
+                  className="text-[#EF4444] drop-shadow-[0_0_8px_rgba(239,68,68,0.95)] animate-pulse shrink-0 md:w-[13px] md:h-[13px]"
                   aria-hidden="true"
                 >
                   <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
