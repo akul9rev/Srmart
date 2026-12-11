@@ -16,6 +16,71 @@ const getChatDraftKey = (convId, prodId) => {
   return 'srmart_chat_draft_general';
 };
 
+/**
+ * Builds ordered, deduplicated candidate image URLs for a chat item card before falling back to placeholder.
+ */
+const getChatItemImageCandidates = (product, conv = null) => {
+  const candidates = [];
+  const pushValid = (raw) => {
+    const str = typeof raw === 'string' ? raw.trim() : (typeof raw?.image_url === 'string' ? raw.image_url.trim() : '');
+    if (!str || str === 'null' || str === 'undefined' || str.includes('placeholder')) return;
+    const optimized = getOptimizedImageUrl(str);
+    if (optimized && !candidates.includes(optimized)) {
+      candidates.push(optimized);
+    }
+  };
+
+  pushValid(product?.specifications?.coverViewImages?.[0]);
+  pushValid(product?.specifications?.coverViewImages?.['0']);
+  pushValid(product?.cover_image_url);
+  pushValid(product?.coverImage);
+  pushValid(product?.specifications?.coverImage);
+  pushValid(product?.cover_image);
+  pushValid(product?.specifications?.cover_image);
+  if (Array.isArray(product?.images)) {
+    product.images.forEach(pushValid);
+  }
+  pushValid(product?.image);
+  pushValid(conv?.productImage);
+  pushValid(conv?.productFallbackImage);
+
+  candidates.push('/images/placeholder.svg');
+  return candidates;
+};
+
+/**
+ * Generates role-aware conversation starter suggestions for buyers and sellers.
+ */
+const getChatStarterSuggestions = ({ isSeller, isSold, isDeleted, pickupSpot, category, existingMessages }) => {
+  if (isDeleted) return [];
+
+  let base = [];
+  if (isSeller) {
+    base = isSold
+      ? ['Sorry, this item has just been sold!']
+      : [
+          "Yes, it's still available!",
+          pickupSpot ? `Can meet near ${pickupSpot} today.` : 'When can you pick this up on campus?',
+          'Price is slightly negotiable.',
+          'Happy to share more photos or details.',
+        ];
+  } else if (!isSold) {
+    base = [
+      'Hi! Is this still available?',
+      "What's the best price you can do?",
+      pickupSpot ? `Can we meet near ${pickupSpot}?` : 'Can we meet on campus today?',
+      category === 'Flat Deals' ? 'Can I visit the flat this week?' : 'Any scratches or issues?',
+    ];
+  }
+
+  const sentSet = new Set(
+    (Array.isArray(existingMessages) ? existingMessages : [])
+      .map((m) => String(m?.text || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  return base.filter((txt) => !sentSet.has(txt.trim().toLowerCase()));
+};
+
 const getStoredChatDraft = (convId, prodId) => {
   try {
     if (typeof window === 'undefined') return '';
@@ -433,7 +498,7 @@ export default function ChatDrawer({ onNavigate }) {
       productId: activeChatProduct.id,
       productTitle: activeChatProduct.title,
       productPrice: activeChatProduct.price,
-      productImage: activeChatProduct.images?.[0] || activeChatProduct.image || '/images/placeholder.svg',
+      productImage: getChatItemImageCandidates(activeChatProduct)[0],
       sellerName: activeChatProduct.seller?.full_name || activeChatProduct.seller?.name || activeChatProduct.specifications?.seller_name || 'Seller',
       sellerAvatar: sanitizeAvatar(activeChatProduct.seller?.avatar || activeChatProduct.seller?.avatar_url || null),
       sellerId: activeChatProduct.seller?.id || activeChatProduct.seller_id || null,
@@ -524,7 +589,7 @@ export default function ChatDrawer({ onNavigate }) {
       productId: cachedKnownConv?.productId || activeChatProduct?.id || null,
       productTitle: cachedKnownConv?.productTitle || activeChatProduct?.title || 'Chat',
       productPrice: cachedKnownConv?.productPrice ?? activeChatProduct?.price ?? 0,
-      productImage: cachedKnownConv?.productImage || activeChatProduct?.images?.[0] || activeChatProduct?.image || '/images/placeholder.svg',
+      productImage: getChatItemImageCandidates(activeChatProduct, cachedKnownConv)[0],
       sellerName: cachedKnownConv?.sellerName || (isOwnActiveProduct ? (currentUser?.name || 'Seller') : (activeChatProduct?.seller?.name || 'Seller')),
       sellerAvatar: cachedKnownConv?.sellerAvatar || (isOwnActiveProduct ? currentUser?.avatar : (activeChatProduct?.seller?.avatar || null)),
       sellerId: cachedKnownConv?.sellerId || (isOwnActiveProduct ? currentUser?.id : (activeChatProduct?.seller?.id || activeChatProduct?.seller_id || null)),
@@ -3174,12 +3239,14 @@ export default function ChatDrawer({ onNavigate }) {
     processSendQueue();
   };
 
-  const handleSend = async (e) => {
+  const handleSend = async (e, overrideText = null) => {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
     }
-    const sanitizedText = inputText.replace(/[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '').trim();
-    if (!sanitizedText && !selectedFile) return;
+    const rawSource = typeof overrideText === 'string' ? overrideText : inputText;
+    const sanitizedText = rawSource.replace(/[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '').trim();
+    const isStarterOverride = typeof overrideText === 'string';
+    if (!sanitizedText && (isStarterOverride || !selectedFile)) return;
 
     if (uploadingImage) return;
 
@@ -3190,34 +3257,36 @@ export default function ChatDrawer({ onNavigate }) {
     }
 
     const textToSend = sanitizedText;
-    const fileToSend = selectedFile;
+    const fileToSend = isStarterOverride ? null : selectedFile;
     const maxAllowedLength = fileToSend ? 1750 : 2000;
     if (Array.from(textToSend).length > maxAllowedLength) {
       showToast(`Message is too long (maximum ${maxAllowedLength} characters).`);
       return;
     }
-    const localPreviewUrl = imagePreviewUrl;
+    const localPreviewUrl = isStarterOverride ? null : imagePreviewUrl;
 
     // Reset input fields immediately (0ms latency for typing the next message!)
-    setInputText('');
-    try {
-      const key = getChatDraftKey(currentConvId, activeChatProduct?.id);
-      localStorage.removeItem(key);
-      if (currentConvId) {
-        localStorage.removeItem(`srmart_chat_draft_conv_${currentConvId}`);
+    if (!isStarterOverride) {
+      setInputText('');
+      try {
+        const key = getChatDraftKey(currentConvId, activeChatProduct?.id);
+        localStorage.removeItem(key);
+        if (currentConvId) {
+          localStorage.removeItem(`srmart_chat_draft_conv_${currentConvId}`);
+        }
+        if (activeChatProduct?.id) {
+          localStorage.removeItem(`srmart_chat_draft_conv_draft-${activeChatProduct.id}`);
+          localStorage.removeItem(`srmart_chat_draft_prod_${activeChatProduct.id}`);
+        }
+        if (localStorage.getItem('srmart_chat_draft_last_key') === key) {
+          localStorage.removeItem('srmart_chat_draft_last_key');
+        }
+      } catch { }
+      setSelectedFile(null);
+      setImagePreviewUrl(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
       }
-      if (activeChatProduct?.id) {
-        localStorage.removeItem(`srmart_chat_draft_conv_draft-${activeChatProduct.id}`);
-        localStorage.removeItem(`srmart_chat_draft_prod_${activeChatProduct.id}`);
-      }
-      if (localStorage.getItem('srmart_chat_draft_last_key') === key) {
-        localStorage.removeItem('srmart_chat_draft_last_key');
-      }
-    } catch { }
-    setSelectedFile(null);
-    setImagePreviewUrl(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
     }
 
     // Instant optimistic message bubble with monotonic sequence and timestamp
@@ -3845,15 +3914,11 @@ export default function ChatDrawer({ onNavigate }) {
                                   className="flex items-center gap-3 truncate cursor-pointer group"
                                 >
                                   {(() => {
-                                    const rawFirst = convProduct?.images?.[0];
-                                    const firstStr = typeof rawFirst === 'string' ? rawFirst : (rawFirst?.image_url || '');
-                                    const curImgStr = typeof currentConv?.productImage === 'string' ? currentConv.productImage : (currentConv?.productImage?.image_url || '');
-                                    const singleImgStr = typeof convProduct?.image === 'string' ? convProduct.image : (convProduct?.image?.image_url || '');
-
+                                    const imgCandidates = getChatItemImageCandidates(convProduct, currentConv);
+                                    const hasRealThumb = imgCandidates.length > 1;
                                     const isSoldExpired = Boolean(
                                       (convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived') &&
-                                      (!convProduct?.images?.length || (firstStr && firstStr.includes('placeholder')) || !firstStr) &&
-                                      (!curImgStr || curImgStr.includes('placeholder'))
+                                      !hasRealThumb
                                     );
 
                                     if (isSoldExpired) {
@@ -3867,30 +3932,23 @@ export default function ChatDrawer({ onNavigate }) {
                                       );
                                     }
 
-                                    const rawCover =
-                                      convProduct?.specifications?.coverViewImages?.[0] ||
-                                      convProduct?.specifications?.coverViewImages?.['0'] ||
-                                      convProduct?.cover_image_url ||
-                                      convProduct?.coverImage ||
-                                      convProduct?.specifications?.coverImage ||
-                                      convProduct?.cover_image ||
-                                      convProduct?.specifications?.cover_image ||
-                                      '';
-                                    const coverStr = typeof rawCover === 'string' ? rawCover : (rawCover?.image_url || '');
-                                    const validCover = (coverStr && !coverStr.includes('placeholder')) ? coverStr : null;
-                                    const validFirst = (firstStr && !firstStr.includes('placeholder')) ? firstStr : null;
-                                    const validSingle = (singleImgStr && !singleImgStr.includes('placeholder')) ? singleImgStr : null;
-                                    const validCur = (curImgStr && !curImgStr.includes('placeholder')) ? curImgStr : null;
-
                                     return (
                                       <img
-                                        src={getOptimizedImageUrl(validCover || validCur || validFirst || validSingle || coverStr || curImgStr || firstStr || singleImgStr || '/images/placeholder.svg')}
+                                        key={`${currentConv?.id || targetProdKey || 'item'}-${imgCandidates[0]}`}
+                                        src={imgCandidates[0]}
                                         alt={convProduct?.title || currentConv.productTitle || 'Item'}
                                         onError={(e) => {
-                                          e.target.onerror = null;
-                                          e.target.src = '/images/placeholder.svg';
+                                          const el = e.currentTarget;
+                                          const nextIdx = Number(el.dataset.fallbackIdx || '0') + 1;
+                                          if (nextIdx < imgCandidates.length) {
+                                            el.dataset.fallbackIdx = String(nextIdx);
+                                            el.src = imgCandidates[nextIdx];
+                                          } else {
+                                            el.onerror = null;
+                                            el.src = '/images/placeholder.svg';
+                                          }
                                         }}
-                                        className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors"
+                                        className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors bg-[#12140f]"
                                       />
                                     );
                                   })()}
@@ -3976,7 +4034,7 @@ export default function ChatDrawer({ onNavigate }) {
                         )}
 
                         {activeMessages.length === 0 ? (
-                          <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto text-white/50 space-y-2.5 select-none animate-fadeIn">
+                          <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto text-white/50 space-y-3 select-none animate-fadeIn">
                             <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-xl text-[#70D100]">
                               {isSellingCurrent ? '↩️' : '💬'}
                             </div>
@@ -3990,9 +4048,36 @@ export default function ChatDrawer({ onNavigate }) {
                                 </p>
                               </>
                             ) : (
-                              <p className="text-xs text-white/70 max-w-xs leading-relaxed">
-                                Say hello to {currentOtherName || 'the seller'}! Ask any questions or propose a meetup place on campus.
-                              </p>
+                              <>
+                                <p className="text-xs text-white/75 max-w-xs leading-relaxed">
+                                  Say hello to {currentOtherName || 'the seller'}! Tap a starter below or type your own message.
+                                </p>
+                                {(() => {
+                                  const emptyStarters = getChatStarterSuggestions({
+                                    isSeller: false,
+                                    isSold: convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived',
+                                    isDeleted: Boolean(currentConv?.isItemDeleted || currentConv?.itemDeleted || currentConv?.status === 'deleted' || currentConv?.status === 'hidden'),
+                                    pickupSpot: convProduct?.pickupLocation || convProduct?.pickup_location || currentConv?.listingPickupLocation || '',
+                                    category: convProduct?.category || currentConv?.listingCategory || '',
+                                    existingMessages: activeMessages,
+                                  });
+                                  if (emptyStarters.length === 0) return null;
+                                  return (
+                                    <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-xs pt-1">
+                                      {emptyStarters.map((starter) => (
+                                        <button
+                                          key={starter}
+                                          type="button"
+                                          onClick={() => handleSend(null, starter)}
+                                          className="px-3 py-1.5 rounded-full text-[11px] font-medium bg-[#171914] hover:bg-[#70D100]/15 text-white/90 hover:text-[#70D100] border border-white/15 hover:border-[#70D100]/50 transition-all cursor-pointer active:scale-95"
+                                        >
+                                          {starter}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  );
+                                })()}
+                              </>
                             )}
                           </div>
                         ) : (() => {
@@ -4457,6 +4542,57 @@ export default function ChatDrawer({ onNavigate }) {
                   >
                     {/* Safe area bleed under chat input */}
                     <div className="absolute top-full inset-x-0 h-40 bg-black pointer-events-none" />
+                    {/* Buyer & Seller Conversation Starter Suggestions */}
+                    {!imagePreviewUrl && !uploadingImage && currentConv && (() => {
+                      const hasUserReplied = activeMessages.some((m) => checkIsMe(m));
+                      const showStrip =
+                        activeMessages.length > 0 &&
+                        (activeMessages.length <= 4 || !hasUserReplied);
+                      if (!showStrip) return null;
+
+                      const isConvDeleted = Boolean(
+                        currentConv.isItemDeleted ||
+                        currentConv.itemDeleted ||
+                        currentConv.status === 'deleted' ||
+                        currentConv.status === 'hidden' ||
+                        convProduct?.status === 'deleted' ||
+                        convProduct?.status === 'hidden' ||
+                        convProduct?.isDeleted
+                      );
+                      const isConvSold = Boolean(
+                        convProduct?.status === 'sold' ||
+                        convProduct?.status === 'archived' ||
+                        currentConv?.status === 'sold' ||
+                        currentConv?.status === 'archived'
+                      );
+                      const starters = getChatStarterSuggestions({
+                        isSeller: Boolean(isSellingCurrent),
+                        isSold: isConvSold,
+                        isDeleted: isConvDeleted,
+                        pickupSpot: convProduct?.pickupLocation || convProduct?.pickup_location || currentConv?.listingPickupLocation || '',
+                        category: convProduct?.category || currentConv?.listingCategory || '',
+                        existingMessages: activeMessages,
+                      });
+                      if (starters.length === 0) return null;
+
+                      return (
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                          <span className="text-[10px] uppercase tracking-wider font-mono text-white/40 flex-shrink-0">
+                            {isSellingCurrent ? 'Reply:' : 'Ask:'}
+                          </span>
+                          {starters.map((starter) => (
+                            <button
+                              key={starter}
+                              type="button"
+                              onClick={() => handleSend(null, starter)}
+                              className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#171914] hover:bg-[#70D100]/15 text-white/85 hover:text-[#70D100] border border-white/15 hover:border-[#70D100]/45 transition-all cursor-pointer flex-shrink-0 whitespace-nowrap active:scale-95"
+                            >
+                              {starter}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
                     {/* Image Preview Bar before sending */}
                     {imagePreviewUrl && (
                       <div className="flex items-center justify-between p-2 sm:p-2.5 bg-[#171914] border border-[#70D100]/40 rounded-xl animate-fadeIn">
@@ -4733,27 +4869,9 @@ export default function ChatDrawer({ onNavigate }) {
                               return related.length > 0 && related.some((c) => c.isItemDeleted || c.itemDeleted || c.status === 'deleted' || c.status === 'hidden');
                             })()
                           );
-                          const rawCover =
-                            item?.specifications?.coverViewImages?.[0] ||
-                            item?.specifications?.coverViewImages?.['0'] ||
-                            item?.cover_image_url ||
-                            item?.coverImage ||
-                            item?.specifications?.coverImage ||
-                            item?.cover_image ||
-                            item?.specifications?.cover_image ||
-                            '';
-                          const coverStr = typeof rawCover === 'string' ? rawCover : (rawCover?.image_url || '');
-                          const validCover = (coverStr && !coverStr.includes('placeholder')) ? coverStr : null;
-                          const rawFirst = item.images?.[0];
-                          const firstStr = typeof rawFirst === 'string' ? rawFirst : (rawFirst?.image_url || '');
-                          const validFirst = (firstStr && !firstStr.includes('placeholder')) ? firstStr : null;
-                          const singleStr = typeof item.image === 'string' ? item.image : (item.image?.image_url || '');
-                          const validSingle = (singleStr && !singleStr.includes('placeholder')) ? singleStr : null;
-                          const itemImg = isItemDeleted ? null : (validCover || validFirst || validSingle || coverStr || firstStr || singleStr || '/images/placeholder.svg');
+                          const itemImgCandidates = isItemDeleted ? ['/images/placeholder.svg'] : getChatItemImageCandidates(item);
                           const isItemSoldExpired = !isItemDeleted && (item.status === 'sold' || item.status === 'archived') && (
-                            !item.images?.length ||
-                            (firstStr && firstStr.includes('placeholder')) ||
-                            !firstStr ||
+                            itemImgCandidates.length <= 1 ||
                             item.status === 'archived' ||
                             (item.sold_at && (Date.now() - new Date(item.sold_at).getTime() > 7 * 24 * 60 * 60 * 1000))
                           );
@@ -4784,13 +4902,21 @@ export default function ChatDrawer({ onNavigate }) {
                                   </div>
                                 ) : (
                                   <img
-                                    src={getOptimizedImageUrl(itemImg)}
+                                    key={`${itemKey}-${itemImgCandidates[0]}`}
+                                    src={itemImgCandidates[0]}
                                     alt={item.title}
                                     onError={(e) => {
-                                      e.target.onerror = null;
-                                      e.target.src = '/images/placeholder.svg';
+                                      const el = e.currentTarget;
+                                      const nextIdx = Number(el.dataset.fallbackIdx || '0') + 1;
+                                      if (nextIdx < itemImgCandidates.length) {
+                                        el.dataset.fallbackIdx = String(nextIdx);
+                                        el.src = itemImgCandidates[nextIdx];
+                                      } else {
+                                        el.onerror = null;
+                                        el.src = '/images/placeholder.svg';
+                                      }
                                     }}
-                                    className="w-12 h-12 rounded-xl object-cover border border-white/15 shadow-md flex-shrink-0"
+                                    className="w-12 h-12 rounded-xl object-cover border border-white/15 shadow-md flex-shrink-0 bg-[#12140f]"
                                   />
                                 )}
                                 <div className="min-w-0 space-y-0.5">

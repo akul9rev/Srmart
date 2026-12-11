@@ -26,7 +26,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     applyListingBoost,
     deleteListing,
     openChatForProduct,
-    askStillAvailable,
     submitReport,
     openAuthModal,
     currentUser,
@@ -68,7 +67,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [priceAlertTarget, setPriceAlertTarget] = useState('');
   const [existingPriceAlert, setExistingPriceAlert] = useState(null);
   const [isSavingAlert, setIsSavingAlert] = useState(false);
-  const [isAskingAvail, setIsAskingAvail] = useState(false);
   const [savedSearchDone, setSavedSearchDone] = useState(false);
   const [isSavingSearch, setIsSavingSearch] = useState(false);
   const touchStartXRef = useRef(null);
@@ -1028,18 +1026,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   };
 
-  const handleStillAvailable = async () => {
-    if (!product || isAskingAvail) return;
-    setIsAskingAvail(true);
-    try {
-      await askStillAvailable(product);
-    } catch (err) {
-      showToast(err?.message || 'Could not send message. Please try again.');
-    } finally {
-      setIsAskingAvail(false);
-    }
-  };
-
   const handleSavePriceAlert = async (e) => {
     e?.preventDefault?.();
     if (!product) return;
@@ -1740,11 +1726,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     }
                   }}
                   onError={(e) => {
-                    e.target.onerror = null;
-                    const fallback = (product?.cover_image_url && product.cover_image_url !== activeImage)
-                      ? getOptimizedImageUrl(product.cover_image_url)
-                      : '/images/placeholder.svg';
-                    e.target.src = fallback;
+                    const optimizedCover = product?.cover_image_url ? getOptimizedImageUrl(product.cover_image_url) : '';
+                    if (!e.currentTarget.dataset.coverFallbackTried && optimizedCover && optimizedCover !== e.currentTarget.src) {
+                      e.currentTarget.dataset.coverFallbackTried = 'true';
+                      e.currentTarget.src = optimizedCover;
+                    } else {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = '/images/placeholder.svg';
+                    }
                   }}
                   className="w-full h-full object-cover block transition-transform duration-500 group-hover:scale-[1.015]"
                 />
@@ -1841,11 +1830,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                       loading="lazy"
                       decoding="async"
                       onError={(e) => {
-                        e.target.onerror = null;
-                        const fallback = (product?.cover_image_url && product.cover_image_url !== img)
-                          ? getOptimizedImageUrl(product.cover_image_url)
-                          : '/images/placeholder.svg';
-                        e.target.src = fallback;
+                        const optimizedCover = product?.cover_image_url ? getOptimizedImageUrl(product.cover_image_url) : '';
+                        if (!e.currentTarget.dataset.coverFallbackTried && optimizedCover && optimizedCover !== e.currentTarget.src) {
+                          e.currentTarget.dataset.coverFallbackTried = 'true';
+                          e.currentTarget.src = optimizedCover;
+                        } else {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = '/images/placeholder.svg';
+                        }
                       }}
                       className="w-full h-full object-cover select-none"
                     />
@@ -2209,18 +2201,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                         </button>
                       )}
 
-                      {!isSold && (
-                        <button
-                          type="button"
-                          disabled={isAskingAvail}
-                          onClick={handleStillAvailable}
-                          className="py-2.5 sm:py-3 px-3 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer border bg-[#70D100]/15 text-[#70D100] border-[#70D100]/40 hover:bg-[#70D100]/25 shrink-0 disabled:opacity-50"
-                          title='Send 1-tap "Is this still available?"'
-                        >
-                          {isAskingAvail ? 'Sending…' : 'Still available?'}
-                        </button>
-                      )}
-
                       <button
                         onClick={() => toggleSaveProduct(product.id, product)}
                         className={`py-2.5 sm:py-3 px-3 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1 shrink-0 active:scale-[0.98] ${
@@ -2266,26 +2246,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     <span>View Requests</span>
                   </button>
                 ) : !isSold ? (
-                  <div className="space-y-2.5">
-                    <button
-                      onClick={() => openChatForProduct(product)}
-                      className="w-full py-4 bg-[#70D100] text-black font-semibold text-sm rounded-[39px] uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-xl flex items-center justify-center gap-2"
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                      </svg>
-                      <span>Chat with Seller</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isAskingAvail}
-                      onClick={handleStillAvailable}
-                      className="w-full py-3 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-[39px] text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
-                    >
-                      <span>⚡</span>
-                      <span>{isAskingAvail ? 'Sending…' : '1-Tap: "Is this still available?"'}</span>
-                    </button>
-                  </div>
+                  <button
+                    onClick={() => openChatForProduct(product)}
+                    className="w-full py-4 bg-[#70D100] text-black font-semibold text-sm rounded-[39px] uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-xl flex items-center justify-center gap-2"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                    <span>Chat with Seller</span>
+                  </button>
                 ) : (
                   <div className="space-y-2.5">
                     <div className="w-full py-2.5 px-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold uppercase tracking-wider text-center">

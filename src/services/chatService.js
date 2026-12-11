@@ -24,6 +24,27 @@ function setBoundedCache(map, key, value, maxSize = 30) {
   map.set(key, value);
 }
 
+/**
+ * Resolves primary and fallback thumbnails from a conversation's joined listing row.
+ */
+function resolveListingThumb(listing) {
+  const sortedGallery = Array.isArray(listing?.images)
+    ? [...listing.images]
+        .sort((a, b) => (a?.sort_order ?? 0) - (b?.sort_order ?? 0))
+        .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+        .filter((u) => typeof u === 'string' && u.trim() && !u.includes('placeholder'))
+    : [];
+  const rawCoverStr = typeof listing?.cover_image_url === 'string' ? listing.cover_image_url.trim() : '';
+  const validCover = rawCoverStr && !rawCoverStr.includes('placeholder') ? rawCoverStr : '';
+  const fallbackGalleryImg = sortedGallery[0] || '';
+  const primaryRaw = validCover || fallbackGalleryImg;
+  const fallbackRaw = sortedGallery.find((u) => u !== primaryRaw) || '';
+  return {
+    primaryPhoto: primaryRaw ? getOptimizedImageUrl(primaryRaw) : '/images/placeholder.svg',
+    fallbackPhoto: fallbackRaw ? getOptimizedImageUrl(fallbackRaw) : null,
+  };
+}
+
 export const chatService = {
   recentlyReadConvMap: new Map(),
 
@@ -857,7 +878,10 @@ export const chatService = {
             price,
             status,
             seller_id,
-            cover_image_url
+            category,
+            pickup_location,
+            cover_image_url,
+            images:listing_images ( image_url, sort_order )
           ),
           buyer:profiles!buyer_id!left (
             id,
@@ -944,8 +968,7 @@ export const chatService = {
             String(effectiveSellerId).trim().toLowerCase() === String(userId).trim().toLowerCase()
           );
 
-          const rawCover = conv.listing?.cover_image_url;
-          const primaryPhoto = rawCover ? getOptimizedImageUrl(rawCover) : '/images/placeholder.svg';
+          const { primaryPhoto, fallbackPhoto } = resolveListingThumb(conv.listing);
 
           let actualLastMessage = '';
           let actualLastTime = 'Recently';
@@ -972,6 +995,9 @@ export const chatService = {
             productTitle: conv.listing?.title || 'Campus Item',
             productPrice: isItemDeleted ? null : Number(conv.listing?.price || 0),
             productImage: primaryPhoto,
+            productFallbackImage: fallbackPhoto,
+            listingCategory: conv.listing?.category || null,
+            listingPickupLocation: conv.listing?.pickup_location || null,
             isItemDeleted: isItemDeleted,
             itemDeleted: isItemDeleted,
             status: isItemDeleted ? 'deleted' : (conv.listing?.status || 'available'),
@@ -1089,7 +1115,10 @@ export const chatService = {
               price,
               status,
               seller_id,
-              cover_image_url
+              category,
+              pickup_location,
+              cover_image_url,
+              images:listing_images ( image_url, sort_order )
             ),
             buyer:profiles!buyer_id!left (
               id,
@@ -1117,8 +1146,7 @@ export const chatService = {
           userId && effectiveSellerId &&
           String(effectiveSellerId).trim().toLowerCase() === String(userId).trim().toLowerCase()
         );
-        const rawCover = data.listing?.cover_image_url;
-        const primaryPhoto = rawCover ? getOptimizedImageUrl(rawCover) : '/images/placeholder.svg';
+        const { primaryPhoto, fallbackPhoto } = resolveListingThumb(data.listing);
         const isItemDeleted = !data.listing || data.listing.status === 'deleted' || data.listing.status === 'hidden';
 
         const { text: cleanLastSnippet, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(data.last_message);
@@ -1144,6 +1172,9 @@ export const chatService = {
           productTitle: data.listing?.title || 'Campus Item',
           productPrice: isItemDeleted ? null : Number(data.listing?.price || 0),
           productImage: primaryPhoto,
+          productFallbackImage: fallbackPhoto,
+          listingCategory: data.listing?.category || null,
+          listingPickupLocation: data.listing?.pickup_location || null,
           isItemDeleted,
           itemDeleted: isItemDeleted,
           status: isItemDeleted ? 'deleted' : (data.listing?.status || 'available'),

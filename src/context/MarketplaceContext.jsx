@@ -5395,7 +5395,7 @@ export function MarketplaceProvider({ children }) {
           productTitle: resolvedActiveProduct?.title || 'Campus Item',
           productPrice: resolvedActiveProduct?.price || 0,
           productImage:
-            resolvedActiveProduct?.images?.[0] || resolvedActiveProduct?.image || '/images/placeholder.svg',
+            resolvedActiveProduct?.cover_image_url || resolvedActiveProduct?.coverImage || (typeof resolvedActiveProduct?.images?.[0] === 'string' ? resolvedActiveProduct.images[0] : resolvedActiveProduct?.images?.[0]?.image_url) || resolvedActiveProduct?.image || '/images/placeholder.svg',
           sellerName: isCurrentSeller
             ? (currentUser?.name || currentUser?.full_name || 'Student Seller')
             : (resolvedActiveProduct?.seller?.name ||
@@ -5581,7 +5581,7 @@ export function MarketplaceProvider({ children }) {
           productId: targetProduct?.id || activeChatProduct?.id || existingConv?.productId,
           productTitle: targetProduct?.title || activeChatProduct?.title || existingConv?.productTitle || 'Campus Item',
           productPrice: targetProduct?.price || activeChatProduct?.price || existingConv?.productPrice || 0,
-          productImage: targetProduct?.image || activeChatProduct?.images?.[0] || activeChatProduct?.image || existingConv?.productImage || '/images/placeholder.svg',
+          productImage: targetProduct?.cover_image_url || targetProduct?.coverImage || targetProduct?.image || activeChatProduct?.cover_image_url || (typeof activeChatProduct?.images?.[0] === 'string' ? activeChatProduct.images[0] : activeChatProduct?.images?.[0]?.image_url) || activeChatProduct?.image || existingConv?.productImage || '/images/placeholder.svg',
           sellerId: isMeSeller ? currentUser?.id : recipientId,
           sellerName: isMeSeller ? (currentUser?.name || 'Seller') : (existingConv?.sellerName || targetProduct?.seller?.name || 'Seller'),
           buyerId: isMeSeller ? recipientId : currentUser?.id,
@@ -6564,50 +6564,6 @@ export function MarketplaceProvider({ children }) {
           throw err;
         }
       }
-    } finally {
-      inFlightListingOpsRef.current.delete(opKey);
-    }
-  };
-
-  /**
-   * 1-tap "Still available?" buyer quick inquiry (opens chat + sends message once).
-   */
-  const askStillAvailable = async (product) => {
-    if (!product) return null;
-    if (!currentUser) {
-      const productPath = product?.slug ? `/product/${product.slug}` : (product?.id ? `/product/${product.id}` : window.location.pathname);
-      openAuthModal(productPath);
-      return null;
-    }
-    const sellerId = product.seller?.id || product.seller_id;
-    if (currentUser?.id && sellerId && String(currentUser.id) === String(sellerId)) {
-      showToast("This is your listing. Use 'View Requests' to reply to buyers.");
-      return null;
-    }
-    if (product.status === 'sold' || product.status === 'archived') {
-      showToast({ type: 'error', title: 'Item Sold', message: 'This listing has already been marked as sold.' });
-      return null;
-    }
-
-    const opKey = `still_avail_${product.id || product.slug}`;
-    if (inFlightListingOpsRef.current.has(opKey)) return null;
-    inFlightListingOpsRef.current.add(opKey);
-    try {
-      setActiveChatProduct(product);
-      setSelectedItemFilter('all');
-      setActiveRoleFilter('all');
-      const existing = conversations.find(
-        (c) =>
-          (c.productId === product.id || c.productId === product.slug) &&
-          (!c.buyerId || !currentUser?.id || String(c.buyerId) === String(currentUser.id))
-      );
-      const targetConvId = existing ? existing.id : `draft-${product.id}`;
-      activeConversationIdRef.current = targetConvId;
-      setActiveConversationId(targetConvId);
-      setIsChatDrawerOpen(true);
-
-      await addMessageToActiveChat('Hi! Is this still available?', null, null, targetConvId, product);
-      return targetConvId;
     } finally {
       inFlightListingOpsRef.current.delete(opKey);
     }
@@ -7871,7 +7827,6 @@ export function MarketplaceProvider({ children }) {
         applyListingBoost,
         deleteListing,
         getProductBySlug,
-        askStillAvailable,
         activeChatProduct,
         setActiveChatProduct,
         isChatDrawerOpen,
