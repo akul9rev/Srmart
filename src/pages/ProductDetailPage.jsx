@@ -1882,14 +1882,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     <span
                       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[10px] lg:text-[11px] font-bold uppercase tracking-wider border ${
                         activeBoost.tier === 'urgent'
-                          ? 'bg-[#60A5FA]/15 text-[#93C5FD] border-[#60A5FA]/50 shadow-[0_0_12px_rgba(96,165,250,0.22)]'
+                          ? 'bg-white/15 text-white border-white/30 shadow-[0_0_12px_rgba(255,255,255,0.12)]'
                           : isSpot
                             ? 'bg-[#0e130b] text-[#70D100] border-[#70D100]/70 shadow-[0_0_16px_rgba(112,209,0,0.22)]'
                             : 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/50 shadow-[0_0_12px_rgba(112,209,0,0.18)]'
                       }`}
                     >
                       {activeBoost.tier === 'urgent' ? (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#60A5FA] animate-pulse" aria-hidden="true" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" aria-hidden="true" />
                       ) : isSpot ? (
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="text-[#70D100]" aria-hidden="true">
                           <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />

@@ -175,7 +175,7 @@ function ProductCardComponent({
   const isHomeShowcase = surface === 'home';
 
   // Home showcase: Spotlight (including Spotlight Extended + Urgent) retains gold Spotlight badge & frame.
-  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses an electric-blue (#60A5FA) orbiting border line & animated Urgent corner tag; Spotlight-only uses regular charcoal.
+  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses full-bleed edge-to-edge photo + "Urgent sale" scrim; Spotlight-only uses regular charcoal.
   const showHomeSpotlight = Boolean(isHomeShowcase && isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && (!isHomeShowcase || !isSpotlightTier));
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
@@ -199,50 +199,38 @@ function ProductCardComponent({
     : `${rawBrokerage} Brokerage`;
 
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
-    showUrgentCard
-      ? 'bg-[#0b1526] border border-[#60A5FA]/40 shadow-[0_10px_30px_rgba(96,165,250,0.28)] md:hover:shadow-[0_14px_40px_rgba(96,165,250,0.42)]'
-      : showHomeSpotlight
-        ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
-        : showLegacyQuick
-          ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85'
+    showHomeSpotlight
+      ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
+      : showLegacyQuick
+        ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85'
+        : showUrgentCard
+          ? 'bg-[#171914] border border-white/15 shadow-lg md:hover:border-white/35 md:hover:shadow-2xl'
           : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
   } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`;
 
   const cardInner = (
     <>
-      {/* Orbiting Electric Blue (#60A5FA) Perimeter Line + Deep Electric Navy Surface Mask for Urgent Cards */}
-      {showUrgentCard && (
-        <>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-urgent-orbit"
-            style={{
-              background:
-                'conic-gradient(from 0deg, transparent 0deg 210deg, rgba(96,165,250,0.35) 255deg, #60A5FA 318deg, #E0F2FE 348deg, #60A5FA 357deg, transparent 360deg)',
-            }}
-          />
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-[2.5px] ${previewOnly ? 'rounded-[13.5px]' : 'rounded-[13.5px] md:rounded-[19.5px]'} bg-gradient-to-b from-[#13294b] via-[#0e1e38] to-[#091426] z-[1]`}
-          />
-        </>
-      )}
-
       {/* Radial Ambient Glow on Hover */}
       <div 
-        className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-[2]"
+        className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
         style={{
-          background: showUrgentCard
-            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(96, 165, 250, 0.14) 0%, transparent 65%)'
-            : showHomeSpotlight
-              ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.14) 0%, transparent 65%)'
-              : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
+          background: showHomeSpotlight
+            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.14) 0%, transparent 65%)'
+            : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
         }}
       />
 
       <div className={`relative z-10 ${previewOnly ? 'space-y-2' : 'space-y-2 md:space-y-3.5'}`}>
-        {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
-        <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden ${showUrgentCard ? 'bg-[#091426] border-[#60A5FA]/50' : showHomeSpotlight ? 'bg-[#12140f] border-amber-400/35' : 'bg-[#12140f] border-white/10'} border`}>
+        {/* Product Image Container (Full-bleed edge-to-edge on Urgent, 1:1 framed on Regular/Spotlight) */}
+        <div className={`relative overflow-hidden bg-[#12140f] ${
+          showUrgentCard
+            ? (previewOnly
+                ? '-mx-3 -mt-3 w-[calc(100%+1.5rem)] aspect-[16/10] sm:aspect-[4/3] rounded-t-[16px]'
+                : '-mx-3 -mt-3 md:-mx-6 md:-mt-6 w-[calc(100%+1.5rem)] md:w-[calc(100%+3rem)] aspect-[11/10] rounded-t-[16px] md:rounded-t-[22px]')
+            : `${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full border ${
+                showHomeSpotlight ? 'border-amber-400/35' : 'border-white/10'
+              }`
+        }`}>
           <img
             src={displayImage || '/images/placeholder.svg'}
             alt={`${product?.title || 'Item'} - ${product?.category || 'Item'} on SRMART`}
@@ -274,21 +262,14 @@ function ProductCardComponent({
             </div>
           )}
 
-          {/* Urgent Animated Flush Corner Tag (distinctive notched banner — not a floating pill) */}
-          {showUrgentCard && (
-            <div className="absolute top-0 left-0 z-20 pointer-events-none select-none">
-              <div className="relative overflow-hidden inline-flex items-center gap-1.5 pl-2.5 pr-3 py-1 md:pl-3 md:pr-3.5 md:py-1.5 rounded-br-xl bg-[#0b1524]/92 backdrop-blur-md border-r border-b border-[#60A5FA]/75 shadow-[0_4px_16px_rgba(96,165,250,0.35)]">
-                <span className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[#60A5FA]/40 to-transparent animate-urgent-tag-sheen" />
-                <span className="relative flex items-end gap-[2px] h-2.5 shrink-0" aria-hidden="true">
-                  <span className="w-[2px] h-1.5 rounded-full bg-[#60A5FA] animate-urgent-bar-1 origin-bottom" />
-                  <span className="w-[2px] h-2.5 rounded-full bg-[#93C5FD] animate-urgent-bar-2 origin-bottom" />
-                  <span className="w-[2px] h-2 rounded-full bg-[#60A5FA] animate-urgent-bar-3 origin-bottom" />
-                </span>
-                <span className="relative text-[9px] md:text-[10px] font-bold uppercase tracking-[0.14em] text-[#93C5FD] drop-shadow-[0_0_8px_rgba(96,165,250,0.65)]">
-                  Urgent
-                </span>
-              </div>
-            </div>
+          {/* Urgent Full-Bleed Bottom Dark Scrim & Clean White "Urgent sale" Label */}
+          {showUrgentCard && !isInactive && (
+            <>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 md:h-20 bg-gradient-to-t from-black/80 via-black/35 to-transparent z-10" />
+              <span className="pointer-events-none select-none absolute bottom-2 left-3 md:bottom-3 md:left-4 z-20 font-sans text-[11px] sm:text-xs md:text-[13px] font-semibold tracking-tight text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+                Urgent sale
+              </span>
+            </>
           )}
 
           {/* Photo Boost Badge (Home Showcase Spotlight or legacy active Quick Boost) */}
@@ -316,7 +297,7 @@ function ProductCardComponent({
           )}
 
           {isBundle && !isInactive && (
-            <span className="absolute bottom-2 left-2 md:bottom-2.5 md:left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] md:text-[10px] font-semibold bg-black/80 backdrop-blur-md text-[#70D100] border border-[#70D100]/45 pointer-events-none select-none">
+            <span className={`absolute bottom-2 ${showUrgentCard ? 'right-3 md:right-4' : 'left-2 md:left-2.5'} md:bottom-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] md:text-[10px] font-semibold bg-black/80 backdrop-blur-md text-[#70D100] border border-[#70D100]/45 pointer-events-none select-none`}>
               <span>📦</span>
               <span>Bundle{bundleItems.length > 0 ? ` · ${bundleItems.length}` : ''}</span>
             </span>
