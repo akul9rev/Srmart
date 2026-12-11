@@ -1946,7 +1946,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                           <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                         </svg>
                       )}
-                      <span>{activeBoost.tier === 'urgent' ? 'Urgent' : isSpot ? 'Spotlight' : 'Boosted'}</span>
+                      <span>
+                        {activeBoost.tier === 'urgent'
+                          ? 'Urgent'
+                          : activeBoost.tier === 'spotlight_ext'
+                            ? 'Spotlight + Urgent'
+                            : isSpot
+                              ? 'Spotlight'
+                              : 'Boosted'}
+                      </span>
                     </span>
                   );
                 })()}

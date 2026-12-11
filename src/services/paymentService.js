@@ -29,7 +29,7 @@ export const BOOST_PLANS = {
     durationHours: 24 * 5,
     durationLabel: '5 days',
     slotCap: null,
-    description: 'Extended 5-day Homepage & top-tier Browse Spotlight.',
+    description: '5 days of Homepage & top-tier Browse Spotlight + Urgent plum card styling.',
   },
 };
 
@@ -160,9 +160,9 @@ export function getActiveBoostInfo(listing, nowMs = Date.now()) {
   const resolvedUntilMs = hasActiveTier ? untilMs : urgentUntilMs;
   const isSpotlightTier = hasActiveTier && (tier === 'spotlight' || tier === 'spotlight_ext');
   const hasActiveUrgent =
-    (hasActiveTier && tier === 'urgent') ||
+    (hasActiveTier && (tier === 'urgent' || tier === 'spotlight_ext')) ||
     hasSeparateUrgent ||
-    (hasActiveTier && tier === 'spotlight_ext' && Boolean(listing.specifications?.includesUrgent));
+    Boolean(listing.specifications?.includesUrgent && hasActiveTier);
 
   return {
     isActive: true,

@@ -18,13 +18,13 @@ const PLAN_ORDER = ['urgent', 'spotlight', 'spotlight_ext'];
 const PLAN_ROW_BENEFITS = {
   urgent: ['Deep plum card & pink Urgent label in Browse.', 'Stand out statically for 7 days.'],
   spotlight: ['Rotate through top Homepage & Browse slots.', 'Full Spotlight visibility for 3 days.'],
-  spotlight_ext: ['Same top Homepage & Browse Spotlight.', 'Extended 5-day run — best value per day.'],
+  spotlight_ext: ['5-day Homepage & top-tier Browse Spotlight.', 'Includes Urgent plum card styling for 5 days.'],
 };
 
 const CARD_PLACEMENT_LINES = {
   urgent: 'Tints your Browse card deep plum with a raspberry border and pink Urgent label.',
   spotlight: 'Rotates fairly through Homepage & top-tier Browse placements for 3 days.',
-  spotlight_ext: 'Rotates fairly through Homepage & top-tier Browse placements for 5 days.',
+  spotlight_ext: 'Urgent plum card + top-tier ranking in Browse, plus Gold Spotlight in Home for 5 days.',
 };
 
 function formatDateTime(msOrIso) {
@@ -603,8 +603,11 @@ export default function BoostListingModal({
                   </div>
                 ) : (
                 <div className="rounded-2xl bg-[#141612] border border-white/10 p-2.5 sm:p-3.5 h-[132px] sm:h-[212px] overflow-hidden flex flex-col justify-center">
-                  {(selectedPlan.id === 'spotlight' || selectedPlan.id === 'spotlight_ext') && (
+                  {(selectedPlan.id === 'spotlight' || selectedPlan.id === 'spotlight_ext') && (() => {
+                    const isExtendedSpotlight = selectedPlan.id === 'spotlight_ext';
+                    return (
                     <div
+                      key={selectedPlan.id}
                       className="relative h-full w-full overflow-hidden [--card-h:38px] sm:[--card-h:68px] [--g:6px] sm:[--g:8px] animate-spotlight-viewport"
                       aria-hidden="true"
                     >
@@ -622,7 +625,7 @@ export default function BoostListingModal({
                               Homepage
                             </span>
                             <span className="text-[8.5px] sm:text-[10px] font-semibold text-[#3F7700]">
-                              · Explore Campus
+                              {isExtendedSpotlight ? '· 5 Days + Urgent' : '· Explore Campus'}
                             </span>
                           </div>
 
@@ -649,7 +652,15 @@ export default function BoostListingModal({
                         <div className="w-1/2 shrink-0 h-full rounded-xl bg-[#141612] p-1.5 flex flex-col">
                           <div className="h-3.5 sm:h-4 mb-1 sm:mb-1.5 flex items-center justify-between text-[9.5px] sm:text-[11px] px-0.5 text-white/60">
                             <span>Browse Feed</span>
-                            <span className="text-[#70D100] font-medium">Top-tier Browse</span>
+                            {isExtendedSpotlight ? (
+                              <span className="inline-flex items-center gap-1 font-medium">
+                                <span className="text-[#F48FB1]">Urgent</span>
+                                <span className="text-white/35">·</span>
+                                <span className="text-[#70D100]">Top tier</span>
+                              </span>
+                            ) : (
+                              <span className="text-[#70D100] font-medium">Top-tier Browse</span>
+                            )}
                           </div>
 
                           <div className="h-[82px] sm:h-[144px] overflow-hidden">
@@ -673,26 +684,58 @@ export default function BoostListingModal({
                         </div>
                       </div>
 
-                      {/* Floating Item card: ultra-fast #99 -> Top-tier -> rotates into Homepage Showcase in radiant Gold */}
+                      {/* Floating Item card: ultra-fast #99 -> Top-tier (plum Urgent if Extended, regular if Spotlight-only) -> rotates into Homepage Showcase in radiant Gold */}
                       <div className="absolute top-[24px] sm:top-[28px] left-[calc(6px+(100%-12px+var(--g))/3)] w-[calc((100%-12px-var(--g)*2)/3)] h-[var(--card-h)] z-10 animate-spotlight-card">
-                        <span className="pointer-events-none absolute left-1/2 top-full -ml-3 sm:-ml-4 w-6 sm:w-8 h-9 sm:h-12 bg-gradient-to-b from-amber-400/50 via-amber-400/15 to-transparent blur-[1px] animate-spotlight-trail" />
+                        <span
+                          className={`pointer-events-none absolute left-1/2 top-full -ml-3 sm:-ml-4 w-6 sm:w-8 h-9 sm:h-12 bg-gradient-to-b ${
+                            isExtendedSpotlight
+                              ? 'from-[#F48FB1]/55 via-[#6E3B50]/25 to-transparent'
+                              : 'from-amber-400/50 via-amber-400/15 to-transparent'
+                          } blur-[1px] animate-spotlight-trail`}
+                        />
                         <span className="pointer-events-none absolute inset-0 rounded-lg sm:rounded-xl border-2 border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.55)] animate-spotlight-win-ring" />
 
                         {/* Layer 1: Buried at #99 */}
-                        <div className="relative w-full h-full rounded-lg sm:rounded-xl bg-[#171914] border border-white/15 p-1.5 sm:p-2 flex flex-col justify-between">
-                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-white/10 text-white/60 text-[7px] sm:text-[8.5px] font-semibold uppercase tracking-wider leading-none">
-                            #99
-                          </span>
+                        <div
+                          className={`relative w-full h-full rounded-lg sm:rounded-xl p-1.5 sm:p-2 flex flex-col justify-between border ${
+                            isExtendedSpotlight
+                              ? 'bg-[#291720] border-[#6E3B50]'
+                              : 'bg-[#171914] border-white/15'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-white/10 text-white/60 text-[7px] sm:text-[8.5px] font-semibold uppercase tracking-wider leading-none">
+                              #99
+                            </span>
+                            {isExtendedSpotlight && (
+                              <span className="text-[7px] sm:text-[8.5px] font-semibold text-[#F48FB1] leading-none">
+                                Urgent
+                              </span>
+                            )}
+                          </div>
                           <span className="text-[9.5px] sm:text-[11px] font-medium text-white/75 truncate">
                             {previewTitle}
                           </span>
                         </div>
 
-                        {/* Layer 2: Fast rocket to Top-tier Browse */}
-                        <div className="absolute inset-0 rounded-lg sm:rounded-xl bg-[#182211] border border-[#70D100] shadow-[inset_0_0_14px_rgba(112,209,0,0.25)] p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-browse-layer">
-                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
-                            Top tier
-                          </span>
+                        {/* Layer 2: Fast rocket to Top-tier Browse (Deep Plum + Pink Urgent for Extended, Regular Charcoal for Spotlight-only) */}
+                        <div
+                          className={`absolute inset-0 rounded-lg sm:rounded-xl p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-browse-layer border ${
+                            isExtendedSpotlight
+                              ? 'bg-[#291720] border-[#6E3B50]'
+                              : 'bg-[#171914] border-white/25'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="inline-block w-fit whitespace-nowrap px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[6.5px] sm:text-[8px] font-bold uppercase tracking-wider leading-none shrink-0">
+                              Top tier
+                            </span>
+                            {isExtendedSpotlight && (
+                              <span className="text-[6.5px] sm:text-[8px] font-semibold text-[#F48FB1] whitespace-nowrap leading-none shrink-0">
+                                Urgent
+                              </span>
+                            )}
+                          </div>
                           <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
                             {previewTitle}
                           </span>
@@ -701,16 +744,24 @@ export default function BoostListingModal({
                         {/* Layer 3: Radiant Golden Spotlight Hero Card rotating in Home slot */}
                         <div className="absolute inset-0 overflow-hidden rounded-lg sm:rounded-xl bg-gradient-to-br from-[#2b2209] via-[#1c170a] to-[#13110b] border border-amber-400 shadow-[0_4px_18px_rgba(245,158,11,0.45),inset_0_0_18px_rgba(251,191,36,0.35)] p-1 sm:p-2 flex flex-col justify-between animate-spotlight-hero-layer">
                           <span className="pointer-events-none absolute inset-y-0 w-9 bg-gradient-to-r from-transparent via-amber-200/55 to-transparent animate-spotlight-beam" />
-                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 text-black text-[7px] sm:text-[8.5px] font-extrabold uppercase tracking-wider leading-none shadow-sm">
-                            Spotlight
-                          </span>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="inline-block w-fit whitespace-nowrap px-1 sm:px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 text-black text-[6.5px] sm:text-[8px] font-extrabold uppercase tracking-wider leading-none shadow-sm shrink-0">
+                              {isExtendedSpotlight ? 'Spotlight 5D' : 'Spotlight'}
+                            </span>
+                            {isExtendedSpotlight && (
+                              <span className="text-[6.5px] sm:text-[7.5px] font-semibold text-[#F48FB1] whitespace-nowrap leading-none shrink-0">
+                                +Urgent
+                              </span>
+                            )}
+                          </div>
                           <span className="text-[9.5px] sm:text-[11px] font-semibold text-amber-50 truncate">
                             {previewTitle}
                           </span>
                         </div>
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
                 )}
 
