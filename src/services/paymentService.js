@@ -106,30 +106,72 @@ export async function fetchBoostPlanAvailability(listing) {
  */
 export function getActiveBoostInfo(listing, nowMs = Date.now()) {
   if (!listing || typeof listing !== 'object') {
-    return { isActive: false, tier: null, plan: null, boostedUntilMs: null };
+    return {
+      isActive: false,
+      tier: null,
+      plan: null,
+      boostedUntilMs: null,
+      isSpotlight: false,
+      hasActiveUrgent: false,
+    };
   }
   const status = String(listing.status || 'available').toLowerCase().trim();
   if (status !== 'available' || listing.isSold || listing.sold_at || listing.isDeleted) {
-    return { isActive: false, tier: null, plan: null, boostedUntilMs: null };
+    return {
+      isActive: false,
+      tier: null,
+      plan: null,
+      boostedUntilMs: null,
+      isSpotlight: false,
+      hasActiveUrgent: false,
+    };
   }
   const rawUntil = listing.boosted_until || listing.boostedUntil || null;
   const rawTier = listing.boost_tier || listing.boostTier || null;
-  if (!rawUntil || !rawTier) {
-    return { isActive: false, tier: null, plan: null, boostedUntilMs: null };
+  const rawUrgentUntil =
+    listing.urgent_until ||
+    listing.urgentUntil ||
+    listing.specifications?.urgent_until ||
+    listing.specifications?.urgentUntil ||
+    null;
+  const urgentUntilMs = rawUrgentUntil ? new Date(rawUrgentUntil).getTime() : NaN;
+  const hasSeparateUrgent =
+    Boolean(listing.hasUrgent) ||
+    (Number.isFinite(urgentUntilMs) && urgentUntilMs > nowMs);
+
+  const tier = rawTier ? String(rawTier).toLowerCase().trim() : '';
+  const plan = tier ? (BOOST_PLANS[tier] || LEGACY_BOOST_PLANS[tier] || null) : null;
+  const untilMs = rawUntil ? new Date(rawUntil).getTime() : NaN;
+  const hasActiveTier = Boolean(plan && Number.isFinite(untilMs) && untilMs > nowMs);
+
+  if (!hasActiveTier && !hasSeparateUrgent) {
+    return {
+      isActive: false,
+      tier: null,
+      plan: null,
+      boostedUntilMs: null,
+      isSpotlight: false,
+      hasActiveUrgent: false,
+    };
   }
-  const tier = String(rawTier).toLowerCase().trim();
-  const plan = BOOST_PLANS[tier] || LEGACY_BOOST_PLANS[tier] || null;
-  const untilMs = new Date(rawUntil).getTime();
-  if (!plan || !Number.isFinite(untilMs) || untilMs <= nowMs) {
-    return { isActive: false, tier: null, plan: null, boostedUntilMs: null };
-  }
-  const isSpotlightTier = tier === 'spotlight' || tier === 'spotlight_ext';
+
+  const resolvedTier = hasActiveTier ? tier : 'urgent';
+  const resolvedPlan = hasActiveTier ? plan : BOOST_PLANS.urgent;
+  const resolvedUntilMs = hasActiveTier ? untilMs : urgentUntilMs;
+  const isSpotlightTier = hasActiveTier && (tier === 'spotlight' || tier === 'spotlight_ext');
+  const hasActiveUrgent =
+    (hasActiveTier && tier === 'urgent') ||
+    hasSeparateUrgent ||
+    (hasActiveTier && tier === 'spotlight_ext' && Boolean(listing.specifications?.includesUrgent));
+
   return {
     isActive: true,
-    tier,
-    plan,
-    boostedUntilMs: untilMs,
-    badgeLabel: isSpotlightTier ? 'Spotlight' : tier === 'quick' ? 'Boosted' : 'Urgent',
+    tier: resolvedTier,
+    plan: resolvedPlan,
+    boostedUntilMs: resolvedUntilMs,
+    isSpotlight: isSpotlightTier,
+    hasActiveUrgent,
+    badgeLabel: isSpotlightTier ? 'Spotlight' : resolvedTier === 'quick' ? 'Boosted' : 'Urgent',
   };
 }
 

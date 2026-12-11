@@ -15,6 +15,7 @@ function ProductCardComponent({
   onOpenProfile,
   priority = false,
   previewOnly = false,
+  surface = 'browse',
 }) {
   const onToggleSaveRef = useRef(onToggleSave);
   onToggleSaveRef.current = onToggleSave;
@@ -170,9 +171,15 @@ function ProductCardComponent({
 
   const boostInfo = getActiveBoostInfo(product);
   const activeTier = boostInfo.isActive && !isUnavailable ? boostInfo.tier : null;
-  const isSpotlight = activeTier === 'spotlight' || activeTier === 'spotlight_ext';
-  const isQuickBoost = activeTier === 'quick';
-  const isUrgentBoost = activeTier === 'urgent';
+  const isSpotlightTier = Boolean(boostInfo.isSpotlight && !isUnavailable);
+  const hasUrgentBoost = Boolean(boostInfo.hasActiveUrgent && !isUnavailable);
+  const isHomeShowcase = surface === 'home';
+
+  // Home showcase: Spotlight (including Spotlight Extended + Urgent) retains gold treatment.
+  // Browse / regular feeds: Spotlight-only uses the regular charcoal card; Urgent (or Spotlight Extended + Urgent) uses deep plum + raspberry border.
+  const showHomeSpotlight = Boolean(isHomeShowcase && isSpotlightTier);
+  const showUrgentCard = Boolean(hasUrgentBoost && (!isHomeShowcase || !isSpotlightTier));
+  const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
   const isFlatDeal = product.category === 'Flat Deals';
   const safePrice = Number.isFinite(Number(product?.price)) ? Number(product.price) : 0;
 
@@ -193,31 +200,33 @@ function ProductCardComponent({
     : `${rawBrokerage} Brokerage`;
 
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
-    isSpotlight
-      ? 'bg-[#151a12] border border-[#70D100]/80 shadow-[inset_0_1px_0_0_rgba(163,255,68,0.35),0_10px_32px_rgba(112,209,0,0.18)] md:hover:border-[#84f011] md:hover:shadow-[inset_0_1px_0_0_rgba(163,255,68,0.5),0_16px_40px_rgba(112,209,0,0.28)]'
-      : isQuickBoost
-        ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85 md:hover:shadow-[inset_0_1px_0_0_rgba(112,209,0,0.35),0_12px_30px_rgba(112,209,0,0.22)]'
-        : isUrgentBoost
-          ? 'bg-[#181713] border border-amber-400/50 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.22),0_6px_20px_rgba(251,191,36,0.09)] md:hover:border-amber-300/80 md:hover:shadow-[inset_0_1px_0_0_rgba(251,191,36,0.35),0_12px_28px_rgba(251,191,36,0.18)]'
+    showUrgentCard
+      ? 'bg-[#291720] border border-[#6E3B50] shadow-lg'
+      : showHomeSpotlight
+        ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
+        : showLegacyQuick
+          ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85'
           : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
   } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`;
 
   const cardInner = (
     <>
-      {/* Radial Ambient Glow on Hover */}
-      <div 
-        className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-        style={{
-          background: isUrgentBoost
-            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.12) 0%, transparent 65%)'
-            : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
-        }}
-      />
+      {/* Radial Ambient Glow on Hover (disabled on Urgent to keep feed effect static) */}
+      {!showUrgentCard && (
+        <div 
+          className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
+          style={{
+            background: showHomeSpotlight
+              ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.14) 0%, transparent 65%)'
+              : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
+          }}
+        />
+      )}
 
       <div className={`relative z-10 ${previewOnly ? 'space-y-2' : 'space-y-2 md:space-y-3.5'}`}>
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
-        <div className={`relative ${previewOnly ? 'aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] border ${
-          isSpotlight ? 'border-[#70D100]/35' : 'border-white/10'
+        <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] border ${
+          showHomeSpotlight ? 'border-amber-400/40' : 'border-white/10'
         }`}>
           <img
             src={displayImage || '/images/placeholder.svg'}
@@ -250,23 +259,19 @@ function ProductCardComponent({
             </div>
           )}
 
-          {/* Active Boost Badge + Reserved / Bundle Indicators */}
-          {(activeTier || isReserved) && (
+          {/* Photo Boost Badge (Home Showcase Spotlight or legacy active Quick Boost only — Urgent keeps photo clean) + Reserved */}
+          {(showHomeSpotlight || showLegacyQuick || isReserved) && (
             <div className="absolute top-2 left-2 md:top-3 md:left-3 z-20 flex flex-wrap items-center gap-1 pointer-events-none select-none max-w-[calc(100%-3rem)]">
-              {activeTier && (
+              {(showHomeSpotlight || showLegacyQuick) && (
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${
-                    isUrgentBoost
-                      ? 'bg-amber-400 text-black border border-amber-200/70 shadow-[0_4px_14px_rgba(251,191,36,0.35)]'
-                      : isSpotlight
-                        ? 'bg-black/80 backdrop-blur-md text-white border border-[#70D100]/75 shadow-[0_4px_16px_rgba(112,209,0,0.28)]'
-                        : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
+                    showHomeSpotlight
+                      ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
+                      : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
                   }`}
                 >
-                  {isUrgentBoost ? (
-                    <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse shrink-0" aria-hidden="true" />
-                  ) : isSpotlight ? (
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-[#70D100] shrink-0" aria-hidden="true">
+                  {showHomeSpotlight ? (
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
                       <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
                     </svg>
                   ) : (
@@ -274,7 +279,7 @@ function ProductCardComponent({
                       <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                     </svg>
                   )}
-                  <span>{isUrgentBoost ? 'Urgent' : isSpotlight ? 'Spotlight' : 'Boosted'}</span>
+                  <span>{showHomeSpotlight ? 'Spotlight' : 'Boosted'}</span>
                 </span>
               )}
 
@@ -315,12 +320,19 @@ function ProductCardComponent({
           )}
         </div>
 
-        {/* Category & Condition Header */}
-        <div className="flex items-center justify-between gap-1 text-[10px] md:text-xs uppercase tracking-wider font-unica pt-0.5">
-          <span className="text-[#70D100] font-medium tracking-widest truncate">
-            {product.category === 'Textbooks & Notes' ? 'Books' : product.category}
-          </span>
-          <span className="text-white/60 normal-case tracking-normal truncate font-sans">
+        {/* Category, Urgent inline text, & Condition Header */}
+        <div className="flex items-center justify-between gap-1.5 text-[10px] md:text-xs uppercase tracking-wider font-unica pt-0.5 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <span className="text-[#70D100] font-medium tracking-widest truncate">
+              {product.category === 'Textbooks & Notes' ? 'Books' : product.category}
+            </span>
+            {showUrgentCard && (
+              <span className="text-[#F48FB1] font-sans font-semibold tracking-normal normal-case shrink-0">
+                Urgent
+              </span>
+            )}
+          </div>
+          <span className="text-white/60 normal-case tracking-normal truncate font-sans shrink-0 max-w-[42%]">
             • {product.condition}
           </span>
         </div>
@@ -540,6 +552,7 @@ function areCardsEqual(prevProps, nextProps) {
   if (prevProps.ownerProfile !== nextProps.ownerProfile) return false;
   if (prevProps.priority !== nextProps.priority) return false;
   if (prevProps.previewOnly !== nextProps.previewOnly) return false;
+  if (prevProps.surface !== nextProps.surface) return false;
 
   const pA = prevProps.product;
   const pB = nextProps.product;
@@ -572,6 +585,12 @@ function areCardsEqual(prevProps, nextProps) {
     pA.brand === pB.brand &&
     pA.boost_tier === pB.boost_tier &&
     pA.boosted_until === pB.boosted_until &&
+    pA.hasUrgent === pB.hasUrgent &&
+    (pA.urgent_until ?? pA.specifications?.urgent_until) === (pB.urgent_until ?? pB.specifications?.urgent_until) &&
+    Boolean(pA.specifications?.includesUrgent) === Boolean(pB.specifications?.includesUrgent) &&
+    Boolean(pA.specifications?.reserved) === Boolean(pB.specifications?.reserved) &&
+    Boolean(pA.specifications?.isBundle) === Boolean(pB.specifications?.isBundle) &&
+    Boolean(pA.specifications?.canSplitBundle) === Boolean(pB.specifications?.canSplitBundle) &&
     pA.photos_purged === pB.photos_purged &&
     pA.specifications?.photos_purged === pB.specifications?.photos_purged &&
     pA.seller?.name === pB.seller?.name &&

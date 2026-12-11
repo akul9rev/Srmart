@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import ProductCard from './ProductCard';
 import {
   BOOST_PLANS,
   getActiveBoostInfo,
@@ -15,13 +16,13 @@ import {
 const PLAN_ORDER = ['urgent', 'spotlight', 'spotlight_ext'];
 
 const PLAN_ROW_BENEFITS = {
-  urgent: ['Stand out in Browse.', 'Amber Urgent badge for 7 days.'],
+  urgent: ['Deep plum card & pink Urgent label in Browse.', 'Stand out statically for 7 days.'],
   spotlight: ['Rotate through top Homepage & Browse slots.', 'Full Spotlight visibility for 3 days.'],
   spotlight_ext: ['Same top Homepage & Browse Spotlight.', 'Extended 5-day run — best value per day.'],
 };
 
 const CARD_PLACEMENT_LINES = {
-  urgent: 'Stand out in Browse with a pulsing amber Urgent badge on your real listing.',
+  urgent: 'Tints your Browse card deep plum with a raspberry border and pink Urgent label.',
   spotlight: 'Rotates fairly through Homepage & top-tier Browse placements for 3 days.',
   spotlight_ext: 'Rotates fairly through Homepage & top-tier Browse placements for 5 days.',
 };
@@ -585,50 +586,23 @@ export default function BoostListingModal({
                   How buyers will see it.
                 </p>
 
-                {/* Fixed-Size Animated Placement Stage (works generally for every listing) */}
+                {/* Live / Animated Placement Preview */}
+                {selectedPlan.id === 'urgent' ? (
+                  <div className="max-w-[260px] mx-auto w-full">
+                    <ProductCard
+                      product={{
+                        ...listing,
+                        status: 'available',
+                        boost_tier: 'urgent',
+                        boosted_until: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+                        seller: listing.seller || (user ? { id: user.id, name: user.name || 'You', avatar: user.avatar } : undefined),
+                      }}
+                      previewOnly
+                      surface="browse"
+                    />
+                  </div>
+                ) : (
                 <div className="rounded-2xl bg-[#141612] border border-white/10 p-2.5 sm:p-3.5 h-[132px] sm:h-[212px] overflow-hidden flex flex-col justify-center">
-                  {selectedPlan.id === 'urgent' && (
-                    <div
-                      className="space-y-1 sm:space-y-1.5 [--card-h:42px] sm:[--card-h:72px] [--g:6px] sm:[--g:8px]"
-                      aria-hidden="true"
-                    >
-                      <div className="h-3.5 sm:h-4 flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
-                        <span>Browse Feed</span>
-                        <span className="text-amber-300 font-medium">Stand out in Browse.</span>
-                      </div>
-                      <div className="grid grid-cols-3 gap-[var(--g)]">
-                        {Array.from({ length: 6 }).map((_, idx) => {
-                          if (idx === 4) {
-                            return (
-                              <div
-                                key={idx}
-                                className="rounded-lg sm:rounded-xl bg-gradient-to-br from-[#231d12] to-[#17140e] border shadow-[inset_0_0_16px_rgba(251,191,36,0.16)] p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between animate-urgent-highlight"
-                              >
-                                <span className="inline-flex items-center gap-1 w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-amber-400 text-black text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none shadow-xs">
-                                  <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-red-600 animate-pulse" />
-                                  Urgent
-                                </span>
-                                <span className="text-[9.5px] sm:text-[11px] font-medium text-amber-50 truncate">
-                                  {previewTitle}
-                                </span>
-                              </div>
-                            );
-                          }
-
-                          return (
-                            <div
-                              key={idx}
-                              className="rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1 sm:p-1.5 h-[var(--card-h)] flex flex-col justify-between opacity-55"
-                            >
-                              <div className="flex-1 rounded-[4px] bg-white/[0.05] mb-1" />
-                              <span className="w-2/3 h-1 sm:h-1.5 rounded-full bg-white/15" />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
                   {(selectedPlan.id === 'spotlight' || selectedPlan.id === 'spotlight_ext') && (
                     <div
                       className="relative h-full w-full overflow-hidden [--card-h:38px] sm:[--card-h:68px] [--g:6px] sm:[--g:8px] animate-spotlight-viewport"
@@ -738,6 +712,7 @@ export default function BoostListingModal({
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* One Short Placement Explanation Line Beneath Stage */}
                 <p className="text-[11px] sm:text-xs text-white/55 leading-snug mt-1.5 sm:mt-2 min-h-[28px] sm:min-h-[34px]">

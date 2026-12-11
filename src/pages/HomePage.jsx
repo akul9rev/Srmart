@@ -804,6 +804,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                     onOpenProfile={openUserProfileModal}
                     priority={index < 4}
                     onNavigate={handleNav}
+                    surface="home"
                   />
                 ))}
               </div>
@@ -961,6 +962,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                       onOpenProfile={openUserProfileModal}
                       priority={index < 4}
                       onNavigate={handleNav}
+                      surface="home"
                     />
                   ))}
                 </div>
