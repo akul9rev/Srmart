@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
-import ProductCard from './ProductCard';
 import {
   BOOST_PLANS,
   getActiveBoostInfo,
@@ -586,23 +585,56 @@ export default function BoostListingModal({
                   How buyers will see it.
                 </p>
 
-                {/* Live / Animated Placement Preview */}
-                {selectedPlan.id === 'urgent' ? (
-                  <div className="max-w-[260px] mx-auto w-full">
-                    <ProductCard
-                      product={{
-                        ...listing,
-                        status: 'available',
-                        boost_tier: 'urgent',
-                        boosted_until: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-                        seller: listing.seller || (user ? { id: user.id, name: user.name || 'You', avatar: user.avatar } : undefined),
-                      }}
-                      previewOnly
-                      surface="browse"
-                    />
-                  </div>
-                ) : (
+                {/* Fixed-Size Animated Placement Stage (works cleanly across all 3 plans) */}
                 <div className="rounded-2xl bg-[#141612] border border-white/10 p-2.5 sm:p-3.5 h-[132px] sm:h-[212px] overflow-hidden flex flex-col justify-center">
+                  {selectedPlan.id === 'urgent' && (
+                    <div
+                      key="urgent"
+                      className="space-y-1 sm:space-y-1.5 [--card-h:42px] sm:[--card-h:72px] [--g:6px] sm:[--g:8px]"
+                      aria-hidden="true"
+                    >
+                      <div className="h-3.5 sm:h-4 flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
+                        <span>Browse Feed</span>
+                        <span className="text-[#F48FB1] font-medium">Stand out in Browse.</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-[var(--g)]">
+                        {Array.from({ length: 6 }).map((_, idx) => {
+                          if (idx === 4) {
+                            return (
+                              <div
+                                key={idx}
+                                className="rounded-lg sm:rounded-xl bg-[#291720] border border-[#6E3B50] p-1 sm:p-1.5 h-[var(--card-h)] flex flex-col justify-between gap-1 animate-urgent-highlight"
+                              >
+                                <div className="flex-1 rounded-[4px] bg-[#12140f] border border-white/10" />
+                                <div className="space-y-0.5">
+                                  <div className="flex items-center gap-1 text-[6.5px] sm:text-[8px] leading-none">
+                                    <span className="text-[#70D100] font-semibold uppercase tracking-wider truncate">
+                                      {listing.category === 'Textbooks & Notes' ? 'Books' : (listing.category || 'Item')}
+                                    </span>
+                                    <span className="text-[#F48FB1] font-semibold shrink-0">Urgent</span>
+                                  </div>
+                                  <span className="block text-[8.5px] sm:text-[10.5px] font-medium text-white truncate leading-tight">
+                                    {previewTitle}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={idx}
+                              className="rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1 sm:p-1.5 h-[var(--card-h)] flex flex-col justify-between opacity-55"
+                            >
+                              <div className="flex-1 rounded-[4px] bg-white/[0.05] mb-1" />
+                              <span className="w-2/3 h-1 sm:h-1.5 rounded-full bg-white/15" />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {(selectedPlan.id === 'spotlight' || selectedPlan.id === 'spotlight_ext') && (() => {
                     const isExtendedSpotlight = selectedPlan.id === 'spotlight_ext';
                     return (
@@ -763,7 +795,6 @@ export default function BoostListingModal({
                     );
                   })()}
                 </div>
-                )}
 
                 {/* One Short Placement Explanation Line Beneath Stage */}
                 <p className="text-[11px] sm:text-xs text-white/55 leading-snug mt-1.5 sm:mt-2 min-h-[28px] sm:min-h-[34px]">
