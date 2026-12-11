@@ -1282,6 +1282,14 @@ export const listingService = {
       ...(listingData.projectCourse ? { projectCourse: listingData.projectCourse } : {}),
       ...(listingData.components ? { components: listingData.components } : {}),
       ...(listingData.projectStatus ? { projectStatus: listingData.projectStatus } : {}),
+      ...(listingData.specifications?.isBundle || listingData.isBundle ? { isBundle: true } : {}),
+      ...(Array.isArray(listingData.specifications?.bundleItems || listingData.bundleItems) && (listingData.specifications?.bundleItems || listingData.bundleItems).length > 0
+        ? { bundleItems: (listingData.specifications?.bundleItems || listingData.bundleItems).slice(0, 20) }
+        : {}),
+      ...(listingData.specifications?.canSplitBundle !== undefined || listingData.canSplitBundle !== undefined
+        ? { canSplitBundle: Boolean(listingData.specifications?.canSplitBundle ?? listingData.canSplitBundle) }
+        : {}),
+      ...(listingData.specifications?.reserved !== undefined ? { reserved: Boolean(listingData.specifications.reserved) } : {}),
       coverViewImages: {},
       seller_name: (listingData.sellerName && listingData.sellerName !== 'SRM Student')
         ? listingData.sellerName
@@ -1516,7 +1524,8 @@ export const listingService = {
       'brand', 'model', 'usageDuration', 'accessories', 'gearCount', 'engine', 'age',
       'material', 'dimensions', 'size', 'departmentSpec', 'author', 'edition', 'subject',
       'notesIncluded', 'brokerage', 'securityDeposit', 'peopleCount', 'projectCourse',
-      'components', 'projectStatus', 'fitMode', 'fit_mode'
+      'components', 'projectStatus', 'fitMode', 'fit_mode',
+      'isBundle', 'bundleItems', 'canSplitBundle', 'reserved'
     ];
     const baseSpecs = (existingListing?.specifications && typeof existingListing.specifications === 'object')
       ? { ...existingListing.specifications }

@@ -1,0 +1,251 @@
+import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { isUUID } from './authService';
+
+export const featureService = {
+  // ---------------------------------------------------------------------------
+  // 1. Price-Drop Budget Alerts (saved_price_alerts)
+  // ---------------------------------------------------------------------------
+  async getMyPriceAlerts(userId) {
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return [];
+    const { data, error } = await supabase
+      .from('saved_price_alerts')
+      .select('id, listing_id, target_price, last_notified_price, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error) {
+      console.warn('[FEATURES] getMyPriceAlerts error:', error.message || error);
+      return [];
+    }
+    return Array.isArray(data) ? data : [];
+  },
+
+  async upsertPriceAlert(userId, listingId, targetPrice) {
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId)) || !isUUID(String(listingId))) {
+      throw new Error('Please sign in to set a price alert.');
+    }
+    const cleanPrice = Math.round(Number(targetPrice));
+    if (!Number.isFinite(cleanPrice) || cleanPrice <= 0) {
+      throw new Error('Please enter a valid target budget above ₹0.');
+    }
+
+    const { data, error } = await supabase
+      .from('saved_price_alerts')
+      .upsert(
+        {
+          user_id: userId,
+          listing_id: listingId,
+          target_price: cleanPrice,
+        },
+        { onConflict: 'user_id,listing_id' }
+      )
+      .select('id, listing_id, target_price, last_notified_price, created_at')
+      .single();
+
+    if (error) throw error;
+    return data;
+  },
+
+  async removePriceAlert(userId, listingId) {
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId)) || !isUUID(String(listingId))) {
+      return false;
+    }
+    const { error } = await supabase
+      .from('saved_price_alerts')
+      .delete()
+      .eq('user_id', userId)
+      .eq('listing_id', listingId);
+    if (error) throw error;
+    return true;
+  },
+
+  async triggerPriceDropPush(listingId) {
+    if (!isSupabaseConfigured || !listingId || !isUUID(String(listingId))) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) return;
+      await fetch('/api/push/price-drop', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ listingId }),
+        keepalive: true,
+      });
+    } catch {
+      // Best-effort non-blocking
+    }
+  },
+
+  // ---------------------------------------------------------------------------
+  // 2. Saved Searches ("Find another like this") (saved_searches)
+  // ---------------------------------------------------------------------------
+  async getMySavedSearches(userId) {
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return [];
+    const { data, error } = await supabase
+      .from('saved_searches')
+      .select('id, query, category, max_price, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(30);
+    if (error) {
+      console.warn('[FEATURES] getMySavedSearches error:', error.message || error);
+      return [];
+    }
+    return Array.isArray(data) ? data : [];
+  },
+
+  async saveSearchAlert(userId, { query = '', category = 'All', maxPrice = null } = {}) {
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) {
+      throw new Error('Please sign in to save searches.');
+    }
+    const cleanQuery = String(query || '').trim().slice(0, 80);
+    const cleanCategory = String(category || 'All').trim() || 'All';
+    const cleanMaxPrice =
+      maxPrice !== null && maxPrice !== undefined && maxPrice !== '' && Number.isFinite(Number(maxPrice)) && Number(maxPrice) > 0
+        ? Math.round(Number(maxPrice))
+        : null;
+
+    const { data, error } = await supabase
+      .from('saved_searches')
+      .upsert(
+        {
+          user_id: userId,
+          query: cleanQuery,
+          category: cleanCategory,
+          max_price: cleanMaxPrice,
+        },
+        { onConflict: 'user_id,query,category' }
+      )
+      .select('id, query, category, max_price, created_at')
+      .single();
+
+    if (error) throw error;
+    return data;
+  },
+
+  async deleteSavedSearch(userId, searchId) {
+    if (!isSupabaseConfigured || !userId || !isUUID(String(userId)) || !isUUID(String(searchId))) {
+      return false;
+    }
+    const { error } = await supabase
+      .from('saved_searches')
+      .delete()
+      .eq('user_id', userId)
+      .eq('id', searchId);
+    if (error) throw error;
+    return true;
+  },
+
+  async triggerSavedSearchMatchPush(listingId) {
+    if (!isSupabaseConfigured || !listingId || !isUUID(String(listingId))) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) return;
+      await fetch('/api/push/saved-search-match', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ listingId }),
+        keepalive: true,
+      });
+    } catch {
+      // Best-effort non-blocking
+    }
+  },
+
+  // ---------------------------------------------------------------------------
+  // 3. Pinned Chat Meetup Card (chat_meetups)
+  // ---------------------------------------------------------------------------
+  async getMeetupForConversation(conversationId) {
+    if (!isSupabaseConfigured || !conversationId || !isUUID(String(conversationId))) return null;
+    const { data, error } = await supabase
+      .from('chat_meetups')
+      .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+      .eq('conversation_id', conversationId)
+      .maybeSingle();
+    if (error) {
+      console.warn('[FEATURES] getMeetupForConversation error:', error.message || error);
+      return null;
+    }
+    return data || null;
+  },
+
+  async proposeMeetup({
+    conversationId,
+    listingId = null,
+    itemTitle,
+    agreedPrice,
+    meetupTime,
+    pickupPoint,
+    proposerId,
+    isSeller,
+  }) {
+    if (!isSupabaseConfigured || !isUUID(String(conversationId)) || !isUUID(String(proposerId))) {
+      throw new Error('Could not save meetup right now.');
+    }
+    const safePrice = Math.max(0, Math.round(Number(agreedPrice) || 0));
+    const cleanTitle = String(itemTitle || 'Campus Item').trim().slice(0, 160);
+    const cleanTime = String(meetupTime || '').trim().slice(0, 80);
+    const cleanPickup = String(pickupPoint || '').trim().slice(0, 120);
+    if (!cleanTime || !cleanPickup) {
+      throw new Error('Please enter both a meetup time and pickup point.');
+    }
+
+    const { data, error } = await supabase
+      .from('chat_meetups')
+      .upsert(
+        {
+          conversation_id: conversationId,
+          listing_id: isUUID(String(listingId)) ? listingId : null,
+          item_title: cleanTitle,
+          agreed_price: safePrice,
+          meetup_time: cleanTime,
+          pickup_point: cleanPickup,
+          proposed_by: proposerId,
+          accepted_by_buyer: !isSeller,
+          accepted_by_seller: Boolean(isSeller),
+          status: 'proposed',
+        },
+        { onConflict: 'conversation_id' }
+      )
+      .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+      .single();
+
+    if (error) throw error;
+    return data;
+  },
+
+  async confirmMeetup(conversationId, isSeller) {
+    if (!isSupabaseConfigured || !isUUID(String(conversationId))) {
+      throw new Error('Could not confirm meetup.');
+    }
+    const current = await this.getMeetupForConversation(conversationId);
+    if (!current) throw new Error('Meetup card not found.');
+
+    const nextBuyer = isSeller ? Boolean(current.accepted_by_buyer) : true;
+    const nextSeller = isSeller ? true : Boolean(current.accepted_by_seller);
+    const nextStatus = nextBuyer && nextSeller ? 'confirmed' : 'proposed';
+
+    const { data, error } = await supabase
+      .from('chat_meetups')
+      .update({
+        accepted_by_buyer: nextBuyer,
+        accepted_by_seller: nextSeller,
+        status: nextStatus,
+      })
+      .eq('conversation_id', conversationId)
+      .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+      .single();
+
+    if (error) throw error;
+    return data;
+  },
+};

@@ -11,6 +11,7 @@ import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import ImageLightboxModal from '../components/ImageLightboxModal';
 import BoostListingModal from '../components/BoostListingModal';
 import { getActiveBoostInfo } from '../services/paymentService';
+import { featureService } from '../services/featureService';
 import { supabase } from '../lib/supabaseClient';
 
 export default function ProductDetailPage({ slug, onNavigate }) {
@@ -21,10 +22,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     savedProductIds,
     toggleSaveProduct,
     toggleSoldStatus,
+    toggleReservedStatus,
     updateProduct,
     applyListingBoost,
     deleteListing,
     openChatForProduct,
+    askStillAvailable,
     submitReport,
     openAuthModal,
     currentUser,
@@ -63,6 +66,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [submittingReport, setSubmittingReport] = useState(false);
   const submittingReportRef = useRef(false);
   const [isDescExpanded, setIsDescExpanded] = useState(false);
+  const [priceAlertTarget, setPriceAlertTarget] = useState('');
+  const [existingPriceAlert, setExistingPriceAlert] = useState(null);
+  const [isSavingAlert, setIsSavingAlert] = useState(false);
+  const [isReserving, setIsReserving] = useState(false);
+  const [isAskingAvail, setIsAskingAvail] = useState(false);
+  const [savedSearchDone, setSavedSearchDone] = useState(false);
+  const [isSavingSearch, setIsSavingSearch] = useState(false);
   const touchStartXRef = useRef(null);
   const touchStartYRef = useRef(null);
 
@@ -523,6 +533,45 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   );
 
   const expiredSold = isPastGracePeriod(product);
+  const isReserved = !isSold && Boolean(product?.specifications?.reserved);
+  const bundleItems = Array.isArray(product?.specifications?.bundleItems)
+    ? product.specifications.bundleItems.map((b) => String(b || '').trim()).filter(Boolean)
+    : [];
+  const isBundle = Boolean(product?.specifications?.isBundle || bundleItems.length > 0);
+  const canSplitBundle = Boolean(product?.specifications?.canSplitBundle);
+
+  const findSimilarKeyword = useMemo(() => {
+    const brand = String(product?.brand || product?.specifications?.brand || '').trim();
+    if (brand && brand.length >= 2) return brand;
+    const stopWords = new Set(['the', 'and', 'for', 'with', 'used', 'new', 'good', 'like', 'mint', 'sale', 'sell', 'selling', 'item', 'srm', 'campus', 'almost', 'rarely', 'condition']);
+    const words = String(product?.title || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !stopWords.has(w));
+    return words[0] || '';
+  }, [product?.title, product?.brand, product?.specifications?.brand]);
+
+  useEffect(() => {
+    let active = true;
+    if (!currentUser?.id || !product?.id || isOwner) {
+      setExistingPriceAlert(null);
+      return;
+    }
+    featureService.getMyPriceAlerts(currentUser.id).then((alerts) => {
+      if (!active) return;
+      const match = (alerts || []).find((a) => String(a.listing_id) === String(product.id));
+      if (match) {
+        setExistingPriceAlert(match);
+        setPriceAlertTarget(String(match.target_price));
+      } else {
+        setExistingPriceAlert(null);
+        const suggested = Math.max(10, Math.round((Number(product.price) || 100) * 0.8));
+        setPriceAlertTarget((prev) => prev || String(suggested));
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [currentUser?.id, product?.id, product?.price, isOwner]);
   const isProductReported = Boolean(
     (product?.id && isListingReported && isListingReported(product.id)) ||
     (product?.slug && isListingReported && isListingReported(product.slug))
@@ -766,11 +815,27 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       seenIds.add(itemId);
       if (itemSlug) seenIds.add(itemSlug);
       result.push(liveItem);
-
-      if (result.length >= 4) break;
     }
 
-    return result;
+    // Rank similar items by keyword/brand match before slicing to 4
+    const curTokens = new Set(
+      String(`${product.title || ''} ${product.brand || ''}`)
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 3)
+    );
+    const scored = result.map((item) => {
+      const text = String(`${item.title || ''} ${item.brand || ''} ${item.description || ''}`).toLowerCase();
+      let score = 0;
+      curTokens.forEach((tok) => {
+        if (text.includes(tok)) score += 2;
+      });
+      if (item.specifications?.isBundle && product.specifications?.isBundle) score += 1;
+      return { item, score };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 4).map((x) => x.item);
   }, [product, products, asyncRelatedProducts]);
 
   const isDeletingRef = useRef(false);
@@ -963,6 +1028,120 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     } finally {
       isMarkingSoldRef.current = false;
       setIsMarkingSold(false);
+    }
+  };
+
+  const handleToggleReserved = async () => {
+    if (!product || !isOwner || isSold || isReserving) return;
+    setIsReserving(true);
+    const nextReserved = !isReserved;
+    try {
+      const updated = await toggleReservedStatus(product, nextReserved);
+      setAsyncProduct((prev) => (prev ? {
+        ...prev,
+        specifications: { ...(prev.specifications || {}), reserved: nextReserved },
+      } : updated || prev));
+      listingService.invalidateListingCache(product.id);
+      if (product.slug) listingService.invalidateListingCache(product.slug);
+      showToast(nextReserved ? 'Listing marked as Reserved! Buyers can still view it.' : 'Reservation cleared — listing is Available again.');
+    } catch (err) {
+      showToast(err?.message || 'Could not update reserved state. Please try again.');
+    } finally {
+      setIsReserving(false);
+    }
+  };
+
+  const handleStillAvailable = async () => {
+    if (!product || isAskingAvail) return;
+    setIsAskingAvail(true);
+    try {
+      await askStillAvailable(product);
+    } catch (err) {
+      showToast(err?.message || 'Could not send message. Please try again.');
+    } finally {
+      setIsAskingAvail(false);
+    }
+  };
+
+  const handleSavePriceAlert = async (e) => {
+    e?.preventDefault?.();
+    if (!product) return;
+    if (!currentUser) {
+      openAuthModal(window.location.pathname);
+      return;
+    }
+    const numeric = Math.floor(Number(priceAlertTarget));
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      showToast('Enter a valid target price in ₹.');
+      return;
+    }
+    if (numeric >= Number(product.price)) {
+      showToast(`Target price should be below the current ₹${Number(product.price).toLocaleString('en-IN')} price.`);
+      return;
+    }
+    setIsSavingAlert(true);
+    try {
+      const res = await featureService.upsertPriceAlert(currentUser.id, product.id, numeric);
+      if (res.success) {
+        setExistingPriceAlert(res.data || { listing_id: product.id, target_price: numeric });
+        showToast(`Price-drop alert active! We'll alert you if price reaches ₹${numeric.toLocaleString('en-IN')} or lower.`);
+      } else {
+        showToast(res.error || 'Could not save price alert.');
+      }
+    } finally {
+      setIsSavingAlert(false);
+    }
+  };
+
+  const handleRemovePriceAlert = async () => {
+    if (!currentUser?.id || !product?.id || isSavingAlert) return;
+    setIsSavingAlert(true);
+    try {
+      const res = await featureService.removePriceAlert(currentUser.id, product.id);
+      if (res.success) {
+        setExistingPriceAlert(null);
+        showToast('Price-drop alert removed.');
+      } else {
+        showToast(res.error || 'Could not remove price alert.');
+      }
+    } finally {
+      setIsSavingAlert(false);
+    }
+  };
+
+  const handleFindSimilar = () => {
+    if (!product) return;
+    const cat = product.category || 'All';
+    if (typeof setSelectedCategory === 'function') setSelectedCategory(cat);
+    if (typeof setSearchQuery === 'function') setSearchQuery(findSimilarKeyword);
+    const params = new URLSearchParams();
+    if (cat && cat !== 'All') params.set('category', cat);
+    if (findSimilarKeyword) params.set('q', findSimilarKeyword);
+    const qs = params.toString();
+    handleNav(`/browse${qs ? `?${qs}` : ''}`);
+  };
+
+  const handleSaveSimilarSearch = async () => {
+    if (!product || isSavingSearch) return;
+    if (!currentUser) {
+      openAuthModal(window.location.pathname);
+      return;
+    }
+    setIsSavingSearch(true);
+    try {
+      const res = await featureService.saveSearchAlert(currentUser.id, {
+        query: findSimilarKeyword || product.title?.split(/\s+/).slice(0, 2).join(' ') || '',
+        category: product.category || 'All',
+        maxPrice: Number(product.price) > 0 ? Number(product.price) : null,
+      });
+      if (res.success) {
+        setSavedSearchDone(true);
+        showToast('Search saved! You will get an alert when a similar item is listed.');
+      } else {
+        showToast(res.error || 'Could not save search.');
+      }
+    } finally {
+      setIsSavingSearch(false);
     }
   };
 
@@ -1771,6 +1950,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   );
                 })()}
 
+                {isReserved && (
+                  <span className="px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[11px] lg:text-xs font-bold uppercase tracking-wider border bg-amber-400/20 text-amber-300 border-amber-400/50">
+                    Reserved
+                  </span>
+                )}
+
                 <span className={`px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[11px] lg:text-xs font-semibold uppercase tracking-wider border ${
                   isSold 
                     ? 'bg-red-500/20 text-red-400 border-red-500/40' 
@@ -1799,6 +1984,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   </span>
                 )}
               </div>
+
+              {/* Reserved Notice Banner */}
+              {isReserved && (
+                <div className="mt-2.5 px-3 py-2 rounded-xl bg-amber-400/10 border border-amber-400/35 text-amber-200 text-xs flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0 animate-pulse" />
+                  <span>Currently reserved for a buyer meetup. You can still message or set a price alert.</span>
+                </div>
+              )}
 
               {/* Flat Deals Quick Info Chips */}
               {product.category === 'Flat Deals' && (
@@ -1960,7 +2153,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                       <span>View Requests</span>
                     </button>
 
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       {!(isSold && expiredSold) && (
                         <button
                           onClick={handleEditListing}
@@ -1972,6 +2165,22 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                           </svg>
                           <span>Edit</span>
+                        </button>
+                      )}
+
+                      {!isSold && !expiredSold && (
+                        <button
+                          type="button"
+                          disabled={isReserving}
+                          onClick={handleToggleReserved}
+                          className={`flex-1 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1 ${
+                            isReserved
+                              ? 'bg-amber-400 text-black border-amber-300'
+                              : 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/35'
+                          } disabled:opacity-50`}
+                          title="Mark item as temporarily reserved"
+                        >
+                          <span>{isReserved ? 'Reserved ✓' : 'Reserve'}</span>
                         </button>
                       )}
 
@@ -2022,39 +2231,68 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     })()}
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2">
-                    {!isSold ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      {!isSold ? (
+                        <button
+                          onClick={() => openChatForProduct(product)}
+                          className="flex-1 py-2.5 sm:py-3 px-3 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs sm:text-sm rounded-xl uppercase tracking-wider transition-all cursor-pointer shadow-lg flex items-center justify-center gap-1.5 active:scale-[0.99]"
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                          </svg>
+                          <span>Chat</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleFindSimilar}
+                          className="flex-1 py-2.5 sm:py-3 px-3 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs rounded-xl uppercase tracking-wider transition-all cursor-pointer shadow-lg text-center"
+                        >
+                          Find Another Like This
+                        </button>
+                      )}
+
+                      {!isSold && (
+                        <button
+                          type="button"
+                          disabled={isAskingAvail}
+                          onClick={handleStillAvailable}
+                          className="py-2.5 sm:py-3 px-3 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer border bg-[#70D100]/15 text-[#70D100] border-[#70D100]/40 hover:bg-[#70D100]/25 shrink-0 disabled:opacity-50"
+                          title='Send 1-tap "Is this still available?"'
+                        >
+                          {isAskingAvail ? 'Sending…' : 'Still available?'}
+                        </button>
+                      )}
+
                       <button
-                        onClick={() => openChatForProduct(product)}
-                        className="flex-1 py-2.5 sm:py-3 px-4 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs sm:text-sm rounded-xl uppercase tracking-wider transition-all cursor-pointer shadow-lg flex items-center justify-center gap-2 active:scale-[0.99]"
+                        onClick={() => toggleSaveProduct(product.id, product)}
+                        className={`py-2.5 sm:py-3 px-3 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1 shrink-0 active:scale-[0.98] ${
+                          isSaved
+                            ? 'bg-white text-black border-white shadow-md'
+                            : 'bg-white/5 text-white border-white/20 hover:bg-white/10'
+                        }`}
+                        title={isSaved ? "Saved" : "Save Item"}
+                        aria-label={isSaved ? "Saved" : "Save Item"}
                       >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                        </svg>
-                        <span>Chat with Seller</span>
+                        <span className="text-sm">{isSaved ? '♥' : '♡'}</span>
                       </button>
-                    ) : (
+                    </div>
+
+                    {isSold && (
                       <button
-                        disabled
-                        className="flex-1 py-2.5 sm:py-3 px-4 bg-white/10 text-white/40 font-semibold text-xs sm:text-sm rounded-xl uppercase tracking-wider cursor-not-allowed text-center"
+                        type="button"
+                        disabled={isSavingSearch || savedSearchDone}
+                        onClick={handleSaveSimilarSearch}
+                        className={`w-full py-2 rounded-xl text-[11px] font-semibold uppercase tracking-wider transition-all cursor-pointer border ${
+                          savedSearchDone
+                            ? 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/40'
+                            : 'bg-white/5 text-white/85 border-white/15 hover:bg-white/10'
+                        }`}
                       >
-                        Item Sold
+                        {savedSearchDone ? '✓ Search Alert Saved' : isSavingSearch ? 'Saving Search…' : '🔔 Notify Me When Similar Item Drops'}
                       </button>
                     )}
-
-                    <button
-                      onClick={() => toggleSaveProduct(product.id, product)}
-                      className={`py-2.5 sm:py-3 px-3.5 sm:px-4 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1.5 shrink-0 active:scale-[0.98] ${
-                        isSaved
-                          ? 'bg-white text-black border-white shadow-md'
-                          : 'bg-white/5 text-white border-white/20 hover:bg-white/10'
-                      }`}
-                      title={isSaved ? "Saved" : "Save Item"}
-                      aria-label={isSaved ? "Saved" : "Save Item"}
-                    >
-                      <span className="text-sm">{isSaved ? '♥' : '♡'}</span>
-                      <span className="hidden sm:inline">{isSaved ? 'Saved' : 'Save'}</span>
-                    </button>
                   </div>
                 )}
               </div>
@@ -2072,28 +2310,57 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     <span>View Requests</span>
                   </button>
                 ) : !isSold ? (
-                  <button
-                    onClick={() => openChatForProduct(product)}
-                    className="w-full py-4 bg-[#70D100] text-black font-semibold text-sm rounded-[39px] uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-xl flex items-center justify-center gap-2"
-                  >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                    </svg>
-                    <span>Chat with Seller</span>
-                  </button>
+                  <div className="space-y-2.5">
+                    <button
+                      onClick={() => openChatForProduct(product)}
+                      className="w-full py-4 bg-[#70D100] text-black font-semibold text-sm rounded-[39px] uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-xl flex items-center justify-center gap-2"
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                      </svg>
+                      <span>Chat with Seller</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isAskingAvail}
+                      onClick={handleStillAvailable}
+                      className="w-full py-3 bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/40 rounded-[39px] text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      <span>⚡</span>
+                      <span>{isAskingAvail ? 'Sending…' : '1-Tap: "Is this still available?"'}</span>
+                    </button>
+                  </div>
                 ) : (
-                  <button
-                    disabled
-                    className="w-full py-4 bg-white/10 text-white/40 font-semibold text-sm rounded-[39px] uppercase tracking-wider cursor-not-allowed text-center"
-                  >
-                    Item Sold
-                  </button>
+                  <div className="space-y-2.5">
+                    <div className="w-full py-2.5 px-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold uppercase tracking-wider text-center">
+                      This item is Sold Out
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleFindSimilar}
+                      className="w-full py-3.5 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs rounded-[39px] uppercase tracking-wider transition-all cursor-pointer shadow-xl text-center"
+                    >
+                      Find Another Like This
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingSearch || savedSearchDone}
+                      onClick={handleSaveSimilarSearch}
+                      className={`w-full py-3 rounded-[39px] text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border ${
+                        savedSearchDone
+                          ? 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/40'
+                          : 'bg-white/5 text-white border-white/20 hover:bg-white/10'
+                      }`}
+                    >
+                      {savedSearchDone ? '✓ Search Alert Saved' : isSavingSearch ? 'Saving…' : '🔔 Save Search for Similar Items'}
+                    </button>
+                  </div>
                 )}
 
                 {/* Action Buttons Row */}
                 {isOwner ? (
                   <div className="space-y-2.5">
-                    <div className="flex gap-2.5">
+                    <div className="flex flex-wrap gap-2">
                       {!(isSold && expiredSold) && (
                         <button
                           onClick={handleEditListing}
@@ -2105,6 +2372,22 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                           </svg>
                           <span>Edit</span>
+                        </button>
+                      )}
+
+                      {!isSold && !expiredSold && (
+                        <button
+                          type="button"
+                          disabled={isReserving}
+                          onClick={handleToggleReserved}
+                          className={`flex-1 py-3 rounded-[39px] text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1 ${
+                            isReserved
+                              ? 'bg-amber-400 text-black border-amber-300'
+                              : 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/35'
+                          } disabled:opacity-50`}
+                          title="Mark listing as Reserved"
+                        >
+                          <span>{isReserved ? 'Reserved ✓' : 'Reserve'}</span>
                         </button>
                       )}
 
@@ -2169,6 +2452,93 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   </div>
                 )}
               </div>
+
+              {/* Price-Drop Budget Alert Box (Buyers on Available Items) */}
+              {!isOwner && !isSold && isSupabaseConfigured && (
+                <form
+                  onSubmit={handleSavePriceAlert}
+                  className="mt-3 p-3 rounded-xl bg-[#171914] border border-white/10 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-white/85 flex items-center gap-1.5">
+                      <span className="text-[#70D100]">📉</span>
+                      <span>Price-Drop Alert</span>
+                    </span>
+                    {existingPriceAlert && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30">
+                        Active ≤ ₹{Number(existingPriceAlert.target_price).toLocaleString('en-IN')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-white/45">₹</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max={Math.max(1, Number(product?.price) || 999999)}
+                        value={priceAlertTarget}
+                        onChange={(e) => setPriceAlertTarget(e.target.value)}
+                        placeholder="Budget (e.g. 550)"
+                        aria-label="Target budget price in rupees"
+                        className="w-full bg-black border border-white/15 rounded-lg pl-6 pr-2.5 py-1.5 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#70D100]"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isSavingAlert}
+                      className="px-3 py-1.5 rounded-lg bg-[#70D100] text-black text-[11px] font-bold uppercase tracking-wider hover:bg-[#5fb300] transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      {isSavingAlert ? 'Saving…' : existingPriceAlert ? 'Update' : 'Set Alert'}
+                    </button>
+                    {existingPriceAlert && (
+                      <button
+                        type="button"
+                        disabled={isSavingAlert}
+                        onClick={handleRemovePriceAlert}
+                        className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-red-500/20 text-white/60 hover:text-red-300 border border-white/10 text-[11px] font-medium transition-colors cursor-pointer"
+                        title="Remove price-drop alert"
+                      >
+                        Off
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+
+              {/* Semester / Move-out Bundle Contents */}
+              {isBundle && (
+                <div className="mt-3 p-3.5 rounded-xl bg-[#171914] border border-[#70D100]/30 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+                      <span>📦</span>
+                      <span>Included in Bundle</span>
+                    </span>
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      canSplitBundle
+                        ? 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/30'
+                        : 'bg-white/10 text-white/75 border-white/15'
+                    }`}>
+                      {canSplitBundle ? 'Will split items' : 'Complete bundle only'}
+                    </span>
+                  </div>
+                  {bundleItems.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {bundleItems.map((bItem, bIdx) => (
+                        <span
+                          key={`${bItem}-${bIdx}`}
+                          className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-black/70 border border-white/10 text-white/90"
+                        >
+                          <span className="text-[#70D100] font-bold">✓</span>
+                          <span>{bItem}</span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-white/55">Multiple items sold together in one chat.</p>
+                  )}
+                </div>
+              )}
             </div>
 
           </div>
@@ -2462,10 +2832,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             </button>
           ) : (
             <button
-              disabled
-              className="px-6 py-3 bg-white/10 text-white/40 font-bold text-xs rounded-full uppercase tracking-wider cursor-not-allowed"
+              type="button"
+              onClick={handleFindSimilar}
+              className="px-5 py-3 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-lg active:scale-95"
             >
-              Sold Out
+              Find Similar
             </button>
           )}
         </div>

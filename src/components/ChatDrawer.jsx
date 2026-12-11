@@ -8,6 +8,7 @@ import ImageLightboxModal from './ImageLightboxModal';
 import { acquireBodyScrollLock, releaseBodyScrollLock } from '../hooks/useModalFocusTrap';
 import { copyTextToClipboard } from '../utils/clipboardUtils';
 import { normalizeError } from '../utils/errorHandler';
+import ChatMeetupCard from './ChatMeetupCard';
 
 const getChatDraftKey = (convId, prodId) => {
   if (convId) return `srmart_chat_draft_conv_${convId}`;
@@ -50,6 +51,8 @@ export default function ChatDrawer({ onNavigate }) {
     activeChatProduct,
     setActiveChatProduct,
     products,
+    toggleSoldStatus,
+    toggleReservedStatus,
     addMessageToActiveChat,
     unsendMessage,
     currentUser,
@@ -1747,9 +1750,9 @@ export default function ChatDrawer({ onNavigate }) {
               });
             }
           }).catch((err) => {
-          const norm = normalizeError(err, 'chat');
-          setMessagesLoadError(norm.message || "Couldn't load message history. Tap Retry.");
-        });
+            const norm = normalizeError(err, 'chat');
+            setMessagesLoadError(norm.message || "Couldn't load message history. Tap Retry.");
+          });
         }, 90000);
       }
 
@@ -2500,6 +2503,38 @@ export default function ChatDrawer({ onNavigate }) {
     }
     return null;
   })();
+
+  const handleSellerStatusReply = async (statusKey) => {
+    if (!convProduct || !currentConvId) return;
+    try {
+      let replyText = '';
+      if (statusKey === 'available') {
+        if (convProduct.status === 'sold' || convProduct.status === 'archived') {
+          await toggleSoldStatus(convProduct, 'available');
+        }
+        if (convProduct.specifications?.reserved) {
+          await toggleReservedStatus(convProduct, false);
+        }
+        replyText = 'Yes, this item is still available!';
+        showToast('Updated to Available and notified buyer.');
+      } else if (statusKey === 'reserved') {
+        await toggleReservedStatus(convProduct, true);
+        replyText = "I've reserved this item for you! Let's pin a campus meetup.";
+        showToast('Marked as Reserved and notified buyer.');
+      } else if (statusKey === 'sold') {
+        if (convProduct.status !== 'sold') {
+          await toggleSoldStatus(convProduct, 'sold');
+        }
+        replyText = 'Sorry, this item has just been marked as sold.';
+        showToast('Marked as Sold and notified buyer.');
+      }
+      if (replyText) {
+        await addMessageToActiveChat(replyText, null, null, currentConvId, convProduct);
+      }
+    } catch (err) {
+      showToast(err?.message || 'Could not update listing status.');
+    }
+  };
 
   // Seller's listed products (strictly UUID matched for privacy and security)
   const myProducts = (products || []).filter((p) => {
@@ -3712,6 +3747,16 @@ export default function ChatDrawer({ onNavigate }) {
                   );
                 })()}
 
+                {/* PINNED CAMPUS MEETUP & SELLER QUICK-REPLY BAR */}
+                <ChatMeetupCard
+                  conversationId={currentConvId}
+                  conversation={currentConv}
+                  product={convProduct}
+                  currentUser={currentUser}
+                  onSellerStatusReply={handleSellerStatusReply}
+                  showToast={showToast}
+                />
+
                 {/* MESSAGES FEED WRAPPER */}
                 <div className="relative flex-1 min-h-0 flex flex-col">
                   {showUnsendPage ? (
@@ -4164,8 +4209,8 @@ export default function ChatDrawer({ onNavigate }) {
                                             {activeMenuMsgId === msg.id && (
                                               <div
                                                 className={`absolute z-30 ${isFullWidth
-                                                    ? (idx <= 1 ? 'top-full mt-2 left-0' : 'bottom-full mb-2 left-0')
-                                                    : 'right-full mr-2 top-1/2 -translate-y-1/2'
+                                                  ? (idx <= 1 ? 'top-full mt-2 left-0' : 'bottom-full mb-2 left-0')
+                                                  : 'right-full mr-2 top-1/2 -translate-y-1/2'
                                                   } bg-[#191c16] border border-white/20 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.85)] p-1.5 flex flex-col gap-1 min-w-[125px] backdrop-blur-md animate-fadeIn`}
                                                 onClick={(e) => e.stopPropagation()}
                                               >
@@ -4226,8 +4271,8 @@ export default function ChatDrawer({ onNavigate }) {
                                         <div
                                           title={formattedTime}
                                           className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:break-word] [word-break:normal] transition-all duration-150 ${isMe
-                                              ? 'bg-[#70D100] text-black font-normal shadow-md'
-                                              : 'bg-[#171914] text-white font-normal border border-white/10 shadow-sm'
+                                            ? 'bg-[#70D100] text-black font-normal shadow-md'
+                                            : 'bg-[#171914] text-white font-normal border border-white/10 shadow-sm'
                                             }`}
                                         >
                                           {/* Image Attachment in Chat Bubble */}
@@ -4293,8 +4338,8 @@ export default function ChatDrawer({ onNavigate }) {
                                             {activeMenuMsgId === msg.id && (
                                               <div
                                                 className={`absolute z-30 ${isFullWidth
-                                                    ? (idx <= 1 ? 'top-full mt-2 right-0' : 'bottom-full mb-2 right-0')
-                                                    : 'left-full ml-2 top-1/2 -translate-y-1/2'
+                                                  ? (idx <= 1 ? 'top-full mt-2 right-0' : 'bottom-full mb-2 right-0')
+                                                  : 'left-full ml-2 top-1/2 -translate-y-1/2'
                                                   } bg-[#191c16] border border-white/20 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.85)] p-1.5 flex flex-col gap-1 min-w-[125px] backdrop-blur-md animate-fadeIn`}
                                                 onClick={(e) => e.stopPropagation()}
                                               >
@@ -4489,8 +4534,8 @@ export default function ChatDrawer({ onNavigate }) {
                         onClick={() => fileInputRef.current?.click()}
                         disabled={uploadingImage}
                         className={`p-2.5 sm:p-3 rounded-full border transition-all cursor-pointer flex-shrink-0 flex items-center justify-center ${selectedFile || imagePreviewUrl
-                            ? 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/60 shadow-sm'
-                            : 'bg-[#171914] text-white/60 hover:text-white border-white/20 hover:border-white/40'
+                          ? 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/60 shadow-sm'
+                          : 'bg-[#171914] text-white/60 hover:text-white border-white/20 hover:border-white/40'
                           }`}
                         title="Attach image"
                         aria-label="Attach image"
@@ -4573,8 +4618,8 @@ export default function ChatDrawer({ onNavigate }) {
                         setSelectedItemFilter('all');
                       }}
                       className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${activeRoleFilter === 'all'
-                          ? 'bg-[#70D100] text-black shadow-md font-bold'
-                          : 'text-white/70 hover:text-white hover:bg-white/10'
+                        ? 'bg-[#70D100] text-black shadow-md font-bold'
+                        : 'text-white/70 hover:text-white hover:bg-white/10'
                         }`}
                     >
                       <span>ALL</span>
@@ -4587,8 +4632,8 @@ export default function ChatDrawer({ onNavigate }) {
                         setSelectedItemFilter('all');
                       }}
                       className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${activeRoleFilter === 'selling'
-                          ? 'bg-[#70D100] text-black shadow-md font-bold'
-                          : 'text-white/70 hover:text-white hover:bg-white/10'
+                        ? 'bg-[#70D100] text-black shadow-md font-bold'
+                        : 'text-white/70 hover:text-white hover:bg-white/10'
                         }`}
                     >
                       <span>MY ITEMS</span>
@@ -4601,8 +4646,8 @@ export default function ChatDrawer({ onNavigate }) {
                         setSelectedItemFilter('all');
                       }}
                       className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${activeRoleFilter === 'buying'
-                          ? 'bg-[#70D100] text-black shadow-md font-bold'
-                          : 'text-white/70 hover:text-white hover:bg-white/10'
+                        ? 'bg-[#70D100] text-black shadow-md font-bold'
+                        : 'text-white/70 hover:text-white hover:bg-white/10'
                         }`}
                     >
                       <span>SELLERS</span>
@@ -4616,8 +4661,8 @@ export default function ChatDrawer({ onNavigate }) {
                           setSelectedItemFilter('all');
                         }}
                         className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${activeRoleFilter === 'spam'
-                            ? 'bg-amber-400 text-black shadow-md font-bold'
-                            : 'text-amber-400 hover:text-amber-300 hover:bg-amber-500/10'
+                          ? 'bg-amber-400 text-black shadow-md font-bold'
+                          : 'text-amber-400 hover:text-amber-300 hover:bg-amber-500/10'
                           }`}
                         title="View spam conversations"
                       >
@@ -4634,8 +4679,8 @@ export default function ChatDrawer({ onNavigate }) {
                         setSelectedItemFilter('all');
                       }}
                       className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${activeRoleFilter !== 'spam'
-                          ? 'bg-[#70D100] text-black shadow-md font-bold'
-                          : 'text-white/70 hover:text-white hover:bg-white/10'
+                        ? 'bg-[#70D100] text-black shadow-md font-bold'
+                        : 'text-white/70 hover:text-white hover:bg-white/10'
                         }`}
                     >
                       <span>CHATS</span>
@@ -4647,8 +4692,8 @@ export default function ChatDrawer({ onNavigate }) {
                         setSelectedItemFilter('all');
                       }}
                       className={`flex-1 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1 ${activeRoleFilter === 'spam'
-                          ? 'bg-amber-400 text-black shadow-md font-bold'
-                          : 'text-amber-400 hover:text-amber-300 hover:bg-amber-500/10'
+                        ? 'bg-amber-400 text-black shadow-md font-bold'
+                        : 'text-amber-400 hover:text-amber-300 hover:bg-amber-500/10'
                         }`}
                     >
                       <span>SPAM</span>
@@ -5064,8 +5109,8 @@ export default function ChatDrawer({ onNavigate }) {
                                             if (e.target.nextElementSibling) e.target.nextElementSibling.style.display = 'flex';
                                           }}
                                           className={`w-14 h-14 rounded-full object-cover border-2 shadow-md transition-all ${isUnread
-                                              ? 'border-[#70D100] ring-2 ring-[#70D100]/40 shadow-[0_0_18px_rgba(112,209,0,0.45)]'
-                                              : 'border-[#70D100] shadow-[0_0_10px_rgba(112,209,0,0.2)] hover:shadow-[0_0_18px_rgba(112,209,0,0.4)]'
+                                            ? 'border-[#70D100] ring-2 ring-[#70D100]/40 shadow-[0_0_18px_rgba(112,209,0,0.45)]'
+                                            : 'border-[#70D100] shadow-[0_0_10px_rgba(112,209,0,0.2)] hover:shadow-[0_0_18px_rgba(112,209,0,0.4)]'
                                             }`}
                                         />
                                       ) : null}
@@ -5133,8 +5178,8 @@ export default function ChatDrawer({ onNavigate }) {
                                             onClick={(e) => togglePinConv(conv.id, e)}
                                             onKeyDown={(e) => e.stopPropagation()}
                                             className={`p-1.5 rounded-full transition-all cursor-pointer text-xs flex items-center justify-center ${isPinned
-                                                ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 shadow-sm'
-                                                : 'text-white/30 hover:text-white hover:bg-white/10'
+                                              ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40 shadow-sm'
+                                              : 'text-white/30 hover:text-white hover:bg-white/10'
                                               }`}
                                             title={isPinned ? 'Unpin chat' : 'Pin chat to top'}
                                             aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}

@@ -3,6 +3,7 @@ import { useMarketplace, getDeletedListingIds, unmarkListingAsDeletedLocal, save
 import { supabase } from '../lib/supabaseClient';
 import { listingService } from '../services/listingService';
 import { savedService } from '../services/savedService';
+import { featureService } from '../services/featureService';
 import { compressImage } from '../utils/imageCompressor';
 import ProductCard from '../components/ProductCard';
 import BoostListingModal from '../components/BoostListingModal';
@@ -66,6 +67,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     toggleSaveProduct,
     openUserProfileModal,
     toggleSoldStatus,
+    toggleReservedStatus,
     applyListingBoost,
     deleteListing,
     isSupabaseConfigured,
@@ -93,6 +95,27 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   };
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
+  const [priceAlerts, setPriceAlerts] = useState([]);
+  const [savedSearches, setSavedSearches] = useState([]);
+  const [reservingItemId, setReservingItemId] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!isSupabaseConfigured || !currentUser?.id) {
+      setPriceAlerts([]);
+      setSavedSearches([]);
+      return;
+    }
+    Promise.all([
+      featureService.getMyPriceAlerts(currentUser.id),
+      featureService.getMySavedSearches(currentUser.id),
+    ]).then(([alerts, searches]) => {
+      if (!active) return;
+      setPriceAlerts(alerts || []);
+      setSavedSearches(searches || []);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [currentUser?.id, isSupabaseConfigured]);
   const [toastMessage, setToastMessage] = useState(null);
   const toastTimeoutRef = useRef(null);
 
@@ -1523,6 +1546,115 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                   </div>
                 </div>
               )}
+
+              {/* Saved Searches & Price-Drop Alerts */}
+              {(priceAlerts.length > 0 || savedSearches.length > 0) && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-4">
+                  {priceAlerts.length > 0 && (
+                    <div className="bg-[#0f110d] rounded-2xl border border-white/15 p-5 text-white space-y-3 shadow-lg">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-unica text-lg uppercase tracking-wider text-white flex items-center gap-2">
+                          <span className="text-[#70D100]">📉</span>
+                          <span>Price-Drop Alerts ({priceAlerts.length})</span>
+                        </h3>
+                      </div>
+                      <div className="space-y-2.5">
+                        {priceAlerts.map((alert) => {
+                          const targetListing = products.find((p) => p && String(p.id) === String(alert.listing_id));
+                          return (
+                            <div key={alert.id} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/5 border border-white/10">
+                              <button
+                                type="button"
+                                onClick={() => handleNav(`/product/${targetListing?.slug || alert.listing_id}`)}
+                                className="min-w-0 flex-1 text-left cursor-pointer group"
+                              >
+                                <div className="text-xs sm:text-sm font-medium text-white truncate group-hover:text-[#70D100] transition-colors">
+                                  {targetListing?.title || 'Tracked Listing'}
+                                </div>
+                                <div className="text-[11px] text-white/60 mt-0.5 flex items-center gap-2 flex-wrap">
+                                  <span className="text-[#70D100] font-semibold">Alert at ≤ ₹{Number(alert.target_price).toLocaleString('en-IN')}</span>
+                                  {targetListing?.price !== undefined && (
+                                    <span>• Now ₹{Number(targetListing.price).toLocaleString('en-IN')}</span>
+                                  )}
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await featureService.removePriceAlert(currentUser.id, alert.listing_id);
+                                  if (res.success) {
+                                    setPriceAlerts((prev) => prev.filter((a) => a.id !== alert.id));
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-red-500/20 text-white/70 hover:text-red-300 text-[11px] font-medium cursor-pointer shrink-0"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {savedSearches.length > 0 && (
+                    <div className="bg-[#0f110d] rounded-2xl border border-white/15 p-5 text-white space-y-3 shadow-lg">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-unica text-lg uppercase tracking-wider text-white flex items-center gap-2">
+                          <span className="text-[#70D100]">🔔</span>
+                          <span>Saved Searches ({savedSearches.length})</span>
+                        </h3>
+                      </div>
+                      <div className="space-y-2.5">
+                        {savedSearches.map((s) => {
+                          const params = new URLSearchParams();
+                          if (s.category && s.category !== 'All') params.set('category', s.category);
+                          if (s.query) params.set('q', s.query);
+                          const browseUrl = `/browse${params.toString() ? `?${params.toString()}` : ''}`;
+                          return (
+                            <div key={s.id} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/5 border border-white/10">
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs sm:text-sm font-medium text-white truncate">
+                                  {s.query ? `"${s.query}"` : 'All listings'}
+                                  {s.category && s.category !== 'All' ? ` in ${s.category}` : ''}
+                                </div>
+                                {s.max_price ? (
+                                  <div className="text-[11px] text-[#70D100] mt-0.5">
+                                    Max budget ₹{Number(s.max_price).toLocaleString('en-IN')}
+                                  </div>
+                                ) : (
+                                  <div className="text-[11px] text-white/50 mt-0.5">Instant push when matched</div>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleNav(browseUrl)}
+                                  className="px-3 py-1 rounded-lg bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border border-[#70D100]/35 text-[11px] font-bold uppercase tracking-wider cursor-pointer"
+                                >
+                                  View
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await featureService.deleteSavedSearch(currentUser.id, s.id);
+                                    if (res.success) {
+                                      setSavedSearches((prev) => prev.filter((x) => x.id !== s.id));
+                                    }
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-red-500/20 text-white/70 hover:text-red-300 text-[11px] font-medium cursor-pointer"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -1685,6 +1817,11 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                       ? `Updated ${item.lastUpdated}`
                                       : `Listed ${item.listedDate || 'Recently'}`}
                                   </span>
+                                  {Boolean(item.specifications?.reserved) && (
+                                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border bg-amber-400/20 text-amber-300 border-amber-400/50">
+                                      Reserved
+                                    </span>
+                                  )}
                                   {(() => {
                                     const activeBoost = getActiveBoostInfo(item, liveClock);
                                     if (!activeBoost.isActive) return null;
@@ -1748,6 +1885,29 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                   </button>
                                 );
                               })()}
+
+                              {!isItemSold && (
+                                <button
+                                  type="button"
+                                  disabled={reservingItemId === item.id}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    setReservingItemId(item.id);
+                                    try {
+                                      await toggleReservedStatus(item, !Boolean(item.specifications?.reserved));
+                                    } finally {
+                                      setReservingItemId(null);
+                                    }
+                                  }}
+                                  className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer border ${
+                                    item.specifications?.reserved
+                                      ? 'bg-amber-400 text-black border-amber-300'
+                                      : 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/35'
+                                  } disabled:opacity-50`}
+                                >
+                                  {item.specifications?.reserved ? 'Reserved ✓' : 'Reserve'}
+                                </button>
+                              )}
 
                               <button
                                 onClick={(e) => {

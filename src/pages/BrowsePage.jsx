@@ -4,6 +4,7 @@ import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
 import { SORT_OPTIONS, sortProducts, isItemOwnedBy } from '../utils/productRanking';
 import { useSEO } from '../hooks/useSEO';
+import { featureService } from '../services/featureService';
 
 function areItemsIdentical(a, b) {
   if (a === b) return true;
@@ -45,6 +46,8 @@ export default function BrowsePage({ onNavigate }) {
     filteredProducts,
     totalListingsCount,
     currentUser,
+    openAuthModal,
+    isSupabaseConfigured,
     searchQuery,
     setSearchQuery,
     setSelectedCategory,
@@ -87,6 +90,67 @@ export default function BrowsePage({ onNavigate }) {
   });
 
   const categoryLabel = selectedCategory && selectedCategory !== 'All' ? selectedCategory : null;
+
+  const [mySavedSearches, setMySavedSearches] = useState([]);
+  const [isTogglingSavedSearch, setIsTogglingSavedSearch] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!isSupabaseConfigured || !currentUser?.id) {
+      setMySavedSearches([]);
+      return;
+    }
+    featureService.getMySavedSearches(currentUser.id).then((list) => {
+      if (active) setMySavedSearches(list || []);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [currentUser?.id, isSupabaseConfigured]);
+
+  const normalizedQuery = String(searchQuery || '').trim();
+  const normalizedCategory = String(selectedCategory || 'All').trim() || 'All';
+  const hasSaveableFilter = Boolean(normalizedQuery || normalizedCategory !== 'All');
+
+  const matchingSavedSearch = useMemo(() => {
+    if (!hasSaveableFilter) return null;
+    const qLower = normalizedQuery.toLowerCase();
+    const catLower = normalizedCategory.toLowerCase();
+    return (mySavedSearches || []).find(
+      (s) =>
+        String(s.query || '').trim().toLowerCase() === qLower &&
+        String(s.category || 'All').trim().toLowerCase() === catLower
+    ) || null;
+  }, [mySavedSearches, normalizedQuery, normalizedCategory, hasSaveableFilter]);
+
+  const handleToggleSaveSearch = async () => {
+    if (!hasSaveableFilter || isTogglingSavedSearch) return;
+    if (!currentUser) {
+      openAuthModal(window.location.pathname + window.location.search);
+      return;
+    }
+    setIsTogglingSavedSearch(true);
+    try {
+      if (matchingSavedSearch) {
+        const res = await featureService.deleteSavedSearch(currentUser.id, matchingSavedSearch.id);
+        if (res.success) {
+          setMySavedSearches((prev) => prev.filter((s) => s.id !== matchingSavedSearch.id));
+          showToast({ type: 'success', title: 'Removed', message: 'Saved search removed.' });
+        }
+      } else {
+        const res = await featureService.saveSearchAlert(currentUser.id, {
+          query: normalizedQuery,
+          category: normalizedCategory,
+        });
+        if (res.success && res.data) {
+          setMySavedSearches((prev) => [res.data, ...prev.filter((s) => s.id !== res.data.id)]);
+          showToast({ type: 'success', title: 'Search Saved', message: "You'll get an alert when a matching item is listed." });
+        } else if (!res.success) {
+          showToast({ type: 'error', title: 'Could not save search', message: res.error || 'Please try again.' });
+        }
+      }
+    } finally {
+      setIsTogglingSavedSearch(false);
+    }
+  };
   const seoTitle = categoryLabel
     ? `${categoryLabel} — Srmart`
     : searchQuery
@@ -819,6 +883,21 @@ export default function BrowsePage({ onNavigate }) {
                 className="text-[#3F7700] hover:underline font-semibold cursor-pointer shrink-0 text-[11px] min-[360px]:text-xs sm:text-sm ml-1"
               >
                 Reset
+              </button>
+            )}
+            {hasSaveableFilter && isSupabaseConfigured && (
+              <button
+                type="button"
+                disabled={isTogglingSavedSearch}
+                onClick={handleToggleSaveSearch}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-semibold border transition-all cursor-pointer shrink-0 ml-1 ${
+                  matchingSavedSearch
+                    ? 'bg-[#70D100]/20 text-[#2E5700] border-[#70D100]/50'
+                    : 'bg-white text-black border-black/20 hover:border-[#70D100] hover:bg-[#70D100]/10'
+                }`}
+                title={matchingSavedSearch ? 'Remove saved search alert' : 'Get alerted when new matching items are listed'}
+              >
+                <span>{matchingSavedSearch ? '✓ Saved Search' : '🔔 Save Search'}</span>
               </button>
             )}
           </div>

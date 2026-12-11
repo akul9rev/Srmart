@@ -119,6 +119,12 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   const [securityDeposit, setSecurityDeposit] = useState(() => (initialDraft?.securityDeposit !== undefined && initialDraft.securityDeposit !== null ? String(initialDraft.securityDeposit) : ''));
   const [peopleCount, setPeopleCount] = useState(() => initialDraft?.peopleCount || '1 BHK (2 Members)');
 
+  // Semester / Move-out Bundle State
+  const [isBundle, setIsBundle] = useState(() => Boolean(initialDraft?.isBundle));
+  const [bundleItems, setBundleItems] = useState(() => (Array.isArray(initialDraft?.bundleItems) ? initialDraft.bundleItems : []));
+  const [bundleItemInput, setBundleItemInput] = useState('');
+  const [canSplitBundle, setCanSplitBundle] = useState(() => Boolean(initialDraft?.canSplitBundle));
+
   // Drag and drop image upload & cover state
   const [images, setImages] = useState(() => (Array.isArray(initialDraft?.images) ? initialDraft.images : []));
   const [originalImages, setOriginalImages] = useState(() => (Array.isArray(initialDraft?.originalImages) ? initialDraft.originalImages : (Array.isArray(initialDraft?.images) ? initialDraft.images : [])));
@@ -336,6 +342,9 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     if (d.brokerage !== undefined) setBrokerage(String(d.brokerage));
     if (d.securityDeposit !== undefined) setSecurityDeposit(String(d.securityDeposit));
     if (d.peopleCount !== undefined) setPeopleCount(d.peopleCount);
+    if (d.isBundle !== undefined) setIsBundle(Boolean(d.isBundle));
+    if (Array.isArray(d.bundleItems)) setBundleItems(d.bundleItems);
+    if (d.canSplitBundle !== undefined) setCanSplitBundle(Boolean(d.canSplitBundle));
     if (d.previewFitMode !== undefined) setPreviewFitMode(d.previewFitMode);
     if (Array.isArray(d.images)) {
       const gallery = [];
@@ -433,6 +442,9 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       projectCourse: (found.projectCourse || specs.projectCourse || found.projectType || specs.projectType || '').trim(),
       components: (found.components || specs.components || '').trim(),
       projectStatus: found.projectStatus || specs.projectStatus || 'Tested & Working',
+      isBundle: Boolean(specs.isBundle ?? found.isBundle),
+      bundleItems: Array.isArray(specs.bundleItems || found.bundleItems) ? (specs.bundleItems || found.bundleItems) : [],
+      canSplitBundle: Boolean(specs.canSplitBundle ?? found.canSplitBundle),
       images: loadedImgs,
       originalImages: cleanOriginals,
       coverIndex: 0,
@@ -495,6 +507,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     setProjectCourse(found.projectCourse || specs.projectCourse || found.projectType || specs.projectType || '');
     setComponents(found.components || specs.components || '');
     setProjectStatus(found.projectStatus || specs.projectStatus || 'Tested & Working');
+    setIsBundle(Boolean(specs.isBundle ?? found.isBundle));
+    setBundleItems(Array.isArray(specs.bundleItems || found.bundleItems) ? (specs.bundleItems || found.bundleItems) : []);
+    setBundleItemInput('');
+    setCanSplitBundle(Boolean(specs.canSplitBundle ?? found.canSplitBundle));
 
     // Images and visual modes
     const rawFoundImgs = (Array.isArray(found.images) ? found.images : (found.image ? [found.image] : []))
@@ -604,6 +620,9 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     if (projectCourse.trim() !== snap.projectCourse) return true;
     if (components.trim() !== snap.components) return true;
     if (projectStatus !== snap.projectStatus) return true;
+    if (Boolean(isBundle) !== Boolean(snap.isBundle)) return true;
+    if (Boolean(canSplitBundle) !== Boolean(snap.canSplitBundle)) return true;
+    if (JSON.stringify(bundleItems || []) !== JSON.stringify(snap.bundleItems || [])) return true;
 
     // Saved crop configs comparison
     const currentCropConfigs = savedCropConfigs || {};
@@ -644,6 +663,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     accessories, gearCount, engine, age, material, dimensions, size, departmentSpec,
     author, edition, subject, notesIncluded, brokerage, securityDeposit,
     peopleCount, previewFitMode, projectCourse, components, projectStatus,
+    isBundle, bundleItems, canSplitBundle,
     savedCropConfigs, images, coverIndex, coverViewImages, coverViewConfigs,
   ]);
 
@@ -671,6 +691,8 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     subject.trim() ||
     notesIncluded.trim() ||
     securityDeposit.trim() ||
+    isBundle ||
+    (bundleItems && bundleItems.length > 0) ||
     (brokerage && brokerage !== '0') ||
     (images && images.length > 0)
   );
@@ -708,6 +730,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       gearCount, engine, age, material, dimensions, size,
       departmentSpec, author, edition, subject, notesIncluded,
       brokerage, securityDeposit, peopleCount, previewFitMode,
+      isBundle, bundleItems, canSplitBundle,
       images, originalImages, savedCropConfigs, coverViewConfigs, coverViewImages, coverIndex,
       updatedAt: Date.now(),
     };
@@ -721,6 +744,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     gearCount, engine, age, material, dimensions, size,
     departmentSpec, author, edition, subject, notesIncluded,
     brokerage, securityDeposit, peopleCount, previewFitMode,
+    isBundle, bundleItems, canSplitBundle,
     images, originalImages, savedCropConfigs, coverViewConfigs, coverViewImages, coverIndex,
     editId, editingItem, publishedItem, currentUser?.id, hasUnsavedEdits,
   ]);
@@ -755,6 +779,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     setBrokerage('0');
     setSecurityDeposit('');
     setPeopleCount('1 BHK (2 Members)');
+    setIsBundle(false);
+    setBundleItems([]);
+    setBundleItemInput('');
+    setCanSplitBundle(false);
     setImages([]);
     setOriginalImages([]);
     setCoverIndex(0);
@@ -1542,6 +1570,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
         brand, model, usageDuration, accessories, gearCount, engine, age, material,
         dimensions, size, departmentSpec, author, edition, subject, notesIncluded,
         locationSelect === 'Custom' ? customLocation : '', projectCourse, components, projectStatus,
+        ...(isBundle ? bundleItems : []),
       ].map(sanitizeInvisible).filter(Boolean).join(', ');
       const textSafety = checkPostTextSafety({
         title: sanitizeInvisible(title),
@@ -1720,6 +1749,11 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
           ),
           coverImage: effectiveCoverThumbnail,
           originalCoverImage: cleanCoverImage,
+          isBundle: Boolean(isBundle),
+          bundleItems: isBundle
+            ? (bundleItems || []).map((b) => String(b || '').trim()).filter(Boolean).slice(0, 12)
+            : [],
+          canSplitBundle: isBundle ? Boolean(canSplitBundle) : false,
           ...categorySpecs,
         },
         ...categorySpecs,
@@ -2586,6 +2620,24 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   </>
                 )}
               </div>
+
+              {isBundle && bundleItems.length > 0 && (
+                <div className="mt-4 pt-3.5 border-t border-black/10">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-dark-grey/60 text-xs uppercase font-semibold">Semester / Move-out Bundle ({bundleItems.length} items)</span>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-black/5 text-black">
+                      {canSplitBundle ? 'Will split items' : 'Complete bundle only'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {bundleItems.map((bItem, bIdx) => (
+                      <span key={`${bItem}-${bIdx}`} className="text-xs px-2.5 py-1 rounded-lg bg-black/5 border border-black/10 text-black font-medium">
+                        {bItem}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* General Error Notice in Preview Mode */}
@@ -3342,6 +3394,128 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   }`}
               />
               {errors.description && <FieldError id="publish-description-error" error={errors.description} />}
+            </div>
+
+            {/* 4.5 Semester / Move-out Bundle */}
+            <div className="bg-[#171914] p-4 rounded-xl border border-white/10 space-y-3">
+              <label htmlFor="publish-is-bundle" className="flex items-start gap-3 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  id="publish-is-bundle"
+                  checked={isBundle}
+                  onChange={(e) => setIsBundle(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-[#70D100] cursor-pointer shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-medium text-white flex items-center gap-2 flex-wrap">
+                    <span>Semester / Move-out Bundle</span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/25">
+                      Sell multiple items together
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-white/50 mt-0.5 leading-relaxed">
+                    E.g. lab coat + safety goggles + record book, or study desk + chair. Buyers see every included item in one chat.
+                  </p>
+                </div>
+              </label>
+
+              {isBundle && (
+                <div className="pt-2 border-t border-white/10 space-y-3">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={bundleItemInput}
+                      maxLength={50}
+                      onChange={(e) => setBundleItemInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const val = bundleItemInput.trim();
+                          if (val && bundleItems.length < 12 && !bundleItems.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                            setBundleItems((prev) => [...prev, val]);
+                            setBundleItemInput('');
+                          }
+                        }
+                      }}
+                      placeholder="Add included item (e.g. Lab coat, Desk chair)"
+                      className="flex-1 bg-black border border-white/15 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#70D100]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const val = bundleItemInput.trim();
+                        if (val && bundleItems.length < 12 && !bundleItems.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                          setBundleItems((prev) => [...prev, val]);
+                          setBundleItemInput('');
+                        }
+                      }}
+                      className="px-4 py-2 rounded-xl bg-[#70D100] text-black text-xs font-semibold hover:bg-[#5fb300] transition-colors shrink-0 cursor-pointer"
+                    >
+                      Add
+                    </button>
+                  </div>
+
+                  {/* Quick semester presets */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Lab Coat', 'Safety Goggles', 'Record Book', 'Drafter', 'Study Table', 'Chair', 'Calculator'].map((preset) => {
+                      const already = bundleItems.some((x) => x.toLowerCase() === preset.toLowerCase());
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          disabled={already || bundleItems.length >= 12}
+                          onClick={() => {
+                            if (!already && bundleItems.length < 12) {
+                              setBundleItems((prev) => [...prev, preset]);
+                            }
+                          }}
+                          className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+                            already
+                              ? 'bg-[#70D100]/15 border-[#70D100]/40 text-[#70D100] cursor-default'
+                              : 'bg-black/60 border-white/15 text-white/70 hover:text-white hover:border-white/35 disabled:opacity-40'
+                          }`}
+                        >
+                          {already ? `✓ ${preset}` : `+ ${preset}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {bundleItems.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {bundleItems.map((item, idx) => (
+                        <span
+                          key={`${item}-${idx}`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-xs text-white"
+                        >
+                          <span>{item}</span>
+                          <button
+                            type="button"
+                            onClick={() => setBundleItems((prev) => prev.filter((_, i) => i !== idx))}
+                            aria-label={`Remove ${item}`}
+                            className="text-white/50 hover:text-red-400 cursor-pointer leading-none"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <label htmlFor="publish-can-split-bundle" className="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      id="publish-can-split-bundle"
+                      checked={canSplitBundle}
+                      onChange={(e) => setCanSplitBundle(e.target.checked)}
+                      className="w-4 h-4 accent-[#70D100] cursor-pointer"
+                    />
+                    <span className="text-xs text-white/80">
+                      Open to splitting items separately if a buyer asks
+                    </span>
+                  </label>
+                </div>
+              )}
             </div>
 
             {/* 5. Negotiable Checkbox */}

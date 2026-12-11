@@ -7,6 +7,7 @@ import { savedService } from '../services/savedService';
 import { chatService } from '../services/chatService';
 import { notificationService } from '../services/notificationService';
 import { sendChatPushAlert } from '../services/pushService';
+import { featureService } from '../services/featureService';
 import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
 import { normalizeError } from '../utils/errorHandler';
@@ -812,6 +813,30 @@ export function MarketplaceProvider({ children }) {
         setIsChatDrawerOpen(true);
         if (cid) {
           setActiveConversationId(cid);
+        }
+      } else if (event.data?.type === 'LISTING_STATUS_UPDATED_FROM_PUSH') {
+        const lid = event.data.listingId ? String(event.data.listingId).toLowerCase() : '';
+        const nextStatus = event.data.status || 'available';
+        const nextReserved = Boolean(event.data.reserved);
+        if (lid) {
+          const patchStatus = (p) => {
+            if (!p) return p;
+            const pid = String(p.id || '').toLowerCase();
+            const pslug = String(p.slug || '').toLowerCase();
+            if (pid !== lid && pslug !== lid) return p;
+            return {
+              ...p,
+              status: nextStatus,
+              sold_at: nextStatus === 'sold' ? new Date().toISOString() : null,
+              auto_delete_at: nextStatus === 'sold' ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() : null,
+              specifications: {
+                ...(p.specifications || {}),
+                reserved: nextStatus === 'sold' ? false : nextReserved,
+              },
+            };
+          };
+          setProducts((prev) => prev.map(patchStatus));
+          setSessionFeedProducts((prev) => (Array.isArray(prev) ? prev.map(patchStatus) : prev));
         }
       }
     };
@@ -5226,7 +5251,13 @@ export function MarketplaceProvider({ children }) {
     setIsChatDrawerOpen(true);
   };
 
-  const addMessageToActiveChat = async (text = '', imageUrl = null, customClientMsgId = null, explicitTargetConvId = null) => {
+  const addMessageToActiveChat = async (
+    text = '',
+    imageUrl = null,
+    customClientMsgId = null,
+    explicitTargetConvId = null,
+    explicitProduct = null
+  ) => {
     const trimmed = text ? text.trim() : '';
     if (!trimmed && !imageUrl) return null;
 
@@ -5254,12 +5285,13 @@ export function MarketplaceProvider({ children }) {
       createdAt: optimisticNowIso,
     };
 
+    const resolvedActiveProduct = explicitProduct || activeChatProduct;
     const currentActiveId = explicitTargetConvId || activeConversationIdRef.current || activeConversationId;
     const targetConvId =
       currentActiveId && !String(currentActiveId).startsWith('draft-') && !String(currentActiveId).startsWith('local-')
         ? currentActiveId
-        : activeChatProduct
-          ? (currentActiveId || `draft-${activeChatProduct.id}`)
+        : resolvedActiveProduct
+          ? (currentActiveId || `draft-${resolvedActiveProduct.id}`)
           : `chat-${Date.now()}`;
 
     // Helper: upsert conversation in state & ensure it is at the top of inbox
@@ -5268,9 +5300,9 @@ export function MarketplaceProvider({ children }) {
         const existingIdx = prev.findIndex(
           (c) =>
             String(c.id) === String(convId) ||
-            (!explicitTargetConvId && activeChatProduct &&
-              (String(c.productId) === String(activeChatProduct.id) ||
-                (activeChatProduct.slug && String(c.productId) === String(activeChatProduct.slug))))
+            (!explicitTargetConvId && resolvedActiveProduct &&
+              (String(c.productId) === String(resolvedActiveProduct.id) ||
+                (resolvedActiveProduct.slug && String(c.productId) === String(resolvedActiveProduct.slug))))
         );
 
         if (existingIdx >= 0) {
@@ -5319,32 +5351,32 @@ export function MarketplaceProvider({ children }) {
           return [moved, ...updated];
         }
 
-        const isCurrentSeller = (activeChatProduct?.seller_id && activeChatProduct.seller_id === currentUser?.id) ||
-          (activeChatProduct?.seller?.id && activeChatProduct.seller?.id === currentUser?.id);
+        const isCurrentSeller = (resolvedActiveProduct?.seller_id && resolvedActiveProduct.seller_id === currentUser?.id) ||
+          (resolvedActiveProduct?.seller?.id && resolvedActiveProduct.seller?.id === currentUser?.id);
 
         const newDelivered = {
           id: convId,
           role: isCurrentSeller ? 'selling' : 'buying',
-          productId: activeChatProduct?.id || activeChatProduct?.slug,
-          productTitle: activeChatProduct?.title || 'Campus Item',
-          productPrice: activeChatProduct?.price || 0,
+          productId: resolvedActiveProduct?.id || resolvedActiveProduct?.slug,
+          productTitle: resolvedActiveProduct?.title || 'Campus Item',
+          productPrice: resolvedActiveProduct?.price || 0,
           productImage:
-            activeChatProduct?.images?.[0] || activeChatProduct?.image || '/images/placeholder.svg',
+            resolvedActiveProduct?.images?.[0] || resolvedActiveProduct?.image || '/images/placeholder.svg',
           sellerName: isCurrentSeller
             ? (currentUser?.name || currentUser?.full_name || 'Student Seller')
-            : (activeChatProduct?.seller?.name ||
-              activeChatProduct?.seller?.full_name ||
-              activeChatProduct?.specifications?.seller_name ||
+            : (resolvedActiveProduct?.seller?.name ||
+              resolvedActiveProduct?.seller?.full_name ||
+              resolvedActiveProduct?.specifications?.seller_name ||
               'Student Seller'),
           sellerAvatar: isCurrentSeller
             ? sanitizeAvatar(currentUser?.avatar || null)
-            : sanitizeAvatar(activeChatProduct?.seller?.avatar || activeChatProduct?.seller?.avatar_url || null),
-          sellerId: isCurrentSeller ? currentUser?.id : (activeChatProduct?.seller?.id || activeChatProduct?.seller_id || null),
-          sellerDepartment: isCurrentSeller ? (currentUser?.department && currentUser.department !== 'Engineering' ? currentUser.department : '—') : (activeChatProduct?.seller?.department && activeChatProduct.seller.department !== 'Engineering' ? activeChatProduct.seller.department : '—'),
-          sellerYear: isCurrentSeller ? (currentUser?.year && currentUser.year !== 'Student' ? currentUser.year : '—') : (activeChatProduct?.seller?.year && activeChatProduct.seller.year !== 'Student' ? activeChatProduct.seller.year : '—'),
-          buyerId: isCurrentSeller ? (activeChatProduct?.buyerId || null) : (currentUser?.id || null),
-          buyerName: isCurrentSeller ? (activeChatProduct?.buyerName || 'Buyer') : (currentUser?.name || currentUser?.full_name || 'Buyer'),
-          buyerAvatar: isCurrentSeller ? sanitizeAvatar(activeChatProduct?.buyerAvatar || null) : sanitizeAvatar(currentUser?.avatar || null),
+            : sanitizeAvatar(resolvedActiveProduct?.seller?.avatar || resolvedActiveProduct?.seller?.avatar_url || null),
+          sellerId: isCurrentSeller ? currentUser?.id : (resolvedActiveProduct?.seller?.id || resolvedActiveProduct?.seller_id || null),
+          sellerDepartment: isCurrentSeller ? (currentUser?.department && currentUser.department !== 'Engineering' ? currentUser.department : '—') : (resolvedActiveProduct?.seller?.department && resolvedActiveProduct.seller.department !== 'Engineering' ? resolvedActiveProduct.seller.department : '—'),
+          sellerYear: isCurrentSeller ? (currentUser?.year && currentUser.year !== 'Student' ? currentUser.year : '—') : (resolvedActiveProduct?.seller?.year && resolvedActiveProduct.seller.year !== 'Student' ? resolvedActiveProduct.seller.year : '—'),
+          buyerId: isCurrentSeller ? (resolvedActiveProduct?.buyerId || null) : (currentUser?.id || null),
+          buyerName: isCurrentSeller ? (resolvedActiveProduct?.buyerName || 'Buyer') : (currentUser?.name || currentUser?.full_name || 'Buyer'),
+          buyerAvatar: isCurrentSeller ? sanitizeAvatar(resolvedActiveProduct?.buyerAvatar || null) : sanitizeAvatar(currentUser?.avatar || null),
           lastMessage: previewSnippet,
           lastTime: optimisticNowTime,
           lastSenderId: currentUser?.id,
@@ -5370,16 +5402,16 @@ export function MarketplaceProvider({ children }) {
       type: 'NEW_CHAT_MESSAGE',
       conversationId: targetConvId,
       message: optimisticSentMsg,
-      productId: activeChatProduct?.id || null,
+      productId: resolvedActiveProduct?.id || null,
     });
 
     if (isSupabaseConfigured && currentUser?.id) {
       try {
-        let convId = activeConversationIdRef.current || activeConversationId;
+        let convId = explicitTargetConvId || activeConversationIdRef.current || activeConversationId;
         const isDraft = !convId || String(convId).startsWith('draft-') || String(convId).startsWith('local-');
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId));
 
-        const targetProduct = activeChatProduct || (() => {
+        const targetProduct = resolvedActiveProduct || (() => {
           const match = conversations.find(
             (c) => String(c.id) === String(convId) || String(c.id) === String(activeConversationId)
           );
@@ -5765,6 +5797,9 @@ export function MarketplaceProvider({ children }) {
           c: (feedPulseRef.current.c || 0) + 1,
           head: String(created.id || ''),
         };
+        if (isSupabaseConfigured && created.id) {
+          featureService.triggerSavedSearchMatchPush(created.id).catch(() => {});
+        }
       }
 
       return created;
@@ -6348,6 +6383,8 @@ export function MarketplaceProvider({ children }) {
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const nowIso = new Date().toISOString();
     const previousProducts = products;
+    const prevTargetProduct = previousProducts.find((p) => p && (p.id === productId || p.slug === productId));
+    const previousPriceNum = prevTargetProduct?.price !== undefined ? Number(prevTargetProduct.price) : null;
     const updatedSpecs = {
       ...(updatedFields.specifications || {}),
       user_edited: true,
@@ -6471,6 +6508,14 @@ export function MarketplaceProvider({ children }) {
             listingService.invalidateListingCache(savedListing.id);
             if (savedListing.slug) listingService.invalidateListingCache(savedListing.slug);
             evictEdgeListingCache([savedListing.id, savedListing.slug]).catch(() => { });
+            if (
+              updatedFields.price !== undefined &&
+              previousPriceNum !== null &&
+              Number.isFinite(previousPriceNum) &&
+              Number(savedListing.price) < previousPriceNum
+            ) {
+              featureService.triggerPriceDropPush(savedListing.id).catch(() => { });
+            }
             return savedListing;
           }
           // Rollback if service rejected (e.g. unauthenticated / unauthorized / not found)
@@ -6488,6 +6533,73 @@ export function MarketplaceProvider({ children }) {
     } finally {
       inFlightListingOpsRef.current.delete(opKey);
     }
+  };
+
+  /**
+   * 1-tap "Still available?" buyer quick inquiry (opens chat + sends message once).
+   */
+  const askStillAvailable = async (product) => {
+    if (!product) return null;
+    if (!currentUser) {
+      const productPath = product?.slug ? `/product/${product.slug}` : (product?.id ? `/product/${product.id}` : window.location.pathname);
+      openAuthModal(productPath);
+      return null;
+    }
+    const sellerId = product.seller?.id || product.seller_id;
+    if (currentUser?.id && sellerId && String(currentUser.id) === String(sellerId)) {
+      showToast("This is your listing. Use 'View Requests' to reply to buyers.");
+      return null;
+    }
+    if (product.status === 'sold' || product.status === 'archived') {
+      showToast({ type: 'error', title: 'Item Sold', message: 'This listing has already been marked as sold.' });
+      return null;
+    }
+
+    const opKey = `still_avail_${product.id || product.slug}`;
+    if (inFlightListingOpsRef.current.has(opKey)) return null;
+    inFlightListingOpsRef.current.add(opKey);
+    try {
+      setActiveChatProduct(product);
+      setSelectedItemFilter('all');
+      setActiveRoleFilter('all');
+      const existing = conversations.find(
+        (c) =>
+          (c.productId === product.id || c.productId === product.slug) &&
+          (!c.buyerId || !currentUser?.id || String(c.buyerId) === String(currentUser.id))
+      );
+      const targetConvId = existing ? existing.id : `draft-${product.id}`;
+      activeConversationIdRef.current = targetConvId;
+      setActiveConversationId(targetConvId);
+      setIsChatDrawerOpen(true);
+
+      await addMessageToActiveChat('Hi! Is this still available?', null, null, targetConvId, product);
+      return targetConvId;
+    } finally {
+      inFlightListingOpsRef.current.delete(opKey);
+    }
+  };
+
+  /**
+   * Toggles specifications.reserved (keeps status='available' to obey strict DB status constraint).
+   */
+  const toggleReservedStatus = async (productOrId, explicitReserved = null) => {
+    const itemObj = (typeof productOrId === 'object' && productOrId !== null) ? productOrId : null;
+    const rawId = itemObj ? (itemObj.id || itemObj.slug) : productOrId;
+    const target = itemObj || products.find((p) => p && (p.id === rawId || p.slug === rawId));
+    if (!target) return null;
+    if (target.status === 'sold') {
+      throw new Error('Cannot reserve a listing that is already sold. Mark it Available first.');
+    }
+    const currentReserved = Boolean(target.specifications?.reserved);
+    const nextReserved = explicitReserved !== null ? Boolean(explicitReserved) : !currentReserved;
+    return updateProduct(target.id, {
+      status: 'available',
+      specifications: {
+        ...(target.specifications || {}),
+        reserved: nextReserved,
+      },
+      is_status_toggle_only: true,
+    });
   };
 
   /**
@@ -7744,10 +7856,12 @@ export function MarketplaceProvider({ children }) {
         setSavedProductIds,
         toggleSaveProduct,
         toggleSoldStatus,
+        toggleReservedStatus,
         updateProduct,
         applyListingBoost,
         deleteListing,
         getProductBySlug,
+        askStillAvailable,
         activeChatProduct,
         setActiveChatProduct,
         isChatDrawerOpen,

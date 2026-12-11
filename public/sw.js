@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v380';
+const CACHE_NAME = 'srmart-cache-v381';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -412,23 +412,38 @@ self.addEventListener('push', (event) => {
       }
 
       const conversationId = data.conversationId ? String(data.conversationId) : '';
+      const listingId = data.listingId ? String(data.listingId) : '';
+      const actionToken = data.actionToken ? String(data.actionToken) : '';
+      const showQuickReplyActions = Boolean(data.showQuickReplyActions && actionToken);
       const title = String(data.title || 'New message on SRMART').slice(0, 80);
       const body = String(data.body || 'Tap to view buyer message').slice(0, 140);
       const targetUrl =
-        data.url || (conversationId ? `/?openChat=${encodeURIComponent(conversationId)}` : '/?openChat=inbox');
+        data.url || (conversationId ? `/?openChat=${encodeURIComponent(conversationId)}` : '/');
 
-      await self.registration.showNotification(title, {
+      const notifOptions = {
         body,
         icon: '/favicon-192x192.png',
         badge: '/favicon-96x96.png',
-        tag: data.tag || (conversationId ? `srmart-chat-${conversationId}` : 'srmart-chat-msg'),
+        tag: data.tag || (conversationId ? `srmart-chat-${conversationId}` : 'srmart-alert'),
         renotify: true,
         vibrate: [160, 60, 160],
         data: {
           url: targetUrl,
           conversationId,
+          listingId,
+          actionToken,
         },
-      });
+      };
+
+      if (showQuickReplyActions) {
+        notifOptions.actions = [
+          { action: 'status_available', title: 'Available' },
+          { action: 'status_reserved', title: 'Reserved' },
+          { action: 'status_sold', title: 'Sold' },
+        ];
+      }
+
+      await self.registration.showNotification(title, notifOptions);
     })()
   );
 });
@@ -436,9 +451,55 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const notifData = event.notification?.data || {};
+  const action = String(event.action || '');
   const conversationId = notifData.conversationId ? String(notifData.conversationId) : '';
   const targetUrl =
-    notifData.url || (conversationId ? `/?openChat=${encodeURIComponent(conversationId)}` : '/?openChat=inbox');
+    notifData.url || (conversationId ? `/?openChat=${encodeURIComponent(conversationId)}` : '/');
+
+  if (
+    notifData.actionToken &&
+    (action === 'status_available' || action === 'status_reserved' || action === 'status_sold')
+  ) {
+    const statusAction = action.replace('status_', '');
+    event.waitUntil(
+      (async () => {
+        try {
+          const res = await fetch('/api/push/quick-reply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              actionToken: notifData.actionToken,
+              statusAction,
+            }),
+          });
+          const payload = res.ok ? await res.json().catch(() => null) : null;
+          if (payload?.ok) {
+            const windowClients = await self.clients.matchAll({
+              type: 'window',
+              includeUncontrolled: true,
+            });
+            for (const client of windowClients) {
+              if (client.url && client.url.startsWith(self.location.origin)) {
+                client.postMessage({
+                  type: 'LISTING_STATUS_UPDATED_FROM_PUSH',
+                  listingId: payload.listingId || notifData.listingId,
+                  conversationId: payload.conversationId || conversationId,
+                  status: payload.status,
+                  reserved: Boolean(payload.reserved),
+                });
+              }
+            }
+          }
+        } catch {
+          // Fallback opens chat if offline
+          if (self.clients.openWindow && targetUrl) {
+            await self.clients.openWindow(targetUrl);
+          }
+        }
+      })()
+    );
+    return;
+  }
 
   event.waitUntil(
     (async () => {
@@ -453,10 +514,14 @@ self.addEventListener('notificationclick', (event) => {
             if (typeof client.focus === 'function') {
               await client.focus();
             }
-            client.postMessage({
-              type: 'OPEN_CHAT_FROM_PUSH',
-              conversationId,
-            });
+            if (conversationId) {
+              client.postMessage({
+                type: 'OPEN_CHAT_FROM_PUSH',
+                conversationId,
+              });
+            } else if (targetUrl && targetUrl.startsWith('/') && typeof client.navigate === 'function') {
+              await client.navigate(targetUrl).catch(() => {});
+            }
             return;
           }
         }

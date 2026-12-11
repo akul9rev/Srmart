@@ -54,6 +54,10 @@ function ProductCardComponent({
   const isSold = product?.status === 'sold' || product?.status === 'archived';
   const isUnavailable = product?.status === 'deleted' || product?.status === 'hidden' || product?.status === 'unavailable' || Boolean(product?.isDeleted);
   const isInactive = isSold || isUnavailable;
+  const isReserved = !isInactive && Boolean(product?.specifications?.reserved);
+  const bundleItems = Array.isArray(product?.specifications?.bundleItems) ? product.specifications.bundleItems : [];
+  const isBundle = Boolean(product?.specifications?.isBundle || bundleItems.length > 0);
+  const canSplitBundle = Boolean(product?.specifications?.canSplitBundle);
 
   const handleClick = (e) => {
     if (previewOnly) {
@@ -246,29 +250,46 @@ function ProductCardComponent({
             </div>
           )}
 
-          {/* Active Boost Badge (Urgent / Boosted / Spotlight) */}
-          {activeTier && (
-            <span
-              className={`absolute top-2 left-2 md:top-3 md:left-3 z-20 inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider pointer-events-none select-none ${
-                isUrgentBoost
-                  ? 'bg-amber-400 text-black border border-amber-200/70 shadow-[0_4px_14px_rgba(251,191,36,0.35)]'
-                  : isSpotlight
-                    ? 'bg-black/80 backdrop-blur-md text-white border border-[#70D100]/75 shadow-[0_4px_16px_rgba(112,209,0,0.28)]'
-                    : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
-              }`}
-            >
-              {isUrgentBoost ? (
-                <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse shrink-0" aria-hidden="true" />
-              ) : isSpotlight ? (
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-[#70D100] shrink-0" aria-hidden="true">
-                  <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
-                </svg>
-              ) : (
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
-                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                </svg>
+          {/* Active Boost Badge + Reserved / Bundle Indicators */}
+          {(activeTier || isReserved) && (
+            <div className="absolute top-2 left-2 md:top-3 md:left-3 z-20 flex flex-wrap items-center gap-1 pointer-events-none select-none max-w-[calc(100%-3rem)]">
+              {activeTier && (
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${
+                    isUrgentBoost
+                      ? 'bg-amber-400 text-black border border-amber-200/70 shadow-[0_4px_14px_rgba(251,191,36,0.35)]'
+                      : isSpotlight
+                        ? 'bg-black/80 backdrop-blur-md text-white border border-[#70D100]/75 shadow-[0_4px_16px_rgba(112,209,0,0.28)]'
+                        : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
+                  }`}
+                >
+                  {isUrgentBoost ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse shrink-0" aria-hidden="true" />
+                  ) : isSpotlight ? (
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-[#70D100] shrink-0" aria-hidden="true">
+                      <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
+                    </svg>
+                  ) : (
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
+                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                    </svg>
+                  )}
+                  <span>{isUrgentBoost ? 'Urgent' : isSpotlight ? 'Spotlight' : 'Boosted'}</span>
+                </span>
               )}
-              <span>{isUrgentBoost ? 'Urgent' : isSpotlight ? 'Spotlight' : 'Boosted'}</span>
+
+              {isReserved && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider bg-amber-400/95 text-black border border-amber-200/80 shadow-md">
+                  Reserved
+                </span>
+              )}
+            </div>
+          )}
+
+          {isBundle && !isInactive && (
+            <span className="absolute bottom-2 left-2 md:bottom-2.5 md:left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] md:text-[10px] font-semibold bg-black/80 backdrop-blur-md text-[#70D100] border border-[#70D100]/45 pointer-events-none select-none">
+              <span>📦</span>
+              <span>Bundle{bundleItems.length > 0 ? ` · ${bundleItems.length}` : ''}</span>
             </span>
           )}
 
@@ -353,6 +374,11 @@ function ProductCardComponent({
                 {product.brand && (
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
                     {product.brand}
+                  </span>
+                )}
+                {isBundle && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 font-medium">
+                    {canSplitBundle ? 'Bundle · Split OK' : 'Bundle Deal'}
                   </span>
                 )}
               </>
