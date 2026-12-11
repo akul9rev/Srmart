@@ -509,8 +509,8 @@ select.text-white:-webkit-autofill {
     box-shadow: none;
   }
   35%, 82% {
-    border-color: rgba(251, 191, 36, 0.75);
-    box-shadow: 0 0 20px rgba(251, 191, 36, 0.2);
+    border-color: rgba(248, 113, 113, 0.85);
+    box-shadow: 0 0 22px rgba(239, 68, 68, 0.32);
   }
   100% {
     border-color: rgba(255, 255, 255, 0.12);
@@ -521,14 +521,14 @@ select.text-white:-webkit-autofill {
 @keyframes urgentCardBorderPulse {
   0%, 100% {
     background-color: #171914;
-    border-color: rgba(245, 158, 11, 0.45);
-    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.2), 0 6px 18px rgba(0, 0, 0, 0.35);
+    border-color: rgba(239, 68, 68, 0.5);
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.24), 0 6px 18px rgba(0, 0, 0, 0.35);
     transform: translate3d(0, 0, 0);
   }
   50% {
-    background-color: #211c11;
-    border-color: rgba(253, 224, 71, 0.95);
-    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.7), 0 12px 32px rgba(245, 158, 11, 0.42), inset 0 0 24px rgba(251, 191, 36, 0.14);
+    background-color: #221315;
+    border-color: rgba(248, 113, 113, 0.95);
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.72), 0 12px 32px rgba(239, 68, 68, 0.42), inset 0 0 24px rgba(239, 68, 68, 0.16);
     transform: translate3d(0, -3px, 0);
   }
 }

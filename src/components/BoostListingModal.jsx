@@ -15,15 +15,15 @@ import {
 const PLAN_ORDER = ['urgent', 'spotlight', 'spotlight_ext'];
 
 const PLAN_ROW_BENEFITS = {
-  urgent: ['Animated amber border & live Urgent badge in Browse.', 'Stand out clearly for 7 days.'],
+  urgent: ['Animated red glow & live Urgent badge in Browse.', 'Stand out clearly for 7 days.'],
   spotlight: ['Rotate through top Homepage & Browse slots.', 'Full Spotlight visibility for 3 days.'],
-  spotlight_ext: ['5-day Homepage & top-tier Browse Spotlight.', 'Includes animated Urgent border & badge for 5 days.'],
+  spotlight_ext: ['5-day Homepage & top-tier Browse Spotlight.', 'Includes animated red Urgent card for 5 days.'],
 };
 
 const CARD_PLACEMENT_LINES = {
-  urgent: 'Highlights your Browse card with a gentle pulsing amber border and live Urgent badge.',
+  urgent: 'Highlights your Browse card with a pulsing red glow, shimmer sweep, and live Urgent badge.',
   spotlight: 'Rotates fairly through Homepage & top-tier Browse placements for 3 days.',
-  spotlight_ext: 'Animated Urgent card + top-tier ranking in Browse, plus Gold Spotlight in Home for 5 days.',
+  spotlight_ext: 'Animated red Urgent card + top-tier ranking in Browse, plus Gold Spotlight in Home for 5 days.',
 };
 
 function formatDateTime(msOrIso) {
@@ -595,7 +595,7 @@ export default function BoostListingModal({
                     >
                       <div className="h-3.5 sm:h-4 flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
                         <span>Browse Feed</span>
-                        <span className="text-amber-300 font-medium">Stand out in Browse.</span>
+                        <span className="text-red-400 font-medium">Stand out in Browse.</span>
                       </div>
                       <div className="grid grid-cols-3 gap-[var(--g)]">
                         {Array.from({ length: 6 }).map((_, idx) => {
@@ -603,13 +603,13 @@ export default function BoostListingModal({
                             return (
                               <div
                                 key={idx}
-                                className="rounded-lg sm:rounded-xl bg-gradient-to-br from-[#231d12] to-[#17140e] border shadow-[inset_0_0_16px_rgba(251,191,36,0.16)] p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between animate-urgent-highlight"
+                                className="rounded-lg sm:rounded-xl bg-gradient-to-br from-[#241315] to-[#171212] border shadow-[inset_0_0_16px_rgba(239,68,68,0.18)] p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between animate-urgent-highlight"
                               >
-                                <span className="inline-flex items-center gap-1 w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-amber-400 text-black text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none shadow-xs">
-                                  <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-red-600 animate-pulse" />
+                                <span className="inline-flex items-center gap-1 w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none shadow-xs">
+                                  <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-white animate-pulse" />
                                   Urgent
                                 </span>
-                                <span className="text-[9.5px] sm:text-[11px] font-medium text-amber-50 truncate">
+                                <span className="text-[9.5px] sm:text-[11px] font-medium text-red-50 truncate">
                                   {previewTitle}
                                 </span>
                               </div>

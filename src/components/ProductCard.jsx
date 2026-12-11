@@ -175,7 +175,7 @@ function ProductCardComponent({
   const isHomeShowcase = surface === 'home';
 
   // Home showcase: Spotlight (including Spotlight Extended + Urgent) retains gold Spotlight badge & frame.
-  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses the distinctive warm gold Urgent card; Spotlight-only uses regular charcoal.
+  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses the animated crimson-red Urgent card; Spotlight-only uses regular charcoal.
   const showHomeSpotlight = Boolean(isHomeShowcase && isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && (!isHomeShowcase || !isSpotlightTier));
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
@@ -200,7 +200,7 @@ function ProductCardComponent({
 
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between ${
     showUrgentCard
-      ? 'bg-[#181613] border border-amber-400/60 animate-urgent-card md:hover:border-amber-300'
+      ? 'bg-[#191414] border border-red-500/65 animate-urgent-card md:hover:border-red-400'
       : showHomeSpotlight
         ? 'transition-[border-color,transform,box-shadow] duration-200 bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
         : showLegacyQuick
@@ -213,8 +213,8 @@ function ProductCardComponent({
       {/* Whole-Card Urgent Sheen Sweep & Subtle Top Edge Highlight */}
       {showUrgentCard && (
         <>
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-amber-500/40 via-amber-300 to-amber-500/40 z-20" />
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-amber-200/20 to-transparent z-20 animate-urgent-card-sheen" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-red-500/40 via-red-400 to-red-500/40 z-20" />
+          <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-red-300/20 to-transparent z-20 animate-urgent-card-sheen" />
         </>
       )}
 
@@ -222,16 +222,18 @@ function ProductCardComponent({
       <div 
         className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
         style={{
-          background: (showHomeSpotlight || showUrgentCard)
-            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.14) 0%, transparent 65%)'
-            : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
+          background: showUrgentCard
+            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(239, 68, 68, 0.16) 0%, transparent 65%)'
+            : showHomeSpotlight
+              ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.14) 0%, transparent 65%)'
+              : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
         }}
       />
 
       <div className={`relative z-10 ${previewOnly ? 'space-y-2' : 'space-y-2 md:space-y-3.5'}`}>
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
         <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] border ${
-          (showHomeSpotlight || showUrgentCard) ? 'border-amber-400/35' : 'border-white/10'
+          showUrgentCard ? 'border-red-500/45' : showHomeSpotlight ? 'border-amber-400/35' : 'border-white/10'
         }`}>
           <img
             src={displayImage || '/images/placeholder.svg'}
@@ -272,7 +274,7 @@ function ProductCardComponent({
                   showHomeSpotlight
                     ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
                     : showUrgentCard
-                      ? 'bg-amber-400 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(251,191,36,0.4)]'
+                      ? 'bg-gradient-to-r from-red-500 to-rose-500 text-white border border-red-300/75 shadow-[0_4px_16px_rgba(239,68,68,0.5)]'
                       : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
                 }`}
               >
@@ -282,8 +284,8 @@ function ProductCardComponent({
                   </svg>
                 ) : showUrgentCard ? (
                   <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-600 opacity-80" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600" />
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-85" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
                   </span>
                 ) : (
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
