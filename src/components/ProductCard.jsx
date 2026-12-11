@@ -395,9 +395,9 @@ function ProductCardComponent({
                   }`}>
                   {brokerageText}
                 </span>
-                {flatConfigText && (
+                {product.peopleCount && (
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
-                    {flatConfigText}
+                    {product.peopleCount}
                   </span>
                 )}
               </>
