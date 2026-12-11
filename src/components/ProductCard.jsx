@@ -55,7 +55,6 @@ function ProductCardComponent({
   const isSold = product?.status === 'sold' || product?.status === 'archived';
   const isUnavailable = product?.status === 'deleted' || product?.status === 'hidden' || product?.status === 'unavailable' || Boolean(product?.isDeleted);
   const isInactive = isSold || isUnavailable;
-  const isReserved = !isInactive && Boolean(product?.specifications?.reserved);
   const bundleItems = Array.isArray(product?.specifications?.bundleItems) ? product.specifications.bundleItems : [];
   const isBundle = Boolean(product?.specifications?.isBundle || bundleItems.length > 0);
   const canSplitBundle = Boolean(product?.specifications?.canSplitBundle);
@@ -259,35 +258,27 @@ function ProductCardComponent({
             </div>
           )}
 
-          {/* Photo Boost Badge (Home Showcase Spotlight or legacy active Quick Boost only — Urgent keeps photo clean) + Reserved */}
-          {(showHomeSpotlight || showLegacyQuick || isReserved) && (
+          {/* Photo Boost Badge (Home Showcase Spotlight or legacy active Quick Boost only — Urgent keeps photo clean) */}
+          {(showHomeSpotlight || showLegacyQuick) && (
             <div className="absolute top-2 left-2 md:top-3 md:left-3 z-20 flex flex-wrap items-center gap-1 pointer-events-none select-none max-w-[calc(100%-3rem)]">
-              {(showHomeSpotlight || showLegacyQuick) && (
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${
-                    showHomeSpotlight
-                      ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
-                      : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
-                  }`}
-                >
-                  {showHomeSpotlight ? (
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
-                      <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
-                    </svg>
-                  ) : (
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
-                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                    </svg>
-                  )}
-                  <span>{showHomeSpotlight ? 'Spotlight' : 'Boosted'}</span>
-                </span>
-              )}
-
-              {isReserved && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider bg-amber-400/95 text-black border border-amber-200/80 shadow-md">
-                  Reserved
-                </span>
-              )}
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${
+                  showHomeSpotlight
+                    ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
+                    : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
+                }`}
+              >
+                {showHomeSpotlight ? (
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
+                    <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
+                  </svg>
+                ) : (
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                  </svg>
+                )}
+                <span>{showHomeSpotlight ? 'Spotlight' : 'Boosted'}</span>
+              </span>
             </div>
           )}
 
@@ -588,7 +579,6 @@ function areCardsEqual(prevProps, nextProps) {
     pA.hasUrgent === pB.hasUrgent &&
     (pA.urgent_until ?? pA.specifications?.urgent_until) === (pB.urgent_until ?? pB.specifications?.urgent_until) &&
     Boolean(pA.specifications?.includesUrgent) === Boolean(pB.specifications?.includesUrgent) &&
-    Boolean(pA.specifications?.reserved) === Boolean(pB.specifications?.reserved) &&
     Boolean(pA.specifications?.isBundle) === Boolean(pB.specifications?.isBundle) &&
     Boolean(pA.specifications?.canSplitBundle) === Boolean(pB.specifications?.canSplitBundle) &&
     pA.photos_purged === pB.photos_purged &&

@@ -817,7 +817,6 @@ export function MarketplaceProvider({ children }) {
       } else if (event.data?.type === 'LISTING_STATUS_UPDATED_FROM_PUSH') {
         const lid = event.data.listingId ? String(event.data.listingId).toLowerCase() : '';
         const nextStatus = event.data.status || 'available';
-        const nextReserved = Boolean(event.data.reserved);
         if (lid) {
           const patchStatus = (p) => {
             if (!p) return p;
@@ -829,10 +828,6 @@ export function MarketplaceProvider({ children }) {
               status: nextStatus,
               sold_at: nextStatus === 'sold' ? new Date().toISOString() : null,
               auto_delete_at: nextStatus === 'sold' ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() : null,
-              specifications: {
-                ...(p.specifications || {}),
-                reserved: nextStatus === 'sold' ? false : nextReserved,
-              },
             };
           };
           setProducts((prev) => prev.map(patchStatus));
@@ -6619,29 +6614,6 @@ export function MarketplaceProvider({ children }) {
   };
 
   /**
-   * Toggles specifications.reserved (keeps status='available' to obey strict DB status constraint).
-   */
-  const toggleReservedStatus = async (productOrId, explicitReserved = null) => {
-    const itemObj = (typeof productOrId === 'object' && productOrId !== null) ? productOrId : null;
-    const rawId = itemObj ? (itemObj.id || itemObj.slug) : productOrId;
-    const target = itemObj || products.find((p) => p && (p.id === rawId || p.slug === rawId));
-    if (!target) return null;
-    if (target.status === 'sold') {
-      throw new Error('Cannot reserve a listing that is already sold. Mark it Available first.');
-    }
-    const currentReserved = Boolean(target.specifications?.reserved);
-    const nextReserved = explicitReserved !== null ? Boolean(explicitReserved) : !currentReserved;
-    return updateProduct(target.id, {
-      status: 'available',
-      specifications: {
-        ...(target.specifications || {}),
-        reserved: nextReserved,
-      },
-      is_status_toggle_only: true,
-    });
-  };
-
-  /**
    * Synchronizes verified Razorpay Boost state locally across cards, session feed, caches, and tabs.
    */
   const applyListingBoost = (listingId, { boostTier, boostedUntil } = {}) => {
@@ -7895,7 +7867,6 @@ export function MarketplaceProvider({ children }) {
         setSavedProductIds,
         toggleSaveProduct,
         toggleSoldStatus,
-        toggleReservedStatus,
         updateProduct,
         applyListingBoost,
         deleteListing,

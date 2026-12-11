@@ -67,7 +67,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     toggleSaveProduct,
     openUserProfileModal,
     toggleSoldStatus,
-    toggleReservedStatus,
     applyListingBoost,
     deleteListing,
     isSupabaseConfigured,
@@ -97,7 +96,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const [activeTab, setActiveTab] = useState(getInitialTab);
   const [priceAlerts, setPriceAlerts] = useState([]);
   const [savedSearches, setSavedSearches] = useState([]);
-  const [reservingItemId, setReservingItemId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -1817,11 +1815,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                       ? `Updated ${item.lastUpdated}`
                                       : `Listed ${item.listedDate || 'Recently'}`}
                                   </span>
-                                  {Boolean(item.specifications?.reserved) && (
-                                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border bg-amber-400/20 text-amber-300 border-amber-400/50">
-                                      Reserved
-                                    </span>
-                                  )}
                                   {(() => {
                                     const activeBoost = getActiveBoostInfo(item, liveClock);
                                     if (!activeBoost.isActive) return null;
@@ -1885,29 +1878,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                   </button>
                                 );
                               })()}
-
-                              {!isItemSold && (
-                                <button
-                                  type="button"
-                                  disabled={reservingItemId === item.id}
-                                  onClick={async (e) => {
-                                    e.stopPropagation();
-                                    setReservingItemId(item.id);
-                                    try {
-                                      await toggleReservedStatus(item, !Boolean(item.specifications?.reserved));
-                                    } finally {
-                                      setReservingItemId(null);
-                                    }
-                                  }}
-                                  className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer border ${
-                                    item.specifications?.reserved
-                                      ? 'bg-amber-400 text-black border-amber-300'
-                                      : 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/35'
-                                  } disabled:opacity-50`}
-                                >
-                                  {item.specifications?.reserved ? 'Reserved ✓' : 'Reserve'}
-                                </button>
-                              )}
 
                               <button
                                 onClick={(e) => {

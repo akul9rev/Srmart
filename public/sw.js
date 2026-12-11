@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v384';
+const CACHE_NAME = 'srmart-cache-v385';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -432,7 +432,6 @@ self.addEventListener('push', (event) => {
       if (showQuickReplyActions) {
         notifOptions.actions = [
           { action: 'status_available', title: 'Available' },
-          { action: 'status_reserved', title: 'Reserved' },
           { action: 'status_sold', title: 'Sold' },
         ];
       }
@@ -452,7 +451,7 @@ self.addEventListener('notificationclick', (event) => {
 
   if (
     notifData.actionToken &&
-    (action === 'status_available' || action === 'status_reserved' || action === 'status_sold')
+    (action === 'status_available' || action === 'status_sold')
   ) {
     const statusAction = action.replace('status_', '');
     event.waitUntil(
@@ -479,7 +478,6 @@ self.addEventListener('notificationclick', (event) => {
                   listingId: payload.listingId || notifData.listingId,
                   conversationId: payload.conversationId || conversationId,
                   status: payload.status,
-                  reserved: Boolean(payload.reserved),
                 });
               }
             }

@@ -153,7 +153,7 @@ export async function onRequestPost(context) {
       'SRMART Student';
     const itemTitle = String(conv.product_title || 'Campus Item').trim().slice(0, 60);
 
-    // Attach lock-screen quick reply actions ("Available", "Reserved", "Sold") when buyer messages seller
+    // Attach lock-screen quick reply actions ("Available", "Sold") when buyer messages seller
     let actionToken = null;
     const showQuickReplyActions = Boolean(isBuyer && conv.listing_id && UUID_REGEX.test(String(conv.listing_id)));
     if (showQuickReplyActions) {

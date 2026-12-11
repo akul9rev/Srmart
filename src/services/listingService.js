@@ -1289,7 +1289,6 @@ export const listingService = {
       ...(listingData.specifications?.canSplitBundle !== undefined || listingData.canSplitBundle !== undefined
         ? { canSplitBundle: Boolean(listingData.specifications?.canSplitBundle ?? listingData.canSplitBundle) }
         : {}),
-      ...(listingData.specifications?.reserved !== undefined ? { reserved: Boolean(listingData.specifications.reserved) } : {}),
       coverViewImages: {},
       seller_name: (listingData.sellerName && listingData.sellerName !== 'SRM Student')
         ? listingData.sellerName
@@ -1525,7 +1524,7 @@ export const listingService = {
       'material', 'dimensions', 'size', 'departmentSpec', 'author', 'edition', 'subject',
       'notesIncluded', 'brokerage', 'securityDeposit', 'peopleCount', 'projectCourse',
       'components', 'projectStatus', 'fitMode', 'fit_mode',
-      'isBundle', 'bundleItems', 'canSplitBundle', 'reserved'
+      'isBundle', 'bundleItems', 'canSplitBundle'
     ];
     const baseSpecs = (existingListing?.specifications && typeof existingListing.specifications === 'object')
       ? { ...existingListing.specifications }

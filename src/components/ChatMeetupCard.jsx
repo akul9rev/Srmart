@@ -34,7 +34,6 @@ export default function ChatMeetupCard({
     conversation?.status === 'sold' ||
     conversation?.status === 'archived'
   );
-  const isReserved = !isSold && Boolean(product?.specifications?.reserved);
   const resolvedListingId = isUUID(String(product?.id || ''))
     ? String(product.id)
     : (isUUID(String(conversation?.productId || '')) ? String(conversation.productId) : null);
@@ -208,24 +207,12 @@ export default function ChatMeetupCard({
               disabled={Boolean(replyingStatus)}
               onClick={() => handleQuickSellerStatus('available')}
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border transition-all cursor-pointer ${
-                !isSold && !isReserved
+                !isSold
                   ? 'bg-[#70D100] text-black border-[#70D100]'
                   : 'bg-[#70D100]/10 text-[#70D100] border-[#70D100]/35 hover:bg-[#70D100]/20'
               } disabled:opacity-50`}
             >
               {replyingStatus === 'available' ? '…' : 'Available'}
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(replyingStatus) || isSold}
-              onClick={() => handleQuickSellerStatus('reserved')}
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border transition-all cursor-pointer ${
-                isReserved
-                  ? 'bg-amber-400 text-black border-amber-300'
-                  : 'bg-amber-400/10 text-amber-300 border-amber-400/35 hover:bg-amber-400/20'
-              } disabled:opacity-40`}
-            >
-              {replyingStatus === 'reserved' ? '…' : 'Reserved'}
             </button>
             <button
               type="button"

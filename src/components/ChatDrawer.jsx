@@ -52,7 +52,6 @@ export default function ChatDrawer({ onNavigate }) {
     setActiveChatProduct,
     products,
     toggleSoldStatus,
-    toggleReservedStatus,
     addMessageToActiveChat,
     unsendMessage,
     currentUser,
@@ -2512,15 +2511,8 @@ export default function ChatDrawer({ onNavigate }) {
         if (convProduct.status === 'sold' || convProduct.status === 'archived') {
           await toggleSoldStatus(convProduct, 'available');
         }
-        if (convProduct.specifications?.reserved) {
-          await toggleReservedStatus(convProduct, false);
-        }
         replyText = 'Yes, this item is still available!';
         showToast('Updated to Available and notified buyer.');
-      } else if (statusKey === 'reserved') {
-        await toggleReservedStatus(convProduct, true);
-        replyText = "I've reserved this item for you! Let's pin a campus meetup.";
-        showToast('Marked as Reserved and notified buyer.');
       } else if (statusKey === 'sold') {
         if (convProduct.status !== 'sold') {
           await toggleSoldStatus(convProduct, 'sold');

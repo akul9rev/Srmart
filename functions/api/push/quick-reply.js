@@ -10,19 +10,11 @@ import {
 const ACTION_CONFIG = {
   available: {
     listingStatus: 'available',
-    reserved: false,
     replyText: 'Yes, this listing is still available!',
     pushTitle: 'Listing Available',
   },
-  reserved: {
-    listingStatus: 'available',
-    reserved: true,
-    replyText: 'Marked as Reserved for now — let’s coordinate pickup!',
-    pushTitle: 'Listing Reserved',
-  },
   sold: {
     listingStatus: 'sold',
-    reserved: false,
     replyText: 'Sorry, this item has just been marked Sold.',
     pushTitle: 'Item Sold',
   },
@@ -60,7 +52,7 @@ export async function onRequestPost(context) {
   try {
     // 1. Fetch current listing & verify seller ownership matches token
     const listRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status,specifications&id=eq.${claims.lid}&limit=1`,
+      `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status&id=eq.${claims.lid}&limit=1`,
       {
         method: 'GET',
         headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -74,14 +66,9 @@ export async function onRequestPost(context) {
 
     const now = new Date();
     const nowIso = now.toISOString();
-    const nextSpecs = {
-      ...(listing.specifications && typeof listing.specifications === 'object' ? listing.specifications : {}),
-      reserved: cfg.reserved,
-    };
 
     const listingUpdate = {
       status: cfg.listingStatus,
-      specifications: nextSpecs,
       ...(cfg.listingStatus === 'sold'
         ? {
             sold_at: nowIso,
@@ -168,7 +155,7 @@ export async function onRequestPost(context) {
     }
 
     return jsonResponse(
-      { ok: true, status: cfg.listingStatus, reserved: cfg.reserved, listingId: claims.lid, conversationId: claims.cid },
+      { ok: true, status: cfg.listingStatus, listingId: claims.lid, conversationId: claims.cid },
       200
     );
   } catch (err) {
