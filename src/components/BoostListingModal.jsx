@@ -580,17 +580,17 @@ export default function BoostListingModal({
               </div>
 
               {/* RIGHT ON DESKTOP / TOP ON MOBILE: Animated Placement Preview */}
-              <div className="order-1 md:order-2 flex flex-col">
+              <div className="order-1 md:order-2 flex flex-col w-full max-w-[272px] sm:max-w-[310px] md:max-w-none mx-auto">
                 <p className="text-xs font-medium text-white/75 mb-1.5 sm:mb-2">
                   How buyers will see it.
                 </p>
 
-                {/* Fixed-Size Animated Placement Stage (works cleanly across all 3 plans) */}
-                <div className="rounded-2xl bg-[#141612] border border-white/10 p-2.5 sm:p-3.5 h-[132px] sm:h-[212px] overflow-hidden flex flex-col justify-center">
+                {/* Fixed-Size Animated Placement Stage (compact phone proportions on mobile) */}
+                <div className="rounded-2xl bg-[#141612] border border-white/10 p-2.5 sm:p-3.5 h-[168px] sm:h-[212px] overflow-hidden flex flex-col justify-center">
                   {selectedPlan.id === 'urgent' && (
                     <div
                       key="urgent"
-                      className="space-y-1 sm:space-y-1.5 [--card-h:42px] sm:[--card-h:72px] [--g:6px] sm:[--g:8px]"
+                      className="space-y-1.5 [--card-h:54px] sm:[--card-h:72px] [--g:6px] sm:[--g:8px]"
                       aria-hidden="true"
                     >
                       <div className="h-3.5 sm:h-4 flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
@@ -647,7 +647,7 @@ export default function BoostListingModal({
                     return (
                     <div
                       key={selectedPlan.id}
-                      className="relative h-full w-full overflow-hidden [--card-h:38px] sm:[--card-h:68px] [--g:6px] sm:[--g:8px] animate-spotlight-viewport"
+                      className="relative h-full w-full overflow-hidden [--card-h:52px] sm:[--card-h:68px] [--g:6px] sm:[--g:8px] animate-spotlight-viewport"
                       aria-hidden="true"
                     >
                       {/* 2-screen phone-like track: LEFT screen = SRMART Homepage, RIGHT screen = Browse */}
@@ -694,7 +694,7 @@ export default function BoostListingModal({
                             <span className="text-[#70D100] font-medium">Top-tier Browse</span>
                           </div>
 
-                          <div className="h-[82px] sm:h-[144px] overflow-hidden">
+                          <div className="h-[110px] sm:h-[144px] overflow-hidden">
                             <div className="grid grid-cols-3 gap-[var(--g)] animate-spotlight-track">
                               {Array.from({ length: 36 }).map((_, idx) => {
                                 const isDockSlot = idx === 1 || idx === 35;
