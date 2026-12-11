@@ -198,18 +198,26 @@ function ProductCardComponent({
     ? `₹${Number(rawBrokerage).toLocaleString('en-IN')} Brokerage`
     : `${rawBrokerage} Brokerage`;
 
-  const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
+  const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between ${
     showUrgentCard
       ? 'bg-[#181613] border border-amber-400/60 animate-urgent-card md:hover:border-amber-300'
       : showHomeSpotlight
-        ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
+        ? 'transition-[border-color,transform,box-shadow] duration-200 bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
         : showLegacyQuick
-          ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85'
-          : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
-  } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`;
+          ? 'transition-[border-color,transform,box-shadow] duration-200 bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85'
+          : 'transition-[border-color,transform,box-shadow] duration-200 bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
+  } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : showUrgentCard ? "cursor-pointer" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`;
 
   const cardInner = (
     <>
+      {/* Whole-Card Urgent Sheen Sweep & Subtle Top Edge Highlight */}
+      {showUrgentCard && (
+        <>
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-amber-500/40 via-amber-300 to-amber-500/40 z-20" />
+          <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-amber-200/20 to-transparent z-20 animate-urgent-card-sheen" />
+        </>
+      )}
+
       {/* Radial Ambient Glow on Hover */}
       <div 
         className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"

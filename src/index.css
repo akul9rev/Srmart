@@ -520,12 +520,34 @@ select.text-white:-webkit-autofill {
 
 @keyframes urgentCardBorderPulse {
   0%, 100% {
-    border-color: rgba(245, 158, 11, 0.38);
-    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.08);
+    background-color: #171914;
+    border-color: rgba(245, 158, 11, 0.45);
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.2), 0 6px 18px rgba(0, 0, 0, 0.35);
+    transform: translate3d(0, 0, 0);
   }
   50% {
-    border-color: rgba(251, 191, 36, 0.9);
-    box-shadow: 0 8px 28px rgba(245, 158, 11, 0.28), inset 0 0 18px rgba(251, 191, 36, 0.12);
+    background-color: #211c11;
+    border-color: rgba(253, 224, 71, 0.95);
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.7), 0 12px 32px rgba(245, 158, 11, 0.42), inset 0 0 24px rgba(251, 191, 36, 0.14);
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+@keyframes urgentCardSheenSweep {
+  0%, 15% {
+    transform: translate3d(-160%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  58% {
+    transform: translate3d(290%, 0, 0) skewX(-20deg);
+    opacity: 0.9;
+  }
+  65%, 100% {
+    transform: translate3d(290%, 0, 0) skewX(-20deg);
+    opacity: 0;
   }
 }
 
@@ -626,7 +648,13 @@ select.text-white:-webkit-autofill {
 }
 
 .animate-urgent-card {
-  animation: urgentCardBorderPulse 2.6s ease-in-out infinite;
+  animation: urgentCardBorderPulse 2.4s ease-in-out infinite;
+  will-change: transform, box-shadow, border-color;
+}
+
+.animate-urgent-card-sheen {
+  animation: urgentCardSheenSweep 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -649,7 +677,8 @@ select.text-white:-webkit-autofill {
   .animate-spotlight-beam,
   .animate-spotlight-rotate-peer,
   .animate-urgent-highlight,
-  .animate-urgent-card {
+  .animate-urgent-card,
+  .animate-urgent-card-sheen {
     animation: none !important;
     transform: none !important;
   }
@@ -664,7 +693,8 @@ select.text-white:-webkit-autofill {
   .animate-quick-win-sheen,
   .animate-spotlight-trail,
   .animate-spotlight-win-ring,
-  .animate-spotlight-beam {
+  .animate-spotlight-beam,
+  .animate-urgent-card-sheen {
     opacity: 0 !important;
   }
 }
