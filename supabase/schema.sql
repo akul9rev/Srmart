@@ -2327,7 +2327,7 @@ CREATE TABLE IF NOT EXISTS public.boost_orders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   listing_id UUID NOT NULL REFERENCES public.listings(id) ON DELETE CASCADE,
-  plan_id TEXT NOT NULL CHECK (plan_id IN ('urgent', 'quick', 'spotlight')),
+  plan_id TEXT NOT NULL CHECK (plan_id IN ('urgent', 'quick', 'spotlight', 'spotlight_ext')),
   amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
   currency TEXT NOT NULL DEFAULT 'INR',
   razorpay_order_id TEXT NOT NULL UNIQUE,

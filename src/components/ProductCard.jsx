@@ -170,7 +170,7 @@ function ProductCardComponent({
 
   const boostInfo = getActiveBoostInfo(product);
   const activeTier = boostInfo.isActive && !isUnavailable ? boostInfo.tier : null;
-  const isSpotlight = activeTier === 'spotlight';
+  const isSpotlight = activeTier === 'spotlight' || activeTier === 'spotlight_ext';
   const isQuickBoost = activeTier === 'quick';
   const isUrgentBoost = activeTier === 'urgent';
   const isFlatDeal = product.category === 'Flat Deals';

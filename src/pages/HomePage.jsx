@@ -152,7 +152,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         const info = getActiveBoostInfo(fd);
         return (
           info.isActive &&
-          (info.tier === 'spotlight' || info.tier === 'quick') &&
+          (info.tier === 'spotlight' || info.tier === 'spotlight_ext' || info.tier === 'quick') &&
           !cleanPrev.some(
             (oldP) =>
               String(oldP.id) === String(fd.id) &&
@@ -276,7 +276,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         const info = getActiveBoostInfo(ft);
         return (
           info.isActive &&
-          (info.tier === 'spotlight' || info.tier === 'quick') &&
+          (info.tier === 'spotlight' || info.tier === 'spotlight_ext' || info.tier === 'quick') &&
           !updatedInPlace.some(
             (oldP) =>
               String(oldP.id) === String(ft.id) &&

@@ -306,7 +306,7 @@ export function sortProducts(
       return a.isAvailable ? -1 : 1;
     }
 
-    // 0b. Paid Boost tier (Spotlight > Quick Boost > Standard, Urgent stays organic with badge)
+    // 0b. Paid Boost tier (Spotlight / Spotlight Extended > Standard, Urgent stays organic with badge)
     if (b.boostTierPriority !== a.boostTierPriority) {
       return b.boostTierPriority - a.boostTierPriority;
     }

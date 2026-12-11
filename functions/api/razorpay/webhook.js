@@ -5,8 +5,9 @@
  */
 const BOOST_PLANS = {
   urgent: 24 * 7,
+  spotlight: 24 * 3,
+  spotlight_ext: 24 * 5,
   quick: 48,
-  spotlight: 72,
 };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

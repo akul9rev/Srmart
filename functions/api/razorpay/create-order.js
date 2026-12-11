@@ -2,18 +2,15 @@
  * Cloudflare Pages Function: Create Razorpay Order for Listing Boost
  * POST /api/razorpay/create-order
  * Requires: Authorization: Bearer <supabase_access_token>
- * Body: { listingId: string, planId: 'urgent' | 'quick' | 'spotlight' }
+ * Body: { listingId: string, planId: 'urgent' | 'spotlight' | 'spotlight_ext' }
  */
 const BOOST_PLANS = {
   urgent: { id: 'urgent', label: 'Urgent Tag (7 Days)', amountPaise: 900, durationHours: 24 * 7 },
-  quick: { id: 'quick', label: 'Quick Boost (48 Hours)', amountPaise: 1900, durationHours: 48 },
-  spotlight: { id: 'spotlight', label: 'Spotlight (72 Hours)', amountPaise: 3900, durationHours: 72 },
+  spotlight: { id: 'spotlight', label: 'Spotlight (3 Days)', amountPaise: 1900, durationHours: 24 * 3 },
+  spotlight_ext: { id: 'spotlight_ext', label: 'Spotlight Extended (5 Days)', amountPaise: 2900, durationHours: 24 * 5 },
 };
 
-const CATEGORY_ACTIVE_SLOT_CAPS = {
-  quick: 4,
-  spotlight: 3,
-};
+const CATEGORY_ACTIVE_SLOT_CAPS = {};
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

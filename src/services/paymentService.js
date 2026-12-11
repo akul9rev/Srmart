@@ -13,27 +13,40 @@ export const BOOST_PLANS = {
     slotCap: null,
     description: 'Add an amber Urgent badge to your listing.',
   },
-  quick: {
-    id: 'quick',
-    name: 'Quick Boost',
-    priceInr: 19,
-    durationHours: 48,
-    durationLabel: '48 hours',
-    slotCap: 4,
-    description: 'Move higher in Browse and become eligible for the Home showcase.',
-  },
   spotlight: {
     id: 'spotlight',
     name: 'Spotlight',
-    priceInr: 39,
-    durationHours: 72,
-    durationLabel: '72 hours',
-    slotCap: 3,
-    description: 'Get top-tier Browse placement and a featured spot on Home.',
+    priceInr: 19,
+    durationHours: 24 * 3,
+    durationLabel: '3 days',
+    slotCap: null,
+    description: 'Rotate through top Homepage & Browse placements for 3 days.',
+  },
+  spotlight_ext: {
+    id: 'spotlight_ext',
+    name: 'Spotlight Extended',
+    priceInr: 29,
+    durationHours: 24 * 5,
+    durationLabel: '5 days',
+    slotCap: null,
+    description: 'Extended 5-day Homepage & top-tier Browse Spotlight.',
+  },
+};
+
+export const LEGACY_BOOST_PLANS = {
+  quick: {
+    id: 'quick',
+    name: 'Boost',
+    priceInr: 19,
+    durationHours: 48,
+    durationLabel: '48 hours',
+    slotCap: null,
+    description: 'Priority visibility boost.',
   },
 };
 
 export const BOOST_PLAN_PRIORITY = {
+  spotlight_ext: 2,
   spotlight: 2,
   quick: 1,
   urgent: 0,
@@ -48,7 +61,12 @@ export function getProjectedBoostExpiry(listing, planId, nowMs = Date.now()) {
   const plan = BOOST_PLANS[planId];
   if (!plan) return null;
   const active = getActiveBoostInfo(listing, nowMs);
-  const isSamePlanRenewal = Boolean(active.isActive && active.tier === plan.id && Number.isFinite(active.boostedUntilMs));
+  const isSpotlightFamily = (id) => id === 'spotlight' || id === 'spotlight_ext';
+  const isSamePlanRenewal = Boolean(
+    active.isActive &&
+    Number.isFinite(active.boostedUntilMs) &&
+    (active.tier === plan.id || (isSpotlightFamily(active.tier) && isSpotlightFamily(plan.id)))
+  );
   const isCappedExtension = isSamePlanRenewal && active.boostedUntilMs > nowMs + MAX_EXTENSION_BASE_MS;
   const baseMs = isSamePlanRenewal
     ? Math.min(active.boostedUntilMs, nowMs + MAX_EXTENSION_BASE_MS)
@@ -58,7 +76,7 @@ export function getProjectedBoostExpiry(listing, planId, nowMs = Date.now()) {
     currentTier: active.tier,
     currentUntilMs: active.boostedUntilMs,
     isSamePlanRenewal,
-    isPlanChange: Boolean(active.isActive && active.tier !== plan.id),
+    isPlanChange: Boolean(active.isActive && !isSamePlanRenewal),
     isCappedExtension,
     projectedUntilMs: baseMs + plan.durationHours * 60 * 60 * 1000,
   };
@@ -100,17 +118,18 @@ export function getActiveBoostInfo(listing, nowMs = Date.now()) {
     return { isActive: false, tier: null, plan: null, boostedUntilMs: null };
   }
   const tier = String(rawTier).toLowerCase().trim();
-  const plan = BOOST_PLANS[tier] || null;
+  const plan = BOOST_PLANS[tier] || LEGACY_BOOST_PLANS[tier] || null;
   const untilMs = new Date(rawUntil).getTime();
   if (!plan || !Number.isFinite(untilMs) || untilMs <= nowMs) {
     return { isActive: false, tier: null, plan: null, boostedUntilMs: null };
   }
+  const isSpotlightTier = tier === 'spotlight' || tier === 'spotlight_ext';
   return {
     isActive: true,
     tier,
     plan,
     boostedUntilMs: untilMs,
-    badgeLabel: tier === 'spotlight' ? 'Spotlight' : tier === 'quick' ? 'Boosted' : 'Urgent',
+    badgeLabel: isSpotlightTier ? 'Spotlight' : tier === 'quick' ? 'Boosted' : 'Urgent',
   };
 }
 

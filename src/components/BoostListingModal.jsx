@@ -12,18 +12,18 @@ import {
   clearPendingBoostVerification,
 } from '../services/paymentService';
 
-const PLAN_ORDER = ['urgent', 'quick', 'spotlight'];
+const PLAN_ORDER = ['urgent', 'spotlight', 'spotlight_ext'];
 
 const PLAN_ROW_BENEFITS = {
   urgent: ['Stand out in Browse.', 'Amber Urgent badge for 7 days.'],
-  quick: ['Priority in Browse.', 'Homepage exposure when space is available.'],
-  spotlight: ['Rotate through top placements.', 'Top-tier Browse placement.'],
+  spotlight: ['Rotate through top Homepage & Browse slots.', 'Full Spotlight visibility for 3 days.'],
+  spotlight_ext: ['Same top Homepage & Browse Spotlight.', 'Extended 5-day run — best value per day.'],
 };
 
 const CARD_PLACEMENT_LINES = {
   urgent: 'Stand out in Browse with a pulsing amber Urgent badge on your real listing.',
-  quick: 'Rockets into Priority in Browse with Homepage exposure when space is available (4/category).',
-  spotlight: 'Rotates through top Homepage slots with top-tier Browse placement (3/category).',
+  spotlight: 'Rotates fairly through Homepage & top-tier Browse placements for 3 days.',
+  spotlight_ext: 'Rotates fairly through Homepage & top-tier Browse placements for 5 days.',
 };
 
 function formatDateTime(msOrIso) {
@@ -65,7 +65,7 @@ export default function BoostListingModal({
   const submittingRef = useRef(false);
   const stuckTimerRef = useRef(null);
 
-  const [selectedPlanId, setSelectedPlanId] = useState('quick');
+  const [selectedPlanId, setSelectedPlanId] = useState('spotlight');
   const [phase, setPhase] = useState('idle'); // idle | creating | checkout | verifying | success
   const [canForceCancel, setCanForceCancel] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -112,7 +112,8 @@ export default function BoostListingModal({
       const pending = listing.id ? getPendingBoostVerification(listing.id) : null;
       setPendingVerification(pending);
       const active = getActiveBoostInfo(listing);
-      setSelectedPlanId(pending?.planId || (active.isActive && active.tier ? active.tier : 'quick'));
+      const activePlanId = active.isActive && active.tier && BOOST_PLANS[active.tier] ? active.tier : null;
+      setSelectedPlanId((pending?.planId && BOOST_PLANS[pending.planId]) ? pending.planId : (activePlanId || 'spotlight'));
 
       refreshAvailability(listing);
     }
@@ -124,7 +125,7 @@ export default function BoostListingModal({
     };
   }, [isOpen, listing?.id]);
 
-  const selectedPlan = BOOST_PLANS[selectedPlanId] || BOOST_PLANS.quick;
+  const selectedPlan = BOOST_PLANS[selectedPlanId] || BOOST_PLANS.spotlight;
 
   if (!isOpen || !listing || typeof document === 'undefined') return null;
 
@@ -628,67 +629,7 @@ export default function BoostListingModal({
                     </div>
                   )}
 
-                  {selectedPlan.id === 'quick' && (
-                    <div className="space-y-1 sm:space-y-1.5" aria-hidden="true">
-                      <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-white/60 px-0.5">
-                        <span>Browse Feed</span>
-                        <span className="text-[#70D100] font-medium">Priority in Browse</span>
-                      </div>
-                      <div className="h-[94px] sm:h-[156px] p-1 overflow-hidden [--card-h:40px] sm:[--card-h:70px] [--g:6px] sm:[--g:8px] animate-quick-viewport">
-                        <div className="relative h-full">
-                          {/* 12-row (36-slot) Browse feed rushing past as your card rockets diagonally #99 -> Priority */}
-                          <div className="grid grid-cols-3 gap-[var(--g)] animate-quick-track">
-                            {Array.from({ length: 36 }).map((_, idx) => {
-                              const isDockSlot = idx === 1 || idx === 35;
-                              return (
-                                <div
-                                  key={idx}
-                                  className={`rounded-lg sm:rounded-xl bg-white/[0.04] border border-white/8 p-1 sm:p-1.5 h-[var(--card-h)] flex flex-col justify-between opacity-55 ${
-                                    isDockSlot ? 'invisible' : ''
-                                  }`}
-                                >
-                                  <div className="flex-1 rounded-[4px] bg-white/[0.05] mb-1" />
-                                  <span className="w-2/3 h-1 sm:h-1.5 rounded-full bg-white/15" />
-                                </div>
-                              );
-                            })}
-                          </div>
-
-                          {/* Your listing card: fast diagonal rocket from bottom-right #99 to Priority slot in Browse */}
-                          <div className="absolute top-0 left-[calc((100%+var(--g))/3)] w-[calc((100%-var(--g)*2)/3)] h-[var(--card-h)] z-10 animate-quick-card">
-                            {/* Diagonal rocket exhaust streak behind card during ascent */}
-                            <span className="pointer-events-none absolute left-1/2 top-full -ml-3 sm:-ml-4 w-6 sm:w-8 h-9 sm:h-12 bg-gradient-to-b from-[#70D100]/45 via-[#70D100]/10 to-transparent blur-[1px] animate-quick-trail" />
-
-                            {/* Expanding shockwave ring when locking Priority placement */}
-                            <span className="pointer-events-none absolute inset-0 rounded-lg sm:rounded-xl border-2 border-[#70D100] animate-quick-win-ring" />
-
-                            {/* Base muted state when buried down at #99 */}
-                            <div className="relative w-full h-full rounded-lg sm:rounded-xl bg-[#171914] border border-white/15 p-1.5 sm:p-2 flex flex-col justify-between">
-                              <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-white/10 text-white/60 text-[7.5px] sm:text-[8.5px] font-semibold uppercase tracking-wider leading-none">
-                                #99
-                              </span>
-                              <span className="text-[9.5px] sm:text-[11px] font-medium text-white/75 truncate">
-                                {previewTitle}
-                              </span>
-                            </div>
-
-                            {/* Active Priority lime state + celebratory gleam sweep */}
-                            <div className="absolute inset-0 overflow-hidden rounded-lg sm:rounded-xl bg-[#182211] border border-[#70D100] shadow-[inset_0_0_16px_rgba(112,209,0,0.22)] p-1.5 sm:p-2 flex flex-col justify-between animate-quick-glow">
-                              <span className="pointer-events-none absolute inset-y-0 w-7 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-quick-win-sheen" />
-                              <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7.5px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
-                                Priority
-                              </span>
-                              <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
-                                {previewTitle}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {selectedPlan.id === 'spotlight' && (
+                  {(selectedPlan.id === 'spotlight' || selectedPlan.id === 'spotlight_ext') && (
                     <div
                       className="relative h-full w-full overflow-hidden [--card-h:38px] sm:[--card-h:68px] [--g:6px] sm:[--g:8px] animate-spotlight-viewport"
                       aria-hidden="true"

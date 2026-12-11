@@ -65,7 +65,7 @@ export default function TermsPage({ onNavigate }) {
           <section className="space-y-2">
             <h2 className="text-base sm:text-lg font-bold text-white">3. Optional Paid Listing Boosts &amp; Services</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              Basic listing, browsing, and chatting on SRMART are free. Sellers may optionally purchase paid visibility upgrades (such as Urgent Tag at ₹9 for 7 days, Quick Boost at ₹19 for 48 hours, or Spotlight at ₹39 for 72 hours) processed securely via Razorpay in INR. Promotional fees apply solely to listing visibility and do not guarantee a sale.
+              Basic listing, browsing, and chatting on SRMART are free. Sellers may optionally purchase paid visibility upgrades (such as Urgent Tag at ₹9 for 7 days, Spotlight at ₹19 for 3 days, or Spotlight Extended at ₹29 for 5 days) processed securely via Razorpay in INR. Promotional fees apply solely to listing visibility and do not guarantee a sale.
             </p>
           </section>
 
