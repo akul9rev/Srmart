@@ -527,31 +527,6 @@ select.text-white:-webkit-autofill {
   }
 }
 
-@keyframes urgentTagGleam {
-  0%, 20% {
-    transform: translate3d(-150%, 0, 0) skewX(-20deg);
-    opacity: 0;
-  }
-  45% {
-    opacity: 0.95;
-  }
-  70%, 100% {
-    transform: translate3d(260%, 0, 0) skewX(-20deg);
-    opacity: 0;
-  }
-}
-
-@keyframes urgentSignalBar {
-  0%, 100% {
-    transform: scaleY(0.42);
-    opacity: 0.6;
-  }
-  50% {
-    transform: scaleY(1);
-    opacity: 1;
-  }
-}
-
 .animate-quick-viewport {
   animation: quickViewportCycle 5.4s ease-in-out infinite;
   will-change: opacity;
@@ -653,23 +628,6 @@ select.text-white:-webkit-autofill {
   will-change: transform;
 }
 
-.animate-urgent-tag-sheen {
-  animation: urgentTagGleam 2.4s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
-.animate-urgent-bar-1 {
-  animation: urgentSignalBar 1.05s ease-in-out infinite;
-}
-
-.animate-urgent-bar-2 {
-  animation: urgentSignalBar 1.05s ease-in-out 0.2s infinite;
-}
-
-.animate-urgent-bar-3 {
-  animation: urgentSignalBar 1.05s ease-in-out 0.4s infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .animate-quick-viewport,
   .animate-quick-track,
@@ -690,11 +648,7 @@ select.text-white:-webkit-autofill {
   .animate-spotlight-beam,
   .animate-spotlight-rotate-peer,
   .animate-urgent-highlight,
-  .animate-urgent-orbit,
-  .animate-urgent-tag-sheen,
-  .animate-urgent-bar-1,
-  .animate-urgent-bar-2,
-  .animate-urgent-bar-3 {
+  .animate-urgent-orbit {
     animation: none !important;
     transform: none !important;
   }
@@ -709,8 +663,7 @@ select.text-white:-webkit-autofill {
   .animate-quick-win-sheen,
   .animate-spotlight-trail,
   .animate-spotlight-win-ring,
-  .animate-spotlight-beam,
-  .animate-urgent-tag-sheen {
+  .animate-spotlight-beam {
     opacity: 0 !important;
   }
 }

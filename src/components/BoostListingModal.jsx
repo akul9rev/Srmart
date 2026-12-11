@@ -603,7 +603,7 @@ export default function BoostListingModal({
                             return (
                               <div
                                 key={idx}
-                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#171914] border-2 border-[#60A5FA]/55 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-end shadow-[0_4px_18px_rgba(96,165,250,0.32)]"
+                                className="relative overflow-hidden rounded-lg sm:rounded-xl bg-[#171914] border-2 border-[#60A5FA]/55 p-1.5 sm:p-2 h-[var(--card-h)] flex flex-col justify-between shadow-[0_4px_18px_rgba(96,165,250,0.32)]"
                               >
                                 <div
                                   className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-urgent-orbit"
@@ -613,13 +613,11 @@ export default function BoostListingModal({
                                   }}
                                 />
                                 <div className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-[#171914] z-[1]" />
-                                <div className="absolute top-[2px] left-[2px] z-20 inline-flex items-center gap-1 pl-1.5 pr-2 py-0.5 rounded-br-md bg-[#102b52] border-r border-b border-[#60A5FA]">
-                                  <span className="flex items-end gap-[1.5px] h-2">
-                                    <span className="w-[1.5px] h-1 rounded-full bg-[#93C5FD] animate-urgent-bar-1 origin-bottom" />
-                                    <span className="w-[1.5px] h-2 rounded-full bg-white animate-urgent-bar-2 origin-bottom" />
-                                    <span className="w-[1.5px] h-1.5 rounded-full bg-[#60A5FA] animate-urgent-bar-3 origin-bottom" />
-                                  </span>
-                                  <span className="text-[6.5px] sm:text-[8px] font-bold uppercase tracking-wider text-[#EFF6FF] leading-none">
+                                <div className="relative z-10 inline-flex items-center gap-1">
+                                  <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" className="text-[#60A5FA] animate-pulse shrink-0" aria-hidden="true">
+                                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                                  </svg>
+                                  <span className="text-[7px] sm:text-[8.5px] font-semibold text-white leading-none">
                                     Urgent
                                   </span>
                                 </div>

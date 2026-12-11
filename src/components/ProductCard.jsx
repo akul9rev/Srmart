@@ -274,21 +274,26 @@ function ProductCardComponent({
             </div>
           )}
 
-          {/* Urgent Animated Flush Corner Tag */}
-          {showUrgentCard && (
-            <div className="absolute top-0 left-0 z-20 pointer-events-none select-none">
-              <div className="relative overflow-hidden inline-flex items-center gap-1.5 pl-2.5 pr-3 py-1 md:pl-3 md:pr-3.5 md:py-1.5 rounded-br-xl bg-[#102b52]/95 backdrop-blur-md border-r-2 border-b-2 border-[#60A5FA] shadow-[0_4px_18px_rgba(96,165,250,0.5)]">
-                <span className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[#93C5FD]/50 to-transparent animate-urgent-tag-sheen" />
-                <span className="relative flex items-end gap-[2px] h-2.5 shrink-0" aria-hidden="true">
-                  <span className="w-[2px] h-1.5 rounded-full bg-[#93C5FD] animate-urgent-bar-1 origin-bottom" />
-                  <span className="w-[2px] h-2.5 rounded-full bg-white animate-urgent-bar-2 origin-bottom" />
-                  <span className="w-[2px] h-2 rounded-full bg-[#60A5FA] animate-urgent-bar-3 origin-bottom" />
-                </span>
-                <span className="relative text-[9px] md:text-[10px] font-bold uppercase tracking-[0.14em] text-[#EFF6FF] drop-shadow-[0_0_8px_rgba(96,165,250,0.85)]">
+          {/* Sleek Urgent Bottom-Left Label over Subtle Scrim (no bulky box/pill clutter) */}
+          {showUrgentCard && !isInactive && (
+            <>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 md:h-16 bg-gradient-to-t from-black/85 via-black/40 to-transparent z-10" />
+              <div className="pointer-events-none select-none absolute bottom-2 left-2.5 md:bottom-3 md:left-3.5 z-20 inline-flex items-center gap-1.5">
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className="text-[#60A5FA] drop-shadow-[0_0_8px_rgba(96,165,250,0.95)] animate-pulse shrink-0 md:w-[13px] md:h-[13px]"
+                  aria-hidden="true"
+                >
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+                <span className="font-sans text-[11px] sm:text-xs md:text-[13px] font-semibold tracking-tight text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                   Urgent
                 </span>
               </div>
-            </div>
+            </>
           )}
 
           {/* Photo Boost Badge (Home Showcase Spotlight or legacy active Quick Boost) */}
@@ -316,7 +321,7 @@ function ProductCardComponent({
           )}
 
           {isBundle && !isInactive && (
-            <span className="absolute bottom-2 left-2 md:bottom-2.5 md:left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] md:text-[10px] font-semibold bg-black/80 backdrop-blur-md text-[#70D100] border border-[#70D100]/45 pointer-events-none select-none">
+            <span className={`absolute bottom-2 ${showUrgentCard ? 'right-2 md:right-2.5' : 'left-2 md:left-2.5'} md:bottom-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] md:text-[10px] font-semibold bg-black/80 backdrop-blur-md text-[#70D100] border border-[#70D100]/45 pointer-events-none select-none`}>
               <span>📦</span>
               <span>Bundle{bundleItems.length > 0 ? ` · ${bundleItems.length}` : ''}</span>
             </span>
