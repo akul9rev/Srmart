@@ -200,7 +200,7 @@ function ProductCardComponent({
 
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
     showUrgentCard
-      ? 'bg-[#171914] border border-[#60A5FA]/25 shadow-[0_8px_28px_rgba(96,165,250,0.2)] md:hover:shadow-[0_14px_38px_rgba(96,165,250,0.34)]'
+      ? 'bg-[#0b1526] border border-[#60A5FA]/40 shadow-[0_10px_30px_rgba(96,165,250,0.28)] md:hover:shadow-[0_14px_40px_rgba(96,165,250,0.42)]'
       : showHomeSpotlight
         ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
         : showLegacyQuick
@@ -210,7 +210,7 @@ function ProductCardComponent({
 
   const cardInner = (
     <>
-      {/* Orbiting Electric Blue (#60A5FA) Perimeter Line + Surface Mask for Urgent Cards */}
+      {/* Orbiting Electric Blue (#60A5FA) Perimeter Line + Deep Electric Navy Surface Mask for Urgent Cards */}
       {showUrgentCard && (
         <>
           <div
@@ -218,12 +218,12 @@ function ProductCardComponent({
             className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-urgent-orbit"
             style={{
               background:
-                'conic-gradient(from 0deg, transparent 0deg 225deg, rgba(96,165,250,0.28) 265deg, #60A5FA 325deg, #DBEAFE 348deg, #60A5FA 356deg, transparent 360deg)',
+                'conic-gradient(from 0deg, transparent 0deg 210deg, rgba(96,165,250,0.35) 255deg, #60A5FA 318deg, #E0F2FE 348deg, #60A5FA 357deg, transparent 360deg)',
             }}
           />
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-[2px] ${previewOnly ? 'rounded-[14px]' : 'rounded-[14px] md:rounded-[20px]'} bg-[#171914] z-[1]`}
+            className={`pointer-events-none absolute inset-[2.5px] ${previewOnly ? 'rounded-[13.5px]' : 'rounded-[13.5px] md:rounded-[19.5px]'} bg-gradient-to-b from-[#13294b] via-[#0e1e38] to-[#091426] z-[1]`}
           />
         </>
       )}
@@ -242,9 +242,7 @@ function ProductCardComponent({
 
       <div className={`relative z-10 ${previewOnly ? 'space-y-2' : 'space-y-2 md:space-y-3.5'}`}>
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
-        <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] border ${
-          showUrgentCard ? 'border-[#60A5FA]/40' : showHomeSpotlight ? 'border-amber-400/35' : 'border-white/10'
-        }`}>
+        <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden ${showUrgentCard ? 'bg-[#091426] border-[#60A5FA]/50' : showHomeSpotlight ? 'bg-[#12140f] border-amber-400/35' : 'bg-[#12140f] border-white/10'} border`}>
           <img
             src={displayImage || '/images/placeholder.svg'}
             alt={`${product?.title || 'Item'} - ${product?.category || 'Item'} on SRMART`}

@@ -612,7 +612,7 @@ export default function BoostListingModal({
                                       'conic-gradient(from 0deg, transparent 0deg 225deg, rgba(96,165,250,0.28) 265deg, #60A5FA 325deg, #DBEAFE 348deg, #60A5FA 356deg, transparent 360deg)',
                                   }}
                                 />
-                                <div className="pointer-events-none absolute inset-[1.5px] rounded-[7px] sm:rounded-[10px] bg-[#141612] z-[1]" />
+                                <div className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-gradient-to-b from-[#13294b] to-[#091426] z-[1]" />
                                 <div className="absolute top-[1.5px] left-[1.5px] z-20 inline-flex items-center gap-1 pl-1.5 pr-2 py-0.5 rounded-br-md bg-[#0b1524] border-r border-b border-[#60A5FA]/70">
                                   <span className="flex items-end gap-[1.5px] h-2">
                                     <span className="w-[1.5px] h-1 rounded-full bg-[#60A5FA] animate-urgent-bar-1 origin-bottom" />
