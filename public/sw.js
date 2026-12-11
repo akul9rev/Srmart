@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v379';
+const CACHE_NAME = 'srmart-cache-v380';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -374,5 +374,99 @@ self.addEventListener('fetch', (event) => {
         return networkResponse;
       })
       .catch(() => caches.match(event.request))
+  );
+});
+
+// 8. Real-Time Buyer/Seller Chat Web Push Handler
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    (async () => {
+      let data = {};
+      try {
+        if (event.data) {
+          try {
+            data = event.data.json() || {};
+          } catch {
+            const text = event.data.text();
+            data = { body: text };
+          }
+        }
+      } catch {
+        data = {};
+      }
+
+      // Skip OS notification banner if user already has an active focused SRMART window
+      try {
+        const windowClients = await self.clients.matchAll({
+          type: 'window',
+          includeUncontrolled: true,
+        });
+        const hasFocusedApp = windowClients.some(
+          (c) => c.focused === true || c.visibilityState === 'visible' && c.focused
+        );
+        if (hasFocusedApp) {
+          return;
+        }
+      } catch {
+        // Proceed to show notification cleanly
+      }
+
+      const conversationId = data.conversationId ? String(data.conversationId) : '';
+      const title = String(data.title || 'New message on SRMART').slice(0, 80);
+      const body = String(data.body || 'Tap to view buyer message').slice(0, 140);
+      const targetUrl =
+        data.url || (conversationId ? `/?openChat=${encodeURIComponent(conversationId)}` : '/?openChat=inbox');
+
+      await self.registration.showNotification(title, {
+        body,
+        icon: '/favicon-192x192.png',
+        badge: '/favicon-96x96.png',
+        tag: data.tag || (conversationId ? `srmart-chat-${conversationId}` : 'srmart-chat-msg'),
+        renotify: true,
+        vibrate: [160, 60, 160],
+        data: {
+          url: targetUrl,
+          conversationId,
+        },
+      });
+    })()
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const notifData = event.notification?.data || {};
+  const conversationId = notifData.conversationId ? String(notifData.conversationId) : '';
+  const targetUrl =
+    notifData.url || (conversationId ? `/?openChat=${encodeURIComponent(conversationId)}` : '/?openChat=inbox');
+
+  event.waitUntil(
+    (async () => {
+      try {
+        const windowClients = await self.clients.matchAll({
+          type: 'window',
+          includeUncontrolled: true,
+        });
+
+        for (const client of windowClients) {
+          if (client.url && client.url.startsWith(self.location.origin)) {
+            if (typeof client.focus === 'function') {
+              await client.focus();
+            }
+            client.postMessage({
+              type: 'OPEN_CHAT_FROM_PUSH',
+              conversationId,
+            });
+            return;
+          }
+        }
+      } catch {
+        // Fallback to opening a fresh window below
+      }
+
+      if (self.clients.openWindow) {
+        await self.clients.openWindow(targetUrl);
+      }
+    })()
   );
 });

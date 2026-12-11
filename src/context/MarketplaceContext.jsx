@@ -6,6 +6,7 @@ import { listingService } from '../services/listingService';
 import { savedService } from '../services/savedService';
 import { chatService } from '../services/chatService';
 import { notificationService } from '../services/notificationService';
+import { sendChatPushAlert } from '../services/pushService';
 import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
 import { normalizeError } from '../utils/errorHandler';
@@ -783,6 +784,42 @@ export function MarketplaceProvider({ children }) {
 
   // Live refs so long-lived realtime handlers never read stale drawer state
   const isChatDrawerOpenRef = useRef(isChatDrawerOpen);
+
+  // Open specific chat thread cleanly when user taps a Web Push notification
+  useEffect(() => {
+    if (typeof window === 'undefined' || !currentUser?.id) return;
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      const openChatTarget = params.get('openChat');
+      if (openChatTarget) {
+        setIsChatDrawerOpen(true);
+        if (openChatTarget !== 'inbox') {
+          setActiveConversationId(openChatTarget);
+        }
+        params.delete('openChat');
+        const nextSearch = params.toString();
+        const nextUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : '') + (window.location.hash || '');
+        window.history.replaceState(null, '', nextUrl);
+      }
+    } catch {}
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const handleSwMessage = (event) => {
+      if (event.data?.type === 'OPEN_CHAT_FROM_PUSH') {
+        const cid = event.data.conversationId ? String(event.data.conversationId) : '';
+        setIsChatDrawerOpen(true);
+        if (cid) {
+          setActiveConversationId(cid);
+        }
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, []);
   const activeConversationIdRef = useRef(activeConversationId);
   const lastChatToastRef = useRef({ convId: null, at: 0 });
   const notifiedMsgIdsRef = useRef(new Set());
@@ -5503,6 +5540,11 @@ export function MarketplaceProvider({ children }) {
             message: sentMsg,
             productId: targetProduct?.id || activeChatProduct?.id || null,
           });
+          sendChatPushAlert({
+            conversationId: effectiveConvId,
+            messageId: sentMsg?.id,
+            fallbackSnippet: lastMsgSnippet,
+          }).catch(() => {});
 
           return sentMsg;
         }

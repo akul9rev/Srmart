@@ -7,6 +7,14 @@ import { compressImage } from '../utils/imageCompressor';
 import ProductCard from '../components/ProductCard';
 import BoostListingModal from '../components/BoostListingModal';
 import { getActiveBoostInfo } from '../services/paymentService';
+import {
+  getActiveDevicePushStatus,
+  getPushPermissionState,
+  isIOSBrowserWithoutInstall,
+  isPushSupported,
+  subscribeToPushNotifications,
+  unsubscribeFromPushNotifications,
+} from '../services/pushService';
 import { useSEO } from '../hooks/useSEO';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { normalizeError } from '../utils/errorHandler';
@@ -195,6 +203,88 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }, [currentPath]);
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [pushAlertsEnabled, setPushAlertsEnabled] = useState(false);
+  const [isTogglingPushAlerts, setIsTogglingPushAlerts] = useState(false);
+  const pushSupported = isPushSupported();
+
+  useEffect(() => {
+    if (!currentUser?.id || !pushSupported) {
+      setPushAlertsEnabled(false);
+      return;
+    }
+    getActiveDevicePushStatus().then((active) => setPushAlertsEnabled(Boolean(active))).catch(() => {});
+  }, [currentUser?.id, pushSupported]);
+
+  const handleTogglePushAlerts = async () => {
+    if (!currentUser?.id || isTogglingPushAlerts) return;
+    if (isIOSBrowserWithoutInstall()) {
+      showToastNotice({
+        type: 'info',
+        title: 'Add to Home Screen First',
+        text: 'On iPhone, tap Share → Add to Home Screen, then open the app to turn on lock-screen alerts.',
+      }, 6000);
+      return;
+    }
+    if (!pushSupported) {
+      showToastNotice({
+        type: 'info',
+        title: 'Not Supported Here',
+        text: 'This browser does not support push notifications.',
+      }, 4500);
+      return;
+    }
+
+    setIsTogglingPushAlerts(true);
+    try {
+      if (pushAlertsEnabled) {
+        await unsubscribeFromPushNotifications(currentUser.id);
+        setPushAlertsEnabled(false);
+        showToastNotice({
+          type: 'info',
+          title: 'Alerts Turned Off',
+          text: 'Instant lock-screen chat alerts disabled on this device.',
+        }, 4000);
+      } else {
+        if (getPushPermissionState() === 'denied') {
+          showToastNotice({
+            type: 'error',
+            title: 'Notifications Blocked',
+            text: 'Allow notifications for SRMART in your browser site settings, then tap again.',
+          }, 5500);
+          return;
+        }
+        const res = await subscribeToPushNotifications(currentUser.id);
+        if (res.ok) {
+          setPushAlertsEnabled(true);
+          showToastNotice({
+            type: 'success',
+            title: 'Instant Buyer Alerts Active',
+            text: 'You will get lock-screen notifications whenever someone messages you.',
+          }, 5000);
+        } else if (res.reason === 'denied') {
+          showToastNotice({
+            type: 'error',
+            title: 'Notifications Blocked',
+            text: 'Please allow notifications in browser site settings to receive buyer alerts.',
+          }, 5500);
+        } else if (res.reason === 'not_configured') {
+          showToastNotice({
+            type: 'error',
+            title: 'Alerts Setup Pending',
+            text: 'Push keys are still being configured on the server.',
+          }, 4500);
+        } else {
+          showToastNotice({
+            type: 'error',
+            title: 'Could Not Enable Alerts',
+            text: 'Please check your connection and try again.',
+          }, 4500);
+        }
+      }
+    } finally {
+      setIsTogglingPushAlerts(false);
+    }
+  };
   const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
   const [isRemovingPhoto, setIsRemovingPhoto] = useState(false);
   const [soldModalItem, setSoldModalItem] = useState(null);
@@ -1230,6 +1320,24 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
                 {/* Right Side: Quick Action CTA Buttons */}
                 <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2.5 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    disabled={isTogglingPushAlerts}
+                    onClick={handleTogglePushAlerts}
+                    className={`w-full sm:w-auto px-4 py-3 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 border disabled:opacity-50 ${
+                      pushAlertsEnabled
+                        ? 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/45 hover:bg-[#70D100]/25'
+                        : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+                    }`}
+                    title={pushAlertsEnabled ? 'Instant lock-screen chat alerts are active' : 'Turn on lock-screen alerts when buyers message you'}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                    <span>{pushAlertsEnabled ? 'Alerts On ✓' : 'Buyer Alerts'}</span>
+                  </button>
+
                   <button
                     onClick={handleOpenEditModal}
                     className="w-full sm:w-auto px-5 py-3 bg-white/10 text-white border border-white/20 hover:bg-white/20 font-bold text-xs sm:text-sm rounded-full uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2"

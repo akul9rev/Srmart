@@ -16,6 +16,7 @@ import ContactPage from './pages/ContactPage';
 import ChatDrawer from './components/ChatDrawer';
 import UserProfileModal from './components/UserProfileModal';
 import InstallPwaBanner from './components/InstallPwaBanner';
+import ChatAlertsPrompt from './components/ChatAlertsPrompt';
 import Toast from './components/Toast';
 import AppLoader from './components/AppLoader';
 import { supabase } from './lib/supabaseClient';
@@ -34,7 +35,7 @@ const normalizeRoutePath = (path) => {
 const isAuthRoutePath = (path) => AUTH_ROUTES.has(normalizeRoutePath(path));
 
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage, registerNavGuard }) {
-  const { toast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, refreshListings, loading } = useMarketplace();
+  const { toast, showToast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, conversations, isChatDrawerOpen, refreshListings, loading } = useMarketplace();
   useScrollRestoration(currentPath, isAppInitializing);
 
   const cleanPath = normalizeRoutePath(currentPath);
@@ -256,6 +257,17 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
         <UserProfileModal onNavigate={navigate} />
       </ErrorBoundary>
       {!isAuthPage && <InstallPwaBanner />}
+      {!isAuthPage && currentUser && (
+        <ChatAlertsPrompt
+          currentUser={currentUser}
+          showToast={showToast}
+          hasEngagement={Boolean(
+            isChatDrawerOpen ||
+            (Array.isArray(conversations) && conversations.length > 0) ||
+            (Array.isArray(products) && products.some((p) => p && String(p.seller_id || p.seller?.id || '') === String(currentUser.id)))
+          )}
+        />
+      )}
       {!isAuthPage && <Footer currentPath={currentPath} onNavigate={navigate} />}
     </div>
   );
