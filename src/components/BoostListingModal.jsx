@@ -138,6 +138,7 @@ export default function BoostListingModal({
   const listingHref = listingSlugOrId ? `/product/${listingSlugOrId}` : '/';
 
   const safePrice = Number.isFinite(Number(listing.price)) ? Number(listing.price) : 0;
+  const previewTitle = (typeof listing.title === 'string' ? listing.title.trim() : '') || 'Item';
 
   const clearTimer = () => {
     if (stuckTimerRef.current) {
@@ -603,7 +604,7 @@ export default function BoostListingModal({
                                   Urgent
                                 </span>
                                 <span className="text-[9.5px] sm:text-[11px] font-medium text-amber-50 truncate">
-                                  Item
+                                  {previewTitle}
                                 </span>
                               </div>
                             );
@@ -663,7 +664,7 @@ export default function BoostListingModal({
                                 #99
                               </span>
                               <span className="text-[9.5px] sm:text-[11px] font-medium text-white/75 truncate">
-                                Item
+                                {previewTitle}
                               </span>
                             </div>
 
@@ -674,7 +675,7 @@ export default function BoostListingModal({
                                 #1 Boost
                               </span>
                               <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
-                                Item
+                                {previewTitle}
                               </span>
                             </div>
                           </div>
@@ -764,7 +765,7 @@ export default function BoostListingModal({
                             #99
                           </span>
                           <span className="text-[9.5px] sm:text-[11px] font-medium text-white/75 truncate">
-                            Item
+                            {previewTitle}
                           </span>
                         </div>
 
@@ -774,7 +775,7 @@ export default function BoostListingModal({
                             #1 Top
                           </span>
                           <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
-                            Item
+                            {previewTitle}
                           </span>
                         </div>
 
@@ -785,7 +786,7 @@ export default function BoostListingModal({
                             Spotlight
                           </span>
                           <span className="text-[9.5px] sm:text-[11px] font-semibold text-amber-50 truncate">
-                            Item
+                            {previewTitle}
                           </span>
                         </div>
                       </div>
