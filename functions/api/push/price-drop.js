@@ -110,7 +110,7 @@ export async function onRequestPost(context) {
         subs: subsBatch,
         payloadObj: {
           title: `Price Drop Alert · ₹${currentPrice.toLocaleString('en-IN')}`,
-          body: `${itemTitle} hit your budget! Tap to grab it on SRMART.`,
+          body: `${itemTitle} just dropped in price to ₹${currentPrice.toLocaleString('en-IN')}! Tap to grab it on SRMART.`,
           url: `/product/${encodeURIComponent(itemSlug)}`,
           tag: `srmart-price-${listingId}`,
         },

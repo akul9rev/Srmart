@@ -64,7 +64,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [submittingReport, setSubmittingReport] = useState(false);
   const submittingReportRef = useRef(false);
   const [isDescExpanded, setIsDescExpanded] = useState(false);
-  const [priceAlertTarget, setPriceAlertTarget] = useState('');
   const [existingPriceAlert, setExistingPriceAlert] = useState(null);
   const [isSavingAlert, setIsSavingAlert] = useState(false);
   const [savedSearchDone, setSavedSearchDone] = useState(false);
@@ -556,14 +555,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     featureService.getMyPriceAlerts(currentUser.id).then((alerts) => {
       if (!active) return;
       const match = (alerts || []).find((a) => String(a.listing_id) === String(product.id));
-      if (match) {
-        setExistingPriceAlert(match);
-        setPriceAlertTarget(String(match.target_price));
-      } else {
-        setExistingPriceAlert(null);
-        const suggested = Math.max(10, Math.round((Number(product.price) || 100) * 0.8));
-        setPriceAlertTarget((prev) => prev || String(suggested));
-      }
+      setExistingPriceAlert(match || null);
     }).catch(() => {});
     return () => { active = false; };
   }, [currentUser?.id, product?.id, product?.price, isOwner]);
@@ -1026,46 +1018,38 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   };
 
-  const handleSavePriceAlert = async (e) => {
-    e?.preventDefault?.();
-    if (!product) return;
+  const handleTogglePriceAlert = async () => {
+    if (!product || isSavingAlert) return;
     if (!currentUser) {
       openAuthModal(window.location.pathname);
       return;
     }
-    const numeric = Math.floor(Number(priceAlertTarget));
-    if (!Number.isFinite(numeric) || numeric <= 0) {
-      showToast('Enter a valid target price in ₹.');
-      return;
-    }
-    if (numeric >= Number(product.price)) {
-      showToast(`Target price should be below the current ₹${Number(product.price).toLocaleString('en-IN')} price.`);
-      return;
-    }
-    setIsSavingAlert(true);
-    try {
-      const res = await featureService.upsertPriceAlert(currentUser.id, product.id, numeric);
-      if (res.success) {
-        setExistingPriceAlert(res.data || { listing_id: product.id, target_price: numeric });
-        showToast(`Price-drop alert active! We'll alert you if price reaches ₹${numeric.toLocaleString('en-IN')} or lower.`);
-      } else {
-        showToast(res.error || 'Could not save price alert.');
-      }
-    } finally {
-      setIsSavingAlert(false);
-    }
-  };
 
-  const handleRemovePriceAlert = async () => {
-    if (!currentUser?.id || !product?.id || isSavingAlert) return;
     setIsSavingAlert(true);
     try {
-      const res = await featureService.removePriceAlert(currentUser.id, product.id);
+      if (existingPriceAlert) {
+        const res = await featureService.removePriceAlert(currentUser.id, product.id);
+        if (res.success) {
+          setExistingPriceAlert(null);
+          showToast('Price-drop alert turned off.');
+        } else {
+          showToast(res.error || 'Could not remove price alert.');
+        }
+        return;
+      }
+
+      const currentPrice = Math.floor(Number(product.price) || 0);
+      if (currentPrice <= 1) {
+        showToast('Listing is already at minimum price.');
+        return;
+      }
+      const dropThreshold = currentPrice - 1;
+      const res = await featureService.upsertPriceAlert(currentUser.id, product.id, dropThreshold);
       if (res.success) {
-        setExistingPriceAlert(null);
-        showToast('Price-drop alert removed.');
+        setExistingPriceAlert(res.data || { listing_id: product.id, target_price: dropThreshold });
+        showToast("Alert set! We'll notify you if the price goes down.");
       } else {
-        showToast(res.error || 'Could not remove price alert.');
+        showToast(res.error || 'Could not set price alert.');
       }
     } finally {
       setIsSavingAlert(false);
@@ -2362,57 +2346,27 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 )}
               </div>
 
-              {/* Price-Drop Budget Alert Box (Buyers on Available Items) */}
+              {/* Simple Price-Drop Alert Button (Buyers on Available Items) */}
               {!isOwner && !isSold && isSupabaseConfigured && (
-                <form
-                  onSubmit={handleSavePriceAlert}
-                  className="mt-3 p-3 rounded-xl bg-[#171914] border border-white/10 space-y-2"
+                <button
+                  type="button"
+                  disabled={isSavingAlert}
+                  onClick={handleTogglePriceAlert}
+                  className={`mt-3 w-full py-2.5 px-4 rounded-xl text-xs font-semibold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 border disabled:opacity-50 ${
+                    existingPriceAlert
+                      ? 'bg-[#70D100]/15 hover:bg-[#70D100]/20 text-[#70D100] border-[#70D100]/45'
+                      : 'bg-[#171914] hover:bg-white/10 text-white/85 border-white/15'
+                  }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-white/85 flex items-center gap-1.5">
-                      <span className="text-[#70D100]">📉</span>
-                      <span>Price-Drop Alert</span>
-                    </span>
-                    {existingPriceAlert && (
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30">
-                        Active ≤ ₹{Number(existingPriceAlert.target_price).toLocaleString('en-IN')}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-white/45">₹</span>
-                      <input
-                        type="number"
-                        min="1"
-                        max={Math.max(1, Number(product?.price) || 999999)}
-                        value={priceAlertTarget}
-                        onChange={(e) => setPriceAlertTarget(e.target.value)}
-                        placeholder="Budget (e.g. 550)"
-                        aria-label="Target budget price in rupees"
-                        className="w-full bg-black border border-white/15 rounded-lg pl-6 pr-2.5 py-1.5 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#70D100]"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={isSavingAlert}
-                      className="px-3 py-1.5 rounded-lg bg-[#70D100] text-black text-[11px] font-bold uppercase tracking-wider hover:bg-[#5fb300] transition-colors shrink-0 cursor-pointer disabled:opacity-50"
-                    >
-                      {isSavingAlert ? 'Saving…' : existingPriceAlert ? 'Update' : 'Set Alert'}
-                    </button>
-                    {existingPriceAlert && (
-                      <button
-                        type="button"
-                        disabled={isSavingAlert}
-                        onClick={handleRemovePriceAlert}
-                        className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-red-500/20 text-white/60 hover:text-red-300 border border-white/10 text-[11px] font-medium transition-colors cursor-pointer"
-                        title="Remove price-drop alert"
-                      >
-                        Off
-                      </button>
-                    )}
-                  </div>
-                </form>
+                  <span>🔔</span>
+                  <span>
+                    {isSavingAlert
+                      ? 'Saving…'
+                      : existingPriceAlert
+                        ? 'Alert Set When Price Goes Down ✓'
+                        : 'Set Alert When Price Goes Down'}
+                  </span>
+                </button>
               )}
 
               {/* Semester / Move-out Bundle Contents */}

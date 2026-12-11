@@ -1462,7 +1462,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                   {targetListing?.title || 'Tracked Listing'}
                                 </div>
                                 <div className="text-[11px] text-white/60 mt-0.5 flex items-center gap-2 flex-wrap">
-                                  <span className="text-[#70D100] font-semibold">Alert at ≤ ₹{Number(alert.target_price).toLocaleString('en-IN')}</span>
+                                  <span className="text-[#70D100] font-semibold">Alerts when price drops</span>
                                   {targetListing?.price !== undefined && (
                                     <span>• Now ₹{Number(targetListing.price).toLocaleString('en-IN')}</span>
                                   )}
