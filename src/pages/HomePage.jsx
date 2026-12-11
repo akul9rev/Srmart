@@ -606,7 +606,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         >
           <img 
             alt="LED Matrix pattern" 
-            src="/images/led-matrix.png" 
+            src="/images/led-matrix.png"
+            loading="eager"
+            decoding="sync"
+            fetchPriority="high"
             className="w-full h-full object-cover scale-y-[-1]" 
           />
         </div>
@@ -618,6 +621,8 @@ export default function HomePage({ onNavigate, scrollToSection }) {
               <img
                 src="/images/logo-icon.png?v=restore-2"
                 alt="SRMART Logo"
+                loading="eager"
+                decoding="sync"
                 className="w-7 h-7 object-contain"
               />
               <span className="font-unica text-2xl leading-none text-black tracking-wider uppercase font-normal">
@@ -857,6 +862,9 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           <img
             alt="LED matrix pattern background"
             src="/images/led-matrix.png"
+            loading="eager"
+            decoding="sync"
+            fetchPriority="high"
             className="w-full h-full object-cover"
           />
         </div>

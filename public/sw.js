@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v383';
+const CACHE_NAME = 'srmart-cache-v384';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -113,6 +113,10 @@ const PRECACHE_ASSETS = [
   '/favicon.svg?v=restore-2',
   '/fonts/Supreme_Variable-s.p.129lh6-72dinr.woff2',
   '/fonts/56b70b6a2323ee6e-s.p.3j93zs7wynxgq.woff2',
+  '/images/led-matrix.png',
+  '/images/hand-left.png',
+  '/images/hand-right.png',
+  '/images/sphere.png',
   '/images/logo-icon.png',
   '/images/logo-icon.png?v=restore-2',
   '/images/logo-icon-white.png',
@@ -332,25 +336,38 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 7. For other static assets (images, fonts, icons): Network-First, falling back to cache when offline
-  event.respondWith(
-    fetch(event.request)
-      .then((networkResponse) => {
-        if (
-          networkResponse &&
-          networkResponse.status === 200 &&
-          (url.pathname.startsWith('/images/') ||
-            url.pathname.startsWith('/fonts/') ||
-            url.pathname === '/favicon.ico')
-        ) {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache).catch(() => {});
-          }).catch(() => {});
+  // 7. Cache-First (Stale-While-Revalidate) for static UI assets (/images/, /fonts/, icons) so reload renders backgrounds instantly
+  if (
+    url.pathname.startsWith('/images/') ||
+    url.pathname.startsWith('/fonts/') ||
+    url.pathname === '/favicon.ico'
+  ) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        const networkPromise = fetch(event.request)
+          .then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200) {
+              cache.put(event.request, networkResponse.clone()).catch(() => {});
+            }
+            return networkResponse;
+          })
+          .catch(() => null);
+
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
         }
-        return networkResponse;
+        const net = await networkPromise;
+        return net || new Response('', { status: 404 });
       })
-      .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // 8. Fallback for remaining same-origin GET assets
+  event.respondWith(
+    fetch(event.request).catch(() => caches.match(event.request))
   );
 });
 
