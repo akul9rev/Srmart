@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v382';
+const CACHE_NAME = 'srmart-cache-v383';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -158,31 +158,6 @@ self.addEventListener('install', (event) => {
           }
         })
       );
-
-      // Extract & precache Vite-bundled /assets/*.js and /assets/*.css from /index.html so offline launch never breaks after updates
-      try {
-        const indexRes = await cache.match('/index.html');
-        if (indexRes) {
-          const htmlText = await indexRes.clone().text();
-          const assetMatches = htmlText.match(/\/assets\/[A-Za-z0-9_.\-/]+/g) || [];
-          const uniqueAssets = Array.from(new Set(assetMatches));
-          await Promise.all(
-            uniqueAssets.map(async (assetPath) => {
-              try {
-                const assetRes = await fetch(new Request(assetPath, { cache: 'no-cache' }));
-                const contentType = (assetRes.headers.get('content-type') || '').toLowerCase();
-                if (assetRes && assetRes.status === 200 && !contentType.includes('text/html')) {
-                  await cache.put(assetPath, assetRes);
-                }
-              } catch (assetErr) {
-                console.warn(`[SW] Bundle precache notice for ${assetPath}:`, assetErr.message || assetErr);
-              }
-            })
-          );
-        }
-      } catch (parseErr) {
-        console.warn('[SW] Index bundle discovery notice:', parseErr.message || parseErr);
-      }
     }).then(() => self.skipWaiting())
   );
 });
@@ -283,7 +258,7 @@ self.addEventListener('fetch', (event) => {
         const isOffline = typeof self.navigator !== 'undefined' && self.navigator.onLine === false;
         if (!isOffline) {
           const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const timeoutId = controller ? setTimeout(() => controller.abort(), 3000) : null;
+          const timeoutId = controller ? setTimeout(() => controller.abort(), 6000) : null;
           try {
             // Bypasses browser HTTP disk cache completely so Ctrl+R always gets freshest index.html and Vite bundle hashes
             const networkResponse = await fetch(event.request.url, {
@@ -331,7 +306,7 @@ self.addEventListener('fetch', (event) => {
         if (cached) return cached;
 
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timeoutId = controller ? setTimeout(() => controller.abort(), 5000) : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
         try {
           const networkResponse = await fetch(event.request, {
             signal: controller ? controller.signal : undefined
@@ -342,7 +317,9 @@ self.addEventListener('fetch', (event) => {
           if (networkResponse && networkResponse.status === 200 && !contentType.includes('text/html')) {
             cache.put(event.request, networkResponse.clone()).catch(() => {});
           }
-          if (contentType.includes('text/html')) {
+          if (contentType.includes('text/html') || networkResponse.status === 404) {
+            cache.delete('/index.html').catch(() => {});
+            cache.delete('/').catch(() => {});
             return new Response('Stale asset', { status: 404 });
           }
           return networkResponse;

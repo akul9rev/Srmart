@@ -47,6 +47,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   </React.StrictMode>,
 )
 
+try {
+  sessionStorage.removeItem('srmart_boot_script_recover');
+} catch {}
+
 // In development, ensure stale service workers or caches do not hijack requests
 if ('serviceWorker' in navigator && import.meta.env.DEV) {
   navigator.serviceWorker.getRegistrations().then((registrations) => {

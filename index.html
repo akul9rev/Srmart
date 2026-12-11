@@ -356,7 +356,7 @@
                   '</div>' +
                   '<h1 style="font-size:20px;font-weight:700;margin:0 0 8px 0;">' + title + '</h1>' +
                   '<p style="font-size:13px;line-height:1.55;color:rgba(255,255,255,0.68);margin:0 0 22px 0;">' + subtitle + '</p>' +
-                  '<button type="button" onclick="window.location.reload()" style="width:100%;padding:12px 20px;border:none;border-radius:9999px;background:#70D100;color:#000000;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;">Try Again</button>' +
+                  '<button type="button" onclick="(function(){try{if(window.caches){caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n.indexOf(\'srmart-cache\')===0;}).map(function(n){return caches.delete(n);}));}).finally(function(){window.location.reload();});return;}}catch(e){}window.location.reload();})()" style="width:100%;padding:12px 20px;border:none;border-radius:9999px;background:#70D100;color:#000000;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;">Try Again</button>' +
                 '</div>' +
               '</div>';
             window.addEventListener('online', function () {
@@ -366,6 +366,22 @@
 
           window.addEventListener('error', function(e) {
             if (e && e.target && e.target.tagName === 'SCRIPT' && e.target.type === 'module') {
+              var isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+              var recovered = false;
+              try {
+                recovered = sessionStorage.getItem('srmart_boot_script_recover') === '1';
+                if (!isOffline && !recovered) {
+                  sessionStorage.setItem('srmart_boot_script_recover', '1');
+                  if (window.caches) {
+                    caches.keys().then(function(keys) {
+                      return Promise.all(keys.filter(function(n) { return n.indexOf('srmart-cache') === 0; }).map(function(n) { return caches.delete(n); }));
+                    }).finally(function() { window.location.reload(); });
+                    return;
+                  }
+                  window.location.reload();
+                  return;
+                }
+              } catch (err) {}
               setTimeout(showOfflineBootFallback, 150);
             }
           }, true);
@@ -376,7 +392,7 @@
             if (root && root.childElementCount === 0) {
               showOfflineBootFallback();
             }
-          }, (typeof navigator !== 'undefined' && navigator.onLine === false) ? 2500 : 8000);
+          }, (typeof navigator !== 'undefined' && navigator.onLine === false) ? 2500 : 16000);
         })();
       </script>
     <noscript>
