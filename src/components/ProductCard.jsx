@@ -174,8 +174,8 @@ function ProductCardComponent({
   const hasUrgentBoost = Boolean(boostInfo.hasActiveUrgent && !isUnavailable);
   const isHomeShowcase = surface === 'home';
 
-  // Home showcase: Spotlight (including Spotlight Extended + Urgent) retains gold treatment.
-  // Browse / regular feeds: Spotlight-only uses the regular charcoal card; Urgent (or Spotlight Extended + Urgent) uses deep plum + raspberry border.
+  // Home showcase: Spotlight (including Spotlight Extended + Urgent) retains gold Spotlight badge & frame.
+  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses the distinctive warm gold Urgent card; Spotlight-only uses regular charcoal.
   const showHomeSpotlight = Boolean(isHomeShowcase && isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && (!isHomeShowcase || !isSpotlightTier));
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
@@ -200,7 +200,7 @@ function ProductCardComponent({
 
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
     showUrgentCard
-      ? 'bg-[#291720] border border-[#6E3B50] shadow-lg'
+      ? 'bg-gradient-to-b from-[#211c11] via-[#19160f] to-[#14130e] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(253,224,71,0.35),0_8px_28px_rgba(245,158,11,0.18)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.5),0_14px_36px_rgba(245,158,11,0.28)]'
       : showHomeSpotlight
         ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
         : showLegacyQuick
@@ -210,22 +210,25 @@ function ProductCardComponent({
 
   const cardInner = (
     <>
-      {/* Radial Ambient Glow on Hover (disabled on Urgent to keep feed effect static) */}
-      {!showUrgentCard && (
-        <div 
-          className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-          style={{
-            background: showHomeSpotlight
-              ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.14) 0%, transparent 65%)'
-              : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
-          }}
-        />
+      {/* Top Golden Accent Bar for Urgent Cards */}
+      {showUrgentCard && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-amber-500/35 via-amber-300 to-amber-500/35 z-20" />
       )}
+
+      {/* Radial Ambient Glow on Hover */}
+      <div 
+        className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
+        style={{
+          background: (showHomeSpotlight || showUrgentCard)
+            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.14) 0%, transparent 65%)'
+            : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
+        }}
+      />
 
       <div className={`relative z-10 ${previewOnly ? 'space-y-2' : 'space-y-2 md:space-y-3.5'}`}>
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
         <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] border ${
-          showHomeSpotlight ? 'border-amber-400/40' : 'border-white/10'
+          (showHomeSpotlight || showUrgentCard) ? 'border-amber-400/45' : 'border-white/10'
         }`}>
           <img
             src={displayImage || '/images/placeholder.svg'}
@@ -258,26 +261,30 @@ function ProductCardComponent({
             </div>
           )}
 
-          {/* Photo Boost Badge (Home Showcase Spotlight or legacy active Quick Boost only — Urgent keeps photo clean) */}
-          {(showHomeSpotlight || showLegacyQuick) && (
+          {/* Photo Boost Badge (Home Showcase Spotlight, Browse Urgent, or legacy active Quick Boost) */}
+          {(showHomeSpotlight || showUrgentCard || showLegacyQuick) && (
             <div className="absolute top-2 left-2 md:top-3 md:left-3 z-20 flex flex-wrap items-center gap-1 pointer-events-none select-none max-w-[calc(100%-3rem)]">
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${
                   showHomeSpotlight
                     ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
-                    : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
+                    : showUrgentCard
+                      ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border border-amber-200/80 shadow-[0_4px_16px_rgba(245,158,11,0.45)]'
+                      : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
                 }`}
               >
                 {showHomeSpotlight ? (
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
                     <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
                   </svg>
+                ) : showUrgentCard ? (
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse shrink-0" aria-hidden="true" />
                 ) : (
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
                     <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                   </svg>
                 )}
-                <span>{showHomeSpotlight ? 'Spotlight' : 'Boosted'}</span>
+                <span>{showHomeSpotlight ? 'Spotlight' : showUrgentCard ? 'Urgent' : 'Boosted'}</span>
               </span>
             </div>
           )}
@@ -311,19 +318,12 @@ function ProductCardComponent({
           )}
         </div>
 
-        {/* Category, Urgent inline text, & Condition Header */}
-        <div className="flex items-center justify-between gap-1.5 text-[10px] md:text-xs uppercase tracking-wider font-unica pt-0.5 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <span className="text-[#70D100] font-medium tracking-widest truncate">
-              {product.category === 'Textbooks & Notes' ? 'Books' : product.category}
-            </span>
-            {showUrgentCard && (
-              <span className="text-[#F48FB1] font-sans font-semibold tracking-normal normal-case shrink-0">
-                Urgent
-              </span>
-            )}
-          </div>
-          <span className="text-white/60 normal-case tracking-normal truncate font-sans shrink-0 max-w-[42%]">
+        {/* Category & Condition Header */}
+        <div className="flex items-center justify-between gap-1 text-[10px] md:text-xs uppercase tracking-wider font-unica pt-0.5">
+          <span className="text-[#70D100] font-medium tracking-widest truncate">
+            {product.category === 'Textbooks & Notes' ? 'Books' : product.category}
+          </span>
+          <span className="text-white/60 normal-case tracking-normal truncate font-sans">
             • {product.condition}
           </span>
         </div>
