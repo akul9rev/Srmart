@@ -31,6 +31,8 @@ export async function onRequestPost(context) {
   }
 
   const listingId = String(body?.listingId || '').trim();
+  const offset = Math.max(0, Math.floor(Number(body?.offset) || 0));
+  const BATCH_SIZE = 40;
   if (!UUID_REGEX.test(listingId)) {
     return jsonResponse({ error: 'Valid listingId required' }, 400);
   }
@@ -62,13 +64,13 @@ export async function onRequestPost(context) {
     }
 
     if (listing.status !== 'available' || !Number.isFinite(Number(listing.price))) {
-      return jsonResponse({ ok: true, notified: 0 }, 200);
+      return jsonResponse({ ok: true, notified: 0, hasMore: false }, 200);
     }
 
     const currentPrice = Math.round(Number(listing.price));
 
     const alertsRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/saved_price_alerts?select=id,user_id,target_price,last_notified_price&listing_id=eq.${listingId}&target_price=gte.${currentPrice}&limit=50`,
+      `${supabaseHost}/rest/v1/saved_price_alerts?select=id,user_id,target_price,last_notified_price&listing_id=eq.${listingId}&target_price=gte.${currentPrice}&order=id.asc&limit=400`,
       {
         method: 'GET',
         headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -82,26 +84,30 @@ export async function onRequestPost(context) {
     );
 
     if (matchingAlerts.length === 0) {
-      return jsonResponse({ ok: true, notified: 0 }, 200);
+      return jsonResponse({ ok: true, notified: 0, hasMore: false }, 200);
     }
 
-    const targetUserIds = Array.from(new Set(matchingAlerts.map((a) => a.user_id).filter(Boolean)));
-    const userIdFilter = targetUserIds.map((id) => `"${id}"`).join(',');
+    const targetUserIds = Array.from(new Set(matchingAlerts.map((a) => a.user_id).filter(Boolean))).slice(0, 200);
     const subsRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/push_subscriptions?select=id,user_id,endpoint,p256dh,auth&user_id=in.(${encodeURIComponent(targetUserIds.join(','))})&limit=100`,
+      `${supabaseHost}/rest/v1/push_subscriptions?select=id,user_id,endpoint,p256dh,auth&user_id=in.(${encodeURIComponent(targetUserIds.join(','))})&order=id.asc&limit=400`,
       {
         method: 'GET',
         headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
       }
     );
-    const subs = subsRes.ok ? await subsRes.json().catch(() => []) : [];
+    const allSubs = subsRes.ok ? await subsRes.json().catch(() => []) : [];
+    const subsList = Array.isArray(allSubs) ? allSubs : [];
+    const subsBatch = subsList.slice(offset, offset + BATCH_SIZE);
+    const nextOffset = offset + subsBatch.length;
+    const hasMore = nextOffset < subsList.length;
+
     const itemSlug = listing.slug || listing.id;
     const itemTitle = String(listing.title || 'Saved item').slice(0, 60);
 
     let sent = 0;
-    if (Array.isArray(subs) && subs.length > 0) {
+    if (subsBatch.length > 0) {
       const dispatchRes = await dispatchPushToSubscriptions({
-        subs,
+        subs: subsBatch,
         payloadObj: {
           title: `Price Drop Alert · ₹${currentPrice.toLocaleString('en-IN')}`,
           body: `${itemTitle} hit your budget! Tap to grab it on SRMART.`,
@@ -117,24 +123,29 @@ export async function onRequestPost(context) {
       sent = dispatchRes.sent;
     }
 
-    // Mark alerts as notified at this price so repeated saves don't double-notify
-    const alertIds = matchingAlerts.map((a) => a.id).filter((id) => UUID_REGEX.test(String(id)));
-    if (alertIds.length > 0) {
-      fetchWithTimeout(
-        `${supabaseHost}/rest/v1/saved_price_alerts?id=in.(${alertIds.join(',')})`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: serviceRoleKey,
-            Authorization: `Bearer ${serviceRoleKey}`,
-          },
-          body: JSON.stringify({ last_notified_price: currentPrice }),
-        }
-      ).catch(() => {});
+    // Mark alerts as notified once final batch finishes so repeated saves don't double-notify
+    if (!hasMore) {
+      const alertIds = matchingAlerts.map((a) => a.id).filter((id) => UUID_REGEX.test(String(id)));
+      if (alertIds.length > 0) {
+        fetchWithTimeout(
+          `${supabaseHost}/rest/v1/saved_price_alerts?id=in.(${alertIds.join(',')})`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+            },
+            body: JSON.stringify({ last_notified_price: currentPrice }),
+          }
+        ).catch(() => {});
+      }
     }
 
-    return jsonResponse({ ok: true, matched: matchingAlerts.length, sent }, 200);
+    return jsonResponse(
+      { ok: true, matched: matchingAlerts.length, sent, totalDevices: subsList.length, nextOffset, hasMore },
+      200
+    );
   } catch (err) {
     console.error('[PUSH] Price drop error:', err?.message || err);
     return jsonResponse({ error: 'Price drop dispatch failed' }, 500);

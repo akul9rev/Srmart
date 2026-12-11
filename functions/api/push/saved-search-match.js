@@ -31,6 +31,8 @@ export async function onRequestPost(context) {
   }
 
   const listingId = String(body?.listingId || '').trim();
+  const offset = Math.max(0, Math.floor(Number(body?.offset) || 0));
+  const BATCH_SIZE = 40;
   if (!UUID_REGEX.test(listingId)) {
     return jsonResponse({ error: 'Valid listingId required' }, 400);
   }
@@ -61,12 +63,12 @@ export async function onRequestPost(context) {
       return jsonResponse({ error: 'Forbidden' }, 403);
     }
     if (listing.status !== 'available') {
-      return jsonResponse({ ok: true, notified: 0 }, 200);
+      return jsonResponse({ ok: true, notified: 0, hasMore: false }, 200);
     }
 
     const catEncoded = encodeURIComponent(String(listing.category || 'All'));
     const searchesRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/saved_searches?select=id,user_id,query,category,max_price&or=(category.eq.All,category.eq.${catEncoded})&order=created_at.desc&limit=80`,
+      `${supabaseHost}/rest/v1/saved_searches?select=id,user_id,query,category,max_price&or=(category.eq.All,category.eq.${catEncoded})&order=created_at.desc&limit=400`,
       {
         method: 'GET',
         headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -93,41 +95,51 @@ export async function onRequestPost(context) {
           })
           .map((s) => s.user_id)
       )
-    ).slice(0, 30);
+    ).slice(0, 200);
 
     if (matchedUserIds.length === 0) {
-      return jsonResponse({ ok: true, sent: 0 }, 200);
+      return jsonResponse({ ok: true, sent: 0, hasMore: false }, 200);
     }
 
     const subsRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/push_subscriptions?select=id,endpoint,p256dh,auth&user_id=in.(${encodeURIComponent(matchedUserIds.join(','))})&limit=80`,
+      `${supabaseHost}/rest/v1/push_subscriptions?select=id,endpoint,p256dh,auth&user_id=in.(${encodeURIComponent(matchedUserIds.join(','))})&order=id.asc&limit=400`,
       {
         method: 'GET',
         headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
       }
     );
-    const subs = subsRes.ok ? await subsRes.json().catch(() => []) : [];
-    if (!Array.isArray(subs) || subs.length === 0) {
-      return jsonResponse({ ok: true, sent: 0 }, 200);
+    const allSubs = subsRes.ok ? await subsRes.json().catch(() => []) : [];
+    const subsList = Array.isArray(allSubs) ? allSubs : [];
+    if (subsList.length === 0) {
+      return jsonResponse({ ok: true, sent: 0, hasMore: false }, 200);
     }
 
-    const itemSlug = listing.slug || listing.id;
-    const result = await dispatchPushToSubscriptions({
-      subs,
-      payloadObj: {
-        title: `New Match Found · ₹${itemPrice.toLocaleString('en-IN')}`,
-        body: `${String(listing.title || 'New item').slice(0, 60)} matches your saved search.`,
-        url: `/product/${encodeURIComponent(itemSlug)}`,
-        tag: `srmart-search-${listingId}`,
-      },
-      vapidPublicKey,
-      vapidPrivateKey,
-      vapidSubject: String(env.VAPID_SUBJECT || 'mailto:support@srmart.pages.dev').trim(),
-      supabaseHost,
-      serviceRoleKey,
-    });
+    const subsBatch = subsList.slice(offset, offset + BATCH_SIZE);
+    const nextOffset = offset + subsBatch.length;
+    const hasMore = nextOffset < subsList.length;
 
-    return jsonResponse({ ok: true, ...result }, 200);
+    const itemSlug = listing.slug || listing.id;
+    const result = subsBatch.length > 0
+      ? await dispatchPushToSubscriptions({
+          subs: subsBatch,
+          payloadObj: {
+            title: `New Match Found · ₹${itemPrice.toLocaleString('en-IN')}`,
+            body: `${String(listing.title || 'New item').slice(0, 60)} matches your saved search.`,
+            url: `/product/${encodeURIComponent(itemSlug)}`,
+            tag: `srmart-search-${listingId}`,
+          },
+          vapidPublicKey,
+          vapidPrivateKey,
+          vapidSubject: String(env.VAPID_SUBJECT || 'mailto:support@srmart.pages.dev').trim(),
+          supabaseHost,
+          serviceRoleKey,
+        })
+      : { sent: 0, attempted: 0 };
+
+    return jsonResponse(
+      { ok: true, ...result, totalDevices: subsList.length, nextOffset, hasMore },
+      200
+    );
   } catch (err) {
     console.error('[PUSH] Saved search match error:', err?.message || err);
     return jsonResponse({ error: 'Saved search match dispatch failed' }, 500);

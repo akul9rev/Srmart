@@ -3125,10 +3125,16 @@ export function MarketplaceProvider({ children }) {
       refreshListings(true).catch(() => { });
     };
 
+    const isFeedRoute = () => {
+      if (typeof window === 'undefined') return true;
+      const p = String(window.location.pathname || '/').replace(/\/+$/, '') || '/';
+      return p === '/' || p === '/browse';
+    };
+
     const setupMarketplaceChannel = async () => {
       // Conserve Supabase Realtime concurrent WebSocket limits for 10,000 students:
-      // Unauthenticated visitors do not need persistent WebSockets; they receive near-instant updates (<5s) via Cloudflare Edge feed-pulse.
-      if (!currentUser?.id && !lastSyncedUserRef.current) {
+      // Unauthenticated visitors and non-feed routes (e.g. /publish, /myspace, /product/*) do not hold a feed WebSocket.
+      if ((!currentUser?.id && !lastSyncedUserRef.current) || !isFeedRoute()) {
         return;
       }
       try {
@@ -3652,9 +3658,24 @@ export function MarketplaceProvider({ children }) {
       listingsChannelRef.current = channel;
     };
 
-    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+    if ((typeof document === 'undefined' || document.visibilityState === 'visible') && isFeedRoute()) {
       setupMarketplaceChannel();
     }
+
+    const handleRouteSwitch = () => {
+      if (!isFeedRoute()) {
+        clearTimeout(reconnectTimer);
+        if (listingsChannelRef.current) {
+          try { supabase.removeChannel(listingsChannelRef.current); } catch (e) { }
+          listingsChannelRef.current = null;
+          isSubscribed = false;
+          isListingsSubscribedRef.current = false;
+        }
+      } else if ((!isSubscribed || !listingsChannelRef.current) && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+        setupMarketplaceChannel();
+      }
+    };
+    window.addEventListener('popstate', handleRouteSwitch);
 
     let lastFocusSyncTime = 0;
     let hiddenDisconnectTimer = null;
@@ -3674,12 +3695,13 @@ export function MarketplaceProvider({ children }) {
       } else if (document.visibilityState === 'visible') {
         clearTimeout(hiddenDisconnectTimer);
         const hiddenDuration = lastHiddenTime > 0 ? Date.now() - lastHiddenTime : 0;
-        if (!isSubscribed || !listingsChannelRef.current) {
+        if (isFeedRoute() && (!isSubscribed || !listingsChannelRef.current)) {
           setupMarketplaceChannel();
         }
+        if (!isFeedRoute()) return;
         // Query the ultra-lightweight 65-byte Cloudflare Edge feed-pulse.
         // If nothing changed on campus, 0 bytes are billed to Supabase!
-        const staleThreshold = isSubscribed ? 180000 : 45000;
+        const staleThreshold = isSubscribed ? 180000 : 60000;
         if (hiddenDuration > staleThreshold || !isSubscribed) {
           lastFocusSyncTime = Date.now();
           listingService.getFeedPulse().then((pulse) => {
@@ -3709,11 +3731,19 @@ export function MarketplaceProvider({ children }) {
 
     const handleWindowFocus = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        if (!isFeedRoute()) {
+          if (listingsChannelRef.current) {
+            try { supabase.removeChannel(listingsChannelRef.current); } catch (e) { }
+            listingsChannelRef.current = null;
+            isSubscribed = false;
+          }
+          return;
+        }
         if (!isSubscribed || !listingsChannelRef.current) {
           setupMarketplaceChannel();
         }
         const now = Date.now();
-        const focusThreshold = isSubscribed ? 180000 : 45000;
+        const focusThreshold = isSubscribed ? 180000 : 60000;
         if (now - lastFocusSyncTime > focusThreshold) {
           lastFocusSyncTime = now;
           listingService.getFeedPulse().then((pulse) => {
@@ -3740,16 +3770,24 @@ export function MarketplaceProvider({ children }) {
     window.addEventListener('focus', handleWindowFocus);
 
     // Global Shared Edge Pulse Check for >200 Concurrent Users / Disconnected Sockets:
-    // - Healthy WebSocket: 90s background safety check (WebSocket pushes all events instantly)
-    // - Disconnected WebSocket (>200 free tier users or mobile network drops): 3.5s near real-time pulse check (< 3s latency)
-    // - Hits Cloudflare Edge /api/feed-pulse which coalesces all 10,000 campus users into ONE query every 3s.
-    // - ZERO PostgREST queries or egress if pulse hasn't changed!
+    // - Only runs on / and /browse to protect Cloudflare's 100k/day free Function quota
+    // - Healthy WebSocket: 180s background safety check
+    // - Disconnected WebSocket (>200 free tier users or mobile network drops): 45s pulse check
     let lastPulseCheckTime = 0;
     const heartbeatTimer = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (!isFeedRoute()) {
+        if (listingsChannelRef.current) {
+          try { supabase.removeChannel(listingsChannelRef.current); } catch (e) { }
+          listingsChannelRef.current = null;
+          isSubscribed = false;
+          isListingsSubscribedRef.current = false;
+        }
+        return;
+      }
       const now = Date.now();
-      const pulseThreshold = isSubscribed ? 120000 : 12000;
+      const pulseThreshold = isSubscribed ? 180000 : 45000;
       if (now - lastPulseCheckTime < pulseThreshold) return;
       lastPulseCheckTime = now;
 
@@ -3772,7 +3810,7 @@ export function MarketplaceProvider({ children }) {
           refreshListings(true).catch(() => { });
         }
       } catch (e) { }
-    }, 2000);
+    }, 5000);
 
     return () => {
       clearTimeout(reconnectTimer);
@@ -3780,6 +3818,7 @@ export function MarketplaceProvider({ children }) {
       clearInterval(heartbeatTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('popstate', handleRouteSwitch);
       try {
         if (channel) supabase.removeChannel(channel);
       } catch (e) { }

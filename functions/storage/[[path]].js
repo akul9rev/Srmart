@@ -102,9 +102,9 @@ export async function onRequest(context) {
       });
     }
 
-    // Add strong edge caching (1 year) and clean browser caching (7 days)
+    // Add strong edge caching (1 year) and long-lived immutable browser caching (30 days) to conserve Function hits
     const newHeaders = new Headers(originResponse.headers);
-    newHeaders.set('Cache-Control', 'public, max-age=604800, s-maxage=31536000, stale-while-revalidate=86400');
+    newHeaders.set('Cache-Control', 'public, max-age=2592000, s-maxage=31536000, immutable, stale-while-revalidate=86400');
     newHeaders.set('CDN-Cache-Control', 'max-age=31536000');
     newHeaders.set('Cloudflare-CDN-Cache-Control', 'max-age=31536000');
     newHeaders.set('Access-Control-Allow-Origin', '*');

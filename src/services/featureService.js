@@ -22,41 +22,49 @@ export const featureService = {
 
   async upsertPriceAlert(userId, listingId, targetPrice) {
     if (!isSupabaseConfigured || !userId || !isUUID(String(userId)) || !isUUID(String(listingId))) {
-      throw new Error('Please sign in to set a price alert.');
+      return { success: false, error: 'Please sign in to set a price alert.' };
     }
     const cleanPrice = Math.round(Number(targetPrice));
     if (!Number.isFinite(cleanPrice) || cleanPrice <= 0) {
-      throw new Error('Please enter a valid target budget above ₹0.');
+      return { success: false, error: 'Please enter a valid target budget above ₹0.' };
     }
 
-    const { data, error } = await supabase
-      .from('saved_price_alerts')
-      .upsert(
-        {
-          user_id: userId,
-          listing_id: listingId,
-          target_price: cleanPrice,
-        },
-        { onConflict: 'user_id,listing_id' }
-      )
-      .select('id, listing_id, target_price, last_notified_price, created_at')
-      .single();
+    try {
+      const { data, error } = await supabase
+        .from('saved_price_alerts')
+        .upsert(
+          {
+            user_id: userId,
+            listing_id: listingId,
+            target_price: cleanPrice,
+          },
+          { onConflict: 'user_id,listing_id' }
+        )
+        .select('id, listing_id, target_price, last_notified_price, created_at')
+        .single();
 
-    if (error) throw error;
-    return data;
+      if (error) return { success: false, error: error.message || 'Could not save price alert.' };
+      return { success: true, data };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Could not save price alert.' };
+    }
   },
 
   async removePriceAlert(userId, listingId) {
     if (!isSupabaseConfigured || !userId || !isUUID(String(userId)) || !isUUID(String(listingId))) {
-      return false;
+      return { success: false, error: 'Invalid alert request.' };
     }
-    const { error } = await supabase
-      .from('saved_price_alerts')
-      .delete()
-      .eq('user_id', userId)
-      .eq('listing_id', listingId);
-    if (error) throw error;
-    return true;
+    try {
+      const { error } = await supabase
+        .from('saved_price_alerts')
+        .delete()
+        .eq('user_id', userId)
+        .eq('listing_id', listingId);
+      if (error) return { success: false, error: error.message || 'Could not remove alert.' };
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Could not remove alert.' };
+    }
   },
 
   async triggerPriceDropPush(listingId) {
@@ -66,15 +74,24 @@ export const featureService = {
       const { data } = await supabase.auth.getSession();
       const token = data?.session?.access_token;
       if (!token) return;
-      await fetch('/api/push/price-drop', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ listingId }),
-        keepalive: true,
-      });
+      let offset = 0;
+      for (let batch = 0; batch < 10; batch += 1) {
+        const res = await fetch('/api/push/price-drop', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ listingId, offset }),
+          keepalive: batch === 0,
+        });
+        if (!res.ok) break;
+        const json = await res.json().catch(() => null);
+        if (!json?.hasMore || !Number.isFinite(json?.nextOffset) || json.nextOffset <= offset) {
+          break;
+        }
+        offset = json.nextOffset;
+      }
     } catch {
       // Best-effort non-blocking
     }
@@ -100,7 +117,7 @@ export const featureService = {
 
   async saveSearchAlert(userId, { query = '', category = 'All', maxPrice = null } = {}) {
     if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) {
-      throw new Error('Please sign in to save searches.');
+      return { success: false, error: 'Please sign in to save searches.' };
     }
     const cleanQuery = String(query || '').trim().slice(0, 80);
     const cleanCategory = String(category || 'All').trim() || 'All';
@@ -109,35 +126,43 @@ export const featureService = {
         ? Math.round(Number(maxPrice))
         : null;
 
-    const { data, error } = await supabase
-      .from('saved_searches')
-      .upsert(
-        {
-          user_id: userId,
-          query: cleanQuery,
-          category: cleanCategory,
-          max_price: cleanMaxPrice,
-        },
-        { onConflict: 'user_id,query,category' }
-      )
-      .select('id, query, category, max_price, created_at')
-      .single();
+    try {
+      const { data, error } = await supabase
+        .from('saved_searches')
+        .upsert(
+          {
+            user_id: userId,
+            query: cleanQuery,
+            category: cleanCategory,
+            max_price: cleanMaxPrice,
+          },
+          { onConflict: 'user_id,query,category' }
+        )
+        .select('id, query, category, max_price, created_at')
+        .single();
 
-    if (error) throw error;
-    return data;
+      if (error) return { success: false, error: error.message || 'Could not save search.' };
+      return { success: true, data };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Could not save search.' };
+    }
   },
 
   async deleteSavedSearch(userId, searchId) {
     if (!isSupabaseConfigured || !userId || !isUUID(String(userId)) || !isUUID(String(searchId))) {
-      return false;
+      return { success: false, error: 'Invalid search ID.' };
     }
-    const { error } = await supabase
-      .from('saved_searches')
-      .delete()
-      .eq('user_id', userId)
-      .eq('id', searchId);
-    if (error) throw error;
-    return true;
+    try {
+      const { error } = await supabase
+        .from('saved_searches')
+        .delete()
+        .eq('user_id', userId)
+        .eq('id', searchId);
+      if (error) return { success: false, error: error.message || 'Could not delete search.' };
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Could not delete search.' };
+    }
   },
 
   async triggerSavedSearchMatchPush(listingId) {
@@ -147,15 +172,24 @@ export const featureService = {
       const { data } = await supabase.auth.getSession();
       const token = data?.session?.access_token;
       if (!token) return;
-      await fetch('/api/push/saved-search-match', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ listingId }),
-        keepalive: true,
-      });
+      let offset = 0;
+      for (let batch = 0; batch < 10; batch += 1) {
+        const res = await fetch('/api/push/saved-search-match', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ listingId, offset }),
+          keepalive: batch === 0,
+        });
+        if (!res.ok) break;
+        const json = await res.json().catch(() => null);
+        if (!json?.hasMore || !Number.isFinite(json?.nextOffset) || json.nextOffset <= offset) {
+          break;
+        }
+        offset = json.nextOffset;
+      }
     } catch {
       // Best-effort non-blocking
     }
@@ -189,63 +223,71 @@ export const featureService = {
     isSeller,
   }) {
     if (!isSupabaseConfigured || !isUUID(String(conversationId)) || !isUUID(String(proposerId))) {
-      throw new Error('Could not save meetup right now.');
+      return { success: false, error: 'Could not save meetup right now.' };
     }
     const safePrice = Math.max(0, Math.round(Number(agreedPrice) || 0));
     const cleanTitle = String(itemTitle || 'Campus Item').trim().slice(0, 160);
     const cleanTime = String(meetupTime || '').trim().slice(0, 80);
     const cleanPickup = String(pickupPoint || '').trim().slice(0, 120);
     if (!cleanTime || !cleanPickup) {
-      throw new Error('Please enter both a meetup time and pickup point.');
+      return { success: false, error: 'Please enter both a meetup time and pickup point.' };
     }
 
-    const { data, error } = await supabase
-      .from('chat_meetups')
-      .upsert(
-        {
-          conversation_id: conversationId,
-          listing_id: isUUID(String(listingId)) ? listingId : null,
-          item_title: cleanTitle,
-          agreed_price: safePrice,
-          meetup_time: cleanTime,
-          pickup_point: cleanPickup,
-          proposed_by: proposerId,
-          accepted_by_buyer: !isSeller,
-          accepted_by_seller: Boolean(isSeller),
-          status: 'proposed',
-        },
-        { onConflict: 'conversation_id' }
-      )
-      .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
-      .single();
+    try {
+      const { data, error } = await supabase
+        .from('chat_meetups')
+        .upsert(
+          {
+            conversation_id: conversationId,
+            listing_id: isUUID(String(listingId)) ? listingId : null,
+            item_title: cleanTitle,
+            agreed_price: safePrice,
+            meetup_time: cleanTime,
+            pickup_point: cleanPickup,
+            proposed_by: proposerId,
+            accepted_by_buyer: !isSeller,
+            accepted_by_seller: Boolean(isSeller),
+            status: 'proposed',
+          },
+          { onConflict: 'conversation_id' }
+        )
+        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+        .single();
 
-    if (error) throw error;
-    return data;
+      if (error) return { success: false, error: error.message || 'Could not save meetup.' };
+      return { success: true, data };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Could not save meetup.' };
+    }
   },
 
   async confirmMeetup(conversationId, isSeller) {
     if (!isSupabaseConfigured || !isUUID(String(conversationId))) {
-      throw new Error('Could not confirm meetup.');
+      return { success: false, error: 'Could not confirm meetup.' };
     }
-    const current = await this.getMeetupForConversation(conversationId);
-    if (!current) throw new Error('Meetup card not found.');
+    try {
+      const current = await this.getMeetupForConversation(conversationId);
+      if (!current) return { success: false, error: 'Meetup card not found.' };
 
-    const nextBuyer = isSeller ? Boolean(current.accepted_by_buyer) : true;
-    const nextSeller = isSeller ? true : Boolean(current.accepted_by_seller);
-    const nextStatus = nextBuyer && nextSeller ? 'confirmed' : 'proposed';
+      const nextBuyer = isSeller ? Boolean(current.accepted_by_buyer) : true;
+      const nextSeller = isSeller ? true : Boolean(current.accepted_by_seller);
+      const nextStatus = nextBuyer && nextSeller ? 'confirmed' : 'proposed';
 
-    const { data, error } = await supabase
-      .from('chat_meetups')
-      .update({
-        accepted_by_buyer: nextBuyer,
-        accepted_by_seller: nextSeller,
-        status: nextStatus,
-      })
-      .eq('conversation_id', conversationId)
-      .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
-      .single();
+      const { data, error } = await supabase
+        .from('chat_meetups')
+        .update({
+          accepted_by_buyer: nextBuyer,
+          accepted_by_seller: nextSeller,
+          status: nextStatus,
+        })
+        .eq('conversation_id', conversationId)
+        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+        .single();
 
-    if (error) throw error;
-    return data;
+      if (error) return { success: false, error: error.message || 'Could not confirm meetup.' };
+      return { success: true, data };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Could not confirm meetup.' };
+    }
   },
 };

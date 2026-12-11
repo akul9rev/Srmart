@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v381';
+const CACHE_NAME = 'srmart-cache-v382';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -239,7 +239,7 @@ self.addEventListener('fetch', (event) => {
           // Cache 200 OK (CORS/same-origin) and opaque status 0 (cross-origin <img>) to eliminate duplicate Supabase egress
           if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
             cache.put(event.request, networkResponse.clone()).then(() => {
-              trimCache(IMAGE_CACHE_NAME, 250);
+              trimCache(IMAGE_CACHE_NAME, 400);
             }).catch(() => { });
           }
           return networkResponse;
