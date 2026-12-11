@@ -518,6 +518,17 @@ select.text-white:-webkit-autofill {
   }
 }
 
+@keyframes urgentCardBorderPulse {
+  0%, 100% {
+    border-color: rgba(245, 158, 11, 0.38);
+    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.08);
+  }
+  50% {
+    border-color: rgba(251, 191, 36, 0.9);
+    box-shadow: 0 8px 28px rgba(245, 158, 11, 0.28), inset 0 0 18px rgba(251, 191, 36, 0.12);
+  }
+}
+
 .animate-quick-viewport {
   animation: quickViewportCycle 5.4s ease-in-out infinite;
   will-change: opacity;
@@ -614,6 +625,10 @@ select.text-white:-webkit-autofill {
   animation: urgentBadgeHighlight 3s ease-in-out infinite;
 }
 
+.animate-urgent-card {
+  animation: urgentCardBorderPulse 2.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-quick-viewport,
   .animate-quick-track,
@@ -633,7 +648,8 @@ select.text-white:-webkit-autofill {
   .animate-spotlight-win-ring,
   .animate-spotlight-beam,
   .animate-spotlight-rotate-peer,
-  .animate-urgent-highlight {
+  .animate-urgent-highlight,
+  .animate-urgent-card {
     animation: none !important;
     transform: none !important;
   }

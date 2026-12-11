@@ -200,7 +200,7 @@ function ProductCardComponent({
 
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${
     showUrgentCard
-      ? 'bg-[linear-gradient(165deg,#332409_0%,#1b160c_46%,#13110d_100%)] border border-amber-300/90 ring-2 ring-amber-400/85 shadow-[inset_0_1px_0_0_rgba(254,240,138,0.45),0_12px_32px_rgba(245,158,11,0.32)] md:hover:border-yellow-200 md:hover:ring-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(254,240,138,0.65),0_16px_42px_rgba(245,158,11,0.45)]'
+      ? 'bg-[#181613] border border-amber-400/60 animate-urgent-card md:hover:border-amber-300'
       : showHomeSpotlight
         ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
         : showLegacyQuick
@@ -210,29 +210,20 @@ function ProductCardComponent({
 
   const cardInner = (
     <>
-      {/* Top Golden Accent Bar for Urgent Cards */}
-      {showUrgentCard && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[4px] bg-gradient-to-r from-amber-500 via-yellow-300 to-orange-400 z-20 shadow-[0_2px_12px_rgba(251,191,36,0.75)]" />
-      )}
-
       {/* Radial Ambient Glow on Hover */}
       <div 
         className="absolute inset-0 opacity-0 md:group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
         style={{
           background: (showHomeSpotlight || showUrgentCard)
-            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.18) 0%, transparent 65%)'
+            ? 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(251, 191, 36, 0.14) 0%, transparent 65%)'
             : 'radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(112, 209, 0, 0.14) 0%, transparent 65%)'
         }}
       />
 
       <div className={`relative z-10 ${previewOnly ? 'space-y-2' : 'space-y-2 md:space-y-3.5'}`}>
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
-        <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] ${
-          showUrgentCard
-            ? 'border-2 border-amber-400/75 shadow-[0_0_20px_rgba(245,158,11,0.22)]'
-            : showHomeSpotlight
-              ? 'border border-amber-400/45'
-              : 'border border-white/10'
+        <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] border ${
+          (showHomeSpotlight || showUrgentCard) ? 'border-amber-400/35' : 'border-white/10'
         }`}>
           <img
             src={displayImage || '/images/placeholder.svg'}
@@ -273,7 +264,7 @@ function ProductCardComponent({
                   showHomeSpotlight
                     ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
                     : showUrgentCard
-                      ? 'bg-gradient-to-r from-yellow-300 via-amber-400 to-orange-400 text-black border border-yellow-100 shadow-[0_4px_18px_rgba(245,158,11,0.65)]'
+                      ? 'bg-amber-400 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(251,191,36,0.4)]'
                       : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
                 }`}
               >
@@ -282,7 +273,10 @@ function ProductCardComponent({
                     <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
                   </svg>
                 ) : showUrgentCard ? (
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse shrink-0" aria-hidden="true" />
+                  <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-600 opacity-80" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600" />
+                  </span>
                 ) : (
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
                     <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
@@ -324,7 +318,7 @@ function ProductCardComponent({
 
         {/* Category & Condition Header */}
         <div className="flex items-center justify-between gap-1 text-[10px] md:text-xs uppercase tracking-wider font-unica pt-0.5">
-          <span className={`${showUrgentCard ? 'text-amber-300 font-semibold' : 'text-[#70D100] font-medium'} tracking-widest truncate`}>
+          <span className="text-[#70D100] font-medium tracking-widest truncate">
             {product.category === 'Textbooks & Notes' ? 'Books' : product.category}
           </span>
           <span className="text-white/60 normal-case tracking-normal truncate font-sans">
@@ -334,11 +328,11 @@ function ProductCardComponent({
 
         {/* Title & Price Section */}
         <div className="space-y-1 md:space-y-1">
-          <h3 className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} text-white ${showUrgentCard ? 'group-hover:text-amber-300' : 'group-hover:text-[#70D100]'} transition-colors`}>
+          <h3 className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} text-white group-hover:text-[#70D100] transition-colors`}>
             {product.title}
           </h3>
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
-            <span className={`font-unica ${previewOnly ? 'text-2xl' : 'text-lg md:text-3xl'} ${showUrgentCard ? 'text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.3)]' : 'text-[#70D100]'} tracking-wide font-normal flex-shrink-0`}>
+            <span className={`font-unica ${previewOnly ? 'text-2xl' : 'text-lg md:text-3xl'} text-[#70D100] tracking-wide font-normal flex-shrink-0`}>
               ₹{safePrice.toLocaleString('en-IN')}
             </span>
             {product.category === 'Flat Deals' && (
@@ -348,7 +342,7 @@ function ProductCardComponent({
             )}
             {product.negotiable && (
               <span
-                className={`inline-block text-[10px] md:text-xs font-sans font-medium ${showUrgentCard ? 'text-amber-300/90' : 'text-[#70D100]'} tracking-normal select-none`}
+                className="inline-block text-[10px] md:text-xs font-sans font-medium text-[#70D100] tracking-normal select-none"
                 title="Negotiable"
               >
                 <span className="sm:hidden">(Neg)</span>
@@ -429,7 +423,7 @@ function ProductCardComponent({
       </div>
 
       {/* Seller Owner & Location Footer */}
-      <div className={`hidden md:flex relative z-10 ${previewOnly ? 'pt-2 mt-2 text-[11px]' : 'pt-2.5 mt-2.5 md:pt-3 md:mt-3.5 text-[11px] md:text-xs'} border-t ${showUrgentCard ? 'border-amber-400/20' : 'border-white/10'} items-center justify-between gap-1.5 md:gap-2`}>
+      <div className={`hidden md:flex relative z-10 ${previewOnly ? 'pt-2 mt-2 text-[11px]' : 'pt-2.5 mt-2.5 md:pt-3 md:mt-3.5 text-[11px] md:text-xs'} border-t border-white/10 items-center justify-between gap-1.5 md:gap-2`}>
         <div 
           role={previewOnly ? undefined : 'button'}
           tabIndex={previewOnly ? undefined : 0}
@@ -497,7 +491,7 @@ function ProductCardComponent({
         </div>
 
         <div className="flex items-center gap-1 text-[10px] sm:text-xs text-white/70 truncate flex-shrink-0 justify-end">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className={`${showUrgentCard ? 'text-amber-300' : 'text-[#70D100]'} flex-shrink-0`}>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="text-[#70D100] flex-shrink-0">
             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
             <circle cx="12" cy="10" r="3" />
           </svg>

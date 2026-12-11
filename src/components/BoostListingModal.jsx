@@ -15,15 +15,15 @@ import {
 const PLAN_ORDER = ['urgent', 'spotlight', 'spotlight_ext'];
 
 const PLAN_ROW_BENEFITS = {
-  urgent: ['Golden Urgent badge, border & amber card glow.', 'Stand out in Browse for 7 days.'],
+  urgent: ['Animated amber border & live Urgent badge in Browse.', 'Stand out clearly for 7 days.'],
   spotlight: ['Rotate through top Homepage & Browse slots.', 'Full Spotlight visibility for 3 days.'],
-  spotlight_ext: ['5-day Homepage & top-tier Browse Spotlight.', 'Includes golden Urgent card styling for 5 days.'],
+  spotlight_ext: ['5-day Homepage & top-tier Browse Spotlight.', 'Includes animated Urgent border & badge for 5 days.'],
 };
 
 const CARD_PLACEMENT_LINES = {
-  urgent: 'Highlights your Browse card with a golden border, amber glow, and pulsing Urgent badge.',
+  urgent: 'Highlights your Browse card with a gentle pulsing amber border and live Urgent badge.',
   spotlight: 'Rotates fairly through Homepage & top-tier Browse placements for 3 days.',
-  spotlight_ext: 'Golden Urgent card + top-tier ranking in Browse, plus Gold Spotlight in Home for 5 days.',
+  spotlight_ext: 'Animated Urgent card + top-tier ranking in Browse, plus Gold Spotlight in Home for 5 days.',
 };
 
 function formatDateTime(msOrIso) {
