@@ -1537,8 +1537,9 @@ export default function ChatDrawer({ onNavigate }) {
               return combined;
             });
 
-            // 2. Mark messages as read ONLY if this chat was explicitly opened from the inbox
-            if (openedFromInboxRef.current === String(currentConvId)) {
+            // 2. Mark messages as read when opened from inbox OR actively viewing at bottom
+            const isTabVisibleNow = typeof document === 'undefined' || document.visibilityState === 'visible';
+            if (openedFromInboxRef.current === String(currentConvId) || (isChatDrawerOpen && isTabVisibleNow && !userScrolledRef.current)) {
               openedFromInboxRef.current = null;
               const incoming = freshFiltered.filter((m) => !checkIsMe(m));
               const unreadIncoming = incoming.filter((m) => !m.read);

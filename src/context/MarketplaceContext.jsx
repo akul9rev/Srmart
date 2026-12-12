@@ -3967,9 +3967,8 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => {
     if (!currentUser?.id || !isSupabaseConfigured) return;
 
-    // Single entry point for incoming-chat alerts (in-app toast notification), deduped because the
-    // websocket broadcast AND the DB notification row both arrive for the same message.
-    const notifyIncomingChat = (convId, msgId = null, meta = {}) => {
+    // Single entry point for incoming-chat alerts (deduplicated, no toast banner).
+    const notifyIncomingChat = (convId, msgId = null) => {
       if (!convId) return;
       const now = Date.now();
       const strConvId = String(convId);
@@ -3987,18 +3986,6 @@ export function MarketplaceProvider({ children }) {
       const last = lastChatToastRef.current;
       if (last.convId === strConvId && now - last.at < 1500) return;
       lastChatToastRef.current = { convId: strConvId, at: now };
-
-      if (!isViewingConversation(strConvId) && (meta?.body || meta?.title)) {
-        showToast({
-          type: 'info',
-          title: meta.title || 'New message',
-          message: meta.body || 'Tap to open chat',
-          onClick: () => {
-            setActiveConversationId(strConvId);
-            setIsChatDrawerOpen(true);
-          },
-        });
-      }
     };
 
     let userChatChannel = null;
@@ -4313,16 +4300,16 @@ export function MarketplaceProvider({ children }) {
                         : [...msgs, formattedMsg];
 
                       const unreadMsgs = newMsgs.filter(
-                        (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+                        (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id)) && !(typeof m.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:'))
                       );
                       const currentUnreadCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                       const nextUnreadCount = isMe
                         ? currentUnreadCount
                         : (isActivelyOpen
                           ? 0
-                          : (unreadMsgs.length > 0
-                            ? unreadMsgs.length
-                            : Math.max(1, currentUnreadCount)));
+                          : alreadyHasMsg
+                            ? Math.max(unreadMsgs.length, currentUnreadCount)
+                            : Math.max(unreadMsgs.length, currentUnreadCount + 1));
 
                       if (!isMe && !isActivelyOpen) {
                         chatService.clearLastReadTimestamp(newRow.conversation_id, currentUser?.id);
@@ -4537,9 +4524,9 @@ export function MarketplaceProvider({ children }) {
                     ? currentUnread
                     : (isActivelyOpen
                       ? 0
-                      : (unreadMsgs.length > 0
-                        ? unreadMsgs.length
-                        : Math.max(1, currentUnread)));
+                      : alreadyHas
+                        ? Math.max(unreadMsgs.length, currentUnread)
+                        : Math.max(unreadMsgs.length, currentUnread + 1));
 
                   if (!isMe && !isActivelyOpen && convId) {
                     chatService.clearLastReadTimestamp(convId, currentUser?.id);
