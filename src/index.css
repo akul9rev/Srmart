@@ -25,7 +25,8 @@
   --dark-grey: #535353;
 }
 
-html, body {
+html,
+body {
   margin: 0;
   padding: 0;
   font-family: 'Supreme', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
@@ -37,7 +38,9 @@ html, body {
 }
 
 @media (max-width: 768px) {
-  html, body {
+
+  html,
+  body {
     background-color: #0f110d !important;
   }
 }
@@ -61,6 +64,7 @@ html, body {
   width: 0 !important;
   height: 0 !important;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
@@ -71,16 +75,20 @@ html, body {
   width: 5px;
   height: 5px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.2);
   border-radius: 9999px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(112, 209, 0, 0.5);
 }
+
 .custom-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
@@ -114,16 +122,32 @@ html, body {
   .hands-container {
     height: 550px !important;
   }
-  .hand-left, .hand-right {
+
+  .hand-left,
+  .hand-right {
     width: 780px !important;
     height: 640px !important;
   }
 }
 
 @keyframes errorShake {
-  0%, 100% { transform: translateX(0); }
-  15%, 45%, 75% { transform: translateX(-7px); }
-  30%, 60%, 90% { transform: translateX(7px); }
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  15%,
+  45%,
+  75% {
+    transform: translateX(-7px);
+  }
+
+  30%,
+  60%,
+  90% {
+    transform: translateX(7px);
+  }
 }
 
 .animate-shake {
@@ -131,8 +155,13 @@ html, body {
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .animate-fadeIn {
@@ -144,10 +173,12 @@ html, body {
     opacity: 0;
     transform: translateY(12px) scale(0.96);
   }
+
   70% {
     opacity: 1;
     transform: translateY(-0.5px) scale(1.003);
   }
+
   100% {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -166,18 +197,22 @@ html, body {
     opacity: 0;
     transform: rotate(0deg);
   }
+
   0.5% {
     opacity: 1;
     transform: rotate(0deg);
   }
+
   15.5% {
     opacity: 1;
     transform: rotate(360deg);
   }
+
   16.66% {
     opacity: 0;
     transform: rotate(360deg);
   }
+
   100% {
     opacity: 0;
     transform: rotate(360deg);
@@ -188,10 +223,14 @@ html, body {
   0% {
     color: #ffffff;
   }
-  0.5%, 15.5% {
+
+  0.5%,
+  15.5% {
     color: #70D100;
   }
-  16.66%, 100% {
+
+  16.66%,
+  100% {
     color: #ffffff;
   }
 }
@@ -200,9 +239,11 @@ html, body {
 .pt-safe-top {
   padding-top: max(1.25rem, calc(env(safe-area-inset-top, 0px) + 0.75rem));
 }
+
 .pt-safe-top-spacious {
   padding-top: max(2rem, calc(env(safe-area-inset-top, 0px) + 1.25rem));
 }
+
 .pb-safe-bottom {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
@@ -223,72 +264,103 @@ select.text-white:-webkit-autofill {
 
 /* Boost Placement Preview Animations (100% GPU compositor transform/opacity) */
 @keyframes quickViewportCycle {
-  0%, 86% {
+
+  0%,
+  86% {
     opacity: 1;
   }
-  91%, 94% {
+
+  91%,
+  94% {
     opacity: 0;
   }
-  99%, 100% {
+
+  99%,
+  100% {
     opacity: 1;
   }
 }
 
 @keyframes quickTrackRocket {
-  0%, 12% {
+
+  0%,
+  12% {
     transform: translate3d(0, calc((var(--card-h, 70px) + var(--g, 8px)) * -10), 0);
   }
-  46%, 91% {
+
+  46%,
+  91% {
     transform: translate3d(0, 0, 0);
   }
-  93%, 100% {
+
+  93%,
+  100% {
     transform: translate3d(0, calc((var(--card-h, 70px) + var(--g, 8px)) * -10), 0);
   }
 }
 
 @keyframes quickCardRocketDiag {
-  0%, 12% {
+
+  0%,
+  12% {
     transform: translate3d(calc(100% + var(--g, 8px)), calc(var(--card-h, 70px) + var(--g, 8px)), 0) scale(1);
   }
+
   46% {
     transform: translate3d(0, 0, 0) scale(1);
   }
+
   53% {
     transform: translate3d(0, 0, 0) scale(1.07);
   }
-  60%, 91% {
+
+  60%,
+  91% {
     transform: translate3d(0, 0, 0) scale(1);
   }
-  93%, 100% {
+
+  93%,
+  100% {
     transform: translate3d(calc(100% + var(--g, 8px)), calc(var(--card-h, 70px) + var(--g, 8px)), 0) scale(1);
   }
 }
 
 @keyframes quickCardActiveFade {
-  0%, 11% {
+
+  0%,
+  11% {
     opacity: 0;
   }
-  21%, 91% {
+
+  21%,
+  91% {
     opacity: 1;
   }
-  93%, 100% {
+
+  93%,
+  100% {
     opacity: 0;
   }
 }
 
 @keyframes quickRocketTrailDiag {
-  0%, 11% {
+
+  0%,
+  11% {
     opacity: 0;
     transform: rotate(-28deg) scaleY(0.2);
   }
+
   20% {
     opacity: 0.95;
     transform: rotate(-28deg) scaleY(1.25);
   }
+
   44% {
     opacity: 0;
     transform: rotate(-28deg) scaleY(0.25);
   }
+
   100% {
     opacity: 0;
     transform: rotate(-28deg) scaleY(0.2);
@@ -296,42 +368,58 @@ select.text-white:-webkit-autofill {
 }
 
 @keyframes quickWinRingPop {
-  0%, 45% {
+
+  0%,
+  45% {
     opacity: 0;
     transform: scale(0.96);
   }
+
   48% {
     opacity: 0.95;
     transform: scale(1);
   }
-  65%, 100% {
+
+  65%,
+  100% {
     opacity: 0;
     transform: scale(1.16);
   }
 }
 
 @keyframes quickWinSheen {
-  0%, 46% {
+
+  0%,
+  46% {
     transform: translateX(-140%) skewX(-20deg);
     opacity: 0;
   }
+
   52% {
     opacity: 0.65;
   }
-  65%, 100% {
+
+  65%,
+  100% {
     transform: translateX(220%) skewX(-20deg);
     opacity: 0;
   }
 }
 
 @keyframes spotlightViewportCycle {
-  0%, 88% {
+
+  0%,
+  88% {
     opacity: 1;
   }
-  92%, 95% {
+
+  92%,
+  95% {
     opacity: 0;
   }
-  99%, 100% {
+
+  99%,
+  100% {
     opacity: 1;
   }
 }
@@ -340,123 +428,180 @@ select.text-white:-webkit-autofill {
    Super-fast #99->#1 (4%->18%), then pulls left onto off-white SRMART Homepage (23%->41%)
    for a long golden Spotlight showcase finale (41%->88%). */
 @keyframes spotlightPagesSlideLeft {
-  0%, 23% {
+
+  0%,
+  23% {
     transform: translate3d(-50%, 0, 0);
   }
-  41%, 92% {
+
+  41%,
+  92% {
     transform: translate3d(0%, 0, 0);
   }
-  94%, 100% {
+
+  94%,
+  100% {
     transform: translate3d(-50%, 0, 0);
   }
 }
 
 @keyframes spotlightBrowseTrack {
-  0%, 4% {
+
+  0%,
+  4% {
     transform: translate3d(0, calc((var(--card-h, 68px) + var(--g, 8px)) * -10), 0);
   }
-  18%, 92% {
+
+  18%,
+  92% {
     transform: translate3d(0, 0, 0);
   }
-  94%, 100% {
+
+  94%,
+  100% {
     transform: translate3d(0, calc((var(--card-h, 68px) + var(--g, 8px)) * -10), 0);
   }
 }
 
 @keyframes spotlightHeroCardTravel {
-  0%, 4% {
+
+  0%,
+  4% {
     transform: translate3d(calc(100% + var(--g, 8px)), calc(var(--card-h, 68px) + var(--g, 8px)), 0) scale(1);
   }
-  18%, 23% {
+
+  18%,
+  23% {
     transform: translate3d(0, 0, 0) scale(1);
   }
+
   31% {
     transform: translate3d(-14%, -3px, 0) scale(1.06);
   }
+
   41% {
     transform: translate3d(0, 0, 0) scale(1);
   }
+
   47% {
     transform: translate3d(0, 0, 0) scale(1.07);
   }
-  54%, 60% {
+
+  54%,
+  60% {
     transform: translate3d(0, 0, 0) scale(1);
   }
-  72%, 92% {
+
+  72%,
+  92% {
     transform: translate3d(calc(100% + var(--g, 8px)), 0, 0) scale(1);
   }
-  94%, 100% {
+
+  94%,
+  100% {
     transform: translate3d(calc(100% + var(--g, 8px)), calc(var(--card-h, 68px) + var(--g, 8px)), 0) scale(1);
   }
 }
 
 @keyframes spotlightRotatePeer {
-  0%, 60% {
+
+  0%,
+  60% {
     transform: translate3d(0, 0, 0);
   }
-  72%, 92% {
+
+  72%,
+  92% {
     transform: translate3d(calc(-100% - var(--g, 8px)), 0, 0);
   }
-  94%, 100% {
+
+  94%,
+  100% {
     transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes spotlightBrowseLayerFade {
-  0%, 4% {
+
+  0%,
+  4% {
     opacity: 0;
   }
-  11%, 92% {
+
+  11%,
+  92% {
     opacity: 1;
   }
-  94%, 100% {
+
+  94%,
+  100% {
     opacity: 0;
   }
 }
 
 @keyframes spotlightHomeLayerFade {
-  0%, 27% {
+
+  0%,
+  27% {
     opacity: 0;
   }
-  38%, 92% {
+
+  38%,
+  92% {
     opacity: 1;
   }
-  94%, 100% {
+
+  94%,
+  100% {
     opacity: 0;
   }
 }
 
 @keyframes spotlightStageConeGlow {
-  0%, 35% {
+
+  0%,
+  35% {
     opacity: 0.15;
   }
-  46%, 62% {
+
+  46%,
+  62% {
     opacity: 1;
   }
+
   72% {
     opacity: 0.72;
   }
-  82%, 88% {
+
+  82%,
+  88% {
     opacity: 1;
   }
-  93%, 100% {
+
+  93%,
+  100% {
     opacity: 0.15;
   }
 }
 
 @keyframes spotlightTrailDiag {
-  0%, 3% {
+
+  0%,
+  3% {
     opacity: 0;
     transform: rotate(-28deg) scaleY(0.2);
   }
+
   10% {
     opacity: 0.95;
     transform: rotate(-28deg) scaleY(1.25);
   }
+
   18% {
     opacity: 0;
     transform: rotate(-28deg) scaleY(0.25);
   }
+
   100% {
     opacity: 0;
     transform: rotate(-28deg) scaleY(0.2);
@@ -464,83 +609,113 @@ select.text-white:-webkit-autofill {
 }
 
 @keyframes spotlightWinRingPop {
-  0%, 40% {
+
+  0%,
+  40% {
     opacity: 0;
     transform: scale(0.95);
   }
+
   44% {
     opacity: 1;
     transform: scale(1);
   }
-  60%, 100% {
+
+  60%,
+  100% {
     opacity: 0;
     transform: scale(1.2);
   }
 }
 
 @keyframes spotlightBeamSweep {
-  0%, 44% {
+
+  0%,
+  44% {
     transform: translateX(-140%) skewX(-20deg);
     opacity: 0;
   }
+
   53% {
     opacity: 0.85;
   }
+
   66% {
     transform: translateX(220%) skewX(-20deg);
     opacity: 0;
   }
-  67%, 72% {
+
+  67%,
+  72% {
     transform: translateX(-140%) skewX(-20deg);
     opacity: 0;
   }
+
   79% {
     opacity: 0.75;
   }
-  88%, 100% {
+
+  88%,
+  100% {
     transform: translateX(220%) skewX(-20deg);
     opacity: 0;
   }
 }
 
 @keyframes spotlightCardDiagonalSweep {
-  0%, 10% {
-    transform: translate(-105%, -105%) rotate(32deg);
+
+  0%,
+  22% {
+    transform: translate(-115%, -115%) rotate(35deg);
     opacity: 0;
   }
-  24% {
+
+  34% {
     opacity: 1;
   }
-  66% {
+
+  64% {
     opacity: 1;
   }
-  78%, 100% {
-    transform: translate(105%, 105%) rotate(32deg);
+
+  74%,
+  100% {
+    transform: translate(115%, 115%) rotate(35deg);
     opacity: 0;
   }
 }
 
 @keyframes spotlightTitleShimmer {
-  0%, 18% {
+
+  0%,
+  18% {
     background-position: 100% 50%;
   }
+
   62% {
     background-position: 0% 50%;
   }
-  63%, 100% {
+
+  63%,
+  100% {
     background-position: 0% 50%;
   }
 }
 
 @keyframes urgentBadgeHighlight {
-  0%, 18% {
+
+  0%,
+  18% {
     border-color: rgba(255, 255, 255, 0.12);
     box-shadow: none;
   }
-  35%, 82% {
+
+  35%,
+  82% {
     border-color: rgba(96, 165, 250, 0.95);
     box-shadow: 0 0 24px rgba(96, 165, 250, 0.45);
   }
+
   100% {
     border-color: rgba(255, 255, 255, 0.12);
     box-shadow: none;
@@ -551,6 +726,7 @@ select.text-white:-webkit-autofill {
   0% {
     transform: translate(-50%, -50%) rotate(0deg);
   }
+
   100% {
     transform: translate(-50%, -50%) rotate(360deg);
   }
@@ -663,21 +839,19 @@ select.text-white:-webkit-autofill {
 }
 
 .animate-spotlight-card-sweep {
-  animation: spotlightCardDiagonalSweep 6.5s ease-in-out infinite;
+  animation: spotlightCardDiagonalSweep 7.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform, opacity;
 }
 
 .animate-spotlight-title {
-  background-image: linear-gradient(
-    110deg,
-    #F5E6C4 0%,
-    #F5E6C4 38%,
-    #D4A24C 45%,
-    #FFFDF5 50%,
-    #FDE68A 55%,
-    #F5E6C4 62%,
-    #F5E6C4 100%
-  );
+  background-image: linear-gradient(110deg,
+      #F5E6C4 0%,
+      #F5E6C4 38%,
+      #D4A24C 45%,
+      #FFFDF5 50%,
+      #FDE68A 55%,
+      #F5E6C4 62%,
+      #F5E6C4 100%);
   background-size: 280% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -687,6 +861,7 @@ select.text-white:-webkit-autofill {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .animate-quick-viewport,
   .animate-quick-track,
   .animate-quick-card,
@@ -713,12 +888,14 @@ select.text-white:-webkit-autofill {
     animation: none !important;
     transform: none !important;
   }
+
   .animate-quick-glow,
   .animate-spotlight-browse-layer,
   .animate-spotlight-hero-layer,
   .animate-spotlight-stage-cone {
     opacity: 1 !important;
   }
+
   .animate-quick-trail,
   .animate-quick-win-ring,
   .animate-quick-win-sheen,
@@ -735,6 +912,7 @@ select.text-white:-webkit-autofill {
     opacity: 0;
     transform: scale(0.95) translateY(6px);
   }
+
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
@@ -744,4 +922,3 @@ select.text-white:-webkit-autofill {
 .animate-scaleUp {
   animation: scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
-
