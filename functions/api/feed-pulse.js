@@ -116,7 +116,7 @@ export async function onRequest(context) {
       headers: responseHeaders,
     });
 
-    if (!bypassCache && response.status === 200) {
+    if (response.status === 200) {
       try {
         context.waitUntil(cache.put(cacheKey, response.clone()));
       } catch (e) {}

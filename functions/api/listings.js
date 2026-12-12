@@ -75,7 +75,7 @@ export async function onRequest(context) {
     if (cached) {
       return request.method === 'HEAD' ? new Response(null, { status: cached.status, headers: cached.headers }) : cached;
     }
-  } catch (e) {}
+  } catch (e) { }
 
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
@@ -218,11 +218,11 @@ export async function onRequest(context) {
       headers: responseHeaders,
     });
 
-    // Store in Cloudflare Edge cache if not bypass
-    if (!bypassCache && response.status === 200) {
+    // Store in Cloudflare Edge cache
+    if (response.status === 200) {
       try {
         context.waitUntil(cache.put(cacheKey, response.clone()));
-      } catch (e) {}
+      } catch (e) { }
     }
 
     return request.method === 'HEAD'
