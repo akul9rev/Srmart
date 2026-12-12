@@ -17,18 +17,59 @@ const CAMPUS_SPOTS = [
 
 const QUICK_DATES = ['Today', 'Tomorrow'];
 
+function formatTime12h(hhmm) {
+  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return String(hhmm || '').trim();
+  let h = Number(m[1]);
+  const mins = m[2];
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${mins} ${ampm}`;
+}
+
+function to24hTime(raw) {
+  const m = String(raw || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!m) return '17:30';
+  let h = Number(m[1]);
+  const mins = m[2];
+  const ampm = (m[3] || '').toUpperCase();
+  if (ampm === 'PM' && h < 12) h += 12;
+  if (ampm === 'AM' && h === 12) h = 0;
+  return `${String(h).padStart(2, '0')}:${mins}`;
+}
+
+function getLocalIsoDate(offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatDateLabel(isoOrText) {
+  const clean = String(isoOrText || '').trim();
+  if (!clean) return 'Tomorrow';
+  if (clean === getLocalIsoDate(0)) return 'Today';
+  if (clean === getLocalIsoDate(1)) return 'Tomorrow';
+  const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) {
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  }
+  return clean;
+}
+
 function splitMeetupDateTime(raw) {
   const str = String(raw || '').trim();
-  if (!str) return { date: 'Tomorrow', time: '5:30 PM' };
+  if (!str) return { date: getLocalIsoDate(1), time: '17:30' };
   const parts = str.split(/\s*[·•]\s*/);
-  if (parts.length >= 2) {
-    return { date: parts[0].trim() || 'Tomorrow', time: parts.slice(1).join(' · ').trim() || '5:30 PM' };
-  }
-  const match = str.match(/^(Today|Tomorrow)\s+(.+)$/i);
-  if (match) {
-    return { date: match[1], time: match[2].trim() };
-  }
-  return { date: 'Today', time: str };
+  const rawDate = parts[0]?.trim() || 'Tomorrow';
+  const rawTime = parts.slice(1).join(' ').trim() || '5:30 PM';
+  let isoDate = getLocalIsoDate(1);
+  if (/^today$/i.test(rawDate)) isoDate = getLocalIsoDate(0);
+  else if (/^tomorrow$/i.test(rawDate)) isoDate = getLocalIsoDate(1);
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) isoDate = rawDate;
+  return { date: isoDate, time: to24hTime(rawTime) };
 }
 
 /**
@@ -61,8 +102,6 @@ export function ChatMeetupBubble({
       const res = await featureService.confirmMeetup(meetup.conversation_id, isSeller);
       if (res.success) {
         onMeetupUpdated?.(res.data);
-        const msgText = `✅ Meetup confirmed: ₹${Number(res.data.agreed_price || 0).toLocaleString('en-IN')} • ${res.data.meetup_time} @ ${res.data.pickup_point}`;
-        onSendMeetupMessage?.(msgText);
         showToast?.('Meetup confirmed!');
       } else {
         showToast?.(res.error || 'Could not confirm meetup.');
@@ -214,8 +253,8 @@ export function ChatMeetupModal({
   const defaultPickup = product?.pickupLocation || product?.pickup_location || 'Arch Gate';
 
   const [priceInput, setPriceInput] = useState(String(defaultPrice));
-  const [dateInput, setDateInput] = useState('Tomorrow');
-  const [timeInput, setTimeInput] = useState('5:30 PM');
+  const [dateInput, setDateInput] = useState(() => getLocalIsoDate(1));
+  const [timeInput, setTimeInput] = useState('17:30');
   const [spotInput, setSpotInput] = useState(defaultPickup);
   const [saving, setSaving] = useState(false);
   const modalRef = useRef(null);
@@ -231,8 +270,8 @@ export function ChatMeetupModal({
       setSpotInput(existingMeetup.pickup_point || defaultPickup);
     } else {
       setPriceInput(String(defaultPrice));
-      setDateInput('Tomorrow');
-      setTimeInput('5:30 PM');
+      setDateInput(getLocalIsoDate(1));
+      setTimeInput('17:30');
       setSpotInput(defaultPickup);
     }
   }, [isOpen, existingMeetup, defaultPrice, defaultPickup]);
@@ -249,8 +288,8 @@ export function ChatMeetupModal({
       showToast?.('Send your first message first before arranging a meetup.');
       return;
     }
-    const cleanDate = dateInput.trim();
-    const cleanTime = timeInput.trim();
+    const cleanDate = formatDateLabel(dateInput);
+    const cleanTime = formatTime12h(timeInput);
     const cleanSpot = spotInput.trim();
     if (!cleanDate || !cleanTime || !cleanSpot) {
       showToast?.('Please fill in date, time, and location.');
@@ -264,7 +303,7 @@ export function ChatMeetupModal({
         conversationId: validConvId,
         listingId: resolvedListingId,
         itemTitle: defaultItemTitle,
-        agreedPrice: priceInput,
+        agreedPrice: priceInput.replace(/[^\d]/g, '') || 0,
         meetupTime: combinedTime,
         pickupPoint: cleanSpot,
         proposerId: currentUser.id,
@@ -274,7 +313,6 @@ export function ChatMeetupModal({
       if (res.success) {
         onMeetupSaved?.(res.data);
         const msgText = `📍 Meetup proposed: ₹${Number(res.data.agreed_price || 0).toLocaleString('en-IN')} • ${combinedTime} @ ${cleanSpot}`;
-        onSendMeetupMessage?.(msgText);
         sendChatPushAlert({
           conversationId: validConvId,
           messageId: `meetup-${Date.now()}`,
@@ -321,10 +359,12 @@ export function ChatMeetupModal({
         <div>
           <label className="block text-[10px] text-white/55 uppercase mb-1">Agreed Price (₹)</label>
           <input
-            type="number"
-            min="0"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
             value={priceInput}
-            onChange={(e) => setPriceInput(e.target.value)}
+            onChange={(e) => setPriceInput(e.target.value.replace(/[^\d]/g, ''))}
+            placeholder="450"
             required
             className="w-full bg-[#171914] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]"
           />
@@ -334,42 +374,44 @@ export function ChatMeetupModal({
           <div>
             <label className="block text-[10px] text-white/55 uppercase mb-1">Date</label>
             <input
-              type="text"
-              maxLength={30}
+              type="date"
+              min={getLocalIsoDate(0)}
               value={dateInput}
               onChange={(e) => setDateInput(e.target.value)}
-              placeholder="Today / 14 Dec"
+              style={{ colorScheme: 'dark' }}
               required
-              className="w-full bg-[#171914] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100] mb-1.5"
+              className="w-full bg-[#171914] border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-[#70D100] mb-1.5"
             />
             <div className="flex gap-1">
-              {QUICK_DATES.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => setDateInput(d)}
-                  className={`text-[10px] px-2 py-0.5 rounded-full border cursor-pointer ${
-                    dateInput === d
-                      ? 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/50'
-                      : 'bg-white/5 text-white/65 border-white/10 hover:text-white'
-                  }`}
-                >
-                  {d}
-                </button>
-              ))}
+              {QUICK_DATES.map((d, idx) => {
+                const iso = getLocalIsoDate(idx);
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDateInput(iso)}
+                    className={`text-[10px] px-2 py-0.5 rounded-full border cursor-pointer ${
+                      dateInput === iso
+                        ? 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/50'
+                        : 'bg-white/5 text-white/65 border-white/10 hover:text-white'
+                    }`}
+                  >
+                    {d}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div>
             <label className="block text-[10px] text-white/55 uppercase mb-1">Time</label>
             <input
-              type="text"
-              maxLength={30}
+              type="time"
               value={timeInput}
               onChange={(e) => setTimeInput(e.target.value)}
-              placeholder="5:30 PM"
+              style={{ colorScheme: 'dark' }}
               required
-              className="w-full bg-[#171914] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100]"
+              className="w-full bg-[#171914] border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-[#70D100]"
             />
           </div>
         </div>
