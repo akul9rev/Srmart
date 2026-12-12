@@ -399,7 +399,7 @@ function ProductCardComponent({
 
         {/* Title & Price Section */}
         <div className="space-y-1 md:space-y-1">
-          <h3 className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} text-white group-hover:text-[#70D100] transition-colors`}>
+          <h3 className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} ${showHomeSpotlight ? 'animate-spotlight-title' : 'text-white group-hover:text-[#70D100]'} transition-colors`}>
             {product.title}
           </h3>
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">

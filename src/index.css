@@ -521,6 +521,18 @@ select.text-white:-webkit-autofill {
   }
 }
 
+@keyframes spotlightTitleShimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  50% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
 @keyframes urgentBadgeHighlight {
   0%, 18% {
     border-color: rgba(255, 255, 255, 0.12);
@@ -656,6 +668,15 @@ select.text-white:-webkit-autofill {
   will-change: transform, opacity;
 }
 
+.animate-spotlight-title {
+  background-image: linear-gradient(105deg, #FEF3C7 0%, #FBBF24 30%, #FFFBEB 50%, #F59E0B 70%, #FEF3C7 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: spotlightTitleShimmer 4.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-quick-viewport,
   .animate-quick-track,
@@ -678,7 +699,8 @@ select.text-white:-webkit-autofill {
   .animate-urgent-highlight,
   .animate-urgent-orbit,
   .animate-spotlight-orbit,
-  .animate-spotlight-card-sweep {
+  .animate-spotlight-card-sweep,
+  .animate-spotlight-title {
     animation: none !important;
     transform: none !important;
   }
