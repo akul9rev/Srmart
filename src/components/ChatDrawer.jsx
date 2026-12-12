@@ -4348,7 +4348,7 @@ export default function ChatDrawer({ onNavigate }) {
                                       {/* 3-dots trigger button on hover for sender */}
                                       {isMe && (() => {
                                         const isFullWidth = Boolean(
-                                          (msg.text && (msg.text.length > 45 || msg.text.includes('\n'))) ||
+                                          (msg.text && (msg.text.length > 18 || msg.text.includes('\n'))) ||
                                           msg.imageUrl
                                         );
 
@@ -4374,10 +4374,7 @@ export default function ChatDrawer({ onNavigate }) {
                                             {/* ── 3-Dots Action Popover Menu (Above 3-dots for full width, beside for normal messages) ── */}
                                             {activeMenuMsgId === msg.id && (
                                               <div
-                                                className={`absolute z-30 ${isFullWidth
-                                                  ? (idx <= 1 ? 'top-full mt-2 left-0' : 'bottom-full mb-2 left-0')
-                                                  : 'bottom-full mb-2 right-0 md:bottom-auto md:mb-0 md:right-full md:mr-2 md:top-1/2 md:-translate-y-1/2'
-                                                  } bg-[#191c16] border border-white/20 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.85)] p-1.5 flex flex-col gap-1 min-w-[125px] backdrop-blur-md animate-fadeIn`}
+                                                className={`absolute z-30 ${idx <= 1 ? 'top-full mt-2' : 'bottom-full mb-2'} ${isFullWidth ? 'left-0' : 'right-0'} bg-[#191c16] border border-white/20 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.85)] p-1.5 flex flex-col gap-1 min-w-[125px] backdrop-blur-md animate-fadeIn`}
                                                 onClick={(e) => e.stopPropagation()}
                                               >
                                                 {/* Copy Message Option */}
@@ -4520,7 +4517,7 @@ export default function ChatDrawer({ onNavigate }) {
 
                                       {/* 3-dots trigger button for incoming text messages only (pictures 3-dots only seen by sender) */}
                                       {!isMe && !msg.imageUrl && (() => {
-                                        const isFullWidth = Boolean(msg.text && (msg.text.length > 45 || msg.text.includes('\n')));
+                                        const isFullWidth = Boolean(msg.text && (msg.text.length > 18 || msg.text.includes('\n')));
 
                                         return (
                                           <div className="relative flex-shrink-0">
@@ -4544,10 +4541,7 @@ export default function ChatDrawer({ onNavigate }) {
                                             {/* 3-dots action menu for incoming message */}
                                             {activeMenuMsgId === msg.id && (
                                               <div
-                                                className={`absolute z-30 ${isFullWidth
-                                                  ? (idx <= 1 ? 'top-full mt-2 right-0' : 'bottom-full mb-2 right-0')
-                                                  : 'bottom-full mb-2 left-0 md:bottom-auto md:mb-0 md:left-full md:ml-2 md:top-1/2 md:-translate-y-1/2'
-                                                  } bg-[#191c16] border border-white/20 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.85)] p-1.5 flex flex-col gap-1 min-w-[125px] backdrop-blur-md animate-fadeIn`}
+                                                className={`absolute z-30 ${idx <= 1 ? 'top-full mt-2' : 'bottom-full mb-2'} ${isFullWidth ? 'right-0' : 'left-0'} bg-[#191c16] border border-white/20 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.85)] p-1.5 flex flex-col gap-1 min-w-[125px] backdrop-blur-md animate-fadeIn`}
                                                 onClick={(e) => e.stopPropagation()}
                                               >
                                                 {/* Copy Option */}
