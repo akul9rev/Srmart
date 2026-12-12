@@ -306,4 +306,27 @@ export const featureService = {
       return { success: false, error: err?.message || 'Could not confirm meetup.' };
     }
   },
+
+  async declineMeetup(conversationId) {
+    if (!isSupabaseConfigured || !isUUID(String(conversationId))) {
+      return { success: false, error: 'Could not decline meetup.' };
+    }
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData?.session?.user?.id) {
+        return { success: false, error: 'Please sign in again to decline meetup.' };
+      }
+      const { data, error } = await supabase
+        .from('chat_meetups')
+        .update({ status: 'cancelled' })
+        .eq('conversation_id', conversationId)
+        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+        .maybeSingle();
+
+      if (error) return { success: false, error: error.message || 'Could not decline meetup.' };
+      return { success: true, data };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Could not decline meetup.' };
+    }
+  },
 };

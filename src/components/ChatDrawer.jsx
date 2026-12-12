@@ -8,7 +8,10 @@ import ImageLightboxModal from './ImageLightboxModal';
 import { acquireBodyScrollLock, releaseBodyScrollLock } from '../hooks/useModalFocusTrap';
 import { copyTextToClipboard } from '../utils/clipboardUtils';
 import { normalizeError } from '../utils/errorHandler';
-import ChatMeetupCard from './ChatMeetupCard';
+import { ChatMeetupBubble, ChatMeetupModal } from './ChatMeetupCard';
+import { featureService } from '../services/featureService';
+import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { isUUID } from '../services/authService';
 
 const getChatDraftKey = (convId, prodId) => {
   if (convId) return `srmart_chat_draft_conv_${convId}`;
@@ -176,7 +179,11 @@ export default function ChatDrawer({ onNavigate }) {
   const [activeMenuMsgId, setActiveMenuMsgId] = useState(null);
   const [copiedMsgId, setCopiedMsgId] = useState(null);
   const [showChatOptions, setShowChatOptions] = useState(false);
-  const [meetupComposerSeq, setMeetupComposerSeq] = useState(0);
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [activeMeetup, setActiveMeetup] = useState(null);
+  const [isMeetupModalOpen, setIsMeetupModalOpen] = useState(false);
+  const meetupCardRef = useRef(null);
+  const meetupLoadSeqRef = useRef(0);
   const [lightboxImage, setLightboxImage] = useState(null);
   const lightboxReturnFocusRef = useRef(null);
   const lastDrawerTriggerRef = useRef(null);
@@ -212,6 +219,8 @@ export default function ChatDrawer({ onNavigate }) {
       if (shouldRestore && btn && typeof btn.focus === 'function' && btn.getClientRects().length > 0) {
         requestAnimationFrame(() => btn.focus());
       }
+      setShowChatOptions(false);
+      setShowAttachMenu(false);
       setSelectedFile(null);
       setImagePreviewUrl((prevUrl) => {
         if (prevUrl && !sendQueueRef.current.some((t) => t?.localPreviewUrl === prevUrl)) {
@@ -227,6 +236,8 @@ export default function ChatDrawer({ onNavigate }) {
   useEffect(() => {
     if (!currentUser) {
       setInputText('');
+      setShowChatOptions(false);
+      setShowAttachMenu(false);
       setSelectedFile(null);
       setImagePreviewUrl(null);
     }
@@ -526,6 +537,53 @@ export default function ChatDrawer({ onNavigate }) {
   currentConvIdRef.current = currentConvId;
   const lastKnownConvMapRef = useRef(new Map());
 
+  useEffect(() => {
+    const validId = isUUID(String(currentConvId || '')) ? String(currentConvId) : null;
+    const reqSeq = ++meetupLoadSeqRef.current;
+    setIsMeetupModalOpen(false);
+    setShowChatOptions(false);
+    setShowAttachMenu(false);
+
+    if (!isSupabaseConfigured || !validId || !currentUser?.id) {
+      setActiveMeetup(null);
+      return undefined;
+    }
+
+    featureService.getMeetupForConversation(validId).then((row) => {
+      if (reqSeq === meetupLoadSeqRef.current) {
+        setActiveMeetup(row);
+      }
+    });
+
+    const channel = supabase
+      .channel(`meetup_${validId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'chat_meetups',
+          filter: `conversation_id=eq.${validId}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            setActiveMeetup(null);
+          } else if (payload.new) {
+            setActiveMeetup(payload.new);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {
+        // Ignore cleanup errors
+      }
+    };
+  }, [currentConvId, currentUser?.id]);
+
   const matchedConv =
     (currentConvId ? (conversations || []).find((c) => c && String(c.id) === String(currentConvId)) : null) ||
     (activeChatProduct && (!activeConversationId || String(activeConversationId).startsWith('draft-'))
@@ -705,6 +763,8 @@ export default function ChatDrawer({ onNavigate }) {
   useEffect(() => {
     if (activeDraftConvKeyRef.current !== currentConvId) {
       activeDraftConvKeyRef.current = currentConvId;
+      setShowChatOptions(false);
+      setShowAttachMenu(false);
       setSelectedFile(null);
       setImagePreviewUrl((prevUrl) => {
         if (prevUrl && !sendQueueRef.current.some((t) => t?.localPreviewUrl === prevUrl)) {
@@ -3284,6 +3344,8 @@ export default function ChatDrawer({ onNavigate }) {
           localStorage.removeItem('srmart_chat_draft_last_key');
         }
       } catch { }
+      setShowChatOptions(false);
+      setShowAttachMenu(false);
       setSelectedFile(null);
       setImagePreviewUrl(null);
       if (fileInputRef.current) {
@@ -3701,12 +3763,24 @@ export default function ChatDrawer({ onNavigate }) {
                           aria-hidden="true"
                         />
                         <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-[#171914] border border-white/15 shadow-2xl py-1 z-40 text-xs">
-                          {!(convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived' || convProduct?.isDeleted || currentConv?.status === 'deleted') && (
+                          {activeMeetup ? (
                             <button
                               type="button"
                               onClick={() => {
                                 setShowChatOptions(false);
-                                setMeetupComposerSeq((s) => s + 1);
+                                meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-white/90 hover:bg-white/10 hover:text-[#70D100] flex items-center gap-2 cursor-pointer"
+                            >
+                              <span>📍</span>
+                              <span>View Meetup</span>
+                            </button>
+                          ) : !(convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived' || convProduct?.isDeleted || currentConv?.status === 'deleted') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowChatOptions(false);
+                                setIsMeetupModalOpen(true);
                               }}
                               className="w-full px-3.5 py-2 text-left text-white/90 hover:bg-white/10 hover:text-[#70D100] flex items-center gap-2 cursor-pointer"
                             >
@@ -3844,16 +3918,6 @@ export default function ChatDrawer({ onNavigate }) {
                     </div>
                   );
                 })()}
-
-                {/* COMPACT COLLAPSIBLE CAMPUS MEETUP CARD (only when proposed or arranging) */}
-                <ChatMeetupCard
-                  conversationId={currentConvId}
-                  conversation={currentConv}
-                  product={convProduct}
-                  currentUser={currentUser}
-                  openComposerSignal={meetupComposerSeq}
-                  showToast={showToast}
-                />
 
                 {/* MESSAGES FEED WRAPPER */}
                 <div className="relative flex-1 min-h-0 flex flex-col">
@@ -4542,6 +4606,26 @@ export default function ChatDrawer({ onNavigate }) {
                             );
                           }
                         })()}
+                        {activeMeetup && (
+                          <div ref={meetupCardRef} className="pt-2 flex justify-start">
+                            <ChatMeetupBubble
+                              meetup={activeMeetup}
+                              isSeller={Boolean(isSellingCurrent)}
+                              canEdit={!Boolean(
+                                convProduct?.status === 'sold' ||
+                                convProduct?.status === 'archived' ||
+                                currentConv?.status === 'sold' ||
+                                currentConv?.status === 'archived' ||
+                                convProduct?.isDeleted ||
+                                currentConv?.status === 'deleted'
+                              )}
+                              onSuggestChanges={() => setIsMeetupModalOpen(true)}
+                              onMeetupUpdated={(nextMeetup) => setActiveMeetup(nextMeetup)}
+                              onSendMeetupMessage={(txt) => handleSend(null, txt)}
+                              showToast={showToast}
+                            />
+                          </div>
+                        )}
                         <div ref={messagesEndRef} />
                       </div>
 
@@ -4692,24 +4776,62 @@ export default function ChatDrawer({ onNavigate }) {
                         className="hidden"
                       />
 
-                      {/* Attachment / Image Icon Button */}
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={uploadingImage}
-                        className={`p-2.5 sm:p-3 rounded-full border transition-all cursor-pointer flex-shrink-0 flex items-center justify-center ${selectedFile || imagePreviewUrl
-                          ? 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/60 shadow-sm'
-                          : 'bg-[#171914] text-white/60 hover:text-white border-white/20 hover:border-white/40'
-                          }`}
-                        title="Attach image"
-                        aria-label="Attach image"
-                      >
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                          <circle cx="8.5" cy="8.5" r="1.5" />
-                          <polyline points="21 15 16 10 5 21" />
-                        </svg>
-                      </button>
+                      {/* "+" Action Menu (Attach photo / Arrange meetup) */}
+                      <div className="relative flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setShowAttachMenu((v) => !v)}
+                          disabled={uploadingImage}
+                          className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full border transition-all cursor-pointer flex items-center justify-center ${selectedFile || imagePreviewUrl || showAttachMenu
+                            ? 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/60 shadow-sm'
+                            : 'bg-[#171914] text-white/75 hover:text-white border-white/20 hover:border-white/40'
+                            }`}
+                          title="Add photo or arrange meetup"
+                          aria-label="More chat actions"
+                          aria-expanded={showAttachMenu}
+                        >
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                            <line x1="12" y1="5" x2="12" y2="19" />
+                            <line x1="5" y1="12" x2="19" y2="12" />
+                          </svg>
+                        </button>
+
+                        {showAttachMenu && (
+                          <>
+                            <div
+                              className="fixed inset-0 z-30"
+                              onClick={() => setShowAttachMenu(false)}
+                              aria-hidden="true"
+                            />
+                            <div className="absolute bottom-full left-0 mb-2 w-44 rounded-xl bg-[#171914] border border-white/15 shadow-2xl py-1 z-40 text-xs animate-fadeIn">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowAttachMenu(false);
+                                  fileInputRef.current?.click();
+                                }}
+                                className="w-full px-3.5 py-2 text-left text-white/90 hover:bg-white/10 hover:text-[#70D100] flex items-center gap-2 cursor-pointer"
+                              >
+                                <span>📷</span>
+                                <span>Attach photo</span>
+                              </button>
+                              {!(convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived' || convProduct?.isDeleted || currentConv?.status === 'deleted') && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setShowAttachMenu(false);
+                                    setIsMeetupModalOpen(true);
+                                  }}
+                                  className="w-full px-3.5 py-2 text-left text-white/90 hover:bg-white/10 hover:text-[#70D100] flex items-center gap-2 cursor-pointer"
+                                >
+                                  <span>📍</span>
+                                  <span>Arrange meetup</span>
+                                </button>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
 
                       {/* Multi-line Text Composer (preserves pasted newlines & Shift+Enter) */}
                       <textarea
@@ -5437,6 +5559,20 @@ export default function ChatDrawer({ onNavigate }) {
         )}
 
       </div>
+
+      {/* Compact Meetup Popup Modal */}
+      <ChatMeetupModal
+        isOpen={isMeetupModalOpen}
+        onClose={() => setIsMeetupModalOpen(false)}
+        conversationId={currentConvId}
+        conversation={currentConv}
+        product={convProduct}
+        currentUser={currentUser}
+        existingMeetup={activeMeetup}
+        onMeetupSaved={(nextMeetup) => setActiveMeetup(nextMeetup)}
+        onSendMeetupMessage={(txt) => handleSend(null, txt)}
+        showToast={showToast}
+      />
 
       {/* Lightbox Modal for Chat Image Zoom with Interactive Controls */}
       <ImageLightboxModal
