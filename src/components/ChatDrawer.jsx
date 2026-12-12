@@ -4606,8 +4606,14 @@ export default function ChatDrawer({ onNavigate }) {
                             );
                           }
                         })()}
-                        {activeMeetup && (
-                          <div ref={meetupCardRef} className="pt-2 flex justify-start">
+                        {activeMeetup && (() => {
+                          const isMyMeetupProposal = Boolean(
+                            currentUser?.id &&
+                            activeMeetup?.proposed_by &&
+                            String(activeMeetup.proposed_by).toLowerCase() === String(currentUser.id).toLowerCase()
+                          );
+                          return (
+                          <div ref={meetupCardRef} className={`pt-2 flex ${isMyMeetupProposal ? 'justify-end' : 'justify-start'}`}>
                             <ChatMeetupBubble
                               meetup={activeMeetup}
                               isSeller={Boolean(isSellingCurrent)}
@@ -4620,12 +4626,18 @@ export default function ChatDrawer({ onNavigate }) {
                                 currentConv?.status === 'deleted'
                               )}
                               onSuggestChanges={() => setIsMeetupModalOpen(true)}
-                              onMeetupUpdated={(nextMeetup) => setActiveMeetup(nextMeetup)}
+                              onMeetupUpdated={(nextMeetup) => {
+                                setActiveMeetup(nextMeetup);
+                                requestAnimationFrame(() => {
+                                  meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                                });
+                              }}
                               onSendMeetupMessage={(txt) => handleSend(null, txt)}
                               showToast={showToast}
                             />
                           </div>
-                        )}
+                          );
+                        })()}
                         <div ref={messagesEndRef} />
                       </div>
 
