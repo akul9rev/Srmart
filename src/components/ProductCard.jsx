@@ -178,6 +178,9 @@ function ProductCardComponent({
   // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses SRMART's black card with a bright orbiting electric-blue (#60A5FA) perimeter line & readable top-left Urgent pill; Spotlight-only uses regular charcoal.
   const showHomeSpotlight = Boolean(isHomeShowcase && isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && (!isHomeShowcase || !isSpotlightTier));
+  const glintDelay = showHomeSpotlight
+    ? `-${(((String(product?.id || product?.slug || '').split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) & 0x7fff, 7) % 10) * 0.55).toFixed(2))}s`
+    : undefined;
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
   const isFlatDeal = product.category === 'Flat Deals';
   const safePrice = Number.isFinite(Number(product?.price)) ? Number(product.price) : 0;
@@ -399,7 +402,10 @@ function ProductCardComponent({
 
         {/* Title & Price Section */}
         <div className="space-y-1 md:space-y-1">
-          <h3 className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} ${showHomeSpotlight ? 'animate-spotlight-title' : 'text-white group-hover:text-[#70D100]'} transition-colors`}>
+          <h3
+            style={showHomeSpotlight ? { animationDelay: glintDelay } : undefined}
+            className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} ${showHomeSpotlight ? 'animate-spotlight-title' : 'text-white group-hover:text-[#70D100]'} transition-colors`}
+          >
             {product.title}
           </h3>
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
