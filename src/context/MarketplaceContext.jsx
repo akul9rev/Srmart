@@ -4182,10 +4182,14 @@ export function MarketplaceProvider({ children }) {
 
                 const isActivelyOpen = isViewingConversation(updatedConv.id);
                 const lastReadTs = chatService.getLastReadTimestamp(updatedConv.id, currentUser?.id);
-                const isNewMsg = Boolean(
-                  updatedConv.last_message_at &&
-                  (!lastReadTs || new Date(updatedConv.last_message_at).getTime() > lastReadTs)
+                const updatedAtMs = updatedConv.last_message_at ? new Date(updatedConv.last_message_at).getTime() : 0;
+                const isRecentlySuppressed = Boolean(
+                  lastReadTs > 0 &&
+                  (Date.now() - lastReadTs) < 8000 &&
+                  updatedAtMs > 0 &&
+                  updatedAtMs <= lastReadTs
                 );
+                const isNewMsg = Boolean(updatedConv.last_message_at && !isRecentlySuppressed);
 
                 if (!isActivelyOpen && isNewMsg && snippet) {
                   const senderConvName = (conversationsRef.current || []).find((c) => c && String(c.id) === String(updatedConv.id))?.otherName;
@@ -4249,6 +4253,7 @@ export function MarketplaceProvider({ children }) {
 
                   // ⚡ Instant real-time badge and notification update
                   if (!isMe && !isActivelyOpen) {
+                    chatService.clearLastReadTimestamp(newRow.conversation_id, currentUser?.id);
                     const existingConvName = (conversationsRef.current || []).find((c) => c && String(c.id) === String(newRow.conversation_id))?.otherName;
                     notifyIncomingChat(newRow.conversation_id, newRow.id, {
                       title: existingConvName ? `Message from ${existingConvName}` : 'New message',
