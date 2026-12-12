@@ -179,7 +179,7 @@ function ProductCardComponent({
   const showHomeSpotlight = Boolean(isHomeShowcase && isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && (!isHomeShowcase || !isSpotlightTier));
   const glintDelay = showHomeSpotlight
-    ? `-${(((String(product?.id || product?.slug || '').split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) & 0x7fff, 7) % 10) * 0.55).toFixed(2))}s`
+    ? `-${(((String(product?.id || product?.slug || '').split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) & 0x7fff, 7) % 10) * 0.5).toFixed(2))}s`
     : undefined;
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
   const isFlatDeal = product.category === 'Flat Deals';
@@ -239,6 +239,7 @@ function ProductCardComponent({
             <div
               className="absolute -inset-[65%] w-[85%] h-[250%] animate-spotlight-card-sweep"
               style={{
+                animationDelay: glintDelay,
                 background:
                   'linear-gradient(90deg, transparent 0%, rgba(251,191,36,0.03) 30%, rgba(255,251,235,0.13) 50%, rgba(251,191,36,0.03) 70%, transparent 100%)',
               }}
