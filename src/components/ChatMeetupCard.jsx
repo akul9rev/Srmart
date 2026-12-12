@@ -69,6 +69,23 @@ function splitMeetupDateTime(raw) {
   if (/^today$/i.test(rawDate)) isoDate = getLocalIsoDate(0);
   else if (/^tomorrow$/i.test(rawDate)) isoDate = getLocalIsoDate(1);
   else if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) isoDate = rawDate;
+  else {
+    const monMatch = rawDate.match(/^(\d{1,2})\s+([A-Za-z]{3,})$/);
+    if (monMatch) {
+      const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+      const mIdx = monthNames.indexOf(monMatch[2].slice(0, 3).toLowerCase());
+      const dayNum = Number(monMatch[1]);
+      if (mIdx >= 0 && dayNum >= 1 && dayNum <= 31) {
+        const now = new Date();
+        let yr = now.getFullYear();
+        const candidate = new Date(yr, mIdx, dayNum);
+        if (candidate.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - 86400000) {
+          yr += 1;
+        }
+        isoDate = `${yr}-${String(mIdx + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      }
+    }
+  }
   return { date: isoDate, time: to24hTime(rawTime) };
 }
 
@@ -113,6 +130,8 @@ export function ChatMeetupBubble({
       } else {
         showToast?.(res.error || 'Could not confirm meetup.');
       }
+    } catch (err) {
+      showToast?.(err?.message || 'Could not confirm meetup.');
     } finally {
       setSaving(false);
     }
@@ -129,6 +148,8 @@ export function ChatMeetupBubble({
       } else {
         showToast?.(res.error || 'Could not decline meetup.');
       }
+    } catch (err) {
+      showToast?.(err?.message || 'Could not decline meetup.');
     } finally {
       setSaving(false);
     }
@@ -301,10 +322,16 @@ export function ChatMeetupModal({
   const [spotInput, setSpotInput] = useState(defaultPickup);
   const [saving, setSaving] = useState(false);
   const modalRef = useRef(null);
+  const wasOpenRef = useRef(false);
   useModalFocusTrap(isOpen, modalRef, onClose);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
     if (existingMeetup) {
       setPriceInput(String(existingMeetup.agreed_price ?? defaultPrice));
       const { date, time } = splitMeetupDateTime(existingMeetup.meetup_time);
@@ -384,6 +411,8 @@ export function ChatMeetupModal({
       } else {
         showToast?.(res.error || 'Could not save meetup.');
       }
+    } catch (err) {
+      showToast?.(err?.message || 'Could not save meetup.');
     } finally {
       setSaving(false);
     }

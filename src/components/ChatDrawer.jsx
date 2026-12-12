@@ -566,6 +566,7 @@ export default function ChatDrawer({ onNavigate }) {
           filter: `conversation_id=eq.${validId}`,
         },
         (payload) => {
+          if (String(currentConvIdRef.current || '') !== validId) return;
           if (payload.eventType === 'DELETE') {
             setActiveMeetup(null);
           } else if (payload.new) {
@@ -1114,6 +1115,14 @@ export default function ChatDrawer({ onNavigate }) {
     userScrolledRef.current = false;
     setShowScrollBottomBtn(false);
     setIsCurrentConvUnsent(false);
+    if (currentConvId) {
+      try {
+        sessionStorage.removeItem(`srmart_unsent_conv_${currentConvId}`);
+        const unsentList = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
+        const nextList = unsentList.filter((id) => String(id) !== String(currentConvId));
+        sessionStorage.setItem('srmart_unsent_conv_ids', JSON.stringify(nextList));
+      } catch { }
+    }
     animatedMsgIdsRef.current = new Set();
     prevMsgCountRef.current = 0;
   }, [currentConvId]);
@@ -1220,7 +1229,7 @@ export default function ChatDrawer({ onNavigate }) {
     );
 
     // If chat has no unread messages, pre-position scrollbar directly at the bottom before paint!
-    if (!hasUnread) {
+    if (!hasUnread && scrolledForConvIdRef.current !== currentConvId && !userScrolledRef.current) {
       isProgrammaticScrollRef.current = true;
       el.scrollTop = el.scrollHeight;
       scrolledForConvIdRef.current = currentConvId;
@@ -1608,6 +1617,7 @@ export default function ChatDrawer({ onNavigate }) {
       const unsubscribe = chatService.subscribeToMessages(
         currentConvId,
         (newMsgRow) => {
+          if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
           const isMe = newMsgRow.sender_id && currentUser?.id
             ? String(newMsgRow.sender_id).trim().toLowerCase() === String(currentUser.id).trim().toLowerCase()
             : false;
@@ -1712,6 +1722,7 @@ export default function ChatDrawer({ onNavigate }) {
         (deletedMsgRow) => {
           const targetId = deletedMsgRow?.id || deletedMsgRow?.messageId;
           const targetText = deletedMsgRow?.targetText || null;
+          if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
           const parsedTarget = targetText ? chatService.parseMessageContent(targetText) : null;
           if (targetId || targetText) {
             const strId = targetId ? String(targetId) : '';
@@ -1732,6 +1743,7 @@ export default function ChatDrawer({ onNavigate }) {
           }
         },
         (updatedMsgRow) => {
+          if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
           if (updatedMsgRow?.allSent) {
             const readerId = updatedMsgRow?.readerId ? String(updatedMsgRow.readerId) : null;
             const myId = currentUser?.id ? String(currentUser.id) : null;
@@ -2133,16 +2145,16 @@ export default function ChatDrawer({ onNavigate }) {
         if (matchesThisConv) {
           const unsentConvId = currentConvId || targetConvId;
           setActiveMessages((prev) => {
-            const parsedTarget = targetText ? chatService.parseMessageContent(targetText) : null;
+            if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
+          const parsedTarget = targetText ? chatService.parseMessageContent(targetText) : null;
             const remaining = prev.filter((m) => {
               if (String(m.id) === unsendId || (m.clientMsgId && String(m.clientMsgId) === unsendId)) return false;
               if (parsedTarget?.imageUrl && m.imageUrl === parsedTarget.imageUrl) return false;
-              if (targetText && (m.text === targetText || (chatService.parseMessageContent(m.text).text === targetText))) return false;
               return true;
             });
             const hasRemainingMsgs = remaining.length > 0;
 
-            if (!hasRemainingMsgs && !sellerHasEverSent) {
+            if (!hasRemainingMsgs && !sellerHasEverSent && !activeMeetup) {
               if (unsentConvId) {
                 try {
                   const unsentMeta = {
@@ -3060,7 +3072,20 @@ export default function ChatDrawer({ onNavigate }) {
       showToast('Message unsent');
     } catch (err) {
       console.warn('Failed to unsend message on backend:', err);
-      setActiveMessages(activeMsgsSnapshot);
+      uniqueIds.forEach((id) => deletedMsgIdsRef.current.delete(id));
+      if (targetMsg) {
+        setActiveMessages((prev) => {
+          const alreadyPresent = prev.some((m) => isSameMsg(m, targetMsg));
+          if (alreadyPresent) return prev;
+          return [...prev, targetMsg].sort((a, b) => {
+            const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
+            if (diff !== 0) return diff;
+            return (a._seq || 0) - (b._seq || 0);
+          });
+        });
+      } else {
+        setActiveMessages(activeMsgsSnapshot);
+      }
       const norm = normalizeError(err, 'chat');
       showToast(norm.message || "Couldn't unsend message right now. Please try again.");
     } finally {
@@ -3179,7 +3204,6 @@ export default function ChatDrawer({ onNavigate }) {
                   )
                 );
               }
-              sendQueueRef.current.shift();
               continue;
             }
           }
@@ -3201,7 +3225,10 @@ export default function ChatDrawer({ onNavigate }) {
             }
           }
 
-          const isStillSameConv = !task.targetConvId || currentConvIdRef.current === task.targetConvId;
+          const isStillSameConv =
+            !task.targetConvId ||
+            currentConvIdRef.current === task.targetConvId ||
+            (String(task.targetConvId).startsWith('draft-') && (!sentMsg?.conversationId || String(currentConvIdRef.current || '') === String(sentMsg.conversationId)));
           if (sentMsg) {
             pendingFilesMapRef.current.delete(task.clientTempId);
             if (isStillSameConv) {
@@ -3315,7 +3342,7 @@ export default function ChatDrawer({ onNavigate }) {
     const isStarterOverride = typeof overrideText === 'string';
     if (!sanitizedText && (isStarterOverride || !selectedFile)) return;
 
-    if (uploadingImage) return;
+    if (!isStarterOverride && selectedFile && uploadingImage) return;
 
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -3386,6 +3413,14 @@ export default function ChatDrawer({ onNavigate }) {
     userScrolledRef.current = false;
     setShowScrollBottomBtn(false);
     setIsCurrentConvUnsent(false);
+    if (currentConvId) {
+      try {
+        sessionStorage.removeItem(`srmart_unsent_conv_${currentConvId}`);
+        const unsentList = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
+        const nextList = unsentList.filter((id) => String(id) !== String(currentConvId));
+        sessionStorage.setItem('srmart_unsent_conv_ids', JSON.stringify(nextList));
+      } catch { }
+    }
 
     setActiveMessages((prev) => {
       const next = [...prev, optimisticBubble];
@@ -4161,7 +4196,7 @@ export default function ChatDrawer({ onNavigate }) {
                                     const parsePrevMeetup = (text) => {
                                       const rawSummary = String(text || '').replace('📍 Previous meetup proposal:', '').trim();
                                       const [pricePart, restPart = ''] = rawSummary.split('•').map((s) => s.trim());
-                                      const atIdx = restPart.lastIndexOf('@');
+                                      const atIdx = restPart.indexOf('@');
                                       const timePart = atIdx !== -1 ? restPart.slice(0, atIdx).trim() : restPart;
                                       const spotPart = atIdx !== -1 ? restPart.slice(atIdx + 1).trim() : '';
                                       const parsedPrice = Number(String(pricePart || '').replace(/[^\d]/g, '')) || 0;
@@ -4204,7 +4239,7 @@ export default function ChatDrawer({ onNavigate }) {
                                         setActiveMeetup(res.data);
                                         const prevSender = prevMsg.senderId || prevMsg.sender_id;
                                         if (prevSender && currentUser?.id && String(prevSender).toLowerCase() === String(currentUser.id).toLowerCase()) {
-                                          handleUnsendMessage(prevMsg.id);
+                                          await handleUnsendMessage(prevMsg.id);
                                         }
                                         showToast('Reverted to previous meetup proposal.');
                                         return;
@@ -4348,7 +4383,7 @@ export default function ChatDrawer({ onNavigate }) {
                               ) {
                                 const rawSummary = m.text.replace('📍 Previous meetup proposal:', '').trim();
                                 const [pricePart, restPart = ''] = rawSummary.split('•').map((s) => s.trim());
-                                const atIdx = restPart.lastIndexOf('@');
+                                const atIdx = restPart.indexOf('@');
                                 const timePart = atIdx !== -1 ? restPart.slice(0, atIdx).trim() : restPart;
                                 const spotPart = atIdx !== -1 ? restPart.slice(atIdx + 1).trim() : '';
                                 const parsedPrice = Number(String(pricePart || '').replace(/[^\d]/g, '')) || 0;

@@ -324,6 +324,7 @@ export const featureService = {
         .maybeSingle();
 
       if (error) return { success: false, error: error.message || 'Could not decline meetup.' };
+      if (!data) return { success: false, error: 'Meetup card not found.' };
       return { success: true, data };
     } catch (err) {
       return { success: false, error: err?.message || 'Could not decline meetup.' };
