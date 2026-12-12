@@ -9,7 +9,7 @@ import { copyTextToClipboard } from '../utils/clipboardUtils';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import ImageLightboxModal from '../components/ImageLightboxModal';
-import BoostListingModal from '../components/BoostListingModal';
+import BoostListingModal, { getPersistedOpenBoostListingId } from '../components/BoostListingModal';
 import { getActiveBoostInfo } from '../services/paymentService';
 import { featureService } from '../services/featureService';
 import { supabase } from '../lib/supabaseClient';
@@ -55,6 +55,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [confirmSoldModalOpen, setConfirmSoldModalOpen] = useState(false);
   const [confirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
   const [boostModalOpen, setBoostModalOpen] = useState(false);
+  const restoredBoostRef = useRef(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMarkingSold, setIsMarkingSold] = useState(false);
   const isMarkingSoldRef = useRef(false);
@@ -434,6 +435,15 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       (product.seller_id && (currentUser.id === product.seller_id || String(currentUser.id) === String(product.seller_id)))
     )
   );
+
+  useEffect(() => {
+    if (restoredBoostRef.current || boostModalOpen || !isOwner || !product?.id) return;
+    const savedId = getPersistedOpenBoostListingId();
+    if (savedId && savedId === String(product.id)) {
+      restoredBoostRef.current = true;
+      setBoostModalOpen(true);
+    }
+  }, [isOwner, product?.id, boostModalOpen]);
 
   const sellerId = product?.seller?.id || product?.seller_id;
   const cachedProfile = sellerId ? getCachedProfile(sellerId) : null;

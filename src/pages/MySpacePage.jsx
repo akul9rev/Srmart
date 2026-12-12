@@ -6,7 +6,7 @@ import { savedService } from '../services/savedService';
 import { featureService } from '../services/featureService';
 import { compressImage } from '../utils/imageCompressor';
 import ProductCard from '../components/ProductCard';
-import BoostListingModal from '../components/BoostListingModal';
+import BoostListingModal, { getPersistedOpenBoostListingId } from '../components/BoostListingModal';
 import { getActiveBoostInfo } from '../services/paymentService';
 import { useSEO } from '../hooks/useSEO';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
@@ -103,7 +103,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       if (!active) return;
       setPriceAlerts(alerts || []);
       setSavedSearches(searches || []);
-    }).catch(() => {});
+    }).catch(() => { });
     return () => { active = false; };
   }, [currentUser?.id, isSupabaseConfigured]);
   const [toastMessage, setToastMessage] = useState(null);
@@ -221,6 +221,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const [soldModalItem, setSoldModalItem] = useState(null);
   const [deleteModalItem, setDeleteModalItem] = useState(null);
   const [boostModalItem, setBoostModalItem] = useState(null);
+  const restoredBoostRef = useRef(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDepartment, setEditDepartment] = useState('');
@@ -860,6 +861,17 @@ export default function MySpacePage({ onNavigate, currentPath }) {
     const sellerId = p.seller_id || (typeof p.seller === 'string' ? p.seller : p.seller?.id);
     return Boolean(sellerId && String(sellerId) === String(currentUser.id));
   });
+
+  useEffect(() => {
+    if (restoredBoostRef.current || boostModalItem || !myListedItems.length) return;
+    const savedId = getPersistedOpenBoostListingId();
+    if (!savedId) return;
+    const match = myListedItems.find((item) => item && String(item.id) === savedId);
+    if (match) {
+      restoredBoostRef.current = true;
+      setBoostModalItem(match);
+    }
+  }, [myListedItems, boostModalItem]);
 
   // Active items first sorted by recently listed, then Sold items sorted by recently sold
   const sortedMyListings = useMemo(() => {
@@ -1724,13 +1736,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                     if (!activeBoost.isActive) return null;
                                     return (
                                       <span
-                                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-                                          activeBoost.tier === 'urgent'
-                                            ? 'bg-[#60A5FA]/15 text-[#93C5FD] border-[#60A5FA]/40'
-                                            : activeBoost.tier === 'spotlight' || activeBoost.tier === 'spotlight_ext'
-                                              ? 'bg-amber-400/15 text-amber-300 border-amber-400/40'
-                                              : 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/40'
-                                        }`}
+                                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${activeBoost.tier === 'urgent'
+                                          ? 'bg-[#60A5FA]/15 text-[#93C5FD] border-[#60A5FA]/40'
+                                          : activeBoost.tier === 'spotlight' || activeBoost.tier === 'spotlight_ext'
+                                            ? 'bg-amber-400/15 text-amber-300 border-amber-400/40'
+                                            : 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/40'
+                                          }`}
                                       >
                                         ⚡ {activeBoost.plan.name}
                                       </span>
@@ -1772,11 +1783,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                       e.stopPropagation();
                                       setBoostModalItem(item);
                                     }}
-                                    className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1 border ${
-                                      activeBoost.isActive
-                                        ? 'bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border-[#70D100]/40'
-                                        : 'bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border-amber-400/40'
-                                    }`}
+                                    className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1 border ${activeBoost.isActive
+                                      ? 'bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border-[#70D100]/40'
+                                      : 'bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border-amber-400/40'
+                                      }`}
                                     title="Boost listing visibility"
                                   >
                                     <span>⚡</span>

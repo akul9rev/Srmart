@@ -13,6 +13,20 @@ import {
 } from '../services/paymentService';
 
 const PLAN_ORDER = ['urgent', 'spotlight', 'spotlight_ext'];
+const OPEN_BOOST_SESSION_KEY = 'srmart_open_boost_modal';
+
+export function getPersistedOpenBoostListingId() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(OPEN_BOOST_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.path === window.location.pathname && parsed?.listingId) {
+      return String(parsed.listingId);
+    }
+  } catch {}
+  return null;
+}
 
 const PLAN_ROW_META = {
   urgent: {
@@ -137,6 +151,15 @@ export default function BoostListingModal({
       const active = getActiveBoostInfo(listing);
       const activePlanId = active.isActive && active.tier && BOOST_PLANS[active.tier] ? active.tier : null;
       setSelectedPlanId((pending?.planId && BOOST_PLANS[pending.planId]) ? pending.planId : (activePlanId || 'spotlight'));
+
+      try {
+        if (listing.id && typeof window !== 'undefined') {
+          window.sessionStorage.setItem(
+            OPEN_BOOST_SESSION_KEY,
+            JSON.stringify({ path: window.location.pathname, listingId: String(listing.id) })
+          );
+        }
+      } catch {}
 
       refreshAvailability(listing);
     }
@@ -284,7 +307,16 @@ export default function BoostListingModal({
             setPendingVerification(err.pendingVerification);
           }
           if (err?.status === 409) {
-            refreshAvailability(listing);
+            try {
+        if (listing.id && typeof window !== 'undefined') {
+          window.sessionStorage.setItem(
+            OPEN_BOOST_SESSION_KEY,
+            JSON.stringify({ path: window.location.pathname, listingId: String(listing.id) })
+          );
+        }
+      } catch {}
+
+      refreshAvailability(listing);
           }
           setErrorMsg(err?.message || 'Could not complete Boost payment. Please try again.');
         },
@@ -300,6 +332,11 @@ export default function BoostListingModal({
   };
 
   const handlePrimaryClose = () => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.removeItem(OPEN_BOOST_SESSION_KEY);
+      }
+    } catch {}
     activeSessionRef.current += 1;
     clearTimer();
     submittingRef.current = false;
