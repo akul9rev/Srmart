@@ -1891,18 +1891,24 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   const isSpot = activeBoost.tier === 'spotlight' || activeBoost.tier === 'spotlight_ext';
                   return (
                     <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[10px] lg:text-[11px] font-bold uppercase tracking-wider border ${
+                      className={`relative overflow-hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[10px] lg:text-[11px] font-bold uppercase tracking-wider border ${
                         activeBoost.tier === 'urgent'
                           ? 'bg-[#60A5FA]/20 text-[#93C5FD] border-[#60A5FA]/60 shadow-[0_0_14px_rgba(96,165,250,0.3)]'
                           : isSpot
-                            ? 'bg-[#0e130b] text-[#70D100] border-[#70D100]/70 shadow-[0_0_16px_rgba(112,209,0,0.22)]'
+                            ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border-amber-200/80 shadow-[0_4px_16px_rgba(245,158,11,0.38)]'
                             : 'bg-[#70D100]/20 text-[#70D100] border-[#70D100]/50 shadow-[0_0_12px_rgba(112,209,0,0.18)]'
                       }`}
                     >
+                      {isSpot && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-y-0 w-7 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-spotlight-beam"
+                        />
+                      )}
                       {activeBoost.tier === 'urgent' ? (
                         <span className="w-1.5 h-1.5 rounded-full bg-[#60A5FA] animate-pulse" aria-hidden="true" />
                       ) : isSpot ? (
-                        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="text-[#70D100]" aria-hidden="true">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
                           <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
                         </svg>
                       ) : (
