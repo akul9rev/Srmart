@@ -32,16 +32,19 @@ const PLAN_ROW_META = {
   urgent: {
     icon: '⚡',
     label: 'Urgent',
+    shortBenefit: 'Blue border & Urgent tag in Browse',
     benefit: 'Stand out in Browse with a blue animated border and Urgent tag.',
   },
   spotlight: {
     icon: '✦',
     label: 'Spotlight',
+    shortBenefit: 'Homepage feature + golden card styling',
     benefit: 'Featured on the homepage with golden card styling across the marketplace.',
   },
   spotlight_ext: {
     icon: '✦',
     label: 'Spotlight Extended',
+    shortBenefit: 'All Spotlight perks for 2 extra days',
     benefit: 'All Spotlight benefits for 2 extra days.',
   },
 };
@@ -394,14 +397,17 @@ export default function BoostListingModal({
               </h2>
               {phase !== 'success' && activeBoost.isActive && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#171914] border border-white/15 text-[#F7F7F5]/90">
-                  <span>
-                    {activeBoost.plan.name} expires {formatDateTime(activeBoost.boostedUntilMs)}
+                  <span className="sm:hidden">
+                    {activeBoost.plan.name} · {formatRemainingDuration(activeBoost.boostedUntilMs) || formatDateTime(activeBoost.boostedUntilMs)}
                   </span>
-                  {Number.isFinite(activeBoost.boostedUntilMs) && (
-                    <span className="text-white/50">
-                      ({formatRemainingDuration(activeBoost.boostedUntilMs)})
-                    </span>
-                  )}
+                  <span className="hidden sm:inline">
+                    {activeBoost.plan.name} expires {formatDateTime(activeBoost.boostedUntilMs)}
+                    {Number.isFinite(activeBoost.boostedUntilMs) && (
+                      <span className="text-white/50">
+                        {' '}({formatRemainingDuration(activeBoost.boostedUntilMs)})
+                      </span>
+                    )}
+                  </span>
                 </span>
               )}
             </div>
@@ -561,7 +567,8 @@ export default function BoostListingModal({
                               )}
                             </div>
                             <p className="text-[11px] sm:text-xs text-white/60 leading-snug mt-0.5">
-                              {rowMeta.benefit}
+                              <span className="sm:hidden">{rowMeta.shortBenefit}</span>
+                              <span className="hidden sm:inline">{rowMeta.benefit}</span>
                             </p>
                             {rowUnavailable && (
                               <p className="text-[11px] text-red-300 mt-1 leading-snug">
@@ -589,8 +596,9 @@ export default function BoostListingModal({
                   })}
                 </div>
 
-                <p className="text-[11px] text-white/50 px-0.5">
-                  Homepage spots rotate. All listings follow the same Browse ranking.
+                <p className="text-[10.5px] sm:text-[11px] text-white/50 px-0.5">
+                  <span className="sm:hidden">Homepage spots rotate · Same Browse ranking</span>
+                  <span className="hidden sm:inline">Homepage spots rotate. All listings follow the same Browse ranking.</span>
                 </p>
 
                 {/* Alerts / Active Renewal or Plan Change Summary */}
@@ -627,10 +635,10 @@ export default function BoostListingModal({
                 )}
 
                 {activeBoost.isActive && projection && !isSelectedUnavailable && !isUnavailableListing && (
-                  <p className="text-[11px] text-white/75 leading-snug px-0.5">
+                  <p className="text-[10.5px] sm:text-[11px] text-white/75 leading-snug px-0.5">
                     {projection.isSamePlanRenewal
-                      ? `New expiry after renewal: ${formatDateTime(projection.projectedUntilMs)}.`
-                      : `Switching replaces your active ${activeBoost.plan.name} (${formatRemainingDuration(activeBoost.boostedUntilMs)}) with ${selectedPlan.name} for ${selectedPlan.durationLabel} starting now.`}
+                      ? `New expiry: ${formatDateTime(projection.projectedUntilMs)}`
+                      : `Replaces ${activeBoost.plan.name} (${formatRemainingDuration(activeBoost.boostedUntilMs)}) for ${selectedPlan.durationLabel} from now.`}
                   </p>
                 )}
 
@@ -651,8 +659,9 @@ export default function BoostListingModal({
                     <span>{getPrimaryCtaLabel()}</span>
                   </button>
 
-                  <p className="text-[10.5px] sm:text-[11px] text-white/50 text-center leading-tight">
-                    One-time payment via Razorpay · Instant activation · Non-refundable
+                  <p className="text-[10px] sm:text-[11px] text-white/50 text-center leading-tight">
+                    <span className="sm:hidden">Razorpay · Instant · Non-refundable</span>
+                    <span className="hidden sm:inline">One-time payment via Razorpay · Instant activation · Non-refundable</span>
                   </p>
                 </div>
               </div>
