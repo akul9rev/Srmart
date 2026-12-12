@@ -808,7 +808,7 @@ export function MarketplaceProvider({ children }) {
         const nextUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : '') + (window.location.hash || '');
         window.history.replaceState(null, '', nextUrl);
       }
-    } catch {}
+    } catch { }
   }, [currentUser?.id]);
 
   useEffect(() => {
@@ -3364,13 +3364,13 @@ export function MarketplaceProvider({ children }) {
                     const nextIsEdited = isSoldOrArchived
                       ? false
                       : (hasExplicitEditFlag || Boolean(
-                          !nextBoostUntil &&
-                          !nextBoostTier &&
-                          nextSpecs?.user_edited !== false &&
-                          nextUpdatedAt &&
-                          nextCreatedAt &&
-                          (new Date(nextUpdatedAt).getTime() - new Date(nextCreatedAt).getTime() > 60000)
-                        ));
+                        !nextBoostUntil &&
+                        !nextBoostTier &&
+                        nextSpecs?.user_edited !== false &&
+                        nextUpdatedAt &&
+                        nextCreatedAt &&
+                        (new Date(nextUpdatedAt).getTime() - new Date(nextCreatedAt).getTime() > 60000)
+                      ));
                     let nextLastUpdated = null;
                     if (!isSoldOrArchived && nextIsEdited) {
                       const editDateRaw = nextSpecs?.user_edited_at || nextSpecs?.edited_at || nextUpdatedAt;
@@ -4187,10 +4187,11 @@ export function MarketplaceProvider({ children }) {
                   (!lastReadTs || new Date(updatedConv.last_message_at).getTime() > lastReadTs)
                 );
 
-                if (!isActivelyOpen && isNewMsg) {
+                if (!isActivelyOpen && isNewMsg && snippet) {
+                  const senderConvName = (conversationsRef.current || []).find((c) => c && String(c.id) === String(updatedConv.id))?.otherName;
                   notifyIncomingChat(updatedConv.id, null, {
-                    title: 'New message',
-                    body: snippet || 'New chat message',
+                    title: senderConvName ? `Message from ${senderConvName}` : 'New message',
+                    body: snippet,
                   });
                 }
 
@@ -5651,7 +5652,7 @@ export function MarketplaceProvider({ children }) {
             conversationId: effectiveConvId,
             messageId: sentMsg?.id,
             fallbackSnippet: previewSnippet,
-          }).catch(() => {});
+          }).catch(() => { });
 
           return sentMsg;
         }
@@ -5873,7 +5874,7 @@ export function MarketplaceProvider({ children }) {
           head: String(created.id || ''),
         };
         if (isSupabaseConfigured && created.id) {
-          featureService.triggerSavedSearchMatchPush(created.id).catch(() => {});
+          featureService.triggerSavedSearchMatchPush(created.id).catch(() => { });
         }
       }
 
