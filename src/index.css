@@ -665,20 +665,20 @@ select.text-white:-webkit-autofill {
 @keyframes spotlightCardDiagonalSweep {
 
   0%,
-  22% {
+  4% {
     transform: translate(-115%, -115%) rotate(35deg);
     opacity: 0;
   }
 
-  34% {
+  16% {
     opacity: 1;
   }
 
-  64% {
+  76% {
     opacity: 1;
   }
 
-  74%,
+  88%,
   100% {
     transform: translate(115%, 115%) rotate(35deg);
     opacity: 0;
@@ -839,7 +839,7 @@ select.text-white:-webkit-autofill {
 }
 
 .animate-spotlight-card-sweep {
-  animation: spotlightCardDiagonalSweep 7.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: spotlightCardDiagonalSweep 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform, opacity;
 }
 
