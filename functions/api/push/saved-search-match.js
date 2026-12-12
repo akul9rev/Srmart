@@ -51,7 +51,7 @@ export async function onRequestPost(context) {
     }
 
     const listRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,category,price,slug,status&id=eq.${listingId}&limit=1`,
+      `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,category,price,slug,status,created_at&id=eq.${listingId}&limit=1`,
       {
         method: 'GET',
         headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -65,8 +65,12 @@ export async function onRequestPost(context) {
     if (listing.status !== 'available') {
       return jsonResponse({ ok: true, notified: 0, hasMore: false }, 200);
     }
+    const listingAgeMs = listing.created_at ? Date.now() - new Date(listing.created_at).getTime() : Infinity;
+    if (!Number.isFinite(listingAgeMs) || listingAgeMs > 15 * 60 * 1000) {
+      return jsonResponse({ ok: true, notified: 0, hasMore: false }, 200);
+    }
 
-    const rawCategory = String(listing.category || 'All').trim() || 'All';
+    const rawCategory = String(listing.category || 'All').replace(/[,()"'\\]/g, '').trim() || 'All';
     const isBookCategory = ['Books', 'Books & Notes', 'Textbooks & Notes'].includes(rawCategory);
     const categoryOrClause = isBookCategory
       ? 'or=(category.eq."All",category.eq."Books",category.eq."Books & Notes",category.eq."Textbooks & Notes")'

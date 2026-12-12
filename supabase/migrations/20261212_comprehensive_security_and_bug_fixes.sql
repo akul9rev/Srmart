@@ -888,32 +888,32 @@ ALTER TABLE public.push_subscriptions ADD CONSTRAINT chk_push_subscriptions_leng
   AND char_length(p256dh) <= 512
   AND char_length(auth) <= 512
   AND (user_agent IS NULL OR char_length(user_agent) <= 512)
-);
+) NOT VALID;
 
 ALTER TABLE public.conversations DROP CONSTRAINT IF EXISTS chk_conversations_last_message_length;
 ALTER TABLE public.conversations ADD CONSTRAINT chk_conversations_last_message_length CHECK (
   last_message IS NULL OR char_length(last_message) <= 2000
-);
+) NOT VALID;
 
 DO $$
 BEGIN
   IF to_regclass('public.email_rate_limits') IS NOT NULL THEN
     ALTER TABLE public.email_rate_limits DROP CONSTRAINT IF EXISTS chk_email_rate_limits_email_length;
-    ALTER TABLE public.email_rate_limits ADD CONSTRAINT chk_email_rate_limits_email_length CHECK (char_length(email) <= 254);
+    ALTER TABLE public.email_rate_limits ADD CONSTRAINT chk_email_rate_limits_email_length CHECK (char_length(email) <= 254) NOT VALID;
   END IF;
   IF to_regclass('public.auth_rate_limits') IS NOT NULL THEN
     ALTER TABLE public.auth_rate_limits DROP CONSTRAINT IF EXISTS chk_auth_rate_limits_lengths;
     ALTER TABLE public.auth_rate_limits ADD CONSTRAINT chk_auth_rate_limits_lengths CHECK (
       (email IS NULL OR char_length(email) <= 254)
       AND (ip_address IS NULL OR char_length(ip_address) <= 64)
-    );
+    ) NOT VALID;
   END IF;
   IF to_regclass('public.saved_searches') IS NOT NULL THEN
     ALTER TABLE public.saved_searches DROP CONSTRAINT IF EXISTS chk_saved_searches_lengths;
     ALTER TABLE public.saved_searches ADD CONSTRAINT chk_saved_searches_lengths CHECK (
       (query IS NULL OR char_length(query) <= 200)
       AND (category IS NULL OR char_length(category) <= 100)
-    );
+    ) NOT VALID;
   END IF;
   IF to_regprocedure('public.get_my_private_profile()') IS NOT NULL THEN
     REVOKE ALL ON FUNCTION public.get_my_private_profile() FROM PUBLIC, anon;
