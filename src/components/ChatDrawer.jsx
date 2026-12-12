@@ -4445,48 +4445,89 @@ export default function ChatDrawer({ onNavigate }) {
 
                                       {/* Message Bubble Wrapper */}
                                       <div className="relative min-w-0">
-                                        {/* Message Bubble */}
-                                        <div
-                                          title={formattedTime}
-                                          className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:break-word] [word-break:normal] transition-all duration-150 ${isMe
-                                            ? 'bg-[#70D100] text-black font-normal shadow-md'
-                                            : 'bg-[#171914] text-white font-normal border border-white/10 shadow-sm'
-                                            }`}
-                                        >
-                                          {/* Image Attachment in Chat Bubble */}
-                                          {msg.imageUrl && (
-                                            <button
-                                              type="button"
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                lightboxReturnFocusRef.current = e.currentTarget;
-                                                const imgEl = e.currentTarget.querySelector('img');
-                                                const effectiveSrc = imgEl?.currentSrc || imgEl?.src || msg.imageUrl;
-                                                setLightboxImage(effectiveSrc);
-                                              }}
-                                              aria-label="Open attached photo"
-                                              className="block relative rounded-xl overflow-hidden border border-black/10 max-w-[240px] sm:max-w-[280px] cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100]"
+                                        {!msg.imageUrl && typeof msg.text === 'string' && msg.text.startsWith('📍 Previous meetup proposal:') ? (() => {
+                                          const rawSummary = msg.text.replace('📍 Previous meetup proposal:', '').trim();
+                                          const [pricePart, restPart = ''] = rawSummary.split('•').map((s) => s.trim());
+                                          const atIdx = restPart.lastIndexOf('@');
+                                          const timePart = atIdx !== -1 ? restPart.slice(0, atIdx).trim() : restPart;
+                                          const spotPart = atIdx !== -1 ? restPart.slice(atIdx + 1).trim() : '';
+                                          return (
+                                            <div
+                                              title={formattedTime}
+                                              className="w-full max-w-[270px] sm:max-w-[300px] rounded-2xl p-3 bg-[#141612] border border-white/10 text-xs text-white/65 shadow-sm"
                                             >
-                                              <img
-                                                src={getOptimizedImageUrl(msg.imageUrl)}
-                                                alt="Attached photo"
-                                                onError={(e) => {
-                                                  e.target.onerror = null;
-                                                  e.target.src = '/images/placeholder.svg';
-                                                }}
-                                                className="w-full h-auto max-h-[220px] object-cover rounded-xl hover:opacity-95 transition-opacity block"
-                                                loading="lazy"
-                                              />
-                                            </button>
-                                          )}
-
-                                          {/* Optional Caption Text */}
-                                          {msg.text && (
-                                            <div className="px-0.5 text-left font-normal break-words [overflow-wrap:break-word] [word-break:normal] whitespace-pre-wrap leading-relaxed select-text">
-                                              {msg.text}
+                                              <div className="flex items-center justify-between gap-2 mb-2">
+                                                <span className="font-semibold text-[12px] text-white/75">Previous proposal</span>
+                                                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/5 text-white/45 border border-white/10">
+                                                  Updated
+                                                </span>
+                                              </div>
+                                              {pricePart && timePart ? (
+                                                <div className="space-y-1 text-[11.5px]">
+                                                  <div className="flex items-center gap-2">
+                                                    <span className="text-white/35 w-4 text-center">₹</span>
+                                                    <span className="font-semibold text-white/80 line-through decoration-white/35">{pricePart}</span>
+                                                  </div>
+                                                  <div className="flex items-center gap-2">
+                                                    <span className="text-white/35 w-4 text-center">🕒</span>
+                                                    <span>{timePart}</span>
+                                                  </div>
+                                                  {spotPart && (
+                                                    <div className="flex items-center gap-2">
+                                                      <span className="text-white/35 w-4 text-center">📍</span>
+                                                      <span>{spotPart}</span>
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              ) : (
+                                                <div className="text-[11.5px] text-white/70">{rawSummary}</div>
+                                              )}
                                             </div>
-                                          )}
-                                        </div>
+                                          );
+                                        })() : (
+                                          /* Message Bubble */
+                                          <div
+                                            title={formattedTime}
+                                            className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:break-word] [word-break:normal] transition-all duration-150 ${isMe
+                                              ? 'bg-[#70D100] text-black font-normal shadow-md'
+                                              : 'bg-[#171914] text-white font-normal border border-white/10 shadow-sm'
+                                              }`}
+                                          >
+                                            {/* Image Attachment in Chat Bubble */}
+                                            {msg.imageUrl && (
+                                              <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  lightboxReturnFocusRef.current = e.currentTarget;
+                                                  const imgEl = e.currentTarget.querySelector('img');
+                                                  const effectiveSrc = imgEl?.currentSrc || imgEl?.src || msg.imageUrl;
+                                                  setLightboxImage(effectiveSrc);
+                                                }}
+                                                aria-label="Open attached photo"
+                                                className="block relative rounded-xl overflow-hidden border border-black/10 max-w-[240px] sm:max-w-[280px] cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100]"
+                                              >
+                                                <img
+                                                  src={getOptimizedImageUrl(msg.imageUrl)}
+                                                  alt="Attached photo"
+                                                  onError={(e) => {
+                                                    e.target.onerror = null;
+                                                    e.target.src = '/images/placeholder.svg';
+                                                  }}
+                                                  className="w-full h-auto max-h-[220px] object-cover rounded-xl hover:opacity-95 transition-opacity block"
+                                                  loading="lazy"
+                                                />
+                                              </button>
+                                            )}
+
+                                            {/* Optional Caption Text */}
+                                            {msg.text && (
+                                              <div className="px-0.5 text-left font-normal break-words [overflow-wrap:break-word] [word-break:normal] whitespace-pre-wrap leading-relaxed select-text">
+                                                {msg.text}
+                                              </div>
+                                            )}
+                                          </div>
+                                        )}
                                       </div>
 
                                       {/* 3-dots trigger button for incoming text messages only (pictures 3-dots only seen by sender) */}
@@ -5581,7 +5622,12 @@ export default function ChatDrawer({ onNavigate }) {
         product={convProduct}
         currentUser={currentUser}
         existingMeetup={activeMeetup}
-        onMeetupSaved={(nextMeetup) => setActiveMeetup(nextMeetup)}
+        onMeetupSaved={(nextMeetup) => {
+          setActiveMeetup(nextMeetup);
+          requestAnimationFrame(() => {
+            meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+          });
+        }}
         onSendMeetupMessage={(txt) => handleSend(null, txt)}
         showToast={showToast}
       />

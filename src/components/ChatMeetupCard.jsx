@@ -297,13 +297,22 @@ export function ChatMeetupModal({
     }
 
     const combinedTime = `${cleanDate} · ${cleanTime}`;
+    const nextPrice = Number(priceInput.replace(/[^\d]/g, '') || 0);
+    const prevMeetup = existingMeetup ? { ...existingMeetup } : null;
+    const hasProposalChanged = Boolean(
+      prevMeetup && (
+        Number(prevMeetup.agreed_price || 0) !== nextPrice ||
+        String(prevMeetup.meetup_time || '').trim() !== combinedTime ||
+        String(prevMeetup.pickup_point || '').trim() !== cleanSpot
+      )
+    );
     setSaving(true);
     try {
       const res = await featureService.proposeMeetup({
         conversationId: validConvId,
         listingId: resolvedListingId,
         itemTitle: defaultItemTitle,
-        agreedPrice: priceInput.replace(/[^\d]/g, '') || 0,
+        agreedPrice: nextPrice,
         meetupTime: combinedTime,
         pickupPoint: cleanSpot,
         proposerId: currentUser.id,
@@ -311,6 +320,10 @@ export function ChatMeetupModal({
       });
 
       if (res.success) {
+        if (hasProposalChanged && prevMeetup) {
+          const prevSummary = `📍 Previous meetup proposal: ₹${Number(prevMeetup.agreed_price || 0).toLocaleString('en-IN')} • ${prevMeetup.meetup_time} @ ${prevMeetup.pickup_point}`;
+          onSendMeetupMessage?.(prevSummary);
+        }
         onMeetupSaved?.(res.data);
         const msgText = `📍 Meetup proposed: ₹${Number(res.data.agreed_price || 0).toLocaleString('en-IN')} • ${combinedTime} @ ${cleanSpot}`;
         sendChatPushAlert({
