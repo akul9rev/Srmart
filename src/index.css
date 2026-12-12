@@ -624,7 +624,7 @@ select.text-white:-webkit-autofill {
 }
 
 .animate-urgent-orbit {
-  animation: urgentBorderOrbit 2.6s linear infinite;
+  animation: urgentBorderOrbit 4.2s linear infinite;
   will-change: transform;
 }
 
