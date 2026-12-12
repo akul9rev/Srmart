@@ -4681,7 +4681,7 @@ export default function ChatDrawer({ onNavigate }) {
                                   });
                                 }}
                                 onUnsendMeetup={async () => {
-                                  const prevMsg = [...(visibleMessages || [])].reverse().find(
+                                  const prevMsg = [...(renderedMessages || [])].reverse().find(
                                     (m) => !m?.imageUrl && typeof m?.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:')
                                   );
                                   if (prevMsg) {
