@@ -504,19 +504,18 @@ select.text-white:-webkit-autofill {
 }
 
 @keyframes spotlightCardDiagonalSweep {
-  0%, 15% {
-    transform: translate(-120%, -120%) rotate(32deg);
+  0%, 10% {
+    transform: translate(-105%, -105%) rotate(32deg);
     opacity: 0;
   }
-  30% {
+  24% {
     opacity: 1;
   }
-  58% {
-    transform: translate(120%, 120%) rotate(32deg);
-    opacity: 0;
+  66% {
+    opacity: 1;
   }
-  59%, 100% {
-    transform: translate(120%, 120%) rotate(32deg);
+  78%, 100% {
+    transform: translate(105%, 105%) rotate(32deg);
     opacity: 0;
   }
 }
@@ -664,7 +663,7 @@ select.text-white:-webkit-autofill {
 }
 
 .animate-spotlight-card-sweep {
-  animation: spotlightCardDiagonalSweep 5.2s ease-in-out infinite;
+  animation: spotlightCardDiagonalSweep 6.5s ease-in-out infinite;
   will-change: transform, opacity;
 }
 

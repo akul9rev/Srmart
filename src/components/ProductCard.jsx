@@ -231,13 +231,13 @@ function ProductCardComponent({
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden z-[3]"
+            className="pointer-events-none absolute inset-[2.5px] overflow-hidden rounded-[13.5px] md:rounded-[19.5px] z-[15]"
           >
             <div
-              className="absolute -inset-[60%] w-[70%] h-[240%] animate-spotlight-card-sweep"
+              className="absolute -inset-[55%] w-[65%] h-[220%] animate-spotlight-card-sweep"
               style={{
                 background:
-                  'linear-gradient(90deg, transparent 0%, rgba(251,191,36,0.06) 30%, rgba(254,243,199,0.18) 50%, rgba(251,191,36,0.06) 70%, transparent 100%)',
+                  'linear-gradient(90deg, transparent 0%, rgba(251,191,36,0.12) 28%, rgba(254,243,199,0.34) 50%, rgba(251,191,36,0.12) 72%, transparent 100%)',
               }}
             />
           </div>
