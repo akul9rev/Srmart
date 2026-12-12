@@ -14,16 +14,22 @@ import {
 
 const PLAN_ORDER = ['urgent', 'spotlight', 'spotlight_ext'];
 
-const PLAN_ROW_BENEFITS = {
-  urgent: ['Blue animated border & Urgent tag in Browse.', 'Visual distinction for 7 days (organic ranking).'],
-  spotlight: ['Golden card & title animation + rotating Home slot.', 'Subtle golden styling in Browse for 3 days.'],
-  spotlight_ext: ['Same Spotlight benefits extended to 5 days.', 'Equal priority in rotating Homepage showcase.'],
-};
-
-const CARD_PLACEMENT_LINES = {
-  urgent: 'Highlights your Browse card with an orbiting #60A5FA blue border & Urgent tag (keeps organic ranking).',
-  spotlight: 'Features your card in the rotating 6-card Homepage showcase + subtle golden Browse styling for 3 days.',
-  spotlight_ext: 'Identical Spotlight visibility & golden card styling extended to 5 days (equal Homepage rotation).',
+const PLAN_ROW_META = {
+  urgent: {
+    icon: '⚡',
+    label: 'Urgent',
+    benefit: 'Stand out in Browse with a blue animated border and Urgent tag.',
+  },
+  spotlight: {
+    icon: '✦',
+    label: 'Spotlight',
+    benefit: 'Featured on the homepage with golden card styling across the marketplace.',
+  },
+  spotlight_ext: {
+    icon: '✦',
+    label: 'Spotlight Extended',
+    benefit: 'All Spotlight benefits for 2 extra days.',
+  },
 };
 
 function formatDateTime(msOrIso) {
@@ -364,7 +370,7 @@ export default function BoostListingModal({
             </div>
             {phase === 'idle' && !activeBoost.isActive && (
               <p className="hidden sm:block text-xs text-white/55 mt-0.5">
-                Choose a boost plan and see how buyers will view your listing.
+                Give your listing extra visibility.
               </p>
             )}
           </div>
@@ -466,6 +472,7 @@ export default function BoostListingModal({
                 >
                   {PLAN_ORDER.map((planKey) => {
                     const plan = BOOST_PLANS[planKey];
+                    const rowMeta = PLAN_ROW_META[planKey];
                     const selected = selectedPlanId === plan.id;
                     const planAvail = availability?.[plan.id] || null;
                     const rowUnavailable = isUnavailableListing || Boolean(planAvail && planAvail.available === false);
@@ -507,7 +514,8 @@ export default function BoostListingModal({
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-[13px] sm:text-sm font-medium text-[#F7F7F5]">
-                                {plan.name}
+                                <span aria-hidden="true" className="mr-1">{rowMeta.icon}</span>
+                                {rowMeta.label}
                               </span>
                               {rowUnavailable && (
                                 <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-500/15 text-red-300 border border-red-400/35">
@@ -515,12 +523,8 @@ export default function BoostListingModal({
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11px] sm:text-xs text-white/60 leading-snug mt-0.5 space-y-0.5">
-                              {PLAN_ROW_BENEFITS[plan.id].map((line, i) => (
-                                <span key={i} className={`block ${i === 1 ? 'text-white/50' : ''}`}>
-                                  {line}
-                                </span>
-                              ))}
+                            <p className="text-[11px] sm:text-xs text-white/60 leading-snug mt-0.5">
+                              {rowMeta.benefit}
                             </p>
                             {rowUnavailable && (
                               <p className="text-[11px] text-red-300 mt-1 leading-snug">
@@ -538,11 +542,8 @@ export default function BoostListingModal({
 
                           {/* Right-Aligned Price & Duration */}
                           <div className="text-right shrink-0 pl-2">
-                            <p className="text-sm sm:text-base font-semibold leading-none tabular-nums text-[#F7F7F5]">
-                              ₹{plan.priceInr}
-                            </p>
-                            <p className="text-[10.5px] sm:text-[11px] text-white/50 mt-1">
-                              {plan.durationLabel}
+                            <p className="text-xs sm:text-sm font-semibold leading-none tabular-nums text-[#F7F7F5] whitespace-nowrap">
+                              ₹{plan.priceInr} · <span className="font-normal text-white/60">{plan.durationLabel}</span>
                             </p>
                           </div>
                         </div>
@@ -550,6 +551,10 @@ export default function BoostListingModal({
                     );
                   })}
                 </div>
+
+                <p className="text-[11px] text-white/50 px-0.5">
+                  Homepage spots rotate. All listings follow the same Browse ranking.
+                </p>
 
                 {/* Alerts / Active Renewal or Plan Change Summary */}
                 {pendingVerification && (
@@ -610,7 +615,7 @@ export default function BoostListingModal({
                   </button>
 
                   <p className="text-[10.5px] sm:text-[11px] text-white/50 text-center leading-tight">
-                    Secured by Razorpay (UPI, Cards, NetBanking) · Instant activation, non-refundable.
+                    One-time payment via Razorpay · Instant activation · Non-refundable
                   </p>
                 </div>
               </div>
@@ -618,7 +623,7 @@ export default function BoostListingModal({
               {/* RIGHT ON DESKTOP / TOP ON MOBILE: Animated Placement Preview */}
               <div className="order-1 md:order-2 flex flex-col w-full max-w-[272px] sm:max-w-[310px] md:max-w-none mx-auto">
                 <p className="text-xs font-medium text-white/75 mb-1.5 sm:mb-2">
-                  How buyers will see it.
+                  How buyers see your listing
                 </p>
 
                 {/* Fixed-Size Animated Placement Stage (compact phone proportions on mobile) */}
@@ -754,11 +759,8 @@ export default function BoostListingModal({
                         <span className="pointer-events-none absolute left-1/2 top-full -ml-3 sm:-ml-4 w-6 sm:w-8 h-9 sm:h-12 bg-gradient-to-b from-amber-400/50 via-amber-400/15 to-transparent blur-[1px] animate-spotlight-trail" />
                         <span className="pointer-events-none absolute inset-0 rounded-lg sm:rounded-xl border-2 border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.55)] animate-spotlight-win-ring" />
 
-                        {/* Layer 1: Buried at #99 */}
-                        <div className="relative w-full h-full rounded-lg sm:rounded-xl bg-[#171914] border border-white/15 p-1.5 sm:p-2 flex flex-col justify-between">
-                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-white/10 text-white/60 text-[7px] sm:text-[8.5px] font-semibold uppercase tracking-wider leading-none">
-                            #99
-                          </span>
+                        {/* Layer 1: Standard Browse card */}
+                        <div className="relative w-full h-full rounded-lg sm:rounded-xl bg-[#171914] border border-white/15 p-1.5 sm:p-2 flex flex-col justify-end">
                           <span className="text-[9.5px] sm:text-[11px] font-medium text-white/75 truncate">
                             {previewTitle}
                           </span>
@@ -788,11 +790,6 @@ export default function BoostListingModal({
                     </div>
                   )}
                 </div>
-
-                {/* One Short Placement Explanation Line Beneath Stage */}
-                <p className="text-[11px] sm:text-xs text-white/55 leading-snug mt-1.5 sm:mt-2 min-h-[28px] sm:min-h-[34px]">
-                  {CARD_PLACEMENT_LINES[selectedPlan.id]}
-                </p>
               </div>
             </div>
           </div>
