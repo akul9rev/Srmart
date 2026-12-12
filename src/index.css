@@ -628,6 +628,11 @@ select.text-white:-webkit-autofill {
   will-change: transform;
 }
 
+.animate-spotlight-orbit {
+  animation: urgentBorderOrbit 4.2s linear infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-quick-viewport,
   .animate-quick-track,
@@ -648,7 +653,8 @@ select.text-white:-webkit-autofill {
   .animate-spotlight-beam,
   .animate-spotlight-rotate-peer,
   .animate-urgent-highlight,
-  .animate-urgent-orbit {
+  .animate-urgent-orbit,
+  .animate-spotlight-orbit {
     animation: none !important;
     transform: none !important;
   }

@@ -214,6 +214,24 @@ function ProductCardComponent({
 
   const cardInner = (
     <>
+      {/* Orbiting Gold Perimeter Line + Warm Dark Mask for Home Spotlight Cards */}
+      {showHomeSpotlight && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-spotlight-orbit"
+            style={{
+              background:
+                'conic-gradient(from 0deg, rgba(245,158,11,0.18) 0deg 190deg, #D97706 235deg, #FBBF24 295deg, #FDE68A 335deg, #FFFBEB 350deg, #F59E0B 358deg, rgba(245,158,11,0.18) 360deg)',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-[2.5px] ${previewOnly ? 'rounded-[13.5px]' : 'rounded-[13.5px] md:rounded-[19.5px]'} bg-[#1a160d] z-[1]`}
+          />
+        </>
+      )}
+
       {/* Orbiting Electric Blue (#60A5FA) Perimeter Line + Matte Black Card Mask for Urgent Cards */}
       {showUrgentCard && (
         <>
@@ -302,11 +320,17 @@ function ProductCardComponent({
           {(showHomeSpotlight || showLegacyQuick) && (
             <div className="absolute top-2 left-2 md:top-3 md:left-3 z-20 flex flex-wrap items-center gap-1 pointer-events-none select-none max-w-[calc(100%-3rem)]">
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${showHomeSpotlight
+                className={`relative overflow-hidden inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${showHomeSpotlight
                   ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
                   : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
                   }`}
               >
+                {showHomeSpotlight && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 w-7 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-spotlight-beam"
+                  />
+                )}
                 {showHomeSpotlight ? (
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
                     <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
