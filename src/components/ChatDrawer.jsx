@@ -4681,40 +4681,61 @@ export default function ChatDrawer({ onNavigate }) {
                                   });
                                 }}
                                 onUnsendMeetup={async () => {
-                                  const prevMsg = [...(renderedMessages || [])].reverse().find(
-                                    (m) => !m?.imageUrl && typeof m?.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:')
-                                  );
-                                  if (prevMsg) {
-                                    const rawSummary = prevMsg.text.replace('📍 Previous meetup proposal:', '').trim();
+                                  const parsePrevMeetup = (text) => {
+                                    const rawSummary = String(text || '').replace('📍 Previous meetup proposal:', '').trim();
                                     const [pricePart, restPart = ''] = rawSummary.split('•').map((s) => s.trim());
                                     const atIdx = restPart.lastIndexOf('@');
                                     const timePart = atIdx !== -1 ? restPart.slice(0, atIdx).trim() : restPart;
                                     const spotPart = atIdx !== -1 ? restPart.slice(atIdx + 1).trim() : '';
                                     const parsedPrice = Number(String(pricePart || '').replace(/[^\d]/g, '')) || 0;
-                                    if (timePart && spotPart) {
-                                      const res = await featureService.proposeMeetup({
-                                        conversationId: activeMeetup.conversation_id,
-                                        listingId: activeMeetup.listing_id,
-                                        itemTitle: activeMeetup.item_title || convProduct?.title || currentConv?.productTitle || 'Campus Item',
-                                        agreedPrice: parsedPrice,
-                                        meetupTime: timePart,
-                                        pickupPoint: spotPart,
-                                        proposerId: currentUser?.id,
-                                        isSeller: Boolean(isSellingCurrent),
-                                      });
-                                      if (res.success) {
-                                        setActiveMeetup(res.data);
-                                        const prevSender = prevMsg.senderId || prevMsg.sender_id;
-                                        if (prevSender && currentUser?.id && String(prevSender).toLowerCase() === String(currentUser.id).toLowerCase()) {
-                                          handleUnsendMessage(prevMsg.id);
-                                        }
-                                        showToast('Reverted to previous meetup proposal.');
-                                        return;
+                                    return { parsedPrice, timePart, spotPart };
+                                  };
+
+                                  const prevMsg = [...(activeMessages || [])]
+                                    .filter((m) => (
+                                      m &&
+                                      !m.imageUrl &&
+                                      !deletedMsgIdsRef.current.has(String(m.id)) &&
+                                      !chatService.getUnsentMessageIds().has(String(m.id)) &&
+                                      typeof m.text === 'string' &&
+                                      m.text.startsWith('📍 Previous meetup proposal:')
+                                    ))
+                                    .reverse()
+                                    .find((m) => {
+                                      const { parsedPrice, timePart, spotPart } = parsePrevMeetup(m.text);
+                                      if (!timePart || !spotPart) return false;
+                                      return !(
+                                        parsedPrice === Number(activeMeetup.agreed_price || 0) &&
+                                        timePart === String(activeMeetup.meetup_time || '').trim() &&
+                                        spotPart === String(activeMeetup.pickup_point || '').trim()
+                                      );
+                                    });
+
+                                  if (prevMsg) {
+                                    const { parsedPrice, timePart, spotPart } = parsePrevMeetup(prevMsg.text);
+                                    const res = await featureService.proposeMeetup({
+                                      conversationId: activeMeetup.conversation_id,
+                                      listingId: activeMeetup.listing_id,
+                                      itemTitle: activeMeetup.item_title || convProduct?.title || currentConv?.productTitle || 'Campus Item',
+                                      agreedPrice: parsedPrice,
+                                      meetupTime: timePart,
+                                      pickupPoint: spotPart,
+                                      proposerId: currentUser?.id,
+                                      isSeller: Boolean(isSellingCurrent),
+                                    });
+                                    if (res.success) {
+                                      setActiveMeetup(res.data);
+                                      const prevSender = prevMsg.senderId || prevMsg.sender_id;
+                                      if (prevSender && currentUser?.id && String(prevSender).toLowerCase() === String(currentUser.id).toLowerCase()) {
+                                        handleUnsendMessage(prevMsg.id);
                                       }
-                                      showToast(res.error || 'Could not revert meetup proposal.');
+                                      showToast('Reverted to previous meetup proposal.');
                                       return;
                                     }
+                                    showToast(res.error || 'Could not revert meetup proposal.');
+                                    return;
                                   }
+
                                   const res = await featureService.deleteMeetup(activeMeetup.conversation_id);
                                   if (res.success) {
                                     setActiveMeetup(null);

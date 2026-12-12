@@ -149,6 +149,8 @@ export function ChatMeetupBubble({
       } else {
         showToast?.(res.error || 'Could not unsend meetup.');
       }
+    } catch (err) {
+      showToast?.(err?.message || 'Could not unsend meetup.');
     } finally {
       setSaving(false);
     }
