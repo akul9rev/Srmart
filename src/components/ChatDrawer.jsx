@@ -2975,7 +2975,7 @@ export default function ChatDrawer({ onNavigate }) {
 
     // Immediately update the conversation card in the inbox list!
     if (currentConvId) {
-      if (remaining.length === 0) {
+      if (remaining.length === 0 && !activeMeetup) {
         if (!sellerHasEverSent) {
           setIsCurrentConvUnsent(true);
           try {
@@ -3015,10 +3015,14 @@ export default function ChatDrawer({ onNavigate }) {
         } catch { }
         const lastMsg = remaining[remaining.length - 1];
         const parsed = lastMsg ? chatService.parseMessageContent(lastMsg.text) : { text: '', imageUrl: null };
-        const newSnippet = parsed.imageUrl
-          ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
-          : (parsed.text || '');
-        const newTime = formatTimeAmPm(lastMsg?.createdAt || lastMsg?.time);
+        const newSnippet = lastMsg
+          ? (parsed.imageUrl
+            ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+            : (parsed.text || ''))
+          : '📍 Meetup proposed';
+        const newTime = lastMsg
+          ? formatTimeAmPm(lastMsg?.createdAt || lastMsg?.time)
+          : formatTimeAmPm(activeMeetup?.updated_at);
 
         const unreadMsgs = remaining.filter(
           (m) => (m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser?.id))) && !m.read
