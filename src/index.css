@@ -670,15 +670,15 @@ select.text-white:-webkit-autofill {
     opacity: 0;
   }
 
-  10% {
+  9% {
     opacity: 1;
   }
 
-  44% {
+  35% {
     opacity: 1;
   }
 
-  54%,
+  44%,
   100% {
     transform: translate(115%, 115%) rotate(35deg);
     opacity: 0;
@@ -688,15 +688,11 @@ select.text-white:-webkit-autofill {
 @keyframes spotlightTitleShimmer {
 
   0%,
-  44% {
+  38% {
     background-position: 100% 50%;
   }
 
-  84% {
-    background-position: 0% 50%;
-  }
-
-  85%,
+  96%,
   100% {
     background-position: 0% 50%;
   }
@@ -839,7 +835,7 @@ select.text-white:-webkit-autofill {
 }
 
 .animate-spotlight-card-sweep {
-  animation: spotlightCardDiagonalSweep 5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: spotlightCardDiagonalSweep 6.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform, opacity;
 }
 
@@ -857,7 +853,7 @@ select.text-white:-webkit-autofill {
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 0 8px rgba(234, 179, 8, 0.22));
-  animation: spotlightTitleShimmer 5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: spotlightTitleShimmer 6.5s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
