@@ -36,13 +36,13 @@ const PLAN_ROW_META = {
   },
   spotlight: {
     label: 'Spotlight',
-    shortBenefit: 'Sells most · Gold card, Home feature (5m if 6+) & Spotlight sort',
-    benefit: 'Most popular — golden card & title animation on Home and Browse. Rotates every 5m if 6+ active, and easily seen under Spotlight sorting.',
+    shortBenefit: 'Sells most · Gold card & Home feature (rotates every 5 mins if 6+)',
+    benefit: 'Most popular — golden card & title animation on Home and Browse. If more than 6 Spotlights are active, Home rotates every 5 mins.',
   },
   spotlight_ext: {
     label: 'Spotlight Extended',
     shortBenefit: 'All Spotlight features & golden styling for 5 full days',
-    benefit: 'All Spotlight features (Home rotation, golden card & title animation, Spotlight sorting) extended to 5 full days.',
+    benefit: 'All Spotlight features (Home rotation, golden card & title animation) extended to 5 full days.',
   },
 };
 

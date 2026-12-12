@@ -28,7 +28,6 @@ export const SORT_OPTIONS = [
   { value: 'recommended', label: 'Recommended' },
   { value: 'recent', label: 'Newly Listed' },
   { value: 'urgent', label: 'Urgent' },
-  { value: 'spotlight', label: 'Spotlight' },
   { value: 'price-asc', label: 'Price: Low to High' },
   { value: 'price-desc', label: 'Price: High to Low' },
 ];
@@ -245,7 +244,7 @@ export function sortProducts(
     });
   }
 
-  if (sortBy === 'urgent' || sortBy === 'spotlight') {
+  if (sortBy === 'urgent') {
     const nowMs = Date.now();
     return cleanProducts.slice().sort((a, b) => {
       const availOrder = compareAvailabilityFirst(a, b);
@@ -253,8 +252,8 @@ export function sortProducts(
 
       const infoA = getActiveBoostInfo(a, nowMs);
       const infoB = getActiveBoostInfo(b, nowMs);
-      const matchA = sortBy === 'urgent' ? Boolean(infoA.isActive && infoA.hasActiveUrgent) : Boolean(infoA.isActive && infoA.isSpotlight);
-      const matchB = sortBy === 'urgent' ? Boolean(infoB.isActive && infoB.hasActiveUrgent) : Boolean(infoB.isActive && infoB.isSpotlight);
+      const matchA = Boolean(infoA.isActive && infoA.hasActiveUrgent);
+      const matchB = Boolean(infoB.isActive && infoB.hasActiveUrgent);
       if (matchA !== matchB) return matchA ? -1 : 1;
 
       const dateA = a.created_at || a.createdAt || a.listedDate;
