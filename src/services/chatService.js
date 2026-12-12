@@ -1914,101 +1914,44 @@ export const chatService = {
     if (!channel) return;
     this.ensureRealtimeAuth().catch(() => {});
 
-    if (!channel._broadcastQueue) {
-      channel._broadcastQueue = [];
-    }
-
-    const item = { event, payload, attempts: 0 };
-    channel._broadcastQueue.push(item);
-
-    const flushQueue = () => {
-      if (!channel._broadcastQueue || channel._broadcastQueue.length === 0) return;
-      if (channel.state !== 'joined' && channel.state !== 'subscribed') return;
-
-      const items = [...channel._broadcastQueue];
-      channel._broadcastQueue = [];
-
-      items.forEach((qItem) => {
-        try {
-          channel.send({
-            type: 'broadcast',
-            event: qItem.event,
-            payload: qItem.payload,
-          }).then((res) => {
-            if (res === 'timed out' || res === 'error') {
-              if (qItem.attempts < 2) {
-                qItem.attempts++;
-                channel._broadcastQueue = channel._broadcastQueue || [];
-                channel._broadcastQueue.push(qItem);
-                setTimeout(flushQueue, 200);
-              }
-            }
-          }).catch((err) => {
-            if (qItem.attempts < 2) {
-              qItem.attempts++;
-              channel._broadcastQueue = channel._broadcastQueue || [];
-              channel._broadcastQueue.push(qItem);
-              setTimeout(flushQueue, 200);
-            }
-          });
-        } catch (e) {
-          if (qItem.attempts < 2) {
-            qItem.attempts++;
-            channel._broadcastQueue = channel._broadcastQueue || [];
-            channel._broadcastQueue.push(qItem);
-            setTimeout(flushQueue, 200);
+    const sendViaHttp = (attempts = 0) => {
+      if (typeof channel.httpSend !== 'function') return false;
+      Promise.resolve(channel.httpSend(event, payload))
+        .then((res) => {
+          if ((res === 'timed out' || res === 'error') && attempts < 2) {
+            setTimeout(() => sendViaHttp(attempts + 1), 200);
           }
-        }
-      });
+        })
+        .catch(() => {
+          if (attempts < 2) {
+            setTimeout(() => sendViaHttp(attempts + 1), 200);
+          }
+        });
+      return true;
     };
 
     if (channel.state === 'joined' || channel.state === 'subscribed') {
-      flushQueue();
-    } else if (channel.state === 'joining' || channel.state === 'subscribing') {
-      const checkInterval = setInterval(() => {
-        if (channel.state === 'joined' || channel.state === 'subscribed') {
-          clearInterval(checkInterval);
-          clearTimeout(timeoutId);
-          flushQueue();
-        }
-      }, 50);
-      const timeoutId = setTimeout(() => {
-        clearInterval(checkInterval);
-      }, 1500);
-    } else {
-      // Do NOT subscribe to another user's private inbox channel (RLS rejects it); leave queue untouched if channel isn't joinable
-      let settled = false;
-      let checkInterval = null;
-      let timeoutId = null;
-      const cleanupTimers = () => {
-        if (settled) return;
-        settled = true;
-        if (checkInterval) clearInterval(checkInterval);
-        if (timeoutId) clearTimeout(timeoutId);
-      };
-      (async () => {
-        try {
-          await this.ensureRealtimeAuth();
-        } catch (e) {}
-        channel.subscribe((status) => {
-          if (status === 'SUBSCRIBED') {
-            cleanupTimers();
-            flushQueue();
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            cleanupTimers();
+      try {
+        channel.send({
+          type: 'broadcast',
+          event,
+          payload,
+        }).then((res) => {
+          if (res === 'timed out' || res === 'error') {
+            sendViaHttp(0);
           }
+        }).catch(() => {
+          sendViaHttp(0);
         });
-      })();
-      checkInterval = setInterval(() => {
-        if (channel.state === 'joined' || channel.state === 'subscribed') {
-          cleanupTimers();
-          flushQueue();
-        }
-      }, 50);
-      timeoutId = setTimeout(() => {
-        cleanupTimers();
-      }, 3000);
+      } catch {
+        sendViaHttp(0);
+      }
+      return;
     }
+
+    // Use HTTP Broadcast directly when channel is not joined (especially private user_inbox_<otherId>
+    // channels which the sender cannot subscribe to due to realtime_inbox_select_policy).
+    if (sendViaHttp(0)) return;
   },
 
   /**
