@@ -3945,10 +3945,10 @@ export default function ChatDrawer({ onNavigate }) {
                             }
 
                             return (
-                              <div className="bg-[#171914] border border-white/10 rounded-2xl p-2.5 sm:p-3 flex items-center justify-between text-xs shadow-sm">
+                              <div className="bg-[#171914] border border-white/10 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs shadow-xs">
                                 <div
                                   onClick={() => targetProdKey && handleViewProduct(targetProdKey)}
-                                  className="flex items-center gap-3 truncate cursor-pointer group"
+                                  className="flex items-center gap-2.5 truncate cursor-pointer group"
                                 >
                                   {(() => {
                                     const imgCandidates = getChatItemImageCandidates(convProduct, currentConv);
@@ -3960,8 +3960,8 @@ export default function ChatDrawer({ onNavigate }) {
 
                                     if (isSoldExpired) {
                                       return (
-                                        <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-400">
-                                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <div className="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center flex-shrink-0 text-amber-400">
+                                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                             <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
                                             <line x1="7" y1="7" x2="7.01" y2="7" />
                                           </svg>
@@ -3985,15 +3985,15 @@ export default function ChatDrawer({ onNavigate }) {
                                             el.src = '/images/placeholder.svg';
                                           }
                                         }}
-                                        className="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors bg-[#12140f]"
+                                        className="w-9 h-9 rounded-lg object-cover border border-white/10 flex-shrink-0 group-hover:border-[#70D100]/50 transition-colors bg-[#12140f]"
                                       />
                                     );
                                   })()}
-                                  <div className="truncate space-y-0.5">
-                                    <div className="font-unica text-base text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
+                                  <div className="truncate leading-tight">
+                                    <div className="font-unica text-sm text-white uppercase tracking-wide truncate max-w-[170px] sm:max-w-[210px] group-hover:text-[#70D100] transition-colors">
                                       {convProduct?.title || currentConv.productTitle}
                                     </div>
-                                    <div className="font-unica text-base text-[#70D100]">
+                                    <div className="font-unica text-sm text-[#70D100]">
                                       ₹{convProduct?.price ?? currentConv.productPrice ?? 0}
                                     </div>
                                   </div>
@@ -4003,7 +4003,7 @@ export default function ChatDrawer({ onNavigate }) {
                                   <button
                                     type="button"
                                     onClick={() => handleViewProduct(targetProdKey)}
-                                    className="text-xs font-bold uppercase tracking-wider text-black bg-[#70D100] px-3.5 py-1.5 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-md"
+                                    className="text-[11px] font-bold uppercase tracking-wider text-black bg-[#70D100] px-3 py-1 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-sm"
                                   >
                                     View Item
                                   </button>
