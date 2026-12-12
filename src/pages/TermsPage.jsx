@@ -49,42 +49,34 @@ export default function TermsPage({ onNavigate }) {
           </header>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">1. Platform Role (Peer-to-Peer Classifieds)</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">1. Platform Role</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              SRMART is an online campus classifieds platform connecting SRM students to buy and sell used or new items directly in person. SRMART does not own, inspect, store, or ship listed items, and does not collect or hold item purchase money between buyers and sellers.
+              SRMART is a peer-to-peer student classifieds platform. Users meet directly to inspect items and complete transactions; SRMART does not own, ship, or hold funds for listed items.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">2. User Eligibility &amp; Prohibited Listings</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">2. Acceptable Use</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              Users must provide accurate listing details and honest pricing. Posting illegal, counterfeit, hazardous, adult/NSFW, stolen, or spam content is strictly prohibited and may result in immediate listing removal and permanent account suspension.
+              Listings must be accurate and lawful. Prohibited, counterfeit, stolen, or spam content may be removed and accounts suspended.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">3. Optional Paid Listing Boosts &amp; Services</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">3. Optional Listing Boosts</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              Basic listing, browsing, and chatting on SRMART are free. Sellers may optionally purchase paid visibility upgrades (such as Urgent Tag at ₹9 for 7 days, Spotlight at ₹19 for 3 days, or Spotlight Extended at ₹29 for 5 days) processed securely via Razorpay in INR. Promotional fees apply solely to listing visibility and do not guarantee a sale.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">4. Refunds &amp; Cancellations</h2>
-            <p className="text-sm text-white/75 leading-relaxed">
-              All paid Boost and promotional upgrades are governed by our{' '}
+              Basic browsing, listing, and chatting are free. Optional visibility boosts are processed via Razorpay and are governed by our{' '}
               <a href="/refund-policy" onClick={(e) => handleNav('/refund-policy', e)} className="text-[#70D100] underline hover:no-underline">
-                Refund &amp; Cancellation Policy
+                Refund Policy
               </a>
               .
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">5. Limitation of Liability, Jurisdiction &amp; Contact</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">4. Contact</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              SRMART is an independent student peer-to-peer platform and not an official university commerce entity; buyers and sellers are solely responsible for verifying item condition and completing safe, public campus meetups. These Terms are governed by the laws of India, with courts in Chengalpattu / Chennai, Tamil Nadu having jurisdiction. For support or disputes regarding promotional services, reach out via{' '}
-              <a href="mailto:support@srmart.in" className="text-[#70D100] underline hover:no-underline">support@srmart.in</a> or our{' '}
+              For support, visit our{' '}
               <a href="/contact" onClick={(e) => handleNav('/contact', e)} className="text-[#70D100] underline hover:no-underline">
                 Contact Us
               </a>{' '}

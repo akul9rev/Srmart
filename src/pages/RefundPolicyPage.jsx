@@ -49,42 +49,27 @@ export default function RefundPolicyPage({ onNavigate }) {
           </header>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">1. Digital Promotional Services</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">1. Listing Boosts</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              Listing Boosts and Spotlight upgrades are digital visibility services activated immediately upon payment confirmation. Once a Boost is applied to your listing, it cannot be cancelled or refunded, including if you mark the item as sold or delete the listing early.
+              Listing boosts activate immediately upon payment and are non-refundable once applied.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">2. Failed or Duplicate Payments</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">2. Failed or Duplicate Charges</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              If your bank account or UPI is debited for a failed transaction, or if you were charged twice for the same Boost order, the excess or failed amount will be refunded automatically or upon verification to your original payment method.
+              If an amount was debited for a failed or duplicate Razorpay transaction without boost activation, it is refunded to your original payment method.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">3. Refund Processing Timeline</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">3. Peer-to-Peer Sales &amp; Support</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              Approved refunds are initiated within 48 hours of verification and typically reflect in your original UPI, card, or bank account within <strong className="text-white">5–7 business days</strong>, depending on your bank&apos;s processing schedule.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">4. Peer-to-Peer Item Transactions</h2>
-            <p className="text-sm text-white/75 leading-relaxed">
-              SRMART does not process payments for physical goods exchanged between students. Any price negotiation or return of physical items is handled directly between the buyer and seller.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">5. How to Request a Payment Review</h2>
-            <p className="text-sm text-white/75 leading-relaxed">
-              For billing, refund, or grievance assistance (initial response within 48 hours), please share your Razorpay Payment ID / Order ID and registered email at{' '}
-              <a href="mailto:support@srmart.in" className="text-[#70D100] underline hover:no-underline">support@srmart.in</a> or via our{' '}
+              SRMART does not handle payments between buyers and sellers for physical items. For payment issues, reach out via{' '}
               <a href="/contact" onClick={(e) => handleNav('/contact', e)} className="text-[#70D100] underline hover:no-underline">
                 Contact Us
-              </a>{' '}
-              page.
+              </a>
+              .
             </p>
           </section>
         </article>

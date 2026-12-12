@@ -49,46 +49,32 @@ export default function PrivacyPage({ onNavigate }) {
           </header>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">1. Account Information We Collect</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">1. Information We Use</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              When you register or sign in with Google or email/password, we store your account ID, email address, display name, and optional campus profile details (department, year of study, and profile photo). Your email address is kept private and is not exposed publicly on marketplace listings.
+              We store only the basic account details needed to run your profile, listings, and in-app chat. Your email is kept private and is not shown on public listings.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">2. Listings, Photos &amp; Chat Messages</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">2. Listings &amp; Messages</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              When you publish an item, its title, price, description, pickup location, and uploaded photos are visible to marketplace visitors. Direct messages and chat images are restricted to conversation participants using Supabase Row-Level Security (RLS) and private Realtime channels.
+              Published listings are visible to marketplace visitors. Direct messages are visible only to the participants of that conversation.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">3. Automatic Photo Cleanup &amp; Retention</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">3. Payments</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              To protect privacy and conserve storage, photos attached to listings marked as sold are automatically purged from cloud storage after a 7-day grace period, unless you relist the item. You can also edit or permanently delete your active listings at any time from MySpace.
+              Optional listing boost payments are processed through Razorpay. SRMART does not store card, UPI, or banking credentials.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">4. Paid Boosts &amp; Razorpay Payment Processing</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white">4. Your Controls</h2>
             <p className="text-sm text-white/75 leading-relaxed">
-              When you purchase an optional promotional listing Boost, payments are processed securely in INR through Razorpay. SRMART does not store your raw card numbers, UPI PINs, or netbanking passwords; we store only the Razorpay order ID, payment ID, verification signature status, and boost activation window for accounting and support.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">5. Local Browser Storage &amp; Security</h2>
-            <p className="text-sm text-white/75 leading-relaxed">
-              SRMART uses browser storage (<code className="text-[#70D100]">localStorage</code>, <code className="text-[#70D100]">sessionStorage</code>, and <code className="text-[#70D100]">IndexedDB</code>) to keep you signed in, cache listings for fast browsing, and preserve unsaved listing drafts across refreshes. We do not sell your personal data or run third-party ad trackers.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-base sm:text-lg font-bold text-white">6. Your Controls &amp; Contact</h2>
-            <p className="text-sm text-white/75 leading-relaxed">
-              You can update your profile, delete your listings, unsend messages, or delete your account from <a href="/myspace" onClick={(e) => handleNav('/myspace', e)} className="text-[#70D100] underline hover:no-underline">MySpace</a>. For privacy questions or data requests, email{' '}
-              <a href="mailto:support@srmart.in" className="text-[#70D100] underline hover:no-underline">support@srmart.in</a> or visit our{' '}
-              <a href="/contact" onClick={(e) => handleNav('/contact', e)} className="text-[#70D100] underline hover:no-underline">Contact Us</a> page.
+              You can edit or delete your listings, unsend messages, or manage your account in{' '}
+              <a href="/myspace" onClick={(e) => handleNav('/myspace', e)} className="text-[#70D100] underline hover:no-underline">MySpace</a>. For help, visit{' '}
+              <a href="/contact" onClick={(e) => handleNav('/contact', e)} className="text-[#70D100] underline hover:no-underline">Contact Us</a>.
             </p>
           </section>
         </article>

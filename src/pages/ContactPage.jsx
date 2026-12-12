@@ -19,7 +19,7 @@ export default function ContactPage({ onNavigate }) {
     }
   };
 
-  const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL || 'support@srmart.in';
+  const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL || '';
   const supportPhone = import.meta.env.VITE_SUPPORT_PHONE || '';
   const whatsappCommunityUrl = 'https://chat.whatsapp.com/YOUR_COMMUNITY_INVITE';
 
@@ -35,7 +35,7 @@ export default function ContactPage({ onNavigate }) {
             ← Back to Marketplace
           </a>
           <span className="text-xs font-mono text-black/50 uppercase tracking-wider">
-            Campus Support
+            Support
           </span>
         </div>
 
@@ -48,28 +48,22 @@ export default function ContactPage({ onNavigate }) {
               Contact Us
             </h1>
             <p className="text-white/70 text-sm leading-relaxed">
-              Need help with a listing, account verification, or a Boost payment? Reach our campus support team using the details below.
+              Need help with a listing or payment? Reach us through the channels below.
             </p>
           </header>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-5 space-y-1.5">
-              <p className="text-[11px] font-mono uppercase tracking-wider text-[#70D100]">Support Email</p>
-              <a
-                href={`mailto:${supportEmail}`}
-                className="text-sm sm:text-base font-semibold text-white hover:text-[#70D100] transition-colors break-all"
-              >
-                {supportEmail}
-              </a>
-              <p className="text-xs text-white/55">Typical response within 24–48 hours</p>
-            </div>
-
-            <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-5 space-y-1.5">
-              <p className="text-[11px] font-mono uppercase tracking-wider text-[#70D100]">Operating Address</p>
-              <p className="text-sm text-white/85 leading-relaxed">
-                SRM Institute of Science and Technology, Kattankulathur, Chengalpattu, Tamil Nadu 603203
-              </p>
-            </div>
+            {supportEmail && (
+              <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-5 space-y-1.5">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-[#70D100]">Support Email</p>
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className="text-sm sm:text-base font-semibold text-white hover:text-[#70D100] transition-colors break-all"
+                >
+                  {supportEmail}
+                </a>
+              </div>
+            )}
 
             {supportPhone && (
               <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-5 space-y-1.5">
@@ -80,7 +74,6 @@ export default function ContactPage({ onNavigate }) {
                 >
                   {supportPhone}
                 </a>
-                <p className="text-xs text-white/55">Mon–Sat, 10:00 AM – 6:00 PM IST</p>
               </div>
             )}
 
@@ -94,7 +87,7 @@ export default function ContactPage({ onNavigate }) {
               >
                 SRMART WhatsApp Community ↗
               </a>
-              <p className="text-xs text-white/55">Quick campus updates &amp; bug reports</p>
+              <p className="text-xs text-white/55">Questions, updates &amp; bug reports</p>
             </div>
           </div>
         </article>
