@@ -33,6 +33,9 @@ function areItemsIdentical(a, b) {
     a.updated_at === b.updated_at &&
     a.boost_tier === b.boost_tier &&
     a.boosted_until === b.boosted_until &&
+    a.hasUrgent === b.hasUrgent &&
+    Boolean(a.specifications?.isBundle) === Boolean(b.specifications?.isBundle) &&
+    Boolean(a.specifications?.canSplitBundle) === Boolean(b.specifications?.canSplitBundle) &&
     a.photos_purged === b.photos_purged &&
     a.specifications?.photos_purged === b.specifications?.photos_purged &&
     a.seller?.name === b.seller?.name &&
@@ -80,9 +83,9 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     { name: 'More →', category: 'All', isMore: true },
   ];
 
-  const freshDeals = useMemo(() => {
+  const validCatalog = useMemo(() => {
     const deletedIds = getDeletedListingIds();
-    const valid = (Array.isArray(products) ? products : []).filter(
+    return (Array.isArray(products) ? products : []).filter(
       (p) =>
         p &&
         p.id &&
@@ -95,40 +98,31 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         !deletedIds.has(String(p.id).toLowerCase()) &&
         (!p.slug || !deletedIds.has(String(p.slug).toLowerCase()))
     );
-    return sortProducts(valid, 'recommended', {
+  }, [products]);
+
+  const freshDeals = useMemo(() => {
+    return sortProducts(validCatalog, 'recommended', {
       conversations,
       savedProductIds,
       allProducts: products,
       currentUserId: currentUser?.id,
       isSearchActive: false,
     }).slice(0, 6);
-  }, [products, savedProductIds, currentUser?.id, conversations]);
+  }, [validCatalog, products, savedProductIds, currentUser?.id, conversations]);
 
   // Stabilized campus deals: maintain rock-solid card positions during app boot to eliminate flickering
   const [dealsItems, setDealsItems] = useState(freshDeals);
   const activeDeals = dealsItems.length > 0 ? dealsItems : freshDeals;
 
   useEffect(() => {
-    const deletedIds = getDeletedListingIds();
-    const valid = (Array.isArray(products) ? products : []).filter(
-      (p) =>
-        p &&
-        p.id &&
-        p.status === 'available' &&
-        !p.isDeleted &&
-        p.photos_purged !== true &&
-        p.specifications?.photos_purged !== true &&
-        p.status !== 'deleted' &&
-        p.status !== 'hidden' &&
-        !deletedIds.has(String(p.id).toLowerCase()) &&
-        (!p.slug || !deletedIds.has(String(p.slug).toLowerCase()))
-    );
-    if (valid.length === 0) {
+    if (validCatalog.length === 0) {
       setDealsItems([]);
       return;
     }
 
     if (freshDeals.length === 0) return;
+
+    const validMap = new Map(validCatalog.map((v) => [String(v.id), v]));
 
     setDealsItems((prev) => {
       if (!prev || prev.length === 0) return freshDeals;
@@ -136,14 +130,14 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       const cleanPrev = prev.filter((p) => p && p.id);
       // Check if displayed deals are still active and available in the catalog
       const prevAvailable = cleanPrev.length > 0 && cleanPrev.every((oldP) =>
-        valid.some((v) => v && String(v.id) === String(oldP.id))
+        validMap.has(String(oldP.id))
       );
 
       // If existing displayed deals contain any listing owned by the active user,
       // and other campus deals exist from other students, adopt freshDeals immediately
       const myId = currentUser?.id;
       const hasOwnDealInPrev = myId && cleanPrev.some((p) => isItemOwnedBy(p, myId));
-      const hasOtherDeals = valid.some((v) => !isItemOwnedBy(v, myId));
+      const hasOtherDeals = validCatalog.some((v) => !isItemOwnedBy(v, myId));
       if (hasOwnDealInPrev && hasOtherDeals) {
         return freshDeals;
       }
@@ -167,10 +161,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
       // If existing displayed deals are still valid, update them in-place with latest data (e.g. price updates)
       // without swapping card positions so the UI never flickers on app open
-      if (prevAvailable && cleanPrev.length >= Math.min(6, valid.length)) {
+      if (prevAvailable && cleanPrev.length >= Math.min(6, validCatalog.length)) {
         let hasAnyChange = false;
         const updated = cleanPrev.map((oldP) => {
-          const fresh = valid.find((v) => v && String(v.id) === String(oldP.id));
+          const fresh = validMap.get(String(oldP.id));
           if (!fresh) return oldP;
           if (areItemsIdentical(oldP, fresh)) return oldP;
           hasAnyChange = true;
@@ -181,7 +175,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
       return freshDeals;
     });
-  }, [freshDeals, products]);
+  }, [freshDeals, validCatalog, currentUser?.id]);
 
   const savedSet = useMemo(() => {
     const set = new Set();

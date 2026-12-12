@@ -1,22 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import Navbar from './components/Navbar';
 import MobileNav from './components/MobileNav';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
-import BrowsePage from './pages/BrowsePage';
-import ProcessPage from './pages/ProcessPage';
-import PublishPage from './pages/PublishPage';
-import MySpacePage from './pages/MySpacePage';
-import ProductDetailPage from './pages/ProductDetailPage';
-import AuthPage from './pages/AuthPage';
-import PrivacyPage from './pages/PrivacyPage';
-import TermsPage from './pages/TermsPage';
-import RefundPolicyPage from './pages/RefundPolicyPage';
-import ContactPage from './pages/ContactPage';
-import ChatDrawer from './components/ChatDrawer';
-import UserProfileModal from './components/UserProfileModal';
-import InstallPwaBanner from './components/InstallPwaBanner';
-import ChatAlertsPrompt from './components/ChatAlertsPrompt';
 import Toast from './components/Toast';
 import AppLoader from './components/AppLoader';
 import { supabase } from './lib/supabaseClient';
@@ -25,7 +11,86 @@ import { useScrollRestoration } from './hooks/useScrollRestoration';
 import { consumePoppedModalHistory } from './hooks/useModalFocusTrap';
 import ErrorBoundary from './components/ErrorBoundary';
 
-export const preloadRoute = () => {};
+const lazyWithRetry = (importer) =>
+  lazy(async () => {
+    try {
+      return await importer();
+    } catch (err) {
+      if (typeof window !== 'undefined' && navigator.onLine !== false) {
+        try {
+          if (!sessionStorage.getItem('srmart_chunk_reloaded')) {
+            sessionStorage.setItem('srmart_chunk_reloaded', '1');
+            window.location.reload();
+          }
+        } catch {}
+      }
+      throw err;
+    }
+  });
+
+const routeImporters = {
+  browse: () => import('./pages/BrowsePage'),
+  process: () => import('./pages/ProcessPage'),
+  publish: () => import('./pages/PublishPage'),
+  myspace: () => import('./pages/MySpacePage'),
+  product: () => import('./pages/ProductDetailPage'),
+  auth: () => import('./pages/AuthPage'),
+  privacy: () => import('./pages/PrivacyPage'),
+  terms: () => import('./pages/TermsPage'),
+  refund: () => import('./pages/RefundPolicyPage'),
+  contact: () => import('./pages/ContactPage'),
+  chatDrawer: () => import('./components/ChatDrawer'),
+  userProfileModal: () => import('./components/UserProfileModal'),
+  installPwaBanner: () => import('./components/InstallPwaBanner'),
+  chatAlertsPrompt: () => import('./components/ChatAlertsPrompt'),
+};
+
+const BrowsePage = lazyWithRetry(routeImporters.browse);
+const ProcessPage = lazyWithRetry(routeImporters.process);
+const PublishPage = lazyWithRetry(routeImporters.publish);
+const MySpacePage = lazyWithRetry(routeImporters.myspace);
+const ProductDetailPage = lazyWithRetry(routeImporters.product);
+const AuthPage = lazyWithRetry(routeImporters.auth);
+const PrivacyPage = lazyWithRetry(routeImporters.privacy);
+const TermsPage = lazyWithRetry(routeImporters.terms);
+const RefundPolicyPage = lazyWithRetry(routeImporters.refund);
+const ContactPage = lazyWithRetry(routeImporters.contact);
+const ChatDrawer = lazyWithRetry(routeImporters.chatDrawer);
+const UserProfileModal = lazyWithRetry(routeImporters.userProfileModal);
+const InstallPwaBanner = lazyWithRetry(routeImporters.installPwaBanner);
+const ChatAlertsPrompt = lazyWithRetry(routeImporters.chatAlertsPrompt);
+
+const preloadedRouteKeys = new Set();
+export const preloadRoute = (path) => {
+  if (!path || typeof path !== 'string') return;
+  const clean = (path.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/').toLowerCase();
+  let key = null;
+  if (clean.startsWith('/product/')) key = 'product';
+  else if (clean === '/browse') key = 'browse';
+  else if (clean === '/publish' || clean === '/sell' || clean === '/post') key = 'publish';
+  else if (clean === '/myspace' || clean === '/saved' || clean === '/profile' || clean === '/my-items' || clean === '/myitems') key = 'myspace';
+  else if (clean === '/login' || clean === '/register' || clean === '/signup' || clean === '/auth' || clean === '/forgot-password') key = 'auth';
+  else if (clean === '/process') key = 'process';
+  else if (clean === '/privacy' || clean === '/privacy-policy' || clean === '/privacy.html' || clean === '/legal/privacy') key = 'privacy';
+  else if (clean === '/terms' || clean === '/terms-of-service') key = 'terms';
+  else if (clean === '/refund-policy' || clean === '/cancellation-policy' || clean === '/refund') key = 'refund';
+  else if (clean === '/contact' || clean === '/contact-us') key = 'contact';
+
+  if (key && !preloadedRouteKeys.has(key) && routeImporters[key]) {
+    preloadedRouteKeys.add(key);
+    routeImporters[key]().catch(() => {
+      preloadedRouteKeys.delete(key);
+    });
+  }
+};
+
+function RouteChunkFallback() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center px-4 py-16">
+      <div className="w-8 h-8 rounded-full border-2 border-[#70D100] border-t-transparent animate-spin" aria-label="Loading page" />
+    </div>
+  );
+}
 
 const AUTH_ROUTES = new Set(['/login', '/register', '/signup', '/auth', '/forgot-password']);
 const normalizeRoutePath = (path) => {
@@ -88,6 +153,24 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       }).catch(() => {});
     }
   }, [currentPath]);
+
+  // Clear stale chunk-reload flag cleanly after successful mount & prefetch primary route chunks after idle
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem('srmart_chunk_reloaded');
+    } catch {}
+    if (typeof window === 'undefined' || navigator.onLine === false) return undefined;
+    const warm = () => {
+      routeImporters.browse().catch(() => {});
+      routeImporters.chatDrawer().catch(() => {});
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warm, { timeout: 2500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const tid = setTimeout(warm, 1500);
+    return () => clearTimeout(tid);
+  }, []);
 
   // Ensure fresh page transitions start cleanly at top
   useEffect(() => {
@@ -243,30 +326,42 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
               </div>
             </div>
           ) : (
-            contentToRender
+            <Suspense fallback={<RouteChunkFallback />}>
+              {contentToRender}
+            </Suspense>
           )}
         </ErrorBoundary>
       </main>
       {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
       {!isAuthPage && (
         <ErrorBoundary>
-          <ChatDrawer onNavigate={navigate} />
+          <Suspense fallback={null}>
+            <ChatDrawer onNavigate={navigate} />
+          </Suspense>
         </ErrorBoundary>
       )}
       <ErrorBoundary>
-        <UserProfileModal onNavigate={navigate} />
+        <Suspense fallback={null}>
+          <UserProfileModal onNavigate={navigate} />
+        </Suspense>
       </ErrorBoundary>
-      {!isAuthPage && <InstallPwaBanner />}
+      {!isAuthPage && (
+        <Suspense fallback={null}>
+          <InstallPwaBanner />
+        </Suspense>
+      )}
       {!isAuthPage && currentUser && (
-        <ChatAlertsPrompt
-          currentUser={currentUser}
-          showToast={showToast}
-          hasEngagement={Boolean(
-            isChatDrawerOpen ||
-            (Array.isArray(conversations) && conversations.length > 0) ||
-            (Array.isArray(products) && products.some((p) => p && String(p.seller_id || p.seller?.id || '') === String(currentUser.id)))
-          )}
-        />
+        <Suspense fallback={null}>
+          <ChatAlertsPrompt
+            currentUser={currentUser}
+            showToast={showToast}
+            hasEngagement={Boolean(
+              isChatDrawerOpen ||
+              (Array.isArray(conversations) && conversations.length > 0) ||
+              (Array.isArray(products) && products.some((p) => p && String(p.seller_id || p.seller?.id || '') === String(currentUser.id)))
+            )}
+          />
+        </Suspense>
       )}
       {!isAuthPage && <Footer currentPath={currentPath} onNavigate={navigate} />}
     </div>

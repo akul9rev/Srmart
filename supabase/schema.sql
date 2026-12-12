@@ -305,16 +305,20 @@ $$;
 REVOKE ALL ON FUNCTION public.is_caller_not_suspended() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_caller_not_suspended() TO authenticated, service_role;
 
+CREATE INDEX IF NOT EXISTS idx_profiles_suspended_only
+  ON public.profiles (id)
+  WHERE is_suspended = true;
+
 DROP POLICY IF EXISTS "Suspended users cannot insert listings" ON public.listings;
 CREATE POLICY "Suspended users cannot insert listings"
   ON public.listings AS RESTRICTIVE FOR INSERT TO authenticated
-  WITH CHECK (public.is_caller_not_suspended());
+  WITH CHECK ((SELECT public.is_caller_not_suspended()));
 
 DROP POLICY IF EXISTS "Suspended users cannot update listings" ON public.listings;
 CREATE POLICY "Suspended users cannot update listings"
   ON public.listings AS RESTRICTIVE FOR UPDATE TO authenticated
-  USING (public.is_caller_not_suspended())
-  WITH CHECK (public.is_caller_not_suspended());
+  USING ((SELECT public.is_caller_not_suspended()))
+  WITH CHECK ((SELECT public.is_caller_not_suspended()));
 
 -- Enforce immutability of ID, seller_id, and created_at on UPDATE
 CREATE OR REPLACE FUNCTION public.enforce_listing_immutability()
@@ -649,7 +653,7 @@ CREATE POLICY "Buyers can create conversation with sellers"
 DROP POLICY IF EXISTS "Suspended users cannot start conversations" ON public.conversations;
 CREATE POLICY "Suspended users cannot start conversations"
   ON public.conversations AS RESTRICTIVE FOR INSERT TO authenticated
-  WITH CHECK (public.is_caller_not_suspended());
+  WITH CHECK ((SELECT public.is_caller_not_suspended()));
 
 DROP POLICY IF EXISTS "Participants can update last message in conversation" ON public.conversations;
 CREATE POLICY "Participants can update last message in conversation"
@@ -766,7 +770,7 @@ CREATE POLICY "Senders can delete their own messages"
 DROP POLICY IF EXISTS "Suspended users cannot send messages" ON public.messages;
 CREATE POLICY "Suspended users cannot send messages"
   ON public.messages AS RESTRICTIVE FOR INSERT TO authenticated
-  WITH CHECK (public.is_caller_not_suspended());
+  WITH CHECK ((SELECT public.is_caller_not_suspended()));
 
 ALTER TABLE public.messages REPLICA IDENTITY FULL;
 
