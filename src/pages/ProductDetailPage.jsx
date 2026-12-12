@@ -12,6 +12,13 @@ import ImageLightboxModal from '../components/ImageLightboxModal';
 import BoostListingModal, { getPersistedOpenBoostListingId } from '../components/BoostListingModal';
 import { getActiveBoostInfo } from '../services/paymentService';
 import { featureService } from '../services/featureService';
+import {
+  getActiveDevicePushStatus,
+  getPushPermissionState,
+  isPushSupported,
+  subscribeToPushNotifications,
+  syncExistingPushSubscription,
+} from '../services/pushService';
 import { supabase } from '../lib/supabaseClient';
 
 export default function ProductDetailPage({ slug, onNavigate }) {
@@ -1051,6 +1058,42 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           showToast(res.error || 'Could not remove price alert.');
         }
         return;
+      }
+
+      if (isPushSupported()) {
+        const perm = getPushPermissionState();
+        if (perm === 'denied') {
+          showToast({
+            type: 'warning',
+            title: 'Turn on notifications first',
+            message: 'Allow notifications in your browser site settings first to use Price Alerts.',
+          });
+          return;
+        }
+        if (perm === 'default') {
+          const subRes = await subscribeToPushNotifications(currentUser.id);
+          if (!subRes.ok) {
+            showToast({
+              type: 'warning',
+              title: 'Turn on notifications first',
+              message: 'Please allow notifications when prompted so Price Alerts can reach you.',
+            });
+            return;
+          }
+        } else if (perm === 'granted') {
+          const hasSub = await getActiveDevicePushStatus();
+          if (!hasSub) {
+            const synced = await syncExistingPushSubscription(currentUser.id);
+            if (!synced) {
+              showToast({
+                type: 'warning',
+                title: 'Turn on notifications first',
+                message: 'Could not register notifications on this device. Please try again.',
+              });
+              return;
+            }
+          }
+        }
       }
 
       const currentPrice = Math.floor(Number(product.price) || 0);
