@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useMarketplace, unmarkListingAsDeletedLocal } from '../context/MarketplaceContext';
 import { CATEGORIES } from '../data/products';
@@ -1555,7 +1555,6 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
         brand, model, usageDuration, accessories, gearCount, engine, age, material,
         dimensions, size, departmentSpec, author, edition, subject, notesIncluded,
         locationSelect === 'Custom' ? customLocation : '', projectCourse, components, projectStatus,
-        ...(isBundle ? bundleItems : []),
       ].map(sanitizeInvisible).filter(Boolean).join(', ');
       const textSafety = checkPostTextSafety({
         title: sanitizeInvisible(title),
