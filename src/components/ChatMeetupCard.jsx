@@ -160,14 +160,16 @@ export function ChatMeetupBubble({
     <div
       className={`w-full max-w-[290px] sm:max-w-[320px] rounded-2xl p-3.5 border text-xs shadow-lg transition-colors ${
         isConfirmed
-          ? 'bg-[#141a10] border-[#70D100]/45'
+          ? 'bg-[#141a10] border-[#70D100]/55'
           : isDeclined
             ? 'bg-[#181414] border-red-500/30 opacity-90'
-            : 'bg-[#171913] border-white/15'
+            : isMyProposal
+              ? 'bg-[#16210d] border-[#70D100]/45'
+              : 'bg-[#171913] border-white/15'
       }`}
     >
       <div className="flex items-center justify-between gap-2 mb-2.5">
-        <span className="font-semibold text-[13px] text-white">
+        <span className={`font-semibold text-[13px] ${isMyProposal && !isDeclined ? 'text-[#8CE626]' : 'text-white'}`}>
           {isConfirmed ? '✓ Meetup confirmed' : isDeclined ? 'Meetup declined' : 'Meetup proposed'}
         </span>
         {isConfirmed && (

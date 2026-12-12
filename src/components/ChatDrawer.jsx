@@ -4463,7 +4463,9 @@ export default function ChatDrawer({ onNavigate }) {
                                           return (
                                             <div
                                               title={formattedTime}
-                                              className="w-full max-w-[270px] sm:max-w-[300px] rounded-2xl p-3 bg-[#141612] border border-white/10 text-xs text-white/65 shadow-sm"
+                                              className={`w-full max-w-[270px] sm:max-w-[300px] rounded-2xl p-3 border text-xs text-white/65 shadow-sm ${
+                                                isMe ? 'bg-[#131a0d] border-[#70D100]/25' : 'bg-[#141612] border-white/10'
+                                              }`}
                                             >
                                               <div className="flex items-center justify-between gap-2 mb-2">
                                                 <span className="font-semibold text-[12px] text-white/75">Previous proposal</span>
