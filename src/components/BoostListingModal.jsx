@@ -605,8 +605,8 @@ export default function BoostListingModal({
                 </div>
 
                 <p className="text-[10.5px] sm:text-[11px] text-white/50 px-0.5">
-                  <span className="sm:hidden">Homepage spots rotate · Same Browse ranking</span>
-                  <span className="hidden sm:inline">Homepage spots rotate. All listings follow the same Browse ranking.</span>
+                  <span className="sm:hidden">If 6+ Spotlights are active, home spots rotate every 5 min · Same Browse ranking</span>
+                  <span className="hidden sm:inline">If more than 6 Spotlights are active, homepage spots rotate every 5 minutes. All listings follow the same Browse ranking.</span>
                 </p>
 
                 {/* Alerts / Active Renewal or Plan Change Summary */}
