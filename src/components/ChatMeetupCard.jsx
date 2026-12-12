@@ -82,6 +82,7 @@ export function ChatMeetupBubble({
   canEdit,
   onSuggestChanges,
   onMeetupUpdated,
+  onUnsendMeetup,
   onSendMeetupMessage,
   showToast,
 }) {
@@ -137,6 +138,10 @@ export function ChatMeetupBubble({
     if (saving) return;
     setSaving(true);
     try {
+      if (typeof onUnsendMeetup === 'function') {
+        await onUnsendMeetup();
+        return;
+      }
       const res = await featureService.deleteMeetup(meetup.conversation_id);
       if (res.success) {
         onMeetupUpdated?.(null);

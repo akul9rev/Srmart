@@ -4656,6 +4656,49 @@ export default function ChatDrawer({ onNavigate }) {
                                     meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
                                   });
                                 }}
+                                onUnsendMeetup={async () => {
+                                  const prevMsg = [...(visibleMessages || [])].reverse().find(
+                                    (m) => !m?.imageUrl && typeof m?.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:')
+                                  );
+                                  if (prevMsg) {
+                                    const rawSummary = prevMsg.text.replace('📍 Previous meetup proposal:', '').trim();
+                                    const [pricePart, restPart = ''] = rawSummary.split('•').map((s) => s.trim());
+                                    const atIdx = restPart.lastIndexOf('@');
+                                    const timePart = atIdx !== -1 ? restPart.slice(0, atIdx).trim() : restPart;
+                                    const spotPart = atIdx !== -1 ? restPart.slice(atIdx + 1).trim() : '';
+                                    const parsedPrice = Number(String(pricePart || '').replace(/[^\d]/g, '')) || 0;
+                                    if (timePart && spotPart) {
+                                      const res = await featureService.proposeMeetup({
+                                        conversationId: activeMeetup.conversation_id,
+                                        listingId: activeMeetup.listing_id,
+                                        itemTitle: activeMeetup.item_title || convProduct?.title || currentConv?.productTitle || 'Campus Item',
+                                        agreedPrice: parsedPrice,
+                                        meetupTime: timePart,
+                                        pickupPoint: spotPart,
+                                        proposerId: currentUser?.id,
+                                        isSeller: Boolean(isSellingCurrent),
+                                      });
+                                      if (res.success) {
+                                        setActiveMeetup(res.data);
+                                        const prevSender = prevMsg.senderId || prevMsg.sender_id;
+                                        if (prevSender && currentUser?.id && String(prevSender).toLowerCase() === String(currentUser.id).toLowerCase()) {
+                                          handleUnsendMessage(prevMsg.id);
+                                        }
+                                        showToast('Reverted to previous meetup proposal.');
+                                        return;
+                                      }
+                                      showToast(res.error || 'Could not revert meetup proposal.');
+                                      return;
+                                    }
+                                  }
+                                  const res = await featureService.deleteMeetup(activeMeetup.conversation_id);
+                                  if (res.success) {
+                                    setActiveMeetup(null);
+                                    showToast('Meetup proposal unsent.');
+                                  } else {
+                                    showToast(res.error || 'Could not unsend meetup.');
+                                  }
+                                }}
                                 onSendMeetupMessage={(txt) => handleSend(null, txt)}
                                 showToast={showToast}
                               />
