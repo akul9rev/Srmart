@@ -62,10 +62,10 @@ const getChatStarterSuggestions = ({ isSeller, isSold, isDeleted, pickupSpot, ca
     base = isSold
       ? ['Sorry, this item has just been sold!']
       : [
-          "Yes, it's still available!",
-          pickupSpot ? `Can meet near ${pickupSpot} today.` : 'When can you pick this up on campus?',
-          'Price is slightly negotiable.',
-        ];
+        "Yes, it's still available!",
+        pickupSpot ? `Can meet near ${pickupSpot} today.` : 'When can you pick this up on campus?',
+        'Price is slightly negotiable.',
+      ];
   } else if (!isSold) {
     base = [
       'Hi! Is this still available?',
@@ -4642,29 +4642,30 @@ export default function ChatDrawer({ onNavigate }) {
                             String(activeMeetup.proposed_by).toLowerCase() === String(currentUser.id).toLowerCase()
                           );
                           return (
-                          <div ref={meetupCardRef} className={`pt-2 flex ${isMyMeetupProposal ? 'justify-end' : 'justify-start'}`}>
-                            <ChatMeetupBubble
-                              meetup={activeMeetup}
-                              isSeller={Boolean(isSellingCurrent)}
-                              canEdit={!Boolean(
-                                convProduct?.status === 'sold' ||
-                                convProduct?.status === 'archived' ||
-                                currentConv?.status === 'sold' ||
-                                currentConv?.status === 'archived' ||
-                                convProduct?.isDeleted ||
-                                currentConv?.status === 'deleted'
-                              )}
-                              onSuggestChanges={() => setIsMeetupModalOpen(true)}
-                              onMeetupUpdated={(nextMeetup) => {
-                                setActiveMeetup(nextMeetup);
-                                requestAnimationFrame(() => {
-                                  meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-                                });
-                              }}
-                              onSendMeetupMessage={(txt) => handleSend(null, txt)}
-                              showToast={showToast}
-                            />
-                          </div>
+                            <div ref={meetupCardRef} className={`pt-2 flex ${isMyMeetupProposal ? 'justify-end' : 'justify-start'}`}>
+                              <ChatMeetupBubble
+                                meetup={activeMeetup}
+                                isSeller={Boolean(isSellingCurrent)}
+                                currentUserId={currentUser?.id}
+                                canEdit={!Boolean(
+                                  convProduct?.status === 'sold' ||
+                                  convProduct?.status === 'archived' ||
+                                  currentConv?.status === 'sold' ||
+                                  currentConv?.status === 'archived' ||
+                                  convProduct?.isDeleted ||
+                                  currentConv?.status === 'deleted'
+                                )}
+                                onSuggestChanges={() => setIsMeetupModalOpen(true)}
+                                onMeetupUpdated={(nextMeetup) => {
+                                  setActiveMeetup(nextMeetup);
+                                  requestAnimationFrame(() => {
+                                    meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                                  });
+                                }}
+                                onSendMeetupMessage={(txt) => handleSend(null, txt)}
+                                showToast={showToast}
+                              />
+                            </div>
                           );
                         })()}
                         <div ref={messagesEndRef} />

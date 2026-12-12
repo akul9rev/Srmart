@@ -329,4 +329,30 @@ export const featureService = {
       return { success: false, error: err?.message || 'Could not decline meetup.' };
     }
   },
+
+  async deleteMeetup(conversationId) {
+    if (!isSupabaseConfigured || !isUUID(String(conversationId))) {
+      return { success: false, error: 'Could not unsend meetup.' };
+    }
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const verifiedUserId = sessionData?.session?.user?.id || null;
+      if (!verifiedUserId) {
+        return { success: false, error: 'Please sign in again to unsend meetup.' };
+      }
+      const { data, error } = await supabase
+        .from('chat_meetups')
+        .delete()
+        .eq('conversation_id', conversationId)
+        .eq('proposed_by', verifiedUserId)
+        .select('id')
+        .maybeSingle();
+
+      if (error) return { success: false, error: error.message || 'Could not unsend meetup.' };
+      if (!data) return { success: false, error: 'Only the sender can unsend this meetup proposal.' };
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Could not unsend meetup.' };
+    }
+  },
 };

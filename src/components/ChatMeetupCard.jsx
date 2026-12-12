@@ -78,6 +78,7 @@ function splitMeetupDateTime(raw) {
 export function ChatMeetupBubble({
   meetup,
   isSeller,
+  currentUserId,
   canEdit,
   onSuggestChanges,
   onMeetupUpdated,
@@ -91,6 +92,11 @@ export function ChatMeetupBubble({
   const status = String(meetup.status || 'proposed').toLowerCase();
   const isConfirmed = status === 'confirmed';
   const isDeclined = status === 'cancelled';
+  const isMyProposal = Boolean(
+    currentUserId &&
+    meetup.proposed_by &&
+    String(meetup.proposed_by).toLowerCase() === String(currentUserId).toLowerCase()
+  );
   const myConfirmed = isSeller ? Boolean(meetup.accepted_by_seller) : Boolean(meetup.accepted_by_buyer);
   const otherRole = isSeller ? 'buyer' : 'seller';
   const canRespond = !isConfirmed && !isDeclined && !myConfirmed && canEdit;
@@ -121,6 +127,22 @@ export function ChatMeetupBubble({
         showToast?.('Meetup declined.');
       } else {
         showToast?.(res.error || 'Could not decline meetup.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUnsend = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const res = await featureService.deleteMeetup(meetup.conversation_id);
+      if (res.success) {
+        onMeetupUpdated?.(null);
+        showToast?.('Meetup proposal unsent.');
+      } else {
+        showToast?.(res.error || 'Could not unsend meetup.');
       }
     } finally {
       setSaving(false);
@@ -209,14 +231,26 @@ export function ChatMeetupBubble({
         )}
 
         {!canRespond && canEdit && (
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onSuggestChanges}
-            className="text-[11px] font-medium text-white/65 hover:text-[#70D100] transition-colors cursor-pointer"
-          >
-            {isDeclined ? 'Propose new meetup →' : 'Suggest changes →'}
-          </button>
+          <div className="flex items-center justify-between gap-3 pt-0.5">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onSuggestChanges}
+              className="text-[11px] font-medium text-white/65 hover:text-[#70D100] transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {isDeclined ? 'Propose new meetup →' : 'Suggest changes →'}
+            </button>
+            {isMyProposal && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleUnsend}
+                className="text-[11px] font-medium text-red-400/85 hover:text-red-300 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {saving ? 'Unsending…' : 'Unsend'}
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>
