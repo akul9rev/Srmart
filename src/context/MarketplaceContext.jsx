@@ -7414,9 +7414,9 @@ export function MarketplaceProvider({ children }) {
         const bodyText = String(n.body || n.message || '').trim();
         if (!bodyText || bodyText === '[UNSENT]' || bodyText.startsWith('[UNSENT]')) return;
 
-        // Check if lastReadTimestamp for this conversation already covers this notification
-        const lastReadTs = chatService.getLastReadTimestamp(cid);
-        if (lastReadTs > 0 && (n.created_at || n.createdAt)) {
+        // Check if lastReadTimestamp for this conversation already covers this notification (within 8s grace window)
+        const lastReadTs = chatService.getLastReadTimestamp(cid, currentUser?.id);
+        if (lastReadTs > 0 && (Date.now() - lastReadTs) < 8000 && (n.created_at || n.createdAt)) {
           const notifTime = new Date(n.created_at || n.createdAt).getTime();
           if (notifTime > 0 && notifTime <= lastReadTs) return;
         }
