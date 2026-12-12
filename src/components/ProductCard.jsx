@@ -55,9 +55,6 @@ function ProductCardComponent({
   const isSold = product?.status === 'sold' || product?.status === 'archived';
   const isUnavailable = product?.status === 'deleted' || product?.status === 'hidden' || product?.status === 'unavailable' || Boolean(product?.isDeleted);
   const isInactive = isSold || isUnavailable;
-  const bundleItems = Array.isArray(product?.specifications?.bundleItems) ? product.specifications.bundleItems : [];
-  const isBundle = Boolean(product?.specifications?.isBundle || bundleItems.length > 0);
-  const canSplitBundle = Boolean(product?.specifications?.canSplitBundle);
 
   const handleClick = (e) => {
     if (previewOnly) {
@@ -360,13 +357,6 @@ function ProductCardComponent({
             </div>
           )}
 
-          {isBundle && !isInactive && (
-            <span className="absolute bottom-2 left-2 md:bottom-2.5 md:left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] md:text-[10px] font-semibold bg-black/80 backdrop-blur-md text-[#70D100] border border-[#70D100]/45 pointer-events-none select-none">
-              <span>📦</span>
-              <span>Bundle{bundleItems.length > 0 ? ` · ${bundleItems.length}` : ''}</span>
-            </span>
-          )}
-
           {/* Minimal Save / Heart Button */}
           {!previewOnly && (
             <button
@@ -451,11 +441,6 @@ function ProductCardComponent({
                 {product.brand && (
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
                     {product.brand}
-                  </span>
-                )}
-                {isBundle && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 font-medium">
-                    {canSplitBundle ? 'Bundle · Split OK' : 'Bundle Deal'}
                   </span>
                 )}
               </>

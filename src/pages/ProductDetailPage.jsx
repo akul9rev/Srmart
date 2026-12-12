@@ -548,11 +548,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   );
 
   const expiredSold = isPastGracePeriod(product);
-  const bundleItems = Array.isArray(product?.specifications?.bundleItems)
-    ? product.specifications.bundleItems.map((b) => String(b || '').trim()).filter(Boolean)
-    : [];
-  const isBundle = Boolean(product?.specifications?.isBundle || bundleItems.length > 0);
-  const canSplitBundle = Boolean(product?.specifications?.canSplitBundle);
 
   const findSimilarKeyword = useMemo(() => {
     const brand = String(product?.brand || product?.specifications?.brand || '').trim();
@@ -2212,6 +2207,23 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                         </button>
                       )}
 
+                      {!isSold && isSupabaseConfigured && (
+                        <button
+                          type="button"
+                          disabled={isSavingAlert}
+                          onClick={handleTogglePriceAlert}
+                          className={`py-2.5 sm:py-3 px-2.5 rounded-xl text-[11px] font-semibold transition-all cursor-pointer border flex items-center justify-center gap-1 shrink-0 active:scale-[0.98] disabled:opacity-50 ${
+                            existingPriceAlert
+                              ? 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/45'
+                              : 'bg-white/5 text-white/90 border-white/20 hover:bg-white/10'
+                          }`}
+                          title={existingPriceAlert ? 'Price alert active' : 'Get alerted when price drops'}
+                        >
+                          <span>🔔</span>
+                          <span>{isSavingAlert ? '…' : existingPriceAlert ? 'Alert Set' : 'Price Alert'}</span>
+                        </button>
+                      )}
+
                       <button
                         onClick={() => toggleSaveProduct(product.id, product)}
                         className={`py-2.5 sm:py-3 px-3 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1 shrink-0 active:scale-[0.98] ${
@@ -2358,10 +2370,10 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     })()}
                   </div>
                 ) : (
-                  <div className="flex gap-3">
+                  <div className="flex gap-2.5">
                     <button
                       onClick={() => toggleSaveProduct(product.id, product)}
-                      className={`w-full py-3 rounded-[39px] text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-2 ${
+                      className={`flex-1 py-3 rounded-[39px] text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-2 ${
                         isSaved
                           ? 'bg-white text-black border-white'
                           : 'bg-white/5 text-white border-white/20 hover:bg-white/10'
@@ -2369,66 +2381,24 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     >
                       <span>{isSaved ? '♥ Saved' : '♡ Save Item'}</span>
                     </button>
+                    {!isSold && isSupabaseConfigured && (
+                      <button
+                        type="button"
+                        disabled={isSavingAlert}
+                        onClick={handleTogglePriceAlert}
+                        className={`flex-1 py-3 rounded-[39px] text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1.5 disabled:opacity-50 ${
+                          existingPriceAlert
+                            ? 'bg-[#70D100]/15 hover:bg-[#70D100]/20 text-[#70D100] border-[#70D100]/45'
+                            : 'bg-white/5 text-white border-white/20 hover:bg-white/10'
+                        }`}
+                      >
+                        <span>🔔</span>
+                        <span>{isSavingAlert ? 'Saving…' : existingPriceAlert ? 'Alert Set ✓' : 'Price Alert'}</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
-
-              {/* Simple Price-Drop Alert Button (Buyers on Available Items) */}
-              {!isOwner && !isSold && isSupabaseConfigured && (
-                <button
-                  type="button"
-                  disabled={isSavingAlert}
-                  onClick={handleTogglePriceAlert}
-                  className={`mt-3 w-full py-2.5 px-4 rounded-xl text-xs font-semibold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2 border disabled:opacity-50 ${
-                    existingPriceAlert
-                      ? 'bg-[#70D100]/15 hover:bg-[#70D100]/20 text-[#70D100] border-[#70D100]/45'
-                      : 'bg-[#171914] hover:bg-white/10 text-white/85 border-white/15'
-                  }`}
-                >
-                  <span>🔔</span>
-                  <span>
-                    {isSavingAlert
-                      ? 'Saving…'
-                      : existingPriceAlert
-                        ? 'Alert Set When Price Goes Down ✓'
-                        : 'Set Alert When Price Goes Down'}
-                  </span>
-                </button>
-              )}
-
-              {/* Semester / Move-out Bundle Contents */}
-              {isBundle && (
-                <div className="mt-3 p-3.5 rounded-xl bg-[#171914] border border-[#70D100]/30 space-y-2">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-xs font-semibold text-white flex items-center gap-1.5">
-                      <span>📦</span>
-                      <span>Included in Bundle</span>
-                    </span>
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                      canSplitBundle
-                        ? 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/30'
-                        : 'bg-white/10 text-white/75 border-white/15'
-                    }`}>
-                      {canSplitBundle ? 'Will split items' : 'Complete bundle only'}
-                    </span>
-                  </div>
-                  {bundleItems.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {bundleItems.map((bItem, bIdx) => (
-                        <span
-                          key={`${bItem}-${bIdx}`}
-                          className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-black/70 border border-white/10 text-white/90"
-                        >
-                          <span className="text-[#70D100] font-bold">✓</span>
-                          <span>{bItem}</span>
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-white/55">Multiple items sold together in one chat.</p>
-                  )}
-                </div>
-              )}
             </div>
 
           </div>

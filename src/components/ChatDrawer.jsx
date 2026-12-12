@@ -62,14 +62,12 @@ const getChatStarterSuggestions = ({ isSeller, isSold, isDeleted, pickupSpot, ca
           "Yes, it's still available!",
           pickupSpot ? `Can meet near ${pickupSpot} today.` : 'When can you pick this up on campus?',
           'Price is slightly negotiable.',
-          'Happy to share more photos or details.',
         ];
   } else if (!isSold) {
     base = [
       'Hi! Is this still available?',
       "What's the best price you can do?",
-      pickupSpot ? `Can we meet near ${pickupSpot}?` : 'Can we meet on campus today?',
-      category === 'Flat Deals' ? 'Can I visit the flat this week?' : 'Any scratches or issues?',
+      pickupSpot ? `Can we meet near ${pickupSpot}?` : (category === 'Flat Deals' ? 'Can I visit the flat this week?' : 'Can we meet on campus today?'),
     ];
   }
 
@@ -78,7 +76,7 @@ const getChatStarterSuggestions = ({ isSeller, isSold, isDeleted, pickupSpot, ca
       .map((m) => String(m?.text || '').trim().toLowerCase())
       .filter(Boolean)
   );
-  return base.filter((txt) => !sentSet.has(txt.trim().toLowerCase()));
+  return base.filter((txt) => !sentSet.has(txt.trim().toLowerCase())).slice(0, 3);
 };
 
 const getStoredChatDraft = (convId, prodId) => {
@@ -177,6 +175,8 @@ export default function ChatDrawer({ onNavigate }) {
   const [deletingMsgId, setDeletingMsgId] = useState(null);
   const [activeMenuMsgId, setActiveMenuMsgId] = useState(null);
   const [copiedMsgId, setCopiedMsgId] = useState(null);
+  const [showChatOptions, setShowChatOptions] = useState(false);
+  const [meetupComposerSeq, setMeetupComposerSeq] = useState(0);
   const [lightboxImage, setLightboxImage] = useState(null);
   const lightboxReturnFocusRef = useRef(null);
   const lastDrawerTriggerRef = useRef(null);
@@ -3678,31 +3678,65 @@ export default function ChatDrawer({ onNavigate }) {
 
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {currentConvId && currentConv && (
-                  <>
-                    {!(spamConvIds || []).includes(currentConv.id) && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await markConvAsSpam(currentConv.id);
-                            showToast('Moved chat to Spam');
-                            handleBackToConversations();
-                          } catch (err) {
-                            showToast(err?.message || "Couldn't move chat to Spam right now.");
-                          }
-                        }}
-                        className="p-2 rounded-full text-white/50 hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
-                        title="Mark chat as Spam"
-                        aria-label="Mark as Spam"
-                      >
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                          <line x1="12" y1="8" x2="12" y2="12" />
-                          <line x1="12" y1="16" x2="12.01" y2="16" />
-                        </svg>
-                      </button>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowChatOptions((v) => !v)}
+                      className="p-2 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
+                      title="Chat options"
+                      aria-label="Chat options"
+                      aria-expanded={showChatOptions}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <circle cx="12" cy="5" r="2" />
+                        <circle cx="12" cy="12" r="2" />
+                        <circle cx="12" cy="19" r="2" />
+                      </svg>
+                    </button>
+                    {showChatOptions && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-30"
+                          onClick={() => setShowChatOptions(false)}
+                          aria-hidden="true"
+                        />
+                        <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-[#171914] border border-white/15 shadow-2xl py-1 z-40 text-xs">
+                          {!(convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived' || convProduct?.isDeleted || currentConv?.status === 'deleted') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowChatOptions(false);
+                                setMeetupComposerSeq((s) => s + 1);
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-white/90 hover:bg-white/10 hover:text-[#70D100] flex items-center gap-2 cursor-pointer"
+                            >
+                              <span>📍</span>
+                              <span>Arrange meetup</span>
+                            </button>
+                          )}
+                          {!(spamConvIds || []).includes(currentConv.id) && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setShowChatOptions(false);
+                                try {
+                                  await markConvAsSpam(currentConv.id);
+                                  showToast('Moved chat to Spam');
+                                  handleBackToConversations();
+                                } catch (err) {
+                                  showToast(err?.message || "Couldn't move chat to Spam right now.");
+                                }
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-white/80 hover:bg-white/10 hover:text-amber-300 flex items-center gap-2 cursor-pointer"
+                            >
+                              <span>🛡️</span>
+                              <span>Mark as Spam</span>
+                            </button>
+                          )}
+                        </div>
+                      </>
                     )}
-                  </>
+                  </div>
                 )}
                 <button
                   type="button"
@@ -3811,13 +3845,13 @@ export default function ChatDrawer({ onNavigate }) {
                   );
                 })()}
 
-                {/* PINNED CAMPUS MEETUP & SELLER QUICK-REPLY BAR */}
+                {/* COMPACT COLLAPSIBLE CAMPUS MEETUP CARD (only when proposed or arranging) */}
                 <ChatMeetupCard
                   conversationId={currentConvId}
                   conversation={currentConv}
                   product={convProduct}
                   currentUser={currentUser}
-                  onSellerStatusReply={handleSellerStatusReply}
+                  openComposerSignal={meetupComposerSeq}
                   showToast={showToast}
                 />
 
@@ -4549,8 +4583,7 @@ export default function ChatDrawer({ onNavigate }) {
                     {!imagePreviewUrl && !uploadingImage && currentConv && (() => {
                       const hasUserReplied = activeMessages.some((m) => checkIsMe(m));
                       const showStrip =
-                        activeMessages.length > 0 &&
-                        (activeMessages.length <= 4 || !hasUserReplied);
+                        activeMessages.length === 1 && !hasUserReplied;
                       if (!showStrip) return null;
 
                       const isConvDeleted = Boolean(

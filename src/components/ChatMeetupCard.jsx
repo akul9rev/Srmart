@@ -22,7 +22,7 @@ export default function ChatMeetupCard({
   conversation,
   product,
   currentUser,
-  onSellerStatusReply,
+  openComposerSignal = 0,
   showToast,
 }) {
   const validConvId = isUUID(String(conversationId || '')) ? String(conversationId) : null;
@@ -46,10 +46,9 @@ export default function ChatMeetupCard({
   const defaultPickup = product?.pickupLocation || product?.pickup_location || 'Arch Gate';
 
   const [meetup, setMeetup] = useState(null);
-  const [loadingMeetup, setLoadingMeetup] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [replyingStatus, setReplyingStatus] = useState('');
 
   // Form fields when creating or proposing a change
   const [priceInput, setPriceInput] = useState(String(defaultPrice));
@@ -64,20 +63,18 @@ export default function ChatMeetupCard({
       setMeetup(null);
       return;
     }
-    setLoadingMeetup(true);
     try {
       const row = await featureService.getMeetupForConversation(validConvId);
       if (reqSeq !== meetupLoadSeqRef.current) return;
       setMeetup(row);
-    } finally {
-      if (reqSeq === meetupLoadSeqRef.current) {
-        setLoadingMeetup(false);
-      }
+    } catch {
+      // Ignore transient meetup load errors
     }
   }, [validConvId, currentUser?.id]);
 
   useEffect(() => {
     setIsEditing(false);
+    setIsExpanded(false);
     loadMeetup();
   }, [loadMeetup]);
 
@@ -114,7 +111,7 @@ export default function ChatMeetupCard({
     };
   }, [validConvId, currentUser?.id]);
 
-  const openEditor = () => {
+  const openEditor = useCallback(() => {
     if (meetup) {
       setPriceInput(String(meetup.agreed_price ?? defaultPrice));
       setTimeInput(meetup.meetup_time || 'Today 5:30 PM');
@@ -125,7 +122,15 @@ export default function ChatMeetupCard({
       setSpotInput(defaultPickup);
     }
     setIsEditing(true);
-  };
+  }, [meetup, defaultPrice, defaultPickup]);
+
+  const lastSignalRef = useRef(openComposerSignal);
+  useEffect(() => {
+    if (openComposerSignal > 0 && openComposerSignal !== lastSignalRef.current) {
+      lastSignalRef.current = openComposerSignal;
+      openEditor();
+    }
+  }, [openComposerSignal, openEditor]);
 
   const handleSaveProposal = async (e) => {
     e?.preventDefault?.();
@@ -190,125 +195,89 @@ export default function ChatMeetupCard({
     }
   };
 
-  const handleQuickSellerStatus = async (statusKey) => {
-    if (!onSellerStatusReply || replyingStatus) return;
-    setReplyingStatus(statusKey);
-    try {
-      await onSellerStatusReply(statusKey);
-    } finally {
-      setReplyingStatus('');
-    }
-  };
-
-  // Show minimal strip if conversation isn't persisted yet unless seller wants quick status
   const isConfirmed = meetup?.status === 'confirmed';
   const myConfirmed = meetup ? (isSeller ? meetup.accepted_by_seller : meetup.accepted_by_buyer) : false;
+  const canEditMeetup = Boolean(isSupabaseConfigured && validConvId && !isSold && !product?.isDeleted && conversation?.status !== 'deleted');
 
-  if (!isSupabaseConfigured && !isSeller) return null;
+  if (!isSupabaseConfigured || (!meetup && !isEditing)) return null;
 
   return (
-    <div className="bg-[#12150f] border-b border-white/10 px-3 sm:px-4 py-2 space-y-2 flex-shrink-0">
-      {/* Compact Top Strip: Seller Quick Status + Meetup Toggle */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        {isSeller && (product || resolvedListingId) && !product?.isDeleted ? (
-          <div className="flex items-center gap-1 flex-wrap">
-            <span className="text-[10px] uppercase tracking-wider text-white/45 font-mono mr-1">
-              Quick Reply:
-            </span>
-            <button
-              type="button"
-              disabled={Boolean(replyingStatus)}
-              onClick={() => handleQuickSellerStatus('available')}
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border transition-all cursor-pointer ${
-                !isSold
-                  ? 'bg-[#70D100] text-black border-[#70D100]'
-                  : 'bg-[#70D100]/10 text-[#70D100] border-[#70D100]/35 hover:bg-[#70D100]/20'
-              } disabled:opacity-50`}
-            >
-              {replyingStatus === 'available' ? '…' : 'Available'}
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(replyingStatus)}
-              onClick={() => handleQuickSellerStatus('sold')}
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border transition-all cursor-pointer ${
-                isSold
-                  ? 'bg-red-500 text-white border-red-400'
-                  : 'bg-red-500/10 text-red-300 border-red-500/35 hover:bg-red-500/20'
-              } disabled:opacity-50`}
-            >
-              {replyingStatus === 'sold' ? '…' : 'Sold'}
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5 text-[11px] text-white/60">
-            <span>📍</span>
-            <span>{meetup ? (isConfirmed ? 'Campus Meetup Confirmed' : 'Meetup Proposal') : 'Agree on price & pickup?'}</span>
-          </div>
-        )}
-
-        {isSupabaseConfigured && validConvId && !isEditing && !isSold && !product?.isDeleted && conversation?.status !== 'deleted' && (
-          <button
-            type="button"
-            disabled={loadingMeetup}
-            onClick={openEditor}
-            className="px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-semibold bg-white/10 hover:bg-[#70D100]/20 text-white hover:text-[#70D100] border border-white/15 hover:border-[#70D100]/45 transition-all cursor-pointer shrink-0"
-          >
-            {meetup ? 'Change Meetup' : '+ Pin Meetup'}
-          </button>
-        )}
-      </div>
-
-      {/* Pinned Meetup Summary Card */}
+    <div className="bg-[#12150f] border-b border-white/10 px-3 sm:px-4 py-2 flex-shrink-0">
+      {/* Compact, Collapsible Meetup Card (shown only when proposed or editing) */}
       {meetup && !isEditing && (
         <div
-          className={`rounded-xl p-2.5 sm:p-3 border text-xs transition-colors ${
+          className={`rounded-xl px-2.5 py-2 border text-xs transition-colors ${
             isConfirmed
               ? 'bg-[#70D100]/10 border-[#70D100]/45'
               : 'bg-amber-400/10 border-amber-400/40'
           }`}
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span
-                  className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                    isConfirmed
-                      ? 'bg-[#70D100] text-black'
-                      : 'bg-amber-400 text-black'
-                  }`}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setIsExpanded((v) => !v)}
+              className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
+              aria-expanded={isExpanded}
+            >
+              <span
+                className={`text-[9.5px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 ${
+                  isConfirmed
+                    ? 'bg-[#70D100] text-black'
+                    : 'bg-amber-400 text-black'
+                }`}
+              >
+                {isConfirmed ? '✓ Meetup' : 'Meetup'}
+              </span>
+              <span className="truncate text-[11px] text-white/90">
+                <strong className="text-[#70D100]">₹{Number(meetup.agreed_price || 0).toLocaleString('en-IN')}</strong>
+                {' · '}
+                {meetup.meetup_time}
+                {' · '}
+                {meetup.pickup_point}
+              </span>
+            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!isConfirmed && !myConfirmed && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleConfirm}
+                  className="px-2.5 py-1 rounded-full bg-[#70D100] hover:bg-[#5fb300] text-black font-bold text-[10px] uppercase tracking-wider cursor-pointer disabled:opacity-50"
                 >
-                  {isConfirmed ? '✓ Meetup Confirmed' : 'Meetup Proposed'}
-                </span>
-                <span className="font-semibold text-white truncate max-w-[180px]">
-                  {meetup.item_title || defaultItemTitle}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-white/85">
-                <span className="font-bold text-[#70D100]">
-                  ₹{Number(meetup.agreed_price || 0).toLocaleString('en-IN')}
-                </span>
-                <span>🕒 {meetup.meetup_time}</span>
-                <span>📍 {meetup.pickup_point}</span>
-              </div>
-            </div>
-
-            {!isConfirmed && !myConfirmed && (
+                  {saving ? '…' : 'Confirm'}
+                </button>
+              )}
               <button
                 type="button"
-                disabled={saving}
-                onClick={handleConfirm}
-                className="px-3 py-1.5 rounded-full bg-[#70D100] hover:bg-[#5fb300] text-black font-bold text-[10px] uppercase tracking-wider cursor-pointer shrink-0 shadow-sm disabled:opacity-50"
+                onClick={() => setIsExpanded((v) => !v)}
+                className="p-1 rounded-full text-white/60 hover:text-white hover:bg-white/10 cursor-pointer"
+                aria-label={isExpanded ? 'Collapse meetup details' : 'Expand meetup details'}
               >
-                {saving ? '…' : 'Confirm'}
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}>
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
               </button>
-            )}
+            </div>
           </div>
 
-          {!isConfirmed && myConfirmed && (
-            <div className="text-[10px] text-amber-200/80 mt-1">
-              Waiting for {isSeller ? 'buyer' : 'seller'} to confirm this meetup.
+          {isExpanded && (
+            <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-between gap-2 text-[11px] text-white/75">
+              <div className="min-w-0">
+                <p className="font-medium text-white truncate">{meetup.item_title || defaultItemTitle}</p>
+                {!isConfirmed && myConfirmed && (
+                  <p className="text-[10px] text-amber-200/80">Waiting for {isSeller ? 'buyer' : 'seller'} to confirm.</p>
+                )}
+              </div>
+              {canEditMeetup && (
+                <button
+                  type="button"
+                  onClick={openEditor}
+                  className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-white/10 hover:bg-[#70D100]/20 text-white hover:text-[#70D100] border border-white/15 cursor-pointer shrink-0"
+                >
+                  Change
+                </button>
+              )}
             </div>
           )}
         </div>
