@@ -31,17 +31,14 @@ export function getPersistedOpenBoostListingId() {
 const PLAN_ROW_META = {
   urgent: {
     label: 'Urgent',
-    shortBenefit: 'Stand out to attract more buyers · Found under Urgent sort',
     benefit: 'Blue animated border & Urgent tag help your item stand out and convert faster. Easily seen under Urgent sorting.',
   },
   spotlight: {
     label: 'Spotlight',
-    shortBenefit: 'Sells most · Gold card & Home feature (rotates every 5 mins if 6+)',
     benefit: 'Most popular — golden card & title animation on Home and Browse. If more than 6 Spotlights are active, Home rotates every 5 mins.',
   },
   spotlight_ext: {
     label: 'Spotlight Extended',
-    shortBenefit: 'All Spotlight features & golden styling for 5 full days',
     benefit: 'All Spotlight features (Home rotation, golden card & title animation) extended to 5 full days.',
   },
 };
@@ -592,8 +589,7 @@ export default function BoostListingModal({
 
                           {/* Full-Width Description (uses full width including space below price) */}
                           <p className="pl-6 text-[11px] sm:text-xs text-white/65 leading-snug">
-                            <span className="sm:hidden">{rowMeta.shortBenefit}</span>
-                            <span className="hidden sm:inline">{rowMeta.benefit}</span>
+                            {rowMeta.benefit}
                           </p>
 
                           {rowUnavailable && (
