@@ -2186,47 +2186,30 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   </div>
                 ) : (
                   <div className="space-y-2">
+                    {!isSold ? (
+                      <button
+                        onClick={() => openChatForProduct(product)}
+                        className="w-full py-3 px-4 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs sm:text-sm rounded-xl uppercase tracking-wider transition-all cursor-pointer shadow-lg flex items-center justify-center gap-2 active:scale-[0.99]"
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                        </svg>
+                        <span>Chat with Seller</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleFindSimilar}
+                        className="w-full py-3 px-4 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs rounded-xl uppercase tracking-wider transition-all cursor-pointer shadow-lg text-center"
+                      >
+                        Find Another Like This
+                      </button>
+                    )}
+
                     <div className="flex items-center gap-2">
-                      {!isSold ? (
-                        <button
-                          onClick={() => openChatForProduct(product)}
-                          className="flex-1 py-2.5 sm:py-3 px-3 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs sm:text-sm rounded-xl uppercase tracking-wider transition-all cursor-pointer shadow-lg flex items-center justify-center gap-1.5 active:scale-[0.99]"
-                        >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                          </svg>
-                          <span>Chat</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleFindSimilar}
-                          className="flex-1 py-2.5 sm:py-3 px-3 bg-[#70D100] hover:bg-[#70D100]/90 text-black font-bold text-xs rounded-xl uppercase tracking-wider transition-all cursor-pointer shadow-lg text-center"
-                        >
-                          Find Another Like This
-                        </button>
-                      )}
-
-                      {!isSold && isSupabaseConfigured && (
-                        <button
-                          type="button"
-                          disabled={isSavingAlert}
-                          onClick={handleTogglePriceAlert}
-                          className={`py-2.5 sm:py-3 px-2.5 rounded-xl text-[11px] font-semibold transition-all cursor-pointer border flex items-center justify-center gap-1 shrink-0 active:scale-[0.98] disabled:opacity-50 ${
-                            existingPriceAlert
-                              ? 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/45'
-                              : 'bg-white/5 text-white/90 border-white/20 hover:bg-white/10'
-                          }`}
-                          title={existingPriceAlert ? 'Price alert active' : 'Get alerted when price drops'}
-                        >
-                          <span>🔔</span>
-                          <span>{isSavingAlert ? '…' : existingPriceAlert ? 'Alert Set' : 'Price Alert'}</span>
-                        </button>
-                      )}
-
                       <button
                         onClick={() => toggleSaveProduct(product.id, product)}
-                        className={`py-2.5 sm:py-3 px-3 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1 shrink-0 active:scale-[0.98] ${
+                        className={`flex-1 py-2.5 sm:py-3 px-3 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1.5 active:scale-[0.98] ${
                           isSaved
                             ? 'bg-white text-black border-white shadow-md'
                             : 'bg-white/5 text-white border-white/20 hover:bg-white/10'
@@ -2234,8 +2217,25 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                         title={isSaved ? "Saved" : "Save Item"}
                         aria-label={isSaved ? "Saved" : "Save Item"}
                       >
-                        <span className="text-sm">{isSaved ? '♥' : '♡'}</span>
+                        <span>{isSaved ? '♥ Saved' : '♡ Save Item'}</span>
                       </button>
+
+                      {!isSold && isSupabaseConfigured && (
+                        <button
+                          type="button"
+                          disabled={isSavingAlert}
+                          onClick={handleTogglePriceAlert}
+                          className={`flex-1 py-2.5 sm:py-3 px-3 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-50 ${
+                            existingPriceAlert
+                              ? 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/45'
+                              : 'bg-white/5 text-white border-white/20 hover:bg-white/10'
+                          }`}
+                          title={existingPriceAlert ? 'Price alert active' : 'Get alerted when price drops'}
+                        >
+                          <span>🔔</span>
+                          <span>{isSavingAlert ? 'Saving…' : existingPriceAlert ? 'Alert Set ✓' : 'Price Alert'}</span>
+                        </button>
+                      )}
                     </div>
 
                     {isSold && (
