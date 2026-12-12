@@ -5002,10 +5002,12 @@ export function MarketplaceProvider({ children }) {
     }
 
     let lastUserSyncTime = Date.now();
+    let wasTabHidden = false;
 
     const handleVisibility = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
+        wasTabHidden = true;
         isHiddenPause = true;
         clearTimeout(reconnectTimer);
         stopFallbackPoll();
@@ -5017,17 +5019,36 @@ export function MarketplaceProvider({ children }) {
         isHiddenPause = false;
         setupUserChannel();
         const now = Date.now();
-        // Cooldown: Only re-query conversations & notifications if tab was inactive for > 3 minutes (180,000ms)
-        // (Realtime WebSocket already pushes incoming messages & notifications instantly)
-        if (now - lastUserSyncTime > 180000 && currentUser?.id && isSupabaseConfigured) {
+        // Because userChatChannel is paused while the tab is hidden to conserve WebSocket slots,
+        // immediately catch up on any messages/notifications that arrived while hidden (2s anti-bounce).
+        if (wasTabHidden && now - lastUserSyncTime > 2000 && currentUser?.id && isSupabaseConfigured) {
+          wasTabHidden = false;
           lastUserSyncTime = now;
+          const prevConvs = conversationsRef.current || [];
           chatService.getConversations(currentUser.id).then((freshConvs) => {
-            if (Array.isArray(freshConvs) && freshConvs.length > 0) mergeConversations(freshConvs);
+            if (Array.isArray(freshConvs) && freshConvs.length > 0) {
+              mergeConversations(freshConvs);
+              const newestUnread = freshConvs.find((fc) => {
+                if (!fc || (!fc.unread && Number(fc.unreadCount || 0) <= 0)) return false;
+                if (isViewingConversation(fc.id)) return false;
+                const old = prevConvs.find((oc) => oc && String(oc.id) === String(fc.id));
+                const fcTime = fc.lastMessageAt ? new Date(fc.lastMessageAt).getTime() : 0;
+                const oldTime = old?.lastMessageAt ? new Date(old.lastMessageAt).getTime() : 0;
+                return !old || fcTime > oldTime || (Number(fc.unreadCount || 0) > Number(old.unreadCount || 0));
+              });
+              if (newestUnread && newestUnread.lastMessage) {
+                notifyIncomingChat(newestUnread.id, null, {
+                  title: newestUnread.otherName ? `Message from ${newestUnread.otherName}` : 'New message',
+                  body: newestUnread.lastMessage,
+                });
+              }
+            }
           }).catch(() => { });
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
             if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
           }).catch(() => { });
         }
+        wasTabHidden = false;
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
