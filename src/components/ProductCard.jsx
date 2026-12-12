@@ -174,11 +174,13 @@ function ProductCardComponent({
   const hasUrgentBoost = Boolean(boostInfo.hasActiveUrgent && !isUnavailable);
   const isHomeShowcase = surface === 'home';
 
-  // Home showcase: Spotlight (including Spotlight Extended + Urgent) retains gold Spotlight badge & frame.
-  // Browse / regular feeds: Urgent (and Spotlight Extended + Urgent) uses SRMART's black card with a bright orbiting electric-blue (#60A5FA) perimeter line & readable top-left Urgent pill; Spotlight-only uses regular charcoal.
+  // Home showcase: Spotlight & Spotlight Extended get full golden card + orbiting gold border + diagonal sheen + title glint.
+  // Browse / regular feeds: Spotlight & Spotlight Extended get subtle golden card + diagonal sheen + title glint; Urgent gets electric-blue (#60A5FA) orbiting border & Urgent pill.
   const showHomeSpotlight = Boolean(isHomeShowcase && isSpotlightTier);
-  const showUrgentCard = Boolean(hasUrgentBoost && (!isHomeShowcase || !isSpotlightTier));
-  const glintDelay = showHomeSpotlight
+  const showBrowseSpotlight = Boolean(!isHomeShowcase && isSpotlightTier);
+  const showAnySpotlight = showHomeSpotlight || showBrowseSpotlight;
+  const showUrgentCard = Boolean(hasUrgentBoost && !showAnySpotlight);
+  const glintDelay = showAnySpotlight
     ? `-${(((String(product?.id || product?.slug || '').split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) & 0x7fff, 7) % 10) * 0.65).toFixed(2))}s`
     : undefined;
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
@@ -210,9 +212,11 @@ function ProductCardComponent({
     ? 'bg-[#171914] border-2 border-[#60A5FA]/55 shadow-[0_10px_34px_rgba(59,130,246,0.34)] md:hover:border-[#93C5FD] md:hover:shadow-[0_14px_44px_rgba(96,165,250,0.5)]'
     : showHomeSpotlight
       ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
-      : showLegacyQuick
-        ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85'
-        : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
+      : showBrowseSpotlight
+        ? 'bg-[#19160e] border border-amber-400/50 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.16),0_6px_22px_rgba(245,158,11,0.12)] md:hover:border-amber-300/80 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.28),0_10px_28px_rgba(245,158,11,0.2)]'
+        : showLegacyQuick
+          ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85'
+          : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
     } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`;
 
   const cardInner = (
@@ -246,6 +250,23 @@ function ProductCardComponent({
             />
           </div>
         </>
+      )}
+
+      {/* Subtle Satin Glass Sheen for Browse Spotlight Cards */}
+      {showBrowseSpotlight && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-[1px] overflow-hidden rounded-[15px] md:rounded-[21px] z-[15] mix-blend-screen"
+        >
+          <div
+            className="absolute -inset-[65%] w-[85%] h-[250%] animate-spotlight-card-sweep"
+            style={{
+              animationDelay: glintDelay,
+              background:
+                'linear-gradient(90deg, transparent 0%, rgba(251,191,36,0.02) 30%, rgba(255,251,235,0.09) 50%, rgba(251,191,36,0.02) 70%, transparent 100%)',
+            }}
+          />
+        </div>
       )}
 
       {/* Orbiting Electric Blue (#60A5FA) Perimeter Line + Matte Black Card Mask for Urgent Cards */}
@@ -333,21 +354,21 @@ function ProductCardComponent({
           )}
 
           {/* Photo Boost Badge (Home Showcase Spotlight or legacy active Quick Boost) */}
-          {(showHomeSpotlight || showLegacyQuick) && (
+          {(showAnySpotlight || showLegacyQuick) && (
             <div className="absolute top-2 left-2 md:top-3 md:left-3 z-20 flex flex-wrap items-center gap-1 pointer-events-none select-none max-w-[calc(100%-3rem)]">
               <span
-                className={`relative overflow-hidden inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${showHomeSpotlight
+                className={`relative overflow-hidden inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${showAnySpotlight
                   ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black border border-amber-200/80 shadow-[0_4px_14px_rgba(245,158,11,0.38)]'
                   : 'bg-[#70D100] text-black border border-[#a8ff47]/60 shadow-[0_4px_14px_rgba(112,209,0,0.35)]'
                   }`}
               >
-                {showHomeSpotlight && (
+                {showAnySpotlight && (
                   <span
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-y-0 w-7 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-spotlight-beam"
                   />
                 )}
-                {showHomeSpotlight ? (
+                {showAnySpotlight ? (
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="text-black shrink-0" aria-hidden="true">
                     <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
                   </svg>
@@ -356,7 +377,7 @@ function ProductCardComponent({
                     <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                   </svg>
                 )}
-                <span>{showHomeSpotlight ? 'Spotlight' : 'Boosted'}</span>
+                <span>{showAnySpotlight ? 'Spotlight' : 'Boosted'}</span>
               </span>
             </div>
           )}
@@ -404,8 +425,8 @@ function ProductCardComponent({
         {/* Title & Price Section */}
         <div className="space-y-1 md:space-y-1">
           <h3
-            style={showHomeSpotlight ? { animationDelay: glintDelay } : undefined}
-            className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} ${showHomeSpotlight ? 'animate-spotlight-title' : 'text-white group-hover:text-[#70D100]'} transition-colors`}
+            style={showAnySpotlight ? { animationDelay: glintDelay } : undefined}
+            className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} ${showAnySpotlight ? 'animate-spotlight-title' : 'text-white group-hover:text-[#70D100]'} transition-colors`}
           >
             {product.title}
           </h3>

@@ -3,7 +3,7 @@ import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceCont
 import { CATEGORIES } from '../data/products';
 import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
-import { sortProducts, isItemOwnedBy } from '../utils/productRanking';
+import { selectHomepageShowcase, isItemOwnedBy } from '../utils/productRanking';
 import { getActiveBoostInfo } from '../services/paymentService';
 import { useSEO } from '../hooks/useSEO';
 import { isGoogleAvatar } from '../utils/avatarUtils';
@@ -100,27 +100,58 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     );
   }, [products]);
 
+  const [spotlightTick, setSpotlightTick] = useState(() => Math.floor(Date.now() / 300_000));
+  const [manualSpotlightBatch, setManualSpotlightBatch] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      const nextTick = Math.floor(Date.now() / 300_000);
+      setSpotlightTick((prev) => (prev === nextTick ? prev : nextTick));
+    }, 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const rotationKey = `${spotlightTick}_${manualSpotlightBatch}`;
+  const prevDealsRotationKeyRef = useRef(rotationKey);
+
+  const mobileSpotlightCount = useMemo(() => {
+    const nowMs = Date.now();
+    return validCatalog.filter((p) => {
+      const info = getActiveBoostInfo(p, nowMs);
+      return info.isActive && info.isSpotlight;
+    }).length;
+  }, [validCatalog]);
+
   const freshDeals = useMemo(() => {
-    return sortProducts(validCatalog, 'recommended', {
+    return selectHomepageShowcase(validCatalog, {
       conversations,
       savedProductIds,
       allProducts: products,
       currentUserId: currentUser?.id,
-      isSearchActive: false,
-    }).slice(0, 6);
-  }, [validCatalog, products, savedProductIds, currentUser?.id, conversations]);
+      batchOffset: manualSpotlightBatch,
+      now: spotlightTick * 300_000 + 1,
+    });
+  }, [validCatalog, products, savedProductIds, currentUser?.id, conversations, spotlightTick, manualSpotlightBatch]);
 
   // Stabilized campus deals: maintain rock-solid card positions during app boot to eliminate flickering
   const [dealsItems, setDealsItems] = useState(freshDeals);
   const activeDeals = dealsItems.length > 0 ? dealsItems : freshDeals;
 
   useEffect(() => {
+    const isRotationChange = prevDealsRotationKeyRef.current !== rotationKey;
+    prevDealsRotationKeyRef.current = rotationKey;
+
     if (validCatalog.length === 0) {
       setDealsItems([]);
       return;
     }
 
     if (freshDeals.length === 0) return;
+
+    if (isRotationChange) {
+      setDealsItems(freshDeals);
+      return;
+    }
 
     const validMap = new Map(validCatalog.map((v) => [String(v.id), v]));
 
@@ -175,7 +206,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
       return freshDeals;
     });
-  }, [freshDeals, validCatalog, currentUser?.id]);
+  }, [freshDeals, validCatalog, currentUser?.id, rotationKey]);
 
   const savedSet = useMemo(() => {
     const set = new Set();
@@ -186,21 +217,45 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   }, [savedProductIds]);
   const currentUserId = currentUser?.id;
 
+  const availableFilteredProducts = useMemo(() => {
+    const deletedIds = getDeletedListingIds();
+    return (Array.isArray(filteredProducts) ? filteredProducts : []).filter(
+      (p) =>
+        p &&
+        p.id &&
+        p.status === 'available' &&
+        !p.isDeleted &&
+        p.photos_purged !== true &&
+        p.specifications?.photos_purged !== true &&
+        !deletedIds.has(String(p.id).toLowerCase()) &&
+        (!p.slug || !deletedIds.has(String(p.slug).toLowerCase()))
+    );
+  }, [filteredProducts]);
+
+  const desktopSpotlightCount = useMemo(() => {
+    const nowMs = Date.now();
+    return availableFilteredProducts.filter((p) => {
+      const info = getActiveBoostInfo(p, nowMs);
+      return info.isActive && info.isSpotlight;
+    }).length;
+  }, [availableFilteredProducts]);
+
   const freshTop6 = useMemo(() => {
-    return sortProducts(filteredProducts, 'recommended', {
+    return selectHomepageShowcase(availableFilteredProducts, {
       conversations,
       savedProductIds,
       allProducts: products,
       currentUserId: currentUser?.id,
-      isSearchActive: Boolean(searchQuery && searchQuery.trim().length > 0),
-    }).slice(0, 6);
-  }, [filteredProducts, savedProductIds, products, currentUser?.id, searchQuery, conversations]);
+      batchOffset: manualSpotlightBatch,
+      now: spotlightTick * 300_000 + 1,
+    });
+  }, [availableFilteredProducts, savedProductIds, products, currentUser?.id, conversations, spotlightTick, manualSpotlightBatch]);
 
   // Stabilized campus browse items: maintain rock-solid card positions during app boot to eliminate flickering
   const [displayedHomeProducts, setDisplayedHomeProducts] = useState(freshTop6);
   const homeProducts = displayedHomeProducts.length > 0 ? displayedHomeProducts : freshTop6;
 
-  const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}`;
+  const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${rotationKey}`;
   const prevFilterKeyRef = useRef(filterKey);
   const hasLoadedInitialSnapshotRef = useRef(
     Array.isArray(freshTop6) && freshTop6.length > 0
@@ -765,9 +820,25 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
           {/* CAMPUS DEALS */}
           <div className="mt-10">
-            <h2 className="text-[12px] uppercase tracking-[0.18em] font-semibold text-black/60 text-center mb-4">
-              Campus Deals
-            </h2>
+            <div className="flex items-center justify-center gap-2.5 mb-4">
+              <h2 className="text-[12px] uppercase tracking-[0.18em] font-semibold text-black/60 text-center">
+                Campus Deals
+              </h2>
+              {mobileSpotlightCount > 6 && (
+                <button
+                  type="button"
+                  onClick={() => setManualSpotlightBatch((b) => b + 1)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100/90 border border-amber-400/60 text-[10px] font-semibold uppercase tracking-wider text-amber-900 hover:bg-amber-200 active:scale-95 transition-all cursor-pointer"
+                  title="Show next Spotlight batch"
+                >
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                    <path d="M21 3v5h-5" />
+                  </svg>
+                  <span>Next Spotlight</span>
+                </button>
+              )}
+            </div>
 
             {(listingsError || !isOnline) && activeDeals.length === 0 ? (
               <div className="text-center py-6 px-4 bg-white/70 rounded-2xl border border-black/5 shadow-xs">
@@ -921,6 +992,23 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
           {/* Search & Category Filters */}
           <SearchBar placeholder="Search items..." showCount={false} />
+
+          {desktopSpotlightCount > 6 && (
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setManualSpotlightBatch((b) => b + 1)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-100/90 border border-amber-400/70 text-xs font-semibold text-amber-950 hover:bg-amber-200 active:scale-95 transition-all cursor-pointer shadow-xs"
+                title="Show next batch of Spotlight items"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                  <path d="M21 3v5h-5" />
+                </svg>
+                <span>Next Spotlight Batch</span>
+              </button>
+            </div>
+          )}
 
           {/* Product Cards Grid (Top 6 Items Preview) */}
           <div className="mt-5 sm:mt-12">

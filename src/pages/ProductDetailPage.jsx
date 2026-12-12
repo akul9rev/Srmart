@@ -1920,7 +1920,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                         {activeBoost.tier === 'urgent'
                           ? 'Urgent'
                           : activeBoost.tier === 'spotlight_ext'
-                            ? 'Spotlight + Urgent'
+                            ? 'Spotlight Extended'
                             : isSpot
                               ? 'Spotlight'
                               : 'Boosted'}

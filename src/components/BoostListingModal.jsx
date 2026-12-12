@@ -15,15 +15,15 @@ import {
 const PLAN_ORDER = ['urgent', 'spotlight', 'spotlight_ext'];
 
 const PLAN_ROW_BENEFITS = {
-  urgent: ['Orbiting #60A5FA blue border & animated Urgent tag.', 'Stand out cleanly in Browse for 7 days.'],
-  spotlight: ['Rotate through top Homepage & Browse slots.', 'Full Spotlight visibility for 3 days.'],
-  spotlight_ext: ['5-day Homepage & top-tier Browse Spotlight.', 'Includes electric blue Urgent card for 5 days.'],
+  urgent: ['Blue animated border & Urgent tag in Browse.', 'Visual distinction for 7 days (organic ranking).'],
+  spotlight: ['Golden card & title animation + rotating Home slot.', 'Subtle golden styling in Browse for 3 days.'],
+  spotlight_ext: ['Same Spotlight benefits extended to 5 days.', 'Equal priority in rotating Homepage showcase.'],
 };
 
 const CARD_PLACEMENT_LINES = {
-  urgent: 'Highlights your black Browse card with a bright orbiting #60A5FA blue border line and animated Urgent corner tag.',
-  spotlight: 'Rotates fairly through Homepage & top-tier Browse placements for 3 days.',
-  spotlight_ext: 'Electric blue Urgent card + top-tier ranking in Browse, plus Gold Spotlight in Home for 5 days.',
+  urgent: 'Highlights your Browse card with an orbiting #60A5FA blue border & Urgent tag (keeps organic ranking).',
+  spotlight: 'Features your card in the rotating 6-card Homepage showcase + subtle golden Browse styling for 3 days.',
+  spotlight_ext: 'Identical Spotlight visibility & golden card styling extended to 5 days (equal Homepage rotation).',
 };
 
 function formatDateTime(msOrIso) {
@@ -588,9 +588,7 @@ export default function BoostListingModal({
                   <p className="text-[11px] text-white/75 leading-snug px-0.5">
                     {projection.isSamePlanRenewal
                       ? `New expiry after renewal: ${formatDateTime(projection.projectedUntilMs)}.`
-                      : activeBoost.plan?.id === 'spotlight_ext' && selectedPlan.id === 'spotlight'
-                        ? `Switching replaces your active ${activeBoost.plan.name} (${formatRemainingDuration(activeBoost.boostedUntilMs)}) with ${selectedPlan.name} for ${selectedPlan.durationLabel} starting now (Urgent styling won't renew).`
-                        : `Switching replaces your active ${activeBoost.plan.name} (${formatRemainingDuration(activeBoost.boostedUntilMs)}) with ${selectedPlan.name} for ${selectedPlan.durationLabel} starting now.`}
+                      : `Switching replaces your active ${activeBoost.plan.name} (${formatRemainingDuration(activeBoost.boostedUntilMs)}) with ${selectedPlan.name} for ${selectedPlan.durationLabel} starting now.`}
                   </p>
                 )}
 
@@ -680,9 +678,7 @@ export default function BoostListingModal({
                     </div>
                   )}
 
-                  {(selectedPlan.id === 'spotlight' || selectedPlan.id === 'spotlight_ext') && (() => {
-                    const isExtendedSpotlight = selectedPlan.id === 'spotlight_ext';
-                    return (
+                  {(selectedPlan.id === 'spotlight' || selectedPlan.id === 'spotlight_ext') && (
                     <div
                       key={selectedPlan.id}
                       className="relative h-full w-full overflow-hidden [--card-h:52px] sm:[--card-h:68px] [--g:6px] sm:[--g:8px] animate-spotlight-viewport"
@@ -725,11 +721,11 @@ export default function BoostListingModal({
                           </div>
                         </div>
 
-                        {/* RIGHT SCREEN: Browse Feed (#99 -> Top-tier Browse placement) */}
+                        {/* RIGHT SCREEN: Browse Feed (Subtle Golden Browse styling) */}
                         <div className="w-1/2 shrink-0 h-full rounded-xl bg-[#141612] p-1.5 flex flex-col">
                           <div className="h-3.5 sm:h-4 mb-1 sm:mb-1.5 flex items-center justify-between text-[9.5px] sm:text-[11px] px-0.5 text-white/60">
                             <span>Browse Feed</span>
-                            <span className="text-[#70D100] font-medium">Top-tier Browse</span>
+                            <span className="text-amber-300 font-medium">Golden Browse</span>
                           </div>
 
                           <div className="h-[110px] sm:h-[144px] overflow-hidden">
@@ -768,12 +764,12 @@ export default function BoostListingModal({
                           </span>
                         </div>
 
-                        {/* Layer 2: Fast rocket to Top-tier Browse */}
-                        <div className="absolute inset-0 rounded-lg sm:rounded-xl bg-[#182211] border border-[#70D100] shadow-[inset_0_0_14px_rgba(112,209,0,0.25)] p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-browse-layer">
-                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-[#70D100] text-black text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
-                            Top tier
+                        {/* Layer 2: Subtle golden visual distinction in Browse */}
+                        <div className="absolute inset-0 rounded-lg sm:rounded-xl bg-[#19160e] border border-amber-400/60 shadow-[inset_0_0_12px_rgba(245,158,11,0.18)] p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-browse-layer">
+                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-300 to-amber-500 text-black text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
+                            Spotlight
                           </span>
-                          <span className="text-[9.5px] sm:text-[11px] font-medium text-[#F7F7F5] truncate">
+                          <span className="text-[9.5px] sm:text-[11px] font-medium text-amber-100 truncate">
                             {previewTitle}
                           </span>
                         </div>
@@ -782,7 +778,7 @@ export default function BoostListingModal({
                         <div className="absolute inset-0 overflow-hidden rounded-lg sm:rounded-xl bg-gradient-to-br from-[#2b2209] via-[#1c170a] to-[#13110b] border border-amber-400 shadow-[0_4px_18px_rgba(245,158,11,0.45),inset_0_0_18px_rgba(251,191,36,0.35)] p-1 sm:p-2 flex flex-col justify-between animate-spotlight-hero-layer">
                           <span className="pointer-events-none absolute inset-y-0 w-9 bg-gradient-to-r from-transparent via-amber-200/55 to-transparent animate-spotlight-beam" />
                           <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 text-black text-[7px] sm:text-[8.5px] font-extrabold uppercase tracking-wider leading-none shadow-sm">
-                            {isExtendedSpotlight ? 'Urgent' : 'Spotlight'}
+                            Spotlight
                           </span>
                           <span className="text-[9.5px] sm:text-[11px] font-semibold text-amber-50 truncate">
                             {previewTitle}
@@ -790,8 +786,7 @@ export default function BoostListingModal({
                         </div>
                       </div>
                     </div>
-                    );
-                  })()}
+                  )}
                 </div>
 
                 {/* One Short Placement Explanation Line Beneath Stage */}

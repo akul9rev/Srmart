@@ -1,4 +1,4 @@
-import { BOOST_PLAN_PRIORITY, getActiveBoostInfo } from '../services/paymentService';
+import { getActiveBoostInfo } from '../services/paymentService';
 
 function hashString32(input) {
   const str = String(input || '');
@@ -282,8 +282,7 @@ export function sortProducts(
     }
   }
 
-  // Map phase: compute metadata once per item
-  const boostBucket = Math.floor(sortTimestamp / 900_000); // 15-min deterministic fair rotation window
+  // Map phase: compute organic metadata once per item (no paid boost ranking bias in Browse)
   const mapped = cleanProducts.map((product) => {
     const rawScore = calculateRecommendedScore(product, {
       conversations,
@@ -296,43 +295,25 @@ export function sortProducts(
 
     const isOwnListing = isItemOwnedBy(product, myIdStr);
 
-    const boostInfo = getActiveBoostInfo(product, sortTimestamp);
-    const boostTierPriority = boostInfo.isActive ? (BOOST_PLAN_PRIORITY[boostInfo.tier] || 0) : 0;
-    const boostScoreBonus = boostTierPriority === 2 ? 15 : (boostTierPriority === 1 ? 10 : 0);
-    const idStr = String(product.id || '');
-    const rotationRank = boostTierPriority > 0 ? hashString32(`${boostBucket}:${idStr}`) : 0;
-
     return {
       product,
       isAvailable: product.status === 'available',
-      boostTierPriority: isSearchActive ? 0 : boostTierPriority,
-      rotationRank,
       isOwnListing,
       // Round score to 2 decimal places to avoid microsecond floating-point flutter
-      score: Math.round((Number.isFinite(rawScore) ? rawScore + (isSearchActive ? boostScoreBonus : 0) : 0) * 100) / 100,
+      score: Math.round((Number.isFinite(rawScore) ? rawScore : 0) * 100) / 100,
       timestamp: !isNaN(parsedTime) ? parsedTime : 0,
-      idStr,
+      idStr: String(product.id || ''),
     };
   });
 
-  // Sort phase: compare lightweight precomputed numbers
+  // Sort phase: compare lightweight precomputed organic numbers
   mapped.sort((a, b) => {
     // 0. Mandatory availability tier: Available items always outrank Sold items
     if (a.isAvailable !== b.isAvailable) {
       return a.isAvailable ? -1 : 1;
     }
 
-    // 0b. Paid Boost tier (Spotlight / Spotlight Extended > Standard, Urgent stays organic with badge)
-    if (b.boostTierPriority !== a.boostTierPriority) {
-      return b.boostTierPriority - a.boostTierPriority;
-    }
-
-    // 0c. Fair 15-min deterministic rotation among sellers sharing the same paid boost tier
-    if (a.boostTierPriority > 0 && a.rotationRank !== b.rotationRank) {
-      return a.rotationRank - b.rotationRank;
-    }
-
-    // 1. Score comparison (55-point recommendation model including freshness, launch boost, saves, and inquiries)
+    // 1. Score comparison (organic recommendation model: freshness, launch boost, saves, inquiries, photos, affinity)
     if (b.score !== a.score) {
       return b.score - a.score;
     }
@@ -346,29 +327,101 @@ export function sortProducts(
     return a.idStr.localeCompare(b.idStr);
   });
 
-  // Interleave excess paid boosts when browsing so top 4 appear first while free organic items remain visible on Screen 1
-  if (!isSearchActive) {
-    const promotedAvail = mapped.filter((m) => m.isAvailable && m.boostTierPriority > 0);
-    if (promotedAvail.length > 4) {
-      const organicAvail = mapped.filter((m) => m.isAvailable && m.boostTierPriority === 0);
-      const soldItems = mapped.filter((m) => !m.isAvailable);
-      const topPromoted = promotedAvail.slice(0, 4);
-      const extraPromoted = promotedAvail.slice(4);
-      const interleaved = [...topPromoted];
-      let oIdx = 0;
-      let pIdx = 0;
-      while (oIdx < organicAvail.length || pIdx < extraPromoted.length) {
-        for (let k = 0; k < 3 && oIdx < organicAvail.length; k++) {
-          interleaved.push(organicAvail[oIdx++]);
-        }
-        if (pIdx < extraPromoted.length) {
-          interleaved.push(extraPromoted[pIdx++]);
-        }
-      }
-      return [...interleaved, ...soldItems].map((m) => m.product);
+  // Unmap phase: return original product objects
+  return mapped.map((m) => m.product);
+}
+
+/**
+ * Selects the 6-card Homepage Spotlight Showcase:
+ * - Prioritizes active Spotlight & Spotlight Extended listings equally (plus legacy Quick Boost until expiry).
+ * - Rotates every 5 minutes (plus manual batchOffset) without duplicates when > 6 qualify.
+ * - Fills any remaining slots with top organically ranked regular listings.
+ */
+export function selectHomepageShowcase(
+  products,
+  {
+    conversations = [],
+    savedProductIds = [],
+    allProducts = [],
+    currentUserId = null,
+    batchOffset = 0,
+    now = Date.now(),
+  } = {}
+) {
+  if (!Array.isArray(products) || products.length === 0) return [];
+
+  const available = products.filter(
+    (p) => p && p.id && p.status === 'available' && !p.isDeleted
+  );
+  if (available.length === 0) return [];
+
+  const spotlightPool = [];
+  const legacyQuickPool = [];
+  const regularPool = [];
+
+  for (const item of available) {
+    const info = getActiveBoostInfo(item, now);
+    if (info.isActive && info.isSpotlight) {
+      spotlightPool.push(item);
+    } else if (info.isActive && info.tier === 'quick') {
+      legacyQuickPool.push(item);
+    } else {
+      regularPool.push(item);
     }
   }
 
-  // Unmap phase: return original product objects
-  return mapped.map((m) => m.product);
+  const slotLimit = 6;
+  const fiveMinBucket = Math.floor(now / 300_000);
+  const effectiveOffset = fiveMinBucket + Math.max(0, Math.floor(Number(batchOffset) || 0));
+
+  const pickRotatedBatch = (pool, count) => {
+    if (pool.length === 0 || count <= 0) return [];
+    const ordered = pool
+      .slice()
+      .sort((a, b) => hashString32(String(a.id)) - hashString32(String(b.id)));
+    if (ordered.length <= count) return ordered;
+    const startIdx = (effectiveOffset * count) % ordered.length;
+    const picked = [];
+    for (let i = 0; i < count; i++) {
+      picked.push(ordered[(startIdx + i) % ordered.length]);
+    }
+    return picked;
+  };
+
+  const selected = [];
+  const seenIds = new Set();
+  const pushUnique = (item) => {
+    const id = String(item.id);
+    if (seenIds.has(id)) return false;
+    seenIds.add(id);
+    selected.push(item);
+    return true;
+  };
+
+  for (const item of pickRotatedBatch(spotlightPool, slotLimit)) {
+    pushUnique(item);
+  }
+
+  if (selected.length < slotLimit && legacyQuickPool.length > 0) {
+    for (const item of pickRotatedBatch(legacyQuickPool, slotLimit - selected.length)) {
+      pushUnique(item);
+      if (selected.length >= slotLimit) break;
+    }
+  }
+
+  if (selected.length < slotLimit && regularPool.length > 0) {
+    const organicRegular = sortProducts(regularPool, 'recommended', {
+      conversations,
+      savedProductIds,
+      allProducts: allProducts.length > 0 ? allProducts : available,
+      currentUserId,
+      isSearchActive: false,
+    });
+    for (const item of organicRegular) {
+      pushUnique(item);
+      if (selected.length >= slotLimit) break;
+    }
+  }
+
+  return selected;
 }

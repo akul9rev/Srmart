@@ -11,7 +11,7 @@ export const BOOST_PLANS = {
     durationHours: 24 * 7,
     durationLabel: '7 days',
     slotCap: null,
-    description: 'Add an electric-blue Urgent badge and border animation.',
+    description: 'Blue animated border & Urgent badge in Browse (no ranking advantage).',
   },
   spotlight: {
     id: 'spotlight',
@@ -20,7 +20,7 @@ export const BOOST_PLANS = {
     durationHours: 24 * 3,
     durationLabel: '3 days',
     slotCap: null,
-    description: 'Rotate through top Homepage & Browse placements for 3 days.',
+    description: 'Golden card styling, rotating Homepage showcase & subtle golden Browse look.',
   },
   spotlight_ext: {
     id: 'spotlight_ext',
@@ -29,7 +29,7 @@ export const BOOST_PLANS = {
     durationHours: 24 * 5,
     durationLabel: '5 days',
     slotCap: null,
-    description: '5 days of Homepage Spotlight & Browse Urgent card animation.',
+    description: 'Identical Spotlight benefits extended to 5 days.',
   },
 };
 
@@ -159,10 +159,7 @@ export function getActiveBoostInfo(listing, nowMs = Date.now()) {
   const resolvedPlan = hasActiveTier ? plan : BOOST_PLANS.urgent;
   const resolvedUntilMs = hasActiveTier ? untilMs : (Number.isFinite(urgentUntilMs) ? urgentUntilMs : null);
   const isSpotlightTier = hasActiveTier && (tier === 'spotlight' || tier === 'spotlight_ext');
-  const hasActiveUrgent =
-    (hasActiveTier && (tier === 'urgent' || tier === 'spotlight_ext')) ||
-    hasSeparateUrgent ||
-    Boolean(listing.specifications?.includesUrgent && hasActiveTier);
+  const hasActiveUrgent = (hasActiveTier && tier === 'urgent') || hasSeparateUrgent;
 
   return {
     isActive: true,
