@@ -830,8 +830,11 @@ export default function BrowsePage({ onNavigate }) {
             )}
           </div>
 
-          {/* Custom Web App Dropdown for mobile (md:hidden) */}
-          <div className="relative md:hidden" ref={sortRef}>
+          {/* Unified Custom Dark Sort Dropdown (Mobile & Desktop) */}
+          <div className="relative flex items-center gap-2" ref={sortRef}>
+            <span className="hidden md:inline text-dark-grey/75 text-xs sm:text-sm font-medium select-none shrink-0">
+              Sort by:
+            </span>
             <button
               type="button"
               aria-label="Sort listings"
@@ -840,7 +843,7 @@ export default function BrowsePage({ onNavigate }) {
               onClick={() => setIsSortOpen(prev => !prev)}
               className={`inline-flex items-center gap-2 bg-white hover:bg-black/[0.03] border ${
                 isSortOpen ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-black/20'
-              } rounded-full px-3.5 py-1.5 text-xs text-black font-semibold shadow-xs transition-all cursor-pointer`}
+              } rounded-full px-3.5 py-1.5 text-xs md:text-sm text-black font-semibold md:font-medium shadow-xs transition-all cursor-pointer`}
             >
               <span>{SORT_OPTIONS.find(o => o.value === sortBy)?.label || 'Recommended'}</span>
               <svg
@@ -880,35 +883,6 @@ export default function BrowsePage({ onNavigate }) {
                 })}
               </div>
             )}
-          </div>
-
-          {/* Desktop Website Sort Selector */}
-          <div className="hidden md:flex items-center gap-2">
-            <label
-              htmlFor="browse-desktop-sort"
-              className="text-dark-grey/75 text-xs sm:text-sm font-medium select-none shrink-0 cursor-pointer flex items-center leading-normal"
-            >
-              Sort by:
-            </label>
-            <div className="relative inline-flex items-center">
-              <select
-                id="browse-desktop-sort"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="bg-white hover:bg-black/[0.02] border border-black/15 hover:border-black/30 focus:border-[#70D100] focus:ring-2 focus:ring-[#70D100]/20 rounded-full pl-3.5 pr-8 py-1.5 text-xs sm:text-sm text-black font-medium outline-none cursor-pointer shadow-xs transition-all appearance-none leading-normal h-8 flex items-center"
-              >
-                {SORT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 flex items-center text-black/60">
-                <svg width="10" height="6" viewBox="0 0 12 8" fill="none">
-                  <path d="M1.5 2L6 6.5L10.5 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </div>
-            </div>
           </div>
         </div>
 
