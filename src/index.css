@@ -839,25 +839,25 @@ select.text-white:-webkit-autofill {
 }
 
 .animate-spotlight-card-sweep {
-  animation: spotlightCardDiagonalSweep 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: spotlightCardDiagonalSweep 4.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform, opacity;
 }
 
 .animate-spotlight-title {
   background-image: linear-gradient(110deg,
-      #F5E6C4 0%,
-      #F5E6C4 38%,
-      #D4A24C 45%,
-      #FFFDF5 50%,
-      #FDE68A 55%,
-      #F5E6C4 62%,
-      #F5E6C4 100%);
+      #E8BA55 0%,
+      #E8BA55 36%,
+      #B8801C 44%,
+      #FFFBEB 50%,
+      #FACC15 56%,
+      #E8BA55 64%,
+      #E8BA55 100%);
   background-size: 280% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.16));
-  animation: spotlightTitleShimmer 5.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  filter: drop-shadow(0 0 8px rgba(234, 179, 8, 0.22));
+  animation: spotlightTitleShimmer 6.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
