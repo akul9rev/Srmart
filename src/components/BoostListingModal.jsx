@@ -30,21 +30,18 @@ export function getPersistedOpenBoostListingId() {
 
 const PLAN_ROW_META = {
   urgent: {
-    icon: '⚡',
     label: 'Urgent',
     shortBenefit: 'Blue border & Urgent tag in Browse',
-    benefit: 'Stand out in Browse with a blue animated border and Urgent tag.',
+    benefit: 'Blue animated border & Urgent tag in Browse.',
   },
   spotlight: {
-    icon: '✦',
     label: 'Spotlight',
-    shortBenefit: 'Homepage feature + golden card styling',
-    benefit: 'Featured on the homepage with golden card styling across the marketplace.',
+    shortBenefit: 'Golden card · Home rotates every 5m if 6+ active',
+    benefit: 'Featured on the homepage with golden card styling. If more than 6 Spotlights are active, homepage spots rotate every 5 minutes. All listings follow the same Browse ranking.',
   },
   spotlight_ext: {
-    icon: '✦',
     label: 'Spotlight Extended',
-    shortBenefit: 'All Spotlight perks for 2 extra days',
+    shortBenefit: 'All Spotlight benefits for 2 extra days',
     benefit: 'All Spotlight benefits for 2 extra days.',
   },
 };
@@ -516,6 +513,7 @@ export default function BoostListingModal({
                   {PLAN_ORDER.map((planKey) => {
                     const plan = BOOST_PLANS[planKey];
                     const rowMeta = PLAN_ROW_META[planKey];
+                    const isUrgentPlan = plan.id === 'urgent';
                     const selected = selectedPlanId === plan.id;
                     const planAvail = availability?.[plan.id] || null;
                     const rowUnavailable = isUnavailableListing || Boolean(planAvail && planAvail.available === false);
@@ -532,13 +530,17 @@ export default function BoostListingModal({
                           if (errorMsg) setErrorMsg('');
                           if (cancelNotice) setCancelNotice('');
                         }}
-                        className={`w-full text-left rounded-xl px-3 py-2 sm:px-4 sm:py-3 border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100] ${
+                        className={`w-full text-left rounded-xl px-3 py-2 sm:px-4 sm:py-3 border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 ${
+                          isUrgentPlan ? 'focus-visible:ring-[#60A5FA]' : 'focus-visible:ring-amber-400'
+                        } ${
                           rowUnavailable
                             ? selected
                               ? 'bg-[#171914]/70 border-red-400/50 opacity-85'
                               : 'bg-[#141612] border-white/10 opacity-60 hover:opacity-85'
                             : selected
-                              ? 'bg-[#70D100]/[0.08] border-[#70D100]'
+                              ? isUrgentPlan
+                                ? 'bg-[#60A5FA]/[0.10] border-[#60A5FA]'
+                                : 'bg-amber-400/[0.08] border-amber-400'
                               : 'bg-[#171914] border-white/10 hover:border-white/25'
                         }`}
                       >
@@ -546,27 +548,37 @@ export default function BoostListingModal({
                           {/* Radio Indicator */}
                           <span
                             className={`mt-1 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                              selected ? 'border-[#70D100]' : 'border-white/30'
+                              selected
+                                ? isUrgentPlan
+                                  ? 'border-[#60A5FA]'
+                                  : 'border-amber-400'
+                                : 'border-white/30'
                             }`}
                             aria-hidden="true"
                           >
-                            {selected && <span className="w-2 h-2 rounded-full bg-[#70D100]" />}
+                            {selected && (
+                              <span
+                                className={`w-2 h-2 rounded-full ${
+                                  isUrgentPlan ? 'bg-[#60A5FA]' : 'bg-amber-400'
+                                }`}
+                              />
+                            )}
                           </span>
 
                           {/* Name & One Short Benefit */}
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className={`text-[13px] sm:text-sm font-medium transition-colors ${
-                                  selected
-                                    ? plan.id === 'urgent'
-                                      ? 'text-[#60A5FA]'
-                                      : 'text-amber-300'
-                                    : 'text-[#F7F7F5]'
-                                }`}
-                              >
-                                <span aria-hidden="true" className="mr-1">{rowMeta.icon}</span>
-                                {rowMeta.label}
+                              <span className="inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-medium text-[#F7F7F5]">
+                                {isUrgentPlan ? (
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" className="text-[#60A5FA] shrink-0" aria-hidden="true">
+                                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                                  </svg>
+                                ) : (
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" className="text-amber-400 shrink-0" aria-hidden="true">
+                                    <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
+                                  </svg>
+                                )}
+                                <span>{rowMeta.label}</span>
                               </span>
                               {rowUnavailable && (
                                 <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-500/15 text-red-300 border border-red-400/35">
@@ -574,7 +586,7 @@ export default function BoostListingModal({
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11px] sm:text-xs text-white/60 leading-snug mt-0.5">
+                            <p className={`text-[11px] sm:text-xs text-white/60 leading-snug mt-0.5 ${isUrgentPlan ? 'truncate' : ''}`}>
                               <span className="sm:hidden">{rowMeta.shortBenefit}</span>
                               <span className="hidden sm:inline">{rowMeta.benefit}</span>
                             </p>
@@ -603,11 +615,6 @@ export default function BoostListingModal({
                     );
                   })}
                 </div>
-
-                <p className="text-[10.5px] sm:text-[11px] text-white/50 px-0.5">
-                  <span className="sm:hidden">If 6+ Spotlights are active, home spots rotate every 5 min · Same Browse ranking</span>
-                  <span className="hidden sm:inline">If more than 6 Spotlights are active, homepage spots rotate every 5 minutes. All listings follow the same Browse ranking.</span>
-                </p>
 
                 {/* Alerts / Active Renewal or Plan Change Summary */}
                 {pendingVerification && (
