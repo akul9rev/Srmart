@@ -14,13 +14,38 @@ const CATEGORY_ACTIVE_SLOT_CAPS = {};
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function jsonResponse(body, status = 200) {
+function resolveCorsOrigin(request) {
+  const reqOrigin = request.headers.get('Origin') || '';
+  if (!reqOrigin) return new URL(request.url).origin;
+  try {
+    const parsed = new URL(reqOrigin);
+    const reqUrl = new URL(request.url);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      parsed.origin === reqUrl.origin ||
+      host === 'srmart.pages.dev' ||
+      host === 'www.srmart.pages.dev' ||
+      host.endsWith('.srmart.pages.dev') ||
+      host === 'parsewave.ai' ||
+      host.endsWith('.parsewave.ai') ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    ) {
+      return parsed.origin;
+    }
+  } catch {}
+  return new URL(request.url).origin;
+}
+
+function jsonResponse(body, status = 200, request = null) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Origin': request ? resolveCorsOrigin(request) : 'https://srmart.pages.dev',
+      'Vary': 'Origin',
       'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }
@@ -37,15 +62,17 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
 
 export async function onRequest(context) {
   const { request, env } = context;
+  const respond = (body, status = 200) => jsonResponse(body, status, request);
 
   if (request.method === 'OPTIONS') {
     return new Response(null, {
       status: 204,
       headers: {
-        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Origin': resolveCorsOrigin(request),
         'Access-Control-Allow-Methods': 'POST, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization',
         'Access-Control-Max-Age': '86400',
+        'Vary': 'Origin',
       },
     });
   }
@@ -103,6 +130,23 @@ export async function onRequest(context) {
     const authUser = await userRes.json().catch(() => null);
     if (!authUser?.id) {
       return jsonResponse({ error: 'Unauthorized user' }, 401);
+    }
+
+    // 1b. Block suspended users from creating boost payment orders
+    if (serviceRoleKey) {
+      const profRes = await fetchWithTimeout(
+        `${supabaseHost}/rest/v1/profiles?id=eq.${authUser.id}&select=is_suspended&limit=1`,
+        {
+          method: 'GET',
+          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+        }
+      );
+      if (profRes.ok) {
+        const profRows = await profRes.json().catch(() => []);
+        if (profRows?.[0]?.is_suspended === true) {
+          return respond({ error: 'Your account is suspended and cannot purchase boosts.' }, 403);
+        }
+      }
     }
 
     // 2. Verify listing exists and belongs to the authenticated seller
@@ -222,6 +266,25 @@ export async function onRequest(context) {
       }
     }
 
+    // 3b. Per-user velocity cap against order flooding / carding retries (max 8 new orders / 10 mins)
+    const velocityCutoffIso = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const velocityRes = await fetchWithTimeout(
+      `${supabaseHost}/rest/v1/boost_orders?user_id=eq.${authUser.id}&created_at=gt.${encodeURIComponent(velocityCutoffIso)}&select=id&limit=10`,
+      {
+        method: 'GET',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+        },
+      }
+    );
+    if (velocityRes.ok) {
+      const recentUserOrders = await velocityRes.json().catch(() => []);
+      if (Array.isArray(recentUserOrders) && recentUserOrders.length >= 8) {
+        return respond({ error: 'Too many boost payment attempts. Please wait a few minutes and try again.' }, 429);
+      }
+    }
+
     const receipt = `boost_${listingId.slice(0, 8)}_${Date.now()}`;
     const basicAuth = btoa(`${keyId}:${keySecret}`);
 
@@ -245,12 +308,17 @@ export async function onRequest(context) {
     }, 10000);
 
     const orderData = await rzpRes.json().catch(() => null);
-    if (!rzpRes.ok || !orderData?.id) {
+    if (
+      !rzpRes.ok ||
+      !orderData?.id ||
+      Number(orderData.amount) !== plan.amountPaise ||
+      String(orderData.currency || '').toUpperCase() !== 'INR'
+    ) {
       const status = rzpRes.status === 401 ? 401 : 500;
       const errMsg = rzpRes.status === 401
         ? 'Payment gateway authentication failed. Please try again later.'
         : (orderData?.error?.description || 'Failed to create Razorpay order');
-      return jsonResponse({ error: errMsg }, status);
+      return respond({ error: errMsg }, status);
     }
 
     // 4. Record pending order in Supabase
@@ -273,10 +341,10 @@ export async function onRequest(context) {
       }),
     });
     if (!orderInsertRes.ok) {
-      return jsonResponse({ error: 'Failed to record payment order' }, 502);
+      return respond({ error: 'Failed to record payment order' }, 502);
     }
 
-    return jsonResponse({
+    return respond({
       order_id: orderData.id,
       orderId: orderData.id,
       amount: orderData.amount,
@@ -286,7 +354,7 @@ export async function onRequest(context) {
     });
   } catch (err) {
     const isTimeout = err?.name === 'AbortError';
-    return jsonResponse(
+    return respond(
       { error: isTimeout ? 'Payment service timed out. Please try again.' : 'Unable to reach payment service right now.' },
       isTimeout ? 504 : 502
     );

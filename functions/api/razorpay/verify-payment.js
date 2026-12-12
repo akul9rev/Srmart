@@ -10,15 +10,41 @@ const BOOST_PLANS = {
   quick: { id: 'quick', durationHours: 48, amountPaise: 1900 },
 };
 
+const RAZORPAY_ID_REGEX = /^[A-Za-z0-9_]{6,64}$/;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function jsonResponse(body, status = 200) {
+function resolveCorsOrigin(request) {
+  const reqOrigin = request.headers.get('Origin') || '';
+  if (!reqOrigin) return new URL(request.url).origin;
+  try {
+    const parsed = new URL(reqOrigin);
+    const reqUrl = new URL(request.url);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      parsed.origin === reqUrl.origin ||
+      host === 'srmart.pages.dev' ||
+      host === 'www.srmart.pages.dev' ||
+      host.endsWith('.srmart.pages.dev') ||
+      host === 'parsewave.ai' ||
+      host.endsWith('.parsewave.ai') ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    ) {
+      return parsed.origin;
+    }
+  } catch {}
+  return new URL(request.url).origin;
+}
+
+function jsonResponse(body, status = 200, request = null) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Origin': request ? resolveCorsOrigin(request) : 'https://srmart.pages.dev',
+      'Vary': 'Origin',
       'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }
@@ -59,6 +85,7 @@ function timingSafeEqualHex(a, b) {
 
 export async function onRequest(context) {
   const { request, env } = context;
+  const respond = (body, status = 200) => jsonResponse(body, status, request);
 
   const evictListingEdgeCache = async (id, slug) => {
     try {
@@ -78,35 +105,37 @@ export async function onRequest(context) {
     return new Response(null, {
       status: 204,
       headers: {
-        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Origin': resolveCorsOrigin(request),
         'Access-Control-Allow-Methods': 'POST, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization',
         'Access-Control-Max-Age': '86400',
+        'Vary': 'Origin',
       },
     });
   }
 
   if (request.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, 405);
+    return jsonResponse({ error: 'Method not allowed' }, 405, request);
   }
 
+  const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
   const keySecret = String(env.RAZORPAY_KEY_SECRET || '').trim();
   const serviceRoleKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  if (!keySecret || !serviceRoleKey) {
-    return jsonResponse({ error: 'Payment verification is not configured on the server.' }, 503);
+  if (!keyId || !keySecret || !serviceRoleKey) {
+    return jsonResponse({ error: 'Payment verification is not configured on the server.' }, 503, request);
   }
 
   const authHeader = request.headers.get('Authorization') || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (!token) {
-    return jsonResponse({ error: 'Authentication required' }, 401);
+    return respond({ error: 'Authentication required' }, 401);
   }
 
   let body;
   try {
     body = await request.json();
   } catch {
-    return jsonResponse({ error: 'Invalid JSON body' }, 400);
+    return respond({ error: 'Invalid JSON body' }, 400);
   }
 
   const orderId = String(body?.razorpay_order_id || '').trim();
@@ -116,13 +145,19 @@ export async function onRequest(context) {
   const planId = String(body?.planId || '').trim().toLowerCase();
   const plan = BOOST_PLANS[planId];
 
-  if (!orderId || !paymentId || !signature || !UUID_REGEX.test(listingId) || !plan) {
-    return jsonResponse({ error: 'Missing or invalid payment verification parameters' }, 400);
+  if (
+    !RAZORPAY_ID_REGEX.test(orderId) ||
+    !RAZORPAY_ID_REGEX.test(paymentId) ||
+    !signature ||
+    !UUID_REGEX.test(listingId) ||
+    !plan
+  ) {
+    return respond({ error: 'Missing or invalid payment verification parameters' }, 400);
   }
 
   const expectedSig = await computeHmacSha256Hex(keySecret, `${orderId}|${paymentId}`);
   if (!timingSafeEqualHex(expectedSig, signature)) {
-    return jsonResponse({ error: 'Invalid Razorpay payment signature' }, 400);
+    return respond({ error: 'Invalid Razorpay payment signature' }, 400);
   }
 
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
@@ -137,11 +172,11 @@ export async function onRequest(context) {
       },
     });
     if (!userRes.ok) {
-      return jsonResponse({ error: 'Invalid or expired session' }, 401);
+      return respond({ error: 'Invalid or expired session' }, 401);
     }
     const authUser = await userRes.json().catch(() => null);
     if (!authUser?.id) {
-      return jsonResponse({ error: 'Unauthorized user' }, 401);
+      return respond({ error: 'Unauthorized user' }, 401);
     }
 
     const nowMs = Date.now();
@@ -158,20 +193,78 @@ export async function onRequest(context) {
       }
     );
     if (!orderLookupRes.ok) {
-      return jsonResponse({ error: 'Failed to verify order record' }, 502);
+      return respond({ error: 'Failed to verify order record' }, 502);
     }
     const orderRows = await orderLookupRes.json().catch(() => []);
     const order = Array.isArray(orderRows) ? orderRows[0] : null;
     if (!order) {
-      return jsonResponse({ error: 'Order not found for this account' }, 404);
+      return respond({ error: 'Order not found for this account' }, 404);
     }
     if (
-      order.plan_id !== plan.id ||
-      order.listing_id !== listingId ||
+      String(order.plan_id).toLowerCase() !== plan.id ||
+      String(order.listing_id).toLowerCase() !== listingId.toLowerCase() ||
       Number(order.amount_paise) !== plan.amountPaise ||
       String(order.currency || '').toUpperCase() !== 'INR'
     ) {
-      return jsonResponse({ error: 'Order details do not match payment parameters' }, 400);
+      return jsonResponse({ error: 'Order details do not match payment parameters' }, 400, request);
+    }
+
+    // 1a. Verify directly with Razorpay REST API (prevents uncaptured, refunded, partial, or mismatched-amount replay)
+    const basicAuth = btoa(`${keyId}:${keySecret}`);
+    const rzpPayRes = await fetchWithTimeout(
+      `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Basic ${basicAuth}` },
+      },
+      10000
+    );
+    if (!rzpPayRes.ok) {
+      return jsonResponse({ error: 'Unable to confirm payment status with Razorpay. Please retry shortly.' }, 502, request);
+    }
+    let rzpPayment = await rzpPayRes.json().catch(() => null);
+    if (!rzpPayment || rzpPayment.id !== paymentId || rzpPayment.order_id !== orderId) {
+      return jsonResponse({ error: 'Razorpay payment does not match this order' }, 400, request);
+    }
+    if (
+      String(rzpPayment.currency || '').toUpperCase() !== 'INR' ||
+      Number(rzpPayment.amount) !== Number(order.amount_paise)
+    ) {
+      return jsonResponse({ error: 'Payment amount or currency mismatch' }, 400, request);
+    }
+    if (Number(rzpPayment.amount_refunded || 0) > 0 || String(rzpPayment.status || '').toLowerCase() === 'refunded') {
+      return jsonResponse({ error: 'Refunded payments cannot be used to activate a boost.' }, 409, request);
+    }
+    if (String(rzpPayment.status || '').toLowerCase() === 'authorized') {
+      const capRes = await fetchWithTimeout(
+        `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/capture`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Basic ${basicAuth}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ amount: Number(order.amount_paise), currency: 'INR' }),
+        },
+        10000
+      );
+      if (capRes.ok) {
+        const captured = await capRes.json().catch(() => null);
+        if (captured?.status) rzpPayment = captured;
+      } else {
+        const recheck = await fetchWithTimeout(
+          `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`,
+          { method: 'GET', headers: { Authorization: `Basic ${basicAuth}` } },
+          8000
+        );
+        if (recheck.ok) {
+          const latest = await recheck.json().catch(() => null);
+          if (latest?.status) rzpPayment = latest;
+        }
+      }
+    }
+    if (String(rzpPayment.status || '').toLowerCase() !== 'captured') {
+      return jsonResponse({ error: 'Payment has not been captured yet. Please retry in a few seconds.' }, 402, request);
     }
 
     // 1b. Prefer atomic Postgres RPC (serializes concurrent verify + webhook with FOR UPDATE + boost_applied_at)
@@ -195,7 +288,7 @@ export async function onRequest(context) {
       const rpcOut = await rpcRes.json().catch(() => null);
       if (rpcOut?.ok) {
         context.waitUntil?.(evictListingEdgeCache(rpcOut.listing_id || order.listing_id, rpcOut.slug));
-        return jsonResponse({
+        return respond({
           verified: true,
           alreadyVerified: Boolean(rpcOut.already_verified),
           listingId: rpcOut.listing_id || order.listing_id,
@@ -203,14 +296,14 @@ export async function onRequest(context) {
           boostedUntil: rpcOut.boosted_until || null,
         });
       }
-      return jsonResponse({ error: rpcOut?.error || 'Could not activate boost' }, Number(rpcOut?.status) || 400);
+      return respond({ error: rpcOut?.error || 'Could not activate boost' }, Number(rpcOut?.status) || 400);
     }
 
     if (!rpcRes.ok) {
       const rpcErr = await rpcRes.json().catch(() => null);
       const isMissingRpc = rpcRes.status === 404 || rpcErr?.code === 'PGRST202';
       if (!isMissingRpc) {
-        return jsonResponse({ error: rpcErr?.message || 'Unable to verify boost payment right now.' }, 502);
+        return respond({ error: rpcErr?.message || 'Unable to verify boost payment right now.' }, 502);
       }
     }
 

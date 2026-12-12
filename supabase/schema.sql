@@ -288,6 +288,34 @@ CREATE POLICY "Sellers can delete their own listings"
   ON public.listings FOR DELETE TO authenticated
   USING (auth.uid() = seller_id);
 
+CREATE OR REPLACE FUNCTION public.is_caller_not_suspended()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT NOT EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND p.is_suspended = true
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.is_caller_not_suspended() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_caller_not_suspended() TO authenticated, service_role;
+
+DROP POLICY IF EXISTS "Suspended users cannot insert listings" ON public.listings;
+CREATE POLICY "Suspended users cannot insert listings"
+  ON public.listings AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.is_caller_not_suspended());
+
+DROP POLICY IF EXISTS "Suspended users cannot update listings" ON public.listings;
+CREATE POLICY "Suspended users cannot update listings"
+  ON public.listings AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.is_caller_not_suspended())
+  WITH CHECK (public.is_caller_not_suspended());
+
 -- Enforce immutability of ID, seller_id, and created_at on UPDATE
 CREATE OR REPLACE FUNCTION public.enforce_listing_immutability()
 RETURNS TRIGGER AS $$
@@ -618,6 +646,11 @@ CREATE POLICY "Buyers can create conversation with sellers"
     seller_id = (SELECT l.seller_id FROM public.listings l WHERE l.id = listing_id)
   );
 
+DROP POLICY IF EXISTS "Suspended users cannot start conversations" ON public.conversations;
+CREATE POLICY "Suspended users cannot start conversations"
+  ON public.conversations AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.is_caller_not_suspended());
+
 DROP POLICY IF EXISTS "Participants can update last message in conversation" ON public.conversations;
 CREATE POLICY "Participants can update last message in conversation"
   ON public.conversations FOR UPDATE TO authenticated
@@ -729,6 +762,11 @@ DROP POLICY IF EXISTS "Senders can delete their own messages" ON public.messages
 CREATE POLICY "Senders can delete their own messages"
   ON public.messages FOR DELETE TO authenticated
   USING (auth.uid() = sender_id);
+
+DROP POLICY IF EXISTS "Suspended users cannot send messages" ON public.messages;
+CREATE POLICY "Suspended users cannot send messages"
+  ON public.messages AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.is_caller_not_suspended());
 
 ALTER TABLE public.messages REPLICA IDENTITY FULL;
 

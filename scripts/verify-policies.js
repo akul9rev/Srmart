@@ -445,6 +445,42 @@ assert(
   'Push Edge Functions paginate price drops cleanly by user batch and guard quick-reply expired relists'
 );
 
+// 20. PAYMENT CYBERSECURITY & SUSPENSION HARDENING
+console.log('\n--- 20. Testing Payment Cybersecurity & Suspension Hardening ---');
+const verifyPayContent = fs.readFileSync(path.resolve('functions/api/razorpay/verify-payment.js'), 'utf8');
+const createOrderContent = fs.readFileSync(path.resolve('functions/api/razorpay/create-order.js'), 'utf8');
+const webhookContent = fs.readFileSync(path.resolve('functions/api/razorpay/webhook.js'), 'utf8');
+const seoContent = fs.readFileSync(path.resolve('src/hooks/useSEO.js'), 'utf8');
+const headersContent = fs.readFileSync(path.resolve('public/_headers'), 'utf8');
+
+assert(
+  verifyPayContent.includes('https://api.razorpay.com/v1/payments/') &&
+  verifyPayContent.includes("rzpPayment.status || '').toLowerCase() !== 'captured'") &&
+  verifyPayContent.includes('amount_refunded'),
+  'verify-payment.js verifies Razorpay payment capture status, order match, amount, and zero refund via Razorpay API'
+);
+
+assert(
+  createOrderContent.includes('is_suspended') &&
+  createOrderContent.includes('recentUserOrders.length >= 8') &&
+  createOrderContent.includes('Number(orderData.amount) !== plan.amountPaise'),
+  'create-order.js blocks suspended users, rate-limits order flooding, and validates Razorpay order amount/currency'
+);
+
+assert(
+  webhookContent.includes("String(paymentEntity?.status || '').toLowerCase() !== 'captured'") &&
+  webhookContent.includes('otherPaidRows'),
+  'webhook.js requires captured status and checks active paid orders before revoking boost on refund'
+);
+
+assert(
+  deepMigrationContent.includes('is_caller_not_suspended()') &&
+  schemaContent.includes('AS RESTRICTIVE FOR INSERT TO authenticated') &&
+  seoContent.includes('\\u003c') &&
+  headersContent.includes('X-Frame-Options: DENY'),
+  'RLS enforces suspension restrictions, JSON-LD escapes script tags, and _headers sets security headers'
+);
+
 console.log(`\n========================================`);
 console.log(`Summary: ${passedTests} Passed, ${failedTests} Failed`);
 console.log(`========================================\n`);

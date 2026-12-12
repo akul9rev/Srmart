@@ -553,7 +553,8 @@ BEGIN
     'public.cleanup_stale_read_notifications()',
     'public.get_orphan_storage_paths()',
     'public.get_listings_cleanup_summary()',
-    'public.cleanup_expired_otps()'
+    'public.cleanup_expired_otps()',
+    'public.verify_and_consume_otp(text,text)'
   ]
   LOOP
     IF to_regprocedure(fn_sig) IS NOT NULL THEN
@@ -873,5 +874,74 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 DELETE FROM public.push_subscriptions WHERE endpoint IS NULL OR endpoint !~ '^https://';
 ALTER TABLE public.push_subscriptions DROP CONSTRAINT IF EXISTS chk_push_subscriptions_https_endpoint;
 ALTER TABLE public.push_subscriptions ADD CONSTRAINT chk_push_subscriptions_https_endpoint CHECK (endpoint ~ '^https://');
+
+-- 12. Enforce account suspension across write RLS policies (REST & RPC defense-in-depth)
+CREATE OR REPLACE FUNCTION public.is_caller_not_suspended()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT NOT EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND p.is_suspended = true
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.is_caller_not_suspended() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_caller_not_suspended() TO authenticated, service_role;
+
+DO $$
+BEGIN
+  DROP POLICY IF EXISTS "Suspended users cannot insert listings" ON public.listings;
+  CREATE POLICY "Suspended users cannot insert listings"
+    ON public.listings AS RESTRICTIVE FOR INSERT TO authenticated
+    WITH CHECK (public.is_caller_not_suspended());
+
+  DROP POLICY IF EXISTS "Suspended users cannot update listings" ON public.listings;
+  CREATE POLICY "Suspended users cannot update listings"
+    ON public.listings AS RESTRICTIVE FOR UPDATE TO authenticated
+    USING (public.is_caller_not_suspended())
+    WITH CHECK (public.is_caller_not_suspended());
+
+  DROP POLICY IF EXISTS "Suspended users cannot start conversations" ON public.conversations;
+  CREATE POLICY "Suspended users cannot start conversations"
+    ON public.conversations AS RESTRICTIVE FOR INSERT TO authenticated
+    WITH CHECK (public.is_caller_not_suspended());
+
+  DROP POLICY IF EXISTS "Suspended users cannot send messages" ON public.messages;
+  CREATE POLICY "Suspended users cannot send messages"
+    ON public.messages AS RESTRICTIVE FOR INSERT TO authenticated
+    WITH CHECK (public.is_caller_not_suspended());
+
+  IF to_regclass('public.chat_meetups') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Suspended users cannot create meetups" ON public.chat_meetups;
+    CREATE POLICY "Suspended users cannot create meetups"
+      ON public.chat_meetups AS RESTRICTIVE FOR INSERT TO authenticated
+      WITH CHECK (public.is_caller_not_suspended());
+
+    DROP POLICY IF EXISTS "Suspended users cannot update meetups" ON public.chat_meetups;
+    CREATE POLICY "Suspended users cannot update meetups"
+      ON public.chat_meetups AS RESTRICTIVE FOR UPDATE TO authenticated
+      USING (public.is_caller_not_suspended())
+      WITH CHECK (public.is_caller_not_suspended());
+  END IF;
+
+  IF to_regclass('public.saved_price_alerts') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Suspended users cannot create price alerts" ON public.saved_price_alerts;
+    CREATE POLICY "Suspended users cannot create price alerts"
+      ON public.saved_price_alerts AS RESTRICTIVE FOR INSERT TO authenticated
+      WITH CHECK (public.is_caller_not_suspended());
+  END IF;
+
+  IF to_regclass('public.saved_searches') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Suspended users cannot create saved searches" ON public.saved_searches;
+    CREATE POLICY "Suspended users cannot create saved searches"
+      ON public.saved_searches AS RESTRICTIVE FOR INSERT TO authenticated
+      WITH CHECK (public.is_caller_not_suspended());
+  END IF;
+END $$;
 
 COMMIT;

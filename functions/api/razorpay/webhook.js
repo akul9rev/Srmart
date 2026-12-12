@@ -99,20 +99,27 @@ export async function onRequest(context) {
             }
           ).catch(() => {});
           if (UUID_REGEX.test(String(refundedOrder.listing_id || ''))) {
-            await fetchWithTimeout(
-              `${supabaseHost}/rest/v1/listings?id=eq.${refundedOrder.listing_id}&boost_tier=eq.${encodeURIComponent(refundedOrder.plan_id)}`,
-              {
-                method: 'PATCH',
-                headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ boosted_until: null, boost_tier: null, updated_at: new Date().toISOString() }),
-              }
-            ).catch(() => {});
+            const otherPaidRes = await fetchWithTimeout(
+              `${supabaseHost}/rest/v1/boost_orders?listing_id=eq.${refundedOrder.listing_id}&status=eq.paid&id=neq.${refundedOrder.id}&select=id&limit=1`,
+              { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
+            ).catch(() => null);
+            const otherPaidRows = otherPaidRes?.ok ? await otherPaidRes.json().catch(() => []) : [];
+            if (!Array.isArray(otherPaidRows) || otherPaidRows.length === 0) {
+              await fetchWithTimeout(
+                `${supabaseHost}/rest/v1/listings?id=eq.${refundedOrder.listing_id}&boost_tier=eq.${encodeURIComponent(refundedOrder.plan_id)}`,
+                {
+                  method: 'PATCH',
+                  headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ boosted_until: null, boost_tier: null, updated_at: new Date().toISOString() }),
+                }
+              ).catch(() => {});
+            }
             try {
               const origin = new URL(request.url).origin;
-              const evict = Promise.all([
+              const evict = Promise.allSettled([
                 caches.default.delete(new Request(`${origin}/api/feed-pulse`, { method: 'GET' })),
-                caches.default.delete(new Request(`${origin}/api/listing/${encodeURIComponent(refundedOrder.listing_id)}`, { method: 'GET' })),
-              ]).catch(() => {});
+                caches.default.delete(new Request(`${origin}/api/listing/${encodeURIComponent(String(refundedOrder.listing_id).toLowerCase())}`, { method: 'GET' })),
+              ]);
               if (typeof context.waitUntil === 'function') context.waitUntil(evict);
             } catch {}
           }
@@ -157,6 +164,12 @@ export async function onRequest(context) {
   const paidCurrency = String(paymentEntity?.currency || orderEntity?.currency || '').toUpperCase();
   const paidAmount = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? 0);
 
+  if (event?.event === 'payment.captured' && String(paymentEntity?.status || '').toLowerCase() !== 'captured') {
+    return new Response(JSON.stringify({ received: true, skipped: 'Payment not captured' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   if (paidCurrency !== 'INR') {
     return new Response(JSON.stringify({ received: true, skipped: 'Invalid currency' }), {
       status: 200,
@@ -188,9 +201,9 @@ export async function onRequest(context) {
       });
     }
     if (
-      order.user_id !== userId ||
-      order.listing_id !== listingId ||
-      order.plan_id !== planId ||
+      String(order.user_id).toLowerCase() !== userId.toLowerCase() ||
+      String(order.listing_id).toLowerCase() !== listingId.toLowerCase() ||
+      String(order.plan_id).toLowerCase() !== planId ||
       paidAmount < Number(order.amount_paise)
     ) {
       return new Response(JSON.stringify({ received: true, skipped: 'Order mismatch' }), {
