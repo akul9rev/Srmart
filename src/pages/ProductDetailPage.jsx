@@ -1075,11 +1075,26 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     if (!product) return;
     const rawCat = product.category || 'All';
     const cat = rawCat === 'Textbooks & Notes' ? 'Books' : rawCat;
+    const kw = String(findSimilarKeyword || '').trim().toLowerCase();
+    const hasKeywordMatches = Boolean(
+      kw &&
+      Array.isArray(products) &&
+      products.some((p) => {
+        if (!p || String(p.id) === String(product.id)) return false;
+        const st = String(p.status || 'available').toLowerCase();
+        if (st !== 'available' || p.isDeleted) return false;
+        const pCat = p.category === 'Textbooks & Notes' ? 'Books' : (p.category || 'All');
+        if (cat && cat !== 'All' && String(pCat).toLowerCase() !== String(cat).toLowerCase()) return false;
+        const haystack = `${p.title || ''} ${p.brand || ''} ${p.description || ''}`.toLowerCase();
+        return haystack.includes(kw);
+      })
+    );
+    const effectiveKeyword = hasKeywordMatches ? findSimilarKeyword : '';
     if (typeof setSelectedCategory === 'function') setSelectedCategory(cat);
-    if (typeof setSearchQuery === 'function') setSearchQuery(findSimilarKeyword);
+    if (typeof setSearchQuery === 'function') setSearchQuery(effectiveKeyword);
     const params = new URLSearchParams();
     if (cat && cat !== 'All') params.set('category', cat);
-    if (findSimilarKeyword) params.set('q', findSimilarKeyword);
+    if (effectiveKeyword) params.set('q', effectiveKeyword);
     const qs = params.toString();
     handleNav(`/browse${qs ? `?${qs}` : ''}`);
   };
