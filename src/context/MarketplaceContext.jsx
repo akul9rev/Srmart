@@ -4110,8 +4110,8 @@ export function MarketplaceProvider({ children }) {
 
       const scheduleNext = () => {
         if (isCancelled) return;
-        // High responsiveness (5s) when Chat Drawer is open, low bandwidth (60s) when closed
-        const interval = isChatDrawerOpenRef.current ? 5000 : 60000;
+        // High responsiveness (5s) when Chat Drawer is open, 10s when closed while socket is reconnecting
+        const interval = isChatDrawerOpenRef.current ? 5000 : 10000;
         fallbackPollTimer = setTimeout(() => {
           runPoll();
           scheduleNext();
@@ -4530,7 +4530,7 @@ export function MarketplaceProvider({ children }) {
                     )
                     : [...msgs, formattedMsg];
                   const unreadMsgs = newMsgs.filter(
-                    (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+                    (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id)) && !(typeof m.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:'))
                   );
                   const currentUnread = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                   const nextUnread = isMe
@@ -7414,7 +7414,7 @@ export function MarketplaceProvider({ children }) {
       const isServerUnread = Boolean(c.unread) || serverUnreadCount > 0;
 
       const hasUnreadLocal = validMsgs.some(
-        (m) => !m.read && m.sender !== 'me' && (!myId || String(m.sender_id) !== myId)
+        (m) => !m.read && m.sender !== 'me' && (!myId || String(m.sender_id) !== myId) && !(typeof m.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:'))
       );
 
       if (isServerUnread || hasUnreadLocal) {

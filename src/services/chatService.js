@@ -926,6 +926,7 @@ export const chatService = {
               .neq('sender_id', userId)
               .neq('text', '[UNSENT]')
               .not('text', 'like', '[UNSENT]%')
+              .not('text', 'like', '📍 Previous meetup proposal:%')
               .limit(200);
             if (Array.isArray(unreadRows)) {
               const now = Date.now();

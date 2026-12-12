@@ -5468,6 +5468,9 @@ export default function ChatDrawer({ onNavigate }) {
                             if (m.read || m.sender === 'me' || (currentUser?.id && String(m.sender_id) === String(currentUser.id))) {
                               return false;
                             }
+                            if (!m.imageUrl && typeof m.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:')) {
+                              return false;
+                            }
                             const mTime = getMsgTimeMs(m);
                             const mId = m.id ? String(m.id) : null;
                             const contentKey = `${m.sender_id || m.sender}_${String(m.text || '').trim()}_${Math.floor(mTime / 15000)}`;
