@@ -3763,19 +3763,7 @@ export default function ChatDrawer({ onNavigate }) {
                           aria-hidden="true"
                         />
                         <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-[#171914] border border-white/15 shadow-2xl py-1 z-40 text-xs">
-                          {activeMeetup ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setShowChatOptions(false);
-                                meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                              }}
-                              className="w-full px-3.5 py-2 text-left text-white/90 hover:bg-white/10 hover:text-[#70D100] flex items-center gap-2 cursor-pointer"
-                            >
-                              <span>📍</span>
-                              <span>View Meetup</span>
-                            </button>
-                          ) : !(convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived' || convProduct?.isDeleted || currentConv?.status === 'deleted') && (
+                          {!activeMeetup && !(convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived' || convProduct?.isDeleted || currentConv?.status === 'deleted') && (
                             <button
                               type="button"
                               onClick={() => {
