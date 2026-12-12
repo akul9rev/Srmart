@@ -362,6 +362,50 @@ assert(
   'boost_orders client write access is revoked from anon and authenticated'
 );
 
+// 18. DEEP AUDIT HARDENING (SECURITY DEFINER session_user, SSRF PUSH, GEMINI HEADER KEY, SERVER-VERIFIED PUSH)
+console.log('\n--- 18. Testing Deep Audit Security & Integrity Hardening ---');
+const deepMigrationPath = path.resolve('supabase/migrations/20261212_comprehensive_security_and_bug_fixes.sql');
+const deepMigrationContent = fs.existsSync(deepMigrationPath) ? fs.readFileSync(deepMigrationPath, 'utf8') : '';
+const webpushContent = fs.readFileSync(path.resolve('lib/webpush.js'), 'utf8');
+const moderateContent = fs.readFileSync(path.resolve('functions/api/moderate.js'), 'utf8');
+const pushNotifyContent = fs.readFileSync(path.resolve('functions/api/push/notify.js'), 'utf8');
+const listingServiceSecContent = fs.readFileSync(path.resolve('src/services/listingService.js'), 'utf8');
+
+assert(
+  deepMigrationContent.includes("session_user NOT IN ('postgres', 'supabase_admin', 'supabase_auth_admin')") &&
+  schemaContent.includes("session_user NOT IN ('postgres', 'supabase_admin', 'supabase_auth_admin')") &&
+  !schemaContent.includes("current_user NOT IN ('postgres', 'service_role')"),
+  'SECURITY DEFINER guards check session_user / JWT claim instead of vulnerable current_user'
+);
+
+assert(
+  deepMigrationContent.includes('enforce_chat_meetup_rules()') &&
+  deepMigrationContent.includes('v_order.amount_paise < v_expected_paise') &&
+  deepMigrationContent.includes("ADD CONSTRAINT chk_push_subscriptions_https_endpoint CHECK (endpoint ~ '^https://')"),
+  'Deep audit SQL migration enforces meetup state machine, boost order amount check, and HTTPS push endpoints'
+);
+
+assert(
+  webpushContent.includes('isValidPushEndpoint') &&
+  webpushContent.includes('deriveQuickActionSecret') &&
+  webpushContent.includes("redirect: 'error'"),
+  'lib/webpush.js enforces HTTPS public push endpoints, redirect-error SSRF block, and derived HMAC secret'
+);
+
+assert(
+  moderateContent.includes("'x-goog-api-key'") &&
+  moderateContent.includes('sanitizeTagText') &&
+  moderateContent.includes("redirect: 'error'"),
+  'moderate.js passes Gemini API key via header, blocks SVG/redirect SSRF, and strips prompt breakout tags'
+);
+
+assert(
+  pushNotifyContent.includes('user_spam_conversations') &&
+  pushNotifyContent.includes('deriveQuickActionSecret') &&
+  listingServiceSecContent.includes('return false;'),
+  'push/notify.js enforces spam & server-verified message state, and listingService trusted-URL validator fails closed'
+);
+
 console.log(`\n========================================`);
 console.log(`Summary: ${passedTests} Passed, ${failedTests} Failed`);
 console.log(`========================================\n`);

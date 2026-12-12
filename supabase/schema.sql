@@ -77,7 +77,9 @@ BEGIN
   IF NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'Profile creation timestamp cannot be altered.';
   END IF;
-  IF auth.role() IS DISTINCT FROM 'service_role' AND current_user NOT IN ('postgres', 'service_role') THEN
+  IF auth.role() IS DISTINCT FROM 'service_role'
+     AND COALESCE(NULLIF(current_setting('request.jwt.claim.role', true), ''), '') IS DISTINCT FROM 'service_role'
+     AND session_user NOT IN ('postgres', 'supabase_admin', 'supabase_auth_admin') THEN
     IF NEW.is_suspended IS DISTINCT FROM OLD.is_suspended OR NEW.suspended_at IS DISTINCT FROM OLD.suspended_at THEN
       RAISE EXCEPTION 'Suspension status cannot be altered directly.';
     END IF;
@@ -572,8 +574,8 @@ BEGIN
       IF NOT (
         NEW.listing_id IS NULL
         AND (
-          current_user IN ('postgres', 'service_role')
-          OR auth.role() = 'service_role'
+          COALESCE(NULLIF(current_setting('request.jwt.claim.role', true), ''), auth.role()) = 'service_role'
+          OR session_user IN ('postgres', 'supabase_admin', 'supabase_auth_admin')
           OR pg_trigger_depth() > 1
         )
       ) THEN
@@ -1164,7 +1166,8 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.cleanup_stale_read_notifications() TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.cleanup_stale_read_notifications() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cleanup_stale_read_notifications() TO service_role;
 
 -- Enable Realtime on listings, listing_images, saved_items, messages, conversations, notifications, and profiles tables
 ALTER TABLE public.listings REPLICA IDENTITY FULL;
@@ -1714,8 +1717,11 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'Listing not found');
   END IF;
 
-  -- Security check: caller must be listing owner or service_role/postgres
-  IF (auth.uid() IS NULL OR auth.uid() <> v_seller_id) AND current_user NOT IN ('postgres', 'service_role') THEN
+  -- Security check: caller must be listing owner or service_role/postgres admin session
+  IF (
+    COALESCE(NULLIF(current_setting('request.jwt.claim.role', true), ''), auth.role()) IS DISTINCT FROM 'service_role'
+    AND session_user NOT IN ('postgres', 'supabase_admin', 'supabase_auth_admin')
+  ) AND (auth.uid() IS NULL OR auth.uid() <> v_seller_id) THEN
     RETURN jsonb_build_object('success', false, 'error', 'Unauthorized');
   END IF;
 
@@ -1754,7 +1760,8 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.delete_listing_permanently(TEXT) TO authenticated, service_role, postgres;
+REVOKE ALL ON FUNCTION public.delete_listing_permanently(TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.delete_listing_permanently(TEXT) TO authenticated, service_role;
 
 
 -- Stored procedure: purge_expired_sold_listing_images
@@ -1778,8 +1785,9 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'Listing not found');
   END IF;
 
-  -- Authorization check: caller must be listing owner, admin/postgres, OR the listing is genuinely sold and expired
-  IF current_user NOT IN ('postgres', 'service_role') 
+  -- Authorization check: caller must be listing owner, admin/service_role, OR the listing is genuinely sold and expired
+  IF COALESCE(NULLIF(current_setting('request.jwt.claim.role', true), ''), auth.role()) IS DISTINCT FROM 'service_role'
+     AND session_user NOT IN ('postgres', 'supabase_admin', 'supabase_auth_admin')
      AND (auth.uid() IS NULL OR auth.uid() <> v_listing.seller_id)
      AND NOT (v_listing.status IN ('sold', 'archived') AND (
        (v_listing.auto_delete_at IS NOT NULL AND v_listing.auto_delete_at <= NOW())
@@ -1834,7 +1842,8 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.purge_expired_sold_listing_images(UUID) TO authenticated, service_role, postgres;
+REVOKE ALL ON FUNCTION public.purge_expired_sold_listing_images(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.purge_expired_sold_listing_images(UUID) TO authenticated, service_role;
 
 
 -- Stored procedure: cleanup_all_expired_sold_images
@@ -1876,7 +1885,8 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.cleanup_all_expired_sold_images() TO authenticated, service_role, postgres;
+REVOKE ALL ON FUNCTION public.cleanup_all_expired_sold_images() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cleanup_all_expired_sold_images() TO service_role;
 
 
 -- RPC helper to retrieve orphan & expired storage paths for Storage API
@@ -1954,7 +1964,8 @@ AS $$
   LIMIT 50;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.get_orphan_storage_paths() TO authenticated, service_role, postgres;
+REVOKE ALL ON FUNCTION public.get_orphan_storage_paths() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_orphan_storage_paths() TO service_role;
 
 
 -- Trigger to automatically unlink expired sold or deleted listings from buyers' saved_items
@@ -2022,7 +2033,8 @@ AS $$
     (SELECT count(*)::int FROM storage.objects WHERE bucket_id = 'listing-images');
 $$;
 
-GRANT EXECUTE ON FUNCTION public.get_listings_cleanup_summary() TO authenticated, service_role, postgres;
+REVOKE ALL ON FUNCTION public.get_listings_cleanup_summary() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_listings_cleanup_summary() TO service_role;
 
 
 -- =========================================================================
@@ -2296,7 +2308,7 @@ BEGIN
   IF p_images IS NOT NULL THEN
     IF cardinality(p_images)>5 OR cardinality(p_images)<1 THEN RAISE EXCEPTION 'One to five photos required'; END IF;
     FOREACH image IN ARRAY p_images LOOP
-      IF image IS NULL OR image !~ '^https?://' THEN RAISE EXCEPTION 'Permanent photo URL required'; END IF;
+      IF image IS NULL OR image !~ '^(/images/|https?://)' OR image ~* '(data:|blob:|javascript:|\\.\\.)' THEN RAISE EXCEPTION 'Permanent photo URL required'; END IF;
     END LOOP;
     DELETE FROM public.listing_images WHERE listing_id=p_id;
     INSERT INTO public.listing_images(listing_id,image_url,sort_order)
@@ -2309,7 +2321,7 @@ BEGIN
   cover_image_url=patched.cover_image_url,specifications=patched.specifications,updated_at=now() WHERE id=p_id;
   RETURN jsonb_build_object('success',true);
 END; $$;
-REVOKE ALL ON FUNCTION public.save_listing_atomically(uuid,jsonb,text[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.save_listing_atomically(uuid,jsonb,text[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.save_listing_atomically(uuid,jsonb,text[]) TO authenticated;
 
 -- =========================================================================
@@ -2356,7 +2368,9 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
-  IF auth.role() IS DISTINCT FROM 'service_role' AND current_user NOT IN ('postgres', 'service_role') THEN
+  IF auth.role() IS DISTINCT FROM 'service_role'
+     AND COALESCE(NULLIF(current_setting('request.jwt.claim.role', true), ''), '') IS DISTINCT FROM 'service_role'
+     AND session_user NOT IN ('postgres', 'supabase_admin', 'supabase_auth_admin') THEN
     IF TG_OP = 'INSERT' THEN
       IF NEW.boosted_until IS NOT NULL OR NEW.boost_tier IS NOT NULL THEN
         RAISE EXCEPTION 'Boost fields can only be set through verified server payment.';

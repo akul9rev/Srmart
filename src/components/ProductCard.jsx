@@ -198,8 +198,9 @@ function ProductCardComponent({
       ? `₹${Number(rawBrokerage).toLocaleString('en-IN')} Brokerage`
       : `${rawBrokerage} Brokerage`;
 
-  const flatConfigText = product.peopleCount
-    ? String(product.peopleCount).replace(/\s*\([^)]*member[^)]*\)/i, '').trim()
+  const rawPeopleCount = product.peopleCount ?? product.specifications?.peopleCount;
+  const flatConfigText = rawPeopleCount
+    ? String(rawPeopleCount).replace(/\s*\([^)]*member[^)]*\)/i, '').trim()
     : '';
 
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${showUrgentCard
@@ -353,9 +354,11 @@ function ProductCardComponent({
           <span className="text-[#70D100] font-medium tracking-widest truncate">
             {product.category === 'Textbooks & Notes' ? 'Books' : product.category}
           </span>
-          <span className="text-white/60 normal-case tracking-normal truncate font-sans">
-            • {product.condition}
-          </span>
+          {product.condition && (
+            <span className="text-white/60 normal-case tracking-normal truncate font-sans">
+              • {product.condition}
+            </span>
+          )}
         </div>
 
         {/* Title & Price Section */}
@@ -609,6 +612,8 @@ function areCardsEqual(prevProps, nextProps) {
     Boolean(pA.specifications?.includesUrgent) === Boolean(pB.specifications?.includesUrgent) &&
     Boolean(pA.specifications?.isBundle) === Boolean(pB.specifications?.isBundle) &&
     Boolean(pA.specifications?.canSplitBundle) === Boolean(pB.specifications?.canSplitBundle) &&
+    (pA.specifications?.bundleItems?.length ?? 0) === (pB.specifications?.bundleItems?.length ?? 0) &&
+    Boolean(pA.isDeleted) === Boolean(pB.isDeleted) &&
     pA.photos_purged === pB.photos_purged &&
     pA.specifications?.photos_purged === pB.specifications?.photos_purged &&
     pA.seller?.name === pB.seller?.name &&

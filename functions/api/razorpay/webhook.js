@@ -77,6 +77,46 @@ export async function onRequest(context) {
     return new Response('Invalid JSON', { status: 400 });
   }
 
+  if (event?.event === 'refund.created' || event?.event === 'refund.processed') {
+    const refundEntity = event?.payload?.refund?.entity;
+    const refundedPayId = String(refundEntity?.payment_id || event?.payload?.payment?.entity?.id || '').trim();
+    const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
+    if (refundedPayId) {
+      try {
+        const orderRes = await fetchWithTimeout(
+          `${supabaseHost}/rest/v1/boost_orders?razorpay_payment_id=eq.${encodeURIComponent(refundedPayId)}&select=id,listing_id,plan_id,status&limit=1`,
+          { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
+        );
+        const orderRows = orderRes.ok ? await orderRes.json().catch(() => []) : [];
+        const refundedOrder = Array.isArray(orderRows) ? orderRows[0] : null;
+        if (refundedOrder && refundedOrder.status !== 'refunded') {
+          await fetchWithTimeout(
+            `${supabaseHost}/rest/v1/boost_orders?id=eq.${refundedOrder.id}`,
+            {
+              method: 'PATCH',
+              headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: 'refunded' }),
+            }
+          ).catch(() => {});
+          if (UUID_REGEX.test(String(refundedOrder.listing_id || ''))) {
+            await fetchWithTimeout(
+              `${supabaseHost}/rest/v1/listings?id=eq.${refundedOrder.listing_id}&boost_tier=eq.${encodeURIComponent(refundedOrder.plan_id)}`,
+              {
+                method: 'PATCH',
+                headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ boosted_until: null, boost_tier: null, updated_at: new Date().toISOString() }),
+              }
+            ).catch(() => {});
+          }
+        }
+      } catch {}
+    }
+    return new Response(JSON.stringify({ received: true, refunded: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   if (event?.event !== 'payment.captured' && event?.event !== 'order.paid') {
     return new Response(JSON.stringify({ received: true, ignored: true }), {
       status: 200,
@@ -158,7 +198,7 @@ export async function onRequest(context) {
       },
       body: JSON.stringify({
         p_order_id: orderId,
-        p_payment_id: paymentId || orderId,
+        p_payment_id: paymentId || null,
         p_user_id: order.user_id,
         p_listing_id: order.listing_id,
         p_plan_id: order.plan_id,
@@ -186,6 +226,12 @@ export async function onRequest(context) {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
+    } else {
+      const rpcErr = await rpcRes.json().catch(() => null);
+      const isMissingRpc = rpcRes.status === 404 || rpcErr?.code === 'PGRST202';
+      if (!isMissingRpc) {
+        return new Response('Boost activation upstream error', { status: 500 });
+      }
     }
 
     const nowMs = Date.now();
@@ -212,7 +258,10 @@ export async function onRequest(context) {
         headers: { 'Content-Type': 'application/json' },
       });
     }
-    if (String(cur.boost_tier || '').toLowerCase() === order.plan_id && cur.boosted_until) {
+    const curTier = String(cur.boost_tier || '').toLowerCase();
+    const isSpotlightFamily = (id) => id === 'spotlight' || id === 'spotlight_ext';
+    const isSamePlanFamily = curTier === order.plan_id || (isSpotlightFamily(curTier) && isSpotlightFamily(order.plan_id));
+    if (isSamePlanFamily && cur.boosted_until) {
       const curUntilMs = new Date(cur.boosted_until).getTime();
       if (Number.isFinite(curUntilMs) && curUntilMs > nowMs) {
         baseBoostMs = Math.min(curUntilMs, nowMs + 23 * 24 * 60 * 60 * 1000);

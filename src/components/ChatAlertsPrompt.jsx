@@ -81,7 +81,7 @@ export default function ChatAlertsPrompt({ currentUser, hasEngagement = false, s
         showToast?.({
           type: 'error',
           title: 'Could Not Enable Alerts',
-          message: 'Please try again from your MySpace profile.',
+          message: 'Please allow notifications in your browser settings and try again.',
         });
       }
     } finally {

@@ -222,8 +222,13 @@ export const featureService = {
     proposerId,
     isSeller,
   }) {
-    if (!isSupabaseConfigured || !isUUID(String(conversationId)) || !isUUID(String(proposerId))) {
+    if (!isSupabaseConfigured || !isUUID(String(conversationId))) {
       return { success: false, error: 'Could not save meetup right now.' };
+    }
+    const { data: sessionData } = await supabase.auth.getSession();
+    const verifiedUserId = sessionData?.session?.user?.id || null;
+    if (!verifiedUserId || (proposerId && String(proposerId).toLowerCase() !== String(verifiedUserId).toLowerCase())) {
+      return { success: false, error: 'Please sign in again to propose a meetup.' };
     }
     const safePrice = Math.max(0, Math.round(Number(agreedPrice) || 0));
     const cleanTitle = String(itemTitle || 'Campus Item').trim().slice(0, 160);
@@ -244,7 +249,7 @@ export const featureService = {
             agreed_price: safePrice,
             meetup_time: cleanTime,
             pickup_point: cleanPickup,
-            proposed_by: proposerId,
+            proposed_by: verifiedUserId,
             accepted_by_buyer: !isSeller,
             accepted_by_seller: Boolean(isSeller),
             status: 'proposed',
@@ -266,6 +271,10 @@ export const featureService = {
       return { success: false, error: 'Could not confirm meetup.' };
     }
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData?.session?.user?.id) {
+        return { success: false, error: 'Please sign in again to confirm meetup.' };
+      }
       const current = await this.getMeetupForConversation(conversationId);
       if (!current) return { success: false, error: 'Meetup card not found.' };
 
@@ -273,17 +282,24 @@ export const featureService = {
       const nextSeller = isSeller ? true : Boolean(current.accepted_by_seller);
       const nextStatus = nextBuyer && nextSeller ? 'confirmed' : 'proposed';
 
-      const { data, error } = await supabase
+      let updateQuery = supabase
         .from('chat_meetups')
         .update({
           accepted_by_buyer: nextBuyer,
           accepted_by_seller: nextSeller,
           status: nextStatus,
         })
-        .eq('conversation_id', conversationId)
+        .eq('conversation_id', conversationId);
+      if (current.updated_at) {
+        updateQuery = updateQuery.eq('updated_at', current.updated_at);
+      }
+      const { data, error } = await updateQuery
         .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
-        .single();
+        .maybeSingle();
 
+      if (!error && !data) {
+        return { success: false, error: 'Meetup details just changed. Please review the updated proposal before confirming.' };
+      }
       if (error) return { success: false, error: error.message || 'Could not confirm meetup.' };
       return { success: true, data };
     } catch (err) {

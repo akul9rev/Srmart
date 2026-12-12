@@ -407,7 +407,11 @@
       }
 
       window.addEventListener('error', function (e) {
-        if (e && e.target && e.target.tagName === 'SCRIPT' && e.target.type === 'module') {
+        var target = e && e.target;
+        var isBootAsset =
+          (target && target.tagName === 'SCRIPT' && target.type === 'module') ||
+          (target && target.tagName === 'LINK' && target.rel === 'stylesheet');
+        if (isBootAsset) {
           var isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
           var recovered = false;
           try {
@@ -424,7 +428,9 @@
               return;
             }
           } catch (err) { }
-          setTimeout(showOfflineBootFallback, 150);
+          if (target.tagName === 'SCRIPT') {
+            setTimeout(showOfflineBootFallback, 150);
+          }
         }
       }, true);
 
@@ -473,7 +479,6 @@
             Meetup Guide</a>
         </div>
       </div>
-    </div>
     </div>
   </noscript>
   <script type="module" src="/src/main.jsx"></script>

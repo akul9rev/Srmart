@@ -1474,6 +1474,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                   const res = await featureService.removePriceAlert(currentUser.id, alert.listing_id);
                                   if (res.success) {
                                     setPriceAlerts((prev) => prev.filter((a) => a.id !== alert.id));
+                                  } else {
+                                    showToastNotice({
+                                      type: 'error',
+                                      title: 'Could Not Remove Alert',
+                                      text: res.error || 'Please try again in a moment.',
+                                    });
                                   }
                                 }}
                                 className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-red-500/20 text-white/70 hover:text-red-300 text-[11px] font-medium cursor-pointer shrink-0"
@@ -1530,6 +1536,12 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                     const res = await featureService.deleteSavedSearch(currentUser.id, s.id);
                                     if (res.success) {
                                       setSavedSearches((prev) => prev.filter((x) => x.id !== s.id));
+                                    } else {
+                                      showToastNotice({
+                                        type: 'error',
+                                        title: 'Could Not Delete Search',
+                                        text: res.error || 'Please try again in a moment.',
+                                      });
                                     }
                                   }}
                                   className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-red-500/20 text-white/70 hover:text-red-300 text-[11px] font-medium cursor-pointer"
@@ -1714,8 +1726,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                       <span
                                         className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                                           activeBoost.tier === 'urgent'
-                                            ? 'bg-amber-400/15 text-amber-300 border-amber-400/40'
-                                            : 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/40'
+                                            ? 'bg-[#60A5FA]/15 text-[#93C5FD] border-[#60A5FA]/40'
+                                            : activeBoost.tier === 'spotlight' || activeBoost.tier === 'spotlight_ext'
+                                              ? 'bg-amber-400/15 text-amber-300 border-amber-400/40'
+                                              : 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/40'
                                         }`}
                                       >
                                         ⚡ {activeBoost.plan.name}
@@ -2085,7 +2099,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           >
             <div className="w-24 h-24 rounded-full border-2 border-[#70D100] mx-auto overflow-hidden shadow-[0_0_20px_rgba(112,209,0,0.3)] select-none">
               <img
-                src={getOptimizedImageUrl(currentUser?.avatar)}
+                src={currentUser?.avatar ? getOptimizedImageUrl(currentUser.avatar) : '/images/placeholder.svg'}
                 alt="Profile"
                 onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg'; }}
                 className="w-full h-full object-cover"
@@ -2205,7 +2219,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                       type="button"
                       disabled={isTogglingSold}
                       onClick={async () => {
-                        if (isTogglingSoldRef.current || isTogglingSold) return;
+                        if (isTogglingSoldRef.current || isTogglingSold || isRemovingPhoto) return;
                         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
                           showToastNotice({
                             type: 'error',

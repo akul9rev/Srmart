@@ -123,11 +123,15 @@ export async function onRequestPost(context) {
       sent = dispatchRes.sent;
     }
 
-    // Mark alerts as notified once final batch finishes so repeated saves don't double-notify
-    if (!hasMore) {
-      const alertIds = matchingAlerts.map((a) => a.id).filter((id) => UUID_REGEX.test(String(id)));
+    // Mark alerts for users dispatched in this batch immediately so batched calls don't re-notify or skip when >40 devices exist
+    if (subsBatch.length > 0) {
+      const batchUserSet = new Set(subsBatch.map((s) => String(s.user_id || '').toLowerCase()).filter(Boolean));
+      const alertIds = matchingAlerts
+        .filter((a) => !batchUserSet.size || batchUserSet.has(String(a.user_id || '').toLowerCase()))
+        .map((a) => a.id)
+        .filter((id) => UUID_REGEX.test(String(id)));
       if (alertIds.length > 0) {
-        fetchWithTimeout(
+        await fetchWithTimeout(
           `${supabaseHost}/rest/v1/saved_price_alerts?id=in.(${alertIds.join(',')})`,
           {
             method: 'PATCH',

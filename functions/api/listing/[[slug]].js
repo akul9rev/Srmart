@@ -72,7 +72,7 @@ export async function onRequest(context) {
   } else {
     params.set('slug', `eq.${cleanSlug}`);
   }
-  params.set('status', 'neq.deleted');
+  params.set('status', 'in.(available,sold)');
   params.set('limit', '1');
 
   const targetUrl = `${supabaseHost}/rest/v1/listings?${params.toString()}`;
@@ -208,7 +208,7 @@ export async function onRequest(context) {
       },
     });
 
-    if (response.status === 200) {
+    if (!bypassCache && response.status === 200) {
       try {
         context.waitUntil(cache.put(cacheKey, response.clone()));
       } catch (e) {}

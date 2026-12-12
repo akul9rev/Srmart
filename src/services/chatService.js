@@ -713,20 +713,24 @@ export const chatService = {
     if (!url || typeof url !== 'string') return false;
     const trimmed = url.trim();
     if (trimmed.startsWith('/images/')) return true;
-    if (trimmed.startsWith('blob:') || trimmed.startsWith('data:image/')) return true;
+    if (trimmed.startsWith('/storage/v1/object/public/') || trimmed.startsWith('/storage/v1/render/image/public/')) return true;
+    if (/^blob:/i.test(trimmed)) return true;
+    if (/^data:image\/(?:jpeg|jpg|png|webp|gif|avif|heic|heif);base64,/i.test(trimmed)) return true;
+    if (/^data:/i.test(trimmed)) return false;
     try {
       const parsed = new URL(trimmed);
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:' && parsed.protocol !== 'blob:') return false;
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
       const host = parsed.hostname.toLowerCase();
       const pathname = parsed.pathname.toLowerCase();
-      if (host.endsWith('.supabase.co') && (pathname.includes('/storage/v1/') || pathname.includes('/object/'))) {
+      if (parsed.protocol === 'http:' && host !== 'localhost' && host !== '127.0.0.1') return false;
+      if ((host.endsWith('.supabase.co') || host === 'srmart.pages.dev' || host === 'www.srmart.pages.dev' || host.endsWith('.srmart.pages.dev')) && (pathname.includes('/storage/v1/') || pathname.includes('/object/'))) {
         return true;
       }
+      if (host === 'srmart.pages.dev' && pathname.startsWith('/images/')) return true;
       if (host === 'localhost' || host === '127.0.0.1') return true;
       if (host === 'images.unsplash.com') return true;
       if (host === 'res.cloudinary.com' || host.endsWith('.cloudinary.com')) return true;
-      if (/\.(jpg|jpeg|png|webp|gif|avif|svg)(\?.*)?$/i.test(pathname)) return true;
-      return true;
+      return false;
     } catch {
       return false;
     }

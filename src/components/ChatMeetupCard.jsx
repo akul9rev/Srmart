@@ -26,8 +26,11 @@ export default function ChatMeetupCard({
   showToast,
 }) {
   const validConvId = isUUID(String(conversationId || '')) ? String(conversationId) : null;
-  const resolvedSellerId = product?.seller?.id || product?.seller_id || conversation?.sellerId || null;
-  const isSeller = Boolean(currentUser?.id && resolvedSellerId && String(currentUser.id) === String(resolvedSellerId));
+  const resolvedSellerId = product?.seller?.id || product?.seller_id || conversation?.sellerId || conversation?.seller?.id || null;
+  const isSeller = Boolean(
+    (currentUser?.id && resolvedSellerId && String(currentUser.id).toLowerCase() === String(resolvedSellerId).toLowerCase()) ||
+    conversation?.role === 'selling'
+  );
   const isSold = Boolean(
     product?.status === 'sold' ||
     product?.status === 'archived' ||
@@ -53,7 +56,10 @@ export default function ChatMeetupCard({
   const [timeInput, setTimeInput] = useState('Today 5:30 PM');
   const [spotInput, setSpotInput] = useState(defaultPickup);
 
+  const meetupLoadSeqRef = useRef(0);
+
   const loadMeetup = useCallback(async () => {
+    const reqSeq = ++meetupLoadSeqRef.current;
     if (!isSupabaseConfigured || !validConvId || !currentUser?.id) {
       setMeetup(null);
       return;
@@ -61,9 +67,12 @@ export default function ChatMeetupCard({
     setLoadingMeetup(true);
     try {
       const row = await featureService.getMeetupForConversation(validConvId);
+      if (reqSeq !== meetupLoadSeqRef.current) return;
       setMeetup(row);
     } finally {
-      setLoadingMeetup(false);
+      if (reqSeq === meetupLoadSeqRef.current) {
+        setLoadingMeetup(false);
+      }
     }
   }, [validConvId, currentUser?.id]);
 
@@ -120,6 +129,10 @@ export default function ChatMeetupCard({
 
   const handleSaveProposal = async (e) => {
     e?.preventDefault?.();
+    if (!currentUser?.id) {
+      showToast?.('Please sign in to propose a meetup.');
+      return;
+    }
     if (!validConvId) {
       showToast?.('Send your first message first before pinning a meetup.');
       return;
@@ -197,7 +210,7 @@ export default function ChatMeetupCard({
     <div className="bg-[#12150f] border-b border-white/10 px-3 sm:px-4 py-2 space-y-2 flex-shrink-0">
       {/* Compact Top Strip: Seller Quick Status + Meetup Toggle */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        {isSeller && product && !product.isDeleted ? (
+        {isSeller && (product || resolvedListingId) && !product?.isDeleted ? (
           <div className="flex items-center gap-1 flex-wrap">
             <span className="text-[10px] uppercase tracking-wider text-white/45 font-mono mr-1">
               Quick Reply:
@@ -234,7 +247,7 @@ export default function ChatMeetupCard({
           </div>
         )}
 
-        {isSupabaseConfigured && validConvId && !isEditing && (
+        {isSupabaseConfigured && validConvId && !isEditing && !isSold && !product?.isDeleted && conversation?.status !== 'deleted' && (
           <button
             type="button"
             disabled={loadingMeetup}

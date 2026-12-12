@@ -178,22 +178,48 @@ export async function onRequest(context) {
         }
       }
       if (takenIds.size >= slotCap) {
-        const altSuggestion = plan.id === 'quick' ? 'Spotlight or Urgent Tag' : 'Urgent Tag';
         return jsonResponse(
           {
-            error: `All ${slotCap} ${plan.id === 'spotlight' ? 'Spotlight' : 'Quick Boost'} spots in ${listing.category} are currently active or reserved. Try ${altSuggestion} instead.`,
+            error: `All ${slotCap} ${plan.label} spots in ${listing.category} are currently active. Try Urgent Tag instead.`,
           },
           409
         );
       }
     }
 
-    // 3. Create Razorpay Order server-side
+    // 3. Reuse recent unpaid pending order for the exact (user, listing, plan, amount) to prevent spam
     if (!serviceRoleKey) {
       return jsonResponse({ error: 'Payment order storage is not configured on the server.' }, 503);
     }
     if (!Number.isFinite(plan.amountPaise) || plan.amountPaise < 100) {
       return jsonResponse({ error: 'Minimum order amount is 100 paise (₹1).' }, 400);
+    }
+
+    const recentCutoffIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const reuseRes = await fetchWithTimeout(
+      `${supabaseHost}/rest/v1/boost_orders?user_id=eq.${authUser.id}&listing_id=eq.${listingId}&plan_id=eq.${plan.id}&status=eq.pending&amount_paise=eq.${plan.amountPaise}&created_at=gt.${encodeURIComponent(recentCutoffIso)}&select=razorpay_order_id,amount_paise,currency&order=created_at.desc&limit=1`,
+      {
+        method: 'GET',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+        },
+      }
+    );
+    if (reuseRes.ok) {
+      const existingPending = await reuseRes.json().catch(() => []);
+      const pendingOrder = Array.isArray(existingPending) ? existingPending[0] : null;
+      if (pendingOrder?.razorpay_order_id) {
+        return jsonResponse({
+          order_id: pendingOrder.razorpay_order_id,
+          orderId: pendingOrder.razorpay_order_id,
+          amount: pendingOrder.amount_paise,
+          currency: pendingOrder.currency || 'INR',
+          keyId,
+          plan,
+          reused: true,
+        });
+      }
     }
 
     const receipt = `boost_${listingId.slice(0, 8)}_${Date.now()}`;
@@ -222,7 +248,7 @@ export async function onRequest(context) {
     if (!rzpRes.ok || !orderData?.id) {
       const status = rzpRes.status === 401 ? 401 : 500;
       const errMsg = rzpRes.status === 401
-        ? 'Razorpay authentication failed: verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET match the exact same active key pair in Cloudflare (without extra spaces).'
+        ? 'Payment gateway authentication failed. Please try again later.'
         : (orderData?.error?.description || 'Failed to create Razorpay order');
       return jsonResponse({ error: errMsg }, status);
     }

@@ -383,7 +383,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   const buildItemSnapshot = useCallback((found) => {
     if (!found) return null;
     const specs = found.specifications || {};
-    const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
+    const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Tech Park / Java Canteen', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
     let pickupLocation = 'Arch Gate';
     if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
       pickupLocation = found.pickupLocation;
@@ -435,8 +435,16 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       edition: (found.edition || specs.edition || '').trim(),
       subject: (found.subject || specs.subject || '').trim(),
       notesIncluded: (found.notesIncluded || specs.notesIncluded || '').trim(),
-      brokerage: String(found.brokerage !== undefined && found.brokerage !== null ? found.brokerage : (specs.brokerage ?? '0')),
-      securityDeposit: String(found.securityDeposit !== undefined && found.securityDeposit !== null ? found.securityDeposit : (specs.securityDeposit ?? '')),
+      brokerage: (() => {
+        const rawB = found.brokerage !== undefined && found.brokerage !== null ? found.brokerage : (specs.brokerage ?? '0');
+        const strB = String(rawB).trim().toLowerCase();
+        return (strB === 'zero' || strB === 'nil' || strB === 'none') ? '0' : String(rawB);
+      })(),
+      securityDeposit: (() => {
+        const rawD = found.securityDeposit !== undefined && found.securityDeposit !== null ? found.securityDeposit : (specs.securityDeposit ?? '');
+        const strD = String(rawD).trim().toLowerCase();
+        return (strD === 'zero' || strD === 'nil' || strD === 'none') ? '0' : String(rawD);
+      })(),
       peopleCount: found.peopleCount || specs.peopleCount || '1 BHK (2 Members)',
       previewFitMode: found.fitMode || found.fit_mode || specs.fitMode || 'cover',
       projectCourse: (found.projectCourse || specs.projectCourse || found.projectType || specs.projectType || '').trim(),
@@ -464,7 +472,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     setCondition(found.condition || 'Good');
     setDescription(found.description || found.short_description || '');
 
-    const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
+    const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Tech Park / Java Canteen', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
     if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
       setLocationSelect(found.pickupLocation);
       setCustomLocation('');
@@ -495,11 +503,13 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     setSubject(found.subject || specs.subject || '');
     setNotesIncluded(found.notesIncluded || specs.notesIncluded || '');
 
-    const effectiveBrokerage = found.brokerage !== undefined && found.brokerage !== null ? found.brokerage : specs.brokerage;
-    setBrokerage(String(effectiveBrokerage ?? '0'));
+    const effectiveBrokerageRaw = found.brokerage !== undefined && found.brokerage !== null ? found.brokerage : specs.brokerage;
+    const effectiveBrokerageLower = String(effectiveBrokerageRaw ?? '0').trim().toLowerCase();
+    setBrokerage((effectiveBrokerageLower === 'zero' || effectiveBrokerageLower === 'nil' || effectiveBrokerageLower === 'none') ? '0' : String(effectiveBrokerageRaw ?? '0'));
 
-    const effectiveDeposit = found.securityDeposit !== undefined && found.securityDeposit !== null ? found.securityDeposit : specs.securityDeposit;
-    setSecurityDeposit(String(effectiveDeposit ?? ''));
+    const effectiveDepositRaw = found.securityDeposit !== undefined && found.securityDeposit !== null ? found.securityDeposit : specs.securityDeposit;
+    const effectiveDepositLower = String(effectiveDepositRaw ?? '').trim().toLowerCase();
+    setSecurityDeposit((effectiveDepositLower === 'zero' || effectiveDepositLower === 'nil' || effectiveDepositLower === 'none') ? '0' : String(effectiveDepositRaw ?? ''));
 
     const effectivePeople = found.peopleCount || specs.peopleCount;
     setPeopleCount(effectivePeople || '1 BHK (2 Members)');
@@ -828,9 +838,12 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleSellAnotherRef = useRef(null);
+  handleSellAnotherRef.current = handleSellAnotherItem;
+
   useEffect(() => {
     const handleReset = () => {
-      handleSellAnotherItem();
+      handleSellAnotherRef.current?.();
     };
     window.addEventListener('srmart_reset_publish', handleReset);
     return () => window.removeEventListener('srmart_reset_publish', handleReset);
@@ -1439,7 +1452,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
   const scrollToFirstError = (errs) => {
     if (!errs || Object.keys(errs).length === 0) return;
-    const errorFieldOrder = ['general', 'images', 'title', 'category', 'price', 'location', 'description'];
+    const errorFieldOrder = ['general', 'images', 'title', 'category', 'price', 'brokerage', 'securityDeposit', 'location', 'description'];
     const firstKey = errorFieldOrder.find((k) => errs[k]);
     if (firstKey) {
       const scrollAttempt = (attempt = 0) => {
@@ -3431,7 +3444,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                         if (e.key === 'Enter') {
                           e.preventDefault();
                           const val = bundleItemInput.trim();
-                          if (val && bundleItems.length < 12 && !bundleItems.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                          if (val && bundleItems.length < 12 && !bundleItems.some((x) => String(x || '').toLowerCase() === val.toLowerCase())) {
                             setBundleItems((prev) => [...prev, val]);
                             setBundleItemInput('');
                           }
@@ -3444,7 +3457,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                       type="button"
                       onClick={() => {
                         const val = bundleItemInput.trim();
-                        if (val && bundleItems.length < 12 && !bundleItems.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                        if (val && bundleItems.length < 12 && !bundleItems.some((x) => String(x || '').toLowerCase() === val.toLowerCase())) {
                           setBundleItems((prev) => [...prev, val]);
                           setBundleItemInput('');
                         }
@@ -3458,7 +3471,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   {/* Quick semester presets */}
                   <div className="flex flex-wrap gap-1.5">
                     {['Lab Coat', 'Safety Goggles', 'Record Book', 'Drafter', 'Study Table', 'Chair', 'Calculator'].map((preset) => {
-                      const already = bundleItems.some((x) => x.toLowerCase() === preset.toLowerCase());
+                      const already = bundleItems.some((x) => String(x || '').toLowerCase() === preset.toLowerCase());
                       return (
                         <button
                           key={preset}

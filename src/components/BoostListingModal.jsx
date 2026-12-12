@@ -84,10 +84,24 @@ export default function BoostListingModal({
     }
   });
 
+  const availRequestRef = useRef(0);
+  const activeSessionRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      activeSessionRef.current += 1;
+    };
+  }, []);
+
   const refreshAvailability = async (targetListing) => {
     if (!targetListing?.id && !targetListing?.category) return;
+    const reqSeq = ++availRequestRef.current;
     try {
       const data = await fetchBoostPlanAvailability(targetListing);
+      if (!isMountedRef.current || reqSeq !== availRequestRef.current) return;
       if (data?.plans) {
         setAvailability(data.plans);
       }
@@ -101,7 +115,10 @@ export default function BoostListingModal({
       clearTimeout(stuckTimerRef.current);
       stuckTimerRef.current = null;
     }
+    activeSessionRef.current += 1;
+    availRequestRef.current += 1;
     if (isOpen && listing) {
+      setAvailability(null);
       setErrorMsg('');
       setCancelNotice('');
       setPhase('idle');
@@ -118,6 +135,7 @@ export default function BoostListingModal({
       refreshAvailability(listing);
     }
     return () => {
+      activeSessionRef.current += 1;
       if (stuckTimerRef.current) {
         clearTimeout(stuckTimerRef.current);
         stuckTimerRef.current = null;
@@ -133,7 +151,7 @@ export default function BoostListingModal({
   const projection = getProjectedBoostExpiry(listing, selectedPlan.id);
   const selectedPlanAvail = availability?.[selectedPlan.id] || null;
   const isSelectedUnavailable = Boolean(selectedPlanAvail && selectedPlanAvail.available === false);
-  const isUnavailableListing = String(listing.status || 'available').toLowerCase() !== 'available';
+  const isUnavailableListing = String(listing.status || 'available').toLowerCase() !== 'available' || Boolean(listing.isSold || listing.sold_at || listing.isDeleted);
 
   const listingSlugOrId = listing.slug || listing.id;
   const listingHref = listingSlugOrId ? `/product/${listingSlugOrId}` : '/';
@@ -207,16 +225,19 @@ export default function BoostListingModal({
     clearTimer();
     stuckTimerRef.current = setTimeout(() => setCanForceCancel(true), 20000);
 
+    const sessionToken = ++activeSessionRef.current;
     try {
       await startBoostCheckout({
         listing,
         planId: selectedPlan.id,
         user,
         onStageChange: (stage) => {
+          if (!isMountedRef.current || activeSessionRef.current !== sessionToken) return;
           if (stage === 'checkout') setPhase('checkout');
           else if (stage === 'verifying') setPhase('verifying');
         },
         onSuccess: (payload, proof) => {
+          if (!isMountedRef.current || activeSessionRef.current !== sessionToken) return;
           clearTimer();
           submittingRef.current = false;
           setCanForceCancel(false);
@@ -231,6 +252,7 @@ export default function BoostListingModal({
           onBoostSuccess?.(payload, resolvedPlan);
         },
         onDismiss: () => {
+          if (!isMountedRef.current || activeSessionRef.current !== sessionToken) return;
           clearTimer();
           submittingRef.current = false;
           setPhase('idle');
@@ -238,6 +260,7 @@ export default function BoostListingModal({
           setCancelNotice('Checkout cancelled — no payment was made.');
         },
         onError: (err) => {
+          if (!isMountedRef.current || activeSessionRef.current !== sessionToken) return;
           clearTimer();
           submittingRef.current = false;
           setPhase('idle');
@@ -252,6 +275,7 @@ export default function BoostListingModal({
         },
       });
     } catch (err) {
+      if (!isMountedRef.current || activeSessionRef.current !== sessionToken) return;
       clearTimer();
       submittingRef.current = false;
       setPhase('idle');
@@ -261,6 +285,7 @@ export default function BoostListingModal({
   };
 
   const handlePrimaryClose = () => {
+    activeSessionRef.current += 1;
     clearTimer();
     submittingRef.current = false;
     setPhase('idle');
@@ -320,9 +345,11 @@ export default function BoostListingModal({
                   <span>
                     {activeBoost.plan.name} expires {formatDateTime(activeBoost.boostedUntilMs)}
                   </span>
-                  <span className="text-white/50">
-                    ({formatRemainingDuration(activeBoost.boostedUntilMs)})
-                  </span>
+                  {Number.isFinite(activeBoost.boostedUntilMs) && (
+                    <span className="text-white/50">
+                      ({formatRemainingDuration(activeBoost.boostedUntilMs)})
+                    </span>
+                  )}
                 </span>
               )}
             </div>
@@ -552,7 +579,9 @@ export default function BoostListingModal({
                   <p className="text-[11px] text-white/75 leading-snug px-0.5">
                     {projection.isSamePlanRenewal
                       ? `New expiry after renewal: ${formatDateTime(projection.projectedUntilMs)}.`
-                      : `Switching replaces your active ${activeBoost.plan.name} (${formatRemainingDuration(activeBoost.boostedUntilMs)}) with ${selectedPlan.name} for ${selectedPlan.durationLabel} starting now.`}
+                      : activeBoost.plan?.id === 'spotlight_ext' && selectedPlan.id === 'spotlight'
+                        ? `Switching replaces your active ${activeBoost.plan.name} (${formatRemainingDuration(activeBoost.boostedUntilMs)}) with ${selectedPlan.name} for ${selectedPlan.durationLabel} starting now (Urgent styling won't renew).`
+                        : `Switching replaces your active ${activeBoost.plan.name} (${formatRemainingDuration(activeBoost.boostedUntilMs)}) with ${selectedPlan.name} for ${selectedPlan.durationLabel} starting now.`}
                   </p>
                 )}
 

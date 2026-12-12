@@ -47,6 +47,7 @@ export async function onRequestGet(context) {
 
   try {
     let listingStatus = 'available';
+    let isPublicOrSold = true;
     if (listingId) {
       const lRes = await fetchWithTimeout(
         `${supabaseHost}/rest/v1/listings?id=eq.${listingId}&select=id,category,status&limit=1`,
@@ -62,8 +63,16 @@ export async function onRequestGet(context) {
         const lRows = await lRes.json().catch(() => []);
         const lRow = Array.isArray(lRows) ? lRows[0] : null;
         if (lRow) {
-          if (lRow.category) category = String(lRow.category).trim();
-          if (lRow.status) listingStatus = String(lRow.status).toLowerCase().trim();
+          const st = String(lRow.status || '').toLowerCase().trim();
+          isPublicOrSold = st === 'available' || st === 'sold';
+          if (isPublicOrSold) {
+            if (lRow.category) category = String(lRow.category).trim();
+            listingStatus = st;
+          } else {
+            // Do not leak hidden/deleted/archived metadata on unauthenticated availability checks
+            category = '';
+            listingStatus = 'unavailable';
+          }
         }
       }
     }
@@ -74,7 +83,7 @@ export async function onRequestGet(context) {
         ok: true,
         measured: true,
         category: category || null,
-        listingStatus,
+        listingStatus: isPublicOrSold ? listingStatus : 'unavailable',
         plans: {
           urgent: { ...defaultPlans.urgent, available: false, reason: statusReason },
           spotlight: { ...defaultPlans.spotlight, available: false, reason: statusReason },

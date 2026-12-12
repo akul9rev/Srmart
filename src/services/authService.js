@@ -221,10 +221,12 @@ export const authService = {
         p_email: cleanEmail,
       });
       if (!error && data && data.allowed === false) {
-        throw new Error(data.message || 'Too many failed login attempts. Please wait before trying again.');
+        const rateErr = new Error(data.message || 'Too many failed login attempts. Please wait before trying again.');
+        rateErr.isRateLimited = true;
+        throw rateErr;
       }
     } catch (e) {
-      if (e.message?.includes('Too many failed login attempts')) throw e;
+      if (e.isRateLimited || e.message?.includes('Too many failed login attempts')) throw e;
       // Fail open if RPC is not yet deployed so valid logins are never blocked
       console.warn('Login rate limit check notice:', e.message);
     }
@@ -690,14 +692,14 @@ export const authService = {
             .catch(() => {});
         }
 
-        // Preserve existing customized department and year of study so returning users do not lose their settings
+        // Preserve existing customized department and year of study so returning users do not lose their settings (avoid NULL on NOT NULL columns)
         const preservedDepartment = (existing.department && existing.department !== 'Engineering')
           ? existing.department
-          : (extraMetaData.department || authUser.user_metadata?.department || (existing.department === 'Engineering' ? null : existing.department));
+          : (extraMetaData.department || authUser.user_metadata?.department || existing.department || 'Engineering');
 
         const preservedYear = (existing.year_of_study && existing.year_of_study !== 'Student')
           ? existing.year_of_study
-          : (extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || (existing.year_of_study === 'Student' ? null : existing.year_of_study));
+          : (extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || existing.year_of_study || 'Student');
 
         const preservedName = existing.full_name || name;
 
@@ -751,7 +753,6 @@ export const authService = {
           department: department,
           year_of_study: yearOfStudy,
           avatar_url: null,
-          updated_at: new Date().toISOString(),
         })
         .select(safeSelect)
         .maybeSingle();

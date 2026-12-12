@@ -28,7 +28,7 @@ function arrayBufferToBase64(buffer) {
 async function toInlineImagePart(img) {
   if (typeof img !== 'string' || !img.trim()) return null;
 
-  const dataMatch = img.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  const dataMatch = img.match(/^data:(image\/(?:jpeg|jpg|png|webp|gif|avif|heic|heif));base64,([A-Za-z0-9+/=]+)$/i);
   if (dataMatch) {
     // Cap inline data URLs at ~2 MiB decoded (~2.7 MiB base64) to protect memory/API budget
     if (dataMatch[2].length > 2800000) {
@@ -36,7 +36,7 @@ async function toInlineImagePart(img) {
     }
     return {
       inlineData: {
-        mimeType: dataMatch[1],
+        mimeType: dataMatch[1].toLowerCase(),
         data: dataMatch[2],
       },
     };
@@ -49,13 +49,16 @@ async function toInlineImagePart(img) {
       if (!allowedHosts.has(parsed.hostname.toLowerCase())) {
         return null;
       }
+      if (!parsed.pathname.startsWith('/storage/v1/') && !parsed.pathname.startsWith('/images/')) {
+        return null;
+      }
       const ctrl = new AbortController();
       const tid = setTimeout(() => ctrl.abort(), 3000);
       try {
-        const res = await fetch(img, { signal: ctrl.signal });
+        const res = await fetch(img, { signal: ctrl.signal, redirect: 'error' });
         if (!res.ok) return null;
-        const mimeType = res.headers.get('content-type') || 'image/webp';
-        if (!mimeType.startsWith('image/')) return null;
+        const mimeType = (res.headers.get('content-type') || 'image/webp').split(';')[0].trim().toLowerCase();
+        if (!/^image\/(jpeg|jpg|png|webp|gif|avif)$/i.test(mimeType)) return null;
         const buf = await res.arrayBuffer();
         if (buf.byteLength > 2 * 1024 * 1024) return null;
         return {
@@ -138,10 +141,11 @@ export async function onRequest(context) {
     return jsonResponse({ error: 'Invalid JSON body' }, 400);
   }
 
-  const title = String(body?.title || '').trim().slice(0, 200);
-  const description = String(body?.description || '').trim().slice(0, 1500);
-  const category = String(body?.category || '').trim().slice(0, 60);
-  const details = String(body?.details || '').trim().slice(0, 500);
+  const sanitizeTagText = (s) => String(s || '').replace(/<\/?untrusted_listing_data>/gi, '').trim();
+  const title = sanitizeTagText(body?.title).slice(0, 200);
+  const description = sanitizeTagText(body?.description).slice(0, 1500);
+  const category = sanitizeTagText(body?.category).slice(0, 60);
+  const details = sanitizeTagText(body?.details).slice(0, 500);
   const images = Array.isArray(body?.images) ? body.images.slice(0, 2) : [];
 
   const parts = [
@@ -177,10 +181,13 @@ export async function onRequest(context) {
     let aiRes;
     try {
       aiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiKey,
+          },
           body: JSON.stringify({
             contents: [{ parts }],
             generationConfig: {

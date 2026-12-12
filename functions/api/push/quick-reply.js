@@ -1,5 +1,6 @@
 import {
   UUID_REGEX,
+  deriveQuickActionSecret,
   dispatchPushToSubscriptions,
   fetchWithTimeout,
   getSupabaseConfig,
@@ -44,24 +45,74 @@ export async function onRequestPost(context) {
     return jsonResponse({ error: 'Valid actionToken and statusAction required' }, 400);
   }
 
-  const claims = await verifyQuickActionToken(actionToken, vapidPrivateKey);
+  const actionSecret = await deriveQuickActionSecret(vapidPrivateKey, env);
+  const claims = await verifyQuickActionToken(actionToken, actionSecret);
   if (!claims || !UUID_REGEX.test(String(claims.cid)) || !UUID_REGEX.test(String(claims.lid)) || !UUID_REGEX.test(String(claims.sid))) {
     return jsonResponse({ error: 'Invalid or expired quick action token' }, 401);
   }
 
   try {
-    // 1. Fetch current listing & verify seller ownership matches token
-    const listRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status&id=eq.${claims.lid}&limit=1`,
-      {
-        method: 'GET',
-        headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
-      }
-    );
+    // 1. Fetch current listing, conversation, and recent messages to guard against deleted items & replays
+    const [listRes, convRes, recentMsgRes] = await Promise.all([
+      fetchWithTimeout(
+        `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status&id=eq.${claims.lid}&limit=1`,
+        {
+          method: 'GET',
+          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+        }
+      ),
+      fetchWithTimeout(
+        `${supabaseHost}/rest/v1/conversations?select=id,listing_id,seller_id,buyer_id&id=eq.${claims.cid}&limit=1`,
+        {
+          method: 'GET',
+          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+        }
+      ),
+      fetchWithTimeout(
+        `${supabaseHost}/rest/v1/messages?select=id,sender_id,text,created_at&conversation_id=eq.${claims.cid}&order=created_at.desc&limit=1`,
+        {
+          method: 'GET',
+          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+        }
+      ),
+    ]);
+
     const listRows = listRes.ok ? await listRes.json().catch(() => null) : null;
     const listing = Array.isArray(listRows) ? listRows[0] : null;
     if (!listing || String(listing.seller_id).toLowerCase() !== String(claims.sid).toLowerCase()) {
       return jsonResponse({ error: 'Listing not found or unauthorized' }, 404);
+    }
+
+    const currentStatus = String(listing.status || '').toLowerCase();
+    if (currentStatus !== 'available' && currentStatus !== 'sold') {
+      return jsonResponse({ error: 'This listing is no longer active.' }, 409);
+    }
+
+    const convRows = convRes.ok ? await convRes.json().catch(() => null) : null;
+    const conv = Array.isArray(convRows) ? convRows[0] : null;
+    if (
+      !conv ||
+      String(conv.seller_id || '').toLowerCase() !== String(claims.sid).toLowerCase() ||
+      (conv.listing_id && String(conv.listing_id).toLowerCase() !== String(claims.lid).toLowerCase())
+    ) {
+      return jsonResponse({ error: 'Conversation is no longer valid' }, 404);
+    }
+
+    const recentMsgs = recentMsgRes.ok ? await recentMsgRes.json().catch(() => []) : [];
+    const latestMsg = Array.isArray(recentMsgs) ? recentMsgs[0] : null;
+    const latestAgeMs = latestMsg?.created_at ? Date.now() - new Date(latestMsg.created_at).getTime() : Infinity;
+    if (
+      currentStatus === cfg.listingStatus &&
+      latestMsg &&
+      String(latestMsg.sender_id || '').toLowerCase() === String(claims.sid).toLowerCase() &&
+      latestMsg.text === cfg.replyText &&
+      Number.isFinite(latestAgeMs) &&
+      latestAgeMs < 120 * 1000
+    ) {
+      return jsonResponse(
+        { ok: true, alreadyApplied: true, status: cfg.listingStatus, listingId: claims.lid, conversationId: claims.cid },
+        200
+      );
     }
 
     const now = new Date();
@@ -102,7 +153,7 @@ export async function onRequestPost(context) {
           conversation_id: claims.cid,
           sender_id: claims.sid,
           text: cfg.replyText,
-          is_read: false,
+          read: false,
         }),
       }),
     ]);
@@ -112,7 +163,7 @@ export async function onRequestPost(context) {
     }
 
     // Update conversation last_message metadata cleanly
-    fetchWithTimeout(`${supabaseHost}/rest/v1/conversations?id=eq.${claims.cid}`, {
+    await fetchWithTimeout(`${supabaseHost}/rest/v1/conversations?id=eq.${claims.cid}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',

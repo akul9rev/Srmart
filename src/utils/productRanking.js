@@ -171,9 +171,19 @@ export function sortProducts(
   const rawUserId = typeof currentUserId === 'object' && currentUserId !== null ? currentUserId.id : currentUserId;
   const myIdStr = rawUserId ? String(rawUserId).trim().toLowerCase() : null;
 
+  const compareAvailabilityFirst = (a, b) => {
+    const availA = a.status === 'available';
+    const availB = b.status === 'available';
+    if (availA !== availB) return availA ? -1 : 1;
+    return 0;
+  };
+
   // 1. Explicit sorts (Price, Recent)
   if (sortBy === 'price-asc') {
     return cleanProducts.slice().sort((a, b) => {
+      const availOrder = compareAvailabilityFirst(a, b);
+      if (availOrder !== 0) return availOrder;
+
       const priceA = Number(a.price);
       const priceB = Number(b.price);
       const safePriceA = Number.isFinite(priceA) && priceA >= 0 ? priceA : Infinity;
@@ -195,6 +205,9 @@ export function sortProducts(
 
   if (sortBy === 'price-desc') {
     return cleanProducts.slice().sort((a, b) => {
+      const availOrder = compareAvailabilityFirst(a, b);
+      if (availOrder !== 0) return availOrder;
+
       const priceA = Number(a.price);
       const priceB = Number(b.price);
       const safePriceA = Number.isFinite(priceA) && priceA >= 0 ? priceA : -Infinity;
@@ -216,6 +229,9 @@ export function sortProducts(
 
   if (sortBy === 'recent') {
     return cleanProducts.slice().sort((a, b) => {
+      const availOrder = compareAvailabilityFirst(a, b);
+      if (availOrder !== 0) return availOrder;
+
       const dateA = a.created_at || a.createdAt || a.listedDate;
       const dateB = b.created_at || b.createdAt || b.listedDate;
       const timeA = dateA ? new Date(dateA).getTime() : 0;

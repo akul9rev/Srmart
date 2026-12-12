@@ -214,6 +214,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       setAsyncProduct(null);
       setFetchError(null);
       setFetchAttempted(false);
+      setSavedSearchDone(false);
+      setExistingPriceAlert(null);
     }
     const delIds = getDeletedListingIds();
     const cleanSlug = String(slug || '').toLowerCase();
@@ -232,7 +234,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   }, [slug, isSupabaseConfigured]);
 
   const liveProduct = getProductBySlug(slug);
-  const isNotFoundInDb = Boolean(isSupabaseConfigured && fetchAttempted && !asyncProduct && !fetchError);
+  const isNewSlugPending = prevSlugRef.current !== slug;
+  const isNotFoundInDb = Boolean(isSupabaseConfigured && fetchAttempted && !isNewSlugPending && !asyncProduct && !fetchError);
   const decodedSlug = slug ? safeDecode(slug).toLowerCase() : '';
   const slugLower = String(slug || '').toLowerCase();
   const matchesAsyncProduct = Boolean(
@@ -1058,7 +1061,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const handleFindSimilar = () => {
     if (!product) return;
-    const cat = product.category || 'All';
+    const rawCat = product.category || 'All';
+    const cat = rawCat === 'Textbooks & Notes' ? 'Books' : rawCat;
     if (typeof setSelectedCategory === 'function') setSelectedCategory(cat);
     if (typeof setSearchQuery === 'function') setSearchQuery(findSimilarKeyword);
     const params = new URLSearchParams();
@@ -1106,7 +1110,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     );
   }
 
-  if (!product && (fetching || !fetchAttempted)) {
+  if (!product && (fetching || !fetchAttempted || isNewSlugPending)) {
     return (
       <div className="min-h-screen bg-off-white pt-32 pb-20 text-center px-4 flex flex-col items-center justify-center">
         <div className="w-10 h-10 border-3 border-[#70D100] border-t-transparent rounded-full animate-spin mx-auto mb-4" />

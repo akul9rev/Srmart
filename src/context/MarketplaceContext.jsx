@@ -2234,7 +2234,7 @@ export function MarketplaceProvider({ children }) {
               const pIdStr = String(p?.id || '');
               const sId = p?.seller?.id || p?.seller_id;
               const isUserOwned = Boolean(sId && String(sId) === String(sessionUser.id));
-              if (isUserOwned) return true;
+              if (isUserOwned || p?.status === 'available') return true;
               return !toEvict.has(pIdStr);
             });
           }
@@ -5609,7 +5609,7 @@ export function MarketplaceProvider({ children }) {
           sendChatPushAlert({
             conversationId: effectiveConvId,
             messageId: sentMsg?.id,
-            fallbackSnippet: lastMsgSnippet,
+            fallbackSnippet: previewSnippet,
           }).catch(() => {});
 
           return sentMsg;
@@ -5869,12 +5869,15 @@ export function MarketplaceProvider({ children }) {
 
     const runRefresh = async () => {
       try {
-        if (!silent && (!products || products.length === 0)) setLoading(true);
+        const latestProducts = productsRef.current || [];
+        const latestUser = currentUserRef.current || null;
+        const latestSavedIds = savedProductIdsRef.current || [];
+        if (!silent && latestProducts.length === 0) setLoading(true);
         currentPageRef.current = 1;
 
         // ⚡ High-efficiency Delta Sync: only during silent background heartbeats when cache is valid
         const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
-        const hasCachedProducts = Array.isArray(products) && products.length > 0;
+        const hasCachedProducts = Array.isArray(latestProducts) && latestProducts.length > 0;
         const lastSyncTime = lastSyncIso ? new Date(lastSyncIso).getTime() : 0;
         const isSyncValid = !isNaN(lastSyncTime) && lastSyncTime > 0 && (now - lastSyncTime < 24 * 60 * 60 * 1000);
 
@@ -5889,7 +5892,7 @@ export function MarketplaceProvider({ children }) {
 
           if (Array.isArray(activeIds) && activeIds.length >= 0) {
             updateTotalListingsCount(activeIds.length);
-            setHasMoreListings(activeIds.length > Math.max(18, (products || []).length));
+            setHasMoreListings(activeIds.length > Math.max(18, latestProducts.length));
           }
 
           if (Array.isArray(delta)) {
@@ -5912,7 +5915,7 @@ export function MarketplaceProvider({ children }) {
                       window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'INSERT', listing: mergedItem } }));
                     } catch (e) { }
                   } else {
-                    const isOwner = Boolean(currentUser?.id && String(d.seller_id) === String(currentUser.id));
+                    const isOwner = Boolean(latestUser?.id && String(d.seller_id) === String(latestUser.id));
                     if (!isOwner) {
                       map.delete(String(d.id));
                     } else {
@@ -5935,13 +5938,13 @@ export function MarketplaceProvider({ children }) {
                 const activeIdSet = new Set(activeIds.map(String));
                 for (const [id, item] of map.entries()) {
                   const isOwner = Boolean(
-                    (currentUser?.id && String(item?.seller_id) === String(currentUser.id)) ||
-                    (currentUser?.id && String(item?.seller?.id) === String(currentUser.id))
+                    (latestUser?.id && String(item?.seller_id) === String(latestUser.id)) ||
+                    (latestUser?.id && String(item?.seller?.id) === String(latestUser.id))
                   );
                   const itemAgeMs = item?.created_at ? (Date.now() - new Date(item.created_at).getTime()) : 0;
                   // Never prune recent listings (created within 2 hours) or owner's listings because of Cloudflare Edge caching
                   const isRecent = !item?.created_at || isNaN(itemAgeMs) || itemAgeMs < 2 * 60 * 60 * 1000;
-                  const isSaved = (savedProductIds || []).some((sid) => String(sid).toLowerCase() === String(id).toLowerCase());
+                  const isSaved = (latestSavedIds || []).some((sid) => String(sid).toLowerCase() === String(id).toLowerCase());
                   if (!isOwner && !isSaved && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
                     map.delete(id);
                   }
@@ -6282,11 +6285,14 @@ export function MarketplaceProvider({ children }) {
       recentlyToggledSoldRef.current.set(targetSlugLower, { status: newStatus, timestamp: Date.now() });
     }
 
-    // Instantly update listed item count (decrement if sold, increment if restored)
-    if (newStatus === 'sold') {
-      updateTotalListingsCount((prev) => Math.max(0, prev - 1));
-    } else if (newStatus === 'available') {
-      updateTotalListingsCount((prev) => prev + 1);
+    // Instantly update listed item count only when status actually transitions
+    const prevEffectiveStatus = isTargetSold ? 'sold' : 'available';
+    if (prevEffectiveStatus !== newStatus) {
+      if (newStatus === 'sold') {
+        updateTotalListingsCount((prev) => Math.max(0, prev - 1));
+      } else if (newStatus === 'available') {
+        updateTotalListingsCount((prev) => prev + 1);
+      }
     }
 
     setProducts((prev) => {

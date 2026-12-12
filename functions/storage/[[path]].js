@@ -32,7 +32,7 @@ export async function onRequest(context) {
     return new Response('Invalid path encoding', { status: 400 });
   }
 
-  if (decodedPath.includes('..') || url.pathname.toLowerCase().includes('%2e')) {
+  if (decodedPath.includes('..') || decodedPath.includes('\\') || url.pathname.toLowerCase().includes('%2e')) {
     return new Response('Invalid path', { status: 400 });
   }
 
@@ -52,28 +52,39 @@ export async function onRequest(context) {
   let cleanSearch = '';
   if (isRenderPath && url.search) {
     const allowedRenderParams = new URLSearchParams();
-    for (const key of ['width', 'height', 'quality', 'resize', 'format']) {
-      const val = url.searchParams.get(key);
-      if (val) allowedRenderParams.set(key, val);
-    }
+    const w = parseInt(url.searchParams.get('width') || '', 10);
+    const h = parseInt(url.searchParams.get('height') || '', 10);
+    const q = parseInt(url.searchParams.get('quality') || '', 10);
+    const resize = (url.searchParams.get('resize') || '').toLowerCase();
+    const format = (url.searchParams.get('format') || '').toLowerCase();
+    // Clamp/quantize transforms to standard steps to prevent cache-busting transform quota drain
+    const quantizeSize = (n) => (Number.isFinite(n) && n >= 64 && n <= 1200 ? Math.min(1200, Math.ceil(n / 100) * 100) : null);
+    const qw = quantizeSize(w);
+    const qh = quantizeSize(h);
+    if (qw) allowedRenderParams.set('width', String(qw));
+    if (qh) allowedRenderParams.set('height', String(qh));
+    if (Number.isFinite(q) && q >= 40 && q <= 90) allowedRenderParams.set('quality', String(Math.round(q / 5) * 5));
+    if (['cover', 'contain', 'fill'].includes(resize)) allowedRenderParams.set('resize', resize);
+    if (['origin', 'webp'].includes(format)) allowedRenderParams.set('format', format);
     const qs = allowedRenderParams.toString();
     cleanSearch = qs ? `?${qs}` : '';
   }
-  const targetUrl = `${cleanHost}${url.pathname}${cleanSearch}`;
+  const normalizedPathname = decodedPath.replace(/\/{2,}/g, '/');
+  const targetUrl = `${cleanHost}${normalizedPathname}${cleanSearch}`;
 
   const isGet = request.method === 'GET';
   const cache = caches.default;
-  const canonicalUrl = `${url.origin}${url.pathname}${cleanSearch}`;
+  const canonicalUrl = `${url.origin}${normalizedPathname}${cleanSearch}`;
   const cacheKey = new Request(canonicalUrl, { method: 'GET' });
 
-  if (isGet) {
-    try {
-      const response = await cache.match(cacheKey);
-      if (response) {
-        return response;
-      }
-    } catch (e) {}
-  }
+  try {
+    const response = await cache.match(cacheKey);
+    if (response) {
+      return isGet
+        ? response
+        : new Response(null, { status: response.status, headers: response.headers });
+    }
+  } catch (e) {}
 
   // Fetch from Supabase Storage origin
   try {
@@ -100,6 +111,12 @@ export async function onRequest(context) {
         statusText: originResponse.statusText,
         headers: errHeaders,
       });
+    }
+
+    // Only proxy safe raster image responses
+    const originType = (originResponse.headers.get('content-type') || '').toLowerCase();
+    if (originType && (!originType.startsWith('image/') || originType.includes('svg'))) {
+      return new Response('Forbidden media type', { status: 403 });
     }
 
     // Add strong edge caching (1 year) and long-lived immutable browser caching (30 days) to conserve Function hits

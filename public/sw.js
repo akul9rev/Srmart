@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v414';
+const CACHE_NAME = 'srmart-cache-v415';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -281,7 +281,7 @@ self.addEventListener('fetch', (event) => {
               }
               return networkResponse;
             }
-            if (networkResponse) return networkResponse;
+            if (networkResponse && networkResponse.status < 500) return networkResponse;
           } catch (err) {
             if (timeoutId) clearTimeout(timeoutId);
             // Network timed out or device is offline - serve precached shell
@@ -321,7 +321,7 @@ self.addEventListener('fetch', (event) => {
           if (networkResponse && networkResponse.status === 200 && !contentType.includes('text/html')) {
             cache.put(event.request, networkResponse.clone()).catch(() => { });
           }
-          if (contentType.includes('text/html') || networkResponse.status === 404) {
+          if ((networkResponse.status === 200 && contentType.includes('text/html')) || networkResponse.status === 404) {
             cache.delete('/index.html').catch(() => { });
             cache.delete('/').catch(() => { });
             return new Response('Stale asset', { status: 404 });

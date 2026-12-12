@@ -2461,6 +2461,8 @@ export default function ChatDrawer({ onNavigate }) {
     };
   }, [setIsChatDrawerOpen, setActiveChatProduct, setActiveConversationId, setSelectedItemFilter]);
 
+  const handleCloseRef = useRef(null);
+
   // Lock body scroll, manage focus entry/return, and trap Tab while chat drawer is open
   useEffect(() => {
     let focusTimer = null;
@@ -2513,7 +2515,7 @@ export default function ChatDrawer({ onNavigate }) {
           setActiveMenuMsgId(null);
           return;
         }
-        handleClose();
+        handleCloseRef.current?.();
       }
     };
 
@@ -2582,7 +2584,7 @@ export default function ChatDrawer({ onNavigate }) {
         if (convProduct.status !== 'sold') {
           await toggleSoldStatus(convProduct, 'sold');
         }
-        replyText = 'Sorry, this item has just been marked as sold.';
+        replyText = 'Sorry, this item has just been sold!';
         showToast('Marked as Sold and notified buyer.');
       }
       if (replyText) {
@@ -3421,6 +3423,7 @@ export default function ChatDrawer({ onNavigate }) {
     setSelectedItemFilter('all');
     setActiveMessages([]);
   };
+  handleCloseRef.current = handleClose;
 
   const handleSignInRedirect = () => {
     try {
@@ -4273,7 +4276,7 @@ export default function ChatDrawer({ onNavigate }) {
                                               }}
                                               title="Message options"
                                               aria-label="Message options"
-                                              className={`${msg.imageUrl ? 'opacity-85 hover:opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity p-1.5 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer`}
+                                              className={`${msg.imageUrl ? 'opacity-85 hover:opacity-100' : 'opacity-75 md:opacity-0 md:group-hover:opacity-100'} transition-opacity p-1.5 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer`}
                                             >
                                               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
                                                 <circle cx="12" cy="12" r="2.2" />
@@ -4287,7 +4290,7 @@ export default function ChatDrawer({ onNavigate }) {
                                               <div
                                                 className={`absolute z-30 ${isFullWidth
                                                   ? (idx <= 1 ? 'top-full mt-2 left-0' : 'bottom-full mb-2 left-0')
-                                                  : 'right-full mr-2 top-1/2 -translate-y-1/2'
+                                                  : 'bottom-full mb-2 right-0 md:bottom-auto md:mb-0 md:right-full md:mr-2 md:top-1/2 md:-translate-y-1/2'
                                                   } bg-[#191c16] border border-white/20 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.85)] p-1.5 flex flex-col gap-1 min-w-[125px] backdrop-blur-md animate-fadeIn`}
                                                 onClick={(e) => e.stopPropagation()}
                                               >
@@ -4402,7 +4405,7 @@ export default function ChatDrawer({ onNavigate }) {
                                               }}
                                               title="Message options"
                                               aria-label="Message options"
-                                              className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer"
+                                              className="opacity-75 md:opacity-0 md:group-hover:opacity-100 transition-opacity p-1.5 rounded-full text-white/40 hover:text-white hover:bg-white/10 cursor-pointer"
                                             >
                                               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
                                                 <circle cx="12" cy="12" r="2.2" />
@@ -4416,7 +4419,7 @@ export default function ChatDrawer({ onNavigate }) {
                                               <div
                                                 className={`absolute z-30 ${isFullWidth
                                                   ? (idx <= 1 ? 'top-full mt-2 right-0' : 'bottom-full mb-2 right-0')
-                                                  : 'left-full ml-2 top-1/2 -translate-y-1/2'
+                                                  : 'bottom-full mb-2 left-0 md:bottom-auto md:mb-0 md:left-full md:ml-2 md:top-1/2 md:-translate-y-1/2'
                                                   } bg-[#191c16] border border-white/20 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.85)] p-1.5 flex flex-col gap-1 min-w-[125px] backdrop-blur-md animate-fadeIn`}
                                                 onClick={(e) => e.stopPropagation()}
                                               >

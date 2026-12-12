@@ -278,20 +278,24 @@ export const listingService = {
     if (!url || typeof url !== 'string') return false;
     const trimmed = url.trim();
     if (trimmed.startsWith('/images/')) return true;
-    if (trimmed.startsWith('blob:') || trimmed.startsWith('data:image/')) return true;
+    if (trimmed.startsWith('/storage/v1/object/public/') || trimmed.startsWith('/storage/v1/render/image/public/')) return true;
+    if (/^blob:/i.test(trimmed)) return true;
+    if (/^data:image\/(?:jpeg|jpg|png|webp|gif|avif|heic|heif);base64,/i.test(trimmed)) return true;
+    if (/^data:/i.test(trimmed)) return false;
     try {
       const parsed = new URL(trimmed);
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:' && parsed.protocol !== 'blob:') return false;
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
       const host = parsed.hostname.toLowerCase();
       const pathname = parsed.pathname.toLowerCase();
-      if (host.endsWith('.supabase.co') && (pathname.includes('/storage/v1/') || pathname.includes('/object/'))) {
+      if (parsed.protocol === 'http:' && host !== 'localhost' && host !== '127.0.0.1') return false;
+      if ((host.endsWith('.supabase.co') || host === 'srmart.pages.dev' || host === 'www.srmart.pages.dev' || host.endsWith('.srmart.pages.dev')) && (pathname.includes('/storage/v1/') || pathname.includes('/object/'))) {
         return true;
       }
+      if (host === 'srmart.pages.dev' && pathname.startsWith('/images/')) return true;
       if (host === 'localhost' || host === '127.0.0.1') return true;
       if (host === 'images.unsplash.com') return true;
       if (host === 'res.cloudinary.com' || host.endsWith('.cloudinary.com')) return true;
-      if (/\.(jpg|jpeg|png|webp|gif|avif|svg)(\?.*)?$/i.test(pathname)) return true;
-      return true;
+      return false;
     } catch {
       return false;
     }
@@ -381,6 +385,9 @@ export const listingService = {
             brokerage:specifications->>brokerage,
             peopleCount:specifications->>peopleCount,
             brand:specifications->>brand,
+            isBundle:specifications->>isBundle,
+            bundleItems:specifications->bundleItems,
+            canSplitBundle:specifications->>canSplitBundle,
             user_edited:specifications->>user_edited,
             user_edited_at:specifications->>user_edited_at,
             seller:profiles!seller_id!left (
@@ -497,6 +504,9 @@ export const listingService = {
           brokerage:specifications->>brokerage,
           peopleCount:specifications->>peopleCount,
           brand:specifications->>brand,
+          isBundle:specifications->>isBundle,
+          bundleItems:specifications->bundleItems,
+          canSplitBundle:specifications->>canSplitBundle,
           user_edited:specifications->>user_edited,
           user_edited_at:specifications->>user_edited_at,
           seller:profiles!seller_id!left (
@@ -757,7 +767,10 @@ export const listingService = {
             user_edited_at:specifications->>user_edited_at,
             brokerage:specifications->>brokerage,
             peopleCount:specifications->>peopleCount,
-            brand:specifications->>brand
+            brand:specifications->>brand,
+            isBundle:specifications->>isBundle,
+            bundleItems:specifications->bundleItems,
+            canSplitBundle:specifications->>canSplitBundle
           `;
         const { data, error } = await runWithBoostColumnFallback(() =>
           supabase
@@ -923,7 +936,9 @@ export const listingService = {
                     if (isSold || isDeleted || itemStatus !== 'available') return false;
                     return itemId !== cleanExclude && itemSlug !== cleanExclude;
                   })
-                  .slice(0, limit);
+                  .slice(0, limit)
+                  .map((item) => listingService.transformListing(item))
+                  .filter(Boolean);
                 setBoundedCache(relatedListingsCache, cacheKey, { timestamp: Date.now(), data: filtered }, 50);
                 return filtered;
               }
@@ -947,6 +962,9 @@ export const listingService = {
             brokerage:specifications->>brokerage,
             peopleCount:specifications->>peopleCount,
             brand:specifications->>brand,
+            isBundle:specifications->>isBundle,
+            bundleItems:specifications->bundleItems,
+            canSplitBundle:specifications->>canSplitBundle,
             user_edited:specifications->>user_edited,
             user_edited_at:specifications->>user_edited_at,
             seller:profiles!seller_id!left (
@@ -1817,7 +1835,10 @@ export const listingService = {
       }
     } catch (e) { }
 
-    if (listingData?.seller_id && String(listingData.seller_id) !== String(activeUser.id)) {
+    if (!listingData?.seller_id) {
+      return false;
+    }
+    if (String(listingData.seller_id) !== String(activeUser.id)) {
       logger.warn('[SECURITY] Unauthorized deleteListing attempt: user is not the listing owner');
       return false;
     }
@@ -1881,7 +1902,7 @@ export const listingService = {
         await supabase.from('reports').delete().eq('listing_id', targetUuid);
       } catch (e) { }
 
-      let delQuery = supabase.from('listings').delete();
+      let delQuery = supabase.from('listings').delete().eq('seller_id', activeUser.id);
       if (isUuid) {
         delQuery = delQuery.eq('id', targetUuid);
       } else {
@@ -1908,6 +1929,12 @@ export const listingService = {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const activeUserId = sessionData?.session?.user?.id || null;
+      if (!activeUserId) {
+        return { success: false, removedCount: 0 };
+      }
+
       // 1. Prioritize atomic security-definer RPC purge_expired_sold_listing_images first (1 single roundtrip)
       if (isUuid) {
         try {
@@ -1924,7 +1951,7 @@ export const listingService = {
         } catch (rpcErr) { }
       }
 
-      // 2. Direct fallback: resolve UUID and fetch specifications to find all image URLs (cover, originals, etc.)
+      // 2. Direct fallback (owner-only): resolve UUID strictly by id or exact slug
       let targetUuid = isUuid ? cleanId : null;
       let listingData = null;
 
@@ -1933,7 +1960,7 @@ export const listingService = {
         if (isUuid) {
           listingQuery = listingQuery.eq('id', cleanId);
         } else {
-          listingQuery = listingQuery.or(`slug.eq.${cleanId},title.ilike.%${cleanId}%`).limit(1);
+          listingQuery = listingQuery.eq('slug', cleanId).limit(1);
         }
         const { data } = await listingQuery.maybeSingle();
         if (data) {
@@ -1942,9 +1969,8 @@ export const listingService = {
         }
       } catch (err) { }
 
-      if (!targetUuid) {
-        if (!isUuid) return { success: false, removedCount: 0 };
-        targetUuid = cleanId;
+      if (!targetUuid || !listingData?.seller_id || String(listingData.seller_id) !== String(activeUserId)) {
+        return { success: false, removedCount: 0 };
       }
 
       // 2. Fetch all image URLs and storage paths from listing_images table
@@ -2031,7 +2057,8 @@ export const listingService = {
             },
             updated_at: new Date().toISOString(),
           })
-          .eq('id', targetUuid);
+          .eq('id', targetUuid)
+          .eq('seller_id', activeUserId);
       } catch (e) { }
 
       return { success: true, removedCount };
@@ -2080,11 +2107,13 @@ export const listingService = {
     // Safety check: verify item is not expired before relisting
     if (isCurrentlySold) {
       try {
-        const { data: currentListing } = await supabase
+        const cleanLookup = String(listingId).trim();
+        const isUuidLookup = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanLookup);
+        let q = supabase
           .from('listings')
-          .select('id, status, sold_at, auto_delete_at, photos_purged:specifications->>photos_purged')
-          .eq('id', listingId)
-          .maybeSingle();
+          .select('id, status, sold_at, auto_delete_at, photos_purged:specifications->>photos_purged');
+        q = isUuidLookup ? q.eq('id', cleanLookup) : q.eq('slug', cleanLookup);
+        const { data: currentListing } = await q.maybeSingle();
 
         if (currentListing) {
           const now = Date.now();
@@ -2286,24 +2315,6 @@ export const listingService = {
       (row.sold_at && (nowMs - new Date(row.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
     );
 
-    // If an item is expired sold and NOT yet purged, trigger background purge to guarantee physical deletion from Storage
-    const hasRemainingImgData = imageList.length > 0 || Boolean(row.specifications?.coverImage || row.specifications?.originalImages || (row.cover_image_url && !row.cover_image_url.includes('placeholder')));
-    if (isPastGrace && !alreadyPurged && hasRemainingImgData && row.id) {
-      if (!listingService._activePurges) listingService._activePurges = new Set();
-      if (!listingService._purgedListings) listingService._purgedListings = new Set();
-      if (!listingService._activePurges.has(row.id) && !listingService._purgedListings.has(row.id)) {
-        listingService._activePurges.add(row.id);
-        listingService.purgeImagesForListing(row.id)
-          .then(() => {
-            listingService._purgedListings.add(row.id);
-          })
-          .catch(() => { })
-          .finally(() => {
-            listingService._activePurges.delete(row.id);
-          });
-      }
-    }
-
     const hasCoverInSpecs = Boolean(row.specifications?.coverImage || row.specifications?.cover_image);
     const hasRealImages = !isPastGrace && (imageList.length > 0 || Boolean(row.cover_image_url) || hasCoverInSpecs);
     const mainImage = hasRealImages
@@ -2444,6 +2455,9 @@ export const listingService = {
       ...(row.brand !== undefined && row.brand !== null && row.specifications?.brand === undefined ? { brand: row.brand } : {}),
       ...(row.user_edited !== undefined && row.user_edited !== null && row.specifications?.user_edited === undefined ? { user_edited: row.user_edited === true || row.user_edited === 'true' } : {}),
       ...(row.user_edited_at && !row.specifications?.user_edited_at ? { user_edited_at: row.user_edited_at } : {}),
+      ...(row.isBundle !== undefined && row.isBundle !== null && row.specifications?.isBundle === undefined ? { isBundle: row.isBundle === true || row.isBundle === 'true' } : {}),
+      ...(Array.isArray(row.bundleItems) && row.specifications?.bundleItems === undefined ? { bundleItems: row.bundleItems } : {}),
+      ...(row.canSplitBundle !== undefined && row.canSplitBundle !== null && row.specifications?.canSplitBundle === undefined ? { canSplitBundle: row.canSplitBundle === true || row.canSplitBundle === 'true' } : {}),
       status: row.status,
       sold_at: row.sold_at || null,
       auto_delete_at: row.auto_delete_at || null,

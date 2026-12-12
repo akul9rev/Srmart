@@ -49,6 +49,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 
 try {
   sessionStorage.removeItem('srmart_boot_script_recover');
+  sessionStorage.removeItem('srmart_vite_preload_reloaded');
 } catch {}
 
 // In development, ensure stale service workers or caches do not hijack requests
@@ -148,10 +149,11 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
         }
 
         if (recordedVersion !== newVersion) {
-          // New deployment detected: purge stale catalog and session caches then reload only when online
+          // New deployment detected: purge stale catalog caches without wiping active recovery/auth session keys
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
           try {
-            sessionStorage.clear();
+            sessionStorage.removeItem('srmart_listings_last_fetch');
+            sessionStorage.removeItem('srmart_browse_visible_count');
             localStorage.removeItem('srmart_local_published_products');
             localStorage.removeItem('srmart_last_sync_iso');
             localStorage.removeItem('srmart_listings_last_fetch');

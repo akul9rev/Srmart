@@ -27,6 +27,12 @@ function areItemsIdentical(a, b) {
     (a.brokerage ?? a.specifications?.brokerage) === (b.brokerage ?? b.specifications?.brokerage) &&
     a.negotiable === b.negotiable &&
     a.updated_at === b.updated_at &&
+    a.boost_tier === b.boost_tier &&
+    a.boosted_until === b.boosted_until &&
+    a.hasUrgent === b.hasUrgent &&
+    Boolean(a.isDeleted) === Boolean(b.isDeleted) &&
+    Boolean(a.specifications?.isBundle) === Boolean(b.specifications?.isBundle) &&
+    Boolean(a.specifications?.canSplitBundle) === Boolean(b.specifications?.canSplitBundle) &&
     a.photos_purged === b.photos_purged &&
     a.specifications?.photos_purged === b.specifications?.photos_purged &&
     a.seller?.name === b.seller?.name &&
@@ -135,10 +141,6 @@ export default function BrowsePage({ onNavigate }) {
         const sParam = params.get('sort');
         if (sParam && ['recommended', 'recent', 'price-asc', 'price-desc'].includes(sParam)) {
           return sParam;
-        }
-        const stored = sessionStorage.getItem('srmart_sort_by');
-        if (stored && ['recommended', 'recent', 'price-asc', 'price-desc'].includes(stored)) {
-          return stored;
         }
       }
     } catch {}
@@ -668,6 +670,7 @@ export default function BrowsePage({ onNavigate }) {
         const item = data.listing;
         const isSoldOrDeleted =
           item.status === 'sold' ||
+          item.status === 'archived' ||
           item.status === 'deleted' ||
           item.status === 'hidden' ||
           item.status === 'unavailable' ||

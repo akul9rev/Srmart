@@ -206,6 +206,14 @@ export async function onRequest(context) {
       return jsonResponse({ error: rpcOut?.error || 'Could not activate boost' }, Number(rpcOut?.status) || 400);
     }
 
+    if (!rpcRes.ok) {
+      const rpcErr = await rpcRes.json().catch(() => null);
+      const isMissingRpc = rpcRes.status === 404 || rpcErr?.code === 'PGRST202';
+      if (!isMissingRpc) {
+        return jsonResponse({ error: rpcErr?.message || 'Unable to verify boost payment right now.' }, 502);
+      }
+    }
+
     // Fallback path only when atomic RPC has not been deployed yet
     if (order.status === 'paid') {
       if (order.razorpay_payment_id === paymentId) {
@@ -216,9 +224,14 @@ export async function onRequest(context) {
         );
         const rows = lRes.ok ? await lRes.json().catch(() => []) : [];
         const existingListing = rows?.[0];
+        const existingUntilMs = existingListing?.boosted_until ? new Date(existingListing.boosted_until).getTime() : NaN;
+        const existingIsActiveFromOrder =
+          Number.isFinite(existingUntilMs) &&
+          existingUntilMs > nowMs &&
+          (!Number.isFinite(paidAtMs) || existingUntilMs >= paidAtMs);
         // Never allow free replay on expired orders paid more than 10 minutes ago
         const isWithinRecoveryWindow = Number.isFinite(paidAtMs) && (nowMs - paidAtMs) <= 10 * 60 * 1000;
-        if (!isWithinRecoveryWindow || existingListing?.boosted_until) {
+        if (!isWithinRecoveryWindow || existingIsActiveFromOrder) {
           context.waitUntil?.(evictListingEdgeCache(order.listing_id, existingListing?.slug));
           return jsonResponse({
             verified: true,
@@ -281,7 +294,10 @@ export async function onRequest(context) {
     if (!cur || cur.status !== 'available') {
       return jsonResponse({ error: 'Only available listings can be boosted' }, 409);
     }
-    if (String(cur.boost_tier || '').toLowerCase() === plan.id && cur.boosted_until) {
+    const curTier = String(cur.boost_tier || '').toLowerCase();
+    const isSpotlightFamily = (id) => id === 'spotlight' || id === 'spotlight_ext';
+    const isSamePlanFamily = curTier === plan.id || (isSpotlightFamily(curTier) && isSpotlightFamily(plan.id));
+    if (isSamePlanFamily && cur.boosted_until) {
       const curUntilMs = new Date(cur.boosted_until).getTime();
       if (Number.isFinite(curUntilMs) && curUntilMs > nowMs) {
         baseBoostMs = Math.min(curUntilMs, nowMs + 23 * 24 * 60 * 60 * 1000);

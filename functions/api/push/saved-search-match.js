@@ -66,9 +66,13 @@ export async function onRequestPost(context) {
       return jsonResponse({ ok: true, notified: 0, hasMore: false }, 200);
     }
 
-    const catEncoded = encodeURIComponent(String(listing.category || 'All'));
+    const rawCategory = String(listing.category || 'All').trim() || 'All';
+    const isBookCategory = rawCategory === 'Books' || rawCategory === 'Textbooks & Notes';
+    const categoryOrClause = isBookCategory
+      ? 'or=(category.eq."All",category.eq."Books",category.eq."Textbooks & Notes")'
+      : `or=(category.eq."All",category.eq."${encodeURIComponent(rawCategory.replace(/"/g, ''))}")`;
     const searchesRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/saved_searches?select=id,user_id,query,category,max_price&or=(category.eq.All,category.eq.${catEncoded})&order=created_at.desc&limit=400`,
+      `${supabaseHost}/rest/v1/saved_searches?select=id,user_id,query,category,max_price&${categoryOrClause}&order=created_at.desc&limit=400`,
       {
         method: 'GET',
         headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -89,9 +93,12 @@ export async function onRequestPost(context) {
               return false;
             }
             const q = String(s.query || '').trim().toLowerCase();
-            if (!q) return true;
+            if (!q) {
+              // Empty query only matches specific category alerts, never blanket 'All'
+              return String(s.category || 'All').trim() !== 'All';
+            }
             const tokens = q.split(/\s+/).filter((t) => t.length >= 2);
-            return tokens.length === 0 || tokens.some((tok) => titleLower.includes(tok));
+            return tokens.length > 0 && tokens.some((tok) => titleLower.includes(tok));
           })
           .map((s) => s.user_id)
       )

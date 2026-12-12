@@ -1,5 +1,6 @@
 import {
   UUID_REGEX,
+  deriveQuickActionSecret,
   dispatchPushToSubscriptions,
   fetchWithTimeout,
   getSupabaseConfig,
@@ -68,7 +69,7 @@ export async function onRequestPost(context) {
     }
 
     const convRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/conversations?select=id,listing_id,buyer_id,seller_id,product_title,spam_by_buyer,spam_by_seller&id=eq.${conversationId}&limit=1`,
+      `${supabaseHost}/rest/v1/conversations?select=id,listing_id,buyer_id,seller_id,listing:listings!listing_id(id,title,status)&id=eq.${conversationId}&limit=1`,
       {
         method: 'GET',
         headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -95,12 +96,12 @@ export async function onRequestPost(context) {
       return jsonResponse({ ok: true, sent: 0 }, 200);
     }
 
-    const recipientMarkedSpam = isSeller ? Boolean(conv.spam_by_buyer) : Boolean(conv.spam_by_seller);
-    if (recipientMarkedSpam) {
-      return jsonResponse({ ok: true, sent: 0, muted: true }, 200);
+    const isMeetupEvent = !UUID_REGEX.test(messageId) && /^(📍|✅)\s*Meetup/i.test(fallbackSnippet);
+    if (!UUID_REGEX.test(messageId) && !isMeetupEvent) {
+      return jsonResponse({ error: 'Valid messageId is required' }, 400);
     }
 
-    const [msgRes, profileRes, subsRes] = await Promise.all([
+    const [msgRes, meetupRes, spamRes, profileRes, subsRes] = await Promise.all([
       UUID_REGEX.test(messageId)
         ? fetchWithTimeout(
             `${supabaseHost}/rest/v1/messages?select=id,sender_id,text&id=eq.${messageId}&conversation_id=eq.${conversationId}&limit=1`,
@@ -110,6 +111,22 @@ export async function onRequestPost(context) {
             }
           )
         : Promise.resolve(null),
+      isMeetupEvent
+        ? fetchWithTimeout(
+            `${supabaseHost}/rest/v1/chat_meetups?select=id,item_title,agreed_price,meetup_time,pickup_point,status,updated_at&conversation_id=eq.${conversationId}&limit=1`,
+            {
+              method: 'GET',
+              headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+            }
+          )
+        : Promise.resolve(null),
+      fetchWithTimeout(
+        `${supabaseHost}/rest/v1/user_spam_conversations?select=id&user_id=eq.${recipientId}&conversation_id=eq.${conversationId}&limit=1`,
+        {
+          method: 'GET',
+          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+        }
+      ),
       fetchWithTimeout(
         `${supabaseHost}/rest/v1/profiles?select=full_name&id=eq.${authUser.id}&limit=1`,
         {
@@ -126,6 +143,11 @@ export async function onRequestPost(context) {
       ),
     ]);
 
+    const spamRows = spamRes?.ok ? await spamRes.json().catch(() => []) : [];
+    if (Array.isArray(spamRows) && spamRows.length > 0) {
+      return jsonResponse({ ok: true, sent: 0, muted: true }, 200);
+    }
+
     if (!subsRes.ok) {
       return jsonResponse({ ok: false, error: 'Could not query subscriptions' }, 502);
     }
@@ -134,16 +156,32 @@ export async function onRequestPost(context) {
       return jsonResponse({ ok: true, sent: 0 }, 200);
     }
 
-    let messageText = fallbackSnippet;
-    if (msgRes && msgRes.ok) {
+    let messageText = '';
+    if (UUID_REGEX.test(messageId)) {
+      if (!msgRes || !msgRes.ok) {
+        return jsonResponse({ error: 'Could not verify message' }, 502);
+      }
       const msgRows = await msgRes.json().catch(() => null);
       const msgRow = Array.isArray(msgRows) ? msgRows[0] : null;
-      if (msgRow) {
-        if (String(msgRow.sender_id || '').toLowerCase() !== callerId) {
-          return jsonResponse({ error: 'Forbidden message reference' }, 403);
-        }
-        messageText = msgRow.text || fallbackSnippet;
+      if (!msgRow) {
+        return jsonResponse({ error: 'Message not found' }, 404);
       }
+      if (String(msgRow.sender_id || '').toLowerCase() !== callerId) {
+        return jsonResponse({ error: 'Forbidden message reference' }, 403);
+      }
+      messageText = msgRow.text || fallbackSnippet;
+    } else if (isMeetupEvent) {
+      const mRows = meetupRes?.ok ? await meetupRes.json().catch(() => []) : [];
+      const mRow = Array.isArray(mRows) ? mRows[0] : null;
+      const ageMs = mRow?.updated_at ? Date.now() - new Date(mRow.updated_at).getTime() : Infinity;
+      if (!mRow || !Number.isFinite(ageMs) || ageMs > 120 * 1000) {
+        return jsonResponse({ error: 'No recent meetup update found' }, 400);
+      }
+      const priceLabel = `₹${Number(mRow.agreed_price || 0).toLocaleString('en-IN')}`;
+      messageText =
+        mRow.status === 'confirmed'
+          ? `✅ Meetup confirmed: ${priceLabel} • ${mRow.meetup_time} @ ${mRow.pickup_point}`
+          : `📍 Meetup proposed: ${priceLabel} • ${mRow.meetup_time} @ ${mRow.pickup_point}`;
     }
 
     const profRows = profileRes.ok ? await profileRes.json().catch(() => null) : null;
@@ -151,21 +189,29 @@ export async function onRequestPost(context) {
       (Array.isArray(profRows) && profRows[0]?.full_name) ||
       authUser.user_metadata?.full_name ||
       'SRMART Student';
-    const itemTitle = String(conv.product_title || 'Campus Item').trim().slice(0, 60);
+    const listingObj = Array.isArray(conv.listing) ? conv.listing[0] : conv.listing;
+    const itemTitle = String(listingObj?.title || 'Campus Item').trim().slice(0, 60);
 
-    // Attach lock-screen quick reply actions ("Available", "Sold") when buyer messages seller
+    // Attach lock-screen quick reply actions ("Available", "Sold") when buyer messages seller on an active/sold listing
     let actionToken = null;
-    const showQuickReplyActions = Boolean(isBuyer && conv.listing_id && UUID_REGEX.test(String(conv.listing_id)));
+    const listingStatus = String(listingObj?.status || 'available').toLowerCase();
+    const showQuickReplyActions = Boolean(
+      isBuyer &&
+      conv.listing_id &&
+      UUID_REGEX.test(String(conv.listing_id)) &&
+      (listingStatus === 'available' || listingStatus === 'sold')
+    );
     if (showQuickReplyActions) {
+      const actionSecret = await deriveQuickActionSecret(vapidPrivateKey, env);
       actionToken = await signQuickActionToken(
         {
           cid: conversationId,
           lid: conv.listing_id,
           sid: conv.seller_id,
           bid: conv.buyer_id,
-          exp: Math.floor(Date.now() / 1000) + 24 * 3600,
+          exp: Math.floor(Date.now() / 1000) + 12 * 3600,
         },
-        vapidPrivateKey
+        actionSecret
       );
     }
 

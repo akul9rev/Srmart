@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabaseClient';
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from '../utils/safeStorage';
 
-const PENDING_BOOST_STORAGE_KEY = 'srmart_pending_boost_verification';
+const PENDING_BOOST_STORAGE_KEY_PREFIX = 'srmart_pending_boost_verification_';
 
 export const BOOST_PLANS = {
   urgent: {
@@ -157,7 +157,7 @@ export function getActiveBoostInfo(listing, nowMs = Date.now()) {
 
   const resolvedTier = hasActiveTier ? tier : 'urgent';
   const resolvedPlan = hasActiveTier ? plan : BOOST_PLANS.urgent;
-  const resolvedUntilMs = hasActiveTier ? untilMs : urgentUntilMs;
+  const resolvedUntilMs = hasActiveTier ? untilMs : (Number.isFinite(urgentUntilMs) ? urgentUntilMs : null);
   const isSpotlightTier = hasActiveTier && (tier === 'spotlight' || tier === 'spotlight_ext');
   const hasActiveUrgent =
     (hasActiveTier && (tier === 'urgent' || tier === 'spotlight_ext')) ||
@@ -198,7 +198,8 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
 export function getPendingBoostVerification(listingId) {
   if (typeof sessionStorage === 'undefined' || !listingId) return null;
   try {
-    const raw = safeStorageGet(sessionStorage, PENDING_BOOST_STORAGE_KEY);
+    const key = `${PENDING_BOOST_STORAGE_KEY_PREFIX}${String(listingId)}`;
+    const raw = safeStorageGet(sessionStorage, key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || String(parsed.listingId) !== String(listingId) || !parsed.razorpay_payment_id) {
@@ -206,7 +207,7 @@ export function getPendingBoostVerification(listingId) {
     }
     // Expire pending proof after 2 hours
     if (parsed.savedAt && Date.now() - parsed.savedAt > 2 * 60 * 60 * 1000) {
-      safeStorageRemove(sessionStorage, PENDING_BOOST_STORAGE_KEY);
+      safeStorageRemove(sessionStorage, key);
       return null;
     }
     return parsed;
@@ -217,19 +218,13 @@ export function getPendingBoostVerification(listingId) {
 
 export function savePendingBoostVerification(payload) {
   if (typeof sessionStorage === 'undefined' || !payload?.listingId || !payload?.razorpay_payment_id) return;
-  safeStorageSet(sessionStorage, PENDING_BOOST_STORAGE_KEY, JSON.stringify({ ...payload, savedAt: Date.now() }));
+  const key = `${PENDING_BOOST_STORAGE_KEY_PREFIX}${String(payload.listingId)}`;
+  safeStorageSet(sessionStorage, key, JSON.stringify({ ...payload, savedAt: Date.now() }));
 }
 
 export function clearPendingBoostVerification(listingId = null) {
-  if (typeof sessionStorage === 'undefined') return;
-  if (!listingId) {
-    safeStorageRemove(sessionStorage, PENDING_BOOST_STORAGE_KEY);
-    return;
-  }
-  const existing = getPendingBoostVerification(listingId);
-  if (existing) {
-    safeStorageRemove(sessionStorage, PENDING_BOOST_STORAGE_KEY);
-  }
+  if (typeof sessionStorage === 'undefined' || !listingId) return;
+  safeStorageRemove(sessionStorage, `${PENDING_BOOST_STORAGE_KEY_PREFIX}${String(listingId)}`);
 }
 
 /**
