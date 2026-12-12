@@ -31,18 +31,18 @@ export function getPersistedOpenBoostListingId() {
 const PLAN_ROW_META = {
   urgent: {
     label: 'Urgent',
-    shortBenefit: 'Blue border & Urgent tag in Browse',
-    benefit: 'Blue animated border & Urgent tag in Browse.',
+    shortBenefit: 'Stand out to attract more buyers · Found under Urgent sort',
+    benefit: 'Blue animated border & Urgent tag help your item stand out and convert faster. Easily seen under Urgent sorting.',
   },
   spotlight: {
     label: 'Spotlight',
-    shortBenefit: 'Golden card · Home rotates every 5m if 6+ active',
-    benefit: 'Featured on the homepage with golden card styling. If more than 6 Spotlights are active, homepage spots rotate every 5 minutes. All listings follow the same Browse ranking.',
+    shortBenefit: 'Sells most · Gold card, Home feature (5m if 6+) & Spotlight sort',
+    benefit: 'Most popular — golden card & title animation on Home and Browse. Rotates every 5m if 6+ active, and easily seen under Spotlight sorting.',
   },
   spotlight_ext: {
     label: 'Spotlight Extended',
-    shortBenefit: 'All Spotlight benefits for 2 extra days',
-    benefit: 'All Spotlight benefits for 2 extra days.',
+    shortBenefit: 'All Spotlight features & golden styling for 5 full days',
+    benefit: 'All Spotlight features (Home rotation, golden card & title animation, Spotlight sorting) extended to 5 full days.',
   },
 };
 
@@ -544,31 +544,29 @@ export default function BoostListingModal({
                               : 'bg-[#171914] border-white/10 hover:border-white/25'
                         }`}
                       >
-                        <div className="flex items-start gap-2.5 sm:gap-3">
-                          {/* Radio Indicator */}
-                          <span
-                            className={`mt-1 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                              selected
-                                ? isUrgentPlan
-                                  ? 'border-[#60A5FA]'
-                                  : 'border-amber-400'
-                                : 'border-white/30'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            {selected && (
+                        <div className="space-y-1">
+                          {/* Top Row: Radio + Icon + Name on left, Price & Duration on right */}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               <span
-                                className={`w-2 h-2 rounded-full ${
-                                  isUrgentPlan ? 'bg-[#60A5FA]' : 'bg-amber-400'
+                                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                                  selected
+                                    ? isUrgentPlan
+                                      ? 'border-[#60A5FA]'
+                                      : 'border-amber-400'
+                                    : 'border-white/30'
                                 }`}
-                              />
-                            )}
-                          </span>
-
-                          {/* Name & One Short Benefit */}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-medium text-[#F7F7F5]">
+                                aria-hidden="true"
+                              >
+                                {selected && (
+                                  <span
+                                    className={`w-2 h-2 rounded-full ${
+                                      isUrgentPlan ? 'bg-[#60A5FA]' : 'bg-amber-400'
+                                    }`}
+                                  />
+                                )}
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-medium text-[#F7F7F5] min-w-0">
                                 {isUrgentPlan ? (
                                   <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" className="text-[#60A5FA] shrink-0" aria-hidden="true">
                                     <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
@@ -578,38 +576,38 @@ export default function BoostListingModal({
                                     <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" />
                                   </svg>
                                 )}
-                                <span>{rowMeta.label}</span>
+                                <span className="truncate">{rowMeta.label}</span>
                               </span>
                               {rowUnavailable && (
-                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-500/15 text-red-300 border border-red-400/35">
+                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-500/15 text-red-300 border border-red-400/35 shrink-0">
                                   Unavailable
                                 </span>
                               )}
                             </div>
-                            <p className={`text-[11px] sm:text-xs text-white/60 leading-snug mt-0.5 ${isUrgentPlan ? 'truncate' : ''}`}>
-                              <span className="sm:hidden">{rowMeta.shortBenefit}</span>
-                              <span className="hidden sm:inline">{rowMeta.benefit}</span>
-                            </p>
-                            {rowUnavailable && (
-                              <p className="text-[11px] text-red-300 mt-1 leading-snug">
-                                {isUnavailableListing
-                                  ? 'Only available listings can be boosted.'
-                                  : planAvail?.reason || `All ${plan.slotCap} spots in ${listing.category || 'this category'} are filled.`}
-                                {!isUnavailableListing && planAvail?.nextAvailableAt && (
-                                  <span className="text-white/75">
-                                    {' '}Next opens {formatDateTime(planAvail.nextAvailableAt)}.
-                                  </span>
-                                )}
-                              </p>
-                            )}
-                          </div>
 
-                          {/* Right-Aligned Price & Duration */}
-                          <div className="text-right shrink-0 pl-2">
-                            <p className="text-xs sm:text-sm font-semibold leading-none tabular-nums text-[#F7F7F5] whitespace-nowrap">
+                            <p className="text-xs sm:text-sm font-semibold leading-none tabular-nums text-[#F7F7F5] whitespace-nowrap shrink-0">
                               ₹{plan.priceInr} · <span className="font-normal text-white/60">{plan.durationLabel}</span>
                             </p>
                           </div>
+
+                          {/* Full-Width Description (uses full width including space below price) */}
+                          <p className="pl-6 text-[11px] sm:text-xs text-white/65 leading-snug">
+                            <span className="sm:hidden">{rowMeta.shortBenefit}</span>
+                            <span className="hidden sm:inline">{rowMeta.benefit}</span>
+                          </p>
+
+                          {rowUnavailable && (
+                            <p className="pl-6 text-[11px] text-red-300 leading-snug">
+                              {isUnavailableListing
+                                ? 'Only available listings can be boosted.'
+                                : planAvail?.reason || `All ${plan.slotCap} spots in ${listing.category || 'this category'} are filled.`}
+                              {!isUnavailableListing && planAvail?.nextAvailableAt && (
+                                <span className="text-white/75">
+                                  {' '}Next opens {formatDateTime(planAvail.nextAvailableAt)}.
+                                </span>
+                              )}
+                            </p>
+                          )}
                         </div>
                       </button>
                     );

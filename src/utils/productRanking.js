@@ -27,6 +27,8 @@ function hashString32(input) {
 export const SORT_OPTIONS = [
   { value: 'recommended', label: 'Recommended' },
   { value: 'recent', label: 'Newly Listed' },
+  { value: 'urgent', label: 'Urgent' },
+  { value: 'spotlight', label: 'Spotlight' },
   { value: 'price-asc', label: 'Price: Low to High' },
   { value: 'price-desc', label: 'Price: High to Low' },
 ];
@@ -231,6 +233,29 @@ export function sortProducts(
     return cleanProducts.slice().sort((a, b) => {
       const availOrder = compareAvailabilityFirst(a, b);
       if (availOrder !== 0) return availOrder;
+
+      const dateA = a.created_at || a.createdAt || a.listedDate;
+      const dateB = b.created_at || b.createdAt || b.listedDate;
+      const timeA = dateA ? new Date(dateA).getTime() : 0;
+      const timeB = dateB ? new Date(dateB).getTime() : 0;
+      const safeTimeA = !isNaN(timeA) ? timeA : 0;
+      const safeTimeB = !isNaN(timeB) ? timeB : 0;
+      if (safeTimeB !== safeTimeA) return safeTimeB - safeTimeA;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+  }
+
+  if (sortBy === 'urgent' || sortBy === 'spotlight') {
+    const nowMs = Date.now();
+    return cleanProducts.slice().sort((a, b) => {
+      const availOrder = compareAvailabilityFirst(a, b);
+      if (availOrder !== 0) return availOrder;
+
+      const infoA = getActiveBoostInfo(a, nowMs);
+      const infoB = getActiveBoostInfo(b, nowMs);
+      const matchA = sortBy === 'urgent' ? Boolean(infoA.isActive && infoA.hasActiveUrgent) : Boolean(infoA.isActive && infoA.isSpotlight);
+      const matchB = sortBy === 'urgent' ? Boolean(infoB.isActive && infoB.hasActiveUrgent) : Boolean(infoB.isActive && infoB.isSpotlight);
+      if (matchA !== matchB) return matchA ? -1 : 1;
 
       const dateA = a.created_at || a.createdAt || a.listedDate;
       const dateB = b.created_at || b.createdAt || b.listedDate;
