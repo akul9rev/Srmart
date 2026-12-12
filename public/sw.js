@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v419';
+const CACHE_NAME = 'srmart-cache-v420';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -526,7 +526,7 @@ self.addEventListener('notificationclick', (event) => {
                 type: 'OPEN_CHAT_FROM_PUSH',
                 conversationId,
               });
-            } else if (targetUrl && targetUrl.startsWith('/') && typeof client.navigate === 'function') {
+            } else if (typeof targetUrl === 'string' && targetUrl.startsWith('/') && !targetUrl.startsWith('//') && typeof client.navigate === 'function') {
               await client.navigate(targetUrl).catch(() => { });
             }
             return;
@@ -537,7 +537,8 @@ self.addEventListener('notificationclick', (event) => {
       }
 
       if (self.clients.openWindow) {
-        await self.clients.openWindow(targetUrl);
+        const safeUrl = typeof targetUrl === 'string' && targetUrl.startsWith('/') && !targetUrl.startsWith('//') ? targetUrl : '/';
+        await self.clients.openWindow(safeUrl);
       }
     })()
   );

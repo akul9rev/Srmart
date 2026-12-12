@@ -36,16 +36,13 @@ export async function onRequest(context) {
   const cache = caches.default;
   const canonicalUrl = `${url.origin}/api/feed-pulse`;
   const cacheKey = new Request(canonicalUrl, { method: 'GET' });
-  const bypassCache = request.headers.get('cache-control')?.includes('no-cache');
 
-  if (!bypassCache) {
-    try {
-      const cached = await cache.match(cacheKey);
-      if (cached) {
-        return request.method === 'HEAD' ? new Response(null, { status: cached.status, headers: cached.headers }) : cached;
-      }
-    } catch (e) {}
-  }
+  try {
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      return request.method === 'HEAD' ? new Response(null, { status: cached.status, headers: cached.headers }) : cached;
+    }
+  } catch (e) {}
 
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';

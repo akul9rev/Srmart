@@ -1102,25 +1102,30 @@ export const listingService = {
           throw new Error('One of your selected photos could not be read. Please remove and re-select it.');
         }
       } else if (typeof item === 'string' && item.startsWith('data:image')) {
+        const mimeMatch = item.match(/^data:(image\/(?:jpeg|jpg|png|webp|gif));base64,/i);
+        if (!mimeMatch) {
+          throw new Error('Unsupported image format. Please upload JPEG, PNG, or WebP photos.');
+        }
+        const safeMime = mimeMatch[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : mimeMatch[1].toLowerCase();
         // Convert Base64 dataUrl directly to File blob without re-compressing (eliminates multi-pass quality loss!)
         try {
           const res = await fetch(item);
           const blob = await res.blob();
-          if (!blob || blob.size === 0) throw new Error('Empty blob from fetch');
-          fileToUpload = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: blob.type || 'image/webp' });
+          if (!blob || blob.size === 0 || blob.size > 5 * 1024 * 1024) throw new Error('Invalid blob size');
+          fileToUpload = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: safeMime });
         } catch (fetchErr) {
           // Manual base64 decode fallback (handles mobile browsers where fetch(dataUrl) fails)
           try {
-            const [header, b64] = item.split(',');
-            const mime = (header.match(/:(.*?);/) || [])[1] || 'image/webp';
+            const [, b64] = item.split(',');
+            if (!b64 || b64.length > 7 * 1024 * 1024) throw new Error('Image too large');
             const binary = atob(b64);
             const arr = new Uint8Array(binary.length);
             for (let j = 0; j < binary.length; j++) arr[j] = binary.charCodeAt(j);
-            const blob = new Blob([arr], { type: mime });
-            if (!blob || blob.size === 0) throw new Error('Empty decoded blob');
-            fileToUpload = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: mime });
+            const blob = new Blob([arr], { type: safeMime });
+            if (!blob || blob.size === 0 || blob.size > 5 * 1024 * 1024) throw new Error('Invalid decoded blob');
+            fileToUpload = new File([blob], `photo_${Date.now()}_${i}.webp`, { type: safeMime });
           } catch (decodeErr) {
-            throw new Error('One of your selected photos appears damaged. Please remove and re-upload it.');
+            throw new Error('One of your selected photos appears damaged or too large. Please remove and re-upload it.');
           }
         }
       }

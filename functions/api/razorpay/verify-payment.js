@@ -20,6 +20,7 @@ function resolveCorsOrigin(request) {
     const parsed = new URL(reqOrigin);
     const reqUrl = new URL(request.url);
     const host = parsed.hostname.toLowerCase();
+    const isLocalReq = reqUrl.hostname === 'localhost' || reqUrl.hostname === '127.0.0.1';
     if (
       parsed.origin === reqUrl.origin ||
       host === 'srmart.pages.dev' ||
@@ -27,8 +28,7 @@ function resolveCorsOrigin(request) {
       host.endsWith('.srmart.pages.dev') ||
       host === 'parsewave.ai' ||
       host.endsWith('.parsewave.ai') ||
-      host === 'localhost' ||
-      host === '127.0.0.1'
+      (isLocalReq && (host === 'localhost' || host === '127.0.0.1'))
     ) {
       return parsed.origin;
     }

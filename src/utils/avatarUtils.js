@@ -34,5 +34,23 @@ export function sanitizeAvatar(url) {
   if (!clean || isGoogleAvatar(clean) || clean.startsWith('data:') || clean.length > 2048) {
     return null;
   }
-  return clean;
+  if (clean.startsWith('/') && !clean.startsWith('//')) {
+    return clean;
+  }
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase();
+    const isTrusted =
+      host.endsWith('.supabase.co') ||
+      host === 'srmart.pages.dev' ||
+      host.endsWith('.srmart.pages.dev') ||
+      host === 'parsewave.ai' ||
+      host.endsWith('.parsewave.ai') ||
+      host === 'images.unsplash.com' ||
+      host.endsWith('.cloudinary.com');
+    return isTrusted ? clean : null;
+  } catch {
+    return null;
+  }
 }

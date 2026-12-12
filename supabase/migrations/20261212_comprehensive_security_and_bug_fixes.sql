@@ -102,9 +102,12 @@ BEGIN
     RAISE EXCEPTION 'Buyer and seller cannot be the same user.';
   END IF;
 
-  SELECT seller_id INTO actual_seller_id FROM public.listings WHERE id = NEW.listing_id;
+  SELECT seller_id INTO actual_seller_id
+  FROM public.listings
+  WHERE id = NEW.listing_id
+    AND status = 'available';
   IF actual_seller_id IS NULL THEN
-    RAISE EXCEPTION 'Listing does not exist.';
+    RAISE EXCEPTION 'Listing does not exist or is no longer available.';
   END IF;
 
   IF NEW.seller_id <> actual_seller_id THEN
@@ -463,8 +466,13 @@ BEGIN
 
   IF NEW.status = 'sold' AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'sold') THEN
     IF NOT v_is_service THEN
-      NEW.sold_at := COALESCE(OLD.sold_at, NOW());
-      NEW.auto_delete_at := COALESCE(OLD.auto_delete_at, NEW.sold_at + INTERVAL '7 days');
+      IF TG_OP = 'INSERT' THEN
+        NEW.sold_at := NOW();
+        NEW.auto_delete_at := NEW.sold_at + INTERVAL '7 days';
+      ELSE
+        NEW.sold_at := COALESCE(OLD.sold_at, NOW());
+        NEW.auto_delete_at := COALESCE(OLD.auto_delete_at, NEW.sold_at + INTERVAL '7 days');
+      END IF;
     ELSE
       IF NEW.sold_at IS NULL THEN NEW.sold_at := NOW(); END IF;
       IF NEW.auto_delete_at IS NULL THEN NEW.auto_delete_at := NEW.sold_at + INTERVAL '7 days'; END IF;
@@ -663,7 +671,7 @@ BEGIN
     OR NEW.pickup_point IS DISTINCT FROM OLD.pickup_point
     OR NEW.item_title IS DISTINCT FROM OLD.item_title
   );
-  v_is_reproposal := (OLD.status IN ('confirmed', 'cancelled') AND NEW.status = 'proposed' AND NEW.proposed_by = auth.uid());
+  v_is_reproposal := (OLD.status IN ('confirmed', 'cancelled') AND NEW.status = 'proposed');
 
   IF v_terms_changed OR v_is_reproposal THEN
     -- Proposing new terms or restarting a meetup resets counterparty acceptance
@@ -766,8 +774,8 @@ DECLARE
   v_oldest TIMESTAMPTZ;
   v_minutes_left INT := 0;
 BEGIN
-  IF v_clean_email IS NULL OR length(v_clean_email) = 0 THEN
-    RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
+  IF v_clean_email IS NULL OR length(v_clean_email) = 0 OR char_length(v_clean_email) > 254 THEN
+    RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Valid email is required.');
   END IF;
 
   SELECT count(*), min(requested_at)
@@ -810,8 +818,8 @@ DECLARE
   v_oldest TIMESTAMPTZ;
   v_minutes_left INT := 0;
 BEGIN
-  IF v_clean_email IS NULL OR length(v_clean_email) = 0 THEN
-    RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
+  IF v_clean_email IS NULL OR length(v_clean_email) = 0 OR char_length(v_clean_email) > 254 THEN
+    RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Valid email is required.');
   END IF;
 
   PERFORM pg_advisory_xact_lock(hashtext('email_rl:' || v_clean_email || ':' || v_type));
@@ -870,10 +878,48 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
--- 11. push_subscriptions HTTPS endpoint enforcement
+-- 11. push_subscriptions HTTPS endpoint enforcement & bounded TEXT constraints
 DELETE FROM public.push_subscriptions WHERE endpoint IS NULL OR endpoint !~ '^https://';
 ALTER TABLE public.push_subscriptions DROP CONSTRAINT IF EXISTS chk_push_subscriptions_https_endpoint;
 ALTER TABLE public.push_subscriptions ADD CONSTRAINT chk_push_subscriptions_https_endpoint CHECK (endpoint ~ '^https://');
+ALTER TABLE public.push_subscriptions DROP CONSTRAINT IF EXISTS chk_push_subscriptions_lengths;
+ALTER TABLE public.push_subscriptions ADD CONSTRAINT chk_push_subscriptions_lengths CHECK (
+  char_length(endpoint) <= 2048
+  AND char_length(p256dh) <= 512
+  AND char_length(auth) <= 512
+  AND (user_agent IS NULL OR char_length(user_agent) <= 512)
+);
+
+ALTER TABLE public.conversations DROP CONSTRAINT IF EXISTS chk_conversations_last_message_length;
+ALTER TABLE public.conversations ADD CONSTRAINT chk_conversations_last_message_length CHECK (
+  last_message IS NULL OR char_length(last_message) <= 2000
+);
+
+DO $$
+BEGIN
+  IF to_regclass('public.email_rate_limits') IS NOT NULL THEN
+    ALTER TABLE public.email_rate_limits DROP CONSTRAINT IF EXISTS chk_email_rate_limits_email_length;
+    ALTER TABLE public.email_rate_limits ADD CONSTRAINT chk_email_rate_limits_email_length CHECK (char_length(email) <= 254);
+  END IF;
+  IF to_regclass('public.auth_rate_limits') IS NOT NULL THEN
+    ALTER TABLE public.auth_rate_limits DROP CONSTRAINT IF EXISTS chk_auth_rate_limits_lengths;
+    ALTER TABLE public.auth_rate_limits ADD CONSTRAINT chk_auth_rate_limits_lengths CHECK (
+      (email IS NULL OR char_length(email) <= 254)
+      AND (ip_address IS NULL OR char_length(ip_address) <= 64)
+    );
+  END IF;
+  IF to_regclass('public.saved_searches') IS NOT NULL THEN
+    ALTER TABLE public.saved_searches DROP CONSTRAINT IF EXISTS chk_saved_searches_lengths;
+    ALTER TABLE public.saved_searches ADD CONSTRAINT chk_saved_searches_lengths CHECK (
+      (query IS NULL OR char_length(query) <= 200)
+      AND (category IS NULL OR char_length(category) <= 100)
+    );
+  END IF;
+  IF to_regprocedure('public.get_my_private_profile()') IS NOT NULL THEN
+    REVOKE ALL ON FUNCTION public.get_my_private_profile() FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.get_my_private_profile() TO authenticated;
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_profiles_suspended_only
   ON public.profiles (id)

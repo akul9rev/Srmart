@@ -110,7 +110,7 @@ export async function onRequestPost(context) {
     const [msgRes, meetupRes, spamRes, profileRes, subsRes] = await Promise.all([
       UUID_REGEX.test(messageId)
         ? fetchWithTimeout(
-            `${supabaseHost}/rest/v1/messages?select=id,sender_id,text&id=eq.${messageId}&conversation_id=eq.${conversationId}&limit=1`,
+            `${supabaseHost}/rest/v1/messages?select=id,sender_id,text,created_at&id=eq.${messageId}&conversation_id=eq.${conversationId}&limit=1`,
             {
               method: 'GET',
               headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -175,6 +175,10 @@ export async function onRequestPost(context) {
       if (String(msgRow.sender_id || '').toLowerCase() !== callerId) {
         return jsonResponse({ error: 'Forbidden message reference' }, 403);
       }
+      const msgAgeMs = msgRow.created_at ? Date.now() - new Date(msgRow.created_at).getTime() : Infinity;
+      if (!Number.isFinite(msgAgeMs) || msgAgeMs > 5 * 60 * 1000) {
+        return jsonResponse({ error: 'Message notification window expired' }, 400);
+      }
       messageText = msgRow.text || fallbackSnippet;
     } else if (isMeetupEvent) {
       const mRows = meetupRes?.ok ? await meetupRes.json().catch(() => []) : [];
@@ -215,7 +219,7 @@ export async function onRequestPost(context) {
           lid: conv.listing_id,
           sid: conv.seller_id,
           bid: conv.buyer_id,
-          exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+          exp: Math.floor(Date.now() / 1000) + 2 * 3600,
         },
         actionSecret
       );

@@ -11,6 +11,7 @@ function resolveCorsOrigin(request) {
     const parsed = new URL(reqOrigin);
     const reqUrl = new URL(request.url);
     const host = parsed.hostname.toLowerCase();
+    const isLocalReq = reqUrl.hostname === 'localhost' || reqUrl.hostname === '127.0.0.1';
     if (
       parsed.origin === reqUrl.origin ||
       host === 'srmart.pages.dev' ||
@@ -18,8 +19,7 @@ function resolveCorsOrigin(request) {
       host.endsWith('.srmart.pages.dev') ||
       host === 'parsewave.ai' ||
       host.endsWith('.parsewave.ai') ||
-      host === 'localhost' ||
-      host === '127.0.0.1'
+      (isLocalReq && (host === 'localhost' || host === '127.0.0.1'))
     ) {
       return parsed.origin;
     }
@@ -161,9 +161,18 @@ export async function onRequest(context) {
     return respond({ allowed: true, skipped: 'GEMINI_API_KEY not configured' });
   }
 
+  const contentLength = Number(request.headers.get('Content-Length') || 0);
+  if (contentLength > 6 * 1024 * 1024) {
+    return respond({ error: 'Payload too large' }, 413);
+  }
+
   let body;
   try {
-    body = await request.json();
+    const rawBody = await request.text();
+    if (rawBody.length > 6 * 1024 * 1024) {
+      return respond({ error: 'Payload too large' }, 413);
+    }
+    body = JSON.parse(rawBody);
   } catch {
     return respond({ error: 'Invalid JSON body' }, 400);
   }
