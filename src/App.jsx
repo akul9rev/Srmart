@@ -164,6 +164,9 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       routeImporters.browse().catch(() => {});
       routeImporters.chatDrawer().catch(() => {});
     };
+    if (window.location.search.includes('openChat=')) {
+      routeImporters.chatDrawer().catch(() => {});
+    }
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(warm, { timeout: 2500 });
       return () => window.cancelIdleCallback(id);

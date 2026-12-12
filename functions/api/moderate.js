@@ -222,7 +222,11 @@ export async function onRequest(context) {
       return jsonResponse({ allowed: true, fallback: true });
     }
 
-    const verdict = JSON.parse(rawText);
+    const cleanJsonText = String(rawText)
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '');
+    const verdict = JSON.parse(cleanJsonText);
     if (verdict && verdict.allowed === false) {
       return jsonResponse({
         allowed: false,

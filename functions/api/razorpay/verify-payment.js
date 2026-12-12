@@ -326,7 +326,7 @@ export async function onRequest(context) {
         const isWithinRecoveryWindow = Number.isFinite(paidAtMs) && (nowMs - paidAtMs) <= 10 * 60 * 1000;
         if (!isWithinRecoveryWindow || existingIsActiveFromOrder) {
           context.waitUntil?.(evictListingEdgeCache(order.listing_id, existingListing?.slug));
-          return jsonResponse({
+          return respond({
             verified: true,
             alreadyVerified: true,
             listingId: order.listing_id,
@@ -335,7 +335,7 @@ export async function onRequest(context) {
           });
         }
         if (existingListing && existingListing.status !== 'available') {
-          return jsonResponse({ error: 'Only available listings can be boosted' }, 409);
+          return respond({ error: 'Only available listings can be boosted' }, 409);
         }
         const repairUntilIso = new Date(nowMs + plan.durationHours * 60 * 60 * 1000).toISOString();
         const repairRes = await fetchWithTimeout(
@@ -356,11 +356,11 @@ export async function onRequest(context) {
           }
         );
         if (!repairRes.ok) {
-          return jsonResponse({ error: 'Failed to activate boost on listing' }, 502);
+          return respond({ error: 'Failed to activate boost on listing' }, 502);
         }
         const repairedRows = await repairRes.json().catch(() => []);
         context.waitUntil?.(evictListingEdgeCache(order.listing_id, repairedRows?.[0]?.slug));
-        return jsonResponse({
+        return respond({
           verified: true,
           repaired: true,
           listingId: order.listing_id,
@@ -368,10 +368,10 @@ export async function onRequest(context) {
           boostedUntil: repairUntilIso,
         });
       }
-      return jsonResponse({ error: 'Order has already been paid' }, 409);
+      return respond({ error: 'Order has already been paid' }, 409);
     }
     if (order.status !== 'pending') {
-      return jsonResponse({ error: 'Order is not eligible for verification' }, 409);
+      return respond({ error: 'Order is not eligible for verification' }, 409);
     }
 
     let baseBoostMs = nowMs;
@@ -380,12 +380,12 @@ export async function onRequest(context) {
       { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
     );
     if (!existingRes.ok) {
-      return jsonResponse({ error: 'Failed to verify listing status' }, 502);
+      return respond({ error: 'Failed to verify listing status' }, 502);
     }
     const existingRows = await existingRes.json().catch(() => []);
     const cur = existingRows?.[0];
     if (!cur || cur.status !== 'available') {
-      return jsonResponse({ error: 'Only available listings can be boosted' }, 409);
+      return respond({ error: 'Only available listings can be boosted' }, 409);
     }
     const curTier = String(cur.boost_tier || '').toLowerCase();
     const isSpotlightFamily = (id) => id === 'spotlight' || id === 'spotlight_ext';
@@ -417,11 +417,11 @@ export async function onRequest(context) {
       }
     );
     if (!orderPatchRes.ok) {
-      return jsonResponse({ error: 'Failed to update order status' }, 502);
+      return respond({ error: 'Failed to update order status' }, 502);
     }
     const patchedOrders = await orderPatchRes.json().catch(() => []);
     if (!Array.isArray(patchedOrders) || patchedOrders.length === 0) {
-      return jsonResponse({ error: 'Order was already processed' }, 409);
+      return respond({ error: 'Order was already processed' }, 409);
     }
 
     // 3. Activate boost on the listing owned by the authenticated user
@@ -444,16 +444,16 @@ export async function onRequest(context) {
     );
 
     if (!updateRes.ok) {
-      return jsonResponse({ error: 'Failed to activate boost on listing. Retrying verification will repair it.' }, 502);
+      return respond({ error: 'Failed to activate boost on listing. Retrying verification will repair it.' }, 502);
     }
     const updatedListings = await updateRes.json().catch(() => []);
     if (!Array.isArray(updatedListings) || updatedListings.length === 0) {
-      return jsonResponse({ error: 'Listing not found, unavailable, or unauthorized' }, 404);
+      return respond({ error: 'Listing not found, unavailable, or unauthorized' }, 404);
     }
 
     context.waitUntil?.(evictListingEdgeCache(order.listing_id, updatedListings[0]?.slug));
 
-    return jsonResponse({
+    return respond({
       verified: true,
       listingId: order.listing_id,
       boostTier: plan.id,
@@ -461,7 +461,7 @@ export async function onRequest(context) {
     });
   } catch (err) {
     const isTimeout = err?.name === 'AbortError';
-    return jsonResponse(
+    return respond(
       { error: isTimeout ? 'Verification timed out. Tap Retry Verification instead of paying again.' : 'Unable to verify payment right now.' },
       isTimeout ? 504 : 502
     );
