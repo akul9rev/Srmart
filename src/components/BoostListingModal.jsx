@@ -510,6 +510,7 @@ export default function BoostListingModal({
                   {PLAN_ORDER.map((planKey) => {
                     const plan = BOOST_PLANS[planKey];
                     const rowMeta = PLAN_ROW_META[planKey];
+                    const isUrgentPlan = plan.id === 'urgent';
                     const selected = selectedPlanId === plan.id;
                     const planAvail = availability?.[plan.id] || null;
                     const rowUnavailable = isUnavailableListing || Boolean(planAvail && planAvail.available === false);
@@ -526,13 +527,17 @@ export default function BoostListingModal({
                           if (errorMsg) setErrorMsg('');
                           if (cancelNotice) setCancelNotice('');
                         }}
-                        className={`w-full text-left rounded-xl px-3 py-2 sm:px-4 sm:py-3 border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100] ${
+                        className={`w-full text-left rounded-xl px-3 py-2 sm:px-4 sm:py-3 border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 ${
+                          isUrgentPlan ? 'focus-visible:ring-[#60A5FA]' : 'focus-visible:ring-amber-400'
+                        } ${
                           rowUnavailable
                             ? selected
                               ? 'bg-[#171914]/70 border-red-400/50 opacity-85'
                               : 'bg-[#141612] border-white/10 opacity-60 hover:opacity-85'
                             : selected
-                              ? 'bg-[#70D100]/[0.08] border-[#70D100]'
+                              ? isUrgentPlan
+                                ? 'bg-[#60A5FA]/[0.10] border-[#60A5FA] shadow-[0_0_18px_rgba(96,165,250,0.18)]'
+                                : 'bg-amber-400/[0.08] border-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.14)]'
                               : 'bg-[#171914] border-white/10 hover:border-white/25'
                         }`}
                       >
@@ -540,18 +545,39 @@ export default function BoostListingModal({
                           {/* Radio Indicator */}
                           <span
                             className={`mt-1 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                              selected ? 'border-[#70D100]' : 'border-white/30'
+                              selected
+                                ? isUrgentPlan
+                                  ? 'border-[#60A5FA]'
+                                  : 'border-amber-400'
+                                : 'border-white/30'
                             }`}
                             aria-hidden="true"
                           >
-                            {selected && <span className="w-2 h-2 rounded-full bg-[#70D100]" />}
+                            {selected && (
+                              <span
+                                className={`w-2 h-2 rounded-full ${
+                                  isUrgentPlan ? 'bg-[#60A5FA]' : 'bg-amber-400'
+                                }`}
+                              />
+                            )}
                           </span>
 
                           {/* Name & One Short Benefit */}
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[13px] sm:text-sm font-medium text-[#F7F7F5]">
-                                <span aria-hidden="true" className="mr-1">{rowMeta.icon}</span>
+                              <span
+                                className={`text-[13px] sm:text-sm font-medium ${
+                                  isUrgentPlan
+                                    ? selected ? 'text-[#93C5FD]' : 'text-[#60A5FA]'
+                                    : selected ? 'text-amber-200' : 'text-[#F7F7F5]'
+                                }`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={`mr-1 ${isUrgentPlan ? 'text-[#60A5FA]' : 'text-amber-400'}`}
+                                >
+                                  {rowMeta.icon}
+                                </span>
                                 {rowMeta.label}
                               </span>
                               {rowUnavailable && (
@@ -803,23 +829,72 @@ export default function BoostListingModal({
                           </span>
                         </div>
 
-                        {/* Layer 2: Subtle golden visual distinction in Browse */}
-                        <div className="absolute inset-0 rounded-lg sm:rounded-xl bg-[#19160e] border border-amber-400/60 shadow-[inset_0_0_12px_rgba(245,158,11,0.18)] p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-browse-layer">
-                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-300 to-amber-500 text-black text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none">
+                        {/* Layer 2: Golden Spotlight card in Browse (matches real card orbiting border, diagonal sheen & gold title) */}
+                        <div className="absolute inset-0 overflow-hidden rounded-lg sm:rounded-xl bg-[#1a160d] border-2 border-amber-400/65 shadow-[0_6px_18px_rgba(245,158,11,0.34)] p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-browse-layer">
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-spotlight-orbit"
+                            style={{
+                              background:
+                                'conic-gradient(from 0deg, rgba(245,158,11,0.22) 0deg 185deg, #D97706 230deg, #FBBF24 290deg, #FDE68A 334deg, #FFFBEB 350deg, #F59E0B 358deg, rgba(245,158,11,0.22) 360deg)',
+                            }}
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-[#1a160d] z-[1]"
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-[2px] overflow-hidden rounded-[6px] sm:rounded-[9px] z-[15] mix-blend-screen"
+                          >
+                            <div
+                              className="absolute -inset-[65%] w-[85%] h-[250%] animate-spotlight-card-sweep"
+                              style={{
+                                background:
+                                  'linear-gradient(90deg, transparent 0%, rgba(251,191,36,0.03) 30%, rgba(255,251,235,0.13) 50%, rgba(251,191,36,0.03) 70%, transparent 100%)',
+                              }}
+                            />
+                          </div>
+                          <span className="relative z-20 overflow-hidden inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black text-[7px] sm:text-[8.5px] font-bold uppercase tracking-wider leading-none shadow-sm">
+                            <span className="pointer-events-none absolute inset-y-0 w-5 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-spotlight-beam" />
                             Spotlight
                           </span>
-                          <span className="text-[9.5px] sm:text-[11px] font-medium text-amber-100 truncate">
+                          <span className="relative z-10 text-[9.5px] sm:text-[11px] font-semibold truncate animate-spotlight-title">
                             {previewTitle}
                           </span>
                         </div>
 
-                        {/* Layer 3: Radiant Golden Spotlight Hero Card rotating in Home slot */}
-                        <div className="absolute inset-0 overflow-hidden rounded-lg sm:rounded-xl bg-gradient-to-br from-[#2b2209] via-[#1c170a] to-[#13110b] border border-amber-400 shadow-[0_4px_18px_rgba(245,158,11,0.45),inset_0_0_18px_rgba(251,191,36,0.35)] p-1 sm:p-2 flex flex-col justify-between animate-spotlight-hero-layer">
-                          <span className="pointer-events-none absolute inset-y-0 w-9 bg-gradient-to-r from-transparent via-amber-200/55 to-transparent animate-spotlight-beam" />
-                          <span className="inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 text-black text-[7px] sm:text-[8.5px] font-extrabold uppercase tracking-wider leading-none shadow-sm">
+                        {/* Layer 3: Radiant Golden Spotlight Card rotating in Home slot (matches real card animation) */}
+                        <div className="absolute inset-0 overflow-hidden rounded-lg sm:rounded-xl bg-[#1a160d] border-2 border-amber-400/75 shadow-[0_6px_20px_rgba(245,158,11,0.42)] p-1.5 sm:p-2 flex flex-col justify-between animate-spotlight-hero-layer">
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-spotlight-orbit"
+                            style={{
+                              background:
+                                'conic-gradient(from 0deg, rgba(245,158,11,0.22) 0deg 185deg, #D97706 230deg, #FBBF24 290deg, #FDE68A 334deg, #FFFBEB 350deg, #F59E0B 358deg, rgba(245,158,11,0.22) 360deg)',
+                            }}
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-[#1a160d] z-[1]"
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-[2px] overflow-hidden rounded-[6px] sm:rounded-[9px] z-[15] mix-blend-screen"
+                          >
+                            <div
+                              className="absolute -inset-[65%] w-[85%] h-[250%] animate-spotlight-card-sweep"
+                              style={{
+                                background:
+                                  'linear-gradient(90deg, transparent 0%, rgba(251,191,36,0.03) 30%, rgba(255,251,235,0.13) 50%, rgba(251,191,36,0.03) 70%, transparent 100%)',
+                              }}
+                            />
+                          </div>
+                          <span className="relative z-20 overflow-hidden inline-block w-fit px-1 sm:px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black text-[7px] sm:text-[8.5px] font-extrabold uppercase tracking-wider leading-none shadow-sm">
+                            <span className="pointer-events-none absolute inset-y-0 w-5 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-spotlight-beam" />
                             Spotlight
                           </span>
-                          <span className="text-[9.5px] sm:text-[11px] font-semibold text-amber-50 truncate">
+                          <span className="relative z-10 text-[9.5px] sm:text-[11px] font-semibold truncate animate-spotlight-title">
                             {previewTitle}
                           </span>
                         </div>
