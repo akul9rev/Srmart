@@ -3949,11 +3949,12 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => {
     if (!currentUser?.id || !isSupabaseConfigured) return;
 
-    // Single entry point for incoming-chat alerts (chime only, no toast notification), deduped because the
+    // Single entry point for incoming-chat alerts (in-app toast notification), deduped because the
     // websocket broadcast AND the DB notification row both arrive for the same message.
-    const notifyIncomingChat = (convId, msgId = null) => {
+    const notifyIncomingChat = (convId, msgId = null, meta = {}) => {
       if (!convId) return;
       const now = Date.now();
+      const strConvId = String(convId);
 
       if (msgId) {
         const strMsgId = String(msgId);
@@ -3963,10 +3964,22 @@ export function MarketplaceProvider({ children }) {
           const arr = Array.from(notifiedMsgIdsRef.current);
           notifiedMsgIdsRef.current = new Set(arr.slice(-100));
         }
-      } else {
-        const last = lastChatToastRef.current;
-        if (last.convId === String(convId) && now - last.at < 600) return;
-        lastChatToastRef.current = { convId: String(convId), at: now };
+      }
+
+      const last = lastChatToastRef.current;
+      if (last.convId === strConvId && now - last.at < 1500) return;
+      lastChatToastRef.current = { convId: strConvId, at: now };
+
+      if (!isViewingConversation(strConvId) && (meta?.body || meta?.title)) {
+        showToast({
+          type: 'info',
+          title: meta.title || 'New message',
+          message: meta.body || 'Tap to open chat',
+          onClick: () => {
+            setActiveConversationId(strConvId);
+            setIsChatDrawerOpen(true);
+          },
+        });
       }
     };
 
@@ -4037,7 +4050,7 @@ export function MarketplaceProvider({ children }) {
                 ...conv,
                 unread: true,
                 unreadCount: Math.max(1, Number(conv.unreadCount || 1)),
-                lastMessage: conv.lastMessage || notifSnippet,
+                lastMessage: notifSnippet || conv.lastMessage,
                 lastTime: 'Just now',
                 lastMessageAt: newNotif.createdAt || new Date().toISOString(),
               };
@@ -4055,7 +4068,12 @@ export function MarketplaceProvider({ children }) {
             }
           });
         }
-        notifyIncomingChat(newNotif.conversationId, newNotif.id);
+        const notifParsed = chatService.parseMessageContent(newNotif.body || '');
+        const notifBody = notifParsed.imageUrl ? '📷 Photo' : (notifParsed.text || newNotif.body || 'New message');
+        notifyIncomingChat(newNotif.conversationId, newNotif.id, {
+          title: newNotif.title || 'New message',
+          body: notifBody,
+        });
       }
     };
 
@@ -4170,7 +4188,10 @@ export function MarketplaceProvider({ children }) {
                 );
 
                 if (!isActivelyOpen && isNewMsg) {
-                  notifyIncomingChat(updatedConv.id);
+                  notifyIncomingChat(updatedConv.id, null, {
+                    title: 'New message',
+                    body: snippet || 'New chat message',
+                  });
                 }
 
                 setConversations((prev) => {
@@ -4227,6 +4248,11 @@ export function MarketplaceProvider({ children }) {
 
                   // ⚡ Instant real-time badge and notification update
                   if (!isMe && !isActivelyOpen) {
+                    const existingConvName = (conversationsRef.current || []).find((c) => c && String(c.id) === String(newRow.conversation_id))?.otherName;
+                    notifyIncomingChat(newRow.conversation_id, newRow.id, {
+                      title: existingConvName ? `Message from ${existingConvName}` : 'New message',
+                      body: previewSnippet || 'New chat message',
+                    });
                     setNotifications((prev) => [
                       {
                         id: `notif-msg-${newRow.id}`,
@@ -4437,7 +4463,10 @@ export function MarketplaceProvider({ children }) {
               const previewSnippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
 
               if (!isMe && !isActivelyOpen) {
-                notifyIncomingChat(convId, newMsgRow.id);
+                notifyIncomingChat(convId, newMsgRow.id, {
+                  title: p?.senderName ? `Message from ${p.senderName}` : 'New message',
+                  body: previewSnippet || 'New chat message',
+                });
                 setNotifications((prev) => [
                   {
                     id: `notif-msg-${newMsgRow.id}`,
