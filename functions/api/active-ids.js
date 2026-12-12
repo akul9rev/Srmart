@@ -40,7 +40,7 @@ export async function onRequest(context) {
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
 
-  const baseTargetUrl = `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&order=created_at.desc`;
+  const baseTargetUrl = `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&order=created_at.desc,id.asc`;
 
   try {
     const fetchPage = async (offset) => {

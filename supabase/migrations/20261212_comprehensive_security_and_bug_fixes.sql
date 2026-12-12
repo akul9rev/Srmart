@@ -88,6 +88,7 @@ BEGIN
         AND (
           COALESCE(NULLIF(current_setting('request.jwt.claim.role', true), ''), auth.role()) = 'service_role'
           OR session_user IN ('postgres', 'supabase_admin', 'supabase_auth_admin')
+          OR current_setting('app.allow_listing_dissociation', true) = 'true'
           OR pg_trigger_depth() > 1
         )
       ) THEN
@@ -147,13 +148,23 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'Unauthorized');
   END IF;
 
-  SELECT array_agg(image_url) INTO v_image_urls
-  FROM public.listing_images
-  WHERE listing_id = v_target_id;
+  SELECT array_agg(DISTINCT img_url) INTO v_image_urls
+  FROM (
+    SELECT image_url AS img_url FROM public.listing_images WHERE listing_id = v_target_id
+    UNION ALL
+    SELECT v_cover_url WHERE v_cover_url IS NOT NULL
+    UNION ALL
+    SELECT jsonb_array_elements_text(COALESCE(specifications->'originalImages', '[]'::jsonb))
+    FROM public.listings WHERE id = v_target_id
+    UNION ALL
+    SELECT val
+    FROM public.listings, jsonb_each_text(COALESCE(specifications->'coverViewImages', '{}'::jsonb)) AS t(k, val)
+    WHERE id = v_target_id
+  ) all_urls
+  WHERE img_url IS NOT NULL AND img_url <> '';
 
-  IF v_cover_url IS NOT NULL THEN
-    v_image_urls := array_append(COALESCE(v_image_urls, ARRAY[]::TEXT[]), v_cover_url);
-  END IF;
+  -- Authorize legitimate conversation/notification dissociation for this transaction
+  PERFORM set_config('app.allow_listing_dissociation', 'true', true);
 
   UPDATE public.conversations SET listing_id = NULL WHERE listing_id = v_target_id;
   UPDATE public.notifications SET listing_id = NULL WHERE listing_id = v_target_id;
@@ -434,7 +445,7 @@ $$;
 REVOKE ALL ON FUNCTION public.activate_listing_boost_atomically(TEXT, TEXT, UUID, UUID, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.activate_listing_boost_atomically(TEXT, TEXT, UUID, UUID, TEXT, INTEGER) TO service_role;
 
--- 6. Listing sold lifecycle & moderation-hidden protection
+-- 6. Listing sold lifecycle, moderation-hidden protection & XSS/base64 trigger
 CREATE OR REPLACE FUNCTION public.handle_listing_sold_lifecycle()
 RETURNS TRIGGER AS $$
 DECLARE
@@ -445,7 +456,12 @@ BEGIN
     OR session_user IN ('postgres', 'supabase_admin', 'supabase_auth_admin')
   );
 
-  IF NEW.status = 'sold' AND (OLD.status IS DISTINCT FROM 'sold') THEN
+  -- Block non-service status changes out of moderation 'hidden' state (including hidden -> sold -> available)
+  IF TG_OP = 'UPDATE' AND OLD.status = 'hidden' AND NEW.status IS DISTINCT FROM OLD.status AND NOT v_is_service THEN
+    RAISE EXCEPTION 'Listings hidden for moderation review cannot be modified directly.';
+  END IF;
+
+  IF NEW.status = 'sold' AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'sold') THEN
     IF NOT v_is_service THEN
       NEW.sold_at := COALESCE(OLD.sold_at, NOW());
       NEW.auto_delete_at := COALESCE(OLD.auto_delete_at, NEW.sold_at + INTERVAL '7 days');
@@ -453,10 +469,15 @@ BEGIN
       IF NEW.sold_at IS NULL THEN NEW.sold_at := NOW(); END IF;
       IF NEW.auto_delete_at IS NULL THEN NEW.auto_delete_at := NEW.sold_at + INTERVAL '7 days'; END IF;
     END IF;
-  ELSIF NEW.status = 'available' AND OLD.status IN ('sold', 'archived', 'hidden') THEN
-    IF OLD.status = 'hidden' AND NOT v_is_service THEN
-      RAISE EXCEPTION 'Listings hidden for moderation review cannot be self-relisted.';
+  ELSIF TG_OP = 'UPDATE' AND NEW.status = 'sold' AND OLD.status = 'sold' THEN
+    IF NOT v_is_service THEN
+      NEW.sold_at := OLD.sold_at;
+      NEW.auto_delete_at := OLD.auto_delete_at;
+      IF OLD.specifications->>'photos_purged' = 'true' AND COALESCE(NEW.specifications->>'photos_purged', 'false') <> 'true' THEN
+        RAISE EXCEPTION 'Purged listing state cannot be reverted.';
+      END IF;
     END IF;
+  ELSIF TG_OP = 'UPDATE' AND NEW.status = 'available' AND OLD.status IN ('sold', 'archived', 'hidden') THEN
     IF (OLD.auto_delete_at IS NOT NULL AND OLD.auto_delete_at <= NOW())
        OR (OLD.sold_at IS NOT NULL AND OLD.sold_at <= NOW() - INTERVAL '7 days')
        OR (OLD.specifications->>'photos_purged' = 'true') THEN
@@ -469,6 +490,56 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
+DROP TRIGGER IF EXISTS trg_handle_listing_sold_lifecycle ON public.listings;
+CREATE TRIGGER trg_handle_listing_sold_lifecycle
+  BEFORE INSERT OR UPDATE ON public.listings
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_listing_sold_lifecycle();
+
+CREATE OR REPLACE FUNCTION public.fn_prevent_base64_in_listings()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF NEW.cover_image_url IS NOT NULL AND NEW.cover_image_url ~* '^\s*(data:|blob:|javascript:)' THEN
+    NEW.cover_image_url := NULL;
+  END IF;
+  IF NEW.specifications IS NOT NULL THEN
+    IF NEW.specifications::text ~* '(data:|blob:|javascript:)' THEN
+      NEW.specifications := (((NEW.specifications - 'coverViewImages') - 'coverImage') - 'originalImages') - 'cover_image';
+    END IF;
+    IF NEW.specifications::text ~* '(data:|blob:|javascript:)' OR octet_length(NEW.specifications::text) > 24576 THEN
+      RAISE EXCEPTION 'Listing metadata contains disallowed binary data or exceeds maximum size.'
+        USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_prevent_base64_in_listings ON public.listings;
+CREATE TRIGGER trg_prevent_base64_in_listings
+  BEFORE INSERT OR UPDATE OF specifications, cover_image_url ON public.listings
+  FOR EACH ROW
+  EXECUTE FUNCTION public.fn_prevent_base64_in_listings();
+
+-- Ensure boost_orders allows spotlight_ext even if older constraint existed
+DO $$
+BEGIN
+  IF to_regclass('public.boost_orders') IS NOT NULL THEN
+    ALTER TABLE public.boost_orders DROP CONSTRAINT IF EXISTS boost_orders_plan_id_check;
+    ALTER TABLE public.boost_orders ADD CONSTRAINT boost_orders_plan_id_check CHECK (plan_id IN ('urgent', 'quick', 'spotlight', 'spotlight_ext'));
+    REVOKE ALL ON public.boost_orders FROM PUBLIC, anon;
+    REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.boost_orders FROM authenticated;
+  END IF;
+END $$;
+
+REVOKE ALL ON public.profiles FROM anon, authenticated;
+GRANT SELECT (id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at) ON public.profiles TO anon, authenticated;
+GRANT INSERT (id, full_name, email, department, year_of_study, phone, avatar_url) ON public.profiles TO authenticated;
+GRANT UPDATE (full_name, department, year_of_study, phone, avatar_url, updated_at) ON public.profiles TO authenticated;
+
 -- 7. Revoke internal/admin/maintenance EXECUTE grants from PUBLIC, anon, authenticated
 DO $$
 DECLARE
@@ -478,6 +549,7 @@ BEGIN
     'public.test_expire_sold_listing(text)',
     'public.test_expire_sold_listing(uuid)',
     'public.cleanup_all_expired_sold_images()',
+    'public.cleanup_expired_sold_images()',
     'public.cleanup_stale_read_notifications()',
     'public.get_orphan_storage_paths()',
     'public.get_listings_cleanup_summary()',
@@ -490,10 +562,6 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
-
--- Harden boost_orders table privileges explicitly
-REVOKE ALL ON public.boost_orders FROM PUBLIC, anon;
-REVOKE INSERT, UPDATE, DELETE ON public.boost_orders FROM anon, authenticated;
 
 -- 8. Drop legacy permissive messages read/update policy if still present
 DROP POLICY IF EXISTS "Participants can mark messages read" ON public.messages;
@@ -510,6 +578,18 @@ BEGIN
       AND tablename = 'chat_meetups'
   ) THEN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.chat_meetups;
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF to_regclass('public.user_spam_conversations') IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'user_spam_conversations'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.user_spam_conversations;
   END IF;
 END $$;
 
@@ -537,6 +617,7 @@ DECLARE
   v_is_buyer BOOLEAN;
   v_is_seller BOOLEAN;
   v_terms_changed BOOLEAN;
+  v_is_reproposal BOOLEAN;
 BEGIN
   NEW.updated_at := NOW();
 
@@ -545,21 +626,34 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF NEW.id IS DISTINCT FROM OLD.id
-     OR NEW.conversation_id IS DISTINCT FROM OLD.conversation_id
-     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
-    RAISE EXCEPTION 'Meetup identity fields cannot be altered.';
-  END IF;
-
   SELECT buyer_id, seller_id INTO v_buyer_id, v_seller_id
   FROM public.conversations
-  WHERE id = OLD.conversation_id;
+  WHERE id = COALESCE(NEW.conversation_id, OLD.conversation_id);
 
   v_is_buyer := (auth.uid() IS NOT NULL AND auth.uid() = v_buyer_id);
   v_is_seller := (auth.uid() IS NOT NULL AND auth.uid() = v_seller_id);
 
   IF NOT (v_is_buyer OR v_is_seller) THEN
-    RAISE EXCEPTION 'Only conversation participants can update this meetup.';
+    RAISE EXCEPTION 'Only conversation participants can create or update this meetup.';
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    NEW.proposed_by := auth.uid();
+    NEW.status := 'proposed';
+    NEW.accepted_by_seller := v_is_seller;
+    NEW.accepted_by_buyer := (NOT v_is_seller AND v_is_buyer);
+    RETURN NEW;
+  END IF;
+
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.conversation_id IS DISTINCT FROM OLD.conversation_id
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at
+     OR (NEW.listing_id IS DISTINCT FROM OLD.listing_id AND NOT (NEW.listing_id IS NULL AND pg_trigger_depth() > 1)) THEN
+    RAISE EXCEPTION 'Meetup identity fields cannot be altered.';
+  END IF;
+
+  IF OLD.status = 'cancelled' AND NEW.status = 'confirmed' THEN
+    RAISE EXCEPTION 'Cancelled meetup must be re-proposed before confirmation.';
   END IF;
 
   v_terms_changed := (
@@ -568,9 +662,10 @@ BEGIN
     OR NEW.pickup_point IS DISTINCT FROM OLD.pickup_point
     OR NEW.item_title IS DISTINCT FROM OLD.item_title
   );
+  v_is_reproposal := (OLD.status IN ('confirmed', 'cancelled') AND NEW.status = 'proposed' AND NEW.proposed_by = auth.uid());
 
-  IF v_terms_changed THEN
-    -- Proposing new terms requires resetting counterparty acceptance
+  IF v_terms_changed OR v_is_reproposal THEN
+    -- Proposing new terms or restarting a meetup resets counterparty acceptance
     NEW.proposed_by := auth.uid();
     IF v_is_seller THEN
       NEW.accepted_by_seller := true;
@@ -583,6 +678,9 @@ BEGIN
       NEW.status := 'proposed';
     END IF;
   ELSE
+    IF NEW.proposed_by IS DISTINCT FROM OLD.proposed_by THEN
+      RAISE EXCEPTION 'Meetup proposer cannot be altered without changing terms.';
+    END IF;
     -- Without changing terms, neither party can forge the other party's acceptance flag
     IF v_is_buyer AND NOT v_is_seller AND NEW.accepted_by_seller IS DISTINCT FROM OLD.accepted_by_seller THEN
       RAISE EXCEPTION 'Buyer cannot alter seller confirmation state.';
@@ -602,14 +700,19 @@ $$;
 
 DROP TRIGGER IF EXISTS trg_enforce_chat_meetup_rules ON public.chat_meetups;
 CREATE TRIGGER trg_enforce_chat_meetup_rules
-  BEFORE UPDATE ON public.chat_meetups
+  BEFORE INSERT OR UPDATE ON public.chat_meetups
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_chat_meetup_rules();
 
--- 10. Save listing RPC: allow safe bundled /images/ paths as well as https:// URLs
+-- 10. Save listing RPC: deduplicate photos, validate .. without backslash bug, and preserve synced cover_image_url
 CREATE OR REPLACE FUNCTION public.save_listing_atomically(p_id uuid, p_patch jsonb, p_images text[] DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $$
-DECLARE current_row public.listings; patched public.listings; image text;
+DECLARE
+  current_row public.listings;
+  patched public.listings;
+  v_clean_patch jsonb := COALESCE(p_patch, '{}'::jsonb);
+  v_synced_cover TEXT;
+  image text;
 BEGIN
   SELECT * INTO current_row FROM public.listings WHERE id=p_id FOR UPDATE;
   IF current_row.id IS NULL OR current_row.seller_id IS DISTINCT FROM auth.uid() THEN
@@ -619,15 +722,30 @@ BEGIN
   IF p_images IS NOT NULL THEN
     IF cardinality(p_images)>5 OR cardinality(p_images)<1 THEN RAISE EXCEPTION 'One to five photos required'; END IF;
     FOREACH image IN ARRAY p_images LOOP
-      IF image IS NULL OR image !~ '^(/images/|https?://)' OR image ~* '(data:|blob:|javascript:|\\.\\.)' THEN
+      IF image IS NULL OR image !~ '^(/images/|https?://)' OR image ~* '(data:|blob:|javascript:)' OR position('..' in image) > 0 THEN
         RAISE EXCEPTION 'Permanent photo URL required';
       END IF;
     END LOOP;
     DELETE FROM public.listing_images WHERE listing_id=p_id;
     INSERT INTO public.listing_images(listing_id,image_url,sort_order)
-      SELECT p_id, url, ordinality-1 FROM unnest(p_images) WITH ORDINALITY AS photos(url,ordinality);
+      SELECT p_id, url, ROW_NUMBER() OVER (ORDER BY first_ord) - 1
+      FROM (
+        SELECT url, MIN(ordinality) AS first_ord
+        FROM unnest(p_images) WITH ORDINALITY AS photos(url, ordinality)
+        GROUP BY url
+      ) deduped;
   END IF;
-  SELECT * INTO patched FROM jsonb_populate_record(current_row,p_patch);
+  SELECT cover_image_url INTO v_synced_cover FROM public.listings WHERE id=p_id;
+  SELECT * INTO patched FROM jsonb_populate_record(current_row, v_clean_patch);
+  IF v_clean_patch ? 'cover_image_url' THEN
+    IF patched.cover_image_url IS NOT NULL AND (
+      patched.cover_image_url !~ '^(/images/|https?://)' OR patched.cover_image_url ~* '(data:|blob:|javascript:)' OR position('..' in patched.cover_image_url) > 0
+    ) THEN
+      patched.cover_image_url := v_synced_cover;
+    END IF;
+  ELSE
+    patched.cover_image_url := v_synced_cover;
+  END IF;
   UPDATE public.listings SET title=patched.title, price=patched.price, category=patched.category,
   condition=patched.condition, description=patched.description, pickup_location=patched.pickup_location,
   negotiable=patched.negotiable,status=patched.status,sold_at=patched.sold_at,auto_delete_at=patched.auto_delete_at,
@@ -636,6 +754,120 @@ BEGIN
 END; $$;
 REVOKE ALL ON FUNCTION public.save_listing_atomically(uuid,jsonb,text[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.save_listing_atomically(uuid,jsonb,text[]) TO authenticated;
+
+-- 11. Normalize email rate-limit types strictly to ('verification', 'recovery')
+CREATE OR REPLACE FUNCTION public.check_email_rate_limit(p_email TEXT, p_type TEXT DEFAULT 'recovery')
+RETURNS jsonb AS $$
+DECLARE
+  v_clean_email TEXT := lower(trim(p_email));
+  v_type TEXT := CASE WHEN lower(trim(COALESCE(p_type, ''))) = 'verification' THEN 'verification' ELSE 'recovery' END;
+  v_count INT;
+  v_oldest TIMESTAMPTZ;
+  v_minutes_left INT := 0;
+BEGIN
+  IF v_clean_email IS NULL OR length(v_clean_email) = 0 THEN
+    RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
+  END IF;
+
+  SELECT count(*), min(requested_at)
+  INTO v_count, v_oldest
+  FROM public.email_rate_limits
+  WHERE lower(trim(email)) = v_clean_email
+    AND rate_type = v_type
+    AND requested_at > now() - INTERVAL '1 hour';
+
+  IF v_count >= 3 THEN
+    v_minutes_left := GREATEST(1, CEIL(EXTRACT(EPOCH FROM ((v_oldest + INTERVAL '1 hour') - now())) / 60));
+    RETURN jsonb_build_object(
+      'allowed', false,
+      'is_limited', true,
+      'count', v_count,
+      'max', 3,
+      'remaining_attempts', 0,
+      'minutes_left', v_minutes_left,
+      'message', 'Hourly limit reached: 3 requests have already been sent to this email in the last hour.'
+    );
+  END IF;
+
+  RETURN jsonb_build_object(
+    'allowed', true,
+    'is_limited', false,
+    'count', v_count,
+    'max', 3,
+    'remaining_attempts', (3 - v_count),
+    'minutes_left', 0
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
+CREATE OR REPLACE FUNCTION public.record_email_rate_limit(p_email TEXT, p_type TEXT DEFAULT 'recovery')
+RETURNS jsonb AS $$
+DECLARE
+  v_clean_email TEXT := lower(trim(p_email));
+  v_type TEXT := CASE WHEN lower(trim(COALESCE(p_type, ''))) = 'verification' THEN 'verification' ELSE 'recovery' END;
+  v_count INT;
+  v_oldest TIMESTAMPTZ;
+  v_minutes_left INT := 0;
+BEGIN
+  IF v_clean_email IS NULL OR length(v_clean_email) = 0 THEN
+    RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext('email_rl:' || v_clean_email || ':' || v_type));
+
+  SELECT count(*), min(requested_at)
+  INTO v_count, v_oldest
+  FROM public.email_rate_limits
+  WHERE lower(trim(email)) = v_clean_email
+    AND rate_type = v_type
+    AND requested_at > now() - INTERVAL '1 hour';
+
+  IF v_count >= 3 THEN
+    v_minutes_left := GREATEST(1, CEIL(EXTRACT(EPOCH FROM ((v_oldest + INTERVAL '1 hour') - now())) / 60));
+    RETURN jsonb_build_object(
+      'allowed', false,
+      'is_limited', true,
+      'count', v_count,
+      'max', 3,
+      'remaining_attempts', 0,
+      'minutes_left', v_minutes_left,
+      'message', 'Hourly limit reached: 3 requests have already been sent to this email in the last hour.'
+    );
+  END IF;
+
+  INSERT INTO public.email_rate_limits (email, rate_type, requested_at)
+  VALUES (v_clean_email, v_type, now());
+
+  v_count := v_count + 1;
+  IF v_oldest IS NULL THEN
+    v_oldest := now();
+  END IF;
+
+  DELETE FROM public.email_rate_limits
+  WHERE requested_at < now() - INTERVAL '24 hours';
+
+  IF v_count >= 3 THEN
+    v_minutes_left := GREATEST(1, CEIL(EXTRACT(EPOCH FROM ((v_oldest + INTERVAL '1 hour') - now())) / 60));
+    RETURN jsonb_build_object(
+      'allowed', true,
+      'is_limited', true,
+      'count', v_count,
+      'max', 3,
+      'remaining_attempts', 0,
+      'minutes_left', v_minutes_left
+    );
+  END IF;
+
+  RETURN jsonb_build_object(
+    'allowed', true,
+    'is_limited', false,
+    'count', v_count,
+    'max', 3,
+    'remaining_attempts', GREATEST(0, 3 - v_count),
+    'minutes_left', 0
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- 11. push_subscriptions HTTPS endpoint enforcement
 DELETE FROM public.push_subscriptions WHERE endpoint IS NULL OR endpoint !~ '^https://';

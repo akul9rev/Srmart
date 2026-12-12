@@ -67,9 +67,9 @@ export async function onRequestPost(context) {
     }
 
     const rawCategory = String(listing.category || 'All').trim() || 'All';
-    const isBookCategory = rawCategory === 'Books' || rawCategory === 'Textbooks & Notes';
+    const isBookCategory = ['Books', 'Books & Notes', 'Textbooks & Notes'].includes(rawCategory);
     const categoryOrClause = isBookCategory
-      ? 'or=(category.eq."All",category.eq."Books",category.eq."Textbooks & Notes")'
+      ? 'or=(category.eq."All",category.eq."Books",category.eq."Books & Notes",category.eq."Textbooks & Notes")'
       : `or=(category.eq."All",category.eq."${encodeURIComponent(rawCategory.replace(/"/g, ''))}")`;
     const searchesRes = await fetchWithTimeout(
       `${supabaseHost}/rest/v1/saved_searches?select=id,user_id,query,category,max_price&${categoryOrClause}&order=created_at.desc&limit=400`,

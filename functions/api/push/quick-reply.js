@@ -55,7 +55,7 @@ export async function onRequestPost(context) {
     // 1. Fetch current listing, conversation, and recent messages to guard against deleted items & replays
     const [listRes, convRes, recentMsgRes] = await Promise.all([
       fetchWithTimeout(
-        `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status&id=eq.${claims.lid}&limit=1`,
+        `${supabaseHost}/rest/v1/listings?select=id,seller_id,slug,title,status,sold_at,auto_delete_at,specifications&id=eq.${claims.lid}&limit=1`,
         {
           method: 'GET',
           headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -118,22 +118,33 @@ export async function onRequestPost(context) {
     const now = new Date();
     const nowIso = now.toISOString();
 
-    const listingUpdate = {
-      status: cfg.listingStatus,
-      ...(cfg.listingStatus === 'sold'
-        ? {
-            sold_at: nowIso,
-            auto_delete_at: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-          }
-        : {
-            sold_at: null,
-            auto_delete_at: null,
-          }),
-    };
+    const isPurgedOrExpiredSold =
+      currentStatus === 'sold' &&
+      (listing.specifications?.photos_purged === true ||
+        listing.specifications?.photos_purged === 'true' ||
+        (listing.auto_delete_at && Date.parse(listing.auto_delete_at) <= now.getTime()) ||
+        (listing.sold_at && Date.parse(listing.sold_at) <= now.getTime() - 7 * 24 * 60 * 60 * 1000));
 
-    // 2. Update listing + insert instant seller confirmation message concurrently
-    const [updRes, msgRes] = await Promise.all([
-      fetchWithTimeout(`${supabaseHost}/rest/v1/listings?id=eq.${claims.lid}`, {
+    if (cfg.listingStatus === 'available' && isPurgedOrExpiredSold) {
+      return jsonResponse({ error: 'This listing cannot be relisted after the 7-day sold retention period.' }, 409);
+    }
+
+    // 2. Apply listing status change first (only when status actually changes) so message never outruns failed relist
+    if (currentStatus !== cfg.listingStatus) {
+      const listingUpdate = {
+        status: cfg.listingStatus,
+        updated_at: nowIso,
+        ...(cfg.listingStatus === 'sold'
+          ? {
+              sold_at: nowIso,
+              auto_delete_at: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+            }
+          : {
+              sold_at: null,
+              auto_delete_at: null,
+            }),
+      };
+      const updRes = await fetchWithTimeout(`${supabaseHost}/rest/v1/listings?id=eq.${claims.lid}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -141,25 +152,46 @@ export async function onRequestPost(context) {
           Authorization: `Bearer ${serviceRoleKey}`,
         },
         body: JSON.stringify(listingUpdate),
-      }),
-      fetchWithTimeout(`${supabaseHost}/rest/v1/messages`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-        },
-        body: JSON.stringify({
-          conversation_id: claims.cid,
-          sender_id: claims.sid,
-          text: cfg.replyText,
-          read: false,
-        }),
-      }),
-    ]);
+      });
+      if (!updRes.ok) {
+        return jsonResponse({ error: 'Could not apply listing status update' }, 409);
+      }
+      // Best-effort Cloudflare edge cache eviction so Feed / Product pages reflect the status change quickly
+      try {
+        const origin = new URL(request.url).origin;
+        const evictTasks = [
+          caches.default.delete(new Request(`${origin}/api/feed-pulse`, { method: 'GET' })),
+          caches.default.delete(new Request(`${origin}/api/listing/${encodeURIComponent(claims.lid)}`, { method: 'GET' })),
+        ];
+        if (listing.slug) {
+          evictTasks.push(
+            caches.default.delete(new Request(`${origin}/api/listing/${encodeURIComponent(listing.slug)}`, { method: 'GET' }))
+          );
+        }
+        if (typeof context.waitUntil === 'function') {
+          context.waitUntil(Promise.all(evictTasks).catch(() => {}));
+        }
+      } catch {}
+    }
 
-    if (!updRes.ok || !msgRes.ok) {
-      return jsonResponse({ error: 'Could not apply status update' }, 502);
+    // 3. Insert instant seller confirmation message after status update succeeds
+    const msgRes = await fetchWithTimeout(`${supabaseHost}/rest/v1/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+      },
+      body: JSON.stringify({
+        conversation_id: claims.cid,
+        sender_id: claims.sid,
+        text: cfg.replyText,
+        read: false,
+      }),
+    });
+
+    if (!msgRes.ok) {
+      return jsonResponse({ error: 'Could not send quick reply message' }, 502);
     }
 
     // Update conversation last_message metadata cleanly

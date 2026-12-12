@@ -288,10 +288,10 @@ export const listingService = {
       const host = parsed.hostname.toLowerCase();
       const pathname = parsed.pathname.toLowerCase();
       if (parsed.protocol === 'http:' && host !== 'localhost' && host !== '127.0.0.1') return false;
-      if ((host.endsWith('.supabase.co') || host === 'srmart.pages.dev' || host === 'www.srmart.pages.dev' || host.endsWith('.srmart.pages.dev')) && (pathname.includes('/storage/v1/') || pathname.includes('/object/'))) {
+      if ((host.endsWith('.supabase.co') || host === 'srmart.pages.dev' || host === 'www.srmart.pages.dev' || host.endsWith('.srmart.pages.dev') || host === 'parsewave.ai' || host.endsWith('.parsewave.ai') || host.endsWith('.pages.dev') || (typeof window !== 'undefined' && host === window.location.hostname.toLowerCase())) && (pathname.includes('/storage/v1/') || pathname.includes('/object/'))) {
         return true;
       }
-      if (host === 'srmart.pages.dev' && pathname.startsWith('/images/')) return true;
+      if ((host === 'srmart.pages.dev' || host === 'parsewave.ai' || host.endsWith('.pages.dev') || (typeof window !== 'undefined' && host === window.location.hostname.toLowerCase())) && pathname.startsWith('/images/')) return true;
       if (host === 'localhost' || host === '127.0.0.1') return true;
       if (host === 'images.unsplash.com') return true;
       if (host === 'res.cloudinary.com' || host.endsWith('.cloudinary.com')) return true;
@@ -308,7 +308,7 @@ export const listingService = {
     if (!isSupabaseConfigured) return { data: [], count: 0 };
 
     page = Math.max(1, Math.trunc(Number(page)) || 1);
-    limit = Math.min(50, Math.max(1, Math.trunc(Number(limit)) || 18));
+    limit = Math.min(100, Math.max(1, Math.trunc(Number(limit)) || 18));
     const cleanSearch = (searchQuery || '').trim().toLowerCase();
     const cleanStatus = Array.isArray(status) ? [...status].sort().join(',') : String(status || 'available');
     const cacheKey = `v2|${page}|${limit}|${category}|${cleanSearch}|${sortBy}|${cleanStatus}`;
@@ -417,8 +417,8 @@ export const listingService = {
 
           // Filter by Category
           if (category && category !== 'All') {
-            if (category === 'Books' || category === 'Textbooks & Notes') {
-              query = query.in('category', ['Books', 'Textbooks & Notes']);
+            if (['Books', 'Books & Notes', 'Textbooks & Notes'].includes(category)) {
+              query = query.in('category', ['Books', 'Books & Notes', 'Textbooks & Notes']);
             } else {
               query = query.eq('category', category);
             }
@@ -980,8 +980,8 @@ export const listingService = {
             .from('listings')
             .select(withBoostColumns(RELATED_FIELDS));
 
-          if (category === 'Books' || category === 'Textbooks & Notes') {
-            query = query.in('category', ['Books', 'Textbooks & Notes']);
+          if (['Books', 'Books & Notes', 'Textbooks & Notes'].includes(category)) {
+            query = query.in('category', ['Books', 'Books & Notes', 'Textbooks & Notes']);
           } else {
             query = query.eq('category', category);
           }
@@ -1531,9 +1531,13 @@ export const listingService = {
     if (updatedFields.images && updatedFields.images.length > 0) {
       const sources = [...new Set(updatedFields.images.map(image =>
         typeof image === 'string' && image.startsWith('http') ? this.normalizeStorageUrl(image) : image
-      ).filter(Boolean))];
-      finalUrls = await this.uploadImages(activeUser.id, sources, uploadCache);
-      if (finalUrls.length !== sources.length) throw new Error('A listing photo could not be uploaded. Please retry.');
+      ).filter(img => Boolean(img) && !(typeof img === 'string' && img.startsWith('/images/'))))];
+      if (sources.length > 0) {
+        finalUrls = await this.uploadImages(activeUser.id, sources, uploadCache);
+        if (finalUrls.length !== sources.length) throw new Error('A listing photo could not be uploaded. Please retry.');
+      } else {
+        finalUrls = updatedFields.images.filter(img => typeof img === 'string' && img.startsWith('/images/'));
+      }
     }
 
     // 2. Also upload and persist coverImage & original uncropped images if provided in specifications (reusing URLs without duplicate uploads)
@@ -1649,7 +1653,7 @@ export const listingService = {
           const { data: rpcData, error: rpcErr } = await supabase.rpc('save_listing_atomically', {
             p_id: targetUuid,
             p_patch: dbPayload,
-            p_images: Array.isArray(updatedFields.images) ? finalUrls : null,
+            p_images: (Array.isArray(updatedFields.images) && finalUrls.length > 0) ? finalUrls : null,
           });
 
           if (!rpcErr) {
@@ -2403,16 +2407,7 @@ export const listingService = {
         if (row.boosted_until || row.boost_tier || row.specifications?.user_edited === false || row.user_edited === false) {
           return false;
         }
-        return Boolean(
-          row.status !== 'sold' &&
-          row.status !== 'archived' &&
-          !row.sold_at &&
-          row.updated_at &&
-          row.created_at &&
-          !isNaN(new Date(row.updated_at).getTime()) &&
-          !isNaN(new Date(row.created_at).getTime()) &&
-          new Date(row.updated_at).getTime() - new Date(row.created_at).getTime() > 60000
-        );
+        return false;
       })(),
       lastUpdated: (() => {
         if (row.status === 'sold' || row.status === 'archived' || row.sold_at) {

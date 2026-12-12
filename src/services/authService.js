@@ -180,7 +180,7 @@ export function formatAuthError(error) {
     msg.includes('PGRST') ||
     msg.includes('Error:') ||
     msg.includes('stack') ||
-    msg.includes(' at ') ||
+    /\n\s+at\s+/.test(msg) ||
     msg.includes('{') ||
     msg.includes('}') ||
     msg.length > 120
@@ -660,8 +660,8 @@ export const authService = {
     if (!name || name.trim().length < 2) {
       name = (name || 'Student') + ' User';
     }
-    const department = extraMetaData.department || authUser.user_metadata?.department || null;
-    const yearOfStudy = extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || null;
+    const department = (extraMetaData.department || authUser.user_metadata?.department || 'Engineering').trim() || 'Engineering';
+    const yearOfStudy = (extraMetaData.yearOfStudy || authUser.user_metadata?.year_of_study || 'Student').trim() || 'Student';
     // Do NOT auto-fetch profile picture from Google OAuth; start with default profile badge
     let avatarUrl = sanitizeAvatar(extraMetaData.avatar_url);
 
@@ -1993,17 +1993,10 @@ export async function recordServerRateLimit(email, type = 'recovery') {
 }
 
 /**
- * Cancel or rollback an in-flight server rate limit reservation if email sending failed
+ * No-op client rollback stub (server rate limit cancellation is restricted to service_role).
  */
-export async function cancelServerRateLimit(email, type = 'recovery') {
-  const cleanEmail = (email || '').trim().toLowerCase();
-  if (!cleanEmail || !isSupabaseConfigured || !supabase) return;
-  try {
-    await supabase.rpc('cancel_email_rate_limit', {
-      p_email: cleanEmail,
-      p_type: type,
-    });
-  } catch (e) {}
+export async function cancelServerRateLimit() {
+  return;
 }
 
 

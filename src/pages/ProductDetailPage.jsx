@@ -114,10 +114,17 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     handleNav('/browse');
   };
 
+  const normalizeCategoryName = (cat) => {
+    const clean = String(cat || '').trim();
+    if (!clean || clean === 'Item') return '';
+    if (clean === 'Textbooks & Notes' || clean === 'Books & Notes') return 'Books';
+    return clean;
+  };
+
   const handleCategoryClick = (e) => {
     e?.preventDefault?.();
     e?.stopPropagation?.();
-    const rawCat = product?.category && product.category !== 'Item' ? product.category : 'All';
+    const rawCat = normalizeCategoryName(product?.category) || 'All';
     if (typeof setSelectedCategory === 'function') {
       setSelectedCategory(rawCat);
     }
@@ -707,7 +714,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       return;
     }
 
-    const targetCat = String(product.category || '').trim().toLowerCase();
+    const targetCat = (normalizeCategoryName(product.category) || '').toLowerCase();
     const currentId = String(product.id || '').toLowerCase();
     const currentSlug = String(product.slug || '').toLowerCase();
 
@@ -748,7 +755,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     if (!product) return [];
     const currentId = String(product.id || '').toLowerCase();
     const currentSlug = String(product.slug || '').toLowerCase();
-    const targetCat = String(product.category || '').trim().toLowerCase();
+    const targetCat = (normalizeCategoryName(product.category) || '').toLowerCase();
 
     // Map live store state from context to cross-reference latest real-time status
     const liveProductMap = new Map();
@@ -788,8 +795,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       // Check live status from products context map if present (overrides stale async data)
       const liveItem = liveProductMap.get(itemId) || (itemSlug ? liveProductMap.get(itemSlug) : null) || rawItem;
 
-      // Category match
-      if (String(liveItem.category || '').trim().toLowerCase() !== targetCat) {
+      // Category match (normalized for Books aliases)
+      if ((normalizeCategoryName(liveItem.category) || '').toLowerCase() !== targetCat) {
         continue;
       }
 
@@ -1565,9 +1572,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             type="button"
             onClick={handleCategoryClick}
             className="text-[11px] font-semibold uppercase tracking-wider text-[#70D100] px-2.5 py-0.5 rounded-full bg-[#70D100]/15 border border-[#70D100]/30 hover:bg-[#70D100]/25 transition-all truncate max-w-[160px] cursor-pointer active:scale-95"
-            title={`Browse ${product?.category || 'all items'}`}
+            title={`Browse ${normalizeCategoryName(product?.category) || 'all items'}`}
           >
-            {product?.category || 'Item'}
+            {normalizeCategoryName(product?.category) || 'Item'}
           </button>
         </div>
 
@@ -1598,7 +1605,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             onClick={handleCategoryClick}
             className="text-black/60 hover:text-black hover:underline underline-offset-2 transition-colors cursor-pointer"
           >
-            {product?.category || 'All'}
+            {normalizeCategoryName(product?.category) || 'All'}
           </button>
           <span className="text-black/30">/</span>
           <span className="text-black truncate max-w-[200px] font-semibold">{product?.title || 'Item'}</span>
@@ -1841,7 +1848,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
             {/* Category, Share, Report Menu & Status */}
             <div className="flex items-center justify-between gap-2">
               <span className="px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full text-[11px] lg:text-xs font-semibold uppercase tracking-wider bg-white/10 text-white/90 border border-white/20">
-                {product.category}
+                {normalizeCategoryName(product.category) || product.category}
               </span>
 
               <div className="flex items-center gap-1.5 lg:gap-2">
@@ -2617,7 +2624,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 More like <span className="text-[#3F7700]">this</span>
               </h3>
               <p className="text-dark-grey text-sm mt-1">
-                Other pre-loved items in {product.category}.
+                Other pre-loved items in {normalizeCategoryName(product.category) || product.category}.
               </p>
             </div>
 

@@ -6,15 +6,8 @@
 -- Enable required extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
--- Grant schema permissions to Supabase roles
+-- Grant schema usage to Supabase roles (table/function grants are applied explicitly below)
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated;
-
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO anon, authenticated;
 
 -- =========================================================================
 -- 1. PROFILES TABLE
@@ -56,7 +49,8 @@ CREATE POLICY "Users can update their own profile"
   ON public.profiles FOR UPDATE TO authenticated 
   USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
 
--- Revoke direct SELECT on sensitive PII columns (email, phone) from public/anon and authenticated clients
+-- Revoke all broad client privileges on profiles before re-granting strict non-PII columns
+REVOKE ALL ON public.profiles FROM anon, authenticated;
 REVOKE SELECT ON public.profiles FROM anon, authenticated;
 GRANT SELECT (id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at) ON public.profiles TO anon, authenticated;
 
@@ -332,10 +326,10 @@ BEGIN
     NEW.cover_image_url := NULL;
   END IF;
   IF NEW.specifications IS NOT NULL THEN
-    IF NEW.specifications::text LIKE '%data:image%' THEN
+    IF NEW.specifications::text ~* '(data:|blob:|javascript:)' THEN
       NEW.specifications := (((NEW.specifications - 'coverViewImages') - 'coverImage') - 'originalImages') - 'cover_image';
     END IF;
-    IF NEW.specifications::text LIKE '%data:image%' OR octet_length(NEW.specifications::text) > 24576 THEN
+    IF NEW.specifications::text ~* '(data:|blob:|javascript:)' OR octet_length(NEW.specifications::text) > 24576 THEN
       RAISE EXCEPTION 'Listing metadata contains disallowed binary data or exceeds maximum size.'
         USING ERRCODE = 'P0001';
     END IF;
@@ -346,7 +340,7 @@ $$;
 
 DROP TRIGGER IF EXISTS trg_prevent_base64_in_listings ON public.listings;
 CREATE TRIGGER trg_prevent_base64_in_listings
-  BEFORE INSERT OR UPDATE OF specifications ON public.listings
+  BEFORE INSERT OR UPDATE OF specifications, cover_image_url ON public.listings
   FOR EACH ROW
   EXECUTE FUNCTION public.fn_prevent_base64_in_listings();
 
@@ -446,7 +440,7 @@ CREATE OR REPLACE FUNCTION public.fn_sync_listing_cover_image()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, extensions
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_listing_id UUID;
@@ -576,6 +570,7 @@ BEGIN
         AND (
           COALESCE(NULLIF(current_setting('request.jwt.claim.role', true), ''), auth.role()) = 'service_role'
           OR session_user IN ('postgres', 'supabase_admin', 'supabase_auth_admin')
+          OR current_setting('app.allow_listing_dissociation', true) = 'true'
           OR pg_trigger_depth() > 1
         )
       ) THEN
@@ -1152,7 +1147,7 @@ CREATE OR REPLACE FUNCTION public.cleanup_stale_read_notifications()
 RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, extensions, pg_temp
+SET search_path = public, extensions, pg_temp, pg_temp
 AS $$
 DECLARE
   v_deleted_count INTEGER := 0;
@@ -1699,7 +1694,7 @@ CREATE OR REPLACE FUNCTION public.delete_listing_permanently(p_listing_id TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, extensions
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_target_id UUID;
@@ -1726,13 +1721,22 @@ BEGIN
   END IF;
 
   -- 1. Collect image URLs before deletion
-  SELECT array_agg(image_url) INTO v_image_urls
-  FROM public.listing_images
-  WHERE listing_id = v_target_id;
+  SELECT array_agg(DISTINCT img_url) INTO v_image_urls
+  FROM (
+    SELECT image_url AS img_url FROM public.listing_images WHERE listing_id = v_target_id
+    UNION ALL
+    SELECT v_cover_url WHERE v_cover_url IS NOT NULL
+    UNION ALL
+    SELECT jsonb_array_elements_text(COALESCE(specifications->'originalImages', '[]'::jsonb))
+    FROM public.listings WHERE id = v_target_id
+    UNION ALL
+    SELECT val
+    FROM public.listings, jsonb_each_text(COALESCE(specifications->'coverViewImages', '{}'::jsonb)) AS t(k, val)
+    WHERE id = v_target_id
+  ) all_urls
+  WHERE img_url IS NOT NULL AND img_url <> '';
 
-  IF v_cover_url IS NOT NULL THEN
-    v_image_urls := array_append(COALESCE(v_image_urls, ARRAY[]::TEXT[]), v_cover_url);
-  END IF;
+  PERFORM set_config('app.allow_listing_dissociation', 'true', true);
 
   -- 2. Preserve conversations: dissociate from listing so chats & messages remain intact
   UPDATE public.conversations
@@ -1769,7 +1773,7 @@ CREATE OR REPLACE FUNCTION public.purge_expired_sold_listing_images(p_listing_id
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, extensions
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_listing RECORD;
@@ -1851,7 +1855,7 @@ CREATE OR REPLACE FUNCTION public.cleanup_all_expired_sold_images()
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, extensions
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_rec RECORD;
@@ -1868,6 +1872,7 @@ BEGIN
         OR (sold_at IS NULL AND created_at <= NOW() - INTERVAL '7 days')
         OR (specifications->>'photos_purged' = 'true')
       )
+    LIMIT 100
   LOOP
     v_res := public.purge_expired_sold_listing_images(v_rec.id);
     IF (v_res->>'success')::BOOLEAN THEN
@@ -1894,7 +1899,7 @@ CREATE OR REPLACE FUNCTION public.get_orphan_storage_paths()
 RETURNS TABLE (storage_path TEXT)
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public, storage
+SET search_path = public, storage, pg_temp
 AS $$
   SELECT so.name AS storage_path
   FROM storage.objects so
@@ -1973,7 +1978,7 @@ CREATE OR REPLACE FUNCTION public.fn_auto_unlink_expired_saved_items()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, extensions
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   IF (NEW.status IN ('sold', 'archived') AND (
@@ -2132,7 +2137,7 @@ CREATE OR REPLACE FUNCTION public.check_email_rate_limit(p_email TEXT, p_type TE
 RETURNS jsonb AS $$
 DECLARE
   v_clean_email TEXT := lower(trim(p_email));
-  v_type TEXT := COALESCE(NULLIF(trim(p_type), ''), 'recovery');
+  v_type TEXT := CASE WHEN lower(trim(COALESCE(p_type, ''))) = 'verification' THEN 'verification' ELSE 'recovery' END;
   v_count INT;
   v_oldest TIMESTAMPTZ;
   v_minutes_left INT := 0;
@@ -2140,14 +2145,6 @@ BEGIN
   IF v_clean_email IS NULL OR length(v_clean_email) = 0 THEN
     RETURN jsonb_build_object('allowed', false, 'count', 0, 'max', 3, 'remaining_attempts', 0, 'message', 'Email is required.');
   END IF;
-
-  -- Auto-deduplicate burst duplicate records created within 10 seconds of each other
-  DELETE FROM public.email_rate_limits a
-  USING public.email_rate_limits b
-  WHERE a.id > b.id
-    AND lower(trim(a.email)) = v_clean_email
-    AND a.rate_type = v_type
-    AND abs(extract(epoch from (a.requested_at - b.requested_at))) < 10;
 
   SELECT count(*), min(requested_at)
   INTO v_count, v_oldest
@@ -2185,7 +2182,7 @@ CREATE OR REPLACE FUNCTION public.record_email_rate_limit(p_email TEXT, p_type T
 RETURNS jsonb AS $$
 DECLARE
   v_clean_email TEXT := lower(trim(p_email));
-  v_type TEXT := COALESCE(NULLIF(trim(p_type), ''), 'recovery');
+  v_type TEXT := CASE WHEN lower(trim(COALESCE(p_type, ''))) = 'verification' THEN 'verification' ELSE 'recovery' END;
   v_count INT;
   v_oldest TIMESTAMPTZ;
   v_minutes_left INT := 0;
@@ -2297,8 +2294,13 @@ DROP FUNCTION IF EXISTS public.check_auth_email_rate_limit();
 
 -- Atomic listing update RPC (synchronized from atomic_listing_and_cleanup.sql)
 CREATE OR REPLACE FUNCTION public.save_listing_atomically(p_id uuid, p_patch jsonb, p_images text[] DEFAULT NULL)
-RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = public AS $$
-DECLARE current_row public.listings; patched public.listings; image text;
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $$
+DECLARE
+  current_row public.listings;
+  patched public.listings;
+  v_clean_patch jsonb := COALESCE(p_patch, '{}'::jsonb);
+  v_synced_cover TEXT;
+  image text;
 BEGIN
   SELECT * INTO current_row FROM public.listings WHERE id=p_id FOR UPDATE;
   IF current_row.id IS NULL OR current_row.seller_id IS DISTINCT FROM auth.uid() THEN
@@ -2308,13 +2310,30 @@ BEGIN
   IF p_images IS NOT NULL THEN
     IF cardinality(p_images)>5 OR cardinality(p_images)<1 THEN RAISE EXCEPTION 'One to five photos required'; END IF;
     FOREACH image IN ARRAY p_images LOOP
-      IF image IS NULL OR image !~ '^(/images/|https?://)' OR image ~* '(data:|blob:|javascript:|\\.\\.)' THEN RAISE EXCEPTION 'Permanent photo URL required'; END IF;
+      IF image IS NULL OR image !~ '^(/images/|https?://)' OR image ~* '(data:|blob:|javascript:)' OR position('..' in image) > 0 THEN
+        RAISE EXCEPTION 'Permanent photo URL required';
+      END IF;
     END LOOP;
     DELETE FROM public.listing_images WHERE listing_id=p_id;
     INSERT INTO public.listing_images(listing_id,image_url,sort_order)
-      SELECT p_id, url, ordinality-1 FROM unnest(p_images) WITH ORDINALITY AS photos(url,ordinality);
+      SELECT p_id, url, ROW_NUMBER() OVER (ORDER BY first_ord) - 1
+      FROM (
+        SELECT url, MIN(ordinality) AS first_ord
+        FROM unnest(p_images) WITH ORDINALITY AS photos(url, ordinality)
+        GROUP BY url
+      ) deduped;
   END IF;
-  SELECT * INTO patched FROM jsonb_populate_record(current_row,p_patch);
+  SELECT cover_image_url INTO v_synced_cover FROM public.listings WHERE id=p_id;
+  SELECT * INTO patched FROM jsonb_populate_record(current_row, v_clean_patch);
+  IF v_clean_patch ? 'cover_image_url' THEN
+    IF patched.cover_image_url IS NOT NULL AND (
+      patched.cover_image_url !~ '^(/images/|https?://)' OR patched.cover_image_url ~* '(data:|blob:|javascript:)' OR position('..' in patched.cover_image_url) > 0
+    ) THEN
+      patched.cover_image_url := v_synced_cover;
+    END IF;
+  ELSE
+    patched.cover_image_url := v_synced_cover;
+  END IF;
   UPDATE public.listings SET title=patched.title, price=patched.price, category=patched.category,
   condition=patched.condition, description=patched.description, pickup_location=patched.pickup_location,
   negotiable=patched.negotiable,status=patched.status,sold_at=patched.sold_at,auto_delete_at=patched.auto_delete_at,
@@ -2359,7 +2378,9 @@ CREATE POLICY "Users can read own boost orders"
   TO authenticated
   USING (auth.uid() = user_id);
 
+REVOKE ALL ON public.boost_orders FROM PUBLIC, anon;
 REVOKE INSERT, UPDATE, DELETE ON public.boost_orders FROM anon, authenticated;
+REVOKE TRUNCATE, REFERENCES, TRIGGER ON public.boost_orders FROM authenticated;
 
 CREATE OR REPLACE FUNCTION public.guard_listing_boost_fields()
 RETURNS TRIGGER

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v415';
+const CACHE_NAME = 'srmart-cache-v416';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -154,7 +154,7 @@ self.addEventListener('install', (event) => {
         PRECACHE_ASSETS.map(async (asset) => {
           try {
             const res = await fetch(new Request(asset, { cache: 'no-cache' }));
-            if (res && res.status === 200) {
+            if (res && res.status === 200 && !res.redirected) {
               await cache.put(asset, res);
             }
           } catch (err) {
@@ -215,8 +215,9 @@ self.addEventListener('fetch', (event) => {
 
         try {
           const networkResponse = await fetch(event.request);
-          // Cache 200 OK (CORS/same-origin) and opaque status 0 (cross-origin <img>) to eliminate duplicate Supabase egress
-          if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
+          // Cache 200 OK (CORS/same-origin) responses; only cache opaque cross-origin responses outside Supabase CORS storage
+          const allowOpaqueCache = networkResponse.type === 'opaque' && !url.pathname.includes('/storage/v1/');
+          if (networkResponse && !networkResponse.redirected && (networkResponse.status === 200 || allowOpaqueCache)) {
             cache.put(event.request, networkResponse.clone()).then(() => {
               trimCache(IMAGE_CACHE_NAME, 400);
             }).catch(() => { });
@@ -273,13 +274,20 @@ self.addEventListener('fetch', (event) => {
               }
             });
             if (timeoutId) clearTimeout(timeoutId);
-            if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
+            if (networkResponse && networkResponse.status === 200 && !networkResponse.redirected) {
               const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
-              if (contentType.includes('text/html') || networkResponse.type === 'opaque') {
+              if (contentType.includes('text/html')) {
                 const cache = await caches.open(CACHE_NAME);
                 await cache.put('/index.html', networkResponse.clone()).catch(() => { });
               }
               return networkResponse;
+            }
+            if (networkResponse && networkResponse.redirected) {
+              return new Response(networkResponse.body, {
+                status: networkResponse.status,
+                statusText: networkResponse.statusText,
+                headers: networkResponse.headers,
+              });
             }
             if (networkResponse && networkResponse.status < 500) return networkResponse;
           } catch (err) {
@@ -481,6 +489,13 @@ self.addEventListener('notificationclick', (event) => {
                 });
               }
             }
+          } else {
+            await self.registration.showNotification('Quick reply could not be sent', {
+              body: 'Tap to open chat and reply manually.',
+              icon: '/images/logo-icon.png',
+              tag: `srmart-chat-err-${conversationId || 'reply'}`,
+              data: { url: targetUrl, conversationId },
+            });
           }
         } catch {
           // Fallback opens chat if offline

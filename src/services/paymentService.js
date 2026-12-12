@@ -11,7 +11,7 @@ export const BOOST_PLANS = {
     durationHours: 24 * 7,
     durationLabel: '7 days',
     slotCap: null,
-    description: 'Add an amber Urgent badge to your listing.',
+    description: 'Add an electric-blue Urgent badge and border animation.',
   },
   spotlight: {
     id: 'spotlight',
@@ -29,7 +29,7 @@ export const BOOST_PLANS = {
     durationHours: 24 * 5,
     durationLabel: '5 days',
     slotCap: null,
-    description: '5 days of Homepage & top-tier Browse Spotlight + Urgent plum card styling.',
+    description: '5 days of Homepage Spotlight & Browse Urgent card animation.',
   },
 };
 

@@ -11,6 +11,12 @@ import {
 function formatSnippet(rawText) {
   const s = String(rawText || '').trim();
   if (!s) return 'Sent you a new message';
+  const bracketMatch = s.match(/^\[IMAGE:\s*([^\]]+)\](?:\s*([\s\S]*))?$/i);
+  if (bracketMatch) {
+    const cap = (bracketMatch[2] || '').trim();
+    if (cap) return `📷 ${cap.replace(/\s+/g, ' ').slice(0, 100)}`;
+    return '📷 Sent a photo';
+  }
   if (s.startsWith('IMAGE:')) {
     const rest = s.slice(6);
     const sep = rest.indexOf('|CAPTION:');

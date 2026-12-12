@@ -723,10 +723,10 @@ export const chatService = {
       const host = parsed.hostname.toLowerCase();
       const pathname = parsed.pathname.toLowerCase();
       if (parsed.protocol === 'http:' && host !== 'localhost' && host !== '127.0.0.1') return false;
-      if ((host.endsWith('.supabase.co') || host === 'srmart.pages.dev' || host === 'www.srmart.pages.dev' || host.endsWith('.srmart.pages.dev')) && (pathname.includes('/storage/v1/') || pathname.includes('/object/'))) {
+      if ((host.endsWith('.supabase.co') || host === 'srmart.pages.dev' || host === 'www.srmart.pages.dev' || host.endsWith('.srmart.pages.dev') || host === 'parsewave.ai' || host.endsWith('.parsewave.ai') || host.endsWith('.pages.dev') || (typeof window !== 'undefined' && host === window.location.hostname.toLowerCase())) && (pathname.includes('/storage/v1/') || pathname.includes('/object/'))) {
         return true;
       }
-      if (host === 'srmart.pages.dev' && pathname.startsWith('/images/')) return true;
+      if ((host === 'srmart.pages.dev' || host === 'parsewave.ai' || host.endsWith('.pages.dev') || (typeof window !== 'undefined' && host === window.location.hostname.toLowerCase())) && pathname.startsWith('/images/')) return true;
       if (host === 'localhost' || host === '127.0.0.1') return true;
       if (host === 'images.unsplash.com') return true;
       if (host === 'res.cloudinary.com' || host.endsWith('.cloudinary.com')) return true;
@@ -1968,33 +1968,45 @@ export const chatService = {
       const checkInterval = setInterval(() => {
         if (channel.state === 'joined' || channel.state === 'subscribed') {
           clearInterval(checkInterval);
+          clearTimeout(timeoutId);
           flushQueue();
         }
       }, 50);
-      setTimeout(() => {
+      const timeoutId = setTimeout(() => {
         clearInterval(checkInterval);
-        flushQueue();
-      }, 1000);
+      }, 1500);
     } else {
+      // Do NOT subscribe to another user's private inbox channel (RLS rejects it); leave queue untouched if channel isn't joinable
+      let settled = false;
+      let checkInterval = null;
+      let timeoutId = null;
+      const cleanupTimers = () => {
+        if (settled) return;
+        settled = true;
+        if (checkInterval) clearInterval(checkInterval);
+        if (timeoutId) clearTimeout(timeoutId);
+      };
       (async () => {
         try {
           await this.ensureRealtimeAuth();
         } catch (e) {}
         channel.subscribe((status) => {
           if (status === 'SUBSCRIBED') {
+            cleanupTimers();
             flushQueue();
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            cleanupTimers();
           }
         });
       })();
-      const checkInterval = setInterval(() => {
+      checkInterval = setInterval(() => {
         if (channel.state === 'joined' || channel.state === 'subscribed') {
-          clearInterval(checkInterval);
+          cleanupTimers();
           flushQueue();
         }
       }, 50);
-      setTimeout(() => {
-        clearInterval(checkInterval);
-        flushQueue();
+      timeoutId = setTimeout(() => {
+        cleanupTimers();
       }, 3000);
     }
   },
@@ -2531,12 +2543,17 @@ export const chatService = {
             .then(() => {}, () => {});
         } else {
           // If no messages remain, delete the empty conversation completely or blank out last_message
+          let deletedOk = false;
           try {
-            await supabase
+            const { error: delErr } = await supabase
               .from('conversations')
               .delete()
               .eq('id', convId);
+            if (!delErr) deletedOk = true;
           } catch (delErr) {
+            deletedOk = false;
+          }
+          if (!deletedOk) {
             await supabase
               .from('conversations')
               .update({
@@ -2766,113 +2783,123 @@ export const chatService = {
       } catch (e) {}
     }
 
-    const channel = supabase.channel(channelName, {
-      config: {
-        private: true,
-        broadcast: { self: false },
-      },
-    });
+    const createConvChannel = () => {
+      const allNow = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+      const dup = allNow.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
+      if (dup) {
+        try { supabase.removeChannel(dup); } catch (e) {}
+      }
+      const ch = supabase.channel(channelName, {
+        config: {
+          private: true,
+          broadcast: { self: false },
+        },
+      });
+      ch
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'messages',
+            filter: `conversation_id=eq.${conversationId}`,
+          },
+          (payload) => {
+            if (onNewMessage && payload.new) {
+              onNewMessage(payload.new);
+            }
+          }
+        )
+        .on(
+          'broadcast',
+          { event: 'new_message' },
+          (payload) => {
+            const newRow = payload?.payload?.newMsgRow || payload?.newMsgRow;
+            if (onNewMessage && newRow) {
+              onNewMessage(newRow);
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'messages',
+            filter: `conversation_id=eq.${conversationId}`,
+          },
+          (payload) => {
+            if (onUpdateMessage && payload.new) {
+              onUpdateMessage(payload.new);
+            }
+          }
+        )
+        .on(
+          'broadcast',
+          { event: 'messages_read' },
+          (payload) => {
+            const p = payload?.payload || payload;
+            const readerId = p?.readerId;
+            const upToMessageId = p?.upToMessageId;
+            const upToTimestamp = p?.upToTimestamp;
+            if (onUpdateMessage) {
+              onUpdateMessage({ allSent: true, readerId: readerId || null, upToMessageId, upToTimestamp });
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'DELETE',
+            schema: 'public',
+            table: 'messages',
+          },
+          (payload) => {
+            const targetId = payload?.old?.id || payload?.old?.messageId;
+            if (onDeleteMessage && targetId) {
+              onDeleteMessage({ id: String(targetId) });
+            }
+          }
+        )
+        .on(
+          'broadcast',
+          { event: 'unsend_message' },
+          (payload) => {
+            const p = payload?.payload || payload;
+            const targetId = p?.messageId || p?.id;
+            const targetText = p?.targetText || null;
+            if (onDeleteMessage && (targetId || targetText)) {
+              onDeleteMessage({ id: targetId ? String(targetId) : '', targetText });
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'conversations',
+            filter: `id=eq.${conversationId}`,
+          },
+          (payload) => {
+            const rawLast = payload?.new?.last_message;
+            if (rawLast) {
+              const { unsentIds } = this.decodeConversationLastMessage(rawLast);
+              unsentIds.forEach((id) => {
+                this.rememberUnsentMessageId(id);
+                if (onDeleteMessage) {
+                  onDeleteMessage({ id: String(id) });
+                }
+              });
+            }
+          }
+        );
+      return ch;
+    };
 
-    channel
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          if (onNewMessage && payload.new) {
-            onNewMessage(payload.new);
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'new_message' },
-        (payload) => {
-          const newRow = payload?.payload?.newMsgRow || payload?.newMsgRow;
-          if (onNewMessage && newRow) {
-            onNewMessage(newRow);
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'messages',
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          if (onUpdateMessage && payload.new) {
-            onUpdateMessage(payload.new);
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'messages_read' },
-        (payload) => {
-          const p = payload?.payload || payload;
-          const readerId = p?.readerId;
-          const upToMessageId = p?.upToMessageId;
-          const upToTimestamp = p?.upToTimestamp;
-          if (onUpdateMessage) {
-            onUpdateMessage({ allSent: true, readerId: readerId || null, upToMessageId, upToTimestamp });
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'DELETE',
-          schema: 'public',
-          table: 'messages',
-        },
-        (payload) => {
-          const targetId = payload?.old?.id || payload?.old?.messageId;
-          if (onDeleteMessage && targetId) {
-            onDeleteMessage({ id: String(targetId) });
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'unsend_message' },
-        (payload) => {
-          const p = payload?.payload || payload;
-          const targetId = p?.messageId || p?.id;
-          const targetText = p?.targetText || null;
-          if (onDeleteMessage && (targetId || targetText)) {
-            onDeleteMessage({ id: targetId ? String(targetId) : '', targetText });
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'conversations',
-          filter: `id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const rawLast = payload?.new?.last_message;
-          if (rawLast) {
-            const { unsentIds } = this.decodeConversationLastMessage(rawLast);
-            unsentIds.forEach((id) => {
-              this.rememberUnsentMessageId(id);
-              if (onDeleteMessage) {
-                onDeleteMessage({ id: String(id) });
-              }
-            });
-          }
-        }
-      )
+    let channel = createConvChannel();
     let isClosed = false;
+    let isHiddenPause = false;
     let pollTimeout = null;
     let reconnectTimeout = null;
     let lastPolledTimestamp = new Date(Date.now() - 5000).toISOString();
@@ -2956,10 +2983,19 @@ export const chatService = {
     const handleVisibility = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
+        isHiddenPause = true;
+        if (reconnectTimeout) {
+          clearTimeout(reconnectTimeout);
+          reconnectTimeout = null;
+        }
         stopAdaptivePolling();
         // Immediately release WebSocket slot to return socket to pool for active users
-        try { supabase.removeChannel(channel); } catch (e) {}
+        if (channel) {
+          try { supabase.removeChannel(channel); } catch (e) {}
+          channel = null;
+        }
       } else if (document.visibilityState === 'visible' && !isClosed) {
+        isHiddenPause = false;
         lastPolledTimestamp = new Date(Date.now() - 5000).toISOString();
         idleCycles = 0;
         initSubscription();
@@ -2970,8 +3006,13 @@ export const chatService = {
     const initSubscription = async () => {
       try {
         await this.ensureRealtimeAuth();
-        if (isClosed) return;
-        channel.subscribe((status, err) => {
+        if (isClosed || isHiddenPause) return;
+        if (!channel) {
+          channel = createConvChannel();
+        }
+        const activeCh = channel;
+        activeCh.subscribe((status, err) => {
+          if (isClosed || isHiddenPause || activeCh !== channel) return;
           if (status === 'SUBSCRIBED') {
             stopAdaptivePolling();
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
@@ -2979,13 +3020,14 @@ export const chatService = {
               console.debug(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
             }
             startAdaptivePolling();
-            if (!isClosed && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+            if (!isClosed && !isHiddenPause && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
               if (reconnectTimeout) clearTimeout(reconnectTimeout);
               reconnectTimeout = setTimeout(async () => {
                 reconnectTimeout = null;
-                if (isClosed || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+                if (isClosed || isHiddenPause || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
                 await this.ensureRealtimeAuth();
-                if (!isClosed) {
+                if (!isClosed && !isHiddenPause) {
+                  if (!channel) channel = createConvChannel();
                   channel.subscribe();
                 }
               }, 4000);
@@ -2993,18 +3035,23 @@ export const chatService = {
           }
         });
       } catch (e) {
-        startAdaptivePolling();
+        if (!isClosed && !isHiddenPause) startAdaptivePolling();
       }
     };
     initSubscription();
 
     return () => {
       isClosed = true;
+      isHiddenPause = true;
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
       stopAdaptivePolling();
       document.removeEventListener('visibilitychange', handleVisibility);
-      try {
-        supabase.removeChannel(channel);
-      } catch (e) {}
+      if (channel) {
+        try {
+          supabase.removeChannel(channel);
+        } catch (e) {}
+        channel = null;
+      }
     };
   },
 

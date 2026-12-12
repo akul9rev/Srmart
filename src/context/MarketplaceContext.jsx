@@ -65,7 +65,10 @@ export const setCachedProfile = (id, profileData) => {
   if (!id || !profileData) return;
   const key = String(id).trim().toLowerCase();
   const existing = globalProfilesCache[key] || {};
-  const merged = { ...existing, ...profileData, id };
+  const cleanPatch = Object.fromEntries(
+    Object.entries(profileData).filter(([, v]) => v !== undefined)
+  );
+  const merged = { ...existing, ...cleanPatch, id };
   globalProfilesCache[key] = merged;
   try {
     localStorage.setItem(PROFILES_CACHE_KEY, JSON.stringify(globalProfilesCache));
@@ -194,6 +197,9 @@ export function MarketplaceProvider({ children }) {
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState(false);
+  const isPasswordRecoveryModeRef = useRef(isPasswordRecoveryMode);
+  isPasswordRecoveryModeRef.current = isPasswordRecoveryMode;
+  const conversationsRef = useRef([]);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isAppInitializing, setIsAppInitializing] = useState(true);
@@ -2977,7 +2983,7 @@ export function MarketplaceProvider({ children }) {
         session?.user &&
         sessionStorage.getItem('isPasswordRecovery') !== 'true' &&
         !isRecoverySession(session) &&
-        !isPasswordRecoveryMode &&
+        !isPasswordRecoveryModeRef.current &&
         !hasUrlRecovery &&
         !isGlobalRecoveryActive
       ) {
@@ -3671,6 +3677,7 @@ export function MarketplaceProvider({ children }) {
       }
     };
     window.addEventListener('popstate', handleRouteSwitch);
+    window.addEventListener('srmart_route_change', handleRouteSwitch);
 
     let lastFocusSyncTime = 0;
     let hiddenDisconnectTimer = null;
@@ -3814,6 +3821,7 @@ export function MarketplaceProvider({ children }) {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleWindowFocus);
       window.removeEventListener('popstate', handleRouteSwitch);
+      window.removeEventListener('srmart_route_change', handleRouteSwitch);
       try {
         if (channel) supabase.removeChannel(channel);
       } catch (e) { }
@@ -3935,7 +3943,7 @@ export function MarketplaceProvider({ children }) {
         window.removeEventListener('popstate', handleVisibility);
       }
     };
-  }, [products, currentUser?.id]);
+  }, [currentUser?.id]);
 
   // Realtime Notifications & Conversations Live Synchronization
   useEffect(() => {
@@ -3963,6 +3971,7 @@ export function MarketplaceProvider({ children }) {
     };
 
     let userChatChannel = null;
+    let isHiddenPause = false;
     let isCancelled = false;
     let refreshTimer = null;
     let reconnectTimer = null;
@@ -4233,8 +4242,8 @@ export function MarketplaceProvider({ children }) {
                     ]);
                   }
 
-                  const existingConvForMsg = (conversations || []).find((c) => c && String(c.id) === String(newRow.conversation_id));
-                  const matchingProdForMsg = (products || []).find((p) => p && (String(p.id) === String(newRow.listing_id || '') || (newRow.conversation_id && p.conversations?.some?.((c) => String(c.id) === String(newRow.conversation_id)))));
+                  const existingConvForMsg = (conversationsRef.current || []).find((c) => c && String(c.id) === String(newRow.conversation_id));
+                  const matchingProdForMsg = (productsRef.current || []).find((p) => p && (String(p.id) === String(newRow.listing_id || '') || (newRow.conversation_id && p.conversations?.some?.((c) => String(c.id) === String(newRow.conversation_id)))));
                   let targetProductId = existingConvForMsg?.productId || matchingProdForMsg?.id || null;
 
                   setConversations((prev) => {
@@ -4909,6 +4918,7 @@ export function MarketplaceProvider({ children }) {
             }
           )
         userChatChannel.subscribe(async (status, err) => {
+          if (isCancelled || isHiddenPause) return;
           if (status === 'SUBSCRIBED') {
             stopFallbackPoll();
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
@@ -4916,10 +4926,10 @@ export function MarketplaceProvider({ children }) {
               console.debug('Realtime user_inbox status notice:', status, err || '');
             }
             startFallbackPoll();
-            if (!isCancelled && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+            if (!isCancelled && !isHiddenPause && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
               clearTimeout(reconnectTimer);
               reconnectTimer = setTimeout(async () => {
-                if (isCancelled) return;
+                if (isCancelled || isHiddenPause) return;
                 await chatService.ensureRealtimeAuth();
                 userChatChannel?.subscribe?.();
               }, 2500);
@@ -4943,6 +4953,7 @@ export function MarketplaceProvider({ children }) {
     const handleVisibility = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
+        isHiddenPause = true;
         clearTimeout(reconnectTimer);
         stopFallbackPoll();
         if (userChatChannel) {
@@ -4950,6 +4961,7 @@ export function MarketplaceProvider({ children }) {
           userChatChannel = null;
         }
       } else if (document.visibilityState === 'visible') {
+        isHiddenPause = false;
         setupUserChannel();
         const now = Date.now();
         // Cooldown: Only re-query conversations & notifications if tab was inactive for > 3 minutes (180,000ms)
@@ -7483,7 +7495,10 @@ export function MarketplaceProvider({ children }) {
     if (!isSupabaseConfigured || !selectedCategory || selectedCategory === 'All') return;
     const curProducts = productsRef.current;
     const curTotal = totalListingsCountRef.current;
-    if (Array.isArray(curProducts) && curTotal > 0 && curTotal <= 100 && curProducts.length >= curTotal) {
+    const curAvailCount = Array.isArray(curProducts)
+      ? curProducts.filter((p) => p && !p.isDeleted && String(p.status || 'available').toLowerCase() === 'available').length
+      : 0;
+    if (curTotal > 0 && curTotal <= 100 && curAvailCount >= curTotal) {
       return;
     }
 
@@ -7526,7 +7541,10 @@ export function MarketplaceProvider({ children }) {
 
     const curProducts = productsRef.current;
     const curTotal = totalListingsCountRef.current;
-    if (Array.isArray(curProducts) && curTotal > 0 && curTotal <= 100 && curProducts.length >= curTotal) {
+    const curAvailCount = Array.isArray(curProducts)
+      ? curProducts.filter((p) => p && !p.isDeleted && String(p.status || 'available').toLowerCase() === 'available').length
+      : 0;
+    if (curTotal > 0 && curTotal <= 100 && curAvailCount >= curTotal) {
       setIsDeepSearching(false);
       setBrowseActionError(null);
       return;
@@ -7593,6 +7611,7 @@ export function MarketplaceProvider({ children }) {
 
   const productsRef = useRef(products);
   productsRef.current = products;
+  conversationsRef.current = conversations;
   const totalListingsCountRef = useRef(totalListingsCount);
   totalListingsCountRef.current = totalListingsCount;
   const searchQueryRef = useRef(searchQuery);
@@ -7615,10 +7634,13 @@ export function MarketplaceProvider({ children }) {
       // client-side sort handles it instantly in 0ms with 0 bytes of network egress!
       const curProducts = productsRef.current;
       const curTotal = totalListingsCountRef.current;
-      const isEntireCatalogInMemory = Array.isArray(curProducts) &&
+      const curAvailCount = Array.isArray(curProducts)
+        ? curProducts.filter((p) => p && !p.isDeleted && String(p.status || 'available').toLowerCase() === 'available').length
+        : 0;
+      const isEntireCatalogInMemory =
         curTotal > 0 &&
         curTotal <= 100 &&
-        curProducts.length >= curTotal &&
+        curAvailCount >= curTotal &&
         isMainFeed;
 
       if (isEntireCatalogInMemory) {
@@ -7773,10 +7795,13 @@ export function MarketplaceProvider({ children }) {
       if (!product) return false;
 
       const cat = String(selectedCategory || 'All').trim().toLowerCase();
+      const productCat = String(product.category || '').trim().toLowerCase();
+      const isBooksFilter = ['books', 'books & notes', 'textbooks & notes'].includes(cat);
+      const isBooksProduct = ['books', 'books & notes', 'textbooks & notes'].includes(productCat);
       const matchesCategory =
         cat === 'all' ||
-        (product.category && String(product.category).trim().toLowerCase() === cat) ||
-        (cat === 'books' && String(product.category).trim().toLowerCase() === 'textbooks & notes');
+        (productCat && productCat === cat) ||
+        (isBooksFilter && isBooksProduct);
 
       const rawQ = String(searchQuery || '').toLowerCase().trim();
       const tokens = rawQ ? rawQ.split(/\s+/).filter(Boolean) : [];

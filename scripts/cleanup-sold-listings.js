@@ -237,8 +237,10 @@ export async function runSoldListingCleanup(supabaseClient = null) {
   return { cleanedCount, photosRemoved: totalPhotosRemoved };
 }
 
+import { pathToFileURL } from 'url';
+
 // Direct CLI invocation
-if (import.meta.url === `file://${(process.argv[1] || '').replace(/\\/g, '/')}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   runSoldListingCleanup()
     .then((res) => {
       console.log('[CLEANUP] Success:', res);

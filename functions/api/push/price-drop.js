@@ -87,19 +87,20 @@ export async function onRequestPost(context) {
       return jsonResponse({ ok: true, notified: 0, hasMore: false }, 200);
     }
 
-    const targetUserIds = Array.from(new Set(matchingAlerts.map((a) => a.user_id).filter(Boolean))).slice(0, 200);
+    const targetUserIds = Array.from(new Set(matchingAlerts.map((a) => a.user_id).filter(Boolean)));
+    const USER_BATCH_SIZE = 25;
+    const batchUserIds = targetUserIds.slice(0, USER_BATCH_SIZE);
+    const hasMore = targetUserIds.length > USER_BATCH_SIZE;
     const subsRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/push_subscriptions?select=id,user_id,endpoint,p256dh,auth&user_id=in.(${encodeURIComponent(targetUserIds.join(','))})&order=id.asc&limit=400`,
+      `${supabaseHost}/rest/v1/push_subscriptions?select=id,user_id,endpoint,p256dh,auth&user_id=in.(${encodeURIComponent(batchUserIds.join(','))})&order=id.asc&limit=250`,
       {
         method: 'GET',
         headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
       }
     );
     const allSubs = subsRes.ok ? await subsRes.json().catch(() => []) : [];
-    const subsList = Array.isArray(allSubs) ? allSubs : [];
-    const subsBatch = subsList.slice(offset, offset + BATCH_SIZE);
-    const nextOffset = offset + subsBatch.length;
-    const hasMore = nextOffset < subsList.length;
+    const subsBatch = Array.isArray(allSubs) ? allSubs : [];
+    const nextOffset = offset + 1;
 
     const itemSlug = listing.slug || listing.id;
     const itemTitle = String(listing.title || 'Saved item').slice(0, 60);
@@ -123,11 +124,11 @@ export async function onRequestPost(context) {
       sent = dispatchRes.sent;
     }
 
-    // Mark alerts for users dispatched in this batch immediately so batched calls don't re-notify or skip when >40 devices exist
-    if (subsBatch.length > 0) {
-      const batchUserSet = new Set(subsBatch.map((s) => String(s.user_id || '').toLowerCase()).filter(Boolean));
+    // Mark all users in this batch (including users with 0 subscriptions) so subsequent calls advance cleanly without skipping
+    if (batchUserIds.length > 0) {
+      const batchUserSet = new Set(batchUserIds.map((id) => String(id).toLowerCase()));
       const alertIds = matchingAlerts
-        .filter((a) => !batchUserSet.size || batchUserSet.has(String(a.user_id || '').toLowerCase()))
+        .filter((a) => batchUserSet.has(String(a.user_id || '').toLowerCase()))
         .map((a) => a.id)
         .filter((id) => UUID_REGEX.test(String(id)));
       if (alertIds.length > 0) {
@@ -147,7 +148,7 @@ export async function onRequestPost(context) {
     }
 
     return jsonResponse(
-      { ok: true, matched: matchingAlerts.length, sent, totalDevices: subsList.length, nextOffset, hasMore },
+      { ok: true, matched: matchingAlerts.length, sent, totalDevices: subsBatch.length, nextOffset, hasMore },
       200
     );
   } catch (err) {

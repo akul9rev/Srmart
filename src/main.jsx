@@ -124,9 +124,20 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
     let isRefreshing = false;
     const hadExistingController = Boolean(navigator.serviceWorker.controller);
 
+    const clearStaleCatalogCaches = () => {
+      try {
+        sessionStorage.removeItem('srmart_listings_last_fetch');
+        sessionStorage.removeItem('srmart_browse_visible_count');
+        localStorage.removeItem('srmart_local_published_products');
+        localStorage.removeItem('srmart_last_sync_iso');
+        localStorage.removeItem('srmart_listings_last_fetch');
+      } catch (e) {}
+    };
+
     const performAutoUpgradeReload = () => {
       if (isRefreshing) return;
       isRefreshing = true;
+      clearStaleCatalogCaches();
       window.location.reload();
     };
 
@@ -151,12 +162,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
         if (recordedVersion !== newVersion) {
           // New deployment detected: purge stale catalog caches without wiping active recovery/auth session keys
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+          clearStaleCatalogCaches();
           try {
-            sessionStorage.removeItem('srmart_listings_last_fetch');
-            sessionStorage.removeItem('srmart_browse_visible_count');
-            localStorage.removeItem('srmart_local_published_products');
-            localStorage.removeItem('srmart_last_sync_iso');
-            localStorage.removeItem('srmart_listings_last_fetch');
             sessionStorage.setItem('srmart_sw_active_version', newVersion);
           } catch (e) {}
           performAutoUpgradeReload();

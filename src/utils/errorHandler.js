@@ -283,6 +283,16 @@ function resolveNormalizedError(error, context = 'general') {
         isNetwork: false,
       };
     }
+    if (msgLower.includes('7 days') || msgLower.includes('7-day') || msgLower.includes('relist') || msgLower.includes('retention period') || msgLower.includes('moderation')) {
+      return {
+        title: "Action not allowed",
+        message: rawMsg && rawMsg.length < 120 && !rawMsg.includes('{')
+          ? rawMsg
+          : 'This listing cannot be modified right now.',
+        category: ERROR_CATEGORIES.PERMISSION,
+        isNetwork: false,
+      };
+    }
     if (msgLower.includes('photo') || msgLower.includes('image') || msgLower.includes('upload')) {
       return {
         title: "Couldn't upload photo",

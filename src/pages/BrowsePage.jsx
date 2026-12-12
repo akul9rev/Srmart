@@ -646,9 +646,12 @@ export default function BrowsePage({ onNavigate }) {
       if (data.action === 'INSERT' && data.listing) {
         const item = data.listing;
         const cat = String(selectedCategory || 'All').trim().toLowerCase();
-        const matchesCat = cat === 'all' || 
-          (item.category && String(item.category).trim().toLowerCase() === cat) ||
-          (cat === 'books' && String(item.category).trim().toLowerCase() === 'textbooks & notes');
+        const itemCat = String(item.category || '').trim().toLowerCase();
+        const isBooksCat = ['books', 'books & notes', 'textbooks & notes'].includes(cat);
+        const isBooksItem = ['books', 'books & notes', 'textbooks & notes'].includes(itemCat);
+        const matchesCat = cat === 'all' ||
+          (itemCat && itemCat === cat) ||
+          (isBooksCat && isBooksItem);
         const search = (searchQuery || '').trim().toLowerCase();
         const matchesSearch = !search || (item.title && String(item.title).toLowerCase().includes(search));
 

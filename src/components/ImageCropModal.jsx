@@ -63,6 +63,7 @@ export default function ImageCropModal({
   const [normCrop, setNormCrop] = useState({ x: 0, y: 0, width: 1, height: 1 });
   const [isProcessing, setIsProcessing] = useState(false);
   const [isImageReady, setIsImageReady] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const canvasRef = useRef(null);
   const previewCanvasRef = useRef(null);
@@ -257,6 +258,8 @@ export default function ImageCropModal({
     setIsImageReady(false);
 
     const optimizedUrl = getOptimizedImageUrl(imageUrl);
+    setIsImageReady(false);
+    setLoadError(false);
     const img = new Image();
     if (typeof optimizedUrl === 'string' && !optimizedUrl.startsWith('data:')) {
       img.crossOrigin = 'anonymous';
@@ -281,6 +284,7 @@ export default function ImageCropModal({
     img.onerror = () => {
       setIsProcessing(false);
       setIsImageReady(false);
+      setLoadError(true);
     };
     img.src = optimizedUrl;
   }, [isOpen, imageUrl, savedCropConfig]);
@@ -947,10 +951,22 @@ function getCursorForTarget(target) {
         <div className="flex-1 min-h-0 flex flex-col sm:flex-row overflow-hidden">
           {/* Main Interactive Canvas Editor (Whole image 100% visible) */}
           <div className="flex-1 min-h-0 w-full h-full bg-[#070805] relative overflow-hidden flex items-center justify-center select-none">
-            {!isImageReady && (
+            {!isImageReady && !loadError && (
               <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 bg-[#070805] pointer-events-none">
                 <div className="w-8 h-8 rounded-full border-2 border-[#70D100] border-t-transparent animate-spin" />
                 <span className="text-white/70 text-xs font-medium">Loading photo...</span>
+              </div>
+            )}
+            {loadError && (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#070805] p-6 text-center">
+                <span className="text-red-300 text-xs sm:text-sm font-medium">Could not load this photo for cropping.</span>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Close
+                </button>
               </div>
             )}
             <canvas

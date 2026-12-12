@@ -59,6 +59,8 @@ export function useSEO({
   structuredData = null,
   keywords = null,
 } = {}) {
+  const structuredJson = structuredData ? JSON.stringify(structuredData) : '';
+
   useEffect(() => {
     if (typeof document === 'undefined') return;
 
@@ -99,8 +101,8 @@ export function useSEO({
     setMetaTag('meta[name="twitter:image"]', 'content', image || DEFAULT_IMAGE);
 
     // 7. Dynamic Schema.org JSON-LD (e.g. Product / Offer)
-    if (structuredData) {
-      setJsonLd('dynamic-page-jsonld', structuredData);
+    if (structuredJson) {
+      setJsonLd('dynamic-page-jsonld', JSON.parse(structuredJson));
     } else {
       setJsonLd('dynamic-page-jsonld', null);
     }
@@ -108,5 +110,5 @@ export function useSEO({
     return () => {
       setJsonLd('dynamic-page-jsonld', null);
     };
-  }, [title, description, canonicalPath, image, noindex, structuredData, keywords]);
+  }, [title, description, canonicalPath, image, noindex, structuredJson, keywords]);
 }

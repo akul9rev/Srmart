@@ -107,6 +107,14 @@ export async function onRequest(context) {
                 body: JSON.stringify({ boosted_until: null, boost_tier: null, updated_at: new Date().toISOString() }),
               }
             ).catch(() => {});
+            try {
+              const origin = new URL(request.url).origin;
+              const evict = Promise.all([
+                caches.default.delete(new Request(`${origin}/api/feed-pulse`, { method: 'GET' })),
+                caches.default.delete(new Request(`${origin}/api/listing/${encodeURIComponent(refundedOrder.listing_id)}`, { method: 'GET' })),
+              ]).catch(() => {});
+              if (typeof context.waitUntil === 'function') context.waitUntil(evict);
+            } catch {}
           }
         }
       } catch {}
@@ -126,7 +134,10 @@ export async function onRequest(context) {
 
   const paymentEntity = event?.payload?.payment?.entity;
   const orderEntity = event?.payload?.order?.entity;
-  const notes = paymentEntity?.notes || orderEntity?.notes || {};
+  const hasUsableNotes = (n) => n && typeof n === 'object' && !Array.isArray(n) && Object.keys(n).length > 0;
+  const notes = hasUsableNotes(paymentEntity?.notes)
+    ? paymentEntity.notes
+    : (hasUsableNotes(orderEntity?.notes) ? orderEntity.notes : {});
 
   const orderId = paymentEntity?.order_id || orderEntity?.id || '';
   const paymentId = paymentEntity?.id || '';

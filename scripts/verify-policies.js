@@ -406,6 +406,45 @@ assert(
   'push/notify.js enforces spam & server-verified message state, and listingService trusted-URL validator fails closed'
 );
 
+// 19. SECOND-PASS DEEP AUDIT REGRESSIONS & HARDENING
+console.log('\n--- 19. Testing Second-Pass Deep Audit Fixes ---');
+const chatMeetupCardContent = fs.readFileSync(path.resolve('src/components/ChatMeetupCard.jsx'), 'utf8');
+const storageProxyContent = fs.readFileSync(path.resolve('functions/storage/[[path]].js'), 'utf8');
+const priceDropContent = fs.readFileSync(path.resolve('functions/api/push/price-drop.js'), 'utf8');
+const quickReplyContent = fs.readFileSync(path.resolve('functions/api/push/quick-reply.js'), 'utf8');
+
+assert(
+  chatMeetupCardContent.includes('useRef') &&
+  chatMeetupCardContent.includes("from 'react'") &&
+  chatMeetupCardContent.match(/import\s+React,\s*\{[^}]*\buseRef\b[^}]*\}\s+from\s+'react'/),
+  'ChatMeetupCard imports useRef cleanly before calling useRef()'
+);
+
+assert(
+  deepMigrationContent.includes("set_config('app.allow_listing_dissociation', 'true', true)") &&
+  schemaContent.includes("set_config('app.allow_listing_dissociation', 'true', true)"),
+  'delete_listing_permanently authorizes conversation listing dissociation cleanly inside trigger'
+);
+
+assert(
+  deepMigrationContent.includes("position('..' in image) > 0") &&
+  schemaContent.includes("position('..' in image) > 0") &&
+  !schemaContent.includes("'\\.\\.'"),
+  'save_listing_atomically checks path traversal without Postgres backslash escaping bug'
+);
+
+assert(
+  storageProxyContent.includes("lowerRawPath.includes('%3f')") &&
+  storageProxyContent.includes("!originType || !originType.startsWith('image/')"),
+  'Edge storage proxy blocks encoded query-string injection and empty Content-Type'
+);
+
+assert(
+  priceDropContent.includes('USER_BATCH_SIZE') &&
+  quickReplyContent.includes('isPurgedOrExpiredSold'),
+  'Push Edge Functions paginate price drops cleanly by user batch and guard quick-reply expired relists'
+);
+
 console.log(`\n========================================`);
 console.log(`Summary: ${passedTests} Passed, ${failedTests} Failed`);
 console.log(`========================================\n`);

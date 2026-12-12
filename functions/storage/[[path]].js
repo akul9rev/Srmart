@@ -32,7 +32,16 @@ export async function onRequest(context) {
     return new Response('Invalid path encoding', { status: 400 });
   }
 
-  if (decodedPath.includes('..') || decodedPath.includes('\\') || url.pathname.toLowerCase().includes('%2e')) {
+  const lowerRawPath = url.pathname.toLowerCase();
+  if (
+    decodedPath.includes('..') ||
+    decodedPath.includes('\\') ||
+    /[?#\x00-\x1f\x7f]/.test(decodedPath) ||
+    lowerRawPath.includes('%2e') ||
+    lowerRawPath.includes('%25') ||
+    lowerRawPath.includes('%3f') ||
+    lowerRawPath.includes('%23')
+  ) {
     return new Response('Invalid path', { status: 400 });
   }
 
@@ -115,7 +124,8 @@ export async function onRequest(context) {
 
     // Only proxy safe raster image responses
     const originType = (originResponse.headers.get('content-type') || '').toLowerCase();
-    if (originType && (!originType.startsWith('image/') || originType.includes('svg'))) {
+    if (!originType || !originType.startsWith('image/') || originType.includes('svg')) {
+      originResponse.body?.cancel?.().catch(() => {});
       return new Response('Forbidden media type', { status: 403 });
     }
 

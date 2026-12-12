@@ -1876,7 +1876,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           aria-modal="true"
           aria-labelledby="edit-profile-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-fadeIn overflow-y-auto"
-          onClick={() => setIsEditModalOpen(false)}
+          onClick={() => { if (!isSavingProfile) setIsEditModalOpen(false); }}
         >
           <div
             className="relative w-full max-w-md bg-[#0F1115] rounded-[24px] border border-white/15 p-5 sm:p-6 text-white shadow-[0_25px_80px_rgba(0,0,0,0.85)] my-auto max-h-[92vh] flex flex-col"
@@ -1892,8 +1892,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               </div>
               <button
                 type="button"
-                onClick={() => setIsEditModalOpen(false)}
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white flex items-center justify-center transition-colors cursor-pointer text-sm font-bold"
+                disabled={isSavingProfile}
+                onClick={() => { if (!isSavingProfile) setIsEditModalOpen(false); }}
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 text-sm font-bold"
                 aria-label="Close"
               >
                 ✕
@@ -2066,8 +2067,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               <div className="flex gap-2.5 pt-2 flex-shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIsEditModalOpen(false)}
-                  className="flex-1 py-2.5 sm:py-3 bg-white/10 hover:bg-white/20 rounded-xl text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer"
+                  disabled={isSavingProfile}
+                  onClick={() => { if (!isSavingProfile) setIsEditModalOpen(false); }}
+                  className="flex-1 py-2.5 sm:py-3 bg-white/10 hover:bg-white/20 rounded-xl text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-40"
                 >
                   Cancel
                 </button>

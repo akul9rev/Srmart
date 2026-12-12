@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { preloadRoute } from '../App';
 
 export default function Navbar({ currentPath, onNavigate }) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { currentUser, openAuthModal, setSelectedCategory } = useMarketplace();
 
   const navPath = currentPath || (typeof window !== 'undefined' ? (window.location.pathname + window.location.search) : '/');
@@ -41,32 +40,11 @@ export default function Navbar({ currentPath, onNavigate }) {
       window.history.pushState({}, '', path);
       window.dispatchEvent(new Event('popstate'));
     }
-    setMobileMenuOpen(false);
   };
 
   const handleAuthClick = (e) => {
     if (e) e.preventDefault();
     openAuthModal();
-    setMobileMenuOpen(false);
-  };
-
-
-  const handleHowItWorksClick = (e) => {
-    if (e) e.preventDefault();
-    setMobileMenuOpen(false);
-    if (currentPath === '/') {
-      const el = document.getElementById('how-it-works');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth' });
-      }
-    } else {
-      window.history.pushState({}, '', '/#how-it-works');
-      handleNav('/');
-      setTimeout(() => {
-        const el = document.getElementById('how-it-works');
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-      }, 150);
-    }
   };
 
   return (

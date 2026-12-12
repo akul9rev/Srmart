@@ -176,13 +176,19 @@ export default function BoostListingModal({
     setErrorMsg('');
     setCancelNotice('');
     submittingRef.current = true;
+    const sessionToken = ++activeSessionRef.current;
     setPhase('verifying');
     setCanForceCancel(false);
     clearTimer();
-    stuckTimerRef.current = setTimeout(() => setCanForceCancel(true), 15000);
+    stuckTimerRef.current = setTimeout(() => {
+      if (isMountedRef.current && activeSessionRef.current === sessionToken) {
+        setCanForceCancel(true);
+      }
+    }, 15000);
 
     try {
       const payload = await verifyBoostPayment(pendingVerification, { retries: 1 });
+      if (!isMountedRef.current || activeSessionRef.current !== sessionToken) return;
       clearTimer();
       const plan = BOOST_PLANS[pendingVerification.planId] || selectedPlan;
       setPendingVerification(null);
@@ -194,6 +200,7 @@ export default function BoostListingModal({
       setPhase('success');
       onBoostSuccess?.(payload, plan);
     } catch (err) {
+      if (!isMountedRef.current || activeSessionRef.current !== sessionToken) return;
       clearTimer();
       if (err?.pendingVerification) {
         setPendingVerification(err.pendingVerification);
@@ -201,8 +208,10 @@ export default function BoostListingModal({
       setPhase('idle');
       setErrorMsg(err?.message || 'Verification failed again. Tap Retry verification without paying twice.');
     } finally {
-      submittingRef.current = false;
-      setCanForceCancel(false);
+      if (isMountedRef.current && activeSessionRef.current === sessionToken) {
+        submittingRef.current = false;
+        setCanForceCancel(false);
+      }
     }
   };
 

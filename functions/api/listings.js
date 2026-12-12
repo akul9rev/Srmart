@@ -100,8 +100,8 @@ export async function onRequest(context) {
     }
 
     if (category && category !== 'All') {
-      params.set('category', ['Books', 'Textbooks & Notes'].includes(category)
-        ? 'in.(Books,"Textbooks & Notes")' : `eq.${category}`);
+      params.set('category', ['Books', 'Books & Notes', 'Textbooks & Notes'].includes(category)
+        ? 'in.(Books,"Books & Notes","Textbooks & Notes")' : `eq.${category}`);
     }
 
     if (searchQuery) {

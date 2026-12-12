@@ -587,6 +587,7 @@ export default function App() {
     } else {
       window.history.pushState({}, '', path);
     }
+    window.dispatchEvent(new Event('srmart_route_change'));
     setCurrentPath(path);
     if (isTargetAuth || !isReturningToPreserved) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });

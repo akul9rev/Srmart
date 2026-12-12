@@ -55,7 +55,7 @@ console.log('Auditing', sqlFiles.length, 'SQL files...');
 
 sqlFiles.forEach(file => {
   const content = fs.readFileSync(file, 'utf8');
-  const funcRegex = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([^\(]+)\([^)]*\)([\s\S]*?)(?=(?:CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION|\Z))/gi;
+  const funcRegex = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([^\(]+)\([^)]*\)([\s\S]*?)(?=(?:CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION|$))/gi;
   let match;
   while ((match = funcRegex.exec(content)) !== null) {
     const funcName = match[1].trim();
@@ -70,4 +70,6 @@ sqlFiles.forEach(file => {
 console.log('\nAudit complete. Total issues found:', issuesCount);
 if (issuesCount === 0) {
   console.log('✅ ALL IMPORTS AND SECURITY DEFINER CHECKS CLEAN!');
+} else {
+  process.exit(1);
 }

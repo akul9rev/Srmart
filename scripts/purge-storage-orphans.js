@@ -31,16 +31,24 @@ function extractStoragePath(url, bucket = 'listing-images') {
   const rIdx = rawUrl.indexOf(renderMarker);
   const sIdx = rawUrl.indexOf(signMarker);
 
+  const safeDecode = (val) => {
+    try {
+      return decodeURIComponent(val);
+    } catch {
+      return val;
+    }
+  };
+
   if (idx !== -1) {
-    cleanPath = decodeURIComponent(rawUrl.substring(idx + marker.length).split('?')[0]);
+    cleanPath = safeDecode(rawUrl.substring(idx + marker.length).split('?')[0]);
   } else if (rIdx !== -1) {
-    cleanPath = decodeURIComponent(rawUrl.substring(rIdx + renderMarker.length).split('?')[0]);
+    cleanPath = safeDecode(rawUrl.substring(rIdx + renderMarker.length).split('?')[0]);
   } else if (sIdx !== -1) {
-    cleanPath = decodeURIComponent(rawUrl.substring(sIdx + signMarker.length).split('?')[0]);
+    cleanPath = safeDecode(rawUrl.substring(sIdx + signMarker.length).split('?')[0]);
   } else if (rawUrl.startsWith(shortMarker)) {
-    cleanPath = decodeURIComponent(rawUrl.substring(shortMarker.length).split('?')[0]);
+    cleanPath = safeDecode(rawUrl.substring(shortMarker.length).split('?')[0]);
   } else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\//i.test(rawUrl)) {
-    cleanPath = decodeURIComponent(rawUrl.split('?')[0]);
+    cleanPath = safeDecode(rawUrl.split('?')[0]);
   }
 
   if (cleanPath && !cleanPath.includes('..') && cleanPath.trim().length > 0) {
@@ -123,6 +131,22 @@ async function purgeOrphanedFiles() {
 
   console.log(`[STORAGE PURGE] Found ${activePaths.size} active referenced storage paths.`);
 
+  // Collect referenced chat filenames once in paginated chunks instead of N+1 per-file LIKE scans
+  const referencedChatTexts = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data: msgRows, error: msgErr } = await supabase
+      .from('messages')
+      .select('id, text')
+      .like('text', '%/chat/%')
+      .order('id')
+      .range(offset, offset + 499);
+    if (msgErr || !Array.isArray(msgRows)) throw msgErr || new Error('Incomplete chat reference read');
+    for (const m of msgRows) {
+      if (m?.text) referencedChatTexts.push(m.text);
+    }
+    if (msgRows.length < 500) break;
+  }
+
   // 4. List folders in bucket 'listing-images'
   const topFolders = await listAll('');
 
@@ -160,10 +184,8 @@ async function purgeOrphanedFiles() {
           const isChatRecent = chatCreatedAt && (now - chatCreatedAt < TWENTY_FOUR_HOURS_MS);
 
           if (cf.id && chatCreatedAt && !isChatRecent) {
-            // Check if referenced in messages
-            const { count, error } = await supabase.from('messages').select('id', { count: 'exact', head: true }).like('text', `%${cf.name}%`);
-            if (error) throw error;
-            if (count === 0) {
+            const isReferenced = referencedChatTexts.some((txt) => txt.includes(cf.name));
+            if (!isReferenced) {
               orphanedInFolder.push(chatPath);
             }
           }
@@ -172,11 +194,14 @@ async function purgeOrphanedFiles() {
 
       if (orphanedInFolder.length > 0) {
         console.log(`[STORAGE PURGE] Deleting ${orphanedInFolder.length} orphaned files in ${folderName}...`);
-        const { error: removeErr } = await supabase.storage.from('listing-images').remove(orphanedInFolder);
-        if (removeErr) {
-          console.warn(`[STORAGE PURGE] Notice removing files:`, removeErr.message);
-        } else {
-          totalPurged += orphanedInFolder.length;
+        for (let i = 0; i < orphanedInFolder.length; i += 100) {
+          const chunk = orphanedInFolder.slice(i, i + 100);
+          const { error: removeErr } = await supabase.storage.from('listing-images').remove(chunk);
+          if (removeErr) {
+            console.warn(`[STORAGE PURGE] Notice removing files:`, removeErr.message);
+          } else {
+            totalPurged += chunk.length;
+          }
         }
       }
     }

@@ -642,8 +642,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
       if (savedStage === 'confirm') {
         setRecoveryStage('confirm');
       }
-    } else if (isReg) {
-      setIsForgotPassword(false);
     } else if (currentPath === '/login' && !hasIncomingRecoveryToken && !isRecoveryActive && !hasActiveConfirmSession) {
       safeSession.removeItem('srmart_is_forgot_password');
       safeSession.removeItem('srmart_recovery_stage');
@@ -693,8 +691,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
         }
         setIsForgotPassword(false);
         setRecoveryStage('request');
+      } else {
+        setIsForgotPassword(false);
       }
-      setIsRegister(true);
     }
 
     if (isUpdatingPasswordRef.current || recoveryStage === 'success') {
@@ -1568,20 +1567,18 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return;
     }
 
-    const currentStatus = await fetchServerRateLimit(email, 'recovery');
-    if (currentStatus.isLimited || currentStatus.count >= 3) {
-      const waitTime = currentStatus.formattedTimeLeft || `${currentStatus.minutesLeft || 60}m`;
-      showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please try again in ${waitTime}.`);
-      isSubmittingRecoveryRef.current = false;
-      setIsSubmitting(false);
-      return;
-    }
-
-    setErrorMessage('');
-    setSuccessMessage('');
-    safeSession.removeItem('srmart_recovery_success_msg');
-
     try {
+      const currentStatus = await fetchServerRateLimit(email, 'recovery');
+      if (currentStatus.isLimited || currentStatus.count >= 3) {
+        const waitTime = currentStatus.formattedTimeLeft || `${currentStatus.minutesLeft || 60}m`;
+        showError(`Hourly limit reached: 3 password reset links have already been sent to ${email} in the last hour. Please try again in ${waitTime}.`);
+        return;
+      }
+
+      setErrorMessage('');
+      setSuccessMessage('');
+      safeSession.removeItem('srmart_recovery_success_msg');
+
       const result = await sendPasswordResetEmail(email);
       setRateLimitSyncTick((prev) => prev + 1);
       if (!result.success) {
@@ -1593,7 +1590,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       const now = Date.now();
       localStorage.setItem(`srmart_recovery_requested_${email}`, String(now));
       recordRecoveryEmailSent(email);
-      const currentSends = currentStatus?.count || 1;
+      const currentSends = currentStatus?.count || 0;
       const nextSends = Math.min(3, currentSends + 1);
       const serverCount = result?.rateLimit?.count;
       const finalSends = typeof serverCount === 'number' && serverCount > 0
