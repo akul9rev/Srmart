@@ -244,7 +244,16 @@ export async function onRequestPost(context) {
       serviceRoleKey,
     });
 
-    return jsonResponse({ ok: true, ...result }, 200);
+    if (result.failed > 0) {
+      console.warn('[PUSH] Notify partial/failed delivery:', {
+        conversationId,
+        sent: result.sent,
+        failed: result.failed,
+        errors: result.errors,
+      });
+    }
+
+    return jsonResponse({ ok: result.sent > 0 || result.attempted === 0, ...result }, 200);
   } catch (err) {
     console.error('[PUSH] Notify error:', err?.message || err);
     return jsonResponse({ ok: false, error: 'Push dispatch failed' }, 500);

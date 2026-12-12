@@ -820,6 +820,24 @@ export function MarketplaceProvider({ children }) {
         if (cid) {
           setActiveConversationId(cid);
         }
+      } else if (event.data?.type === 'INCOMING_PUSH_FOR_IN_APP_ALERT') {
+        const cid = event.data.conversationId ? String(event.data.conversationId) : '';
+        if (cid && !isViewingConversation(cid)) {
+          const now = Date.now();
+          const last = lastChatToastRef.current;
+          if (!(last.convId === cid && now - last.at < 1500)) {
+            lastChatToastRef.current = { convId: cid, at: now };
+            showToast({
+              type: 'info',
+              title: event.data.title || 'New message',
+              message: event.data.body || 'Tap to view chat',
+              onClick: () => {
+                setActiveConversationId(cid);
+                setIsChatDrawerOpen(true);
+              },
+            });
+          }
+        }
       } else if (event.data?.type === 'LISTING_STATUS_UPDATED_FROM_PUSH') {
         const lid = event.data.listingId ? String(event.data.listingId).toLowerCase() : '';
         const nextStatus = event.data.status || 'available';
@@ -5657,7 +5675,13 @@ export function MarketplaceProvider({ children }) {
             conversationId: effectiveConvId,
             messageId: sentMsg?.id,
             fallbackSnippet: previewSnippet,
-          }).catch(() => { });
+          }).then((res) => {
+            if (res && res.ok === false && !res.skipped) {
+              console.warn('[PUSH] Chat push dispatch issue:', res.error || res);
+            }
+          }).catch((err) => {
+            console.warn('[PUSH] Chat push dispatch exception:', err?.message || err);
+          });
 
           return sentMsg;
         }

@@ -13,15 +13,32 @@ const SNOOZE_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 export default function ChatAlertsPrompt({ currentUser, hasEngagement = false, showToast }) {
   const [visible, setVisible] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
+  const [subscriptionSynced, setSubscriptionSynced] = useState(false);
 
-  // Silently keep push subscription synced across refreshes whenever permission is already granted
+  // Keep push subscription synced across refreshes whenever permission is already granted;
+  // if Supabase registration fails, keep the prompt eligible so the user can retry.
   useEffect(() => {
-    if (!currentUser?.id) return;
-    if (!isPushSupported()) return;
-    if (getPushPermissionState() === 'granted') {
-      syncExistingPushSubscription(currentUser.id).catch(() => {});
-      setVisible(false);
+    let active = true;
+    if (!currentUser?.id || !isPushSupported()) {
+      setSubscriptionSynced(false);
+      return undefined;
     }
+    if (getPushPermissionState() === 'granted') {
+      syncExistingPushSubscription(currentUser.id)
+        .then((ok) => {
+          if (!active) return;
+          setSubscriptionSynced(Boolean(ok));
+          if (ok) setVisible(false);
+        })
+        .catch(() => {
+          if (active) setSubscriptionSynced(false);
+        });
+    } else {
+      setSubscriptionSynced(false);
+    }
+    return () => {
+      active = false;
+    };
   }, [currentUser?.id]);
 
   // Decide gently when to invite the signed-in user to turn on instant chat alerts
@@ -31,7 +48,8 @@ export default function ChatAlertsPrompt({ currentUser, hasEngagement = false, s
       return;
     }
     if (!isPushSupported() || isIOSBrowserWithoutInstall()) return;
-    if (getPushPermissionState() !== 'default') {
+    const perm = getPushPermissionState();
+    if (perm === 'denied' || (perm === 'granted' && subscriptionSynced)) {
       setVisible(false);
       return;
     }
@@ -46,13 +64,14 @@ export default function ChatAlertsPrompt({ currentUser, hasEngagement = false, s
     }
 
     const timer = setTimeout(() => {
-      if (getPushPermissionState() === 'default') {
+      const currentPerm = getPushPermissionState();
+      if (currentPerm === 'default' || (currentPerm === 'granted' && !subscriptionSynced)) {
         setVisible(true);
       }
     }, 1800);
 
     return () => clearTimeout(timer);
-  }, [currentUser?.id, hasEngagement]);
+  }, [currentUser?.id, hasEngagement, subscriptionSynced]);
 
   if (!visible || !currentUser?.id) return null;
 
@@ -62,6 +81,7 @@ export default function ChatAlertsPrompt({ currentUser, hasEngagement = false, s
     try {
       const res = await subscribeToPushNotifications(currentUser.id);
       if (res.ok) {
+        setSubscriptionSynced(true);
         setVisible(false);
         showToast?.({
           type: 'success',

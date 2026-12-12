@@ -172,7 +172,8 @@ export async function syncExistingPushSubscription(userId) {
       });
     }
     return await upsertBrowserSubscription(userId, sub);
-  } catch {
+  } catch (err) {
+    console.warn('[PUSH] Sync subscription failed:', err?.message || err);
     return false;
   }
 }
@@ -215,15 +216,21 @@ export async function unsubscribeFromPushNotifications(userId) {
  * Never throws or blocks chat UX if push fails or recipient hasn't enabled alerts.
  */
 export async function sendChatPushAlert({ conversationId, messageId = null, fallbackSnippet = '' } = {}) {
-  if (!isSupabaseConfigured || !conversationId || !isUUID(String(conversationId))) return;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (!isSupabaseConfigured || !conversationId || !isUUID(String(conversationId))) {
+    return { ok: false, skipped: true, reason: 'invalid_conversation' };
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { ok: false, skipped: true, reason: 'offline' };
+  }
 
   try {
     const { data } = await supabase.auth.getSession();
     const token = data?.session?.access_token;
-    if (!token) return;
+    if (!token) {
+      return { ok: false, skipped: true, reason: 'no_session' };
+    }
 
-    await fetch('/api/push/notify', {
+    const res = await fetch('/api/push/notify', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -236,7 +243,19 @@ export async function sendChatPushAlert({ conversationId, messageId = null, fall
       }),
       keepalive: true,
     });
-  } catch {
-    // Non-blocking best effort
+
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      const reason = body?.error || `http_${res.status}`;
+      console.warn('[PUSH] /api/push/notify error:', res.status, reason);
+      return { ok: false, status: res.status, error: reason };
+    }
+    if (body && body.ok === false && !body.skipped) {
+      console.warn('[PUSH] /api/push/notify delivery failed:', body);
+    }
+    return body || { ok: true };
+  } catch (err) {
+    console.warn('[PUSH] sendChatPushAlert network error:', err?.message || err);
+    return { ok: false, error: err?.message || 'network_error' };
   }
 }

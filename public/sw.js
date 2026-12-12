@@ -251,7 +251,7 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => caches.match('/manifest.json'))
+        .catch(async () => (await caches.match('/manifest.json')) || new Response('', { status: 503 }))
     );
     return;
   }
@@ -375,7 +375,7 @@ self.addEventListener('fetch', (event) => {
 
   // 8. Fallback for remaining same-origin GET assets
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request).catch(async () => (await caches.match(event.request)) || new Response('', { status: 503 }))
   );
 });
 
@@ -397,22 +397,6 @@ self.addEventListener('push', (event) => {
         data = {};
       }
 
-      // Skip OS notification banner if user already has an active focused SRMART window
-      try {
-        const windowClients = await self.clients.matchAll({
-          type: 'window',
-          includeUncontrolled: true,
-        });
-        const hasFocusedApp = windowClients.some(
-          (c) => c.focused === true || c.visibilityState === 'visible' && c.focused
-        );
-        if (hasFocusedApp) {
-          return;
-        }
-      } catch {
-        // Proceed to show notification cleanly
-      }
-
       const conversationId = data.conversationId ? String(data.conversationId) : '';
       const listingId = data.listingId ? String(data.listingId) : '';
       const actionToken = data.actionToken ? String(data.actionToken) : '';
@@ -421,6 +405,36 @@ self.addEventListener('push', (event) => {
       const body = String(data.body || 'Tap to view buyer message').slice(0, 140);
       const targetUrl =
         data.url || (conversationId ? `/?openChat=${encodeURIComponent(conversationId)}` : '/');
+
+      // Forward to any focused SRMART window so it can show an in-app alert if viewing a different page/chat,
+      // and suppress the duplicate OS banner while the app window is actively focused.
+      try {
+        const windowClients = await self.clients.matchAll({
+          type: 'window',
+          includeUncontrolled: true,
+        });
+        const focusedClients = windowClients.filter(
+          (c) => c.focused === true || (c.visibilityState === 'visible' && c.focused)
+        );
+        if (focusedClients.length > 0) {
+          focusedClients.forEach((client) => {
+            try {
+              client.postMessage({
+                type: 'INCOMING_PUSH_FOR_IN_APP_ALERT',
+                conversationId,
+                title,
+                body,
+                url: targetUrl,
+              });
+            } catch {
+              // Ignore postMessage errors
+            }
+          });
+          return;
+        }
+      } catch {
+        // Proceed to show notification cleanly
+      }
 
       const notifOptions = {
         body,
