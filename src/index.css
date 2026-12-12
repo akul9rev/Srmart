@@ -503,6 +503,24 @@ select.text-white:-webkit-autofill {
   }
 }
 
+@keyframes spotlightCardDiagonalSweep {
+  0%, 15% {
+    transform: translate(-120%, -120%) rotate(32deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  58% {
+    transform: translate(120%, 120%) rotate(32deg);
+    opacity: 0;
+  }
+  59%, 100% {
+    transform: translate(120%, 120%) rotate(32deg);
+    opacity: 0;
+  }
+}
+
 @keyframes urgentBadgeHighlight {
   0%, 18% {
     border-color: rgba(255, 255, 255, 0.12);
@@ -633,6 +651,11 @@ select.text-white:-webkit-autofill {
   will-change: transform;
 }
 
+.animate-spotlight-card-sweep {
+  animation: spotlightCardDiagonalSweep 5.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-quick-viewport,
   .animate-quick-track,
@@ -654,7 +677,8 @@ select.text-white:-webkit-autofill {
   .animate-spotlight-rotate-peer,
   .animate-urgent-highlight,
   .animate-urgent-orbit,
-  .animate-spotlight-orbit {
+  .animate-spotlight-orbit,
+  .animate-spotlight-card-sweep {
     animation: none !important;
     transform: none !important;
   }
@@ -669,7 +693,8 @@ select.text-white:-webkit-autofill {
   .animate-quick-win-sheen,
   .animate-spotlight-trail,
   .animate-spotlight-win-ring,
-  .animate-spotlight-beam {
+  .animate-spotlight-beam,
+  .animate-spotlight-card-sweep {
     opacity: 0 !important;
   }
 }
