@@ -556,7 +556,15 @@ export default function BoostListingModal({
                           {/* Name & One Short Benefit */}
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[13px] sm:text-sm font-medium text-[#F7F7F5]">
+                              <span
+                                className={`text-[13px] sm:text-sm font-medium transition-colors ${
+                                  selected
+                                    ? plan.id === 'urgent'
+                                      ? 'text-[#60A5FA]'
+                                      : 'text-amber-300'
+                                    : 'text-[#F7F7F5]'
+                                }`}
+                              >
                                 <span aria-hidden="true" className="mr-1">{rowMeta.icon}</span>
                                 {rowMeta.label}
                               </span>
