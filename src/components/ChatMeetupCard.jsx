@@ -342,8 +342,13 @@ export function ChatMeetupModal({
     const combinedTime = `${cleanDate} · ${cleanTime}`;
     const nextPrice = Number(priceInput.replace(/[^\d]/g, '') || 0);
     const prevMeetup = existingMeetup ? { ...existingMeetup } : null;
+    const isOtherPartyProposal = Boolean(
+      prevMeetup?.proposed_by &&
+      String(prevMeetup.proposed_by).toLowerCase() !== String(currentUser.id).toLowerCase()
+    );
     const hasProposalChanged = Boolean(
-      prevMeetup && (
+      prevMeetup &&
+      isOtherPartyProposal && (
         Number(prevMeetup.agreed_price || 0) !== nextPrice ||
         String(prevMeetup.meetup_time || '').trim() !== combinedTime ||
         String(prevMeetup.pickup_point || '').trim() !== cleanSpot
