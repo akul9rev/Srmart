@@ -4463,8 +4463,7 @@ export default function ChatDrawer({ onNavigate }) {
                                 msg.id &&
                                 (
                                   String(msg.id) === String(newMessagesDividerId) ||
-                                  (msg.clientMsgId && String(msg.clientMsgId) === String(newMessagesDividerId)) ||
-                                  idx === firstUnreadIdx
+                                  (msg.clientMsgId && String(msg.clientMsgId) === String(newMessagesDividerId))
                                 )
                               );
                               const isFirstUnread = isTargetFirstUnread && !hasRenderedFirstUnreadDivider;

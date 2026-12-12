@@ -403,8 +403,7 @@ export function ChatMeetupModal({
         const msgText = `📍 Meetup proposed: ₹${Number(res.data.agreed_price || 0).toLocaleString('en-IN')} • ${combinedTime} @ ${cleanSpot}`;
         sendChatPushAlert({
           conversationId: validConvId,
-          messageId: `meetup-${Date.now()}`,
-          text: msgText,
+          fallbackSnippet: msgText,
         });
         showToast?.(existingMeetup ? 'Meetup proposal updated!' : 'Meetup proposal sent!');
         onClose?.();
