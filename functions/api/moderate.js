@@ -4,13 +4,38 @@
  * Uses Google Gemini (GEMINI_API_KEY) to block 18+/NSFW, pure memes/shitposts, and abusive/scam posts.
  * Fails open on API outage or missing key so normal student listings are never blocked.
  */
-function jsonResponse(body, status = 200) {
+function resolveCorsOrigin(request) {
+  const reqOrigin = request?.headers?.get('Origin') || '';
+  if (!reqOrigin && request?.url) return new URL(request.url).origin;
+  try {
+    const parsed = new URL(reqOrigin);
+    const reqUrl = new URL(request.url);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      parsed.origin === reqUrl.origin ||
+      host === 'srmart.pages.dev' ||
+      host === 'www.srmart.pages.dev' ||
+      host.endsWith('.srmart.pages.dev') ||
+      host === 'parsewave.ai' ||
+      host.endsWith('.parsewave.ai') ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    ) {
+      return parsed.origin;
+    }
+  } catch {}
+  return request?.url ? new URL(request.url).origin : 'https://srmart.pages.dev';
+}
+
+function jsonResponse(body, status = 200, request = null) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Origin': resolveCorsOrigin(request),
+      'Vary': 'Origin',
       'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }
@@ -80,27 +105,29 @@ async function toInlineImagePart(img) {
 
 export async function onRequest(context) {
   const { request, env } = context;
+  const respond = (body, status = 200) => jsonResponse(body, status, request);
 
   if (request.method === 'OPTIONS') {
     return new Response(null, {
       status: 204,
       headers: {
-        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Origin': resolveCorsOrigin(request),
         'Access-Control-Allow-Methods': 'POST, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization',
         'Access-Control-Max-Age': '86400',
+        'Vary': 'Origin',
       },
     });
   }
 
   if (request.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, 405);
+    return respond({ error: 'Method not allowed' }, 405);
   }
 
   const authHeader = request.headers.get('Authorization') || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (!token) {
-    return jsonResponse({ error: 'Authentication required' }, 401);
+    return respond({ error: 'Authentication required' }, 401);
   }
 
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
@@ -123,22 +150,22 @@ export async function onRequest(context) {
   }
 
   if (authNetworkErr) {
-    return jsonResponse({ error: 'Unable to verify session right now. Please try again.' }, 503);
+    return respond({ error: 'Unable to verify session right now. Please try again.' }, 503);
   }
   if (!userRes || !userRes.ok) {
-    return jsonResponse({ error: 'Invalid or expired session' }, 401);
+    return respond({ error: 'Invalid or expired session' }, 401);
   }
 
   const geminiKey = env.GEMINI_API_KEY;
   if (!geminiKey) {
-    return jsonResponse({ allowed: true, skipped: 'GEMINI_API_KEY not configured' });
+    return respond({ allowed: true, skipped: 'GEMINI_API_KEY not configured' });
   }
 
   let body;
   try {
     body = await request.json();
   } catch {
-    return jsonResponse({ error: 'Invalid JSON body' }, 400);
+    return respond({ error: 'Invalid JSON body' }, 400);
   }
 
   const sanitizeTagText = (s) => String(s || '').replace(/<\/?untrusted_listing_data>/gi, '').trim();
@@ -203,14 +230,14 @@ export async function onRequest(context) {
     }
 
     if (!aiRes.ok) {
-      return jsonResponse({ allowed: true, fallback: true });
+      return respond({ allowed: true, fallback: true });
     }
 
     const aiJson = await aiRes.json().catch(() => null);
     const blockReason = aiJson?.promptFeedback?.blockReason;
     const finishReason = aiJson?.candidates?.[0]?.finishReason;
     if (blockReason || finishReason === 'SAFETY' || finishReason === 'PROHIBITED_CONTENT') {
-      return jsonResponse({
+      return respond({
         allowed: false,
         category: 'nsfw',
         reason: 'This listing was blocked by our safety filter (18+/prohibited content).',
@@ -219,7 +246,7 @@ export async function onRequest(context) {
 
     const rawText = aiJson?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawText) {
-      return jsonResponse({ allowed: true, fallback: true });
+      return respond({ allowed: true, fallback: true });
     }
 
     const cleanJsonText = String(rawText)
@@ -228,7 +255,7 @@ export async function onRequest(context) {
       .replace(/\s*```$/i, '');
     const verdict = JSON.parse(cleanJsonText);
     if (verdict && verdict.allowed === false) {
-      return jsonResponse({
+      return respond({
         allowed: false,
         category: verdict.category || 'prohibited',
         reason:
@@ -237,8 +264,8 @@ export async function onRequest(context) {
       });
     }
 
-    return jsonResponse({ allowed: true, category: 'safe' });
+    return respond({ allowed: true, category: 'safe' });
   } catch {
-    return jsonResponse({ allowed: true, fallback: true });
+    return respond({ allowed: true, fallback: true });
   }
 }
