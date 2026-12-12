@@ -715,11 +715,11 @@ export default function BoostListingModal({
                                   }}
                                 />
                                 <div className="pointer-events-none absolute inset-[2px] rounded-[6px] sm:rounded-[9px] bg-[#171914] z-[1]" />
-                                <div className="absolute top-[4px] left-[4px] sm:top-[5px] sm:left-[5px] z-20 inline-flex items-center gap-[2px] sm:gap-0.5 px-1 py-[1.5px] sm:px-1.5 sm:py-[2px] rounded-full bg-gradient-to-r from-[#0b1930]/95 to-[#10264a]/95 border border-[#60A5FA]/75 shadow-[0_2px_6px_rgba(59,130,246,0.35)]">
-                                  <svg width="6" height="6" viewBox="0 0 24 24" fill="currentColor" className="text-[#60A5FA] animate-pulse shrink-0 sm:w-[7.5px] sm:h-[7.5px]" aria-hidden="true">
+                                <div className="absolute top-[5px] left-[5px] sm:top-[6px] sm:left-[6px] z-20 inline-flex items-center gap-[3px] sm:gap-1 px-1.5 py-[2.5px] sm:px-2 sm:py-[3px] rounded-full bg-gradient-to-r from-[#0b1930]/95 to-[#10264a]/95 border border-[#60A5FA]/80 shadow-[0_2px_8px_rgba(59,130,246,0.4)]">
+                                  <svg width="7.5" height="7.5" viewBox="0 0 24 24" fill="currentColor" className="text-[#60A5FA] animate-pulse shrink-0 sm:w-[9px] sm:h-[9px]" aria-hidden="true">
                                     <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                                   </svg>
-                                  <span className="text-[5.5px] sm:text-[7px] font-bold uppercase tracking-wider text-white leading-none">
+                                  <span className="text-[6.5px] sm:text-[8.5px] font-bold uppercase tracking-wider text-white leading-none">
                                     Urgent
                                   </span>
                                 </div>
