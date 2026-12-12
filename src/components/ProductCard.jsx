@@ -211,7 +211,7 @@ function ProductCardComponent({
   const cardClassName = `group relative ${previewOnly ? 'rounded-[16px] p-3' : 'rounded-[16px] md:rounded-[22px] p-3 md:p-6'} flex flex-col justify-between transition-[border-color,transform,box-shadow] duration-200 ${showUrgentCard
     ? 'bg-[#171914] border-2 border-[#60A5FA]/55 shadow-[0_10px_34px_rgba(59,130,246,0.34)] md:hover:border-[#93C5FD] md:hover:shadow-[0_14px_44px_rgba(96,165,250,0.5)]'
     : showHomeSpotlight
-      ? 'bg-[#1a160d] border border-amber-400/75 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.28),0_8px_28px_rgba(245,158,11,0.16)] md:hover:border-amber-300 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.4),0_14px_36px_rgba(245,158,11,0.24)]'
+      ? 'bg-[#1a160d] border-2 border-amber-400/65 shadow-[0_10px_34px_rgba(245,158,11,0.34)] md:hover:border-amber-300 md:hover:shadow-[0_14px_44px_rgba(251,191,36,0.48)]'
       : showBrowseSpotlight
         ? 'bg-[#19160e] border border-amber-400/50 shadow-[inset_0_1px_0_0_rgba(251,191,36,0.16),0_6px_22px_rgba(245,158,11,0.12)] md:hover:border-amber-300/80 md:hover:shadow-[inset_0_1px_0_0_rgba(253,224,71,0.28),0_10px_28px_rgba(245,158,11,0.2)]'
         : showLegacyQuick
@@ -229,16 +229,16 @@ function ProductCardComponent({
             className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-spotlight-orbit"
             style={{
               background:
-                'conic-gradient(from 0deg, rgba(245,158,11,0.18) 0deg 190deg, #D97706 235deg, #FBBF24 295deg, #FDE68A 335deg, #FFFBEB 350deg, #F59E0B 358deg, rgba(245,158,11,0.18) 360deg)',
+                'conic-gradient(from 0deg, rgba(245,158,11,0.22) 0deg 185deg, #D97706 230deg, #FBBF24 290deg, #FDE68A 334deg, #FFFBEB 350deg, #F59E0B 358deg, rgba(245,158,11,0.22) 360deg)',
             }}
           />
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-[2.5px] ${previewOnly ? 'rounded-[13.5px]' : 'rounded-[13.5px] md:rounded-[19.5px]'} bg-[#1a160d] z-[1]`}
+            className={`pointer-events-none absolute inset-[3px] ${previewOnly ? 'rounded-[13px]' : 'rounded-[13px] md:rounded-[19px]'} bg-[#1a160d] z-[1]`}
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-[2.5px] overflow-hidden rounded-[13.5px] md:rounded-[19.5px] z-[15] mix-blend-screen"
+            className="pointer-events-none absolute inset-[3px] overflow-hidden rounded-[13px] md:rounded-[19px] z-[15] mix-blend-screen"
           >
             <div
               className="absolute -inset-[65%] w-[85%] h-[250%] animate-spotlight-card-sweep"
