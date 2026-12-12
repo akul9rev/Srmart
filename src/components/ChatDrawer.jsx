@@ -4230,11 +4230,35 @@ export default function ChatDrawer({ onNavigate }) {
                             firstUnreadRef.current = null;
                             let hasRenderedFirstUnreadDivider = false;
 
-                            return visibleMessages.map((msg, idx) => {
+                            const renderedMessages = visibleMessages.filter((m) => {
+                              if (
+                                activeMeetup &&
+                                !m?.imageUrl &&
+                                typeof m?.text === 'string' &&
+                                m.text.startsWith('📍 Previous meetup proposal:')
+                              ) {
+                                const rawSummary = m.text.replace('📍 Previous meetup proposal:', '').trim();
+                                const [pricePart, restPart = ''] = rawSummary.split('•').map((s) => s.trim());
+                                const atIdx = restPart.lastIndexOf('@');
+                                const timePart = atIdx !== -1 ? restPart.slice(0, atIdx).trim() : restPart;
+                                const spotPart = atIdx !== -1 ? restPart.slice(atIdx + 1).trim() : '';
+                                const parsedPrice = Number(String(pricePart || '').replace(/[^\d]/g, '')) || 0;
+                                if (
+                                  parsedPrice === Number(activeMeetup.agreed_price || 0) &&
+                                  timePart === String(activeMeetup.meetup_time || '').trim() &&
+                                  spotPart === String(activeMeetup.pickup_point || '').trim()
+                                ) {
+                                  return false;
+                                }
+                              }
+                              return true;
+                            });
+
+                            return renderedMessages.map((msg, idx) => {
                               const isMe = checkIsMe(msg);
-                              const isLatestMsg = idx === visibleMessages.length - 1;
-                              const prevMsg = visibleMessages[idx - 1];
-                              const nextMsg = visibleMessages[idx + 1];
+                              const isLatestMsg = idx === renderedMessages.length - 1;
+                              const prevMsg = renderedMessages[idx - 1];
+                              const nextMsg = renderedMessages[idx + 1];
                               const prevIsMe = prevMsg ? checkIsMe(prevMsg) : null;
                               const nextIsMe = nextMsg ? checkIsMe(nextMsg) : null;
 
