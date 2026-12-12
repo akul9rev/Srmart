@@ -30,9 +30,9 @@ function setBoundedCache(map, key, value, maxSize = 30) {
 function resolveListingThumb(listing) {
   const sortedGallery = Array.isArray(listing?.images)
     ? [...listing.images]
-        .sort((a, b) => (a?.sort_order ?? 0) - (b?.sort_order ?? 0))
-        .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
-        .filter((u) => typeof u === 'string' && u.trim() && !u.includes('placeholder'))
+      .sort((a, b) => (a?.sort_order ?? 0) - (b?.sort_order ?? 0))
+      .map((img) => (typeof img === 'string' ? img : (img?.image_url || '')))
+      .filter((u) => typeof u === 'string' && u.trim() && !u.includes('placeholder'))
     : [];
   const rawCoverStr = typeof listing?.cover_image_url === 'string' ? listing.cover_image_url.trim() : '';
   const validCover = rawCoverStr && !rawCoverStr.includes('placeholder') ? rawCoverStr : '';
@@ -60,7 +60,7 @@ export const chatService = {
             if (k.startsWith('srmart_convs_')) sessionStorage.removeItem(k);
           });
         }
-      } catch (e) {}
+      } catch (e) { }
       return;
     }
     const cleanUser = String(userId);
@@ -69,7 +69,7 @@ export const chatService = {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.removeItem(`srmart_convs_${cleanUser}`);
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   /**
@@ -84,7 +84,7 @@ export const chatService = {
             if (k.startsWith('srmart_msgs_')) sessionStorage.removeItem(k);
           });
         }
-      } catch (e) {}
+      } catch (e) { }
       return;
     }
     const clean = String(conversationId);
@@ -97,7 +97,7 @@ export const chatService = {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.removeItem(`srmart_msgs_${clean}`);
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   getResolvedUserId(userId = null) {
@@ -108,7 +108,7 @@ export const chatService = {
         const u = JSON.parse(raw);
         if (u?.id) return String(u.id);
       }
-    } catch (e) {}
+    } catch (e) { }
     return null;
   },
 
@@ -141,7 +141,7 @@ export const chatService = {
         const ts = Number(map?.[strConvId]) || 0;
         if (ts > maxTs) maxTs = ts;
       }
-    } catch (e) {}
+    } catch (e) { }
 
     return maxTs;
   },
@@ -164,7 +164,7 @@ export const chatService = {
       const map = raw ? JSON.parse(raw) : {};
       map[strConvId] = numTs;
       localStorage.setItem(storageKey, JSON.stringify(map));
-    } catch (e) {}
+    } catch (e) { }
   },
 
   clearLastReadTimestamp(convId, userId = null) {
@@ -181,7 +181,7 @@ export const chatService = {
         delete map[strConvId];
         localStorage.setItem(storageKey, JSON.stringify(map));
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   formatTimeAmPm(dateInput) {
@@ -448,7 +448,7 @@ export const chatService = {
           return list;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
     return [];
   },
 
@@ -464,7 +464,7 @@ export const chatService = {
       if (userId && typeof sessionStorage !== 'undefined') {
         safeStorageSet(sessionStorage, `srmart_cached_conversations_${userId}`, serialized);
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   /**
@@ -484,7 +484,7 @@ export const chatService = {
       localStorage.removeItem('srmart_synced_local_msgs');
       localStorage.removeItem('srmart_notifications');
       this._sessionUnsentIds = new Set();
-    } catch (e) {}
+    } catch (e) { }
   },
 
   /**
@@ -506,7 +506,7 @@ export const chatService = {
           }
         }
       }
-    } catch (e) {}
+    } catch (e) { }
     return this._sessionUnsentIds;
   },
 
@@ -526,7 +526,7 @@ export const chatService = {
         const trimmed = arr.slice(-2000); // Retain last 2000 unsent message IDs
         localStorage.setItem('srmart_unsent_message_ids', JSON.stringify(trimmed));
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   forgetUnsentMessageIds(ids = []) {
@@ -539,7 +539,7 @@ export const chatService = {
       if (typeof window !== 'undefined' && window.localStorage) {
         localStorage.setItem('srmart_unsent_message_ids', JSON.stringify(Array.from(set).slice(-2000)));
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   /**
@@ -552,7 +552,7 @@ export const chatService = {
       if (typeof window !== 'undefined' && window.localStorage) {
         localStorage.removeItem('srmart_unsent_message_texts');
       }
-    } catch (e) {}
+    } catch (e) { }
     return new Set();
   },
 
@@ -595,7 +595,7 @@ export const chatService = {
             if (Array.isArray(synced) && synced.includes(strId)) {
               localStorage.setItem('srmart_synced_local_msgs', JSON.stringify(synced.filter((id) => id !== strId)));
             }
-          } catch (e) {}
+          } catch (e) { }
         }
 
         const keysToClean = ['srmart_conversations'];
@@ -649,9 +649,9 @@ export const chatService = {
             if (modified) {
               localStorage.setItem(key, JSON.stringify(updated));
               const sessKey = key.replace('srmart_conversations', 'srmart_cached_conversations');
-              try { sessionStorage.setItem(sessKey, JSON.stringify(updated)); } catch (e) {}
+              try { sessionStorage.setItem(sessKey, JSON.stringify(updated)); } catch (e) { }
             }
-          } catch (e) {}
+          } catch (e) { }
         });
       }
 
@@ -677,11 +677,11 @@ export const chatService = {
                   sessionStorage.setItem(k, JSON.stringify(parsed));
                 }
               }
-            } catch (e) {}
+            } catch (e) { }
           }
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   /**
@@ -788,7 +788,7 @@ export const chatService = {
         try {
           const { data: sessionData } = await supabase.auth.getSession();
           effectiveUserId = sessionData?.session?.user?.id || null;
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (!effectiveUserId) {
@@ -851,7 +851,7 @@ export const chatService = {
           return sessParsed.data;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (inFlightConvsReq.has(userKey)) {
       return inFlightConvsReq.get(userKey);
@@ -861,14 +861,14 @@ export const chatService = {
     const nowTs = Date.now();
     if (!this._lastLocalSyncAt || nowTs - this._lastLocalSyncAt > 15000) {
       this._lastLocalSyncAt = nowTs;
-      this.syncLocalConversationsToServer(userId).catch(() => {});
+      this.syncLocalConversationsToServer(userId).catch(() => { });
     }
 
     const fetchPromise = (async () => {
       try {
-      const { data, error } = await supabase
-        .from('conversations')
-        .select(`
+        const { data, error } = await supabase
+          .from('conversations')
+          .select(`
           id,
           listing_id,
           buyer_id,
@@ -902,186 +902,186 @@ export const chatService = {
             avatar_url
           )
         `)
-        .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`)
-        .order('last_message_at', { ascending: false })
-        .limit(100);
+          .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`)
+          .order('last_message_at', { ascending: false })
+          .limit(100);
 
-      if (error) {
-        console.warn('Supabase getConversations notice:', error);
-        return this.getStoredConversations(userId);
-      }
+        if (error) {
+          console.warn('Supabase getConversations notice:', error);
+          return this.getStoredConversations(userId);
+        }
 
-      const localUnsentIds = this.getUnsentMessageIds();
+        const localUnsentIds = this.getUnsentMessageIds();
 
-      // Fetch unread message counts for this user in one quick query directly from Postgres unread flags
-      let unreadConvCounts = new Map();
-      const userConvIds = (data || []).map((c) => c.id).filter(Boolean);
-      if (userConvIds.length > 0) {
-        try {
-          const { data: unreadRows } = await supabase
-            .from('messages')
-            .select('id, conversation_id, created_at')
-            .in('conversation_id', userConvIds)
-            .eq('read', false)
-            .neq('sender_id', userId)
-            .neq('text', '[UNSENT]')
-            .not('text', 'like', '[UNSENT]%')
-            .limit(200);
-          if (Array.isArray(unreadRows)) {
-            const now = Date.now();
-            for (const row of unreadRows) {
-              if (row.conversation_id && !localUnsentIds.has(String(row.id))) {
-                const cid = String(row.conversation_id);
-                const lastReadTs = this.getLastReadTimestamp(cid, userId);
-                // Only suppress if the conversation was viewed VERY recently (last 8 seconds) in this active session
-                if (lastReadTs > 0 && (now - lastReadTs) < 8000) {
-                  const msgTime = new Date(row.created_at || 0).getTime();
-                  if (msgTime > 0 && msgTime <= lastReadTs) {
-                    continue;
+        // Fetch unread message counts for this user in one quick query directly from Postgres unread flags
+        let unreadConvCounts = new Map();
+        const userConvIds = (data || []).map((c) => c.id).filter(Boolean);
+        if (userConvIds.length > 0) {
+          try {
+            const { data: unreadRows } = await supabase
+              .from('messages')
+              .select('id, conversation_id, created_at')
+              .in('conversation_id', userConvIds)
+              .eq('read', false)
+              .neq('sender_id', userId)
+              .neq('text', '[UNSENT]')
+              .not('text', 'like', '[UNSENT]%')
+              .limit(200);
+            if (Array.isArray(unreadRows)) {
+              const now = Date.now();
+              for (const row of unreadRows) {
+                if (row.conversation_id && !localUnsentIds.has(String(row.id))) {
+                  const cid = String(row.conversation_id);
+                  const lastReadTs = this.getLastReadTimestamp(cid, userId);
+                  // Only suppress if the conversation was viewed VERY recently (last 8 seconds) in this active session
+                  if (lastReadTs > 0 && (now - lastReadTs) < 8000) {
+                    const msgTime = new Date(row.created_at || 0).getTime();
+                    if (msgTime > 0 && msgTime <= lastReadTs) {
+                      continue;
+                    }
                   }
+                  unreadConvCounts.set(cid, (unreadConvCounts.get(cid) || 0) + 1);
                 }
-                unreadConvCounts.set(cid, (unreadConvCounts.get(cid) || 0) + 1);
               }
             }
-          }
-        } catch (uErr) {}
-      }
+          } catch (uErr) { }
+        }
 
-      const mapped = (data || [])
-        .filter((conv) => {
-          const { text: cleanLastMsg, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
-          convUnsentIds.forEach((id) => {
-            this.rememberUnsentMessageId(id);
-            localUnsentIds.add(String(id));
+        const mapped = (data || [])
+          .filter((conv) => {
+            const { text: cleanLastMsg, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
+            convUnsentIds.forEach((id) => {
+              this.rememberUnsentMessageId(id);
+              localUnsentIds.add(String(id));
+            });
+
+            const unreadCount = unreadConvCounts.get(String(conv.id)) || 0;
+            // Filter out conversations that are explicitly marked unsent
+            const cleanTrimmed = String(cleanLastMsg || '').trim();
+            const isExplicitlyUnsent = cleanTrimmed === '[UNSENT]' || cleanTrimmed.startsWith('[UNSENT]');
+            return !isExplicitlyUnsent;
+          })
+          .map((conv) => {
+            const { text: cleanLastSnippet, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
+            convUnsentIds.forEach((id) => localUnsentIds.add(String(id)));
+
+            const listingSellerId = conv.listing?.seller_id;
+            const effectiveSellerId = conv.seller_id || listingSellerId;
+            const isSeller = Boolean(
+              userId && effectiveSellerId &&
+              String(effectiveSellerId).trim().toLowerCase() === String(userId).trim().toLowerCase()
+            );
+
+            const { primaryPhoto, fallbackPhoto } = resolveListingThumb(conv.listing);
+
+            let actualLastMessage = '';
+            let actualLastTime = 'Recently';
+
+            if (cleanLastSnippet) {
+              const parsed = this.parseMessageContent(cleanLastSnippet);
+              actualLastMessage = parsed.imageUrl
+                ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
+                : (parsed.text || '');
+              const effectiveMsgDate = conv.last_message_at || conv.created_at;
+              if (effectiveMsgDate) {
+                actualLastTime = this.formatInboxTime(effectiveMsgDate);
+              }
+            }
+
+            const unreadCount = unreadConvCounts.get(String(conv.id)) || 0;
+
+            const isItemDeleted = !conv.listing || conv.listing.status === 'deleted' || conv.listing.status === 'hidden';
+
+            return {
+              id: conv.id,
+              role: isSeller ? 'selling' : 'buying',
+              productId: conv.listing_id || (conv.listing?.id ?? null),
+              productTitle: conv.listing?.title || 'Campus Item',
+              productPrice: isItemDeleted ? null : Number(conv.listing?.price || 0),
+              productImage: primaryPhoto,
+              productFallbackImage: fallbackPhoto,
+              listingCategory: conv.listing?.category || null,
+              listingPickupLocation: conv.listing?.pickup_location || null,
+              isItemDeleted: isItemDeleted,
+              itemDeleted: isItemDeleted,
+              status: isItemDeleted ? 'deleted' : (conv.listing?.status || 'available'),
+              // Always provide BOTH seller and buyer identities so avatar displays correctly
+              sellerName: conv.seller?.full_name || 'Student Seller',
+              sellerAvatar: sanitizeAvatar(conv.seller?.avatar_url),
+              sellerDepartment: (conv.seller?.department && conv.seller.department !== 'Engineering') ? conv.seller.department : '—',
+              sellerYear: (conv.seller?.year_of_study && conv.seller.year_of_study !== 'Student') ? conv.seller.year_of_study : '—',
+              sellerId: effectiveSellerId || conv.seller_id,
+              buyerId: conv.buyer_id,
+              buyerName: conv.buyer?.full_name || 'Student Buyer',
+              buyerAvatar: sanitizeAvatar(conv.buyer?.avatar_url),
+              // Include full profile objects for downstream lookups
+              seller: conv.seller ? { ...conv.seller, avatar_url: sanitizeAvatar(conv.seller.avatar_url) } : null,
+              buyer: conv.buyer ? { ...conv.buyer, avatar_url: sanitizeAvatar(conv.buyer.avatar_url) } : null,
+              lastMessage: actualLastMessage,
+              lastTime: actualLastTime,
+              lastMessageAt: conv.last_message_at || conv.created_at || null,
+              messages: [],
+              unread: unreadCount > 0,
+              unreadCount: unreadCount,
+              status: isItemDeleted ? 'deleted' : (conv.listing?.status || 'available'),
+            };
           });
 
-          const unreadCount = unreadConvCounts.get(String(conv.id)) || 0;
-          // Filter out conversations that are explicitly marked unsent
-          const cleanTrimmed = String(cleanLastMsg || '').trim();
-          const isExplicitlyUnsent = cleanTrimmed === '[UNSENT]' || cleanTrimmed.startsWith('[UNSENT]');
-          return !isExplicitlyUnsent;
-        })
-        .map((conv) => {
-          const { text: cleanLastSnippet, unsentIds: convUnsentIds } = this.decodeConversationLastMessage(conv.last_message);
-          convUnsentIds.forEach((id) => localUnsentIds.add(String(id)));
+        // Merge ONLY unsynced local drafts that belong to THIS user.
+        // Server (UUID) conversations are authoritative and identical on every device,
+        // so stale/other-account cached UUID chats are never re-injected.
+        try {
+          const localList = this.getStoredConversations(userId);
+          if (Array.isArray(localList)) {
+            const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            let syncedMap = {};
+            try { syncedMap = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}'); } catch (e) { }
+            const mappedIds = new Set((data || []).map((c) => String(c.id)));
+            const mappedProducts = new Set((data || []).map((c) => String(c.listing_id)));
+            (data || []).forEach((c) => {
+              if (c.listing_id) mappedProducts.add(String(c.listing_id).toLowerCase());
+              if (c.listing?.slug) mappedProducts.add(String(c.listing.slug).toLowerCase());
+              if (c.listing?.id) mappedProducts.add(String(c.listing.id).toLowerCase());
+            });
 
-          const listingSellerId = conv.listing?.seller_id;
-          const effectiveSellerId = conv.seller_id || listingSellerId;
-          const isSeller = Boolean(
-            userId && effectiveSellerId &&
-            String(effectiveSellerId).trim().toLowerCase() === String(userId).trim().toLowerCase()
-          );
-
-          const { primaryPhoto, fallbackPhoto } = resolveListingThumb(conv.listing);
-
-          let actualLastMessage = '';
-          let actualLastTime = 'Recently';
-
-          if (cleanLastSnippet) {
-            const parsed = this.parseMessageContent(cleanLastSnippet);
-            actualLastMessage = parsed.imageUrl
-              ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo')
-              : (parsed.text || '');
-            const effectiveMsgDate = conv.last_message_at || conv.created_at;
-            if (effectiveMsgDate) {
-              actualLastTime = this.formatInboxTime(effectiveMsgDate);
+            const uid = String(userId);
+            for (const lc of localList) {
+              if (!lc || !lc.id) continue;
+              const idStr = String(lc.id);
+              if (mappedIds.has(idStr) || uuidRe.test(idStr) || syncedMap[idStr]) continue;
+              const ownedByMe = String(lc.buyerId || '') === uid || String(lc.sellerId || '') === uid;
+              if (!ownedByMe) continue;
+              if (lc.productId && (mappedProducts.has(String(lc.productId)) || mappedProducts.has(String(lc.productId).toLowerCase()))) continue;
+              mapped.push(lc);
             }
           }
+        } catch (e) { }
 
-          const unreadCount = unreadConvCounts.get(String(conv.id)) || 0;
-
-          const isItemDeleted = !conv.listing || conv.listing.status === 'deleted' || conv.listing.status === 'hidden';
-
-          return {
-            id: conv.id,
-            role: isSeller ? 'selling' : 'buying',
-            productId: conv.listing_id || (conv.listing?.id ?? null),
-            productTitle: conv.listing?.title || 'Campus Item',
-            productPrice: isItemDeleted ? null : Number(conv.listing?.price || 0),
-            productImage: primaryPhoto,
-            productFallbackImage: fallbackPhoto,
-            listingCategory: conv.listing?.category || null,
-            listingPickupLocation: conv.listing?.pickup_location || null,
-            isItemDeleted: isItemDeleted,
-            itemDeleted: isItemDeleted,
-            status: isItemDeleted ? 'deleted' : (conv.listing?.status || 'available'),
-            // Always provide BOTH seller and buyer identities so avatar displays correctly
-            sellerName: conv.seller?.full_name || 'Student Seller',
-            sellerAvatar: sanitizeAvatar(conv.seller?.avatar_url),
-            sellerDepartment: (conv.seller?.department && conv.seller.department !== 'Engineering') ? conv.seller.department : '—',
-            sellerYear: (conv.seller?.year_of_study && conv.seller.year_of_study !== 'Student') ? conv.seller.year_of_study : '—',
-            sellerId: effectiveSellerId || conv.seller_id,
-            buyerId: conv.buyer_id,
-            buyerName: conv.buyer?.full_name || 'Student Buyer',
-            buyerAvatar: sanitizeAvatar(conv.buyer?.avatar_url),
-            // Include full profile objects for downstream lookups
-            seller: conv.seller ? { ...conv.seller, avatar_url: sanitizeAvatar(conv.seller.avatar_url) } : null,
-            buyer: conv.buyer ? { ...conv.buyer, avatar_url: sanitizeAvatar(conv.buyer.avatar_url) } : null,
-            lastMessage: actualLastMessage,
-            lastTime: actualLastTime,
-            lastMessageAt: conv.last_message_at || conv.created_at || null,
-            messages: [],
-            unread: unreadCount > 0,
-            unreadCount: unreadCount,
-            status: isItemDeleted ? 'deleted' : (conv.listing?.status || 'available'),
-          };
-        });
-
-      // Merge ONLY unsynced local drafts that belong to THIS user.
-      // Server (UUID) conversations are authoritative and identical on every device,
-      // so stale/other-account cached UUID chats are never re-injected.
-      try {
-        const localList = this.getStoredConversations(userId);
-        if (Array.isArray(localList)) {
-          const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-          let syncedMap = {};
-          try { syncedMap = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}'); } catch (e) {}
-          const mappedIds = new Set((data || []).map((c) => String(c.id)));
-          const mappedProducts = new Set((data || []).map((c) => String(c.listing_id)));
-          (data || []).forEach((c) => {
-            if (c.listing_id) mappedProducts.add(String(c.listing_id).toLowerCase());
-            if (c.listing?.slug) mappedProducts.add(String(c.listing.slug).toLowerCase());
-            if (c.listing?.id) mappedProducts.add(String(c.listing.id).toLowerCase());
-          });
-
-          const uid = String(userId);
-          for (const lc of localList) {
-            if (!lc || !lc.id) continue;
-            const idStr = String(lc.id);
-            if (mappedIds.has(idStr) || uuidRe.test(idStr) || syncedMap[idStr]) continue;
-            const ownedByMe = String(lc.buyerId || '') === uid || String(lc.sellerId || '') === uid;
-            if (!ownedByMe) continue;
-            if (lc.productId && (mappedProducts.has(String(lc.productId)) || mappedProducts.has(String(lc.productId).toLowerCase()))) continue;
-            mapped.push(lc);
+        this.setStoredConversations(userId, mapped);
+        mapped.__fromServer = true;
+        mapped.__userId = String(userId);
+        if (convsCache.size >= 50 && !convsCache.has(userKey)) {
+          const oldestKey = convsCache.keys().next().value;
+          convsCache.delete(oldestKey);
+        }
+        const cacheEntry = { timestamp: Date.now(), data: mapped };
+        convsCache.set(userKey, cacheEntry);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem(`srmart_convs_${userKey}`, JSON.stringify(cacheEntry));
           }
-        }
-      } catch (e) {}
-
-      this.setStoredConversations(userId, mapped);
-      mapped.__fromServer = true;
-      mapped.__userId = String(userId);
-      if (convsCache.size >= 50 && !convsCache.has(userKey)) {
-        const oldestKey = convsCache.keys().next().value;
-        convsCache.delete(oldestKey);
+        } catch (e) { }
+        return mapped;
+      } catch (err) {
+        console.warn('Error in getConversations:', err);
+        try {
+          const list = this.getStoredConversations(userId);
+          if (Array.isArray(list)) return list;
+        } catch (e) { }
+        return [];
+      } finally {
+        inFlightConvsReq.delete(userKey);
       }
-      const cacheEntry = { timestamp: Date.now(), data: mapped };
-      convsCache.set(userKey, cacheEntry);
-      try {
-        if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem(`srmart_convs_${userKey}`, JSON.stringify(cacheEntry));
-        }
-      } catch (e) {}
-      return mapped;
-    } catch (err) {
-      console.warn('Error in getConversations:', err);
-      try {
-        const list = this.getStoredConversations(userId);
-        if (Array.isArray(list)) return list;
-      } catch (e) {}
-      return [];
-    } finally {
-      inFlightConvsReq.delete(userKey);
-    }
     })();
 
     inFlightConvsReq.set(userKey, fetchPromise);
@@ -1231,7 +1231,7 @@ export const chatService = {
             (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
           );
         }
-      } catch (e) {}
+      } catch (e) { }
       return [];
     }
 
@@ -1250,7 +1250,7 @@ export const chatService = {
             return parsed.data;
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (inFlightMessagesReq.has(reqKey)) {
@@ -1306,7 +1306,7 @@ export const chatService = {
           if (typeof sessionStorage !== 'undefined') {
             sessionStorage.setItem(`srmart_msgs_${conversationId}`, JSON.stringify(cacheEntry));
           }
-        } catch (e) {}
+        } catch (e) { }
         return formatted;
       } catch (err) {
         console.warn('Error fetching Supabase messages, checking cache:', err);
@@ -1324,7 +1324,7 @@ export const chatService = {
               return true;
             });
           }
-        } catch (e) {}
+        } catch (e) { }
         return [];
       } finally {
         inFlightMessagesReq.delete(reqKey);
@@ -1382,7 +1382,7 @@ export const chatService = {
       if (sessionData?.session?.user?.id) {
         activeBuyerId = sessionData.session.user.id;
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (sellerUuid && String(sellerUuid) === String(activeBuyerId)) {
       return `self-chat-${listingUuid || listing.id}`;
@@ -1417,7 +1417,7 @@ export const chatService = {
         if (sessionData?.session?.user) {
           await authService.ensureProfile(sessionData.session.user);
         }
-      } catch (e) {}
+      } catch (e) { }
 
       // 2. Create new conversation
       logger.debug('[CHAT] Creating conversation:', { listing_id: listingUuid, buyer_id: activeBuyerId, seller_id: sellerUuid });
@@ -1454,7 +1454,7 @@ export const chatService = {
                 error = null;
               }
             }
-          } catch (retryFkErr) {}
+          } catch (retryFkErr) { }
         }
       }
 
@@ -1492,7 +1492,7 @@ export const chatService = {
     const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     try {
       let syncedMap = {};
-      try { syncedMap = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}') || {}; } catch (e) {}
+      try { syncedMap = JSON.parse(localStorage.getItem('srmart_synced_local_convs') || '{}') || {}; } catch (e) { }
 
       let list = this.getStoredConversations(userId);
       if (!Array.isArray(list) || list.length === 0) return;
@@ -1509,7 +1509,7 @@ export const chatService = {
 
       const unsentIds = this.getUnsentMessageIds();
       let sentMsgIds = new Set();
-      try { sentMsgIds = new Set(JSON.parse(localStorage.getItem('srmart_synced_local_msgs') || '[]') || []); } catch (e) {}
+      try { sentMsgIds = new Set(JSON.parse(localStorage.getItem('srmart_synced_local_msgs') || '[]') || []); } catch (e) { }
       if (!this._localSyncFailures) this._localSyncFailures = new Map();
       let pushedAny = false;
 
@@ -1545,7 +1545,7 @@ export const chatService = {
           try {
             const { data: sm } = await supabase.from('messages').select('id, text, sender_id').eq('conversation_id', newId).limit(100);
             serverMsgs = sm || [];
-          } catch (e) {}
+          } catch (e) { }
 
           let ok = true;
           for (const m of myMsgs) {
@@ -1569,12 +1569,12 @@ export const chatService = {
             if (!res) { ok = false; break; }
             sentMsgIds.add(key);
             pushedAny = true;
-            try { localStorage.setItem('srmart_synced_local_msgs', JSON.stringify(Array.from(sentMsgIds))); } catch (e) {}
+            try { localStorage.setItem('srmart_synced_local_msgs', JSON.stringify(Array.from(sentMsgIds))); } catch (e) { }
           }
           if (ok) {
             syncedMap[localId] = String(newId);
             this._localSyncFailures.delete(localId);
-            try { localStorage.setItem('srmart_synced_local_convs', JSON.stringify(syncedMap)); } catch (e) {}
+            try { localStorage.setItem('srmart_synced_local_convs', JSON.stringify(syncedMap)); } catch (e) { }
           } else {
             this._localSyncFailures.set(localId, Date.now());
           }
@@ -1589,7 +1589,7 @@ export const chatService = {
         const fresh = this.getStoredConversations(userId);
         const cleaned = fresh.filter((c) => !(c && c.id && syncedMap[String(c.id)]));
         this.setStoredConversations(userId, cleaned);
-      } catch (e) {}
+      } catch (e) { }
 
       // Instantly refresh inboxes in this browser once pushed chats exist on the server
       if (pushedAny) {
@@ -1655,7 +1655,7 @@ export const chatService = {
           list[convIdx] = conv;
         }
         this.setStoredConversations(senderId, list);
-      } catch (e) {}
+      } catch (e) { }
       return fallbackMsg;
     }
 
@@ -1671,7 +1671,7 @@ export const chatService = {
         if (sessionData?.session?.user?.id) {
           activeSenderId = sessionData.session.user.id;
         }
-      } catch (e) {}
+      } catch (e) { }
 
       // Insert message
       logger.debug('[CHAT] Sending message to conv:', conversationId, 'sender:', activeSenderId);
@@ -1708,7 +1708,7 @@ export const chatService = {
                 msgData = fkRetryData;
               }
             }
-          } catch (e) {}
+          } catch (e) { }
         }
 
         // If error was primary key conflict, retrieve existing message or retry with server-generated ID
@@ -1723,7 +1723,7 @@ export const chatService = {
               if (existingById?.id) {
                 msgData = existingById;
               }
-            } catch (e) {}
+            } catch (e) { }
           }
 
           if (!msgData) {
@@ -1756,14 +1756,14 @@ export const chatService = {
           this.rememberUnsentMessageId(msgData.id);
           try {
             await supabase.from('messages').delete().eq('id', msgData.id);
-          } catch (e) {}
+          } catch (e) { }
           try {
             await supabase.rpc('unsend_message', {
               p_message_id: msgData.id,
               p_conversation_id: isUuid ? conversationId : null,
               p_text: dbText,
             });
-          } catch (e) {}
+          } catch (e) { }
         }
         return null;
       }
@@ -1795,7 +1795,7 @@ export const chatService = {
               participantIds: [convData.buyer_id, convData.seller_id].filter(Boolean),
             };
           }
-        } catch (e) {}
+        } catch (e) { }
       }
 
       const encodedLastMsg = this.encodeConversationLastMessage(lastMsgSnippet);
@@ -1821,7 +1821,7 @@ export const chatService = {
           last_message_at: nowIso,
         })
         .eq('id', conversationId)
-        .then(() => {})
+        .then(() => { })
         .catch((updateErr) => {
           console.warn('Last message update notice:', updateErr);
         });
@@ -1859,12 +1859,12 @@ export const chatService = {
         bc.postMessage(payload);
         bc.close();
       }
-    } catch (e) {}
+    } catch (e) { }
     try {
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('srmart_chat_sync', { detail: payload }));
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   /**
@@ -1877,12 +1877,12 @@ export const chatService = {
       if (data?.session?.access_token) {
         await supabase.realtime.setAuth(data.session.access_token);
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   getOrCreateChannel(conversationId) {
     if (!isSupabaseConfigured || !conversationId) return null;
-    this.ensureRealtimeAuth().catch(() => {});
+    this.ensureRealtimeAuth().catch(() => { });
     const channelName = `chat_${conversationId}`;
     const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
     const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
@@ -1897,7 +1897,7 @@ export const chatService = {
 
   getOrCreateUserChannel(userId) {
     if (!isSupabaseConfigured || !userId) return null;
-    this.ensureRealtimeAuth().catch(() => {});
+    this.ensureRealtimeAuth().catch(() => { });
     const channelName = `user_inbox_${userId}`;
     const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
     const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
@@ -1912,11 +1912,13 @@ export const chatService = {
 
   sendBroadcast(channel, event, payload) {
     if (!channel) return;
-    this.ensureRealtimeAuth().catch(() => {});
+    this.ensureRealtimeAuth().catch(() => { });
 
     const sendViaHttp = (attempts = 0) => {
       if (typeof channel.httpSend !== 'function') return false;
-      Promise.resolve(channel.httpSend(event, payload))
+      Promise.resolve(this.ensureRealtimeAuth())
+        .catch(() => {})
+        .then(() => channel.httpSend(event, payload))
         .then((res) => {
           if ((res === 'timed out' || res === 'error') && attempts < 2) {
             setTimeout(() => sendViaHttp(attempts + 1), 200);
@@ -1964,7 +1966,7 @@ export const chatService = {
     try {
       this.recentlyReadConvMap.delete(String(conversationId));
       this.invalidateMessagesCache(conversationId);
-    } catch (e) {}
+    } catch (e) { }
 
     const payload = {
       newMsgRow: msgRow,
@@ -2089,7 +2091,7 @@ export const chatService = {
         if (sessionData?.session?.user?.id) {
           activeAuthId = sessionData.session.user.id;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     let convId = fallbackConvId || passedMsg?.conversation_id || null;
@@ -2099,7 +2101,7 @@ export const chatService = {
         if (synced[convId]) {
           convId = synced[convId];
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     if ((!convId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) && passedMsg?.productId) {
       try {
@@ -2111,7 +2113,7 @@ export const chatService = {
         if (cData?.id) {
           convId = cData.id;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     let recipientId = initialRecipientId;
@@ -2218,7 +2220,7 @@ export const chatService = {
                 if (!targetSenderId) targetSenderId = matched.sender_id;
               }
             }
-          } catch (e) {}
+          } catch (e) { }
         }
 
         // Conversation-scoped fallback content lookup if UUID ID wasn't matched yet
@@ -2244,7 +2246,7 @@ export const chatService = {
                 });
               }
             }
-          } catch (e) {}
+          } catch (e) { }
         }
       } catch (fetchErr) {
         logger.warn('[CHAT] Fetch target message notice:', fetchErr);
@@ -2279,7 +2281,7 @@ export const chatService = {
             const isSellerMe = myIdStr === String(convData.seller_id).trim().toLowerCase();
             recipientId = isSellerMe ? convData.buyer_id : convData.seller_id;
           }
-        } catch (e) {}
+        } catch (e) { }
       }
     }
 
@@ -2290,7 +2292,7 @@ export const chatService = {
         const rawMatch = String(targetMessageText).match(/\[IMAGE:\s*([^\]]+)\]/);
         const parsed = this.parseMessageContent(targetMessageText);
         imgUrlToDelete = (parsed && parsed.imageUrl) ? parsed.imageUrl : (rawMatch ? rawMatch[1].trim() : null);
-      } catch (storageErr) {}
+      } catch (storageErr) { }
     }
 
     // 4. Calculate remaining messages, snippet, timestamp, and unread count upfront
@@ -2351,7 +2353,7 @@ export const chatService = {
             }
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // 5. Invalidate caches immediately (DB delete runs before remote broadcast so other devices never re-fetch a deleted row)
@@ -2451,7 +2453,7 @@ export const chatService = {
               delQuery = delQuery.eq('sender_id', activeAuthId || currentUserId);
             }
             await delQuery;
-          } catch (delTxtErr) {}
+          } catch (delTxtErr) { }
 
           try {
             await supabase.rpc('unsend_message', {
@@ -2459,7 +2461,7 @@ export const chatService = {
               p_conversation_id: convId,
               p_text: candText,
             });
-          } catch (rpcTxtErr) {}
+          } catch (rpcTxtErr) { }
         }
       }
 
@@ -2483,7 +2485,7 @@ export const chatService = {
               last_message_at: newLastTime,
             })
             .eq('id', convId)
-            .then(() => {}, () => {});
+            .then(() => { }, () => { });
         } else {
           // If no messages remain, delete the empty conversation completely or blank out last_message
           let deletedOk = false;
@@ -2504,7 +2506,7 @@ export const chatService = {
                 last_message_at: null,
               })
               .eq('id', convId)
-              .then(() => {}, () => {});
+              .then(() => { }, () => { });
           }
 
           // Clean up stored conversations for all participants so local cache doesn't retain empty conversation
@@ -2515,7 +2517,7 @@ export const chatService = {
                   const stored = this.getStoredConversations(pid);
                   const filtered = stored.filter((c) => String(c.id) !== String(convId));
                   this.setStoredConversations(pid, filtered);
-                } catch (e) {}
+                } catch (e) { }
               }
             });
           }
@@ -2527,15 +2529,15 @@ export const chatService = {
             .from('notifications')
             .delete()
             .eq('conversation_id', convId)
-            .then(() => {})
-            .catch(() => {});
+            .then(() => { })
+            .catch(() => { });
         } else {
           supabase
             .from('notifications')
             .update({ read: true })
             .eq('conversation_id', convId)
-            .then(() => {})
-            .catch(() => {});
+            .then(() => { })
+            .catch(() => { });
         }
 
         // Broadcast confirmation snippet to conversation channel and BOTH participants
@@ -2611,7 +2613,7 @@ export const chatService = {
               ? (found.buyerId || found.buyer_id)
               : (found.sellerId || found.seller_id);
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const strConvId = String(conversationId);
@@ -2630,25 +2632,25 @@ export const chatService = {
         const updated = list.map((c) =>
           String(c.id) === strConvId
             ? {
-                ...c,
-                unread: false,
-                unreadCount: 0,
-                messages: (c.messages || []).map((m) => {
-                  if (String(m.sender_id) === String(currentUserId) || m.sender === 'me') {
-                    return m;
-                  }
-                  const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                  if (mTime <= upToTsNum) {
-                    return { ...m, read: true };
-                  }
+              ...c,
+              unread: false,
+              unreadCount: 0,
+              messages: (c.messages || []).map((m) => {
+                if (String(m.sender_id) === String(currentUserId) || m.sender === 'me') {
                   return m;
-                }),
-              }
+                }
+                const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
+                if (mTime <= upToTsNum) {
+                  return { ...m, read: true };
+                }
+                return m;
+              }),
+            }
             : c
         );
         this.setStoredConversations(currentUserId, updated);
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // 1. ⚡ INSTANT 0ms BROADCAST: Notify other participant immediately over WebSockets & local tabs!
     this.broadcastMessagesRead(conversationId, currentUserId, resolvedOtherUserId, upToMessageId, safeUpToTs);
@@ -2713,7 +2715,7 @@ export const chatService = {
    * Subscribe to Supabase Realtime changes (INSERT, DELETE, UPDATE, BROADCAST) on messages for active conversation
    */
   subscribeToMessages(conversationId, onNewMessage, onDeleteMessage, onUpdateMessage) {
-    if (!isSupabaseConfigured || !conversationId) return () => {};
+    if (!isSupabaseConfigured || !conversationId) return () => { };
 
     this.ensureRealtimeAuth();
 
@@ -2723,14 +2725,14 @@ export const chatService = {
     if (existing) {
       try {
         supabase.removeChannel(existing);
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const createConvChannel = () => {
       const allNow = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
       const dup = allNow.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
       if (dup) {
-        try { supabase.removeChannel(dup); } catch (e) {}
+        try { supabase.removeChannel(dup); } catch (e) { }
       }
       const ch = supabase.channel(channelName, {
         config: {
@@ -2907,7 +2909,7 @@ export const chatService = {
               }
             }
           }
-        } catch (e) {}
+        } catch (e) { }
       };
 
       const scheduleNext = () => {
@@ -2934,7 +2936,7 @@ export const chatService = {
         stopAdaptivePolling();
         // Immediately release WebSocket slot to return socket to pool for active users
         if (channel) {
-          try { supabase.removeChannel(channel); } catch (e) {}
+          try { supabase.removeChannel(channel); } catch (e) { }
           channel = null;
         }
       } else if (document.visibilityState === 'visible' && !isClosed) {
@@ -2992,7 +2994,7 @@ export const chatService = {
       if (channel) {
         try {
           supabase.removeChannel(channel);
-        } catch (e) {}
+        } catch (e) { }
         channel = null;
       }
     };
@@ -3018,7 +3020,7 @@ export const chatService = {
         if (!error && Array.isArray(data) && data.length > 0) {
           results = data.map((row) => String(row.conversation_id));
         }
-      } catch (err) {}
+      } catch (err) { }
     }
 
     // 2. Cross-device cloud sync: Read from Supabase Auth user_metadata (works on every device)
@@ -3029,7 +3031,7 @@ export const chatService = {
         if (user?.user_metadata?.spam_conv_ids && Array.isArray(user.user_metadata.spam_conv_ids)) {
           results = user.user_metadata.spam_conv_ids.map(String);
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // 3. Fallback to local storage
@@ -3040,7 +3042,7 @@ export const chatService = {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) results = parsed.map(String);
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     return results;
@@ -3062,7 +3064,7 @@ export const chatService = {
         const next = [...current.map(String), strConvId];
         localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next));
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // 2. Broadcast across local browser tabs & windows
     this.broadcastSync({
@@ -3082,7 +3084,7 @@ export const chatService = {
           { user_id: strUserId, conversation_id: strConvId },
           { onConflict: 'user_id,conversation_id' }
         );
-    } catch (err) {}
+    } catch (err) { }
 
     // 4. Guaranteed Cloud Sync: Save to Supabase Auth user_metadata (syncs across PC and phone immediately)
     try {
@@ -3097,7 +3099,7 @@ export const chatService = {
           await supabase.auth.updateUser({ data: { spam_conv_ids: next } });
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // 5. Broadcast in real time over user private channel (user_inbox_{userId})
     try {
@@ -3107,7 +3109,7 @@ export const chatService = {
         conversationId: strConvId,
         userId: strUserId,
       });
-    } catch (e) {}
+    } catch (e) { }
 
     return true;
   },
@@ -3128,7 +3130,7 @@ export const chatService = {
         const next = (current || []).map(String).filter((id) => id !== strConvId);
         localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next));
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // 2. Broadcast across local browser tabs & windows
     this.broadcastSync({
@@ -3147,7 +3149,7 @@ export const chatService = {
         .delete()
         .eq('user_id', strUserId)
         .eq('conversation_id', strConvId);
-    } catch (err) {}
+    } catch (err) { }
 
     // 4. Guaranteed Cloud Sync: Remove from Supabase Auth user_metadata
     try {
@@ -3158,7 +3160,7 @@ export const chatService = {
         const next = prev.filter((id) => id !== strConvId);
         await supabase.auth.updateUser({ data: { spam_conv_ids: next } });
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // 5. Broadcast in real time over user private channel
     try {
@@ -3168,7 +3170,7 @@ export const chatService = {
         conversationId: strConvId,
         userId: strUserId,
       });
-    } catch (e) {}
+    } catch (e) { }
 
     return true;
   },

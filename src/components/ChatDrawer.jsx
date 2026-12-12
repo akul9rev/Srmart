@@ -1701,6 +1701,7 @@ export default function ChatDrawer({ onNavigate }) {
               firstUnreadMsgIdRef.current = String(newMsgRow.id);
               initialUnreadRef.current = true;
             }
+            setNewMessagesDividerId((prev) => prev || String(newMsgRow.id));
             setShowScrollBottomBtn(true);
           }
 
