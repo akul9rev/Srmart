@@ -510,7 +510,6 @@ export default function BoostListingModal({
                   {PLAN_ORDER.map((planKey) => {
                     const plan = BOOST_PLANS[planKey];
                     const rowMeta = PLAN_ROW_META[planKey];
-                    const isUrgentPlan = plan.id === 'urgent';
                     const selected = selectedPlanId === plan.id;
                     const planAvail = availability?.[plan.id] || null;
                     const rowUnavailable = isUnavailableListing || Boolean(planAvail && planAvail.available === false);
@@ -527,17 +526,13 @@ export default function BoostListingModal({
                           if (errorMsg) setErrorMsg('');
                           if (cancelNotice) setCancelNotice('');
                         }}
-                        className={`w-full text-left rounded-xl px-3 py-2 sm:px-4 sm:py-3 border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 ${
-                          isUrgentPlan ? 'focus-visible:ring-[#60A5FA]' : 'focus-visible:ring-amber-400'
-                        } ${
+                        className={`w-full text-left rounded-xl px-3 py-2 sm:px-4 sm:py-3 border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100] ${
                           rowUnavailable
                             ? selected
                               ? 'bg-[#171914]/70 border-red-400/50 opacity-85'
                               : 'bg-[#141612] border-white/10 opacity-60 hover:opacity-85'
                             : selected
-                              ? isUrgentPlan
-                                ? 'bg-[#60A5FA]/[0.10] border-[#60A5FA] shadow-[0_0_18px_rgba(96,165,250,0.18)]'
-                                : 'bg-amber-400/[0.08] border-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.14)]'
+                              ? 'bg-[#70D100]/[0.08] border-[#70D100]'
                               : 'bg-[#171914] border-white/10 hover:border-white/25'
                         }`}
                       >
@@ -545,39 +540,18 @@ export default function BoostListingModal({
                           {/* Radio Indicator */}
                           <span
                             className={`mt-1 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                              selected
-                                ? isUrgentPlan
-                                  ? 'border-[#60A5FA]'
-                                  : 'border-amber-400'
-                                : 'border-white/30'
+                              selected ? 'border-[#70D100]' : 'border-white/30'
                             }`}
                             aria-hidden="true"
                           >
-                            {selected && (
-                              <span
-                                className={`w-2 h-2 rounded-full ${
-                                  isUrgentPlan ? 'bg-[#60A5FA]' : 'bg-amber-400'
-                                }`}
-                              />
-                            )}
+                            {selected && <span className="w-2 h-2 rounded-full bg-[#70D100]" />}
                           </span>
 
                           {/* Name & One Short Benefit */}
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className={`text-[13px] sm:text-sm font-medium ${
-                                  isUrgentPlan
-                                    ? selected ? 'text-[#93C5FD]' : 'text-[#60A5FA]'
-                                    : selected ? 'text-amber-200' : 'text-[#F7F7F5]'
-                                }`}
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className={`mr-1 ${isUrgentPlan ? 'text-[#60A5FA]' : 'text-amber-400'}`}
-                                >
-                                  {rowMeta.icon}
-                                </span>
+                              <span className="text-[13px] sm:text-sm font-medium text-[#F7F7F5]">
+                                <span aria-hidden="true" className="mr-1">{rowMeta.icon}</span>
                                 {rowMeta.label}
                               </span>
                               {rowUnavailable && (
