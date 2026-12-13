@@ -953,25 +953,12 @@ export default function ChatDrawer({ onNavigate }) {
 
     const count = Number(unreadCount) || 0;
     const unreadIncoming = incoming.filter((m) => !m.read || m.read === false);
-    if (unreadIncoming.length > 0) {
-      const target = (count > 0 && unreadIncoming.length > count)
-        ? unreadIncoming[unreadIncoming.length - count]
-        : unreadIncoming[0];
-      if (target?.id) {
-        return String(target.id);
-      }
-    }
+    if (unreadIncoming.length === 0) return null;
 
-    if (count > 0) {
-      const safeCount = Math.min(count, incoming.length);
-      const targetIdx = Math.max(0, incoming.length - safeCount);
-      const target = incoming[targetIdx];
-      if (target?.id) {
-        return String(target.id);
-      }
-    }
-
-    return null;
+    const target = (count > 0 && unreadIncoming.length > count)
+      ? unreadIncoming[unreadIncoming.length - count]
+      : unreadIncoming[0];
+    return target?.id ? String(target.id) : null;
   };
 
   const handleOpenConversation = (conv) => {
@@ -1784,6 +1771,12 @@ export default function ChatDrawer({ onNavigate }) {
                 initialUnreadRef.current = true;
                 scrolledToUnreadRef.current = false;
                 scrolledForConvIdRef.current = null;
+              } else {
+                firstUnreadMsgIdRef.current = null;
+                setNewMessagesDividerId(null);
+                initialUnreadRef.current = false;
+                initialUnreadCountRef.current = 0;
+                unreadSessionRef.current = { convId: String(currentConvId), unreadCount: 0, initialUnread: false };
               }
             }
 
