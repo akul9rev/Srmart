@@ -4803,7 +4803,7 @@ export default function ChatDrawer({ onNavigate }) {
                                         {/* Message Bubble */}
                                         <div
                                             title={formattedTime}
-                                            className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:break-word] [word-break:normal] transition-all duration-150 ${isMe
+                                            className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:break-word] [word-break:normal] transition-colors duration-150 ${isMe
                                               ? 'bg-[#70D100] text-black font-normal shadow-md'
                                               : 'bg-[#171914] text-white font-normal border border-white/10 shadow-sm'
                                               }`}
@@ -4973,7 +4973,7 @@ export default function ChatDrawer({ onNavigate }) {
                         <button
                           type="button"
                           onClick={handleJumpToRelevant}
-                          className="absolute bottom-3 right-4 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#171914]/95 text-white text-xs font-medium border border-white/20 shadow-2xl backdrop-blur-md hover:bg-[#20241b] hover:border-[#70D100]/60 transition-all cursor-pointer group animate-fadeIn"
+                          className="absolute bottom-3 right-4 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#171914]/95 text-white text-xs font-medium border border-white/20 shadow-2xl backdrop-blur-md hover:bg-[#20241b] hover:border-[#70D100]/60 transition-colors cursor-pointer group"
                           aria-label="Scroll to relevant message"
                         >
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-[#70D100] group-hover:translate-y-0.5 transition-transform">
