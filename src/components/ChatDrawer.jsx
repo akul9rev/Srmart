@@ -1983,7 +1983,7 @@ export default function ChatDrawer({ onNavigate }) {
 
           // If user is currently scrolled up reading history, anchor the "New" divider to this incoming message and show arrow button
           const el = messagesContainerRef.current;
-          const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
+          const isScrolledUp = scrolledForConvIdRef.current === currentConvId && Boolean(el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 140));
           const isTabActive = typeof document === 'undefined' || document.visibilityState === 'visible';
           const isUserViewingNow = isChatDrawerOpen && isTabActive && !isScrolledUp;
 
@@ -2278,13 +2278,13 @@ export default function ChatDrawer({ onNavigate }) {
       if (toAdd.length > 0) {
         changed = true;
         merged.push(...toAdd);
-        const hasIncoming = toAdd.some((m) => !checkIsMe(m));
-        if (hasIncoming) {
+        const unreadIncoming = toAdd.filter((m) => !checkIsMe(m) && !m.read);
+        if (unreadIncoming.length > 0 && scrolledForConvIdRef.current === currentConvId) {
           const el = messagesContainerRef.current;
           const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
           if (isScrolledUp) {
             if (!firstUnreadMsgIdRef.current) {
-              firstUnreadMsgIdRef.current = String(toAdd[0].id);
+              firstUnreadMsgIdRef.current = String(unreadIncoming[0].id);
               initialUnreadRef.current = true;
             }
             setShowScrollBottomBtn(true);
