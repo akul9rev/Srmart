@@ -1860,8 +1860,8 @@ export default function ChatDrawer({ onNavigate }) {
                     ...formatted,
                     id: String(newMsgRow.id),
                     clientMsgId: m.clientMsgId || String(newMsgRow.id),
-                    createdAt: m.createdAt || formatted.createdAt,
-                    time: m.time || formatted.time,
+                    createdAt: formatted.createdAt || m.createdAt,
+                    time: formatted.time || m.time,
                     _seq: m._seq,
                     read: Boolean(newMsgRow.read),
                   };
@@ -1947,30 +1947,24 @@ export default function ChatDrawer({ onNavigate }) {
             }
             const upToTimestamp = updatedMsgRow.upToTimestamp;
             const upToTsNum = upToTimestamp ? new Date(upToTimestamp).getTime() : Infinity;
-            setActiveMessages((prev) =>
-              prev.map((m) => {
+            const upToIdStr = updatedMsgRow.upToMessageId ? String(updatedMsgRow.upToMessageId) : null;
+            const applyRead = (msgs) => {
+              const targetIdx = upToIdStr
+                ? msgs.findIndex((m) => String(m.id) === upToIdStr || String(m.clientMsgId) === upToIdStr)
+                : -1;
+              return msgs.map((m, idx) => {
                 if (!checkIsMe(m)) return m;
-                const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                if (mTime <= upToTsNum + 2000) {
-                  return { ...m, read: true };
-                }
-                return m;
-              })
-            );
+                const isUpTo = targetIdx !== -1
+                  ? idx <= targetIdx
+                  : new Date(m.createdAt || m.created_at || m.time || 0).getTime() <= upToTsNum + 2000;
+                return isUpTo && !m.read ? { ...m, read: true } : m;
+              });
+            };
+            setActiveMessages((prev) => applyRead(prev));
             setConversations((prev) =>
               prev.map((c) =>
                 String(c.id) === String(currentConvId)
-                  ? {
-                    ...c,
-                    messages: (c.messages || []).map((m) => {
-                      if (!checkIsMe(m)) return m;
-                      const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                      if (mTime <= upToTsNum + 2000) {
-                        return { ...m, read: true };
-                      }
-                      return m;
-                    }),
-                  }
+                  ? { ...c, messages: applyRead(c.messages || []) }
                   : c
               )
             );
@@ -2274,6 +2268,7 @@ export default function ChatDrawer({ onNavigate }) {
         const isOwnDevice = data.isOwnDevice || Boolean(myId && readerId && readerId.toLowerCase() === myId.toLowerCase());
         const upToTimestamp = data.upToTimestamp;
         const upToTsNum = upToTimestamp ? new Date(upToTimestamp).getTime() : Infinity;
+        const upToIdStr = data.upToMessageId ? String(data.upToMessageId) : null;
 
         if (isOwnDevice) {
           // Multi-device sync: I read this conversation on my PC/phone!
@@ -2314,30 +2309,23 @@ export default function ChatDrawer({ onNavigate }) {
 
         if (String(currentConvId) === incomingConvId || String(activeConversationId) === incomingConvId) {
           if (!readerId) return;
-          setActiveMessages((prev) =>
-            prev.map((m) => {
+          const applyRead = (msgs) => {
+            const targetIdx = upToIdStr
+              ? msgs.findIndex((m) => String(m.id) === upToIdStr || String(m.clientMsgId) === upToIdStr)
+              : -1;
+            return msgs.map((m, idx) => {
               if (!checkIsMe(m)) return m;
-              const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-              if (mTime <= upToTsNum + 2000) {
-                return { ...m, read: true };
-              }
-              return m;
-            })
-          );
+              const isUpTo = targetIdx !== -1
+                ? idx <= targetIdx
+                : new Date(m.createdAt || m.created_at || m.time || 0).getTime() <= upToTsNum + 2000;
+              return isUpTo && !m.read ? { ...m, read: true } : m;
+            });
+          };
+          setActiveMessages((prev) => applyRead(prev));
           setConversations((prev) =>
             prev.map((c) =>
               String(c.id) === String(currentConvId) || String(c.id) === String(activeConversationId)
-                ? {
-                  ...c,
-                  messages: (c.messages || []).map((m) => {
-                    if (!checkIsMe(m)) return m;
-                    const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                    if (mTime <= upToTsNum + 2000) {
-                      return { ...m, read: true };
-                    }
-                    return m;
-                  }),
-                }
+                ? { ...c, messages: applyRead(c.messages || []) }
                 : c
             )
           );

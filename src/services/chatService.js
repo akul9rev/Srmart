@@ -3008,6 +3008,7 @@ export const chatService = {
 
     const startAdaptivePolling = () => {
       if (pollTimeout || isClosed) return;
+      const seenReadIds = new Set();
 
       const runPoll = async () => {
         if (
@@ -3041,6 +3042,25 @@ export const chatService = {
             });
           } else {
             idleCycles++;
+          }
+
+          // 1b. Sync read receipts when WebSocket messages_read broadcast is unavailable
+          if (onUpdateMessage) {
+            const { data: readRows } = await supabase
+              .from('messages')
+              .select('id, conversation_id, sender_id, read, created_at')
+              .eq('conversation_id', conversationId)
+              .eq('read', true)
+              .order('created_at', { ascending: false })
+              .limit(5);
+            if (Array.isArray(readRows)) {
+              readRows.forEach((row) => {
+                const rid = row?.id ? String(row.id) : '';
+                if (!rid || seenReadIds.has(rid)) return;
+                seenReadIds.add(rid);
+                onUpdateMessage(row);
+              });
+            }
           }
 
           // 2. Periodically check for unsent messages (every 4th cycle = ~10s)
