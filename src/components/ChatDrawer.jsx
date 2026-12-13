@@ -951,7 +951,17 @@ export default function ChatDrawer({ onNavigate }) {
       .sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
     if (incoming.length === 0) return null;
 
-    const firstUnread = incoming.find((m) => !m.read || m.read === false);
+    const lastReadIncomingTime = incoming.reduce(
+      (maxT, m) => (m.read ? Math.max(maxT, getMsgTimeMs(m)) : maxT),
+      0
+    );
+    const lastMyMsgTime = validMsgs.reduce(
+      (maxT, m) => (checkIsMe(m) ? Math.max(maxT, getMsgTimeMs(m)) : maxT),
+      0
+    );
+    const cutoffTime = Math.max(lastReadIncomingTime, lastMyMsgTime);
+
+    const firstUnread = incoming.find((m) => (!m.read || m.read === false) && getMsgTimeMs(m) > cutoffTime);
     return firstUnread?.id ? String(firstUnread.id) : null;
   };
 
