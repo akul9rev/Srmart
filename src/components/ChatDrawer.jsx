@@ -892,15 +892,22 @@ export default function ChatDrawer({ onNavigate }) {
     const validMsgs = msgs.filter((m) => m && m.id && m.text !== '[UNSENT]');
     if (validMsgs.length === 0) return null;
 
-    const incoming = validMsgs.filter((m) => !checkIsMe(m)).sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
+    const incoming = validMsgs
+      .filter((m) => !checkIsMe(m) && !(typeof m.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:')))
+      .sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
     if (incoming.length === 0) return null;
 
+    const count = Number(unreadCount) || 0;
     const unreadIncoming = incoming.filter((m) => !m.read || m.read === false);
-    if (unreadIncoming.length > 0 && unreadIncoming[0]?.id) {
-      return String(unreadIncoming[0].id);
+    if (unreadIncoming.length > 0) {
+      const target = (count > 0 && unreadIncoming.length > count)
+        ? unreadIncoming[unreadIncoming.length - count]
+        : unreadIncoming[0];
+      if (target?.id) {
+        return String(target.id);
+      }
     }
 
-    const count = Number(unreadCount) || 0;
     if (count > 0) {
       const safeCount = Math.min(count, incoming.length);
       const targetIdx = Math.max(0, incoming.length - safeCount);
@@ -948,9 +955,9 @@ export default function ChatDrawer({ onNavigate }) {
 
     const unreadCountNum = Number(conv.unreadCount) || 0;
     const localUnreadCount = (conv.messages || []).filter(
-      (m) => !m.read && !checkIsMe(m) && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id))
+      (m) => !m.read && !checkIsMe(m) && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id)) && !(typeof m.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:'))
     ).length;
-    const effectiveCount = Math.max(unreadCountNum, localUnreadCount);
+    const effectiveCount = unreadCountNum > 0 ? unreadCountNum : localUnreadCount;
     const isConvUnread = Boolean(conv.unread || effectiveCount > 0);
     initialUnreadRef.current = isConvUnread;
     initialUnreadCountRef.current = effectiveCount > 0 ? effectiveCount : (isConvUnread ? 1 : 0);

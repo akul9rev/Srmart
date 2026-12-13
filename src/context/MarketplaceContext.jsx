@@ -4076,14 +4076,18 @@ export function MarketplaceProvider({ children }) {
           const conv = updated[idx];
           if (conv.productId) targetProductId = conv.productId;
           const msgs = conv.messages || [];
-          const alreadyHasMsg = msgs.some((m) => isSameIncomingOrOutgoingMsg(m, formattedMsg));
+          const wasConvRead = !conv.unread && Number(conv.unreadCount || 0) === 0;
+          const normalizedMsgs = (wasConvRead && !isMe && !isActivelyOpen)
+            ? msgs.map((m) => (m && !m.read ? { ...m, read: true } : m))
+            : msgs;
+          const alreadyHasMsg = normalizedMsgs.some((m) => isSameIncomingOrOutgoingMsg(m, formattedMsg));
           const newMsgs = alreadyHasMsg
-            ? msgs.map((m) =>
+            ? normalizedMsgs.map((m) =>
               isSameIncomingOrOutgoingMsg(m, formattedMsg)
                 ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id, read: isMe ? Boolean(formattedMsg.read) : (m.read || Boolean(formattedMsg.read)) }
                 : m
             )
-            : [...msgs, formattedMsg];
+            : [...normalizedMsgs, formattedMsg];
 
           const unreadMsgs = newMsgs.filter(
             (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id)) && !(typeof m.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:'))
@@ -4095,7 +4099,7 @@ export function MarketplaceProvider({ children }) {
               ? 0
               : alreadyHasMsg
                 ? Math.max(unreadMsgs.length, currentUnreadCount)
-                : Math.max(unreadMsgs.length, currentUnreadCount + 1));
+                : (wasConvRead ? 1 : Math.max(unreadMsgs.length, currentUnreadCount + 1)));
 
           if (!isMe && !isActivelyOpen) {
             chatService.clearLastReadTimestamp(newRow.conversation_id, currentUser?.id);
@@ -4261,6 +4265,7 @@ export function MarketplaceProvider({ children }) {
             query = query.order('created_at', { ascending: false }).limit(20);
           }
 
+          const isBaselineInit = !lastInboxPolledTs;
           const { data: rawDeltaMsgs } = await query;
           const deltaMsgs = Array.isArray(rawDeltaMsgs)
             ? (lastInboxPolledTs ? rawDeltaMsgs : [...rawDeltaMsgs].reverse())
@@ -4272,11 +4277,18 @@ export function MarketplaceProvider({ children }) {
                 lastInboxPolledTs = msg.created_at;
               }
               const idStr = msg?.id ? String(msg.id) : '';
-              if (idStr && !seenInboxMsgIds.has(idStr)) {
+              if (isBaselineInit) {
+                // First poll only establishes server cursor & marks existing unread rows as baseline
+                // so previously loaded unread/read counts are never double-incremented.
+                if (idStr) seenInboxMsgIds.add(idStr);
+              } else if (idStr && !seenInboxMsgIds.has(idStr)) {
                 hadDelta = true;
                 processIncomingMessageRow(msg);
               }
             });
+            if (isBaselineInit) {
+              hadDelta = true;
+            }
           }
         } catch (e) { }
 
@@ -4574,14 +4586,18 @@ export function MarketplaceProvider({ children }) {
                   const updated = [...prev];
                   const conv = updated[idx];
                   const msgs = conv.messages || [];
-                  const alreadyHas = msgs.some((m) => isSameIncomingOrOutgoingMsg(m, formattedMsg));
+                  const wasConvRead = !conv.unread && Number(conv.unreadCount || 0) === 0;
+                  const normalizedMsgs = (wasConvRead && !isMe && !isActivelyOpen)
+                    ? msgs.map((m) => (m && !m.read ? { ...m, read: true } : m))
+                    : msgs;
+                  const alreadyHas = normalizedMsgs.some((m) => isSameIncomingOrOutgoingMsg(m, formattedMsg));
                   const newMsgs = alreadyHas
-                    ? msgs.map((m) =>
+                    ? normalizedMsgs.map((m) =>
                       isSameIncomingOrOutgoingMsg(m, formattedMsg)
                         ? { ...m, ...formattedMsg, id: String(formattedMsg.id), clientMsgId: m.clientMsgId || formattedMsg.id, read: isMe ? Boolean(formattedMsg.read) : (m.read || Boolean(formattedMsg.read)) }
                         : m
                     )
-                    : [...msgs, formattedMsg];
+                    : [...normalizedMsgs, formattedMsg];
                   const unreadMsgs = newMsgs.filter(
                     (m) => !m.read && m.sender !== 'me' && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id)) && !(typeof m.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:'))
                   );
@@ -4592,7 +4608,7 @@ export function MarketplaceProvider({ children }) {
                       ? 0
                       : alreadyHas
                         ? Math.max(unreadMsgs.length, currentUnread)
-                        : Math.max(unreadMsgs.length, currentUnread + 1));
+                        : (wasConvRead ? 1 : Math.max(unreadMsgs.length, currentUnread + 1)));
 
                   if (!isMe && !isActivelyOpen && convId) {
                     chatService.clearLastReadTimestamp(convId, currentUser?.id);
