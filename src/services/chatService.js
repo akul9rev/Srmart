@@ -1696,8 +1696,52 @@ export const chatService = {
         .single();
 
       if (msgError) {
+        // If conversation was deleted (e.g. after unsending its only message), recreate/resolve it cleanly before retrying
+        const isRlsOrMissingConv =
+          msgError.code === '42501' ||
+          msgError.code === '23503' ||
+          msgError.message?.toLowerCase?.().includes('permission') ||
+          msgError.message?.toLowerCase?.().includes('row-level security') ||
+          msgError.message?.toLowerCase?.().includes('conversations');
+
+        if (isRlsOrMissingConv) {
+          try {
+            const { data: existingConvRow } = await supabase
+              .from('conversations')
+              .select('id')
+              .eq('id', conversationId)
+              .maybeSingle();
+
+            if (!existingConvRow) {
+              const storedConvs = this.getStoredConversations(activeSenderId);
+              const cachedConv = storedConvs.find((c) => c && String(c.id) === String(conversationId));
+              const listingId = convMeta?.productId || convMeta?.listingId || convMeta?.listing_id || cachedConv?.productId || cachedConv?.listing_id || null;
+              const sellerId = convMeta?.sellerId || convMeta?.seller_id || cachedConv?.sellerId || cachedConv?.seller_id || null;
+              const buyerId = convMeta?.buyerId || convMeta?.buyer_id || cachedConv?.buyerId || cachedConv?.buyer_id || activeSenderId;
+
+              if (listingId && sellerId && buyerId && String(sellerId).toLowerCase() !== String(buyerId).toLowerCase()) {
+                const recreated = await this.getOrCreateConversation(listingId, buyerId, sellerId);
+                if (recreated?.id) {
+                  conversationId = recreated.id;
+                  insertPayload.conversation_id = recreated.id;
+                  const { data: recreatedMsg, error: recreatedErr } = await supabase
+                    .from('messages')
+                    .insert(insertPayload)
+                    .select('id, conversation_id, sender_id, text, created_at, read')
+                    .single();
+                  if (!recreatedErr && recreatedMsg) {
+                    msgData = recreatedMsg;
+                  }
+                }
+              }
+            }
+          } catch (recreateErr) {
+            logger.warn('[CHAT] Recreate deleted conversation notice:', recreateErr);
+          }
+        }
+
         // If error was foreign key constraint (sender_id not in profiles), self-heal profile and retry!
-        if (msgError.code === '23503' || msgError.message?.includes('foreign key') || msgError.message?.includes('profiles')) {
+        if (!msgData && (msgError.code === '23503' || msgError.message?.includes('foreign key') || msgError.message?.includes('profiles'))) {
           try {
             const { data: sessionData } = await supabase.auth.getSession();
             if (sessionData?.session?.user) {

@@ -437,6 +437,47 @@ export function MarketplaceProvider({ children }) {
     }
   }, [products]);
 
+  useEffect(() => {
+    const handleListingStatusSync = (evt) => {
+      const detail = evt?.detail;
+      if (!detail?.listingId || !detail?.status) return;
+      const targetIdLower = String(detail.listingId).toLowerCase();
+      setProducts((prev) => {
+        const next = prev.map((p) => {
+          if (!p) return p;
+          const pId = String(p.id || '').toLowerCase();
+          const pSlug = String(p.slug || '').toLowerCase();
+          if (pId === targetIdLower || pSlug === targetIdLower) {
+            return {
+              ...p,
+              status: detail.status,
+              sold_at: detail.sold_at || null,
+            };
+          }
+          return p;
+        });
+        saveProductsToLocalStorage(next);
+        return next;
+      });
+      setConversations((prev) =>
+        prev.map((c) => {
+          if (!c) return c;
+          if (String(c.productId || '').toLowerCase() === targetIdLower) {
+            return {
+              ...c,
+              status: detail.status,
+              isItemDeleted: detail.status === 'deleted',
+              itemDeleted: detail.status === 'deleted',
+            };
+          }
+          return c;
+        })
+      );
+    };
+    window.addEventListener('srmart_listing_status_sync', handleListingStatusSync);
+    return () => window.removeEventListener('srmart_listing_status_sync', handleListingStatusSync);
+  }, []);
+
   // Synchronize in-place updates (status: 'sold', price, edits, deletions) from products to sessionFeedProducts
   // without altering order or adding newly created items to the session feed.
   useEffect(() => {
@@ -6497,24 +6538,24 @@ export function MarketplaceProvider({ children }) {
       unmarkListingAsDeletedLocal(targetId);
       if (target?.slug) unmarkListingAsDeletedLocal(target.slug);
       if (target?.id) unmarkListingAsDeletedLocal(target.id);
-      setConversations((prev) =>
-        prev.map((c) => {
-          if (!c) return c;
-          const match = String(c.productId).toLowerCase() === targetIdLower ||
-            (targetSlugLower && String(c.productId).toLowerCase() === targetSlugLower) ||
-            (target?.id && String(c.productId).toLowerCase() === String(target.id).toLowerCase());
-          if (match) {
-            return {
-              ...c,
-              isItemDeleted: false,
-              itemDeleted: false,
-              status: 'available',
-            };
-          }
-          return c;
-        })
-      );
     }
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (!c) return c;
+        const match = String(c.productId).toLowerCase() === targetIdLower ||
+          (targetSlugLower && String(c.productId).toLowerCase() === targetSlugLower) ||
+          (target?.id && String(c.productId).toLowerCase() === String(target.id).toLowerCase());
+        if (match) {
+          return {
+            ...c,
+            isItemDeleted: newStatus === 'deleted',
+            itemDeleted: newStatus === 'deleted',
+            status: newStatus,
+          };
+        }
+        return c;
+      })
+    );
 
     listingService.invalidateListingCache(targetId);
     if (target?.slug) listingService.invalidateListingCache(target.slug);

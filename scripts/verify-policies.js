@@ -388,8 +388,9 @@ assert(
 assert(
   webpushContent.includes('isValidPushEndpoint') &&
   webpushContent.includes('deriveQuickActionSecret') &&
-  webpushContent.includes("redirect: 'error'"),
-  'lib/webpush.js enforces HTTPS public push endpoints, redirect-error SSRF block, and derived HMAC secret'
+  webpushContent.includes("redirect: 'manual'") &&
+  webpushContent.includes('opaqueredirect'),
+  'lib/webpush.js enforces HTTPS public push endpoints, manual-redirect SSRF block, and derived HMAC secret'
 );
 
 assert(

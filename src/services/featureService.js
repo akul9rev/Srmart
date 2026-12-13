@@ -260,6 +260,7 @@ export const featureService = {
         .single();
 
       if (error) return { success: false, error: error.message || 'Could not save meetup.' };
+      this.broadcastMeetupSync(conversationId, data);
       return { success: true, data };
     } catch (err) {
       return { success: false, error: err?.message || 'Could not save meetup.' };
@@ -301,6 +302,7 @@ export const featureService = {
         return { success: false, error: 'Meetup details just changed. Please review the updated proposal before confirming.' };
       }
       if (error) return { success: false, error: error.message || 'Could not confirm meetup.' };
+      this.broadcastMeetupSync(conversationId, data);
       return { success: true, data };
     } catch (err) {
       return { success: false, error: err?.message || 'Could not confirm meetup.' };
@@ -325,6 +327,7 @@ export const featureService = {
 
       if (error) return { success: false, error: error.message || 'Could not decline meetup.' };
       if (!data) return { success: false, error: 'Meetup card not found.' };
+      this.broadcastMeetupSync(conversationId, data);
       return { success: true, data };
     } catch (err) {
       return { success: false, error: err?.message || 'Could not decline meetup.' };
@@ -351,9 +354,72 @@ export const featureService = {
 
       if (error) return { success: false, error: error.message || 'Could not unsend meetup.' };
       if (!data) return { success: false, error: 'Only the sender can unsend this meetup proposal.' };
+      this.broadcastMeetupSync(conversationId, null);
       return { success: true };
     } catch (err) {
       return { success: false, error: err?.message || 'Could not unsend meetup.' };
     }
+  },
+
+  async restoreMeetupRevision(conversationId, revision) {
+    if (!isSupabaseConfigured || !isUUID(String(conversationId)) || !revision) {
+      return { success: false, error: 'Could not restore meetup.' };
+    }
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const verifiedUserId = sessionData?.session?.user?.id || null;
+      if (!verifiedUserId) {
+        return { success: false, error: 'Please sign in again to restore meetup.' };
+      }
+      const payload = {
+        conversation_id: conversationId,
+        listing_id: isUUID(String(revision.listing_id)) ? revision.listing_id : null,
+        item_title: String(revision.item_title || 'Campus Item').trim().slice(0, 160),
+        agreed_price: Math.max(0, Math.round(Number(revision.agreed_price) || 0)),
+        meetup_time: String(revision.meetup_time || '').trim().slice(0, 80),
+        pickup_point: String(revision.pickup_point || '').trim().slice(0, 120),
+        proposed_by: isUUID(String(revision.proposed_by)) ? revision.proposed_by : verifiedUserId,
+        accepted_by_buyer: Boolean(revision.accepted_by_buyer),
+        accepted_by_seller: Boolean(revision.accepted_by_seller),
+        status: revision.status === 'confirmed' || revision.status === 'cancelled' ? revision.status : 'proposed',
+      };
+      const { data, error } = await supabase
+        .from('chat_meetups')
+        .upsert(payload, { onConflict: 'conversation_id' })
+        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+        .single();
+      if (error) return { success: false, error: error.message || 'Could not restore meetup.' };
+      this.broadcastMeetupSync(conversationId, data);
+      return { success: true, data };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Could not restore meetup.' };
+    }
+  },
+
+  broadcastMeetupSync(conversationId, meetup) {
+    if (!conversationId) return;
+    const payload = { type: 'MEETUP_UPDATED', conversationId: String(conversationId), meetup: meetup || null };
+    try {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('srmart_chat_sync', { detail: payload }));
+        if ('BroadcastChannel' in window) {
+          const bc = new BroadcastChannel('srmart_chat_sync_channel');
+          bc.postMessage(payload);
+          bc.close();
+        }
+      }
+    } catch { }
+    try {
+      if (isSupabaseConfigured) {
+        const chName = `chat_${conversationId}`;
+        const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+        const ch = all.find((c) => c.topic === `realtime:${chName}` || c.topic === chName) || supabase.channel(chName, { config: { private: true, broadcast: { self: false } } });
+        if (ch?.state === 'joined' || ch?.state === 'subscribed') {
+          ch.send({ type: 'broadcast', event: 'meetup_updated', payload }).catch(() => { });
+        } else if (typeof ch?.httpSend === 'function') {
+          ch.httpSend('meetup_updated', payload).catch(() => { });
+        }
+      }
+    } catch { }
   },
 };

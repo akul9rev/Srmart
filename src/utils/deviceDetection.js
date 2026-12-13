@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 
 /**
- * Returns true for phones (< 768px), iPads (including iPadOS desktop-mode UA),
- * and Android/other tablets so they receive the app view.
- * Windows/Mac/Linux desktops and laptops at >= 768px always stay in web view.
+ * Returns true for phones (< 768px), iPads (all sizes including iPad Pro 13" & iPadOS desktop-mode UA),
+ * and Android/other tablets so they consistently receive the app view.
+ * Windows/Mac/Linux desktops and laptops at >= 768px remain in web view.
  */
 export function isAppViewDevice() {
   if (typeof window === 'undefined') return false;
@@ -17,10 +17,23 @@ export function isAppViewDevice() {
   if (/(iPad|Tablet|PlayBook|Silk)/i.test(ua)) return true;
   if (/Android/i.test(ua) && !/Mobile/i.test(ua)) return true;
 
-  // iPadOS 13+ reports Macintosh in desktop mode, but has touch points (Macs have 0)
-  if (/Macintosh/i.test(ua) && maxTouchPoints > 1) return true;
+  // iPadOS 13+ & Chrome DevTools iPad Pro emulation report Macintosh with touch points (>= 1)
+  if (/Macintosh/i.test(ua) && maxTouchPoints > 0) return true;
 
-  // Desktop OS (Windows / Linux desktop / ChromeOS) at >= 768px always stays in web view
+  // Windows desktops/laptops (even touchscreen laptops) stay in web view at >= 768px
+  if (/Windows/i.test(ua)) return false;
+
+  // Touch-primary, hover-less tablets (e.g. emulated or Linux tablets) up to 1400px
+  try {
+    if (
+      window.matchMedia('(pointer: coarse)').matches &&
+      window.matchMedia('(hover: none)').matches &&
+      window.innerWidth <= 1400
+    ) {
+      return true;
+    }
+  } catch { }
+
   return false;
 }
 

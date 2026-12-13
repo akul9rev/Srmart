@@ -551,11 +551,40 @@ export default function ChatDrawer({ onNavigate }) {
       return undefined;
     }
 
+    let meetupCancelled = false;
     featureService.getMeetupForConversation(validId).then((row) => {
-      if (reqSeq === meetupLoadSeqRef.current) {
+      if (!meetupCancelled && reqSeq === meetupLoadSeqRef.current) {
         setActiveMeetup(row);
       }
     });
+
+    const meetupPoll = setInterval(() => {
+      if (
+        meetupCancelled ||
+        !isChatDrawerOpen ||
+        (typeof document !== 'undefined' && document.visibilityState !== 'visible') ||
+        (typeof navigator !== 'undefined' && navigator.onLine === false)
+      ) {
+        return;
+      }
+      featureService.getMeetupForConversation(validId).then((row) => {
+        if (meetupCancelled || String(currentConvIdRef.current || '') !== validId) return;
+        setActiveMeetup((prev) => {
+          if (!prev && !row) return prev;
+          if (
+            prev &&
+            row &&
+            prev.updated_at === row.updated_at &&
+            prev.status === row.status &&
+            prev.accepted_by_buyer === row.accepted_by_buyer &&
+            prev.accepted_by_seller === row.accepted_by_seller
+          ) {
+            return prev;
+          }
+          return row || null;
+        });
+      }).catch(() => { });
+    }, 4000);
 
     const channel = supabase
       .channel(`meetup_${validId}`)
@@ -576,16 +605,29 @@ export default function ChatDrawer({ onNavigate }) {
           }
         }
       )
+      .on(
+        'broadcast',
+        { event: 'meetup_updated' },
+        (payload) => {
+          if (String(currentConvIdRef.current || '') !== validId) return;
+          const p = payload?.payload || payload;
+          if (p && String(p.conversationId || '') === validId) {
+            setActiveMeetup(p.meetup || null);
+          }
+        }
+      )
       .subscribe();
 
     return () => {
+      meetupCancelled = true;
+      clearInterval(meetupPoll);
       try {
         supabase.removeChannel(channel);
       } catch {
         // Ignore cleanup errors
       }
     };
-  }, [currentConvId, currentUser?.id]);
+  }, [currentConvId, currentUser?.id, isChatDrawerOpen]);
 
   const matchedConv =
     (currentConvId ? (conversations || []).find((c) => c && String(c.id) === String(currentConvId)) : null) ||
@@ -993,6 +1035,7 @@ export default function ChatDrawer({ onNavigate }) {
     try {
       sessionStorage.removeItem(`srmart_chat_scroll_${conv.id}`);
     } catch { }
+    reloadScrollTargetRef.current = { convId: String(conv.id), state: null };
     // Instantly mark conversation read with timestamp so previous messages are never counted
     chatService.setLastReadTimestamp(conv.id, Date.now(), currentUser?.id);
 
@@ -1252,7 +1295,16 @@ export default function ChatDrawer({ onNavigate }) {
     const el = messagesContainerRef.current;
     if (!el) return;
 
-    const savedScroll = getReloadScrollState(currentConvId);
+    const hasUnread = Boolean(
+      initialUnreadRef.current ||
+      initialUnreadCountRef.current > 0 ||
+      firstUnreadMsgIdRef.current ||
+      firstUnreadIdx >= 0 ||
+      newMessagesDividerId ||
+      (unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.initialUnread)
+    );
+
+    const savedScroll = hasUnread ? null : getReloadScrollState(currentConvId);
     if (savedScroll && typeof savedScroll.atBottom === 'boolean') {
       if (activeMessages.length > lastScrolledCountRef.current || scrolledForConvIdRef.current !== currentConvId) {
         isProgrammaticScrollRef.current = true;
@@ -1272,15 +1324,6 @@ export default function ChatDrawer({ onNavigate }) {
       }
       return;
     }
-
-    const hasUnread = Boolean(
-      initialUnreadRef.current ||
-      initialUnreadCountRef.current > 0 ||
-      firstUnreadMsgIdRef.current ||
-      firstUnreadIdx >= 0 ||
-      newMessagesDividerId ||
-      (unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.initialUnread)
-    );
 
     const needsInitialOrHydratedBottomScroll =
       scrolledForConvIdRef.current !== currentConvId ||
@@ -1317,7 +1360,16 @@ export default function ChatDrawer({ onNavigate }) {
   useEffect(() => {
     if (!currentConvId || !isChatDrawerOpen || (activeMessages.length === 0 && !activeMeetup)) return;
 
-    const savedScroll = getReloadScrollState(currentConvId);
+    const hasUnread = Boolean(
+      initialUnreadRef.current ||
+      initialUnreadCountRef.current > 0 ||
+      firstUnreadMsgIdRef.current ||
+      firstUnreadIdx >= 0 ||
+      newMessagesDividerId ||
+      (unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.initialUnread)
+    );
+
+    const savedScroll = hasUnread ? null : getReloadScrollState(currentConvId);
     const el = messagesContainerRef.current;
     if (!el) return;
 
@@ -1346,15 +1398,6 @@ export default function ChatDrawer({ onNavigate }) {
       }
       return;
     }
-
-    const hasUnread = Boolean(
-      initialUnreadRef.current ||
-      initialUnreadCountRef.current > 0 ||
-      firstUnreadMsgIdRef.current ||
-      firstUnreadIdx >= 0 ||
-      newMessagesDividerId ||
-      (unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.initialUnread)
-    );
 
     if (userScrolledRef.current) return;
 
@@ -2012,7 +2055,33 @@ export default function ChatDrawer({ onNavigate }) {
             const norm = normalizeError(err, 'chat');
             setMessagesLoadError(norm.message || "Couldn't load message history. Tap Retry.");
           });
-        }, 15000);
+
+          // Live sync listing Sold / Available / Deleted status into open chat
+          const prodIdForPoll = convProduct?.id || currentConv?.productId;
+          if (prodIdForPoll && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(prodIdForPoll))) {
+            supabase
+              .from('listings')
+              .select('id, status, sold_at')
+              .eq('id', prodIdForPoll)
+              .maybeSingle()
+              .then(({ data: liveListing }) => {
+                if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
+                if (liveListing && liveListing.id) {
+                  const curStatus = convProduct?.status || currentConv?.status;
+                  if (curStatus !== liveListing.status) {
+                    window.dispatchEvent(new CustomEvent('srmart_listing_status_sync', {
+                      detail: {
+                        listingId: String(liveListing.id),
+                        status: liveListing.status,
+                        sold_at: liveListing.sold_at || null,
+                      },
+                    }));
+                  }
+                }
+              })
+              .catch(() => { });
+          }
+        }, 8000);
       }
 
       return () => {
@@ -2309,6 +2378,11 @@ export default function ChatDrawer({ onNavigate }) {
             updateConvFromLastMessage(currentConvId, remaining, true);
             return remaining;
           });
+        }
+      } else if (data.type === 'MEETUP_UPDATED') {
+        const targetConvId = String(data.conversationId || '');
+        if (targetConvId && currentConvId && String(currentConvId) === targetConvId) {
+          setActiveMeetup(data.meetup || null);
         }
       }
     };
@@ -3229,8 +3303,11 @@ export default function ChatDrawer({ onNavigate }) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type || !file.type.startsWith('image/')) {
-      showToast('Please select a valid image (JPEG, PNG, or WebP). Videos and other files are not supported.');
+    const allowedMimeTypes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+    const mimeLower = String(file.type || '').toLowerCase();
+    const fileNameLower = String(file.name || '').toLowerCase();
+    if (!allowedMimeTypes.has(mimeLower) || fileNameLower.endsWith('.svg')) {
+      showToast('Please select a valid image (JPEG, PNG, or WebP). SVG and other files are not supported.');
       try { e.target.value = ''; } catch { }
       return;
     }
@@ -4327,6 +4404,28 @@ export default function ChatDrawer({ onNavigate }) {
                                     });
                                   }}
                                   onUnsendMeetup={async () => {
+                                    const convKey = activeMeetup.conversation_id;
+                                    let prevRevision = null;
+                                    try {
+                                      const histKey = `srmart_meetup_history_${convKey}`;
+                                      const hist = JSON.parse(sessionStorage.getItem(histKey) || '[]');
+                                      if (Array.isArray(hist) && hist.length > 0) {
+                                        prevRevision = hist.pop();
+                                        sessionStorage.setItem(histKey, JSON.stringify(hist));
+                                      }
+                                    } catch { }
+
+                                    if (prevRevision) {
+                                      const res = await featureService.restoreMeetupRevision(convKey, prevRevision);
+                                      if (res.success) {
+                                        setActiveMeetup(res.data);
+                                        showToast('Reverted to previous meetup proposal.');
+                                        return;
+                                      }
+                                      showToast(res.error || 'Could not revert meetup proposal.');
+                                      return;
+                                    }
+
                                     const parsePrevMeetup = (text) => {
                                       const rawSummary = String(text || '').replace('📍 Previous meetup proposal:', '').trim();
                                       const [pricePart, restPart = ''] = rawSummary.split('•').map((s) => s.trim());
@@ -4348,13 +4447,8 @@ export default function ChatDrawer({ onNavigate }) {
                                       ))
                                       .reverse()
                                       .find((m) => {
-                                        const { parsedPrice, timePart, spotPart } = parsePrevMeetup(m.text);
-                                        if (!timePart || !spotPart) return false;
-                                        return !(
-                                          parsedPrice === Number(activeMeetup.agreed_price || 0) &&
-                                          timePart === String(activeMeetup.meetup_time || '').trim() &&
-                                          spotPart === String(activeMeetup.pickup_point || '').trim()
-                                        );
+                                        const { timePart, spotPart } = parsePrevMeetup(m.text);
+                                        return Boolean(timePart && spotPart);
                                       });
 
                                     if (prevMsg) {

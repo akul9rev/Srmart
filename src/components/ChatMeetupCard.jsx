@@ -395,6 +395,24 @@ export function ChatMeetupModal({
       });
 
       if (res.success) {
+        if (prevMeetup && validConvId) {
+          try {
+            const histKey = `srmart_meetup_history_${validConvId}`;
+            const existingHist = JSON.parse(sessionStorage.getItem(histKey) || '[]');
+            const nextHist = [...(Array.isArray(existingHist) ? existingHist : []), {
+              listing_id: prevMeetup.listing_id,
+              item_title: prevMeetup.item_title,
+              agreed_price: prevMeetup.agreed_price,
+              meetup_time: prevMeetup.meetup_time,
+              pickup_point: prevMeetup.pickup_point,
+              proposed_by: prevMeetup.proposed_by,
+              accepted_by_buyer: prevMeetup.accepted_by_buyer,
+              accepted_by_seller: prevMeetup.accepted_by_seller,
+              status: prevMeetup.status,
+            }].slice(-10);
+            sessionStorage.setItem(histKey, JSON.stringify(nextHist));
+          } catch { }
+        }
         if (hasProposalChanged && prevMeetup) {
           const prevSummary = `📍 Previous meetup proposal: ₹${Number(prevMeetup.agreed_price || 0).toLocaleString('en-IN')} • ${prevMeetup.meetup_time} @ ${prevMeetup.pickup_point}`;
           onSendMeetupMessage?.(prevSummary);
