@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, memo } from 'react';
+import React, { useRef, useEffect, useMemo, memo } from 'react';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { preloadRoute } from '../App';
@@ -174,8 +174,12 @@ function ProductCardComponent({
   // Spotlight & Spotlight Extended get the full golden card + orbiting gold border + diagonal sheen + title glint in both Home & Browse; Urgent gets electric-blue (#60A5FA) orbiting border & Urgent pill.
   const showAnySpotlight = Boolean(isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && !showAnySpotlight);
+  const mountPhaseMs = useMemo(() => Date.now(), []);
+  const syncOrbitDelay = showAnySpotlight
+    ? `-${((mountPhaseMs % 3200) / 1000).toFixed(3)}s`
+    : undefined;
   const glintDelay = showAnySpotlight
-    ? `-${(((String(product?.id || product?.slug || '').split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) & 0x7fff, 7) % 10) * 0.65).toFixed(2))}s`
+    ? `-${((mountPhaseMs % 6400) / 1000).toFixed(3)}s`
     : undefined;
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
   const isFlatDeal = product.category === 'Flat Deals';
@@ -220,6 +224,7 @@ function ProductCardComponent({
             aria-hidden="true"
             className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-spotlight-orbit"
             style={{
+              animationDelay: syncOrbitDelay,
               background:
                 'conic-gradient(from 0deg, rgba(245,158,11,0.22) 0deg 185deg, #D97706 230deg, #FBBF24 290deg, #FDE68A 334deg, #FFFBEB 350deg, #F59E0B 358deg, rgba(245,158,11,0.22) 360deg)',
             }}
@@ -341,6 +346,10 @@ function ProductCardComponent({
                   <span
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-y-0 w-7 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-spotlight-beam"
+                    style={{
+                      animationDuration: '6.4s',
+                      animationDelay: glintDelay,
+                    }}
                   />
                 )}
                 {showAnySpotlight ? (
