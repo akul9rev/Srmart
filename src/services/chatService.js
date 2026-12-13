@@ -1676,6 +1676,67 @@ export const chatService = {
         }
       } catch (e) { }
 
+      // Pre-verify conversation still exists (e.g. if empty conversation was deleted after only-message unsend)
+      // so we resolve/recreate BEFORE inserting and never trigger a 403/42501 RLS error.
+      if (isUuid) {
+        try {
+          const { data: preConvRow } = await supabase
+            .from('conversations')
+            .select('id')
+            .eq('id', conversationId)
+            .maybeSingle();
+
+          if (!preConvRow) {
+            const storedConvs = this.getStoredConversations(activeSenderId);
+            const cachedConv = storedConvs.find((c) => c && String(c.id) === String(conversationId));
+            let sessionMeta = null;
+            try {
+              if (typeof sessionStorage !== 'undefined') {
+                const rawMeta = sessionStorage.getItem(`srmart_conv_meta_${conversationId}`);
+                if (rawMeta) sessionMeta = JSON.parse(rawMeta);
+              }
+            } catch { }
+            const listingId =
+              convMeta?.productId ||
+              convMeta?.listingId ||
+              convMeta?.listing_id ||
+              cachedConv?.productId ||
+              cachedConv?.listing_id ||
+              sessionMeta?.productId ||
+              sessionMeta?.listing_id ||
+              null;
+            const sellerId =
+              convMeta?.sellerId ||
+              convMeta?.seller_id ||
+              cachedConv?.sellerId ||
+              cachedConv?.seller_id ||
+              sessionMeta?.sellerId ||
+              sessionMeta?.seller_id ||
+              null;
+            const buyerId =
+              convMeta?.buyerId ||
+              convMeta?.buyer_id ||
+              cachedConv?.buyerId ||
+              cachedConv?.buyer_id ||
+              sessionMeta?.buyerId ||
+              sessionMeta?.buyer_id ||
+              activeSenderId;
+
+            if (listingId && sellerId && buyerId && String(sellerId).toLowerCase() !== String(buyerId).toLowerCase()) {
+              const recreatedId = await this.createOrGetConversation(
+                { id: listingId, seller_id: sellerId, seller: { id: sellerId } },
+                buyerId
+              );
+              if (recreatedId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(recreatedId))) {
+                conversationId = recreatedId;
+              }
+            }
+          }
+        } catch (preErr) {
+          logger.warn('[CHAT] Pre-check conversation notice:', preErr);
+        }
+      }
+
       // Insert message
       logger.debug('[CHAT] Sending message to conv:', conversationId, 'sender:', activeSenderId);
       const insertPayload = {

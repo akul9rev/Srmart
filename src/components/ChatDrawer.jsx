@@ -1419,14 +1419,21 @@ export default function ChatDrawer({ onNavigate }) {
         return true;
       };
       if (alignUnreadTarget()) {
-        // Re-align if lazy images above the unread marker load and shift scrollHeight
+        // Re-align if photos or cards resize scrollHeight while opening unread messages
         el.addEventListener('load', alignUnreadTarget, true);
+        let resizeObs = null;
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObs = new ResizeObserver(() => alignUnreadTarget());
+          resizeObs.observe(el);
+        }
         const stopImgAlign = setTimeout(() => {
           el.removeEventListener('load', alignUnreadTarget, true);
+          resizeObs?.disconnect();
         }, 2500);
         return () => {
           clearTimeout(stopImgAlign);
           el.removeEventListener('load', alignUnreadTarget, true);
+          resizeObs?.disconnect();
         };
       }
     } else {
@@ -4916,7 +4923,7 @@ export default function ChatDrawer({ onNavigate }) {
                                                   setLightboxImage(effectiveSrc);
                                                 }}
                                                 aria-label="Open attached photo"
-                                                className="block relative rounded-xl overflow-hidden border border-black/10 max-w-[240px] sm:max-w-[280px] cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100]"
+                                                className="block relative rounded-xl overflow-hidden border border-black/10 min-h-[140px] max-w-[240px] sm:max-w-[280px] bg-black/20 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100]"
                                               >
                                                 <img
                                                   src={getOptimizedImageUrl(msg.imageUrl)}
@@ -4925,8 +4932,8 @@ export default function ChatDrawer({ onNavigate }) {
                                                     e.target.onerror = null;
                                                     e.target.src = '/images/placeholder.svg';
                                                   }}
-                                                  className="w-full h-auto max-h-[220px] object-cover rounded-xl hover:opacity-95 transition-opacity block"
-                                                  loading="lazy"
+                                                  className="w-full h-auto min-h-[140px] max-h-[220px] object-cover rounded-xl hover:opacity-95 transition-opacity block"
+                                                  loading="eager"
                                                 />
                                               </button>
                                             )}

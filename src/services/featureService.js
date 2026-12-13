@@ -371,6 +371,19 @@ export const featureService = {
       if (!verifiedUserId) {
         return { success: false, error: 'Please sign in again to restore meetup.' };
       }
+
+      // Prefer server-validated revision rollback RPC so genuine mutual confirmation is preserved
+      try {
+        const { data: rpcData, error: rpcError } = await supabase.rpc('restore_previous_meetup', {
+          p_conversation_id: conversationId,
+        });
+        if (!rpcError && rpcData?.restored) {
+          const restoredMeetup = rpcData.deleted ? null : (rpcData.meetup || null);
+          this.broadcastMeetupSync(conversationId, restoredMeetup);
+          return { success: true, data: restoredMeetup };
+        }
+      } catch { }
+
       const payload = {
         conversation_id: conversationId,
         listing_id: isUUID(String(revision.listing_id)) ? revision.listing_id : null,

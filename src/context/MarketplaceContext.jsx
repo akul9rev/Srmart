@@ -5808,17 +5808,29 @@ export function MarketplaceProvider({ children }) {
           return null;
         }
         if (sentMsg) {
-          upsertConversation(effectiveConvId, sentMsg);
+          const resolvedConvId = sentMsg?.conversation_id || effectiveConvId;
+          if (resolvedConvId && String(resolvedConvId) !== String(effectiveConvId)) {
+            activeConversationIdRef.current = resolvedConvId;
+            setActiveConversationId(resolvedConvId);
+            try {
+              sessionStorage.setItem('srmart_active_conv_id', String(resolvedConvId));
+            } catch (e) { }
+            setConversations((prev) =>
+              prev.map((c) => (c && String(c.id) === String(effectiveConvId) ? { ...c, id: resolvedConvId } : c))
+            );
+          }
+
+          upsertConversation(resolvedConvId, sentMsg);
           // NOTE: do NOT call markMessagesRead here — "Seen" must only be triggered by the recipient viewing the chat
-          markConversationNotificationsRead(effectiveConvId);
+          markConversationNotificationsRead(resolvedConvId);
           chatService.broadcastSync({
             type: 'NEW_CHAT_MESSAGE',
-            conversationId: effectiveConvId,
+            conversationId: resolvedConvId,
             message: sentMsg,
             productId: targetProduct?.id || activeChatProduct?.id || null,
           });
           sendChatPushAlert({
-            conversationId: effectiveConvId,
+            conversationId: resolvedConvId,
             messageId: sentMsg?.id,
             fallbackSnippet: previewSnippet,
           }).then((res) => {
