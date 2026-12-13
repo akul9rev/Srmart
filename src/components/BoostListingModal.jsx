@@ -33,16 +33,31 @@ const PLAN_ROW_META = {
     label: 'Urgent',
     shortBenefit: 'Stand out to attract more buyers · Found under Urgent sort',
     benefit: 'Blue animated border & Urgent tag help your item stand out and convert faster. Easily seen under Urgent sorting.',
+    activeBenefits: [
+      'Blue animated border & Urgent tag on your listing card',
+      'Appears under the Urgent sort filter in Browse',
+      'Higher visibility to help your item sell faster',
+    ],
   },
   spotlight: {
     label: 'Spotlight',
     shortBenefit: 'Sells most · Gold card & Home feature. If more than 6 Spotlights are active, Home rotates every 5 mins.',
     benefit: 'Most popular — golden card & title animation on Home and Browse. If more than 6 Spotlights are active, Home rotates every 5 mins.',
+    activeBenefits: [
+      'Featured in the Home page Spotlight showcase',
+      'Gold card styling & animated title on Home and Browse',
+      'Fair 5-minute Home rotation if 6+ Spotlights are active',
+    ],
   },
   spotlight_ext: {
     label: 'Spotlight Extended',
     shortBenefit: 'All Spotlight features & golden styling for 5 full days',
     benefit: 'All Spotlight features (Home rotation, golden card & title animation) extended to 5 full days.',
+    activeBenefits: [
+      'Featured in the Home page Spotlight showcase for 5 full days',
+      'Gold card styling & animated title on Home and Browse',
+      'Fair 5-minute Home rotation if 6+ Spotlights are active',
+    ],
   },
 };
 
@@ -462,13 +477,34 @@ export default function BoostListingModal({
                       : `${activatedResult.plan.durationLabel} from now`}
                   </dd>
                 </div>
-                {activatedResult.paymentId && (
-                  <div className="col-span-2 pt-2 border-t border-white/10">
-                    <dt className="text-white/50">Payment ID</dt>
-                    <dd className="font-mono text-[11px] text-white/80 mt-0.5">{activatedResult.paymentId}</dd>
-                  </div>
-                )}
               </dl>
+
+              <div className="bg-[#141612] border border-white/10 rounded-xl p-3.5 space-y-2">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-white/50">
+                  What&apos;s active now
+                </p>
+                <ul className="space-y-1.5 text-xs text-white/85">
+                  {(PLAN_ROW_META[activatedResult.plan.id]?.activeBenefits || []).map((benefitText) => (
+                    <li key={benefitText} className="flex items-start gap-2">
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="text-[#70D100] shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                      <span>{benefitText}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
               <div className="flex items-center justify-end gap-2.5">
                 <button
