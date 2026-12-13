@@ -941,7 +941,7 @@ export default function ChatDrawer({ onNavigate }) {
     executeMark();
   };
 
-  const getFirstUnreadMessageId = (msgs, unreadCount = 0) => {
+  const getFirstUnreadMessageId = (msgs) => {
     if (!Array.isArray(msgs) || msgs.length === 0) return null;
     const validMsgs = msgs.filter((m) => m && m.id && m.text !== '[UNSENT]');
     if (validMsgs.length === 0) return null;
@@ -951,14 +951,8 @@ export default function ChatDrawer({ onNavigate }) {
       .sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
     if (incoming.length === 0) return null;
 
-    const count = Number(unreadCount) || 0;
-    const unreadIncoming = incoming.filter((m) => !m.read || m.read === false);
-    if (unreadIncoming.length === 0) return null;
-
-    const target = (count > 0 && unreadIncoming.length > count)
-      ? unreadIncoming[unreadIncoming.length - count]
-      : unreadIncoming[0];
-    return target?.id ? String(target.id) : null;
+    const firstUnread = incoming.find((m) => !m.read || m.read === false);
+    return firstUnread?.id ? String(firstUnread.id) : null;
   };
 
   const handleOpenConversation = (conv) => {
