@@ -4446,9 +4446,6 @@ export default function ChatDrawer({ onNavigate }) {
                                   )}
                                   onMeetupUpdated={(nextMeetup) => {
                                     setActiveMeetup(featureService.normalizeMeetupRow(nextMeetup));
-                                    requestAnimationFrame(() => {
-                                      scrollContainerToElement(meetupCardRef.current, 'end', 'smooth');
-                                    });
                                   }}
                                   showToast={showToast}
                                 />
@@ -4574,7 +4571,8 @@ export default function ChatDrawer({ onNavigate }) {
                               return true;
                             });
 
-                            const meetupTimeMs = activeMeetup?.updated_at ? new Date(activeMeetup.updated_at).getTime() : NaN;
+                            const meetupTimeStr = activeMeetup?.created_at || activeMeetup?.updated_at;
+                            const meetupTimeMs = meetupTimeStr ? new Date(meetupTimeStr).getTime() : NaN;
                             let hasRenderedMeetup = false;
 
                             const renderedItems = renderedMessages.map((msg, idx) => {

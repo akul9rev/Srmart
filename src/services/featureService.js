@@ -212,7 +212,7 @@ export const featureService = {
     if (!isSupabaseConfigured || !conversationId || !isUUID(String(conversationId))) return null;
     const { data, error } = await supabase
       .from('chat_meetups')
-      .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+      .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, created_at, updated_at')
       .eq('conversation_id', conversationId)
       .maybeSingle();
     if (error) {
@@ -271,7 +271,7 @@ export const featureService = {
           },
           { onConflict: 'conversation_id' }
         )
-        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, created_at, updated_at')
         .single();
 
       if (error) return { success: false, error: error.message || 'Could not send meetup invite.' };
@@ -314,7 +314,7 @@ export const featureService = {
         updateQuery = updateQuery.eq('updated_at', current.updated_at);
       }
       const { data, error } = await updateQuery
-        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, created_at, updated_at')
         .maybeSingle();
 
       if (!error && !data) {
@@ -343,7 +343,7 @@ export const featureService = {
         .from('chat_meetups')
         .update({ status: 'declined' })
         .eq('conversation_id', conversationId)
-        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, created_at, updated_at')
         .maybeSingle();
 
       if (error) return { success: false, error: error.message || 'Could not decline meetup.' };
@@ -370,7 +370,7 @@ export const featureService = {
         .from('chat_meetups')
         .update({ status: 'cancelled' })
         .eq('conversation_id', conversationId)
-        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, created_at, updated_at')
         .maybeSingle();
 
       if (error) return { success: false, error: error.message || 'Could not cancel meetup.' };

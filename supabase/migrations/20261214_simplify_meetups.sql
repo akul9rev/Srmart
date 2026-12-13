@@ -95,6 +95,7 @@ BEGIN
       RAISE EXCEPTION 'A declined or cancelled meetup requires sending a new invite.';
     END IF;
     NEW.proposed_by := auth.uid();
+    NEW.created_at := NOW();
     NEW.accepted_by_seller := v_is_seller;
     NEW.accepted_by_buyer := (NOT v_is_seller AND v_is_buyer);
     RETURN NEW;
