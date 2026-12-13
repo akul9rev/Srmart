@@ -1185,7 +1185,12 @@ export default function ChatDrawer({ onNavigate }) {
   // Capture unread status when switching conversation
   useEffect(() => {
     if (trackedConvIdRef.current !== currentConvId || (currentConvId && currentConv && !unreadSessionRef.current.convId && (currentConv.unread || Number(currentConv.unreadCount) > 0))) {
+      const wasSwitchingFromAnother = Boolean(trackedConvIdRef.current && currentConvId && trackedConvIdRef.current !== currentConvId);
       trackedConvIdRef.current = currentConvId;
+      if (wasSwitchingFromAnother) {
+        try { sessionStorage.removeItem(`srmart_chat_scroll_${currentConvId}`); } catch { }
+        reloadScrollTargetRef.current = { convId: String(currentConvId), state: null };
+      }
       // Preserve active unread session initialized by handleOpenConversation
       if (unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.initialUnread) {
         return;
@@ -1369,8 +1374,6 @@ export default function ChatDrawer({ onNavigate }) {
     } else if (!hasUnread && needsInitialOrHydratedBottomScroll && !userScrolledRef.current) {
       isProgrammaticScrollRef.current = true;
       el.scrollTop = el.scrollHeight;
-      scrolledForConvIdRef.current = currentConvId;
-      lastScrolledCountRef.current = activeMessages.length;
       setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
     }
   }, [currentConvId, isChatDrawerOpen, activeMessages.length, firstUnreadIdx, newMessagesDividerId, activeMeetup?.id]);
@@ -1498,16 +1501,45 @@ export default function ChatDrawer({ onNavigate }) {
         scrolledForConvIdRef.current !== currentConvId ||
         activeMessages.length > lastScrolledCountRef.current;
       if (needsInitialOrHydratedBottomScroll) {
-        isProgrammaticScrollRef.current = true;
-        el.scrollTop = el.scrollHeight;
-        requestAnimationFrame(() => {
-          if (!userScrolledRef.current && messagesContainerRef.current) {
-            messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
-          }
-        });
+        let progTimer = null;
+        const pinBottom = () => {
+          const container = messagesContainerRef.current;
+          if (!container || userScrolledRef.current) return;
+          isProgrammaticScrollRef.current = true;
+          container.scrollTop = container.scrollHeight;
+          if (progTimer) clearTimeout(progTimer);
+          progTimer = setTimeout(() => { isProgrammaticScrollRef.current = false; }, 180);
+        };
+        pinBottom();
+        requestAnimationFrame(pinBottom);
         scrolledForConvIdRef.current = currentConvId;
         lastScrolledCountRef.current = activeMessages.length;
-        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
+
+        let stopped = false;
+        const stopPin = () => {
+          stopped = true;
+          el.removeEventListener('load', onShift, true);
+          el.removeEventListener('wheel', stopPin);
+          el.removeEventListener('touchstart', stopPin);
+          resizeObs?.disconnect();
+        };
+        const onShift = () => {
+          if (!stopped && !userScrolledRef.current) pinBottom();
+        };
+        el.addEventListener('load', onShift, true);
+        el.addEventListener('wheel', stopPin, { passive: true, once: true });
+        el.addEventListener('touchstart', stopPin, { passive: true, once: true });
+        let resizeObs = null;
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObs = new ResizeObserver(onShift);
+          resizeObs.observe(el);
+        }
+        const stopTimer = setTimeout(stopPin, 1500);
+        return () => {
+          clearTimeout(stopTimer);
+          if (progTimer) clearTimeout(progTimer);
+          stopPin();
+        };
       }
     }
   }, [currentConvId, isChatDrawerOpen, activeMessages.length, firstUnreadIdx, newMessagesDividerId, activeMeetup?.id]);
