@@ -1627,6 +1627,9 @@ export default function ChatDrawer({ onNavigate }) {
     if (!el) return;
     const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     const isNearBottom = distFromBottom < 60;
+    if (!isProgrammaticScrollRef.current && !isNearBottom && scrolledForConvIdRef.current === currentConvId) {
+      hasUserInteractedRef.current = true;
+    }
     if (!isProgrammaticScrollRef.current && hasUserInteractedRef.current) {
       userScrolledRef.current = !isNearBottom;
       lockedScrollTopRef.current = isNearBottom ? null : el.scrollTop;
