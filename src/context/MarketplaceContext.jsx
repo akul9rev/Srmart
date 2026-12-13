@@ -4126,6 +4126,10 @@ export function MarketplaceProvider({ children }) {
         const allExisting = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
         const existingInbox = allExisting.find((c) => c.topic === `realtime:${inboxChannelName}` || c.topic === inboxChannelName);
         if (existingInbox) {
+          if (existingInbox.state === 'joined' || existingInbox.state === 'subscribed' || existingInbox.state === 'joining') {
+            userChatChannel = existingInbox;
+            return;
+          }
           try {
             supabase.removeChannel(existingInbox);
           } catch (e) { }

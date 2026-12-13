@@ -1925,9 +1925,11 @@ export const chatService = {
             setTimeout(() => sendViaHttp(attempts + 1), 200);
           }
         })
-        .catch(() => {
+        .catch((err) => {
           if (attempts < 2) {
             setTimeout(() => sendViaHttp(attempts + 1), 200);
+          } else {
+            logger.warn('[REALTIME] httpSend failed:', err?.message || err);
           }
         });
       return true;
@@ -2848,7 +2850,7 @@ export const chatService = {
     let isHiddenPause = false;
     let pollTimeout = null;
     let reconnectTimeout = null;
-    let lastPolledTimestamp = new Date(Date.now() - 5000).toISOString();
+    let lastPolledTimestamp = new Date(Date.now() - 60000).toISOString();
     let idleCycles = 0;
 
     const stopAdaptivePolling = () => {
@@ -2915,15 +2917,15 @@ export const chatService = {
 
       const scheduleNext = () => {
         if (isClosed) return;
-        // Near real-time responsiveness for active chat (2.5s for first 20 cycles = 50s, then 5s, max 8s)
-        const delay = idleCycles < 20 ? 2500 : (idleCycles < 60 ? 5000 : 8000);
+        // Near real-time responsiveness for active chat (2s for first 20 cycles, then 4s, max 8s)
+        const delay = idleCycles < 20 ? 2000 : (idleCycles < 60 ? 4000 : 8000);
         pollTimeout = setTimeout(async () => {
           await runPoll();
           scheduleNext();
         }, delay);
       };
 
-      scheduleNext();
+      runPoll().then(() => scheduleNext());
     };
 
     const handleVisibility = () => {
@@ -2942,7 +2944,7 @@ export const chatService = {
         }
       } else if (document.visibilityState === 'visible' && !isClosed) {
         isHiddenPause = false;
-        lastPolledTimestamp = new Date(Date.now() - 5000).toISOString();
+        lastPolledTimestamp = new Date(Date.now() - 60000).toISOString();
         idleCycles = 0;
         initSubscription();
       }
