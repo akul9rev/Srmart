@@ -2784,6 +2784,24 @@ export default function ChatDrawer({ onNavigate }) {
     }
   }, [currentConvId, activeMessages]);
 
+  const resetConversationViewState = (convIdToClear = null) => {
+    const targetConvId = convIdToClear || trackedConvIdRef.current;
+    if (targetConvId) {
+      try {
+        sessionStorage.removeItem(`srmart_chat_scroll_${targetConvId}`);
+      } catch { }
+    }
+    firstUnreadMsgIdRef.current = null;
+    initialUnreadRef.current = false;
+    initialUnreadCountRef.current = 0;
+    unreadSessionRef.current = { convId: null, unreadCount: 0, initialUnread: false };
+    scrolledForConvIdRef.current = null;
+    scrolledToUnreadRef.current = false;
+    trackedConvIdRef.current = null;
+    reloadScrollTargetRef.current = { convId: null, state: null };
+    setNewMessagesDividerId(null);
+  };
+
   // Handle hardware Back button, browser Back, and phone swipe-back gestures
   useEffect(() => {
     const handlePopState = () => {
@@ -2793,6 +2811,9 @@ export default function ChatDrawer({ onNavigate }) {
       }
 
       const hash = window.location.hash;
+      const activeConvToClear = trackedConvIdRef.current || (() => {
+        try { return sessionStorage.getItem('srmart_active_conv_id'); } catch { return null; }
+      })();
 
       if (!hash.includes('chat')) {
         // User backed out of chat completely
@@ -2800,6 +2821,7 @@ export default function ChatDrawer({ onNavigate }) {
           sessionStorage.removeItem('srmart_active_conv_id');
           sessionStorage.removeItem('srmart_active_chat_product');
         } catch { }
+        resetConversationViewState(activeConvToClear);
         chatPushesRef.current = 0;
         setIsChatDrawerOpen(false);
         setActiveChatProduct(null);
@@ -2813,12 +2835,7 @@ export default function ChatDrawer({ onNavigate }) {
           sessionStorage.removeItem('srmart_active_chat_product');
         } catch { }
         chatPushesRef.current = Math.max(2, (chatPushesRef.current || 2) - 1);
-        firstUnreadMsgIdRef.current = null;
-        initialUnreadRef.current = false;
-        initialUnreadCountRef.current = 0;
-        scrolledForConvIdRef.current = null;
-        scrolledToUnreadRef.current = false;
-        trackedConvIdRef.current = null;
+        resetConversationViewState(activeConvToClear);
         setActiveConversationId(null);
         setActiveChatProduct(null);
         setActiveMessages([]);
@@ -2829,12 +2846,7 @@ export default function ChatDrawer({ onNavigate }) {
           sessionStorage.removeItem('srmart_active_chat_product');
         } catch { }
         chatPushesRef.current = 1;
-        firstUnreadMsgIdRef.current = null;
-        initialUnreadRef.current = false;
-        initialUnreadCountRef.current = 0;
-        scrolledForConvIdRef.current = null;
-        scrolledToUnreadRef.current = false;
-        trackedConvIdRef.current = null;
+        resetConversationViewState(activeConvToClear);
         setActiveConversationId(null);
         setActiveChatProduct(null);
         setSelectedItemFilter('all');
@@ -3810,13 +3822,7 @@ export default function ChatDrawer({ onNavigate }) {
       setConversations((prev) => prev.filter((c) => String(c.id) !== String(currentConvId)));
     }
     setIsCurrentConvUnsent(false);
-    firstUnreadMsgIdRef.current = null;
-    initialUnreadRef.current = false;
-    initialUnreadCountRef.current = 0;
-    scrolledForConvIdRef.current = null;
-    scrolledToUnreadRef.current = false;
-    trackedConvIdRef.current = null;
-    setNewMessagesDividerId(null);
+    resetConversationViewState(currentConvId);
     setActiveMenuMsgId(null);
     setActiveConversationId(null);
     setActiveChatProduct(null);
@@ -3833,13 +3839,7 @@ export default function ChatDrawer({ onNavigate }) {
       setConversations((prev) => prev.filter((c) => String(c.id) !== String(currentConvId)));
     }
     setIsCurrentConvUnsent(false);
-    firstUnreadMsgIdRef.current = null;
-    initialUnreadRef.current = false;
-    initialUnreadCountRef.current = 0;
-    scrolledForConvIdRef.current = null;
-    scrolledToUnreadRef.current = false;
-    trackedConvIdRef.current = null;
-    setNewMessagesDividerId(null);
+    resetConversationViewState(currentConvId);
     if (chatPushesRef.current > 0) {
       const count = chatPushesRef.current;
       chatPushesRef.current = 0;
@@ -3862,13 +3862,7 @@ export default function ChatDrawer({ onNavigate }) {
       sessionStorage.removeItem('srmart_active_conv_id');
       sessionStorage.removeItem('srmart_active_chat_product');
     } catch { }
-    firstUnreadMsgIdRef.current = null;
-    initialUnreadRef.current = false;
-    initialUnreadCountRef.current = 0;
-    scrolledForConvIdRef.current = null;
-    scrolledToUnreadRef.current = false;
-    trackedConvIdRef.current = null;
-    setNewMessagesDividerId(null);
+    resetConversationViewState(currentConvId);
     chatPushesRef.current = 0;
     setIsChatDrawerOpen(false);
     setActiveChatProduct(null);
