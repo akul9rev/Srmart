@@ -15,6 +15,10 @@ const CAMPUS_SPOTS = [
   'Estancia',
 ];
 
+const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const HOURS_12 = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const MINUTES_60 = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+
 function formatTime12h(hhmm) {
   const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
   if (!m) return String(hhmm || '').trim();
@@ -23,6 +27,21 @@ function formatTime12h(hhmm) {
   const ampm = h >= 12 ? 'PM' : 'AM';
   h = h % 12 || 12;
   return `${h}:${mins} ${ampm}`;
+}
+
+function parse24hParts(hhmm) {
+  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+  const h24 = m ? Number(m[1]) : 17;
+  const min = m ? m[2] : '30';
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const hour12 = h24 % 12 || 12;
+  return { hour12, min, ampm };
+}
+
+function to24hString(hour12, min, ampm) {
+  let h24 = Number(hour12) % 12;
+  if (ampm === 'PM') h24 += 12;
+  return `${String(h24).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
 }
 
 function getLocalIsoDate(offsetDays = 0) {
@@ -270,17 +289,23 @@ export function ChatMeetupModal({
 
   const [priceInput, setPriceInput] = useState(String(defaultPrice));
   const [dateInput, setDateInput] = useState(() => getLocalIsoDate(1));
+  const [calMonth, setCalMonth] = useState(() => {
+    const d = new Date(Date.now() + 86400000);
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
   const [timeInput, setTimeInput] = useState('17:30');
   const [spotInput, setSpotInput] = useState(defaultPickup);
-  const [isLocationOpen, setIsLocationOpen] = useState(false);
+  const [openPopover, setOpenPopover] = useState(null); // 'date' | 'time' | 'location' | null
   const [saving, setSaving] = useState(false);
 
   const modalRef = useRef(null);
+  const dateWrapRef = useRef(null);
+  const timeWrapRef = useRef(null);
   const locationWrapRef = useRef(null);
   const wasOpenRef = useRef(false);
   useModalFocusTrap(isOpen, modalRef, () => {
-    if (isLocationOpen) {
-      setIsLocationOpen(false);
+    if (openPopover) {
+      setOpenPopover(null);
     } else {
       onClose?.();
     }
@@ -289,30 +314,56 @@ export function ChatMeetupModal({
   useEffect(() => {
     if (!isOpen) {
       wasOpenRef.current = false;
-      setIsLocationOpen(false);
+      setOpenPopover(null);
       return;
     }
     if (wasOpenRef.current) return;
     wasOpenRef.current = true;
+    const tomorrow = getLocalIsoDate(1);
+    const d = new Date(Date.now() + 86400000);
     setPriceInput(String(defaultPrice));
-    setDateInput(getLocalIsoDate(1));
+    setDateInput(tomorrow);
+    setCalMonth({ year: d.getFullYear(), month: d.getMonth() });
     setTimeInput('17:30');
     setSpotInput(defaultPickup);
-    setIsLocationOpen(false);
+    setOpenPopover(null);
   }, [isOpen, defaultPrice, defaultPickup]);
 
   useEffect(() => {
-    if (!isLocationOpen) return undefined;
+    if (!openPopover) return undefined;
     const handlePointerDown = (e) => {
-      if (locationWrapRef.current && !locationWrapRef.current.contains(e.target)) {
-        setIsLocationOpen(false);
+      const target = e.target;
+      if (
+        (dateWrapRef.current && dateWrapRef.current.contains(target)) ||
+        (timeWrapRef.current && timeWrapRef.current.contains(target)) ||
+        (locationWrapRef.current && locationWrapRef.current.contains(target))
+      ) {
+        return;
       }
+      setOpenPopover(null);
     };
     document.addEventListener('mousedown', handlePointerDown);
     return () => document.removeEventListener('mousedown', handlePointerDown);
-  }, [isLocationOpen]);
+  }, [openPopover]);
 
   if (!isOpen || typeof document === 'undefined') return null;
+
+  const todayIso = getLocalIsoDate(0);
+  const { hour12, min, ampm } = parse24hParts(timeInput);
+
+  const firstOfMonth = new Date(calMonth.year, calMonth.month, 1);
+  const startWeekday = firstOfMonth.getDay();
+  const daysInMonth = new Date(calMonth.year, calMonth.month + 1, 0).getDate();
+  const monthLabel = firstOfMonth.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const nowDate = new Date();
+  const isCurrentMonth = calMonth.year === nowDate.getFullYear() && calMonth.month === nowDate.getMonth();
+
+  const shiftMonth = (delta) => {
+    setCalMonth((prev) => {
+      const next = new Date(prev.year, prev.month + delta, 1);
+      return { year: next.getFullYear(), month: next.getMonth() };
+    });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -400,7 +451,7 @@ export function ChatMeetupModal({
             inputMode="numeric"
             pattern="[0-9]*"
             value={priceInput}
-            onFocus={() => setIsLocationOpen(false)}
+            onFocus={() => setOpenPopover(null)}
             onChange={(e) => setPriceInput(e.target.value.replace(/[^\d]/g, ''))}
             placeholder="450"
             required
@@ -409,31 +460,184 @@ export function ChatMeetupModal({
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <div>
+          {/* Custom SRMART-Themed Calendar Date Picker */}
+          <div ref={dateWrapRef} className="relative">
             <label className="block text-[10px] text-white/55 uppercase mb-1">Date</label>
-            <input
-              type="date"
-              min={getLocalIsoDate(0)}
-              value={dateInput}
-              onFocus={() => setIsLocationOpen(false)}
-              onChange={(e) => setDateInput(e.target.value)}
-              style={{ colorScheme: 'dark', accentColor: '#70D100' }}
-              required
-              className="w-full bg-[#171914] border border-white/15 hover:border-white/30 rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-[#70D100] focus:ring-2 focus:ring-[#70D100]/20 transition-all cursor-pointer"
-            />
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={openPopover === 'date'}
+              onClick={() => setOpenPopover((v) => (v === 'date' ? null : 'date'))}
+              className={`w-full flex items-center justify-between gap-2 bg-[#171914] border ${
+                openPopover === 'date' ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-white/15 hover:border-white/30'
+              } rounded-xl px-3 py-2 text-xs text-white transition-all cursor-pointer`}
+            >
+              <span className="truncate">{formatDateLabel(dateInput)}</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={openPopover === 'date' ? 'text-[#70D100]' : 'text-white/55'}>
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+            </button>
+
+            {openPopover === 'date' && (
+              <div className="absolute left-0 top-full mt-1.5 w-64 z-50 bg-[#161813] border border-white/20 rounded-2xl shadow-[0_15px_35px_rgba(0,0,0,0.9)] p-3 backdrop-blur-xl">
+                <div className="flex items-center justify-between mb-2.5">
+                  <button
+                    type="button"
+                    disabled={isCurrentMonth}
+                    onClick={() => shiftMonth(-1)}
+                    className="w-6 h-6 rounded-lg flex items-center justify-center text-white/70 hover:bg-white/10 hover:text-white disabled:opacity-25 cursor-pointer"
+                    aria-label="Previous month"
+                  >
+                    ‹
+                  </button>
+                  <span className="text-xs font-semibold text-white">{monthLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(1)}
+                    className="w-6 h-6 rounded-lg flex items-center justify-center text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
+                    aria-label="Next month"
+                  >
+                    ›
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 text-center mb-1">
+                  {WEEKDAYS.map((w) => (
+                    <span key={w} className="text-[10px] font-medium text-white/40 py-0.5">
+                      {w}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 text-center">
+                  {Array.from({ length: startWeekday }).map((_, i) => (
+                    <span key={`empty-${i}`} />
+                  ))}
+                  {Array.from({ length: daysInMonth }, (_, i) => {
+                    const dayNum = i + 1;
+                    const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+                    const isPast = iso < todayIso;
+                    const isSelected = dateInput === iso;
+                    const isToday = iso === todayIso;
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        disabled={isPast}
+                        onClick={() => {
+                          setDateInput(iso);
+                          setOpenPopover(null);
+                        }}
+                        className={`h-7 rounded-lg text-[11px] transition-all cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed ${
+                          isSelected
+                            ? 'bg-[#70D100] text-black font-bold'
+                            : isToday
+                              ? 'border border-[#70D100]/50 text-[#70D100] hover:bg-[#70D100]/15'
+                              : 'text-white/85 hover:bg-white/10'
+                        }`}
+                      >
+                        {dayNum}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
-          <div>
+          {/* Custom SRMART-Themed Time Picker */}
+          <div ref={timeWrapRef} className="relative">
             <label className="block text-[10px] text-white/55 uppercase mb-1">Time</label>
-            <input
-              type="time"
-              value={timeInput}
-              onFocus={() => setIsLocationOpen(false)}
-              onChange={(e) => setTimeInput(e.target.value)}
-              style={{ colorScheme: 'dark', accentColor: '#70D100' }}
-              required
-              className="w-full bg-[#171914] border border-white/15 hover:border-white/30 rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-[#70D100] focus:ring-2 focus:ring-[#70D100]/20 transition-all cursor-pointer"
-            />
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={openPopover === 'time'}
+              onClick={() => setOpenPopover((v) => (v === 'time' ? null : 'time'))}
+              className={`w-full flex items-center justify-between gap-2 bg-[#171914] border ${
+                openPopover === 'time' ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-white/15 hover:border-white/30'
+              } rounded-xl px-3 py-2 text-xs text-white transition-all cursor-pointer`}
+            >
+              <span className="truncate">{formatTime12h(timeInput)}</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={openPopover === 'time' ? 'text-[#70D100]' : 'text-white/55'}>
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </button>
+
+            {openPopover === 'time' && (
+              <div className="absolute right-0 top-full mt-1.5 w-52 z-50 bg-[#161813] border border-white/20 rounded-2xl shadow-[0_15px_35px_rgba(0,0,0,0.9)] p-2 backdrop-blur-xl">
+                <div className="grid grid-cols-3 gap-1.5 h-44">
+                  {/* Hours */}
+                  <div className="overflow-y-auto no-scrollbar space-y-0.5 pr-0.5">
+                    {HOURS_12.map((h) => {
+                      const active = hour12 === h;
+                      return (
+                        <button
+                          key={h}
+                          type="button"
+                          onClick={() => setTimeInput(to24hString(h, min, ampm))}
+                          className={`w-full py-1.5 rounded-lg text-[11px] cursor-pointer transition-all ${
+                            active
+                              ? 'bg-[#70D100]/20 text-[#70D100] font-bold'
+                              : 'text-white/75 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          {h}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Minutes */}
+                  <div className="overflow-y-auto no-scrollbar space-y-0.5 border-x border-white/10 px-1">
+                    {MINUTES_60.map((m) => {
+                      const active = min === m;
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setTimeInput(to24hString(hour12, m, ampm))}
+                          className={`w-full py-1.5 rounded-lg text-[11px] cursor-pointer transition-all ${
+                            active
+                              ? 'bg-[#70D100]/20 text-[#70D100] font-bold'
+                              : 'text-white/75 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* AM / PM */}
+                  <div className="flex flex-col gap-1 justify-start">
+                    {['AM', 'PM'].map((period) => {
+                      const active = ampm === period;
+                      return (
+                        <button
+                          key={period}
+                          type="button"
+                          onClick={() => {
+                            setTimeInput(to24hString(hour12, min, period));
+                            setOpenPopover(null);
+                          }}
+                          className={`w-full py-2 rounded-lg text-[11px] cursor-pointer transition-all ${
+                            active
+                              ? 'bg-[#70D100] text-black font-bold'
+                              : 'bg-white/5 text-white/75 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          {period}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -442,17 +646,17 @@ export function ChatMeetupModal({
           <label className="block text-[10px] text-white/55 uppercase mb-1">Location</label>
           <div
             className={`flex items-center bg-[#171914] border ${
-              isLocationOpen ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-white/15 focus-within:border-[#70D100]'
+              openPopover === 'location' ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-white/15 focus-within:border-[#70D100]'
             } rounded-xl transition-all`}
           >
             <input
               type="text"
               maxLength={60}
               value={spotInput}
-              onFocus={() => setIsLocationOpen(true)}
+              onFocus={() => setOpenPopover('location')}
               onChange={(e) => {
                 setSpotInput(e.target.value);
-                if (isLocationOpen) setIsLocationOpen(false);
+                if (openPopover === 'location') setOpenPopover(null);
               }}
               placeholder="Select or type location"
               required
@@ -460,9 +664,9 @@ export function ChatMeetupModal({
             />
             <button
               type="button"
-              onClick={() => setIsLocationOpen((v) => !v)}
+              onClick={() => setOpenPopover((v) => (v === 'location' ? null : 'location'))}
               aria-label="Toggle location options"
-              aria-expanded={isLocationOpen}
+              aria-expanded={openPopover === 'location'}
               className="px-3 py-2 text-white/60 hover:text-white cursor-pointer flex items-center"
             >
               <svg
@@ -471,7 +675,7 @@ export function ChatMeetupModal({
                 viewBox="0 0 12 8"
                 fill="none"
                 className={`flex-shrink-0 transition-transform duration-200 ${
-                  isLocationOpen ? 'rotate-180 text-[#70D100]' : 'text-white/50'
+                  openPopover === 'location' ? 'rotate-180 text-[#70D100]' : 'text-white/50'
                 }`}
               >
                 <path d="M1.5 2L6 6.5L10.5 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -479,7 +683,7 @@ export function ChatMeetupModal({
             </button>
           </div>
 
-          {isLocationOpen && (
+          {openPopover === 'location' && (
             <div className="absolute left-0 top-full mt-1.5 w-full max-h-48 overflow-y-auto no-scrollbar z-50 bg-[#161813] border border-white/20 rounded-2xl shadow-[0_15px_35px_rgba(0,0,0,0.85)] p-1.5 space-y-0.5 backdrop-blur-xl">
               {CAMPUS_SPOTS.map((spot) => {
                 const isSelected = spotInput.trim().toLowerCase() === spot.toLowerCase();
@@ -489,7 +693,7 @@ export function ChatMeetupModal({
                     type="button"
                     onClick={() => {
                       setSpotInput(spot);
-                      setIsLocationOpen(false);
+                      setOpenPopover(null);
                     }}
                     className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all flex items-center justify-between cursor-pointer ${
                       isSelected
