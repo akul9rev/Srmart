@@ -1236,7 +1236,7 @@ export default function ChatDrawer({ onNavigate }) {
 
     const needsInitialOrHydratedBottomScroll =
       scrolledForConvIdRef.current !== currentConvId ||
-      (lastScrolledCountRef.current <= 2 && activeMessages.length > lastScrolledCountRef.current);
+      activeMessages.length > lastScrolledCountRef.current;
 
     // If chat has no unread messages, pre-position scrollbar directly at the bottom before paint!
     if (!hasUnread && needsInitialOrHydratedBottomScroll && !userScrolledRef.current) {
@@ -1244,7 +1244,7 @@ export default function ChatDrawer({ onNavigate }) {
       el.scrollTop = el.scrollHeight;
       scrolledForConvIdRef.current = currentConvId;
       lastScrolledCountRef.current = activeMessages.length;
-      setTimeout(() => { isProgrammaticScrollRef.current = false; }, 60);
+      setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
     }
   }, [currentConvId, isChatDrawerOpen, activeMessages.length, activeMeetup?.id]);
 
@@ -1282,7 +1282,7 @@ export default function ChatDrawer({ onNavigate }) {
     } else {
       const needsInitialOrHydratedBottomScroll =
         scrolledForConvIdRef.current !== currentConvId ||
-        (lastScrolledCountRef.current <= 2 && activeMessages.length > lastScrolledCountRef.current) ||
+        activeMessages.length > lastScrolledCountRef.current ||
         Boolean(activeMeetup);
       if (needsInitialOrHydratedBottomScroll) {
         isProgrammaticScrollRef.current = true;
@@ -1294,7 +1294,7 @@ export default function ChatDrawer({ onNavigate }) {
         });
         scrolledForConvIdRef.current = currentConvId;
         lastScrolledCountRef.current = activeMessages.length;
-        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 60);
+        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
       }
     }
   }, [currentConvId, isChatDrawerOpen, activeMessages.length, firstUnreadIdx, newMessagesDividerId, activeMeetup?.id]);
@@ -1337,10 +1337,10 @@ export default function ChatDrawer({ onNavigate }) {
   const handleContainerScroll = () => {
     const el = messagesContainerRef.current;
     if (!el) return;
-    if (!isProgrammaticScrollRef.current) {
-      userScrolledRef.current = true;
-    }
     const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+    if (!isProgrammaticScrollRef.current) {
+      userScrolledRef.current = !isNearBottom;
+    }
     setShowScrollBottomBtn(!isNearBottom);
 
     if (isNearBottom && isChatDrawerOpen && currentConvId) {
