@@ -4337,8 +4337,9 @@ export function MarketplaceProvider({ children }) {
           }
         } catch (e) { }
 
-        // Reconcile full inbox & notification list every 6th cycle (~18s) or when new messages arrive
-        if (hadDelta || fallbackCycle % 6 === 0) {
+        // Reconcile full inbox & notification list every 6th cycle (~18s), every 2nd cycle (~6s) while unread items exist, or when new messages arrive
+        const hasUnreadConvs = (conversationsRef.current || []).some((c) => c && (c.unread || Number(c.unreadCount || 0) > 0));
+        if (hadDelta || (hasUnreadConvs && fallbackCycle % 2 === 0) || fallbackCycle % 6 === 0) {
           refreshConvsDebounced(true);
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
             if (Array.isArray(freshNotifs)) {

@@ -2013,9 +2013,17 @@ export const chatService = {
   async ensureRealtimeAuth() {
     if (!supabase || typeof supabase.realtime?.setAuth !== 'function') return;
     try {
+      const now = Date.now();
+      if (this._lastRealtimeAuthAt && (now - this._lastRealtimeAuthAt) < 30000) {
+        return;
+      }
       const { data } = await supabase.auth.getSession();
       if (data?.session?.access_token) {
-        await supabase.realtime.setAuth(data.session.access_token);
+        if (this._lastRealtimeAuthToken !== data.session.access_token || !this._lastRealtimeAuthAt || (now - this._lastRealtimeAuthAt) >= 30000) {
+          await supabase.realtime.setAuth(data.session.access_token);
+          this._lastRealtimeAuthToken = data.session.access_token;
+        }
+        this._lastRealtimeAuthAt = Date.now();
       }
     } catch (e) { }
   },
