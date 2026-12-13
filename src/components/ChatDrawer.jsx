@@ -2250,7 +2250,7 @@ export default function ChatDrawer({ onNavigate }) {
         if (matchesThisConv) {
           const unsentConvId = currentConvId || targetConvId;
           setActiveMessages((prev) => {
-            if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
+            if (targetConvId && String(currentConvIdRef.current || '') !== targetConvId) return prev;
             const parsedTarget = targetText ? chatService.parseMessageContent(targetText) : null;
             const remaining = prev.filter((m) => {
               if (String(m.id) === unsendId || (m.clientMsgId && String(m.clientMsgId) === unsendId)) return false;
