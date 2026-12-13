@@ -5250,7 +5250,7 @@ export default function ChatDrawer({ onNavigate }) {
 
                 {/* ROLE FILTER TAB BAR - Show ALL, MY ITEMS, SELLERS only if user has listed items; otherwise just show chats */}
                 {hasListedItems ? (
-                  <div className="p-2.5 bg-black/70 border-b border-white/10 flex items-center justify-around gap-1 flex-shrink-0 animate-fadeIn">
+                  <div className="p-2.5 bg-black/70 border-b border-white/10 flex items-center justify-around gap-1 flex-shrink-0">
                     <button
                       onClick={() => {
                         setActiveRoleFilter('all');
@@ -5311,7 +5311,7 @@ export default function ChatDrawer({ onNavigate }) {
                     )}
                   </div>
                 ) : countSpam > 0 ? (
-                  <div className="p-2.5 bg-black/70 border-b border-white/10 flex items-center justify-around gap-1 flex-shrink-0 animate-fadeIn">
+                  <div className="p-2.5 bg-black/70 border-b border-white/10 flex items-center justify-around gap-1 flex-shrink-0">
                     <button
                       onClick={() => {
                         setActiveRoleFilter('all');
@@ -5344,7 +5344,7 @@ export default function ChatDrawer({ onNavigate }) {
                 {/* SELLER ITEM SELECTION VIEW OR CONVERSATIONS LIST */}
                 {activeRoleFilter === 'selling' && (selectedItemFilter === 'all' || !selectedItemFilter) ? (
                   /* CHATS BY ITEM SELECTION LIST */
-                  <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3 no-scrollbar animate-fadeIn">
+                  <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3 no-scrollbar">
                     {/* Items List */}
                     {myListedItemsList.length > 0 ? (
                       <div className="space-y-2.5">
@@ -5452,7 +5452,7 @@ export default function ChatDrawer({ onNavigate }) {
 
                               <div className="flex items-center gap-2 flex-shrink-0">
                                 {unreadCount > 0 && (
-                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30 animate-fadeIn">
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-[#70D100]/15 text-[#70D100] border border-[#70D100]/30">
                                     <span className="w-1.5 h-1.5 rounded-full bg-[#70D100]" />
                                     <span>{unreadCount} {unreadCount === 1 ? 'chat' : 'chats'}</span>
                                   </span>
@@ -5514,7 +5514,7 @@ export default function ChatDrawer({ onNavigate }) {
                   <div className="flex-1 flex flex-col min-h-0">
                     {/* Back to Items Bar when an item is selected in MY ITEMS tab */}
                     {activeRoleFilter === 'selling' && selectedItemFilter && selectedItemFilter !== 'all' && (
-                      <div className="relative px-4 py-2.5 bg-[#171914] border-b border-white/10 flex items-center justify-between text-xs flex-shrink-0 animate-fadeIn">
+                      <div className="relative px-4 py-2.5 bg-[#171914] border-b border-white/10 flex items-center justify-between text-xs flex-shrink-0">
                         <button
                           onClick={() => {
                             if (window.location.hash === '#chat-item') {
@@ -5574,7 +5574,7 @@ export default function ChatDrawer({ onNavigate }) {
                     >
                       {/* PERMANENT SPAM FOLDER BANNER */}
                       {activeRoleFilter === 'spam' && (
-                        <div className="p-3 m-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs flex items-center gap-2.5 shadow-sm animate-fadeIn">
+                        <div className="p-3 m-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs flex items-center gap-2.5 shadow-sm">
                           <span className="text-base flex-shrink-0">⚠️</span>
                           <span>Chats marked as spam are permanently isolated here. Notifications are muted until you restore them.</span>
                         </div>
@@ -5776,7 +5776,7 @@ export default function ChatDrawer({ onNavigate }) {
                                             </span>
                                           )}
                                           {isFreshInquiry && (
-                                            <span className="inline-flex items-center text-[9px] font-extrabold font-mono px-2 py-0.5 rounded-full bg-[#70D100] text-black uppercase tracking-wider flex-shrink-0 shadow-[0_0_10px_rgba(112,209,0,0.45)] animate-fadeIn">
+                                            <span className="inline-flex items-center text-[9px] font-extrabold font-mono px-2 py-0.5 rounded-full bg-[#70D100] text-black uppercase tracking-wider flex-shrink-0 shadow-[0_0_10px_rgba(112,209,0,0.45)]">
                                               NEW
                                             </span>
                                           )}
@@ -5804,7 +5804,7 @@ export default function ChatDrawer({ onNavigate }) {
                                             )}
                                           </span>
                                           {isUnread && unreadCount > 0 && (
-                                            <span className="min-w-[18px] h-4.5 px-1.5 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full shadow-[0_0_10px_rgba(112,209,0,0.5)] animate-fadeIn">
+                                            <span className="min-w-[18px] h-4.5 px-1.5 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full shadow-[0_0_10px_rgba(112,209,0,0.5)]">
                                               {unreadCount}
                                             </span>
                                           )}
