@@ -256,6 +256,13 @@ export const authService = {
   async isEmailSuspended(email) {
     if (!email || !isSupabaseConfigured) return false;
     if (this._suspendedEmailsSupported === false) return false;
+    try {
+      const rpcMissingAt = typeof sessionStorage !== 'undefined' ? Number(sessionStorage.getItem('srmart_suspended_rpc_missing_at') || 0) : 0;
+      if (rpcMissingAt && Date.now() - rpcMissingAt < 3600000) {
+        this._suspendedEmailsSupported = false;
+        return false;
+      }
+    } catch (e) { }
 
     const cleanEmail = email.trim().toLowerCase();
     try {
@@ -266,7 +273,7 @@ export const authService = {
           return parsed.suspended;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     try {
       const { data, error } = await supabase.rpc('is_email_suspended', {
@@ -278,14 +285,19 @@ export const authService = {
           if (typeof sessionStorage !== 'undefined') {
             sessionStorage.setItem(`srmart_suspended_${cleanEmail}`, JSON.stringify({ suspended: data, timestamp: Date.now() }));
           }
-        } catch (e) {}
+        } catch (e) { }
         return data;
       }
       if (error && (error.code === '42P01' || error.code === '42883' || error.code === 'PGRST202' || error.status === 404 || error.message?.includes('does not exist') || error.message?.includes('schema cache'))) {
         this._suspendedEmailsSupported = false;
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem('srmart_suspended_rpc_missing_at', String(Date.now()));
+          }
+        } catch (e) { }
         return false;
       }
-    } catch (e) {}
+    } catch (e) { }
 
     return false;
   },
@@ -347,7 +359,7 @@ export const authService = {
       try {
         await supabase.auth.signOut({ scope: 'global' });
       } catch (e) {
-        try { await supabase.auth.signOut(); } catch (err) {}
+        try { await supabase.auth.signOut(); } catch (err) { }
       }
     }
 
@@ -452,7 +464,7 @@ export const authService = {
     // Check if email has been suspended
     const isSuspended = await this.isEmailSuspended(cleanEmail);
     if (isSuspended) {
-      try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+      try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) { }
       throw new Error('Your account has been suspended for violating community guidelines. Please contact campus support.');
     }
 
@@ -492,7 +504,7 @@ export const authService = {
       try {
         await supabase.auth.signOut({ scope: 'global' });
       } catch (e) {
-        try { await supabase.auth.signOut(); } catch (err) {}
+        try { await supabase.auth.signOut(); } catch (err) { }
       }
       const confErr = new Error('Your email address has not been confirmed yet. Please click the activation link sent to your email before signing in.');
       confErr.requiresEmailConfirmation = true;
@@ -542,7 +554,7 @@ export const authService = {
       const cleanEmail = (data.user.email || '').trim().toLowerCase();
       const isSuspended = await this.isEmailSuspended(cleanEmail);
       if (isSuspended) {
-        try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) {}
+        try { await supabase.auth.signOut({ scope: 'global' }); } catch (e) { }
         throw new Error('Your account has been suspended for violating community guidelines. Please contact campus support.');
       }
       try {
@@ -606,7 +618,7 @@ export const authService = {
           return sessParsed.data;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (inFlightProfileReq.has(userKey)) {
       return inFlightProfileReq.get(userKey);
@@ -633,8 +645,8 @@ export const authService = {
             .from('profiles')
             .update({ avatar_url: null, updated_at: new Date().toISOString() })
             .eq('id', userId)
-            .then(() => {})
-            .catch(() => {});
+            .then(() => { })
+            .catch(() => { });
         }
 
         if (data) {
@@ -688,8 +700,8 @@ export const authService = {
             .from('profiles')
             .update({ avatar_url: null, updated_at: new Date().toISOString() })
             .eq('id', authUser.id)
-            .then(() => {})
-            .catch(() => {});
+            .then(() => { })
+            .catch(() => { });
         }
 
         // Preserve existing customized department and year of study so returning users do not lose their settings (avoid NULL on NOT NULL columns)
@@ -904,7 +916,7 @@ export const authService = {
         });
         bc.close();
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (!isSupabaseConfigured) return;
 
@@ -928,7 +940,7 @@ export const authService = {
           }).finally(() => {
             if (!existingListings && typeof supabase.removeChannel === 'function') {
               setTimeout(() => {
-                try { supabase.removeChannel(listingsChannel); } catch (e) {}
+                try { supabase.removeChannel(listingsChannel); } catch (e) { }
               }, 2000);
             }
           });
@@ -940,7 +952,7 @@ export const authService = {
             if (status === 'SUBSCRIBED') {
               sendProfileBroadcast();
             } else if ((status === 'CHANNEL_ERROR' || status === 'CLOSED') && !existingListings && typeof supabase.removeChannel === 'function') {
-              try { supabase.removeChannel(listingsChannel); } catch (e) {}
+              try { supabase.removeChannel(listingsChannel); } catch (e) { }
             }
           });
         }
@@ -980,7 +992,7 @@ export const authService = {
               setTimeout(() => {
                 try {
                   supabase.removeChannel(userChannel);
-                } catch (e) {}
+                } catch (e) { }
               }, 3000);
             }
           };
@@ -1006,7 +1018,7 @@ export const authService = {
               });
             }
           }
-        } catch (e) {}
+        } catch (e) { }
       });
     } catch (err) {
       logger.warn('[REALTIME] Counterparties broadcastProfileUpdate notice:', err?.message || err);
@@ -1060,7 +1072,7 @@ export const authService = {
           localStorage.setItem(`srmart_recovery_requested_${cleanEmail}`, String(reqTimestamp));
           localStorage.setItem('srmart_latest_recovery_request_time', String(reqTimestamp));
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (error) {
@@ -1080,7 +1092,7 @@ export const authService = {
       if (msg.includes('User not found') || msg.includes('user_not_found')) {
         try {
           await recordServerRateLimit(cleanEmail, 'recovery');
-        } catch (e) {}
+        } catch (e) { }
         return {
           success: true,
           message: 'If an account exists with this email, a password recovery link has been sent to your inbox.',
@@ -1101,7 +1113,7 @@ export const authService = {
       } catch (e) {
         try {
           recordResult = await recordServerRateLimit(cleanEmail, 'recovery');
-        } catch (err2) {}
+        } catch (err2) { }
       }
     }
 
@@ -1223,7 +1235,7 @@ export const authService = {
       }
       localStorage.removeItem('srmart_active_recovery_token');
       localStorage.removeItem('srmart_active_recovery_session');
-    } catch (e) {}
+    } catch (e) { }
 
     // 6. Global session revocation: terminate the recovery session globally and locally on Supabase
     try {
@@ -1232,7 +1244,7 @@ export const authService = {
       try {
         await supabase.auth.signOut({ scope: 'local' });
       } catch (err) {
-        try { await supabase.auth.signOut(); } catch (err2) {}
+        try { await supabase.auth.signOut(); } catch (err2) { }
       }
     }
     try {
@@ -1243,7 +1255,7 @@ export const authService = {
           }
         });
       }
-    } catch (e) {}
+    } catch (e) { }
 
     return data.user;
   },
@@ -1283,7 +1295,7 @@ export function setRecoveryInProgress(data) {
         timestamp: Date.now(),
       }));
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 export function clearRecoveryInProgress() {
@@ -1291,7 +1303,7 @@ export function clearRecoveryInProgress() {
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem('srmart_recovery_in_progress');
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 export function isRecoverySession(session) {
@@ -1371,7 +1383,7 @@ export function isRecoverySession(session) {
     )) {
       return true;
     }
-  } catch (e) {}
+  } catch (e) { }
   return false;
 }
 
@@ -1440,7 +1452,7 @@ export function getRecoveryRateLimitStatus(email) {
     try {
       localStorage.removeItem('srmart_recovery_global_history');
       localStorage.removeItem('srmart_latest_recovery_email');
-    } catch (e) {}
+    } catch (e) { }
   }
 
   const cleanEmail = normalizeRateLimitEmailKey(email);
@@ -1462,7 +1474,7 @@ export function getRecoveryRateLimitStatus(email) {
   try {
     const raw = localStorage.getItem(`srmart_recovery_history_${cleanEmail}`);
     if (raw) emailHistory = JSON.parse(raw);
-  } catch (e) {}
+  } catch (e) { }
 
   emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter(
     (t) => typeof t === 'number' && now - t < RECOVERY_LIMITS.WINDOW_MS
@@ -1479,7 +1491,7 @@ export function getRecoveryRateLimitStatus(email) {
   if (deduped.length !== emailHistory.length) {
     try {
       localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(deduped));
-    } catch (e) {}
+    } catch (e) { }
     emailHistory = deduped;
   }
 
@@ -1496,7 +1508,7 @@ export function getRecoveryRateLimitStatus(email) {
       try {
         localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(emailHistory));
         localStorage.removeItem(`srmart_synced_status_recovery_${cleanEmail}`);
-      } catch (e) {}
+      } catch (e) { }
       const freshCount = Math.min(RECOVERY_LIMITS.MAX_PER_EMAIL_PER_HOUR, emailHistory.length);
       return {
         isLimited: false,
@@ -1559,7 +1571,7 @@ export function getVerificationRateLimitStatus(email) {
   try {
     const raw = localStorage.getItem(`srmart_verification_history_${cleanEmail}`);
     if (raw) emailHistory = JSON.parse(raw);
-  } catch (e) {}
+  } catch (e) { }
 
   emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter(
     (t) => now - t < VERIFICATION_LIMITS.WINDOW_MS
@@ -1576,7 +1588,7 @@ export function getVerificationRateLimitStatus(email) {
   if (deduped.length !== emailHistory.length) {
     try {
       localStorage.setItem(`srmart_verification_history_${cleanEmail}`, JSON.stringify(deduped));
-    } catch (e) {}
+    } catch (e) { }
     emailHistory = deduped;
   }
 
@@ -1593,7 +1605,7 @@ export function getVerificationRateLimitStatus(email) {
       try {
         localStorage.setItem(`srmart_verification_history_${cleanEmail}`, JSON.stringify(emailHistory));
         localStorage.removeItem(`srmart_synced_status_verification_${cleanEmail}`);
-      } catch (e) {}
+      } catch (e) { }
       const freshCount = Math.min(VERIFICATION_LIMITS.MAX_PER_EMAIL_PER_HOUR, emailHistory.length);
       return {
         isLimited: false,
@@ -1639,7 +1651,7 @@ export function recordRecoveryEmailSent(email) {
   try {
     const raw = localStorage.getItem(`srmart_recovery_history_${cleanEmail}`);
     if (raw) emailHistory = JSON.parse(raw);
-  } catch (e) {}
+  } catch (e) { }
 
   emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter(
     (t) => typeof t === 'number' && now - t < RECOVERY_LIMITS.WINDOW_MS
@@ -1650,7 +1662,7 @@ export function recordRecoveryEmailSent(email) {
     try {
       localStorage.setItem(`srmart_recovery_history_${cleanEmail}`, JSON.stringify(emailHistory));
       localStorage.setItem(`srmart_recovery_requested_${cleanEmail}`, String(now));
-    } catch (e) {}
+    } catch (e) { }
   }
 }
 
@@ -1662,7 +1674,7 @@ export function recordVerificationEmailSent(email) {
   try {
     const raw = localStorage.getItem(`srmart_verification_history_${cleanEmail}`);
     if (raw) emailHistory = JSON.parse(raw);
-  } catch (e) {}
+  } catch (e) { }
 
   emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter(
     (t) => now - t < VERIFICATION_LIMITS.WINDOW_MS
@@ -1672,7 +1684,7 @@ export function recordVerificationEmailSent(email) {
     emailHistory.push(now);
     try {
       localStorage.setItem(`srmart_verification_history_${cleanEmail}`, JSON.stringify(emailHistory));
-    } catch (e) {}
+    } catch (e) { }
   }
 }
 
@@ -1688,7 +1700,7 @@ export function resetLocalRateLimit(email) {
     localStorage.removeItem(`srmart_synced_status_recovery_${cleanEmail}`);
     localStorage.removeItem(`srmart_verification_history_${cleanEmail}`);
     localStorage.removeItem(`srmart_synced_status_verification_${cleanEmail}`);
-  } catch (e) {}
+  } catch (e) { }
 }
 
 if (typeof window !== 'undefined' && import.meta.env.DEV) {
@@ -1703,7 +1715,7 @@ export function applyServerRateLimitToLocal(email, type, data) {
   const cleanEmail = normalizeRateLimitEmailKey(email);
   if (!cleanEmail || !data) return;
 
-  const storageKey = type === 'verification' 
+  const storageKey = type === 'verification'
     ? `srmart_verification_history_${cleanEmail}`
     : `srmart_recovery_history_${cleanEmail}`;
 
@@ -1712,13 +1724,13 @@ export function applyServerRateLimitToLocal(email, type, data) {
   try {
     const raw = localStorage.getItem(storageKey);
     if (raw) emailHistory = JSON.parse(raw);
-  } catch (e) {}
+  } catch (e) { }
   emailHistory = (Array.isArray(emailHistory) ? emailHistory : []).filter((t) => typeof t === 'number' && now - t < 60 * 60 * 1000);
 
   const rawServerCount = typeof data.count === 'number' ? data.count : (Number(data.count) || 0);
   const count = Math.min(3, Math.max(0, rawServerCount));
-  const remainingAttempts = data.remaining_attempts !== undefined 
-    ? Number(data.remaining_attempts) 
+  const remainingAttempts = data.remaining_attempts !== undefined
+    ? Number(data.remaining_attempts)
     : Math.max(0, 3 - count);
   const isLimited = Boolean(data.is_limited || count >= 3 || remainingAttempts <= 0);
   const minutesLeft = Number(data.minutes_left) || (count >= 3 ? 60 : 0);
@@ -1728,7 +1740,7 @@ export function applyServerRateLimitToLocal(email, type, data) {
     emailHistory = [];
     try {
       localStorage.setItem(storageKey, JSON.stringify(emailHistory));
-    } catch (e) {}
+    } catch (e) { }
   }
 
   try {
@@ -1741,7 +1753,7 @@ export function applyServerRateLimitToLocal(email, type, data) {
       minutesLeft,
       updatedAt: now,
     }));
-  } catch (e) {}
+  } catch (e) { }
 }
 
 /**
@@ -1764,7 +1776,7 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
       if (raw) {
         parsed = JSON.parse(raw);
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   const now = Date.now();
@@ -1787,7 +1799,7 @@ export function getSyncedRateLimitStatus(email, type = 'recovery') {
   // If 1-hour window expired on both server and local, clean up and reset
   if (effectiveSecondsLeft <= 0 && (serverIsLimited || localIsLimited)) {
     if (typeof window !== 'undefined' && window.localStorage) {
-      try { localStorage.removeItem(`srmart_synced_status_${type}_${cleanEmail}`); } catch (e) {}
+      try { localStorage.removeItem(`srmart_synced_status_${type}_${cleanEmail}`); } catch (e) { }
     }
     return {
       isLimited: false,
@@ -1882,7 +1894,7 @@ export async function fetchServerRateLimit(email, type = 'recovery') {
           };
         }
       }
-    } catch (e2) {}
+    } catch (e2) { }
   }
 
   return localStatus;
@@ -1940,7 +1952,7 @@ export async function recordServerRateLimit(email, type = 'recovery') {
       if (type === 'recovery') {
         await supabase.rpc('record_recovery_attempt', { p_email: cleanEmail });
       }
-    } catch (e2) {}
+    } catch (e2) { }
   }
 
   if (!result) {
@@ -1969,7 +1981,7 @@ export async function recordServerRateLimit(email, type = 'recovery') {
         } else {
           broadcastChan.unsubscribe();
         }
-      } catch (e) {}
+      } catch (e) { }
     };
     const safetyTimer = setTimeout(cleanupRateChan, 5000);
     broadcastChan.subscribe((status) => {
@@ -1987,7 +1999,7 @@ export async function recordServerRateLimit(email, type = 'recovery') {
         cleanupRateChan();
       }
     });
-  } catch (e) {}
+  } catch (e) { }
 
   return result;
 }
