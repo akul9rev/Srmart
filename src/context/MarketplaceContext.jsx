@@ -4479,21 +4479,21 @@ export function MarketplaceProvider({ children }) {
                         const snippet = parsed ? (parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '')) : '';
 
                         const isActivelyOpen = isViewingConversation(String(conv.id));
+                        const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                         let nextUnreadCount = 0;
-                        if (isActivelyOpen || remaining.length === 0) {
+                        if (isActivelyOpen) {
                           nextUnreadCount = 0;
-                        } else if (msgs.length > 0) {
+                        } else if (remaining.length > 0) {
                           const unreadMsgs = remaining.filter((m) => !m.read && String(m.sender_id) !== String(currentUser?.id) && m.sender !== 'me');
-                          nextUnreadCount = unreadMsgs.length;
+                          nextUnreadCount = Math.max(unreadMsgs.length, Math.max(0, prevCount - 1));
                         } else {
-                          const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                           nextUnreadCount = Math.max(0, prevCount - 1);
                         }
 
                         return {
                           ...conv,
                           messages: remaining,
-                          lastMessage: snippet || (remaining.length === 0 ? '' : conv.lastMessage),
+                          lastMessage: snippet || (remaining.length === 0 ? (nextUnreadCount > 0 ? conv.lastMessage : '') : conv.lastMessage),
                           unread: nextUnreadCount > 0,
                           unreadCount: nextUnreadCount,
                         };
@@ -4502,12 +4502,10 @@ export function MarketplaceProvider({ children }) {
                     })
                   );
 
+                  refreshConvsDebounced(true);
                   setNotifications((prev) =>
                     prev.filter((n) => {
                       if (String(n.messageId) === deletedId || String(n.id) === deletedId || String(n.id) === `notif-msg-${deletedId}`) {
-                        return false;
-                      }
-                      if (deletedConvId && (String(n.conversationId) === deletedConvId || String(n.conversation_id) === deletedConvId)) {
                         return false;
                       }
                       return true;
@@ -4725,18 +4723,18 @@ export function MarketplaceProvider({ children }) {
                       }
 
                       const isActivelyOpen = isViewingConversation(String(conv.id));
+                      const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                       let finalUnreadCount = 0;
                       if (isActivelyOpen || !hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
                         finalUnreadCount = 0;
                       } else if (typeof payloadUnreadCount === 'number') {
                         finalUnreadCount = payloadUnreadCount;
-                      } else if (currentMsgs.length > 0) {
+                      } else if (updatedMsgs.length > 0) {
                         const unreadMsgs = updatedMsgs.filter(
                           (m) => String(m.sender_id) !== String(currentUser?.id) && m.sender !== 'me' && !m.read
                         );
-                        finalUnreadCount = unreadMsgs.length;
+                        finalUnreadCount = Math.max(unreadMsgs.length, Math.max(0, prevCount - 1));
                       } else {
-                        const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                         finalUnreadCount = Math.max(0, prevCount - 1);
                       }
 
@@ -4773,7 +4771,7 @@ export function MarketplaceProvider({ children }) {
                   }
                   const notifConvId = String(n.conversationId || n.conversation_id || '');
                   if (targetConvId && notifConvId === targetConvId) {
-                    if (!hasRemaining || !payloadUnreadCount || payloadUnreadCount <= 0 || !newLastMsg) {
+                    if (!hasRemaining || payloadUnreadCount === 0 || !newLastMsg) {
                       return false;
                     }
                     if (targetText && n.body && n.body.includes(targetText)) {
@@ -4788,14 +4786,14 @@ export function MarketplaceProvider({ children }) {
                 if (unsendMsgId) {
                   notificationService.deleteNotificationByMessageId(unsendMsgId, currentUser.id).catch(() => { });
                 }
-                if (!hasRemaining || !payloadUnreadCount || payloadUnreadCount <= 0 || !newLastMsg) {
+                if (!hasRemaining || payloadUnreadCount === 0 || !newLastMsg) {
                   notificationService.deleteConversationNotifications(targetConvId, currentUser.id).catch(() => { });
                   notificationService.markConversationNotificationsRead(targetConvId, currentUser.id).catch(() => { });
                 }
               }
 
               // And background refresh from server to confirm
-              chatService.getConversations(currentUser.id).then((updatedConvs) => {
+              chatService.getConversations(currentUser.id, true).then((updatedConvs) => {
                 if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
               }).catch(() => { });
             }
