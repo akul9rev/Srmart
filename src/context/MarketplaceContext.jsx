@@ -1141,16 +1141,20 @@ export function MarketplaceProvider({ children }) {
 
           const lastMsgObj = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
           const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : null;
+          const unsentTexts = chatService.getUnsentMessageTexts();
+          const freshSnippetSafe = (fresh.lastMessage && unsentTexts.has(String(fresh.lastMessage).trim()))
+            ? null
+            : fresh.lastMessage;
           const localLastTs = lastMsgObj ? new Date(lastMsgObj.createdAt || 0).getTime() : 0;
           const serverLastTs = fresh.lastMessageAt ? new Date(fresh.lastMessageAt).getTime() : 0;
-          const serverIsNewer = Boolean(fresh.lastMessage) && serverLastTs > localLastTs + 1000;
+          const serverIsNewer = Boolean(freshSnippetSafe) && serverLastTs > localLastTs + 1000;
           let actualSnippet = parsedLast
             ? (parsedLast.imageUrl ? (parsedLast.text ? `📷 Photo: ${parsedLast.text}` : '📷 Photo') : (parsedLast.text || ''))
-            : (fresh.lastMessage !== undefined && fresh.lastMessage !== null ? fresh.lastMessage : (existing.lastMessage || ''));
+            : (freshSnippetSafe !== undefined && freshSnippetSafe !== null ? freshSnippetSafe : (existing.lastMessage || ''));
           const effectiveTimestamp = fresh.lastMessageAt || fresh.last_message_at || (lastMsgObj ? (lastMsgObj.createdAt || lastMsgObj.created_at) : null) || fresh.created_at || existing.lastMessageAt;
           let actualTime = effectiveTimestamp ? chatService.formatInboxTime(effectiveTimestamp) : (fresh.lastTime || existing.lastTime || 'Recently');
           if (serverIsNewer) {
-            actualSnippet = fresh.lastMessage;
+            actualSnippet = freshSnippetSafe;
             actualTime = fresh.lastTime || actualTime;
           }
 

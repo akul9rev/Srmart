@@ -3228,6 +3228,7 @@ export default function ChatDrawer({ onNavigate }) {
         (!m.clientMsgId || !uniqueIds.includes(String(m.clientMsgId))) &&
         (!targetMsg || !isSameMsg(m, targetMsg))
     );
+    lastScrolledCountRef.current = remaining.length;
     setActiveMessages(remaining);
 
     // Immediately update the conversation card in the inbox list!

@@ -2568,11 +2568,6 @@ export const chatService = {
         throw lastDeleteErr;
       }
 
-      // Broadcast immediately once primary DB delete completes so recipient's open chat updates without lag
-      if (deletedPrimary) {
-        this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
-      }
-
       // Direct content deletion ONLY as backup if primary UUID deletion did not succeed
       if (!deletedPrimary && convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
         const textCandidates = new Set();
@@ -2612,17 +2607,8 @@ export const chatService = {
         }
       }
 
-      if (!deletedPrimary) {
-        this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
-      }
-
-      if (imgUrlToDelete) {
-        deleteStorageFile(imgUrlToDelete, 'listing-images').catch((storageErr) => {
-          logger.warn('[CHAT] Notice deleting unsent chat image from storage:', storageErr);
-        });
-      }
-
-      // 7. Update conversation last_message snippet and broadcast exact new state in real time
+      // 7. Update conversation last_message snippet (or delete empty conversation) BEFORE broadcasting
+      // so recipient's getConversations() refresh never fetches stale last_message
       if (convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
         if (hasRemaining && newLastMsg) {
           await supabase
@@ -2669,6 +2655,18 @@ export const chatService = {
             });
           }
         }
+      }
+
+      // Broadcast updated state after DB is consistent
+      this.broadcastUnsend(convId, strId, newLastMsg, hasRemaining, recipientId, participantIds, newLastTime, recipientUnreadCount, targetMessageText);
+
+      if (imgUrlToDelete) {
+        deleteStorageFile(imgUrlToDelete, 'listing-images').catch((storageErr) => {
+          logger.warn('[CHAT] Notice deleting unsent chat image from storage:', storageErr);
+        });
+      }
+
+      if (convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
 
         // Clean up unread notifications associated with this conversation
         if (!hasRemaining) {
