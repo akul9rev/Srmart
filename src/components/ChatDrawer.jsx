@@ -601,7 +601,7 @@ export default function ChatDrawer({ onNavigate }) {
           if (payload.eventType === 'DELETE') {
             setActiveMeetup(null);
           } else if (payload.new) {
-            setActiveMeetup(payload.new);
+            setActiveMeetup(featureService.normalizeMeetupRow(payload.new));
           }
         }
       )
@@ -612,7 +612,7 @@ export default function ChatDrawer({ onNavigate }) {
           if (String(currentConvIdRef.current || '') !== validId) return;
           const p = payload?.payload || payload;
           if (p && String(p.conversationId || '') === validId) {
-            setActiveMeetup(p.meetup || null);
+            setActiveMeetup(featureService.normalizeMeetupRow(p.meetup || null));
           }
         }
       )
@@ -4432,95 +4432,12 @@ export default function ChatDrawer({ onNavigate }) {
                                     convProduct?.isDeleted ||
                                     currentConv?.status === 'deleted'
                                   )}
-                                  onSuggestChanges={() => setIsMeetupModalOpen(true)}
                                   onMeetupUpdated={(nextMeetup) => {
-                                    setActiveMeetup(nextMeetup);
+                                    setActiveMeetup(featureService.normalizeMeetupRow(nextMeetup));
                                     requestAnimationFrame(() => {
                                       meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
                                     });
                                   }}
-                                  onUnsendMeetup={async () => {
-                                    const convKey = activeMeetup.conversation_id;
-                                    let prevRevision = null;
-                                    try {
-                                      const histKey = `srmart_meetup_history_${convKey}`;
-                                      const hist = JSON.parse(sessionStorage.getItem(histKey) || '[]');
-                                      if (Array.isArray(hist) && hist.length > 0) {
-                                        prevRevision = hist.pop();
-                                        sessionStorage.setItem(histKey, JSON.stringify(hist));
-                                      }
-                                    } catch { }
-
-                                    const rpcOrRevisionRes = await featureService.restoreMeetupRevision(convKey, prevRevision);
-                                    if (rpcOrRevisionRes.success) {
-                                      setActiveMeetup(rpcOrRevisionRes.data || null);
-                                      showToast(rpcOrRevisionRes.data ? 'Reverted to previous meetup proposal.' : 'Meetup proposal unsent.');
-                                      return;
-                                    }
-                                    if (rpcOrRevisionRes.error && rpcOrRevisionRes.error !== 'RPC_UNAVAILABLE_NO_REVISION') {
-                                      showToast(rpcOrRevisionRes.error || 'Could not revert meetup proposal.');
-                                      return;
-                                    }
-
-                                    const parsePrevMeetup = (text) => {
-                                      const rawSummary = String(text || '').replace('📍 Previous meetup proposal:', '').trim();
-                                      const [pricePart, restPart = ''] = rawSummary.split('•').map((s) => s.trim());
-                                      const atIdx = restPart.indexOf('@');
-                                      const timePart = atIdx !== -1 ? restPart.slice(0, atIdx).trim() : restPart;
-                                      const spotPart = atIdx !== -1 ? restPart.slice(atIdx + 1).trim() : '';
-                                      const parsedPrice = Number(String(pricePart || '').replace(/[^\d]/g, '')) || 0;
-                                      return { parsedPrice, timePart, spotPart };
-                                    };
-
-                                    const prevMsg = [...(activeMessages || [])]
-                                      .filter((m) => (
-                                        m &&
-                                        !m.imageUrl &&
-                                        !deletedMsgIdsRef.current.has(String(m.id)) &&
-                                        !chatService.getUnsentMessageIds().has(String(m.id)) &&
-                                        typeof m.text === 'string' &&
-                                        m.text.startsWith('📍 Previous meetup proposal:')
-                                      ))
-                                      .reverse()
-                                      .find((m) => {
-                                        const { timePart, spotPart } = parsePrevMeetup(m.text);
-                                        return Boolean(timePart && spotPart);
-                                      });
-
-                                    if (prevMsg) {
-                                      const { parsedPrice, timePart, spotPart } = parsePrevMeetup(prevMsg.text);
-                                      const res = await featureService.proposeMeetup({
-                                        conversationId: activeMeetup.conversation_id,
-                                        listingId: activeMeetup.listing_id,
-                                        itemTitle: activeMeetup.item_title || convProduct?.title || currentConv?.productTitle || 'Campus Item',
-                                        agreedPrice: parsedPrice,
-                                        meetupTime: timePart,
-                                        pickupPoint: spotPart,
-                                        proposerId: currentUser?.id,
-                                        isSeller: Boolean(isSellingCurrent),
-                                      });
-                                      if (res.success) {
-                                        setActiveMeetup(res.data);
-                                        const prevSender = prevMsg.senderId || prevMsg.sender_id;
-                                        if (prevSender && currentUser?.id && String(prevSender).toLowerCase() === String(currentUser.id).toLowerCase()) {
-                                          await handleUnsendMessage(prevMsg.id);
-                                        }
-                                        showToast('Reverted to previous meetup proposal.');
-                                        return;
-                                      }
-                                      showToast(res.error || 'Could not revert meetup proposal.');
-                                      return;
-                                    }
-
-                                    const res = await featureService.deleteMeetup(activeMeetup.conversation_id);
-                                    if (res.success) {
-                                      setActiveMeetup(null);
-                                      showToast('Meetup proposal unsent.');
-                                    } else {
-                                      showToast(res.error || 'Could not unsend meetup.');
-                                    }
-                                  }}
-                                  onSendMeetupMessage={(txt) => handleSend(null, txt)}
                                   showToast={showToast}
                                 />
                               </div>
@@ -4639,25 +4556,8 @@ export default function ChatDrawer({ onNavigate }) {
                             let hasRenderedFirstUnreadDivider = false;
 
                             const renderedMessages = visibleMessages.filter((m) => {
-                              if (
-                                activeMeetup &&
-                                !m?.imageUrl &&
-                                typeof m?.text === 'string' &&
-                                m.text.startsWith('📍 Previous meetup proposal:')
-                              ) {
-                                const rawSummary = m.text.replace('📍 Previous meetup proposal:', '').trim();
-                                const [pricePart, restPart = ''] = rawSummary.split('•').map((s) => s.trim());
-                                const atIdx = restPart.indexOf('@');
-                                const timePart = atIdx !== -1 ? restPart.slice(0, atIdx).trim() : restPart;
-                                const spotPart = atIdx !== -1 ? restPart.slice(atIdx + 1).trim() : '';
-                                const parsedPrice = Number(String(pricePart || '').replace(/[^\d]/g, '')) || 0;
-                                if (
-                                  parsedPrice === Number(activeMeetup.agreed_price || 0) &&
-                                  timePart === String(activeMeetup.meetup_time || '').trim() &&
-                                  spotPart === String(activeMeetup.pickup_point || '').trim()
-                                ) {
-                                  return false;
-                                }
+                              if (!m?.imageUrl && typeof m?.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:')) {
+                                return false;
                               }
                               return true;
                             });
@@ -4875,49 +4775,8 @@ export default function ChatDrawer({ onNavigate }) {
 
                                       {/* Message Bubble Wrapper */}
                                       <div className="relative min-w-0">
-                                        {!msg.imageUrl && typeof msg.text === 'string' && msg.text.startsWith('📍 Previous meetup proposal:') ? (() => {
-                                          const rawSummary = msg.text.replace('📍 Previous meetup proposal:', '').trim();
-                                          const [pricePart, restPart = ''] = rawSummary.split('•').map((s) => s.trim());
-                                          const atIdx = restPart.lastIndexOf('@');
-                                          const timePart = atIdx !== -1 ? restPart.slice(0, atIdx).trim() : restPart;
-                                          const spotPart = atIdx !== -1 ? restPart.slice(atIdx + 1).trim() : '';
-                                          return (
-                                            <div
-                                              title={formattedTime}
-                                              className={`w-full max-w-[270px] sm:max-w-[300px] rounded-2xl p-3 border text-xs text-white/65 shadow-sm ${isMe ? 'bg-[#131a0d] border-[#70D100]/25' : 'bg-[#141612] border-white/10'
-                                                }`}
-                                            >
-                                              <div className="flex items-center justify-between gap-2 mb-2">
-                                                <span className="font-semibold text-[12px] text-white/75">Previous proposal</span>
-                                                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/5 text-white/45 border border-white/10">
-                                                  Updated
-                                                </span>
-                                              </div>
-                                              {pricePart && timePart ? (
-                                                <div className="space-y-1 text-[11.5px]">
-                                                  <div className="flex items-center gap-2">
-                                                    <span className="text-white/35 w-4 text-center">₹</span>
-                                                    <span className="font-semibold text-white/80 line-through decoration-white/35">{pricePart}</span>
-                                                  </div>
-                                                  <div className="flex items-center gap-2">
-                                                    <span className="text-white/35 w-4 text-center">🕒</span>
-                                                    <span>{timePart}</span>
-                                                  </div>
-                                                  {spotPart && (
-                                                    <div className="flex items-center gap-2">
-                                                      <span className="text-white/35 w-4 text-center">📍</span>
-                                                      <span>{spotPart}</span>
-                                                    </div>
-                                                  )}
-                                                </div>
-                                              ) : (
-                                                <div className="text-[11.5px] text-white/70">{rawSummary}</div>
-                                              )}
-                                            </div>
-                                          );
-                                        })() : (
-                                          /* Message Bubble */
-                                          <div
+                                        {/* Message Bubble */}
+                                        <div
                                             title={formattedTime}
                                             className={`w-fit max-w-full text-left ${bubbleCorners} p-2.5 sm:p-3 text-sm sm:text-base leading-relaxed space-y-2 break-words [overflow-wrap:break-word] [word-break:normal] transition-all duration-150 ${isMe
                                               ? 'bg-[#70D100] text-black font-normal shadow-md'
@@ -4958,7 +4817,6 @@ export default function ChatDrawer({ onNavigate }) {
                                               </div>
                                             )}
                                           </div>
-                                        )}
                                       </div>
 
                                       {/* 3-dots trigger button for incoming text messages only (pictures 3-dots only seen by sender) */}
@@ -5276,6 +5134,11 @@ export default function ChatDrawer({ onNavigate }) {
                                   type="button"
                                   onClick={() => {
                                     setShowAttachMenu(false);
+                                    const activeStatus = String(activeMeetup?.status || '').toLowerCase();
+                                    if (activeMeetup && (activeStatus === 'pending' || activeStatus === 'proposed' || activeStatus === 'confirmed')) {
+                                      showToast('Cancel or decline the current meetup first.');
+                                      return;
+                                    }
                                     setIsMeetupModalOpen(true);
                                   }}
                                   className="w-full px-3.5 py-2 text-left text-white/90 hover:bg-white/10 hover:text-[#70D100] flex items-center gap-2 cursor-pointer"
@@ -6029,14 +5892,12 @@ export default function ChatDrawer({ onNavigate }) {
         conversation={currentConv}
         product={convProduct}
         currentUser={currentUser}
-        existingMeetup={activeMeetup}
         onMeetupSaved={(nextMeetup) => {
-          setActiveMeetup(nextMeetup);
+          setActiveMeetup(featureService.normalizeMeetupRow(nextMeetup));
           requestAnimationFrame(() => {
             meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
           });
         }}
-        onSendMeetupMessage={(txt) => handleSend(null, txt)}
         showToast={showToast}
       />
 

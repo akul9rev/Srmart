@@ -196,8 +196,18 @@ export const featureService = {
   },
 
   // ---------------------------------------------------------------------------
-  // 3. Pinned Chat Meetup Card (chat_meetups)
+  // 3. Lightweight Chat Meetup Scheduling (chat_meetups)
+  // States: pending, confirmed, declined, cancelled
   // ---------------------------------------------------------------------------
+  normalizeMeetupRow(row) {
+    if (!row) return null;
+    const rawStatus = String(row.status || 'pending').toLowerCase();
+    return {
+      ...row,
+      status: rawStatus === 'proposed' ? 'pending' : rawStatus,
+    };
+  },
+
   async getMeetupForConversation(conversationId) {
     if (!isSupabaseConfigured || !conversationId || !isUUID(String(conversationId))) return null;
     const { data, error } = await supabase
@@ -209,7 +219,7 @@ export const featureService = {
       console.warn('[FEATURES] getMeetupForConversation error:', error.message || error);
       return null;
     }
-    return data || null;
+    return this.normalizeMeetupRow(data);
   },
 
   async proposeMeetup({
@@ -228,17 +238,22 @@ export const featureService = {
     const { data: sessionData } = await supabase.auth.getSession();
     const verifiedUserId = sessionData?.session?.user?.id || null;
     if (!verifiedUserId || (proposerId && String(proposerId).toLowerCase() !== String(verifiedUserId).toLowerCase())) {
-      return { success: false, error: 'Please sign in again to propose a meetup.' };
+      return { success: false, error: 'Please sign in again to send a meetup invite.' };
     }
     const safePrice = Math.max(0, Math.round(Number(agreedPrice) || 0));
     const cleanTitle = String(itemTitle || 'Campus Item').trim().slice(0, 160);
     const cleanTime = String(meetupTime || '').trim().slice(0, 80);
     const cleanPickup = String(pickupPoint || '').trim().slice(0, 120);
     if (!cleanTime || !cleanPickup) {
-      return { success: false, error: 'Please enter both a meetup time and pickup point.' };
+      return { success: false, error: 'Please enter date, time, and location.' };
     }
 
     try {
+      const existing = await this.getMeetupForConversation(conversationId);
+      if (existing && (existing.status === 'pending' || existing.status === 'confirmed')) {
+        return { success: false, error: 'Cancel or decline the current meetup before sending a new invite.' };
+      }
+
       const { data, error } = await supabase
         .from('chat_meetups')
         .upsert(
@@ -252,43 +267,47 @@ export const featureService = {
             proposed_by: verifiedUserId,
             accepted_by_buyer: !isSeller,
             accepted_by_seller: Boolean(isSeller),
-            status: 'proposed',
+            status: 'pending',
           },
           { onConflict: 'conversation_id' }
         )
         .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
         .single();
 
-      if (error) return { success: false, error: error.message || 'Could not save meetup.' };
-      this.broadcastMeetupSync(conversationId, data);
-      return { success: true, data };
+      if (error) return { success: false, error: error.message || 'Could not send meetup invite.' };
+      const normalized = this.normalizeMeetupRow(data);
+      this.broadcastMeetupSync(conversationId, normalized);
+      return { success: true, data: normalized };
     } catch (err) {
-      return { success: false, error: err?.message || 'Could not save meetup.' };
+      return { success: false, error: err?.message || 'Could not send meetup invite.' };
     }
   },
 
   async confirmMeetup(conversationId, isSeller) {
     if (!isSupabaseConfigured || !isUUID(String(conversationId))) {
-      return { success: false, error: 'Could not confirm meetup.' };
+      return { success: false, error: 'Could not accept meetup.' };
     }
     try {
       const { data: sessionData } = await supabase.auth.getSession();
-      if (!sessionData?.session?.user?.id) {
-        return { success: false, error: 'Please sign in again to confirm meetup.' };
+      const verifiedUserId = sessionData?.session?.user?.id || null;
+      if (!verifiedUserId) {
+        return { success: false, error: 'Please sign in again to accept meetup.' };
       }
       const current = await this.getMeetupForConversation(conversationId);
-      if (!current) return { success: false, error: 'Meetup card not found.' };
-
-      const nextBuyer = isSeller ? Boolean(current.accepted_by_buyer) : true;
-      const nextSeller = isSeller ? true : Boolean(current.accepted_by_seller);
-      const nextStatus = nextBuyer && nextSeller ? 'confirmed' : 'proposed';
+      if (!current) return { success: false, error: 'Meetup invite not found.' };
+      if (current.status !== 'pending') {
+        return { success: false, error: 'This meetup invite is no longer pending.' };
+      }
+      if (current.proposed_by && String(current.proposed_by).toLowerCase() === String(verifiedUserId).toLowerCase()) {
+        return { success: false, error: 'Only the recipient can accept this meetup invite.' };
+      }
 
       let updateQuery = supabase
         .from('chat_meetups')
         .update({
-          accepted_by_buyer: nextBuyer,
-          accepted_by_seller: nextSeller,
-          status: nextStatus,
+          accepted_by_buyer: true,
+          accepted_by_seller: true,
+          status: 'confirmed',
         })
         .eq('conversation_id', conversationId);
       if (current.updated_at) {
@@ -299,13 +318,14 @@ export const featureService = {
         .maybeSingle();
 
       if (!error && !data) {
-        return { success: false, error: 'Meetup details just changed. Please review the updated proposal before confirming.' };
+        return { success: false, error: 'Meetup invite just changed. Please refresh and try again.' };
       }
-      if (error) return { success: false, error: error.message || 'Could not confirm meetup.' };
-      this.broadcastMeetupSync(conversationId, data);
-      return { success: true, data };
+      if (error) return { success: false, error: error.message || 'Could not accept meetup.' };
+      const normalized = this.normalizeMeetupRow(data);
+      this.broadcastMeetupSync(conversationId, normalized);
+      return { success: true, data: normalized };
     } catch (err) {
-      return { success: false, error: err?.message || 'Could not confirm meetup.' };
+      return { success: false, error: err?.message || 'Could not accept meetup.' };
     }
   },
 
@@ -315,8 +335,36 @@ export const featureService = {
     }
     try {
       const { data: sessionData } = await supabase.auth.getSession();
-      if (!sessionData?.session?.user?.id) {
+      const verifiedUserId = sessionData?.session?.user?.id || null;
+      if (!verifiedUserId) {
         return { success: false, error: 'Please sign in again to decline meetup.' };
+      }
+      const { data, error } = await supabase
+        .from('chat_meetups')
+        .update({ status: 'declined' })
+        .eq('conversation_id', conversationId)
+        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
+        .maybeSingle();
+
+      if (error) return { success: false, error: error.message || 'Could not decline meetup.' };
+      if (!data) return { success: false, error: 'Meetup invite not found.' };
+      const normalized = this.normalizeMeetupRow(data);
+      this.broadcastMeetupSync(conversationId, normalized);
+      return { success: true, data: normalized };
+    } catch (err) {
+      return { success: false, error: err?.message || 'Could not decline meetup.' };
+    }
+  },
+
+  async cancelMeetup(conversationId) {
+    if (!isSupabaseConfigured || !isUUID(String(conversationId))) {
+      return { success: false, error: 'Could not cancel meetup.' };
+    }
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const verifiedUserId = sessionData?.session?.user?.id || null;
+      if (!verifiedUserId) {
+        return { success: false, error: 'Please sign in again to cancel meetup.' };
       }
       const { data, error } = await supabase
         .from('chat_meetups')
@@ -325,99 +373,13 @@ export const featureService = {
         .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
         .maybeSingle();
 
-      if (error) return { success: false, error: error.message || 'Could not decline meetup.' };
-      if (!data) return { success: false, error: 'Meetup card not found.' };
-      this.broadcastMeetupSync(conversationId, data);
-      return { success: true, data };
+      if (error) return { success: false, error: error.message || 'Could not cancel meetup.' };
+      if (!data) return { success: false, error: 'Meetup not found.' };
+      const normalized = this.normalizeMeetupRow(data);
+      this.broadcastMeetupSync(conversationId, normalized);
+      return { success: true, data: normalized };
     } catch (err) {
-      return { success: false, error: err?.message || 'Could not decline meetup.' };
-    }
-  },
-
-  async deleteMeetup(conversationId) {
-    if (!isSupabaseConfigured || !isUUID(String(conversationId))) {
-      return { success: false, error: 'Could not unsend meetup.' };
-    }
-    try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const verifiedUserId = sessionData?.session?.user?.id || null;
-      if (!verifiedUserId) {
-        return { success: false, error: 'Please sign in again to unsend meetup.' };
-      }
-      const { data, error } = await supabase
-        .from('chat_meetups')
-        .delete()
-        .eq('conversation_id', conversationId)
-        .eq('proposed_by', verifiedUserId)
-        .select('id')
-        .maybeSingle();
-
-      if (error) return { success: false, error: error.message || 'Could not unsend meetup.' };
-      if (!data) return { success: false, error: 'Only the sender can unsend this meetup proposal.' };
-      this.broadcastMeetupSync(conversationId, null);
-      return { success: true };
-    } catch (err) {
-      return { success: false, error: err?.message || 'Could not unsend meetup.' };
-    }
-  },
-
-  async restoreMeetupRevision(conversationId, revision = null) {
-    if (!isSupabaseConfigured || !isUUID(String(conversationId))) {
-      return { success: false, error: 'Could not restore meetup.' };
-    }
-    try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const verifiedUserId = sessionData?.session?.user?.id || null;
-      if (!verifiedUserId) {
-        return { success: false, error: 'Please sign in again to restore meetup.' };
-      }
-
-      // Prefer server-validated revision rollback RPC so genuine mutual confirmation is preserved
-      let rpcMissing = false;
-      try {
-        const { data: rpcData, error: rpcError } = await supabase.rpc('restore_previous_meetup', {
-          p_conversation_id: conversationId,
-        });
-        if (!rpcError && rpcData?.restored) {
-          const restoredMeetup = rpcData.deleted ? null : (rpcData.meetup || null);
-          this.broadcastMeetupSync(conversationId, restoredMeetup);
-          return { success: true, data: restoredMeetup };
-        }
-        if (rpcError && (rpcError.code === 'PGRST202' || rpcError.code === '42883' || rpcError.status === 404 || rpcError.message?.includes('does not exist'))) {
-          rpcMissing = true;
-        } else if (rpcError) {
-          return { success: false, error: rpcError.message || 'Could not restore meetup.' };
-        }
-      } catch {
-        rpcMissing = true;
-      }
-
-      if (!rpcMissing || !revision) {
-        return { success: false, error: 'RPC_UNAVAILABLE_NO_REVISION' };
-      }
-
-      const payload = {
-        conversation_id: conversationId,
-        listing_id: isUUID(String(revision.listing_id)) ? revision.listing_id : null,
-        item_title: String(revision.item_title || 'Campus Item').trim().slice(0, 160),
-        agreed_price: Math.max(0, Math.round(Number(revision.agreed_price) || 0)),
-        meetup_time: String(revision.meetup_time || '').trim().slice(0, 80),
-        pickup_point: String(revision.pickup_point || '').trim().slice(0, 120),
-        proposed_by: isUUID(String(revision.proposed_by)) ? revision.proposed_by : verifiedUserId,
-        accepted_by_buyer: Boolean(revision.accepted_by_buyer),
-        accepted_by_seller: Boolean(revision.accepted_by_seller),
-        status: revision.status === 'confirmed' || revision.status === 'cancelled' ? revision.status : 'proposed',
-      };
-      const { data, error } = await supabase
-        .from('chat_meetups')
-        .upsert(payload, { onConflict: 'conversation_id' })
-        .select('id, conversation_id, listing_id, item_title, agreed_price, meetup_time, pickup_point, proposed_by, accepted_by_buyer, accepted_by_seller, status, updated_at')
-        .single();
-      if (error) return { success: false, error: error.message || 'Could not restore meetup.' };
-      this.broadcastMeetupSync(conversationId, data);
-      return { success: true, data };
-    } catch (err) {
-      return { success: false, error: err?.message || 'Could not restore meetup.' };
+      return { success: false, error: err?.message || 'Could not cancel meetup.' };
     }
   },
 
