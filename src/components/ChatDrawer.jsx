@@ -194,6 +194,7 @@ export default function ChatDrawer({ onNavigate }) {
   const [messagesRetryTick, setMessagesRetryTick] = useState(0);
   const [newMessagesDividerId, setNewMessagesDividerId] = useState(null);
   const [isDividerFading, setIsDividerFading] = useState(false);
+  const [isBannerViewed, setIsBannerViewed] = useState(false);
   const unreadSessionRef = useRef({ convId: null, isUnread: false, unreadCount: 0 });
   const isProgrammaticScrollRef = useRef(false);
   const dismissTimerRef = useRef(null);
@@ -244,12 +245,14 @@ export default function ChatDrawer({ onNavigate }) {
     }
   }, [currentUser?.id]);
 
-  // Auto-dismiss "New Messages" divider smoothly after user has viewed it for 4.5 seconds
+  // Auto-dismiss "New Messages" divider smoothly ONLY after user has actually seen it in viewport for 4.5 seconds
   useEffect(() => {
     if (!newMessagesDividerId) {
       setIsDividerFading(false);
+      setIsBannerViewed(false);
       return;
     }
+    if (!isBannerViewed) return;
     if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
     if (dividerInnerTimerRef.current) clearTimeout(dividerInnerTimerRef.current);
 
@@ -259,6 +262,7 @@ export default function ChatDrawer({ onNavigate }) {
         dividerInnerTimerRef.current = null;
         setNewMessagesDividerId(null);
         setIsDividerFading(false);
+        setIsBannerViewed(false);
       }, 700);
     }, 4500);
 
@@ -269,7 +273,7 @@ export default function ChatDrawer({ onNavigate }) {
         dividerInnerTimerRef.current = null;
       }
     };
-  }, [newMessagesDividerId]);
+  }, [newMessagesDividerId, isBannerViewed]);
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const firstUnreadRef = useRef(null);
@@ -1366,7 +1370,8 @@ export default function ChatDrawer({ onNavigate }) {
 
     const isAlreadyScrolledUpInConv =
       scrolledForConvIdRef.current === currentConvId &&
-      el.scrollHeight - el.scrollTop - el.clientHeight >= 140;
+      hasUserInteractedRef.current &&
+      userScrolledRef.current;
 
     // Pre-position scrollbar synchronously BEFORE paint so there is zero jump from top (scrollTop=0)
     const isUnreadAlignWindow = !scrolledToUnreadRef.current || Date.now() < unreadAlignUntilRef.current;
@@ -1480,6 +1485,7 @@ export default function ChatDrawer({ onNavigate }) {
         scrolledToUnreadRef.current = true;
         scrolledForConvIdRef.current = currentConvId;
         lastScrolledCountRef.current = activeMessages.length;
+        setIsBannerViewed(true);
         return true;
       };
       if (alignUnreadTarget()) {
@@ -1501,7 +1507,17 @@ export default function ChatDrawer({ onNavigate }) {
     } else if (!hasUnreadDivider && !isPendingUnreadResolution) {
       const isAlreadyScrolledUpInConv =
         scrolledForConvIdRef.current === currentConvId &&
-        el.scrollHeight - el.scrollTop - el.clientHeight >= 140;
+        hasUserInteractedRef.current &&
+        userScrolledRef.current;
+      const isSingleLiveAppend =
+        scrolledForConvIdRef.current === currentConvId &&
+        lastScrolledCountRef.current > 0 &&
+        activeMessages.length === lastScrolledCountRef.current + 1 &&
+        !(Boolean(activeMeetup?.id) && lastSettledMeetupIdRef.current !== activeMeetup?.id);
+      if (isSingleLiveAppend) {
+        lastScrolledCountRef.current = activeMessages.length;
+        return;
+      }
       const needsInitialOrHydratedBottomScroll =
         !isAlreadyScrolledUpInConv && (
           scrolledForConvIdRef.current !== currentConvId ||
@@ -1604,6 +1620,17 @@ export default function ChatDrawer({ onNavigate }) {
       setShowScrollBottomBtn(!isNearBottom);
     }
 
+    if (newMessagesDividerId && !isBannerViewed) {
+      const target = firstUnreadRef.current || document.getElementById('first-unread-marker');
+      if (target) {
+        const containerRect = el.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        if (targetRect.top >= containerRect.top - 24 && targetRect.top <= containerRect.bottom - 16) {
+          setIsBannerViewed(true);
+        }
+      }
+    }
+
     if (isNearBottom && isChatDrawerOpen && currentConvId) {
       if (scrolledToUnreadRef.current) {
         unreadSessionRef.current = { convId: String(currentConvId), isUnread: false, unreadCount: 0 };
@@ -1622,6 +1649,7 @@ export default function ChatDrawer({ onNavigate }) {
       const scrollTarget = getUnreadBannerScrollTop(el, target);
       if (el.scrollTop < scrollTarget - 50 || el.scrollTop > scrollTarget + 50) {
         el.scrollTo({ top: scrollTarget, behavior: 'smooth' });
+        setIsBannerViewed(true);
         setShowScrollBottomBtn(false);
         return;
       }
@@ -1984,7 +2012,12 @@ export default function ChatDrawer({ onNavigate }) {
           // Do not show New Messages divider banner during ongoing active chat; it only appears when opening from inbox
 
           if (isScrolledUp) {
-            setNewMessagesDividerId((prev) => prev || String(newMsgRow.id));
+            scrolledToUnreadRef.current = true;
+            unreadAlignUntilRef.current = 0;
+            setNewMessagesDividerId((prev) => {
+              if (!prev) setIsBannerViewed(false);
+              return prev || String(newMsgRow.id);
+            });
             setShowScrollBottomBtn(true);
           }
 
