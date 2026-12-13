@@ -4413,11 +4413,7 @@ export default function ChatDrawer({ onNavigate }) {
                         onTouchMove={handleTouchMove}
                         onTouchEnd={handleTouchEnd}
                         style={{ overflowAnchor: 'none' }}
-                        className={`flex-1 px-4 sm:px-5 pt-3 pb-4 sm:pb-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d] ${
-                          currentConvId && activeMessages.length > 0 && !newMessagesDividerId && unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.isUnread
-                            ? 'opacity-0'
-                            : 'opacity-100'
-                        }`}
+                        className="flex-1 px-4 sm:px-5 pt-3 pb-4 sm:pb-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
                       >
                         {messagesLoadError && (
                           <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-xs text-amber-200 flex items-center justify-between gap-2">

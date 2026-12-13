@@ -820,7 +820,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
           {/* CAMPUS DEALS */}
           <div className="mt-10">
-            <h2 className={`text-[12px] uppercase tracking-[0.18em] font-semibold text-[#3F7700] text-center ${mobileSpotlightCount > 6 ? 'mb-2.5' : 'mb-4'}`}>
+            <h2 className={`text-base sm:text-lg uppercase tracking-[0.14em] font-bold text-[#3F7700] text-center ${mobileSpotlightCount > 6 ? 'mb-2.5' : 'mb-4'}`}>
               Top Campus Deals
             </h2>
             {mobileSpotlightCount > 6 && (
