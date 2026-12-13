@@ -1117,21 +1117,31 @@ export function MarketplaceProvider({ children }) {
 
           let unreadCount = 0;
           let isUnread = false;
+          let finalMsgs = sortedMsgs;
           if (isActivelyOpen) {
             unreadCount = 0;
             isUnread = false;
           } else {
-            const serverCount = typeof fresh.unreadCount === 'number' ? Number(fresh.unreadCount) : (fresh.unread ? 1 : 0);
-            const localCount = (sortedMsgs || []).filter(
-              (m) => !m.read && m.sender !== 'me' && (!authUserId || String(m.sender_id) !== String(authUserId))
+            const hasAuthoritativeServerCount = typeof fresh.unreadCount === 'number';
+            const serverCount = hasAuthoritativeServerCount ? Number(fresh.unreadCount) : (fresh.unread ? 1 : 0);
+            if (hasAuthoritativeServerCount && serverCount === 0 && !fresh.unread && serverIsNewer) {
+              // Server confirms 0 unread; normalize any stale local read:false flags on prior messages
+              finalMsgs = (sortedMsgs || []).map((m) =>
+                m && !m.read && m.sender !== 'me' && (!authUserId || String(m.sender_id) !== String(authUserId))
+                  ? { ...m, read: true }
+                  : m
+              );
+            }
+            const localCount = (finalMsgs || []).filter(
+              (m) => !m.read && m.sender !== 'me' && (!authUserId || String(m.sender_id) !== String(authUserId)) && !(typeof m.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:'))
             ).length;
-            unreadCount = Math.max(serverCount, localCount);
+            unreadCount = hasAuthoritativeServerCount ? serverCount : localCount;
             isUnread = unreadCount > 0 || Boolean(fresh.unread);
           }
 
           // If conversation has no messages left and snippet is unsent, skip it
           const isSnippetUnsent = actualSnippet === '[UNSENT]' || actualSnippet.startsWith('[UNSENT]');
-          if (isSnippetUnsent && sortedMsgs.length === 0 && !String(existing.id).startsWith('draft-')) {
+          if (isSnippetUnsent && finalMsgs.length === 0 && !String(existing.id).startsWith('draft-')) {
             continue;
           }
 
@@ -1141,7 +1151,7 @@ export function MarketplaceProvider({ children }) {
             lastMessage: actualSnippet,
             lastTime: actualTime,
             lastMessageAt: fresh.lastMessageAt || existing.lastMessageAt || (lastMsgObj ? lastMsgObj.createdAt : null),
-            messages: sortedMsgs,
+            messages: finalMsgs,
             unread: isUnread,
             unreadCount: unreadCount,
           });

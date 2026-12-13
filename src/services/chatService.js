@@ -2625,8 +2625,10 @@ export const chatService = {
     this.setLastReadTimestamp(strConvId, Date.now(), currentUserId);
 
     const parsedUpToMs = upToTimestamp ? new Date(upToTimestamp).getTime() : NaN;
+    // Add +1ms when converting to ISO so Postgres microsecond precision (e.g. .123789)
+    // is never excluded by JS millisecond truncation (.123Z) in `.lte('created_at', ...)`.
     const safeUpToTs = Number.isFinite(parsedUpToMs)
-      ? new Date(parsedUpToMs).toISOString()
+      ? (typeof upToTimestamp === 'string' && /\.\d{4,}/.test(upToTimestamp) ? upToTimestamp : new Date(parsedUpToMs + 1).toISOString())
       : new Date().toISOString();
 
     // Instantly zero out unread in local cache up to specified timestamp
