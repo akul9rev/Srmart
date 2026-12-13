@@ -2251,7 +2251,7 @@ export default function ChatDrawer({ onNavigate }) {
           const unsentConvId = currentConvId || targetConvId;
           setActiveMessages((prev) => {
             if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
-          const parsedTarget = targetText ? chatService.parseMessageContent(targetText) : null;
+            const parsedTarget = targetText ? chatService.parseMessageContent(targetText) : null;
             const remaining = prev.filter((m) => {
               if (String(m.id) === unsendId || (m.clientMsgId && String(m.clientMsgId) === unsendId)) return false;
               if (parsedTarget?.imageUrl && m.imageUrl === parsedTarget.imageUrl) return false;
@@ -3112,7 +3112,17 @@ export default function ChatDrawer({ onNavigate }) {
           } catch { }
         }
         setConversations((prev) => {
-          const next = prev.filter((c) => String(c.id) !== String(currentConvId));
+          const next = prev.map((c) =>
+            String(c.id) === String(currentConvId)
+              ? {
+                ...c,
+                lastMessage: '',
+                messages: [],
+                unread: false,
+                unreadCount: 0,
+              }
+              : c
+          );
           try {
             if (currentUser?.id) {
               localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(next));
@@ -4373,51 +4383,51 @@ export default function ChatDrawer({ onNavigate }) {
                           if (activeMessages.length === 0 && !activeMeetup) {
                             return (
                               <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto text-white/50 space-y-3 select-none animate-fadeIn">
-                            <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-xl text-[#70D100]">
-                              {isSellingCurrent ? '↩️' : '💬'}
-                            </div>
-                            {isSellingCurrent ? (
-                              <>
-                                <p className="text-xs text-white/85 max-w-xs leading-relaxed font-semibold">
-                                  {currentOtherName} unsent their message
-                                </p>
-                                <p className="text-[11px] text-white/45 max-w-xs leading-relaxed">
-                                  You can wait for them to message again.
-                                </p>
-                              </>
-                            ) : (
-                              <>
-                                <p className="text-xs text-white/75 max-w-xs leading-relaxed">
-                                  Say hello to {currentOtherName || 'the seller'}! Tap a starter below or type your own message.
-                                </p>
-                                {(() => {
-                                  const emptyStarters = getChatStarterSuggestions({
-                                    isSeller: false,
-                                    isSold: convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived',
-                                    isDeleted: Boolean(currentConv?.isItemDeleted || currentConv?.itemDeleted || currentConv?.status === 'deleted' || currentConv?.status === 'hidden'),
-                                    pickupSpot: convProduct?.pickupLocation || convProduct?.pickup_location || currentConv?.listingPickupLocation || '',
-                                    category: convProduct?.category || currentConv?.listingCategory || '',
-                                    existingMessages: activeMessages,
-                                  });
-                                  if (emptyStarters.length === 0) return null;
-                                  return (
-                                    <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-xs pt-1">
-                                      {emptyStarters.map((starter) => (
-                                        <button
-                                          key={starter}
-                                          type="button"
-                                          onClick={() => handleSend(null, starter)}
-                                          className="px-3 py-1.5 rounded-full text-[11px] font-medium bg-[#171914] hover:bg-[#70D100]/15 text-white/90 hover:text-[#70D100] border border-white/15 hover:border-[#70D100]/50 transition-all cursor-pointer active:scale-95"
-                                        >
-                                          {starter}
-                                        </button>
-                                      ))}
-                                    </div>
-                                  );
-                                })()}
-                              </>
-                            )}
-                          </div>
+                                <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-xl text-[#70D100]">
+                                  {isSellingCurrent ? '↩️' : '💬'}
+                                </div>
+                                {isSellingCurrent ? (
+                                  <>
+                                    <p className="text-xs text-white/85 max-w-xs leading-relaxed font-semibold">
+                                      {currentOtherName} unsent their message
+                                    </p>
+                                    <p className="text-[11px] text-white/45 max-w-xs leading-relaxed">
+                                      You can wait for them to message again.
+                                    </p>
+                                  </>
+                                ) : (
+                                  <>
+                                    <p className="text-xs text-white/75 max-w-xs leading-relaxed">
+                                      Say hello to {currentOtherName || 'the seller'}! Tap a starter below or type your own message.
+                                    </p>
+                                    {(() => {
+                                      const emptyStarters = getChatStarterSuggestions({
+                                        isSeller: false,
+                                        isSold: convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived',
+                                        isDeleted: Boolean(currentConv?.isItemDeleted || currentConv?.itemDeleted || currentConv?.status === 'deleted' || currentConv?.status === 'hidden'),
+                                        pickupSpot: convProduct?.pickupLocation || convProduct?.pickup_location || currentConv?.listingPickupLocation || '',
+                                        category: convProduct?.category || currentConv?.listingCategory || '',
+                                        existingMessages: activeMessages,
+                                      });
+                                      if (emptyStarters.length === 0) return null;
+                                      return (
+                                        <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-xs pt-1">
+                                          {emptyStarters.map((starter) => (
+                                            <button
+                                              key={starter}
+                                              type="button"
+                                              onClick={() => handleSend(null, starter)}
+                                              className="px-3 py-1.5 rounded-full text-[11px] font-medium bg-[#171914] hover:bg-[#70D100]/15 text-white/90 hover:text-[#70D100] border border-white/15 hover:border-[#70D100]/50 transition-all cursor-pointer active:scale-95"
+                                            >
+                                              {starter}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      );
+                                    })()}
+                                  </>
+                                )}
+                              </div>
                             );
                           }
 
@@ -4727,9 +4737,8 @@ export default function ChatDrawer({ onNavigate }) {
                                           return (
                                             <div
                                               title={formattedTime}
-                                              className={`w-full max-w-[270px] sm:max-w-[300px] rounded-2xl p-3 border text-xs text-white/65 shadow-sm ${
-                                                isMe ? 'bg-[#131a0d] border-[#70D100]/25' : 'bg-[#141612] border-white/10'
-                                              }`}
+                                              className={`w-full max-w-[270px] sm:max-w-[300px] rounded-2xl p-3 border text-xs text-white/65 shadow-sm ${isMe ? 'bg-[#131a0d] border-[#70D100]/25' : 'bg-[#141612] border-white/10'
+                                                }`}
                                             >
                                               <div className="flex items-center justify-between gap-2 mb-2">
                                                 <span className="font-semibold text-[12px] text-white/75">Previous proposal</span>
