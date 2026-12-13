@@ -1373,6 +1373,12 @@ export default function ChatDrawer({ onNavigate }) {
       hasUserInteractedRef.current &&
       userScrolledRef.current;
 
+    const isSingleLiveAppend =
+      scrolledForConvIdRef.current === currentConvId &&
+      lastScrolledCountRef.current > 0 &&
+      activeMessages.length === lastScrolledCountRef.current + 1 &&
+      !(Boolean(activeMeetup?.id) && lastSettledMeetupIdRef.current !== activeMeetup?.id);
+
     // Pre-position scrollbar synchronously BEFORE paint so there is zero jump from top (scrollTop=0)
     const isUnreadAlignWindow = !scrolledToUnreadRef.current || Date.now() < unreadAlignUntilRef.current;
     if (hasUnreadDivider && !userScrolledRef.current && isUnreadAlignWindow) {
@@ -1383,7 +1389,7 @@ export default function ChatDrawer({ onNavigate }) {
         el.scrollTop = scrollTarget;
         setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
       }
-    } else if (!hasUnreadDivider && !isPendingUnreadResolution && needsInitialOrHydratedBottomScroll && !userScrolledRef.current && !isAlreadyScrolledUpInConv) {
+    } else if (!hasUnreadDivider && !isPendingUnreadResolution && !isSingleLiveAppend && needsInitialOrHydratedBottomScroll && !userScrolledRef.current && !isAlreadyScrolledUpInConv) {
       isProgrammaticScrollRef.current = true;
       el.scrollTop = el.scrollHeight;
       setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
@@ -1648,7 +1654,9 @@ export default function ChatDrawer({ onNavigate }) {
     if (target && el) {
       const scrollTarget = getUnreadBannerScrollTop(el, target);
       if (el.scrollTop < scrollTarget - 50 || el.scrollTop > scrollTarget + 50) {
+        isProgrammaticScrollRef.current = true;
         el.scrollTo({ top: scrollTarget, behavior: 'smooth' });
+        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 500);
         setIsBannerViewed(true);
         setShowScrollBottomBtn(false);
         return;
