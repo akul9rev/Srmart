@@ -2430,7 +2430,7 @@ export default function ChatDrawer({ onNavigate }) {
       } else if (data.type === 'MEETUP_UPDATED') {
         const targetConvId = String(data.conversationId || '');
         if (targetConvId && currentConvId && String(currentConvId) === targetConvId) {
-          setActiveMeetup(data.meetup || null);
+          setActiveMeetup(featureService.normalizeMeetupRow(data.meetup || null));
         }
       }
     };
@@ -5592,6 +5592,7 @@ export default function ChatDrawer({ onNavigate }) {
                               if (n.id && (unsentIds?.has(String(n.id)) || chatService?.isMessageUnsent?.(n.id))) return false;
                               if (Array.isArray(conv.messages) && conv.messages.length > 0 && validMsgs.length === 0) return false;
                               if (sortedMsgs.length > 0 && !sortedMsgs.some((m) => !m.read && !checkIsMe(m))) return false;
+                              if (!conv.unread && Number(conv.unreadCount || 0) === 0 && sortedMsgs.length === 0) return false;
                               return true;
                             })
                             .forEach((n) => {

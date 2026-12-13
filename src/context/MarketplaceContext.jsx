@@ -4835,6 +4835,9 @@ export function MarketplaceProvider({ children }) {
               );
 
               // Clear any notification associated with this unsent message immediately
+              const parsedUnsentTarget = targetText ? chatService.parseMessageContent(targetText) : null;
+              const unsentBodyText = parsedUnsentTarget?.text ? String(parsedUnsentTarget.text).trim() : '';
+              const isUnsentPhoto = Boolean(parsedUnsentTarget?.imageUrl);
               setNotifications((prev) =>
                 prev.filter((n) => {
                   if (unsendMsgId && (String(n.messageId) === unsendMsgId || String(n.id) === unsendMsgId || String(n.id) === `notif-msg-${unsendMsgId}`)) {
@@ -4845,8 +4848,10 @@ export function MarketplaceProvider({ children }) {
                     if (!hasRemaining || payloadUnreadCount === 0 || !newLastMsg) {
                       return false;
                     }
-                    if (targetText && n.body && n.body.includes(targetText)) {
-                      return false;
+                    if (n.body) {
+                      if (targetText && n.body.includes(targetText)) return false;
+                      if (unsentBodyText && n.body.includes(unsentBodyText)) return false;
+                      if (isUnsentPhoto && !unsentBodyText && n.body === '📷 Photo') return false;
                     }
                   }
                   return true;
@@ -7690,21 +7695,22 @@ export function MarketplaceProvider({ children }) {
           if (notifTime > 0 && notifTime <= lastReadTs) return;
         }
 
-        // If conversation is already marked read or has 0 unread, or all valid messages are read or all unsent, skip orphaned notification
+        // If conversation does not exist or is already marked read or has 0 unread, skip orphaned notification
         const matchingConv = conversations.find((c) => String(c.id) === cid);
-        if (matchingConv) {
-          if (!matchingConv.unread && Number(matchingConv.unreadCount || 0) === 0) {
-            return;
-          }
-          const validConvMsgs = (matchingConv.messages || []).filter(
-            (m) => m && (m.text || m.imageUrl) && !unsentSet.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
-          );
-          if (Array.isArray(matchingConv.messages) && matchingConv.messages.length > 0 && validConvMsgs.length === 0) {
-            return;
-          }
-          if (validConvMsgs.length > 0 && !validConvMsgs.some((m) => !m.read && m.sender !== 'me' && (!myId || String(m.sender_id) !== myId))) {
-            return;
-          }
+        if (!matchingConv) {
+          return;
+        }
+        if (!matchingConv.unread && Number(matchingConv.unreadCount || 0) === 0) {
+          return;
+        }
+        const validConvMsgs = (matchingConv.messages || []).filter(
+          (m) => m && (m.text || m.imageUrl) && !unsentSet.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+        );
+        if (Array.isArray(matchingConv.messages) && matchingConv.messages.length > 0 && validConvMsgs.length === 0) {
+          return;
+        }
+        if (validConvMsgs.length > 0 && !validConvMsgs.some((m) => !m.read && m.sender !== 'me' && (!myId || String(m.sender_id) !== myId))) {
+          return;
         }
 
         unreadConversationIdSet.add(cid);
