@@ -4,10 +4,21 @@
 -- One active meetup per conversation; no counterproposals or revision rollback.
 -- ============================================================================
 
--- 1. Migrate legacy 'proposed' rows to 'pending'
+-- 1. Update status check constraint to allow the 4 simplified states
+ALTER TABLE public.chat_meetups
+  DROP CONSTRAINT IF EXISTS chat_meetups_status_check;
+
+-- 2. Migrate legacy 'proposed' rows to 'pending'
 UPDATE public.chat_meetups
 SET status = 'pending'
 WHERE status = 'proposed';
+
+ALTER TABLE public.chat_meetups
+  ADD CONSTRAINT chat_meetups_status_check
+  CHECK (status IN ('pending', 'confirmed', 'declined', 'cancelled'));
+
+ALTER TABLE public.chat_meetups
+  ALTER COLUMN status SET DEFAULT 'pending';
 
 -- 2. Drop legacy revision rollback RPC
 DROP FUNCTION IF EXISTS public.restore_previous_meetup(UUID);
