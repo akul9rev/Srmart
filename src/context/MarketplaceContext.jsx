@@ -4510,6 +4510,7 @@ export function MarketplaceProvider({ children }) {
                 if (deletedId) {
                   chatService.rememberUnsentMessageId(deletedId);
                   let matchedAnyConv = false;
+                  const clearedConvIds = new Set();
                   setConversations((prev) =>
                     prev.map((conv) => {
                       const msgs = conv.messages || [];
@@ -4533,6 +4534,10 @@ export function MarketplaceProvider({ children }) {
                           nextUnreadCount = Math.max(unreadMsgs.length, Math.max(0, prevCount - 1));
                         } else {
                           nextUnreadCount = Math.max(0, prevCount - 1);
+                        }
+
+                        if (nextUnreadCount === 0) {
+                          clearedConvIds.add(String(conv.id));
                         }
 
                         const normalizedRemaining = nextUnreadCount === 0
@@ -4561,6 +4566,10 @@ export function MarketplaceProvider({ children }) {
                   setNotifications((prev) =>
                     prev.filter((n) => {
                       if (String(n.messageId) === deletedId || String(n.id) === deletedId || String(n.id) === `notif-msg-${deletedId}`) {
+                        return false;
+                      }
+                      const nConvId = String(n.conversationId || n.conversation_id || '');
+                      if (nConvId && clearedConvIds.has(nConvId)) {
                         return false;
                       }
                       return true;

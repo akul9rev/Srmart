@@ -2281,6 +2281,7 @@ export const chatService = {
 
     if (isSupabaseConfigured) {
       // 2. Fetch message row BEFORE deleting to extract image attachment & verify authorization
+      let foundInDb = false;
       try {
         for (const candId of Array.from(idsToDelete)) {
           if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candId)) {
@@ -2291,6 +2292,7 @@ export const chatService = {
               .maybeSingle();
 
             if (targetMsg) {
+              foundInDb = true;
               if (currentUserId && targetMsg.sender_id && String(targetMsg.sender_id) !== String(currentUserId)) {
                 logger.warn('[SECURITY] Unauthorized unsend attempt: current user does not match sender');
                 return false;
@@ -2309,9 +2311,8 @@ export const chatService = {
           }
         }
 
-        // If not found by direct ID (e.g. clientTempId passed), resolve by conversation & sender
-        const hasResolvedUuid = Array.from(idsToDelete).some((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
-        if (!hasResolvedUuid && convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
+        // If not found by direct ID (e.g. clientMsgId passed), resolve by conversation & sender
+        if (!foundInDb && convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
           try {
             const { data: convMsgs } = await supabase
               .from('messages')
