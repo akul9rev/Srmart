@@ -5595,7 +5595,9 @@ export default function ChatDrawer({ onNavigate }) {
                           let unreadCount = 0;
 
                           if (hasUnread) {
-                            unreadCount = Math.max(localUnreadCount, serverUnreadCount);
+                            unreadCount = typeof conv.unreadCount === 'number' && serverUnreadCount > 0
+                              ? serverUnreadCount
+                              : Math.max(localUnreadCount, serverUnreadCount);
                             if (unreadCount === 0 && uniqueNotifsCount > 0) {
                               unreadCount = uniqueNotifsCount;
                             }

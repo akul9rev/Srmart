@@ -1990,18 +1990,18 @@ export function MarketplaceProvider({ children }) {
                     }
 
                     const isActivelyOpen = isViewingConversation(String(conv.id));
+                    const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                     let finalUnreadCount = 0;
                     if (isActivelyOpen || !hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
                       finalUnreadCount = 0;
                     } else if (typeof payloadUnreadCount === 'number') {
                       finalUnreadCount = payloadUnreadCount;
-                    } else if (currentMsgs.length > 0) {
+                    } else if (updatedMsgs.length > 0) {
                       const unreadMsgs = updatedMsgs.filter(
                         (m) => String(m.sender_id) !== String(currentUser?.id) && m.sender !== 'me' && !m.read
                       );
-                      finalUnreadCount = unreadMsgs.length;
+                      finalUnreadCount = Math.max(unreadMsgs.length, Math.max(0, prevCount - 1));
                     } else {
-                      const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                       finalUnreadCount = Math.max(0, prevCount - 1);
                     }
 
@@ -4695,6 +4695,7 @@ export function MarketplaceProvider({ children }) {
                 lastMessage: newLastMsg,
                 lastTime: newLastTime,
                 hasRemaining: hasRemaining,
+                unreadCount: payloadUnreadCount,
                 targetText: targetText,
               });
 
