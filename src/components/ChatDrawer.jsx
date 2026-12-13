@@ -1245,11 +1245,23 @@ export default function ChatDrawer({ onNavigate }) {
       } else {
         el.scrollTop = el.scrollHeight;
       }
-    } else {
-      try {
-        messagesEndRef.current?.scrollIntoView({ behavior, block: 'end' });
-      } catch { }
     }
+    setTimeout(() => { isProgrammaticScrollRef.current = false; }, behavior === 'smooth' ? 500 : 150);
+  };
+
+  // Scroll strictly within messagesContainerRef so outer drawer/header/page never shift
+  const scrollContainerToElement = (targetEl, align = 'center', behavior = 'smooth') => {
+    const container = messagesContainerRef.current;
+    if (!container || !targetEl) return;
+    isProgrammaticScrollRef.current = true;
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = targetEl.getBoundingClientRect();
+    const offsetTop = align === 'end'
+      ? container.scrollTop + (targetRect.bottom - containerRect.bottom) + 12
+      : container.scrollTop + (targetRect.top - containerRect.top) - Math.max(16, (container.clientHeight - targetRect.height) / 2);
+    const maxTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    const nextTop = Math.max(0, Math.min(maxTop, offsetTop));
+    container.scrollTo({ top: nextTop, behavior });
     setTimeout(() => { isProgrammaticScrollRef.current = false; }, behavior === 'smooth' ? 500 : 150);
   };
 
@@ -4435,7 +4447,7 @@ export default function ChatDrawer({ onNavigate }) {
                                   onMeetupUpdated={(nextMeetup) => {
                                     setActiveMeetup(featureService.normalizeMeetupRow(nextMeetup));
                                     requestAnimationFrame(() => {
-                                      meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                                      scrollContainerToElement(meetupCardRef.current, 'end', 'smooth');
                                     });
                                   }}
                                   showToast={showToast}
@@ -5136,10 +5148,8 @@ export default function ChatDrawer({ onNavigate }) {
                                     setShowAttachMenu(false);
                                     const activeStatus = String(activeMeetup?.status || '').toLowerCase();
                                     if (activeMeetup && (activeStatus === 'pending' || activeStatus === 'proposed' || activeStatus === 'confirmed')) {
-                                      isProgrammaticScrollRef.current = true;
                                       requestAnimationFrame(() => {
-                                        meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 500);
+                                        scrollContainerToElement(meetupCardRef.current, 'center', 'smooth');
                                       });
                                       showToast('Respond to or cancel the current meetup first.');
                                       return;
@@ -5170,7 +5180,9 @@ export default function ChatDrawer({ onNavigate }) {
                         }}
                         onFocus={() => {
                           setTimeout(() => {
-                            messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                            if (!userScrolledRef.current) {
+                              scrollToBottom('smooth');
+                            }
                           }, 250);
                         }}
                         placeholder={uploadingImage ? 'Sending photo...' : 'Type a message...'}
@@ -5900,7 +5912,7 @@ export default function ChatDrawer({ onNavigate }) {
         onMeetupSaved={(nextMeetup) => {
           setActiveMeetup(featureService.normalizeMeetupRow(nextMeetup));
           requestAnimationFrame(() => {
-            meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+            scrollContainerToElement(meetupCardRef.current, 'end', 'smooth');
           });
         }}
         showToast={showToast}
