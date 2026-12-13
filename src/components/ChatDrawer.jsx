@@ -1402,6 +1402,7 @@ export default function ChatDrawer({ onNavigate }) {
     if (userScrolledRef.current) return;
 
     if (hasUnread) {
+      let progTimer = null;
       const alignUnreadTarget = () => {
         const container = messagesContainerRef.current;
         if (!container || userScrolledRef.current) return false;
@@ -1411,8 +1412,9 @@ export default function ChatDrawer({ onNavigate }) {
         const targetRect = target.getBoundingClientRect();
         const scrollTarget = Math.max(0, container.scrollTop + (targetRect.top - containerRect.top) - 16);
         isProgrammaticScrollRef.current = true;
+        if (progTimer) clearTimeout(progTimer);
         container.scrollTop = scrollTarget;
-        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 120);
+        progTimer = setTimeout(() => { isProgrammaticScrollRef.current = false; }, 220);
         scrolledToUnreadRef.current = true;
         scrolledForConvIdRef.current = currentConvId;
         lastScrolledCountRef.current = activeMessages.length;
@@ -1432,6 +1434,7 @@ export default function ChatDrawer({ onNavigate }) {
         }, 2500);
         return () => {
           clearTimeout(stopImgAlign);
+          if (progTimer) clearTimeout(progTimer);
           el.removeEventListener('load', alignUnreadTarget, true);
           resizeObs?.disconnect();
         };
@@ -4441,8 +4444,8 @@ export default function ChatDrawer({ onNavigate }) {
                                     if (prevRevision) {
                                       const res = await featureService.restoreMeetupRevision(convKey, prevRevision);
                                       if (res.success) {
-                                        setActiveMeetup(res.data);
-                                        showToast('Reverted to previous meetup proposal.');
+                                        setActiveMeetup(res.data || null);
+                                        showToast(res.data ? 'Reverted to previous meetup proposal.' : 'Meetup proposal unsent.');
                                         return;
                                       }
                                       showToast(res.error || 'Could not revert meetup proposal.');
