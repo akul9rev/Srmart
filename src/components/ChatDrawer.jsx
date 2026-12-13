@@ -1294,6 +1294,7 @@ export default function ChatDrawer({ onNavigate }) {
       el.removeEventListener('load', handleShift, true);
       el.removeEventListener('wheel', handleUserStop);
       el.removeEventListener('touchstart', handleUserStop);
+      el.removeEventListener('pointerdown', handleUserStop);
       resizeObs?.disconnect();
       mutObs?.disconnect();
     };
@@ -1307,6 +1308,7 @@ export default function ChatDrawer({ onNavigate }) {
     el.addEventListener('load', handleShift, true);
     el.addEventListener('wheel', handleUserStop, { passive: true, once: true });
     el.addEventListener('touchstart', handleUserStop, { passive: true, once: true });
+    el.addEventListener('pointerdown', handleUserStop, { passive: true, once: true });
     if (typeof ResizeObserver !== 'undefined') {
       resizeObs = new ResizeObserver(handleShift);
       observeChildren();
@@ -1344,7 +1346,7 @@ export default function ChatDrawer({ onNavigate }) {
       unreadSessionRef.current.isUnread;
 
     const savedScroll = (hasUnreadDivider || isPendingUnreadResolution) ? null : getReloadScrollState(currentConvId);
-    if (savedScroll && typeof savedScroll.atBottom === 'boolean') {
+    if (savedScroll && typeof savedScroll.atBottom === 'boolean' && !hasUserInteractedRef.current) {
       if (activeMessages.length > lastScrolledCountRef.current || scrolledForConvIdRef.current !== currentConvId) {
         isProgrammaticScrollRef.current = true;
         if (savedScroll.atBottom) {
@@ -1370,7 +1372,7 @@ export default function ChatDrawer({ onNavigate }) {
     const isAlreadyScrolledUpInConv =
       scrolledForConvIdRef.current === currentConvId &&
       hasUserInteractedRef.current &&
-      userScrolledRef.current;
+      (userScrolledRef.current || el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
 
     const isSingleLiveAppend =
       scrolledForConvIdRef.current === currentConvId &&
@@ -1409,7 +1411,7 @@ export default function ChatDrawer({ onNavigate }) {
     const el = messagesContainerRef.current;
     if (!el) return;
 
-    if (savedScroll && typeof savedScroll.atBottom === 'boolean') {
+    if (savedScroll && typeof savedScroll.atBottom === 'boolean' && !hasUserInteractedRef.current) {
       const applySavedScroll = () => {
         const container = messagesContainerRef.current;
         if (!container) return;
@@ -1445,16 +1447,21 @@ export default function ChatDrawer({ onNavigate }) {
           el.removeEventListener('load', onLayoutShift, true);
           el.removeEventListener('wheel', stopLock);
           el.removeEventListener('touchstart', stopLock);
+          el.removeEventListener('pointerdown', stopLock);
           resizeObs?.disconnect();
+          if (currentConvId) {
+            reloadScrollTargetRef.current = { convId: String(currentConvId), state: null };
+          }
         };
         const onLayoutShift = () => {
-          if (stopped) return;
+          if (stopped || hasUserInteractedRef.current) return;
           applySavedScroll();
           scheduleClearProg();
         };
         el.addEventListener('load', onLayoutShift, true);
         el.addEventListener('wheel', stopLock, { passive: true, once: true });
         el.addEventListener('touchstart', stopLock, { passive: true, once: true });
+        el.addEventListener('pointerdown', stopLock, { passive: true, once: true });
         let resizeObs = null;
         if (typeof ResizeObserver !== 'undefined') {
           resizeObs = new ResizeObserver(onLayoutShift);
@@ -1513,7 +1520,7 @@ export default function ChatDrawer({ onNavigate }) {
       const isAlreadyScrolledUpInConv =
         scrolledForConvIdRef.current === currentConvId &&
         hasUserInteractedRef.current &&
-        userScrolledRef.current;
+        (userScrolledRef.current || el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
       const isSingleLiveAppend =
         scrolledForConvIdRef.current === currentConvId &&
         lastScrolledCountRef.current > 0 &&
@@ -2311,6 +2318,12 @@ export default function ChatDrawer({ onNavigate }) {
           const el = messagesContainerRef.current;
           const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
           if (isScrolledUp) {
+            scrolledToUnreadRef.current = true;
+            unreadAlignUntilRef.current = 0;
+            setNewMessagesDividerId((prevId) => {
+              if (!prevId) setIsBannerViewed(false);
+              return prevId || String(unreadIncoming[0].id);
+            });
             setShowScrollBottomBtn(true);
           }
         }
