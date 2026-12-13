@@ -396,14 +396,31 @@ export function selectHomepageShowcase(
 
   const slotLimit = 6;
   const fiveMinBucket = Math.floor(now / 300_000);
-  const effectiveOffset = fiveMinBucket + Math.max(0, Math.floor(Number(batchOffset) || 0));
+  const currentBucketStartMs = fiveMinBucket * 300_000;
+  const manualOffset = Math.max(0, Math.floor(Number(batchOffset) || 0));
+  const effectiveOffset = fiveMinBucket + manualOffset;
+
+  const getBoostActivatedMs = (item) => {
+    const info = getActiveBoostInfo(item, now);
+    if (!info?.isActive || !Number.isFinite(info.boostedUntilMs)) return 0;
+    const durationMs = (Number(info.plan?.durationHours) || 24) * 3_600_000;
+    return info.boostedUntilMs - durationMs;
+  };
 
   const pickRotatedBatch = (pool, count) => {
     if (pool.length === 0 || count <= 0) return [];
+    if (pool.length <= count) {
+      return pool
+        .slice()
+        .sort((a, b) => {
+          const diff = getBoostActivatedMs(b) - getBoostActivatedMs(a);
+          if (diff !== 0) return diff;
+          return hashString32(String(a.id)) - hashString32(String(b.id));
+        });
+    }
     const ordered = pool
       .slice()
       .sort((a, b) => hashString32(String(a.id)) - hashString32(String(b.id)));
-    if (ordered.length <= count) return ordered;
     const startIdx = (effectiveOffset * count) % ordered.length;
     const picked = [];
     for (let i = 0; i < count; i++) {
@@ -422,8 +439,29 @@ export function selectHomepageShowcase(
     return true;
   };
 
-  for (const item of pickRotatedBatch(spotlightPool, slotLimit)) {
-    pushUnique(item);
+  if (spotlightPool.length > slotLimit && manualOffset === 0) {
+    // Newly purchased Spotlights in the current 5-min window start right at the top
+    const freshSpotlights = spotlightPool
+      .filter((item) => getBoostActivatedMs(item) >= currentBucketStartMs)
+      .sort((a, b) => {
+        const diff = getBoostActivatedMs(b) - getBoostActivatedMs(a);
+        if (diff !== 0) return diff;
+        return hashString32(String(a.id)) - hashString32(String(b.id));
+      });
+    for (const item of freshSpotlights) {
+      if (selected.length >= slotLimit) break;
+      pushUnique(item);
+    }
+    if (selected.length < slotLimit) {
+      const remainingPool = spotlightPool.filter((item) => !seenIds.has(String(item.id)));
+      for (const item of pickRotatedBatch(remainingPool, slotLimit - selected.length)) {
+        pushUnique(item);
+      }
+    }
+  } else {
+    for (const item of pickRotatedBatch(spotlightPool, slotLimit)) {
+      pushUnique(item);
+    }
   }
 
   if (selected.length < slotLimit && legacyQuickPool.length > 0) {
