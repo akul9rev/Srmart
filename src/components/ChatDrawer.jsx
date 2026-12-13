@@ -1286,15 +1286,32 @@ export default function ChatDrawer({ onNavigate }) {
       scrolledForConvIdRef.current !== currentConvId ||
       activeMessages.length > lastScrolledCountRef.current;
 
-    // If chat has no unread messages, pre-position scrollbar directly at the bottom before paint!
-    if (!hasUnread && needsInitialOrHydratedBottomScroll && !userScrolledRef.current) {
+    // Pre-position scrollbar synchronously BEFORE paint so there is zero jump from top (scrollTop=0)
+    if (hasUnread && !userScrolledRef.current) {
+      const target = firstUnreadRef.current || document.getElementById('first-unread-marker') || document.getElementById('first-unread-message');
+      if (target) {
+        const containerRect = el.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const scrollTarget = Math.max(0, el.scrollTop + (targetRect.top - containerRect.top) - 16);
+        isProgrammaticScrollRef.current = true;
+        el.scrollTop = scrollTarget;
+        scrolledToUnreadRef.current = true;
+        scrolledForConvIdRef.current = currentConvId;
+        lastScrolledCountRef.current = activeMessages.length;
+        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
+      } else if (needsInitialOrHydratedBottomScroll) {
+        isProgrammaticScrollRef.current = true;
+        el.scrollTop = el.scrollHeight;
+        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
+      }
+    } else if (!hasUnread && needsInitialOrHydratedBottomScroll && !userScrolledRef.current) {
       isProgrammaticScrollRef.current = true;
       el.scrollTop = el.scrollHeight;
       scrolledForConvIdRef.current = currentConvId;
       lastScrolledCountRef.current = activeMessages.length;
       setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
     }
-  }, [currentConvId, isChatDrawerOpen, activeMessages.length, activeMeetup?.id]);
+  }, [currentConvId, isChatDrawerOpen, activeMessages.length, firstUnreadIdx, newMessagesDividerId, activeMeetup?.id]);
 
   // Clean settling effect when conversation or unread state mounts
   useEffect(() => {
@@ -5863,7 +5880,7 @@ export default function ChatDrawer({ onNavigate }) {
           <div
             role="alert"
             aria-live="assertive"
-            className="pointer-events-none absolute left-3 right-3 bottom-[76px] z-50 flex justify-center"
+            className="pointer-events-none absolute left-3 right-3 top-[64px] sm:top-[76px] z-50 flex justify-center animate-fadeIn"
           >
             <div className="pointer-events-auto max-w-full px-3.5 py-2 rounded-xl bg-[#181b15]/95 border border-red-400/35 text-white text-xs font-medium shadow-xl backdrop-blur-md flex items-center gap-2">
               <span className="text-[#70D100] font-bold">•</span>
