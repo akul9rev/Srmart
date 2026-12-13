@@ -5287,7 +5287,7 @@ export default function ChatDrawer({ onNavigate }) {
                         }}
                         placeholder={uploadingImage ? 'Sending photo...' : 'Type a message...'}
                         disabled={uploadingImage}
-                        className="flex-1 bg-[#171914] border border-white/20 rounded-[24px] px-4 sm:px-5 py-2.5 sm:py-3 text-sm sm:text-base text-white placeholder:text-white/40 outline-none focus:border-[#70D100] resize-none overflow-y-auto max-h-28 leading-snug"
+                        className="flex-1 min-w-0 bg-[#171914] border border-white/20 rounded-[24px] px-3.5 sm:px-5 py-2.5 sm:py-3 text-sm sm:text-base text-white placeholder:text-white/40 placeholder:whitespace-nowrap outline-none focus:border-[#70D100] resize-none overflow-y-auto no-scrollbar max-h-28 leading-snug"
                       />
 
                       {/* Send Button */}
