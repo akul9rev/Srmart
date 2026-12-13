@@ -437,6 +437,7 @@ export function ChatMeetupModal({
             inputMode="numeric"
             pattern="[0-9]*"
             value={priceInput}
+            onFocus={() => setOpenDropdown(null)}
             onChange={(e) => setPriceInput(e.target.value.replace(/[^\d]/g, ''))}
             placeholder="450"
             required
@@ -545,7 +546,10 @@ export function ChatMeetupModal({
               maxLength={60}
               value={spotInput}
               onFocus={() => setOpenDropdown('location')}
-              onChange={(e) => setSpotInput(e.target.value)}
+              onChange={(e) => {
+                setSpotInput(e.target.value);
+                if (openDropdown === 'location') setOpenDropdown(null);
+              }}
               placeholder="Select or type location"
               required
               className="flex-1 min-w-0 bg-transparent px-3 py-2 text-xs text-white placeholder:text-white/40 outline-none"
