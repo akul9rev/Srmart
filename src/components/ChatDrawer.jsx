@@ -4441,14 +4441,14 @@ export default function ChatDrawer({ onNavigate }) {
                                       }
                                     } catch { }
 
-                                    if (prevRevision) {
-                                      const res = await featureService.restoreMeetupRevision(convKey, prevRevision);
-                                      if (res.success) {
-                                        setActiveMeetup(res.data || null);
-                                        showToast(res.data ? 'Reverted to previous meetup proposal.' : 'Meetup proposal unsent.');
-                                        return;
-                                      }
-                                      showToast(res.error || 'Could not revert meetup proposal.');
+                                    const rpcOrRevisionRes = await featureService.restoreMeetupRevision(convKey, prevRevision);
+                                    if (rpcOrRevisionRes.success) {
+                                      setActiveMeetup(rpcOrRevisionRes.data || null);
+                                      showToast(rpcOrRevisionRes.data ? 'Reverted to previous meetup proposal.' : 'Meetup proposal unsent.');
+                                      return;
+                                    }
+                                    if (rpcOrRevisionRes.error && rpcOrRevisionRes.error !== 'RPC_UNAVAILABLE_NO_REVISION') {
+                                      showToast(rpcOrRevisionRes.error || 'Could not revert meetup proposal.');
                                       return;
                                     }
 

@@ -361,8 +361,8 @@ export const featureService = {
     }
   },
 
-  async restoreMeetupRevision(conversationId, revision) {
-    if (!isSupabaseConfigured || !isUUID(String(conversationId)) || !revision) {
+  async restoreMeetupRevision(conversationId, revision = null) {
+    if (!isSupabaseConfigured || !isUUID(String(conversationId))) {
       return { success: false, error: 'Could not restore meetup.' };
     }
     try {
@@ -373,6 +373,7 @@ export const featureService = {
       }
 
       // Prefer server-validated revision rollback RPC so genuine mutual confirmation is preserved
+      let rpcMissing = false;
       try {
         const { data: rpcData, error: rpcError } = await supabase.rpc('restore_previous_meetup', {
           p_conversation_id: conversationId,
@@ -382,7 +383,18 @@ export const featureService = {
           this.broadcastMeetupSync(conversationId, restoredMeetup);
           return { success: true, data: restoredMeetup };
         }
-      } catch { }
+        if (rpcError && (rpcError.code === 'PGRST202' || rpcError.code === '42883' || rpcError.status === 404 || rpcError.message?.includes('does not exist'))) {
+          rpcMissing = true;
+        } else if (rpcError) {
+          return { success: false, error: rpcError.message || 'Could not restore meetup.' };
+        }
+      } catch {
+        rpcMissing = true;
+      }
+
+      if (!rpcMissing || !revision) {
+        return { success: false, error: 'RPC_UNAVAILABLE_NO_REVISION' };
+      }
 
       const payload = {
         conversation_id: conversationId,
