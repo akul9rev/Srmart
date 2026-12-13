@@ -1264,6 +1264,14 @@ export default function ChatDrawer({ onNavigate }) {
     return parsed;
   };
 
+  const getUnreadBannerScrollTop = (container, target) => {
+    if (!container || !target) return 0;
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    // Leave 56px above the "New Messages" banner so the pill and context above it are clearly readable
+    return Math.max(0, container.scrollTop + (targetRect.top - containerRect.top) - 56);
+  };
+
   // Synchronous pre-paint scroll positioning: eliminate abrupt visual jumping from top
   useLayoutEffect(() => {
     if (!currentConvId || !isChatDrawerOpen) return;
@@ -1308,9 +1316,7 @@ export default function ChatDrawer({ onNavigate }) {
     if (hasUnreadDivider && !userScrolledRef.current && !scrolledToUnreadRef.current) {
       const target = firstUnreadRef.current || document.getElementById('first-unread-marker') || document.getElementById('first-unread-message');
       if (target) {
-        const containerRect = el.getBoundingClientRect();
-        const targetRect = target.getBoundingClientRect();
-        const scrollTarget = Math.max(0, el.scrollTop + (targetRect.top - containerRect.top) - 16);
+        const scrollTarget = getUnreadBannerScrollTop(el, target);
         isProgrammaticScrollRef.current = true;
         el.scrollTop = scrollTarget;
         setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
@@ -1406,9 +1412,7 @@ export default function ChatDrawer({ onNavigate }) {
         if (!container || userScrolledRef.current) return false;
         const target = firstUnreadRef.current || document.getElementById('first-unread-marker') || document.getElementById('first-unread-message');
         if (!target) return false;
-        const containerRect = container.getBoundingClientRect();
-        const targetRect = target.getBoundingClientRect();
-        const scrollTarget = Math.max(0, container.scrollTop + (targetRect.top - containerRect.top) - 16);
+        const scrollTarget = getUnreadBannerScrollTop(container, target);
         isProgrammaticScrollRef.current = true;
         if (progTimer) clearTimeout(progTimer);
         container.scrollTop = scrollTarget;
@@ -1564,9 +1568,7 @@ export default function ChatDrawer({ onNavigate }) {
     const el = messagesContainerRef.current;
     const target = firstUnreadRef.current || document.getElementById('first-unread-marker');
     if (target && el) {
-      const containerRect = el.getBoundingClientRect();
-      const targetRect = target.getBoundingClientRect();
-      const scrollTarget = Math.max(0, targetRect.top - containerRect.top + el.scrollTop - 16);
+      const scrollTarget = getUnreadBannerScrollTop(el, target);
       if (el.scrollTop < scrollTarget - 50 || el.scrollTop > scrollTarget + 50) {
         el.scrollTo({ top: scrollTarget, behavior: 'smooth' });
         setShowScrollBottomBtn(false);
