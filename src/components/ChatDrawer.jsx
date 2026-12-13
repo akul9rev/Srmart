@@ -278,6 +278,8 @@ export default function ChatDrawer({ onNavigate }) {
   const trackedConvIdRef = useRef(null);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
   const userScrolledRef = useRef(false);
+  const hasUserInteractedRef = useRef(false);
+  const lastSettledMeetupIdRef = useRef(null);
   const fileInputRef = useRef(null);
   const animatedMsgIdsRef = useRef(new Set());
   const prevMsgCountRef = useRef(0);
@@ -370,6 +372,7 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleTouchStart = (e) => {
+    hasUserInteractedRef.current = true;
     userScrolledRef.current = true;
     const container = e.currentTarget;
     if (container && container.scrollTop <= 2) {
@@ -381,6 +384,7 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleTouchMove = (e) => {
+    hasUserInteractedRef.current = true;
     userScrolledRef.current = true;
     if (!isPullingRef.current) return;
     const currentY = e.touches[0].clientY;
@@ -1007,10 +1011,12 @@ export default function ChatDrawer({ onNavigate }) {
     scrolledForConvIdRef.current = null;
     scrolledToUnreadRef.current = false;
     userScrolledRef.current = false;
+    hasUserInteractedRef.current = false;
+    lastSettledMeetupIdRef.current = null;
     setIsDividerFading(false);
 
-    if (isConvUnread && initialMsgs.length > 0) {
-      const uId = getFirstUnreadMessageId(initialMsgs, unreadCountNum);
+    if (isConvUnread && Array.isArray(conv.messages) && conv.messages.length > 0) {
+      const uId = getFirstUnreadMessageId(conv.messages, unreadCountNum);
       setNewMessagesDividerId(uId || null);
     } else {
       setNewMessagesDividerId(null);
@@ -1151,6 +1157,8 @@ export default function ChatDrawer({ onNavigate }) {
     scrolledForConvIdRef.current = null;
     scrolledToUnreadRef.current = false;
     userScrolledRef.current = false;
+    hasUserInteractedRef.current = false;
+    lastSettledMeetupIdRef.current = null;
     setShowScrollBottomBtn(false);
     setIsCurrentConvUnsent(false);
     if (currentConvId) {
@@ -1293,7 +1301,8 @@ export default function ChatDrawer({ onNavigate }) {
 
     const needsInitialOrHydratedBottomScroll =
       scrolledForConvIdRef.current !== currentConvId ||
-      activeMessages.length > lastScrolledCountRef.current;
+      activeMessages.length > lastScrolledCountRef.current ||
+      (Boolean(activeMeetup?.id) && lastSettledMeetupIdRef.current !== activeMeetup?.id);
 
     // Pre-position scrollbar synchronously BEFORE paint so there is zero jump from top (scrollTop=0)
     if (hasUnreadDivider && !userScrolledRef.current && !scrolledToUnreadRef.current) {
@@ -1431,7 +1440,8 @@ export default function ChatDrawer({ onNavigate }) {
     } else if (!hasUnreadDivider && !isPendingUnreadResolution) {
       const needsInitialOrHydratedBottomScroll =
         scrolledForConvIdRef.current !== currentConvId ||
-        activeMessages.length > lastScrolledCountRef.current;
+        activeMessages.length > lastScrolledCountRef.current ||
+        (Boolean(activeMeetup?.id) && lastSettledMeetupIdRef.current !== activeMeetup?.id);
       if (needsInitialOrHydratedBottomScroll) {
         let progTimer = null;
         const pinBottom = () => {
@@ -1440,12 +1450,15 @@ export default function ChatDrawer({ onNavigate }) {
           isProgrammaticScrollRef.current = true;
           container.scrollTop = container.scrollHeight;
           if (progTimer) clearTimeout(progTimer);
-          progTimer = setTimeout(() => { isProgrammaticScrollRef.current = false; }, 180);
+          progTimer = setTimeout(() => { isProgrammaticScrollRef.current = false; }, 220);
         };
         pinBottom();
         requestAnimationFrame(pinBottom);
         scrolledForConvIdRef.current = currentConvId;
         lastScrolledCountRef.current = activeMessages.length;
+        if (activeMeetup?.id) {
+          lastSettledMeetupIdRef.current = activeMeetup.id;
+        }
 
         let stopped = false;
         const stopPin = () => {
@@ -1466,7 +1479,7 @@ export default function ChatDrawer({ onNavigate }) {
           resizeObs = new ResizeObserver(onShift);
           resizeObs.observe(el);
         }
-        const stopTimer = setTimeout(stopPin, 1500);
+        const stopTimer = setTimeout(stopPin, 2500);
         return () => {
           clearTimeout(stopTimer);
           if (progTimer) clearTimeout(progTimer);
@@ -1515,7 +1528,7 @@ export default function ChatDrawer({ onNavigate }) {
     const el = messagesContainerRef.current;
     if (!el) return;
     const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
-    if (!isProgrammaticScrollRef.current) {
+    if (!isProgrammaticScrollRef.current && hasUserInteractedRef.current) {
       userScrolledRef.current = !isNearBottom;
       if (currentConvId && activeMessages.length > 0 && scrolledForConvIdRef.current === currentConvId) {
         try {
@@ -2708,6 +2721,8 @@ export default function ChatDrawer({ onNavigate }) {
     scrolledForConvIdRef.current = null;
     scrolledToUnreadRef.current = false;
     trackedConvIdRef.current = null;
+    hasUserInteractedRef.current = false;
+    lastSettledMeetupIdRef.current = null;
     reloadScrollTargetRef.current = { convId: null, state: null };
     setNewMessagesDividerId(null);
   };
@@ -3661,6 +3676,7 @@ export default function ChatDrawer({ onNavigate }) {
     unreadSessionRef.current = { convId: currentConvId ? String(currentConvId) : null, isUnread: false, unreadCount: 0 };
     setNewMessagesDividerId(null);
     userScrolledRef.current = false;
+    hasUserInteractedRef.current = false;
     setShowScrollBottomBtn(false);
     setIsCurrentConvUnsent(false);
     if (currentConvId) {
@@ -4365,7 +4381,15 @@ export default function ChatDrawer({ onNavigate }) {
                       <div
                         ref={messagesContainerRef}
                         onScroll={handleContainerScroll}
-                        onWheel={() => { userScrolledRef.current = true; }}
+                        onWheel={() => {
+                          hasUserInteractedRef.current = true;
+                          userScrolledRef.current = true;
+                        }}
+                        onPointerDown={(e) => {
+                          if (e.target === e.currentTarget) {
+                            hasUserInteractedRef.current = true;
+                          }
+                        }}
                         onTouchStart={handleTouchStart}
                         onTouchMove={handleTouchMove}
                         onTouchEnd={handleTouchEnd}
