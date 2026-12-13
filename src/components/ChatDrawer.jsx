@@ -902,9 +902,6 @@ export default function ChatDrawer({ onNavigate }) {
       const resolvedUpToTs = upToMsgTs || targetIncoming?.createdAt || targetIncoming?.created_at || new Date().toISOString();
 
       const resolvedOther = otherUid || getOtherUserId();
-      firstUnreadMsgIdRef.current = null;
-      initialUnreadRef.current = false;
-      initialUnreadCountRef.current = 0;
       chatService.setLastReadTimestamp(strConvId, Date.now(), currentUser.id);
       chatService.markMessagesRead(strConvId, currentUser.id, resolvedOther, resolvedUpToId, resolvedUpToTs);
       markConversationNotificationsRead(strConvId);
@@ -1349,8 +1346,6 @@ export default function ChatDrawer({ onNavigate }) {
           el.scrollTop = targetTop;
           userScrolledRef.current = true;
         }
-        scrolledForConvIdRef.current = currentConvId;
-        lastScrolledCountRef.current = activeMessages.length;
         setTimeout(() => { isProgrammaticScrollRef.current = false; }, 180);
       }
       return;
