@@ -281,7 +281,7 @@ export const authService = {
         } catch (e) {}
         return data;
       }
-      if (error && (error.code === '42P01' || error.message?.includes('does not exist') || error.code === '42883')) {
+      if (error && (error.code === '42P01' || error.code === '42883' || error.code === 'PGRST202' || error.status === 404 || error.message?.includes('does not exist') || error.message?.includes('schema cache'))) {
         this._suspendedEmailsSupported = false;
         return false;
       }

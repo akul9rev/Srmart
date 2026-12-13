@@ -2622,7 +2622,7 @@ export const chatService = {
 
     const parsedUpToMs = upToTimestamp ? new Date(upToTimestamp).getTime() : NaN;
     const safeUpToTs = Number.isFinite(parsedUpToMs)
-      ? new Date(Math.min(parsedUpToMs, Date.now())).toISOString()
+      ? new Date(parsedUpToMs).toISOString()
       : new Date().toISOString();
 
     // Instantly zero out unread in local cache up to specified timestamp
@@ -2680,7 +2680,7 @@ export const chatService = {
           .neq('sender_id', safeUserId)
           .eq('read', false);
 
-        if (safeUpToTs) {
+        if (Number.isFinite(parsedUpToMs)) {
           query = query.lte('created_at', safeUpToTs);
         }
 
