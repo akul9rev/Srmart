@@ -349,6 +349,16 @@ export default function ChatDrawer({ onNavigate }) {
     try {
       sessionStorage.setItem('srmart_chat_open', 'true');
       if (currentConvId) {
+        const el = messagesContainerRef.current;
+        if (el && activeMessages.length > 0) {
+          const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          const snapshot = {
+            atBottom,
+            scrollTop: el.scrollTop,
+            distFromBottom: Math.max(0, el.scrollHeight - el.scrollTop),
+          };
+          sessionStorage.setItem(`srmart_chat_scroll_${currentConvId}`, JSON.stringify(snapshot));
+        }
         sessionStorage.setItem('srmart_active_conv_id', String(currentConvId));
         sessionStorage.removeItem(`srmart_conv_messages_${currentConvId}`);
         chatService.invalidateMessagesCache(currentConvId);
@@ -1393,27 +1403,62 @@ export default function ChatDrawer({ onNavigate }) {
     if (!el) return;
 
     if (savedScroll && typeof savedScroll.atBottom === 'boolean') {
-      if (activeMessages.length > lastScrolledCountRef.current || scrolledForConvIdRef.current !== currentConvId) {
+      const applySavedScroll = () => {
+        const container = messagesContainerRef.current;
+        if (!container) return;
         isProgrammaticScrollRef.current = true;
-        const applySavedScroll = () => {
-          const container = messagesContainerRef.current;
-          if (!container) return;
-          if (savedScroll.atBottom) {
-            container.scrollTop = container.scrollHeight;
-            userScrolledRef.current = false;
-          } else {
-            const targetTop = typeof savedScroll.distFromBottom === 'number'
-              ? Math.max(0, container.scrollHeight - savedScroll.distFromBottom)
-              : Math.max(0, Number(savedScroll.scrollTop || 0));
-            container.scrollTop = targetTop;
-            userScrolledRef.current = true;
-          }
+        if (savedScroll.atBottom) {
+          container.scrollTop = container.scrollHeight;
+          userScrolledRef.current = false;
+        } else {
+          const targetTop = typeof savedScroll.distFromBottom === 'number'
+            ? Math.max(0, container.scrollHeight - savedScroll.distFromBottom)
+            : Math.max(0, Number(savedScroll.scrollTop || 0));
+          container.scrollTop = targetTop;
+          userScrolledRef.current = true;
+        }
+      };
+
+      if (activeMessages.length > lastScrolledCountRef.current || scrolledForConvIdRef.current !== currentConvId || Boolean(activeMeetup)) {
+        let progTimer = null;
+        const scheduleClearProg = () => {
+          if (progTimer) clearTimeout(progTimer);
+          progTimer = setTimeout(() => { isProgrammaticScrollRef.current = false; }, 200);
         };
         applySavedScroll();
         requestAnimationFrame(applySavedScroll);
+        scheduleClearProg();
         scrolledForConvIdRef.current = currentConvId;
         lastScrolledCountRef.current = activeMessages.length;
-        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 180);
+
+        // Keep exact reload scroll position locked while images/meetup cards settle
+        let stopped = false;
+        const stopLock = () => {
+          stopped = true;
+          el.removeEventListener('load', onLayoutShift, true);
+          el.removeEventListener('wheel', stopLock);
+          el.removeEventListener('touchstart', stopLock);
+          resizeObs?.disconnect();
+        };
+        const onLayoutShift = () => {
+          if (stopped) return;
+          applySavedScroll();
+          scheduleClearProg();
+        };
+        el.addEventListener('load', onLayoutShift, true);
+        el.addEventListener('wheel', stopLock, { passive: true, once: true });
+        el.addEventListener('touchstart', stopLock, { passive: true, once: true });
+        let resizeObs = null;
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObs = new ResizeObserver(onLayoutShift);
+          resizeObs.observe(el);
+        }
+        const settleTimer = setTimeout(stopLock, 1500);
+        return () => {
+          clearTimeout(settleTimer);
+          if (progTimer) clearTimeout(progTimer);
+          stopLock();
+        };
       }
       return;
     }
@@ -1518,7 +1563,7 @@ export default function ChatDrawer({ onNavigate }) {
     const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
     if (!isProgrammaticScrollRef.current) {
       userScrolledRef.current = !isNearBottom;
-      if (currentConvId && activeMessages.length > 0) {
+      if (currentConvId && activeMessages.length > 0 && scrolledForConvIdRef.current === currentConvId) {
         try {
           const snapshot = {
             atBottom: el.scrollHeight - el.scrollTop - el.clientHeight < 40,
