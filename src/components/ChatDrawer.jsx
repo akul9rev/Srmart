@@ -5711,7 +5711,7 @@ export default function ChatDrawer({ onNavigate }) {
                               className={`p-4 sm:p-5 flex items-center gap-4 hover:bg-[#171914] transition-colors cursor-pointer group relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#70D100] ${isPinned ? 'bg-[#70D100]/5 border-l-2 border-[#70D100]' : ''
                                 }`}
                             >
-                              {/* User Profile Avatar - Circular (consistent with profile page) */}
+                              {/* Dual-Avatar: 48x48 rounded-square listing thumbnail + 18x18 circular user avatar */}
                               {(() => {
                                 const isSellingConv = isListerOfConv(conv);
                                 const isFreshInquiry = checkIsFreshInquiry(conv, sortedMsgs, isUnread);
@@ -5728,29 +5728,108 @@ export default function ChatDrawer({ onNavigate }) {
                                   : (conv.sellerAvatar || conv.seller?.avatar_url || (conv.buyerAvatar && conv.buyerAvatar !== currentUser?.avatar ? conv.buyerAvatar : null));
                                 const cardOtherAvatar = sanitizeAvatar(rawCardAvatar);
 
+                                const convProduct = (products || []).find((pr) => pr && (String(pr.id) === String(conv.productId) || (pr.slug && String(pr.slug) === String(conv.productId))));
+                                const isRelistedAvailable = Boolean(
+                                  convProduct &&
+                                  (convProduct.status === 'available' || convProduct.status === 'sold') &&
+                                  !convProduct.isDeleted &&
+                                  convProduct.status !== 'deleted' &&
+                                  convProduct.status !== 'hidden'
+                                );
+                                const isListingDeleted = !isRelistedAvailable && (
+                                  conv.isItemDeleted ||
+                                  conv.itemDeleted ||
+                                  conv.status === 'deleted' ||
+                                  conv.status === 'hidden' ||
+                                  (() => {
+                                    if (!conv.productId) return false;
+                                    const k = String(conv.productId).toLowerCase();
+                                    if (getDeletedListingIds().has(k)) return true;
+                                    if (convProduct) return Boolean(convProduct.status === 'deleted' || convProduct.status === 'hidden' || convProduct.isDeleted);
+                                    return false;
+                                  })()
+                                );
+                                const listingImgCandidates = isListingDeleted
+                                  ? []
+                                  : getChatItemImageCandidates(convProduct, conv).filter((u) => u && !u.includes('placeholder'));
+                                const primaryListingImg = listingImgCandidates[0] || null;
+                                const cardInitial = String(cardOtherName || 'U').trim().charAt(0).toUpperCase() || 'U';
+
                                 return (
                                   <>
-                                    <div className="relative flex-shrink-0">
-                                      {cardOtherAvatar ? (
-                                        <img
-                                          src={getOptimizedImageUrl(cardOtherAvatar)}
-                                          alt={cardOtherName}
-                                          onError={(e) => {
-                                            e.target.style.display = 'none';
-                                            if (e.target.nextElementSibling) e.target.nextElementSibling.style.display = 'flex';
-                                          }}
-                                          className={`w-14 h-14 rounded-full object-cover border-2 shadow-md transition-all ${isUnread
-                                            ? 'border-[#70D100] ring-2 ring-[#70D100]/40 shadow-[0_0_18px_rgba(112,209,0,0.45)]'
-                                            : 'border-[#70D100] shadow-[0_0_10px_rgba(112,209,0,0.2)] hover:shadow-[0_0_18px_rgba(112,209,0,0.4)]'
+                                    <div className="relative w-12 h-12 flex-shrink-0">
+                                      {isListingDeleted ? (
+                                        <div
+                                          title="Listing deleted"
+                                          className={`w-12 h-12 rounded-xl bg-amber-500/10 border flex items-center justify-center text-amber-400/90 transition-all ${isUnread
+                                            ? 'border-[#70D100] ring-2 ring-[#70D100]/40 shadow-[0_0_14px_rgba(112,209,0,0.35)]'
+                                            : 'border-amber-500/30'
                                             }`}
-                                        />
-                                      ) : null}
+                                        >
+                                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                                            <path d="m3.3 7 8.7 5 8.7-5" />
+                                            <path d="M12 22V12" />
+                                          </svg>
+                                        </div>
+                                      ) : (
+                                        <>
+                                          {primaryListingImg ? (
+                                            <img
+                                              src={primaryListingImg}
+                                              alt={convProduct?.title || conv.productTitle || 'Listing'}
+                                              data-img-idx="0"
+                                              onError={(e) => {
+                                                const idx = Number(e.target.dataset.imgIdx || 0) + 1;
+                                                if (idx < listingImgCandidates.length) {
+                                                  e.target.dataset.imgIdx = String(idx);
+                                                  e.target.src = listingImgCandidates[idx];
+                                                } else {
+                                                  e.target.style.display = 'none';
+                                                  if (e.target.nextElementSibling) e.target.nextElementSibling.style.display = 'flex';
+                                                }
+                                              }}
+                                              className={`w-12 h-12 rounded-xl object-cover border transition-all ${isUnread
+                                                ? 'border-[#70D100] ring-2 ring-[#70D100]/40 shadow-[0_0_14px_rgba(112,209,0,0.35)]'
+                                                : 'border-white/15 group-hover:border-[#70D100]/50'
+                                                }`}
+                                            />
+                                          ) : null}
+                                          <div
+                                            style={{ display: primaryListingImg ? 'none' : 'flex' }}
+                                            className={`w-12 h-12 rounded-xl bg-[#1a1d17] border items-center justify-center text-white/35 transition-all ${isUnread
+                                              ? 'border-[#70D100] ring-2 ring-[#70D100]/40 shadow-[0_0_14px_rgba(112,209,0,0.35)]'
+                                              : 'border-white/15 group-hover:border-[#70D100]/50'
+                                              }`}
+                                          >
+                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                              <rect x="3" y="3" width="18" height="18" rx="3" />
+                                              <circle cx="9" cy="9" r="2" />
+                                              <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                                            </svg>
+                                          </div>
+                                        </>
+                                      )}
 
-                                      <div
-                                        style={{ display: cardOtherAvatar ? 'none' : 'flex' }}
-                                        className="w-14 h-14 rounded-full items-center justify-center font-unica text-xl font-bold uppercase border-2 border-[#70D100] bg-[#70D100] text-black shadow-[0_0_18px_rgba(112,209,0,0.45)] flex-shrink-0 transition-all"
-                                      >
-                                        {String(cardOtherName || 'U').trim().charAt(0).toUpperCase() || 'U'}
+                                      {/* 18x18 circular user profile avatar overlay */}
+                                      <div className="absolute -bottom-0.5 -right-0.5 w-[18px] h-[18px] rounded-full overflow-hidden border-2 border-[#0f110d] bg-[#1a1d17] shadow-sm flex items-center justify-center">
+                                        {cardOtherAvatar ? (
+                                          <img
+                                            src={getOptimizedImageUrl(cardOtherAvatar)}
+                                            alt={cardOtherName}
+                                            onError={(e) => {
+                                              e.target.style.display = 'none';
+                                              if (e.target.nextElementSibling) e.target.nextElementSibling.style.display = 'flex';
+                                            }}
+                                            className="w-full h-full object-cover"
+                                          />
+                                        ) : null}
+                                        <div
+                                          style={{ display: cardOtherAvatar ? 'none' : 'flex' }}
+                                          className="w-full h-full items-center justify-center font-unica text-[9px] font-bold uppercase bg-[#70D100] text-black leading-none"
+                                        >
+                                          {cardInitial}
+                                        </div>
                                       </div>
                                     </div>
 
