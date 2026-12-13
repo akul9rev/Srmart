@@ -995,13 +995,15 @@ export default function ChatDrawer({ onNavigate }) {
     prevMsgCountRef.current = initialMsgs.length;
 
     const unreadCountNum = Number(conv.unreadCount) || 0;
-    const localUnreadCount = (conv.messages || []).filter(
-      (m) => !m.read && !checkIsMe(m) && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id)) && !(typeof m.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:'))
-    ).length;
+    const isConvUnread = Boolean(conv.unread || unreadCountNum > 0);
+    const localUnreadCount = isConvUnread
+      ? (conv.messages || []).filter(
+          (m) => !m.read && !checkIsMe(m) && (!currentUser?.id || String(m.sender_id) !== String(currentUser.id)) && !(typeof m.text === 'string' && m.text.startsWith('📍 Previous meetup proposal:'))
+        ).length
+      : 0;
     const effectiveCount = unreadCountNum > 0 ? unreadCountNum : localUnreadCount;
-    const isConvUnread = Boolean(conv.unread || effectiveCount > 0);
     initialUnreadRef.current = isConvUnread;
-    initialUnreadCountRef.current = effectiveCount > 0 ? effectiveCount : (isConvUnread ? 1 : 0);
+    initialUnreadCountRef.current = isConvUnread ? (effectiveCount > 0 ? effectiveCount : 1) : 0;
     unreadSessionRef.current = {
       convId: String(conv.id),
       unreadCount: initialUnreadCountRef.current,
@@ -1012,6 +1014,7 @@ export default function ChatDrawer({ onNavigate }) {
     lastScrolledConvIdRef.current = null;
     userScrolledRef.current = false;
     firstUnreadMsgIdRef.current = null;
+    setNewMessagesDividerId(null);
     setIsDividerFading(false);
 
     // Pinpoint the first unread message ID if available in conv.messages
