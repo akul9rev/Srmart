@@ -2848,6 +2848,7 @@ export const chatService = {
     let channel = createConvChannel();
     let isClosed = false;
     let isHiddenPause = false;
+    let isRealtimeSubscribed = false;
     let pollTimeout = null;
     let reconnectTimeout = null;
     let lastPolledTimestamp = new Date(Date.now() - 60000).toISOString();
@@ -2868,7 +2869,11 @@ export const chatService = {
       if (pollTimeout || isClosed) return;
 
       const runPoll = async () => {
-        if (isClosed || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+        if (
+          isClosed ||
+          (typeof document !== 'undefined' && document.visibilityState === 'hidden') ||
+          (typeof navigator !== 'undefined' && navigator.onLine === false)
+        ) return;
         try {
           // 1. Fetch new messages with minimal field projection
           const { data: newMsgs } = await supabase
@@ -2917,8 +2922,12 @@ export const chatService = {
 
       const scheduleNext = () => {
         if (isClosed) return;
-        // Near real-time responsiveness for active chat (2s for first 20 cycles, then 4s, max 8s)
-        const delay = idleCycles < 20 ? 2000 : (idleCycles < 60 ? 4000 : 8000);
+        // Near real-time responsiveness for active chat:
+        // - If Realtime WebSocket is subscribed, keep a lightweight 5s delta safety-net poll
+        // - If Realtime is down/connecting, poll every 2s -> 4s -> 8s
+        const delay = isRealtimeSubscribed
+          ? 5000
+          : (idleCycles < 20 ? 2000 : (idleCycles < 60 ? 4000 : 8000));
         pollTimeout = setTimeout(async () => {
           await runPoll();
           scheduleNext();
@@ -2959,11 +2968,13 @@ export const chatService = {
           channel = createConvChannel();
         }
         const activeCh = channel;
+        startAdaptivePolling();
         activeCh.subscribe((status, err) => {
           if (isClosed || isHiddenPause || activeCh !== channel) return;
           if (status === 'SUBSCRIBED') {
-            stopAdaptivePolling();
+            isRealtimeSubscribed = true;
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            isRealtimeSubscribed = false;
             if (import.meta.env.DEV) {
               console.debug(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
             }

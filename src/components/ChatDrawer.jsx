@@ -1860,15 +1860,11 @@ export default function ChatDrawer({ onNavigate }) {
           ) {
             return;
           }
-          // Immediately skip if student is idle (no mouse/touch/key activity for > 45 seconds)
-          if (Date.now() - lastActivityTime > 45000) {
-            return;
-          }
           // Pause background polling while messages are actively sending to prevent race condition wipes
           if (sendQueueRef.current.length > 0 || isProcessingQueueRef.current) {
             return;
           }
-          chatService.getMessages(currentConvId, currentUser.id).then((freshMsgs) => {
+          chatService.getMessages(currentConvId, currentUser.id, true).then((freshMsgs) => {
             if (freshMsgs && Array.isArray(freshMsgs)) {
               const freshFiltered = freshMsgs.filter((m) => !isDeletedMsg(m));
               setActiveMessages((prev) => {
@@ -1913,7 +1909,7 @@ export default function ChatDrawer({ onNavigate }) {
             const norm = normalizeError(err, 'chat');
             setMessagesLoadError(norm.message || "Couldn't load message history. Tap Retry.");
           });
-        }, 90000);
+        }, 15000);
       }
 
       return () => {
