@@ -276,7 +276,7 @@ export const featureService = {
 
       if (error) return { success: false, error: error.message || 'Could not send meetup invite.' };
       const normalized = this.normalizeMeetupRow(data);
-      this.broadcastMeetupSync(conversationId, normalized);
+      this.broadcastMeetupSync(conversationId, normalized, verifiedUserId);
       return { success: true, data: normalized };
     } catch (err) {
       return { success: false, error: err?.message || 'Could not send meetup invite.' };
@@ -322,7 +322,7 @@ export const featureService = {
       }
       if (error) return { success: false, error: error.message || 'Could not accept meetup.' };
       const normalized = this.normalizeMeetupRow(data);
-      this.broadcastMeetupSync(conversationId, normalized);
+      this.broadcastMeetupSync(conversationId, normalized, verifiedUserId);
       return { success: true, data: normalized };
     } catch (err) {
       return { success: false, error: err?.message || 'Could not accept meetup.' };
@@ -349,7 +349,7 @@ export const featureService = {
       if (error) return { success: false, error: error.message || 'Could not decline meetup.' };
       if (!data) return { success: false, error: 'Meetup invite not found.' };
       const normalized = this.normalizeMeetupRow(data);
-      this.broadcastMeetupSync(conversationId, normalized);
+      this.broadcastMeetupSync(conversationId, normalized, verifiedUserId);
       return { success: true, data: normalized };
     } catch (err) {
       return { success: false, error: err?.message || 'Could not decline meetup.' };
@@ -376,16 +376,21 @@ export const featureService = {
       if (error) return { success: false, error: error.message || 'Could not cancel meetup.' };
       if (!data) return { success: false, error: 'Meetup not found.' };
       const normalized = this.normalizeMeetupRow(data);
-      this.broadcastMeetupSync(conversationId, normalized);
+      this.broadcastMeetupSync(conversationId, normalized, verifiedUserId);
       return { success: true, data: normalized };
     } catch (err) {
       return { success: false, error: err?.message || 'Could not cancel meetup.' };
     }
   },
 
-  broadcastMeetupSync(conversationId, meetup) {
+  broadcastMeetupSync(conversationId, meetup, actorId = null) {
     if (!conversationId) return;
-    const payload = { type: 'MEETUP_UPDATED', conversationId: String(conversationId), meetup: meetup || null };
+    const payload = {
+      type: 'MEETUP_UPDATED',
+      conversationId: String(conversationId),
+      meetup: meetup || null,
+      actorId: actorId ? String(actorId) : null,
+    };
     try {
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('srmart_chat_sync', { detail: payload }));
@@ -405,6 +410,33 @@ export const featureService = {
           ch.send({ type: 'broadcast', event: 'meetup_updated', payload }).catch(() => { });
         } else if (typeof ch?.httpSend === 'function') {
           ch.httpSend('meetup_updated', payload).catch(() => { });
+        }
+
+        // Notify recipient's private inbox channel so unread badge & inbox card update live
+        if (actorId && isUUID(String(conversationId))) {
+          supabase
+            .from('conversations')
+            .select('buyer_id, seller_id')
+            .eq('id', conversationId)
+            .maybeSingle()
+            .then(({ data: convRow }) => {
+              if (!convRow) return;
+              const actorLower = String(actorId).toLowerCase();
+              const targets = [convRow.buyer_id, convRow.seller_id]
+                .filter((id) => id && String(id).toLowerCase() !== actorLower);
+              targets.forEach((uid) => {
+                const inboxName = `user_inbox_${uid}`;
+                const curAll = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+                const inboxCh = curAll.find((c) => c.topic === `realtime:${inboxName}` || c.topic === inboxName)
+                  || supabase.channel(inboxName, { config: { private: true, broadcast: { self: false } } });
+                if (inboxCh?.state === 'joined' || inboxCh?.state === 'subscribed') {
+                  inboxCh.send({ type: 'broadcast', event: 'meetup_updated', payload }).catch(() => { });
+                } else if (typeof inboxCh?.httpSend === 'function') {
+                  inboxCh.httpSend('meetup_updated', payload).catch(() => { });
+                }
+              });
+            })
+            .catch(() => { });
         }
       }
     } catch { }

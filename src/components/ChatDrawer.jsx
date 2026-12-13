@@ -5136,7 +5136,12 @@ export default function ChatDrawer({ onNavigate }) {
                                     setShowAttachMenu(false);
                                     const activeStatus = String(activeMeetup?.status || '').toLowerCase();
                                     if (activeMeetup && (activeStatus === 'pending' || activeStatus === 'proposed' || activeStatus === 'confirmed')) {
-                                      showToast('Cancel or decline the current meetup first.');
+                                      isProgrammaticScrollRef.current = true;
+                                      requestAnimationFrame(() => {
+                                        meetupCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 500);
+                                      });
+                                      showToast('Respond to or cancel the current meetup first.');
                                       return;
                                     }
                                     setIsMeetupModalOpen(true);

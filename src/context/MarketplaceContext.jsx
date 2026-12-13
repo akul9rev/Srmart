@@ -4944,6 +4944,68 @@ export function MarketplaceProvider({ children }) {
           )
           .on(
             'broadcast',
+            { event: 'meetup_updated' },
+            (payload) => {
+              const p = payload?.payload || payload;
+              const targetConvId = String(p?.conversationId || '');
+              const meetup = p?.meetup || null;
+              const actorId = p?.actorId ? String(p.actorId) : null;
+              const myId = currentUser?.id ? String(currentUser.id) : null;
+              if (!targetConvId || !meetup) return;
+              if (myId && actorId && actorId.toLowerCase() === myId.toLowerCase()) return;
+
+              const status = String(meetup.status || 'pending').toLowerCase();
+              const priceStr = `₹${Number(meetup.agreed_price || 0).toLocaleString('en-IN')}`;
+              const snippet = status === 'confirmed'
+                ? `✓ Meetup confirmed · ${priceStr}`
+                : status === 'declined'
+                  ? 'Meetup declined'
+                  : status === 'cancelled'
+                    ? 'Meetup cancelled'
+                    : `📍 Meetup invite · ${priceStr}`;
+
+              const isActivelyOpen = isViewingConversation(targetConvId);
+              if (!isActivelyOpen) {
+                chatService.clearLastReadTimestamp(targetConvId, myId);
+                const notifKey = `notif-meetup-${targetConvId}-${meetup.updated_at || Date.now()}`;
+                notifyIncomingChat(targetConvId, notifKey, {
+                  title: status === 'confirmed' ? 'Meetup confirmed' : status === 'declined' ? 'Meetup declined' : status === 'cancelled' ? 'Meetup cancelled' : 'Meetup invite',
+                  body: snippet,
+                });
+                setNotifications((prev) => [
+                  {
+                    id: notifKey,
+                    type: 'chat',
+                    conversationId: targetConvId,
+                    title: 'Meetup Update',
+                    body: snippet,
+                    created_at: meetup.updated_at || new Date().toISOString(),
+                    read: false,
+                  },
+                  ...prev.filter((n) => n.id !== notifKey),
+                ]);
+
+                setConversations((prev) => {
+                  const idx = prev.findIndex((c) => String(c.id) === targetConvId);
+                  if (idx < 0) return prev;
+                  const updated = [...prev];
+                  const conv = updated[idx];
+                  updated[idx] = {
+                    ...conv,
+                    lastMessage: snippet,
+                    lastTime: 'Just now',
+                    lastMessageAt: meetup.updated_at || new Date().toISOString(),
+                    unread: true,
+                    unreadCount: Math.max(1, Number(conv.unreadCount || 0) + 1),
+                  };
+                  const [moved] = updated.splice(idx, 1);
+                  return [moved, ...updated];
+                });
+              }
+            }
+          )
+          .on(
+            'broadcast',
             { event: 'profile_updated' },
             (payload) => {
               const p = payload?.payload || payload;
