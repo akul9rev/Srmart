@@ -862,22 +862,10 @@ export function MarketplaceProvider({ children }) {
           setActiveConversationId(cid);
         }
       } else if (event.data?.type === 'INCOMING_PUSH_FOR_IN_APP_ALERT') {
+        // Refresh conversations in background so badge stays synced without showing a toast banner
         const cid = event.data.conversationId ? String(event.data.conversationId) : '';
-        if (cid && !isViewingConversation(cid)) {
-          const now = Date.now();
-          const last = lastChatToastRef.current;
-          if (!(last.convId === cid && now - last.at < 1500)) {
-            lastChatToastRef.current = { convId: cid, at: now };
-            showToast({
-              type: 'info',
-              title: event.data.title || 'New message',
-              message: event.data.body || 'Tap to view chat',
-              onClick: () => {
-                setActiveConversationId(cid);
-                setIsChatDrawerOpen(true);
-              },
-            });
-          }
+        if (cid && !isViewingConversation(cid) && typeof refreshConvsDebouncedRef.current === 'function') {
+          refreshConvsDebouncedRef.current(true);
         }
       } else if (event.data?.type === 'LISTING_STATUS_UPDATED_FROM_PUSH') {
         const lid = event.data.listingId ? String(event.data.listingId).toLowerCase() : '';
