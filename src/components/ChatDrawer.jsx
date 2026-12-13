@@ -895,7 +895,7 @@ export default function ChatDrawer({ onNavigate }) {
       // Identify the latest incoming message we are marking as read
       const incomingMsgs = (activeMessages || []).filter((m) => !checkIsMe(m));
       const unreadIncoming = incomingMsgs.filter((m) => !m.read);
-      if (unreadIncoming.length === 0 && !upToMsgId) {
+      if (unreadIncoming.length === 0 && !upToMsgId && !currentConv?.unread && !(Number(currentConv?.unreadCount) > 0)) {
         return; // Nothing unread to mark as read!
       }
       const targetIncoming = unreadIncoming[unreadIncoming.length - 1] || incomingMsgs[incomingMsgs.length - 1];
@@ -1364,6 +1364,10 @@ export default function ChatDrawer({ onNavigate }) {
       activeMessages.length > lastScrolledCountRef.current ||
       (Boolean(activeMeetup?.id) && lastSettledMeetupIdRef.current !== activeMeetup?.id);
 
+    const isAlreadyScrolledUpInConv =
+      scrolledForConvIdRef.current === currentConvId &&
+      el.scrollHeight - el.scrollTop - el.clientHeight >= 140;
+
     // Pre-position scrollbar synchronously BEFORE paint so there is zero jump from top (scrollTop=0)
     const isUnreadAlignWindow = !scrolledToUnreadRef.current || Date.now() < unreadAlignUntilRef.current;
     if (hasUnreadDivider && !userScrolledRef.current && isUnreadAlignWindow) {
@@ -1374,7 +1378,7 @@ export default function ChatDrawer({ onNavigate }) {
         el.scrollTop = scrollTarget;
         setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
       }
-    } else if (!hasUnreadDivider && !isPendingUnreadResolution && needsInitialOrHydratedBottomScroll && !userScrolledRef.current) {
+    } else if (!hasUnreadDivider && !isPendingUnreadResolution && needsInitialOrHydratedBottomScroll && !userScrolledRef.current && !isAlreadyScrolledUpInConv) {
       isProgrammaticScrollRef.current = true;
       el.scrollTop = el.scrollHeight;
       setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
@@ -1495,10 +1499,15 @@ export default function ChatDrawer({ onNavigate }) {
         };
       }
     } else if (!hasUnreadDivider && !isPendingUnreadResolution) {
+      const isAlreadyScrolledUpInConv =
+        scrolledForConvIdRef.current === currentConvId &&
+        el.scrollHeight - el.scrollTop - el.clientHeight >= 140;
       const needsInitialOrHydratedBottomScroll =
-        scrolledForConvIdRef.current !== currentConvId ||
-        activeMessages.length > lastScrolledCountRef.current ||
-        (Boolean(activeMeetup?.id) && lastSettledMeetupIdRef.current !== activeMeetup?.id);
+        !isAlreadyScrolledUpInConv && (
+          scrolledForConvIdRef.current !== currentConvId ||
+          activeMessages.length > lastScrolledCountRef.current ||
+          (Boolean(activeMeetup?.id) && lastSettledMeetupIdRef.current !== activeMeetup?.id)
+        );
       if (needsInitialOrHydratedBottomScroll) {
         let progTimer = null;
         const pinBottom = () => {
@@ -1543,22 +1552,35 @@ export default function ChatDrawer({ onNavigate }) {
         });
         setShowScrollBottomBtn(false);
       } else {
-        // Incoming message from other user: only auto-scroll if user is already near bottom and not in unread reading mode
+        // Incoming message from other user: only auto-scroll if user is genuinely at the bottom and not scrolled up
         const el = messagesContainerRef.current;
-        const isNearBottom = el && el.scrollHeight - el.scrollTop - el.clientHeight < 250;
-        if (!newMessagesDividerId && isNearBottom) {
+        const isNearBottom = el && el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+        if (!userScrolledRef.current && !newMessagesDividerId && isNearBottom) {
           requestAnimationFrame(() => {
             scrollToBottom('smooth');
           });
           setShowScrollBottomBtn(false);
         } else {
-          // If scrolled up reading history, trigger arrow notification button immediately!
+          // If scrolled up reading history, keep scroll position locked and show jump button
           setShowScrollBottomBtn(true);
         }
       }
     }
     prevMsgCountRef.current = activeMessages.length;
   }, [activeMessages.length, currentConvId]);
+
+  const flushReadIfAtBottom = () => {
+    if (!currentConvId || !isChatDrawerOpen) return;
+    const el = messagesContainerRef.current;
+    const isAtBottomNow = el ? (el.scrollHeight - el.scrollTop - el.clientHeight < 140) : !userScrolledRef.current;
+    if (!isAtBottomNow) return;
+    const hasUnread =
+      (activeMessages || []).some((m) => !checkIsMe(m) && !m.read) ||
+      Boolean(currentConv?.unread || Number(currentConv?.unreadCount) > 0);
+    if (hasUnread) {
+      safeMarkConversationAsRead(currentConvId);
+    }
+  };
 
   const handleContainerScroll = () => {
     const el = messagesContainerRef.current;
@@ -1588,10 +1610,7 @@ export default function ChatDrawer({ onNavigate }) {
       }
       const isTabActive = typeof document === 'undefined' || document.visibilityState === 'visible';
       if (isTabActive) {
-        const hasUnread = (activeMessages || []).some((m) => !checkIsMe(m) && !m.read);
-        if (hasUnread) {
-          safeMarkConversationAsRead(currentConvId);
-        }
+        flushReadIfAtBottom();
       }
     }
   };
@@ -3783,6 +3802,7 @@ export default function ChatDrawer({ onNavigate }) {
     if (isCurrentConvUnsent && currentConvId) {
       setConversations((prev) => prev.filter((c) => String(c.id) !== String(currentConvId)));
     }
+    flushReadIfAtBottom();
     setIsCurrentConvUnsent(false);
     resetConversationViewState(currentConvId);
     setActiveMenuMsgId(null);
@@ -3792,6 +3812,7 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleClose = () => {
+    flushReadIfAtBottom();
     try {
       sessionStorage.removeItem('srmart_chat_open');
       sessionStorage.removeItem('srmart_active_conv_id');
