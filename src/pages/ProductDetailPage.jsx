@@ -1974,11 +1974,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                       <span>
                         {activeBoost.tier === 'urgent'
                           ? 'Urgent'
-                          : activeBoost.tier === 'spotlight_ext'
-                            ? 'Spotlight Extended'
-                            : isSpot
-                              ? 'Spotlight'
-                              : 'Boosted'}
+                          : isSpot
+                            ? 'Spotlight'
+                            : 'Boosted'}
                       </span>
                     </span>
                   );
