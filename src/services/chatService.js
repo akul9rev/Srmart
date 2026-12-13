@@ -2310,7 +2310,8 @@ export const chatService = {
         }
 
         // If not found by direct ID (e.g. clientTempId passed), resolve by conversation & sender
-        if (convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
+        const hasResolvedUuid = Array.from(idsToDelete).some((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
+        if (!hasResolvedUuid && convId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId))) {
           try {
             const { data: convMsgs } = await supabase
               .from('messages')
@@ -2460,7 +2461,25 @@ export const chatService = {
         if (firstUuidExclude) {
           remQuery = remQuery.neq('id', firstUuidExclude);
         }
-        const { data: remainingRows } = await remQuery;
+        let cntQuery = null;
+        if (recipientId) {
+          cntQuery = supabase
+            .from('messages')
+            .select('id', { count: 'exact', head: true })
+            .eq('conversation_id', convId)
+            .eq('read', false)
+            .neq('sender_id', recipientId)
+            .neq('text', '[UNSENT]')
+            .not('text', 'like', '[UNSENT]%');
+          if (firstUuidExclude) {
+            cntQuery = cntQuery.neq('id', firstUuidExclude);
+          }
+        }
+        const [remRes, cntRes] = await Promise.all([
+          remQuery,
+          cntQuery ? cntQuery.catch(() => ({ count: null })) : Promise.resolve({ count: null }),
+        ]);
+        const remainingRows = remRes?.data;
 
         const remaining = (remainingRows || []).filter((m) => !excludedIds.has(String(m.id)) && !this.getUnsentMessageIds().has(String(m.id)));
         if (remaining.length > 0) {
@@ -2472,25 +2491,10 @@ export const chatService = {
           newLastTime = remaining[0].created_at;
 
           if (recipientId) {
-            try {
-              let cntQuery = supabase
-                .from('messages')
-                .select('id', { count: 'exact', head: true })
-                .eq('conversation_id', convId)
-                .eq('read', false)
-                .neq('sender_id', recipientId)
-                .neq('text', '[UNSENT]')
-                .not('text', 'like', '[UNSENT]%');
-              if (firstUuidExclude) {
-                cntQuery = cntQuery.neq('id', firstUuidExclude);
-              }
-              const { count } = await cntQuery;
-              if (typeof count === 'number' && excludedIds.size <= 1) {
-                recipientUnreadCount = count;
-              } else {
-                recipientUnreadCount = remaining.filter((m) => !m.read && String(m.sender_id) !== String(recipientId)).length;
-              }
-            } catch (cntErr) {
+            const count = cntRes?.count;
+            if (typeof count === 'number' && excludedIds.size <= 1) {
+              recipientUnreadCount = count;
+            } else {
               recipientUnreadCount = remaining.filter((m) => !m.read && String(m.sender_id) !== String(recipientId)).length;
             }
           }

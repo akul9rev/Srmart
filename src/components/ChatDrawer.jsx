@@ -1230,6 +1230,15 @@ export default function ChatDrawer({ onNavigate }) {
   // Reliable bottom scroll: directly scrolls container without dual-engine fighting
   const scrollToBottom = (behavior = 'auto') => {
     const el = messagesContainerRef.current;
+    isProgrammaticScrollRef.current = true;
+    userScrolledRef.current = false;
+    if (currentConvId) {
+      try {
+        const snapshot = { atBottom: true, scrollTop: el ? el.scrollHeight : 0, distFromBottom: 0 };
+        sessionStorage.setItem(`srmart_chat_scroll_${currentConvId}`, JSON.stringify(snapshot));
+        reloadScrollTargetRef.current = { convId: String(currentConvId), state: snapshot };
+      } catch { }
+    }
     if (el) {
       if (behavior === 'smooth') {
         el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
@@ -1241,6 +1250,7 @@ export default function ChatDrawer({ onNavigate }) {
         messagesEndRef.current?.scrollIntoView({ behavior, block: 'end' });
       } catch { }
     }
+    setTimeout(() => { isProgrammaticScrollRef.current = false; }, behavior === 'smooth' ? 500 : 150);
   };
 
   const firstUnreadIdx = (() => {
@@ -1330,7 +1340,7 @@ export default function ChatDrawer({ onNavigate }) {
       activeMessages.length > lastScrolledCountRef.current;
 
     // Pre-position scrollbar synchronously BEFORE paint so there is zero jump from top (scrollTop=0)
-    if (hasUnread && !userScrolledRef.current) {
+    if (hasUnread && !userScrolledRef.current && !scrolledToUnreadRef.current) {
       const target = firstUnreadRef.current || document.getElementById('first-unread-marker') || document.getElementById('first-unread-message');
       if (target) {
         const containerRect = el.getBoundingClientRect();
@@ -1374,7 +1384,7 @@ export default function ChatDrawer({ onNavigate }) {
     if (!el) return;
 
     if (savedScroll && typeof savedScroll.atBottom === 'boolean') {
-      if (activeMessages.length > lastScrolledCountRef.current || scrolledForConvIdRef.current !== currentConvId || Boolean(activeMeetup)) {
+      if (activeMessages.length > lastScrolledCountRef.current || scrolledForConvIdRef.current !== currentConvId) {
         isProgrammaticScrollRef.current = true;
         const applySavedScroll = () => {
           const container = messagesContainerRef.current;
@@ -1401,7 +1411,7 @@ export default function ChatDrawer({ onNavigate }) {
 
     if (userScrolledRef.current) return;
 
-    if (hasUnread) {
+    if (hasUnread && !scrolledToUnreadRef.current) {
       let progTimer = null;
       const alignUnreadTarget = () => {
         const container = messagesContainerRef.current;
@@ -1515,6 +1525,12 @@ export default function ChatDrawer({ onNavigate }) {
     setShowScrollBottomBtn(!isNearBottom);
 
     if (isNearBottom && isChatDrawerOpen && currentConvId) {
+      if (scrolledToUnreadRef.current) {
+        initialUnreadRef.current = false;
+        initialUnreadCountRef.current = 0;
+        firstUnreadMsgIdRef.current = null;
+        unreadSessionRef.current = { convId: String(currentConvId), unreadCount: 0, initialUnread: false };
+      }
       const isTabActive = typeof document === 'undefined' || document.visibilityState === 'visible';
       if (isTabActive) {
         const hasUnread = (activeMessages || []).some((m) => !checkIsMe(m) && !m.read);
@@ -1540,6 +1556,12 @@ export default function ChatDrawer({ onNavigate }) {
     }
     scrollToBottom('smooth');
     setShowScrollBottomBtn(false);
+    if (currentConvId) {
+      initialUnreadRef.current = false;
+      initialUnreadCountRef.current = 0;
+      firstUnreadMsgIdRef.current = null;
+      unreadSessionRef.current = { convId: String(currentConvId), unreadCount: 0, initialUnread: false };
+    }
     if (isChatDrawerOpen && currentConvId) {
       safeMarkConversationAsRead(currentConvId);
     }
