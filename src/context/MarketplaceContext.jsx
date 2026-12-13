@@ -6900,9 +6900,8 @@ export function MarketplaceProvider({ children }) {
             evictEdgeListingCache([savedListing.id, savedListing.slug]).catch(() => { });
             if (
               updatedFields.price !== undefined &&
-              previousPriceNum !== null &&
-              Number.isFinite(previousPriceNum) &&
-              Number(savedListing.price) < previousPriceNum
+              (previousPriceNum === null ||
+                (Number.isFinite(previousPriceNum) && Number(savedListing.price) < previousPriceNum))
             ) {
               featureService.triggerPriceDropPush(savedListing.id).catch(() => { });
             }

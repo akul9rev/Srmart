@@ -92,7 +92,7 @@ export async function onRequestPost(context) {
     const batchUserIds = targetUserIds.slice(0, USER_BATCH_SIZE);
     const hasMore = targetUserIds.length > USER_BATCH_SIZE;
     const subsRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/push_subscriptions?select=id,user_id,endpoint,p256dh,auth&user_id=in.(${encodeURIComponent(batchUserIds.join(','))})&order=id.asc&limit=250`,
+      `${supabaseHost}/rest/v1/push_subscriptions?select=id,user_id,endpoint,p256dh,auth&user_id=in.(${batchUserIds.map((id) => encodeURIComponent(id)).join(',')})&order=id.asc&limit=250`,
       {
         method: 'GET',
         headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
