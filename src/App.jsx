@@ -23,7 +23,7 @@ const lazyWithRetry = (importer) =>
             sessionStorage.setItem('srmart_chunk_reloaded', '1');
             window.location.reload();
           }
-        } catch {}
+        } catch { }
       }
       throw err;
     }
@@ -133,7 +133,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
           }
         }
       }
-    } catch {}
+    } catch { }
     return '/';
   };
 
@@ -142,7 +142,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       const safeReturn = getSafeReturnPath();
       try {
         sessionStorage.removeItem('authRedirectUrl');
-      } catch (e) {}
+      } catch (e) { }
       navigate(safeReturn, { replace: true });
     }
   }, [currentUser, isAuthRoute, isRecovery, navigate]);
@@ -151,8 +151,8 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   useEffect(() => {
     if (typeof navigator !== 'undefined' && navigator.onLine && 'serviceWorker' in navigator && import.meta.env.PROD) {
       navigator.serviceWorker.ready.then((reg) => {
-        reg.update().catch(() => {});
-      }).catch(() => {});
+        reg.update().catch(() => { });
+      }).catch(() => { });
     }
   }, [currentPath]);
 
@@ -160,14 +160,14 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   useEffect(() => {
     try {
       sessionStorage.removeItem('srmart_chunk_reloaded');
-    } catch {}
+    } catch { }
     if (typeof window === 'undefined' || navigator.onLine === false) return undefined;
     const warm = () => {
-      routeImporters.browse().catch(() => {});
-      routeImporters.chatDrawer().catch(() => {});
+      routeImporters.browse().catch(() => { });
+      routeImporters.chatDrawer().catch(() => { });
     };
     if (window.location.search.includes('openChat=')) {
-      routeImporters.chatDrawer().catch(() => {});
+      routeImporters.chatDrawer().catch(() => { });
     }
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(warm, { timeout: 2500 });
@@ -233,7 +233,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
           if (timer) clearTimeout(timer);
         };
       }
-    } catch {}
+    } catch { }
   }, [cleanPath, isAuthRoute]);
 
   const isAuthPage = isAuthRoute && (!currentUser || isRecovery);
@@ -339,7 +339,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       </main>
       {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
       {!isAuthPage && (
-        <ErrorBoundary>
+        <ErrorBoundary floatingWidget>
           <Suspense fallback={null}>
             <ChatDrawer onNavigate={navigate} />
           </Suspense>
@@ -384,7 +384,7 @@ export default function App() {
         try {
           sessionStorage.setItem('srmart_initial_open_page', full);
           sessionStorage.setItem('srmart_auth_entry_path', full);
-        } catch {}
+        } catch { }
       }
       const urlParams = new URLSearchParams(search);
       const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
@@ -408,12 +408,12 @@ export default function App() {
 
         const expMsg = isRecoveryContext
           ? (isOtpExp
-              ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
-              : 'This password reset link has already been used or is expired. Please sign in or request a new one.')
+            ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
+            : 'This password reset link has already been used or is expired. Please sign in or request a new one.')
           : (hashParams.get('error_description') || urlParams.get('error_description') || 'Authentication was cancelled or failed. Please try again.');
         try {
           sessionStorage.setItem('srmart_login_flash_error', expMsg);
-        } catch (e) {}
+        } catch (e) { }
         if (typeof window !== 'undefined' && window.history?.replaceState) {
           window.history.replaceState(null, '', '/login');
         }
@@ -423,7 +423,7 @@ export default function App() {
       if (isRecoveryRequested) {
         try {
           sessionStorage.removeItem('srmart_has_exited_set_password');
-        } catch (e) {}
+        } catch (e) { }
         return '/login?type=recovery';
       }
       return full;
@@ -461,7 +461,7 @@ export default function App() {
       if (activeRecovery) {
         try {
           sessionStorage.setItem('srmart_has_exited_set_password', 'true');
-        } catch (e) {}
+        } catch (e) { }
         sessionStorage.removeItem('isPasswordRecovery');
         sessionStorage.removeItem('isRecoveryTabOwner');
         sessionStorage.removeItem('recoveryEmail');
@@ -469,7 +469,7 @@ export default function App() {
         localStorage.removeItem('srmart_active_recovery_token');
         localStorage.removeItem('srmart_active_recovery_session');
         localStorage.removeItem('srmart_auth_session');
-        try { supabase.auth.signOut({ scope: 'local' }); } catch (e) {}
+        try { supabase.auth.signOut({ scope: 'local' }); } catch (e) { }
       }
     }
 
@@ -487,7 +487,7 @@ export default function App() {
       const exited = currentPathRef.current || window.location.pathname || '';
       try {
         sessionStorage.setItem('srmart_last_exited_path', exited);
-      } catch {}
+      } catch { }
       const nextPath = (window.location.pathname + window.location.search) || '/';
       const cleanNext = nextPath.split('?')[0];
 
@@ -534,7 +534,7 @@ export default function App() {
           sessionStorage.removeItem('srmart_login_flash_error');
           localStorage.removeItem('srmart_active_recovery_token');
           localStorage.removeItem('srmart_active_recovery_session');
-        } catch (e) {}
+        } catch (e) { }
         window.history.replaceState(null, '', '/login');
         setCurrentPath('/login');
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -632,7 +632,7 @@ export default function App() {
         sessionStorage.setItem('srmart_scroll_/myspace', currentY);
         sessionStorage.setItem('srmart_myspace_scroll_pos', currentY);
       }
-    } catch {}
+    } catch { }
 
     if (!isReturningToPreserved && !isNavigatingToItem) {
       try {
@@ -649,7 +649,7 @@ export default function App() {
           sessionStorage.removeItem('srmart_myspace_scroll_pos');
           sessionStorage.removeItem('srmart_scroll_/myspace');
         }
-      } catch {}
+      } catch { }
     }
 
     const effectiveReplace = shouldReplace || (isCurrentAuth && isTargetAuth);
@@ -679,7 +679,7 @@ export default function App() {
         sessionStorage.removeItem(`srmart_scroll_${targetClean}`);
         sessionStorage.removeItem('srmart_scroll_/login');
         sessionStorage.removeItem('srmart_scroll_/register');
-      } catch {}
+      } catch { }
     }
 
     if (effectiveReplace) {
@@ -705,7 +705,7 @@ export default function App() {
       let rawSlug = rawCleanPath.replace(/^\/product\//i, '').replace(/\/+$/, '');
       try {
         rawSlug = decodeURIComponent(rawSlug);
-      } catch (e) {}
+      } catch (e) { }
       if (!rawSlug) {
         return <BrowsePage onNavigate={navigate} />;
       }
@@ -774,14 +774,14 @@ export default function App() {
     if (normalizedCleanPath === '/product') {
       try {
         window.history.replaceState(null, '', '/browse');
-      } catch (e) {}
+      } catch (e) { }
       setCurrentPath('/browse');
       return;
     }
     if (!normalizedCleanPath.startsWith('/product/') && !knownRoutes.has(normalizedCleanPath)) {
       try {
         window.history.replaceState(null, '', '/');
-      } catch (e) {}
+      } catch (e) { }
       setCurrentPath('/');
     }
   }, [normalizedCleanPath]);

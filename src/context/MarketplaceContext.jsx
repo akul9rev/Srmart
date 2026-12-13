@@ -1985,11 +1985,13 @@ export function MarketplaceProvider({ children }) {
                       return true;
                     });
 
+                    const isActivelyOpen = isViewingConversation(String(conv.id));
                     if (!hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
-                      return null; // Totally remove from inbox
+                      if (!isActivelyOpen) {
+                        return null; // Totally remove from inbox when not currently viewing
+                      }
                     }
 
-                    const isActivelyOpen = isViewingConversation(String(conv.id));
                     const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                     let finalUnreadCount = 0;
                     if (isActivelyOpen || !hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
@@ -4719,11 +4721,13 @@ export function MarketplaceProvider({ children }) {
                         return true;
                       });
 
+                      const isActivelyOpen = isViewingConversation(String(conv.id));
                       if (!hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {
-                        return null; // Totally remove from inbox
+                        if (!isActivelyOpen) {
+                          return null; // Totally remove from inbox when not currently viewing
+                        }
                       }
 
-                      const isActivelyOpen = isViewingConversation(String(conv.id));
                       const prevCount = Number(conv.unreadCount || (conv.unread ? 1 : 0));
                       let finalUnreadCount = 0;
                       if (isActivelyOpen || !hasRemaining || (!newLastMsg && updatedMsgs.length === 0)) {

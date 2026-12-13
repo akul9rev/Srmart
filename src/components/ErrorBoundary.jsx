@@ -98,6 +98,20 @@ export class ErrorBoundary extends React.Component {
 
   render() {
     if (this.state.hasError) {
+      if (this.props.floatingWidget) {
+        return (
+          <button
+            type="button"
+            onClick={() => this.setState({ hasError: false, error: null })}
+            title="Chat encountered an error — tap to reopen"
+            aria-label="Reopen messages"
+            className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-full bg-[#0f110d] text-white border border-red-400/50 shadow-2xl text-xs font-medium flex items-center gap-2 hover:border-[#70D100] cursor-pointer"
+          >
+            <span className="w-2 h-2 rounded-full bg-red-400" />
+            <span>Reload Chat</span>
+          </button>
+        );
+      }
       return (
         <div className="min-h-screen bg-off-white flex items-center justify-center p-4">
           <div className="bg-[#0f110d] text-white border border-white/15 rounded-[24px] p-6 sm:p-8 max-w-md w-full shadow-2xl text-center space-y-4 animate-fadeIn">
