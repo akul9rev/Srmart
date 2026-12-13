@@ -1213,9 +1213,15 @@ export default function ChatDrawer({ onNavigate }) {
     return -1;
   })();
 
+  const lastScrolledCountRef = useRef(0);
+
   // Synchronous pre-paint scroll positioning: eliminate abrupt visual jumping from top
   useLayoutEffect(() => {
     if (!currentConvId || !isChatDrawerOpen) return;
+    if (scrolledForConvIdRef.current !== currentConvId) {
+      lastScrolledCountRef.current = 0;
+    }
+    if (activeMessages.length === 0 && !activeMeetup) return;
     const el = messagesContainerRef.current;
     if (!el) return;
 
@@ -1228,18 +1234,23 @@ export default function ChatDrawer({ onNavigate }) {
       (unreadSessionRef.current.convId === String(currentConvId) && unreadSessionRef.current.initialUnread)
     );
 
+    const needsInitialOrHydratedBottomScroll =
+      scrolledForConvIdRef.current !== currentConvId ||
+      (lastScrolledCountRef.current <= 2 && activeMessages.length > lastScrolledCountRef.current);
+
     // If chat has no unread messages, pre-position scrollbar directly at the bottom before paint!
-    if (!hasUnread && scrolledForConvIdRef.current !== currentConvId && !userScrolledRef.current) {
+    if (!hasUnread && needsInitialOrHydratedBottomScroll && !userScrolledRef.current) {
       isProgrammaticScrollRef.current = true;
       el.scrollTop = el.scrollHeight;
       scrolledForConvIdRef.current = currentConvId;
+      lastScrolledCountRef.current = activeMessages.length;
       setTimeout(() => { isProgrammaticScrollRef.current = false; }, 60);
     }
-  }, [currentConvId, isChatDrawerOpen, activeMessages.length]);
+  }, [currentConvId, isChatDrawerOpen, activeMessages.length, activeMeetup?.id]);
 
   // Clean settling effect when conversation or unread state mounts
   useEffect(() => {
-    if (!currentConvId || !isChatDrawerOpen || activeMessages.length === 0) return;
+    if (!currentConvId || !isChatDrawerOpen || (activeMessages.length === 0 && !activeMeetup)) return;
 
     const hasUnread = Boolean(
       initialUnreadRef.current ||
@@ -1266,17 +1277,27 @@ export default function ChatDrawer({ onNavigate }) {
         setTimeout(() => { isProgrammaticScrollRef.current = false; }, 60);
         scrolledToUnreadRef.current = true;
         scrolledForConvIdRef.current = currentConvId;
+        lastScrolledCountRef.current = activeMessages.length;
       }
     } else {
-      // Ensure bottom positioning if layout shifts or images loaded
-      if (scrolledForConvIdRef.current !== currentConvId) {
+      const needsInitialOrHydratedBottomScroll =
+        scrolledForConvIdRef.current !== currentConvId ||
+        (lastScrolledCountRef.current <= 2 && activeMessages.length > lastScrolledCountRef.current) ||
+        Boolean(activeMeetup);
+      if (needsInitialOrHydratedBottomScroll) {
         isProgrammaticScrollRef.current = true;
         el.scrollTop = el.scrollHeight;
+        requestAnimationFrame(() => {
+          if (!userScrolledRef.current && messagesContainerRef.current) {
+            messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+          }
+        });
         scrolledForConvIdRef.current = currentConvId;
+        lastScrolledCountRef.current = activeMessages.length;
         setTimeout(() => { isProgrammaticScrollRef.current = false; }, 60);
       }
     }
-  }, [currentConvId, isChatDrawerOpen, activeMessages.length, firstUnreadIdx, newMessagesDividerId]);
+  }, [currentConvId, isChatDrawerOpen, activeMessages.length, firstUnreadIdx, newMessagesDividerId, activeMeetup?.id]);
 
   // Buttery-smooth, uninterrupted scroll when sending a new message or when at bottom and new message arrives
   useEffect(() => {
