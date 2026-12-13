@@ -3303,6 +3303,7 @@ export default function ChatDrawer({ onNavigate }) {
                 ...c,
                 lastMessage: newSnippet,
                 lastTime: newTime,
+                lastMessageAt: lastMsg ? (lastMsg.createdAt || c.lastMessageAt) : (activeMeetup?.updated_at || null),
                 messages: remaining,
                 unread: unreadMsgs.length > 0,
                 unreadCount: unreadMsgs.length,
@@ -5570,7 +5571,7 @@ export default function ChatDrawer({ onNavigate }) {
 
                           const unsentIds = chatService.getUnsentMessageIds();
                           const validMsgs = (conv.messages || []).filter(
-                            (m) => m && !unsentIds.has(String(m.id)) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
+                            (m) => m && !unsentIds.has(String(m.id)) && (!m.clientMsgId || !unsentIds.has(String(m.clientMsgId))) && m.text !== '[UNSENT]' && !m.text?.startsWith?.('[UNSENT]')
                           );
                           const sortedMsgs = [...validMsgs].sort(
                             (a, b) => getMsgTimeMs(a) - getMsgTimeMs(b)

@@ -1117,7 +1117,7 @@ export function MarketplaceProvider({ children }) {
           const cleanExistingMsgs = (existing.messages || []).filter(isMsgValid);
           const serverMsgs = (fresh.messages || []).filter(isMsgValid);
           const pendingLocal = cleanExistingMsgs.filter(
-            (m) => m && m.id && (String(m.id).startsWith('msg-') || m.clientMsgId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(m.id)))
+            (m) => m && m.id && (String(m.id).startsWith('msg-') || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(m.id)))
           );
           let mergedMsgs = cleanExistingMsgs;
           if (serverMsgs.length > 0 || pendingLocal.length > 0) {
@@ -4552,6 +4552,7 @@ export function MarketplaceProvider({ children }) {
                           ...conv,
                           messages: normalizedRemaining,
                           lastMessage: snippet || (remaining.length === 0 ? (nextUnreadCount > 0 ? conv.lastMessage : '') : conv.lastMessage),
+                          lastMessageAt: last ? (last.createdAt || last.created_at || conv.lastMessageAt) : null,
                           unread: nextUnreadCount > 0,
                           unreadCount: nextUnreadCount,
                         };
@@ -4828,6 +4829,7 @@ export function MarketplaceProvider({ children }) {
                         ...conv,
                         lastMessage: snippet,
                         lastTime: formattedTime,
+                        lastMessageAt: newLastTime || (finalMsgs.length > 0 ? (finalMsgs[finalMsgs.length - 1].createdAt || conv.lastMessageAt) : null),
                         unread: finalUnreadCount > 0,
                         unreadCount: finalUnreadCount,
                         messages: finalMsgs,
@@ -6034,6 +6036,7 @@ export function MarketplaceProvider({ children }) {
               messages: updatedMsgs,
               lastMessage: lastMsgSnippet,
               lastTime: lastMsgTime,
+              lastMessageAt: updatedMsgs.length > 0 ? (updatedMsgs[updatedMsgs.length - 1].createdAt || conv.lastMessageAt) : null,
               unread: unreadMsgs.length > 0,
               unreadCount: unreadMsgs.length,
             };
