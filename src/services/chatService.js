@@ -2283,30 +2283,30 @@ export const chatService = {
       // 2. Fetch message row BEFORE deleting to extract image attachment & verify authorization
       let foundInDb = false;
       try {
-        for (const candId of Array.from(idsToDelete)) {
-          if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candId)) {
-            const { data: targetMsg } = await supabase
-              .from('messages')
-              .select('id, conversation_id, sender_id, text')
-              .eq('id', candId)
-              .maybeSingle();
-
-            if (targetMsg) {
-              foundInDb = true;
-              if (currentUserId && targetMsg.sender_id && String(targetMsg.sender_id) !== String(currentUserId)) {
-                logger.warn('[SECURITY] Unauthorized unsend attempt: current user does not match sender');
-                return false;
-              }
-              if (activeAuthId && targetMsg.sender_id && String(targetMsg.sender_id) !== String(activeAuthId)) {
-                logger.warn('[SECURITY] Unauthorized unsend attempt: active session does not match sender');
-                return false;
-              }
-              idsToDelete.add(String(targetMsg.id));
-              if (!targetMessageText) targetMessageText = targetMsg.text;
-              if (!targetSenderId) targetSenderId = targetMsg.sender_id;
-              if (targetMsg.conversation_id && !convId) {
-                convId = targetMsg.conversation_id;
-              }
+        const uuidCands = Array.from(idsToDelete).filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
+        if (uuidCands.length > 0) {
+          const { data: targetMsgs } = await supabase
+            .from('messages')
+            .select('id, conversation_id, sender_id, text')
+            .in('id', uuidCands)
+            .limit(1);
+          const targetMsg = Array.isArray(targetMsgs) ? targetMsgs[0] : null;
+          if (targetMsg) {
+            foundInDb = true;
+            if (currentUserId && targetMsg.sender_id && String(targetMsg.sender_id) !== String(currentUserId)) {
+              logger.warn('[SECURITY] Unauthorized unsend attempt: current user does not match sender');
+              return false;
+            }
+            if (activeAuthId && targetMsg.sender_id && String(targetMsg.sender_id) !== String(activeAuthId)) {
+              logger.warn('[SECURITY] Unauthorized unsend attempt: active session does not match sender');
+              return false;
+            }
+            idsToDelete.clear();
+            idsToDelete.add(String(targetMsg.id));
+            if (!targetMessageText) targetMessageText = targetMsg.text;
+            if (!targetSenderId) targetSenderId = targetMsg.sender_id;
+            if (targetMsg.conversation_id && !convId) {
+              convId = targetMsg.conversation_id;
             }
           }
         }
@@ -2538,6 +2538,7 @@ export const chatService = {
             } else {
               deletedPrimary = true;
               logger.debug('[CHAT] Message deleted permanently from Supabase messages table:', delId);
+              break;
             }
           } catch (delEx) {
             lastDeleteErr = delEx;
@@ -2557,6 +2558,7 @@ export const chatService = {
                 logger.warn('[CHAT] RPC unsend_message notice:', rpcErr);
               } else {
                 deletedPrimary = true;
+                break;
               }
             } catch (rpcEx) {
               lastDeleteErr = rpcEx;
