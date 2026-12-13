@@ -369,6 +369,18 @@ export function ChatMeetupModal({
     const combinedTime = `${cleanDate} · ${cleanTime}`;
     const nextPrice = Number(priceInput.replace(/[^\d]/g, '') || 0);
     const prevMeetup = existingMeetup ? { ...existingMeetup } : null;
+    const hasSameTerms = Boolean(
+      prevMeetup &&
+      Number(prevMeetup.agreed_price || 0) === nextPrice &&
+      String(prevMeetup.meetup_time || '').trim() === combinedTime &&
+      String(prevMeetup.pickup_point || '').trim() === cleanSpot
+    );
+    if (prevMeetup?.status === 'confirmed' && hasSameTerms) {
+      onMeetupSaved?.(prevMeetup);
+      showToast?.('Meetup is already confirmed!');
+      onClose?.();
+      return;
+    }
     const isOtherPartyProposal = Boolean(
       prevMeetup?.proposed_by &&
       String(prevMeetup.proposed_by).toLowerCase() !== String(currentUser.id).toLowerCase()

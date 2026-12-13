@@ -1402,17 +1402,32 @@ export default function ChatDrawer({ onNavigate }) {
     if (userScrolledRef.current) return;
 
     if (hasUnread) {
-      const target = firstUnreadRef.current || document.getElementById('first-unread-marker') || document.getElementById('first-unread-message');
-      if (target) {
-        const containerRect = el.getBoundingClientRect();
+      const alignUnreadTarget = () => {
+        const container = messagesContainerRef.current;
+        if (!container || userScrolledRef.current) return false;
+        const target = firstUnreadRef.current || document.getElementById('first-unread-marker') || document.getElementById('first-unread-message');
+        if (!target) return false;
+        const containerRect = container.getBoundingClientRect();
         const targetRect = target.getBoundingClientRect();
-        const scrollTarget = Math.max(0, el.scrollTop + (targetRect.top - containerRect.top) - 16);
+        const scrollTarget = Math.max(0, container.scrollTop + (targetRect.top - containerRect.top) - 16);
         isProgrammaticScrollRef.current = true;
-        el.scrollTop = scrollTarget;
-        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 60);
+        container.scrollTop = scrollTarget;
+        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 120);
         scrolledToUnreadRef.current = true;
         scrolledForConvIdRef.current = currentConvId;
         lastScrolledCountRef.current = activeMessages.length;
+        return true;
+      };
+      if (alignUnreadTarget()) {
+        // Re-align if lazy images above the unread marker load and shift scrollHeight
+        el.addEventListener('load', alignUnreadTarget, true);
+        const stopImgAlign = setTimeout(() => {
+          el.removeEventListener('load', alignUnreadTarget, true);
+        }, 2500);
+        return () => {
+          clearTimeout(stopImgAlign);
+          el.removeEventListener('load', alignUnreadTarget, true);
+        };
       }
     } else {
       const needsInitialOrHydratedBottomScroll =
@@ -1998,6 +2013,7 @@ export default function ChatDrawer({ onNavigate }) {
       }
 
       if (isUuid) {
+        let lastPolledListingStatus = convProduct?.status || currentConv?.status || null;
         pollInterval = setInterval(() => {
           // Immediately skip if user minimized tab, phone is in background, or browser is offline
           if (
@@ -2067,8 +2083,8 @@ export default function ChatDrawer({ onNavigate }) {
               .then(({ data: liveListing }) => {
                 if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
                 if (liveListing && liveListing.id) {
-                  const curStatus = convProduct?.status || currentConv?.status;
-                  if (curStatus !== liveListing.status) {
+                  if (lastPolledListingStatus !== liveListing.status) {
+                    lastPolledListingStatus = liveListing.status;
                     window.dispatchEvent(new CustomEvent('srmart_listing_status_sync', {
                       detail: {
                         listingId: String(liveListing.id),

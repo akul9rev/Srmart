@@ -1715,15 +1715,47 @@ export const chatService = {
             if (!existingConvRow) {
               const storedConvs = this.getStoredConversations(activeSenderId);
               const cachedConv = storedConvs.find((c) => c && String(c.id) === String(conversationId));
-              const listingId = convMeta?.productId || convMeta?.listingId || convMeta?.listing_id || cachedConv?.productId || cachedConv?.listing_id || null;
-              const sellerId = convMeta?.sellerId || convMeta?.seller_id || cachedConv?.sellerId || cachedConv?.seller_id || null;
-              const buyerId = convMeta?.buyerId || convMeta?.buyer_id || cachedConv?.buyerId || cachedConv?.buyer_id || activeSenderId;
+              let sessionMeta = null;
+              try {
+                if (typeof sessionStorage !== 'undefined') {
+                  const rawMeta = sessionStorage.getItem(`srmart_conv_meta_${conversationId}`);
+                  if (rawMeta) sessionMeta = JSON.parse(rawMeta);
+                }
+              } catch { }
+              const listingId =
+                convMeta?.productId ||
+                convMeta?.listingId ||
+                convMeta?.listing_id ||
+                cachedConv?.productId ||
+                cachedConv?.listing_id ||
+                sessionMeta?.productId ||
+                sessionMeta?.listing_id ||
+                null;
+              const sellerId =
+                convMeta?.sellerId ||
+                convMeta?.seller_id ||
+                cachedConv?.sellerId ||
+                cachedConv?.seller_id ||
+                sessionMeta?.sellerId ||
+                sessionMeta?.seller_id ||
+                null;
+              const buyerId =
+                convMeta?.buyerId ||
+                convMeta?.buyer_id ||
+                cachedConv?.buyerId ||
+                cachedConv?.buyer_id ||
+                sessionMeta?.buyerId ||
+                sessionMeta?.buyer_id ||
+                activeSenderId;
 
               if (listingId && sellerId && buyerId && String(sellerId).toLowerCase() !== String(buyerId).toLowerCase()) {
-                const recreated = await this.getOrCreateConversation(listingId, buyerId, sellerId);
-                if (recreated?.id) {
-                  conversationId = recreated.id;
-                  insertPayload.conversation_id = recreated.id;
+                const recreatedId = await this.createOrGetConversation(
+                  { id: listingId, seller_id: sellerId, seller: { id: sellerId } },
+                  buyerId
+                );
+                if (recreatedId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(recreatedId))) {
+                  conversationId = recreatedId;
+                  insertPayload.conversation_id = recreatedId;
                   const { data: recreatedMsg, error: recreatedErr } = await supabase
                     .from('messages')
                     .insert(insertPayload)
