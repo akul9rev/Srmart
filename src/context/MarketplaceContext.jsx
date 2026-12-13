@@ -3996,8 +3996,13 @@ export function MarketplaceProvider({ children }) {
     let reconnectTimer = null;
     let fallbackPollTimer = null;
     let fallbackCycle = 0;
-    let lastInboxPolledTs = new Date(Date.now() - 60000).toISOString();
+    let lastInboxPolledTs = null;
     const seenInboxMsgIds = new Set();
+    (conversationsRef.current || []).forEach((c) => {
+      (c?.messages || []).forEach((m) => {
+        if (m?.id) seenInboxMsgIds.add(String(m.id));
+      });
+    });
 
     const refreshConvsDebounced = (bypassCache = false) => {
       if (refreshTimer) clearTimeout(refreshTimer);
@@ -4244,28 +4249,39 @@ export function MarketplaceProvider({ children }) {
         fallbackCycle++;
         let hadDelta = false;
         try {
-          const { data: deltaMsgs } = await supabase
+          let query = supabase
             .from('messages')
             .select('id, conversation_id, sender_id, text, created_at, read')
             .neq('sender_id', currentUser.id)
-            .eq('read', false)
-            .gt('created_at', lastInboxPolledTs)
-            .order('created_at', { ascending: true })
-            .limit(20);
+            .eq('read', false);
 
-          if (Array.isArray(deltaMsgs) && deltaMsgs.length > 0) {
-            hadDelta = true;
+          if (lastInboxPolledTs) {
+            query = query.gt('created_at', lastInboxPolledTs).order('created_at', { ascending: true }).limit(20);
+          } else {
+            query = query.order('created_at', { ascending: false }).limit(20);
+          }
+
+          const { data: rawDeltaMsgs } = await query;
+          const deltaMsgs = Array.isArray(rawDeltaMsgs)
+            ? (lastInboxPolledTs ? rawDeltaMsgs : [...rawDeltaMsgs].reverse())
+            : [];
+
+          if (deltaMsgs.length > 0) {
             deltaMsgs.forEach((msg) => {
-              if (msg?.created_at && msg.created_at > lastInboxPolledTs) {
+              if (msg?.created_at && (!lastInboxPolledTs || msg.created_at > lastInboxPolledTs)) {
                 lastInboxPolledTs = msg.created_at;
               }
-              processIncomingMessageRow(msg);
+              const idStr = msg?.id ? String(msg.id) : '';
+              if (idStr && !seenInboxMsgIds.has(idStr)) {
+                hadDelta = true;
+                processIncomingMessageRow(msg);
+              }
             });
           }
         } catch (e) { }
 
-        // Reconcile full inbox & notification list every 4th cycle (~20s) or when new messages arrive
-        if (hadDelta || fallbackCycle % 4 === 0) {
+        // Reconcile full inbox & notification list every 6th cycle (~18s) or when new messages arrive
+        if (hadDelta || fallbackCycle % 6 === 0) {
           refreshConvsDebounced(true);
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
             if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
@@ -4275,15 +4291,15 @@ export function MarketplaceProvider({ children }) {
 
       const scheduleNext = () => {
         if (isCancelled) return;
-        // Keep a lightweight 5s delta check even when Realtime reports SUBSCRIBED,
-        // and 4s when reconnecting, so notification badges always update in real time.
-        const interval = isInboxSubscribed ? 5000 : 4000;
+        // Keep a lightweight 3s delta check even when Realtime reports SUBSCRIBED,
+        // and 2.5s when reconnecting, so notification badges always update in real time.
+        const interval = isInboxSubscribed ? 3000 : 2500;
         fallbackPollTimer = setTimeout(async () => {
           await runPoll();
           scheduleNext();
         }, interval);
       };
-      scheduleNext();
+      runPoll().then(() => scheduleNext());
     };
 
     const stopFallbackPoll = () => {

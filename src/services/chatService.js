@@ -2853,7 +2853,7 @@ export const chatService = {
     let isRealtimeSubscribed = false;
     let pollTimeout = null;
     let reconnectTimeout = null;
-    let lastPolledTimestamp = new Date(Date.now() - 60000).toISOString();
+    let lastPolledTimestamp = null;
     let idleCycles = 0;
 
     const stopAdaptivePolling = () => {
@@ -2877,19 +2877,25 @@ export const chatService = {
           (typeof navigator !== 'undefined' && navigator.onLine === false)
         ) return;
         try {
-          // 1. Fetch new messages with minimal field projection
-          const { data: newMsgs } = await supabase
+          // 1. Fetch new messages with minimal field projection (never compare server created_at against client Date.now())
+          let msgQuery = supabase
             .from('messages')
             .select('id, conversation_id, sender_id, text, created_at, read')
-            .eq('conversation_id', conversationId)
-            .gt('created_at', lastPolledTimestamp)
-            .order('created_at', { ascending: true })
-            .limit(20);
+            .eq('conversation_id', conversationId);
+          if (lastPolledTimestamp) {
+            msgQuery = msgQuery.gt('created_at', lastPolledTimestamp).order('created_at', { ascending: true }).limit(20);
+          } else {
+            msgQuery = msgQuery.order('created_at', { ascending: false }).limit(20);
+          }
+          const { data: rawNewMsgs } = await msgQuery;
+          const newMsgs = Array.isArray(rawNewMsgs)
+            ? (lastPolledTimestamp ? rawNewMsgs : [...rawNewMsgs].reverse())
+            : [];
 
-          if (Array.isArray(newMsgs) && newMsgs.length > 0) {
+          if (newMsgs.length > 0) {
             idleCycles = 0;
             newMsgs.forEach((msg) => {
-              if (msg?.created_at && msg.created_at > lastPolledTimestamp) {
+              if (msg?.created_at && (!lastPolledTimestamp || msg.created_at > lastPolledTimestamp)) {
                 lastPolledTimestamp = msg.created_at;
               }
               if (onNewMessage) onNewMessage(msg);
@@ -2955,7 +2961,7 @@ export const chatService = {
         }
       } else if (document.visibilityState === 'visible' && !isClosed) {
         isHiddenPause = false;
-        lastPolledTimestamp = new Date(Date.now() - 60000).toISOString();
+        lastPolledTimestamp = null;
         idleCycles = 0;
         initSubscription();
       }
