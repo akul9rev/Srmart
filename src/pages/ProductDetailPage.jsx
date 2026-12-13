@@ -899,7 +899,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   const showToast = (msg) => {
     if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-    setToastMessage(msg);
+    const text = typeof msg === 'string'
+      ? msg
+      : [msg?.title, msg?.message].filter(Boolean).join(': ') || '';
+    if (!text) return;
+    setToastMessage(text);
     toastTimeoutRef.current = setTimeout(() => setToastMessage(null), 5500);
   };
 
@@ -1063,21 +1067,13 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       if (isPushSupported()) {
         const perm = getPushPermissionState();
         if (perm === 'denied') {
-          showToast({
-            type: 'warning',
-            title: 'Turn on notifications first',
-            message: 'Allow notifications in your browser site settings first to use Price Alerts.',
-          });
+          showToast('Turn on notifications in your browser site settings first to use Price Alerts.');
           return;
         }
         if (perm === 'default') {
           const subRes = await subscribeToPushNotifications(currentUser.id);
           if (!subRes.ok) {
-            showToast({
-              type: 'warning',
-              title: 'Turn on notifications first',
-              message: 'Please allow notifications when prompted so Price Alerts can reach you.',
-            });
+            showToast('Please allow notifications when prompted so Price Alerts can reach you.');
             return;
           }
         } else if (perm === 'granted') {
@@ -1085,11 +1081,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           if (!hasSub) {
             const synced = await syncExistingPushSubscription(currentUser.id);
             if (!synced) {
-              showToast({
-                type: 'warning',
-                title: 'Turn on notifications first',
-                message: 'Could not register notifications on this device. Please try again.',
-              });
+              showToast('Could not register notifications on this device. Please try again.');
               return;
             }
           }
