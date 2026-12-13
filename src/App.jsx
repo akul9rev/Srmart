@@ -339,7 +339,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       </main>
       {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
       {!isAuthPage && (
-        <ErrorBoundary floatingWidget>
+        <ErrorBoundary>
           <Suspense fallback={null}>
             <ChatDrawer onNavigate={navigate} />
           </Suspense>
