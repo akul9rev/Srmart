@@ -1360,9 +1360,6 @@ export default function ChatDrawer({ onNavigate }) {
         const scrollTarget = Math.max(0, el.scrollTop + (targetRect.top - containerRect.top) - 16);
         isProgrammaticScrollRef.current = true;
         el.scrollTop = scrollTarget;
-        scrolledToUnreadRef.current = true;
-        scrolledForConvIdRef.current = currentConvId;
-        lastScrolledCountRef.current = activeMessages.length;
         setTimeout(() => { isProgrammaticScrollRef.current = false; }, 150);
       } else if (needsInitialOrHydratedBottomScroll) {
         isProgrammaticScrollRef.current = true;
@@ -1461,11 +1458,10 @@ export default function ChatDrawer({ onNavigate }) {
           resizeObs?.disconnect();
         };
       }
-    } else {
+    } else if (!hasUnread) {
       const needsInitialOrHydratedBottomScroll =
         scrolledForConvIdRef.current !== currentConvId ||
-        activeMessages.length > lastScrolledCountRef.current ||
-        Boolean(activeMeetup);
+        activeMessages.length > lastScrolledCountRef.current;
       if (needsInitialOrHydratedBottomScroll) {
         isProgrammaticScrollRef.current = true;
         el.scrollTop = el.scrollHeight;
@@ -1534,7 +1530,9 @@ export default function ChatDrawer({ onNavigate }) {
         } catch { }
       }
     }
-    setShowScrollBottomBtn(!isNearBottom);
+    if (!isProgrammaticScrollRef.current || isNearBottom) {
+      setShowScrollBottomBtn(!isNearBottom);
+    }
 
     if (isNearBottom && isChatDrawerOpen && currentConvId) {
       if (scrolledToUnreadRef.current) {
@@ -4138,7 +4136,7 @@ export default function ChatDrawer({ onNavigate }) {
             {currentConvId && currentConv ? (
 
               /* CONVERSATION CHAT VIEW */
-              <div className="flex-1 flex flex-col min-h-0 bg-[#0f110d] animate-fadeIn">
+              <div className="flex-1 flex flex-col min-h-0 bg-[#0f110d]">
 
                 {/* PERMANENT SPAM ALERT BANNER */}
                 {(spamConvIds || []).includes(currentConv.id) && (
@@ -4456,6 +4454,9 @@ export default function ChatDrawer({ onNavigate }) {
                           };
 
                           if (activeMessages.length === 0 && !activeMeetup) {
+                            if (currentConv?.lastMessage && !isCurrentConvUnsent) {
+                              return <div className="flex-1" />;
+                            }
                             return (
                               <div className="flex-1 flex flex-col items-center justify-center text-center p-6 my-auto text-white/50 space-y-3 select-none animate-fadeIn">
                                 <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-xl text-[#70D100]">
