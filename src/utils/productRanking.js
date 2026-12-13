@@ -246,15 +246,36 @@ export function sortProducts(
 
   if (sortBy === 'urgent') {
     const nowMs = Date.now();
-    return cleanProducts.slice().sort((a, b) => {
-      const availOrder = compareAvailabilityFirst(a, b);
-      if (availOrder !== 0) return availOrder;
+    const getUrgentExpiryMs = (item, info) => {
+      const rawUrgentUntil =
+        item.urgent_until ||
+        item.urgentUntil ||
+        item.specifications?.urgent_until ||
+        item.specifications?.urgentUntil ||
+        null;
+      const urgentMs = rawUrgentUntil ? new Date(rawUrgentUntil).getTime() : NaN;
+      if (Number.isFinite(urgentMs) && urgentMs > nowMs) return urgentMs;
+      return Number.isFinite(info?.boostedUntilMs) ? info.boostedUntilMs : 0;
+    };
+
+    const urgentOnly = cleanProducts.filter((item) => {
+      const info = getActiveBoostInfo(item, nowMs);
+      return Boolean(info.isActive && info.hasActiveUrgent);
+    });
+
+    return urgentOnly.sort((a, b) => {
+      // Seller's own urgent listings always appear at the very top
+      if (currentUserId) {
+        const mineA = isItemOwnedBy(a, currentUserId);
+        const mineB = isItemOwnedBy(b, currentUserId);
+        if (mineA !== mineB) return mineA ? -1 : 1;
+      }
 
       const infoA = getActiveBoostInfo(a, nowMs);
       const infoB = getActiveBoostInfo(b, nowMs);
-      const matchA = Boolean(infoA.isActive && infoA.hasActiveUrgent);
-      const matchB = Boolean(infoB.isActive && infoB.hasActiveUrgent);
-      if (matchA !== matchB) return matchA ? -1 : 1;
+      const expiryA = getUrgentExpiryMs(a, infoA);
+      const expiryB = getUrgentExpiryMs(b, infoB);
+      if (expiryB !== expiryA) return expiryB - expiryA;
 
       const dateA = a.created_at || a.createdAt || a.listedDate;
       const dateB = b.created_at || b.createdAt || b.listedDate;
