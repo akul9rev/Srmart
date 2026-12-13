@@ -820,11 +820,11 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
           {/* CAMPUS DEALS */}
           <div className="mt-10">
-            <div className="flex items-center justify-center gap-2.5 mb-4">
-              <h2 className="text-[12px] uppercase tracking-[0.18em] font-semibold text-black/60 text-center">
-                Campus Deals
-              </h2>
-              {mobileSpotlightCount > 6 && (
+            <h2 className={`text-[12px] uppercase tracking-[0.18em] font-semibold text-black/60 text-center ${mobileSpotlightCount > 6 ? 'mb-2.5' : 'mb-4'}`}>
+              Campus Deals
+            </h2>
+            {mobileSpotlightCount > 6 && (
+              <div className="flex justify-end mb-3">
                 <button
                   type="button"
                   onClick={() => setManualSpotlightBatch((b) => b + 1)}
@@ -837,8 +837,8 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                   </svg>
                   <span>Next Spotlight</span>
                 </button>
-              )}
-            </div>
+              </div>
+            )}
 
             {(listingsError || !isOnline) && activeDeals.length === 0 ? (
               <div className="text-center py-6 px-4 bg-white/70 rounded-2xl border border-black/5 shadow-xs">
