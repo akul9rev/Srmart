@@ -4475,8 +4475,14 @@ export function MarketplaceProvider({ children }) {
                   if (idx >= 0) {
                     const updated = [...prev];
                     const existing = updated[idx];
+                    const existingAtMs = existing.lastMessageAt ? new Date(existing.lastMessageAt).getTime() : 0;
+                    const isStrictlyNewer = updatedAtMs > 0 && (!existingAtMs || updatedAtMs > existingAtMs + 500);
                     const nextUnread = isActivelyOpen ? false : (isNewMsg ? true : existing.unread);
-                    const nextCount = isActivelyOpen ? 0 : (isNewMsg ? Math.max(1, Number(existing.unreadCount || 1)) : (existing.unreadCount || 0));
+                    const nextCount = isActivelyOpen
+                      ? 0
+                      : (isNewMsg
+                        ? (isStrictlyNewer ? Number(existing.unreadCount || 0) + 1 : Math.max(1, Number(existing.unreadCount || 0)))
+                        : (existing.unreadCount || 0));
                     updated[idx] = {
                       ...existing,
                       lastMessage: snippet,
