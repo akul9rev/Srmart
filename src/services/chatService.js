@@ -2476,11 +2476,12 @@ export const chatService = {
             cntQuery = cntQuery.neq('id', firstUuidExclude);
           }
         }
-        const [remRes, cntRes] = await Promise.all([
+        const [remSettled, cntSettled] = await Promise.allSettled([
           remQuery,
-          cntQuery ? cntQuery.catch(() => ({ count: null })) : Promise.resolve({ count: null }),
+          cntQuery || Promise.resolve({ count: null }),
         ]);
-        const remainingRows = remRes?.data;
+        const remainingRows = remSettled.status === 'fulfilled' ? remSettled.value?.data : null;
+        const cntRes = cntSettled.status === 'fulfilled' ? cntSettled.value : { count: null };
 
         const remaining = (remainingRows || []).filter((m) => !excludedIds.has(String(m.id)) && !this.getUnsentMessageIds().has(String(m.id)));
         if (remaining.length > 0) {
