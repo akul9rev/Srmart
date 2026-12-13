@@ -179,7 +179,6 @@ export default function ChatDrawer({ onNavigate }) {
   const [deletingMsgId, setDeletingMsgId] = useState(null);
   const [activeMenuMsgId, setActiveMenuMsgId] = useState(null);
   const [copiedMsgId, setCopiedMsgId] = useState(null);
-  const [showChatOptions, setShowChatOptions] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [activeMeetup, setActiveMeetup] = useState(null);
   const [isMeetupModalOpen, setIsMeetupModalOpen] = useState(false);
@@ -221,7 +220,6 @@ export default function ChatDrawer({ onNavigate }) {
       if (shouldRestore && btn && typeof btn.focus === 'function' && btn.getClientRects().length > 0) {
         requestAnimationFrame(() => btn.focus());
       }
-      setShowChatOptions(false);
       setShowAttachMenu(false);
       setSelectedFile(null);
       setImagePreviewUrl((prevUrl) => {
@@ -238,7 +236,6 @@ export default function ChatDrawer({ onNavigate }) {
   useEffect(() => {
     if (!currentUser) {
       setInputText('');
-      setShowChatOptions(false);
       setShowAttachMenu(false);
       setSelectedFile(null);
       setImagePreviewUrl(null);
@@ -558,7 +555,6 @@ export default function ChatDrawer({ onNavigate }) {
     const validId = isUUID(String(currentConvId || '')) ? String(currentConvId) : null;
     const reqSeq = ++meetupLoadSeqRef.current;
     setIsMeetupModalOpen(false);
-    setShowChatOptions(false);
     setShowAttachMenu(false);
 
     if (!isSupabaseConfigured || !validId || !currentUser?.id) {
@@ -823,7 +819,6 @@ export default function ChatDrawer({ onNavigate }) {
   useEffect(() => {
     if (activeDraftConvKeyRef.current !== currentConvId) {
       activeDraftConvKeyRef.current = currentConvId;
-      setShowChatOptions(false);
       setShowAttachMenu(false);
       setSelectedFile(null);
       setImagePreviewUrl((prevUrl) => {
@@ -3739,7 +3734,6 @@ export default function ChatDrawer({ onNavigate }) {
           localStorage.removeItem('srmart_chat_draft_last_key');
         }
       } catch { }
-      setShowChatOptions(false);
       setShowAttachMenu(false);
       setSelectedFile(null);
       setImagePreviewUrl(null);
@@ -4123,66 +4117,28 @@ export default function ChatDrawer({ onNavigate }) {
               )}
 
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                {currentConvId && currentConv && (
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setShowChatOptions((v) => !v)}
-                      className="p-2 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
-                      title="Chat options"
-                      aria-label="Chat options"
-                      aria-expanded={showChatOptions}
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <circle cx="12" cy="5" r="2" />
-                        <circle cx="12" cy="12" r="2" />
-                        <circle cx="12" cy="19" r="2" />
-                      </svg>
-                    </button>
-                    {showChatOptions && (
-                      <>
-                        <div
-                          className="fixed inset-0 z-30"
-                          onClick={() => setShowChatOptions(false)}
-                          aria-hidden="true"
-                        />
-                        <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-[#171914] border border-white/15 shadow-2xl py-1 z-40 text-xs">
-                          {!activeMeetup && !(convProduct?.status === 'sold' || convProduct?.status === 'archived' || currentConv?.status === 'sold' || currentConv?.status === 'archived' || convProduct?.isDeleted || currentConv?.status === 'deleted') && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setShowChatOptions(false);
-                                setIsMeetupModalOpen(true);
-                              }}
-                              className="w-full px-3.5 py-2 text-left text-white/90 hover:bg-white/10 hover:text-[#70D100] flex items-center gap-2 cursor-pointer"
-                            >
-                              <span>📍</span>
-                              <span>Arrange meetup</span>
-                            </button>
-                          )}
-                          {!(spamConvIds || []).includes(currentConv.id) && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                setShowChatOptions(false);
-                                try {
-                                  await markConvAsSpam(currentConv.id);
-                                  showToast('Moved chat to Spam');
-                                  handleBackToConversations();
-                                } catch (err) {
-                                  showToast(err?.message || "Couldn't move chat to Spam right now.");
-                                }
-                              }}
-                              className="w-full px-3.5 py-2 text-left text-white/80 hover:bg-white/10 hover:text-amber-300 flex items-center gap-2 cursor-pointer"
-                            >
-                              <span>🛡️</span>
-                              <span>Mark as Spam</span>
-                            </button>
-                          )}
-                        </div>
-                      </>
-                    )}
-                  </div>
+                {currentConvId && currentConv && !(spamConvIds || []).includes(currentConv.id) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await markConvAsSpam(currentConv.id);
+                        showToast('Moved chat to Spam');
+                        handleBackToConversations();
+                      } catch (err) {
+                        showToast(err?.message || "Couldn't move chat to Spam right now.");
+                      }
+                    }}
+                    className="p-2 rounded-full text-white/50 hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
+                    title="Mark chat as Spam"
+                    aria-label="Mark as Spam"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                  </button>
                 )}
                 <button
                   type="button"
