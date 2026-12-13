@@ -12,6 +12,7 @@ import { ChatMeetupBubble, ChatMeetupModal } from './ChatMeetupCard';
 import { featureService } from '../services/featureService';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { isUUID } from '../services/authService';
+import { isAppViewDevice, useIsAppView } from '../utils/deviceDetection';
 
 const getChatDraftKey = (convId, prodId) => {
   if (convId) return `srmart_chat_draft_conv_${convId}`;
@@ -322,8 +323,9 @@ export default function ChatDrawer({ onNavigate }) {
     typeof window !== 'undefined' ? (window.visualViewport?.offsetTop || 0) : 0
   );
   const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const isAppView = useIsAppView();
   const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+    isAppViewDevice() || (typeof window !== 'undefined' ? window.innerWidth < 640 : false)
   );
 
   // Browser History Management for Mobile Phone Back Button & Gestures
@@ -2355,7 +2357,7 @@ export default function ChatDrawer({ onNavigate }) {
   // Check for mobile screen breakpoint
   useEffect(() => {
     const checkMobile = () => {
-      setIsMobile(window.innerWidth < 640);
+      setIsMobile(isAppViewDevice() || window.innerWidth < 640);
     };
     checkMobile();
     window.addEventListener('resize', checkMobile);
@@ -3674,7 +3676,7 @@ export default function ChatDrawer({ onNavigate }) {
   };
 
   const handleViewProduct = (productId) => {
-    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+    const isDesktop = !isAppViewDevice() && typeof window !== 'undefined' && window.innerWidth >= 768;
     if (isDesktop) {
       chatPushesRef.current = 0;
       setIsChatDrawerOpen(false);
@@ -3715,7 +3717,7 @@ export default function ChatDrawer({ onNavigate }) {
         type="button"
         onClick={toggleChatDrawer}
         aria-label="Open messages"
-        className="hidden md:flex fixed bottom-6 right-6 z-40 items-center justify-center w-12 h-12 sm:w-14 sm:h-14 bg-[#0f110d] text-white border border-[#70D100]/60 rounded-full shadow-2xl hover:border-[#70D100] hover:scale-105 hover:shadow-[0_0_25px_rgba(112,209,0,0.35)] transition-all duration-300 ease-out cursor-pointer group"
+        className={`${isAppView ? 'hidden' : 'hidden md:flex'} fixed bottom-6 right-6 z-40 items-center justify-center w-12 h-12 sm:w-14 sm:h-14 bg-[#0f110d] text-white border border-[#70D100]/60 rounded-full shadow-2xl hover:border-[#70D100] hover:scale-105 hover:shadow-[0_0_25px_rgba(112,209,0,0.35)] transition-all duration-300 ease-out cursor-pointer group`}
       >
         <div className="relative flex items-center justify-center">
           <svg
@@ -3767,8 +3769,10 @@ export default function ChatDrawer({ onNavigate }) {
             transition: keyboardOffset > 0 ? 'none' : undefined,
           } : {})
         }}
-        className={`fixed inset-x-0 bottom-0 top-10 sm:top-6 sm:bottom-6 sm:left-auto sm:right-6 z-50 w-full sm:w-[410px] h-[calc(100dvh-40px)] sm:h-[calc(100dvh-48px)] bg-[#0f110d] text-white border-t sm:border border-white/15 rounded-t-[28px] sm:rounded-[24px] shadow-2xl overflow-hidden flex flex-col overscroll-contain transition-transform duration-300 ease-out ${isChatDrawerOpen ? 'translate-y-0 sm:translate-x-0 opacity-100' : 'translate-y-full sm:translate-y-0 sm:translate-x-[110%] opacity-0 pointer-events-none'
-          }`}
+        className={isAppView
+          ? `fixed inset-x-0 bottom-0 top-10 z-50 w-full h-[calc(100dvh-40px)] bg-[#0f110d] text-white border-t border-white/15 rounded-t-[28px] shadow-2xl overflow-hidden flex flex-col overscroll-contain transition-transform duration-300 ease-out ${isChatDrawerOpen ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'}`
+          : `fixed inset-x-0 bottom-0 top-10 sm:top-6 sm:bottom-6 sm:left-auto sm:right-6 z-50 w-full sm:w-[410px] h-[calc(100dvh-40px)] sm:h-[calc(100dvh-48px)] bg-[#0f110d] text-white border-t sm:border border-white/15 rounded-t-[28px] sm:rounded-[24px] shadow-2xl overflow-hidden flex flex-col overscroll-contain transition-transform duration-300 ease-out ${isChatDrawerOpen ? 'translate-y-0 sm:translate-x-0 opacity-100' : 'translate-y-full sm:translate-y-0 sm:translate-x-[110%] opacity-0 pointer-events-none'}`
+        }
       >
         {/* Safe area bleed to eliminate any white gap below the drawer on mobile web browsers */}
         <div className="absolute top-full inset-x-0 h-40 bg-[#0f110d] pointer-events-none" />

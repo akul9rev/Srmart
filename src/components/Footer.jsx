@@ -1,6 +1,8 @@
 import React from 'react';
+import { useIsAppView } from '../utils/deviceDetection';
 
 export default function Footer({ currentPath, onNavigate }) {
+  const isAppView = useIsAppView();
   const handleNav = (path, e) => {
     if (e) e.preventDefault();
     if (onNavigate) {
@@ -21,7 +23,7 @@ export default function Footer({ currentPath, onNavigate }) {
       {/* MOBILE FOOTER: Compact Campus Links & Legal Compliance (Visible across mobile routes) */}
       {!isProductRoute && (
         <footer 
-          className="block md:hidden bg-[#07080a] text-white border-t border-white/5 font-supreme pt-4 pb-20 px-4 select-none relative z-10"
+          className={`${isAppView ? 'block' : 'block md:hidden'} bg-[#07080a] text-white border-t border-white/5 font-supreme pt-4 pb-20 px-4 select-none relative z-10`}
           style={{ paddingBottom: 'calc(5.25rem + env(safe-area-inset-bottom, 0px))' }}
         >
           <div className="max-w-md mx-auto flex items-center justify-between gap-2.5">
@@ -58,7 +60,7 @@ export default function Footer({ currentPath, onNavigate }) {
       )}
 
       {/* DESKTOP FOOTER: Standard Full Layout (md:block) */}
-      <footer className="hidden md:block bg-[#0b0d10] text-white relative z-10 border-t border-white/10 font-supreme">
+      <footer className={`${isAppView ? 'hidden' : 'hidden md:block'} bg-[#0b0d10] text-white relative z-10 border-t border-white/10 font-supreme`}>
         <div className="max-w-7xl mx-auto px-6 sm:px-10 py-10 sm:py-12">
           
           {/* Top Row: Brand & Quick Navigation */}

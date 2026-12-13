@@ -10,6 +10,7 @@ import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContex
 import { useScrollRestoration } from './hooks/useScrollRestoration';
 import { consumePoppedModalHistory } from './hooks/useModalFocusTrap';
 import ErrorBoundary from './components/ErrorBoundary';
+import { useIsAppView } from './utils/deviceDetection';
 
 const lazyWithRetry = (importer) =>
   lazy(async () => {
@@ -100,6 +101,7 @@ const normalizeRoutePath = (path) => {
 const isAuthRoutePath = (path) => AUTH_ROUTES.has(normalizeRoutePath(path));
 
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage, registerNavGuard }) {
+  const isAppView = useIsAppView();
   const { toast, showToast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, conversations, isChatDrawerOpen, refreshListings, loading } = useMarketplace();
   useScrollRestoration(currentPath, isAppInitializing);
 
@@ -288,7 +290,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       )}
 
       {!isAuthPage && <Navbar currentPath={currentPath} onNavigate={navigate} />}
-      <main className={`flex-1 ${isProductPage ? 'pb-24 lg:pb-0' : (cleanPath === '/' ? 'pb-0' : 'pb-24 md:pb-0')}`}>
+      <main className={`flex-1 ${isProductPage ? (isAppView ? 'pb-24' : 'pb-24 lg:pb-0') : (cleanPath === '/' ? 'pb-0' : (isAppView ? 'pb-24' : 'pb-24 md:pb-0'))}`}>
         <ErrorBoundary>
           {showFullOfflineFallback ? (
             <div className="min-h-[65vh] flex items-center justify-center px-4 py-12">

@@ -88,7 +88,7 @@ export default function BrowsePage({ onNavigate }) {
       } else {
         sessionStorage.removeItem('srmart_browse_visible_count');
       }
-    } catch (e) {}
+    } catch (e) { }
     return INITIAL_VISIBLE_COUNT;
   });
 
@@ -97,8 +97,8 @@ export default function BrowsePage({ onNavigate }) {
   const seoTitle = categoryLabel
     ? `${categoryLabel} — Srmart`
     : searchQuery
-    ? `Search "${searchQuery}" — Srmart`
-    : 'Browse Listings — Srmart';
+      ? `Search "${searchQuery}" — Srmart`
+      : 'Browse Listings — Srmart';
 
   const seoDesc = categoryLabel
     ? `Find verified second-hand ${categoryLabel.toLowerCase()} on SRM Mart (SRMART). Buy and sell directly with SRM students across Kattankulathur, Ramapuram, and Vadapalani Chennai.`
@@ -117,7 +117,7 @@ export default function BrowsePage({ onNavigate }) {
         sessionStorage.setItem('srmart_browse_visible_count', String(visibleCount));
         sessionStorage.setItem('srmart_returning_from_product', 'true');
         sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
-      } catch (e) {}
+      } catch (e) { }
     }
     if (typeof onNavigate === 'function') {
       onNavigate(path);
@@ -143,7 +143,7 @@ export default function BrowsePage({ onNavigate }) {
           return sParam;
         }
       }
-    } catch {}
+    } catch { }
     return 'recommended';
   });
   const [isSortOpen, setIsSortOpen] = useState(false);
@@ -178,7 +178,7 @@ export default function BrowsePage({ onNavigate }) {
       if (typeof fetchSortedListings === 'function') {
         fetchSortedListings(sortBy, selectedCategory);
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [sortBy, selectedCategory, fetchSortedListings]);
 
   useEffect(() => {
@@ -223,7 +223,7 @@ export default function BrowsePage({ onNavigate }) {
           setSortBy('recommended');
           sessionStorage.removeItem('srmart_sort_by');
         }
-      } catch (e) {}
+      } catch (e) { }
     };
 
     syncFromUrl();
@@ -239,17 +239,17 @@ export default function BrowsePage({ onNavigate }) {
         shouldScroll = true;
         sessionStorage.removeItem('srmart_scroll_to_cat');
       }
-    } catch {}
+    } catch { }
 
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get('from') === 'home') {
         shouldScroll = true;
       }
-    } catch {}
+    } catch { }
 
     if (shouldScroll && selectedCategory && selectedCategory !== 'All') {
-      const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
+      const isMobile = (typeof window !== 'undefined' && window.innerWidth < 1024) || (typeof navigator !== 'undefined' && (/iPad|Tablet|PlayBook|Silk/i.test(navigator.userAgent || '') || (/Macintosh/i.test(navigator.userAgent || '') && Number(navigator.maxTouchPoints || 0) > 1)));
       if (isMobile) {
         const timer = setTimeout(() => {
           if (searchBarRef.current) {
@@ -273,7 +273,7 @@ export default function BrowsePage({ onNavigate }) {
       if (parsed && Array.isArray(parsed.ids) && parsed.ids.length > 0) {
         return parsed;
       }
-    } catch (e) {}
+    } catch (e) { }
     return null;
   })());
 
@@ -340,7 +340,7 @@ export default function BrowsePage({ onNavigate }) {
             sessionStorage.setItem('srmart_browse_scroll_pos', y);
             sessionStorage.setItem('srmart_scroll_/browse', y);
           }
-        } catch (e) {}
+        } catch (e) { }
       });
     };
 
@@ -423,7 +423,7 @@ export default function BrowsePage({ onNavigate }) {
           };
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [visibleProducts.length]);
 
   // Cancel restoration only after grace period if user manually wheels/touches
@@ -463,7 +463,7 @@ export default function BrowsePage({ onNavigate }) {
           sessionStorage.setItem('srmart_scroll_/browse', currentY);
         }
         sessionStorage.setItem('srmart_browse_visible_count', String(visibleCount));
-      } catch (e) {}
+      } catch (e) { }
     };
   }, [visibleCount]);
 
@@ -523,7 +523,7 @@ export default function BrowsePage({ onNavigate }) {
     setVisibleCount(nextVisible);
     try {
       sessionStorage.setItem('srmart_browse_visible_count', String(nextVisible));
-    } catch (e) {}
+    } catch (e) { }
   };
 
   // Responsive Refresh on Navigation & Click: Instantly scrolls to top smoothly
@@ -549,7 +549,7 @@ export default function BrowsePage({ onNavigate }) {
         sessionStorage.removeItem('srmart_browse_visible_count');
         sessionStorage.removeItem('srmart_browse_scroll_pos');
         sessionStorage.removeItem('srmart_scroll_/browse');
-      } catch (e) {}
+      } catch (e) { }
       setVisibleCount(PAGE_SIZE);
       setDisplayedProducts(freshSorted);
       pendingServerSortRef.current = true;
@@ -634,7 +634,7 @@ export default function BrowsePage({ onNavigate }) {
           sessionStorage.setItem('srmart_browse_locked_order', JSON.stringify({ filterKey, ids }));
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [displayedProducts, filterKey]);
 
   // Live Instant Marketplace Synchronization: Reflect real-time additions, updates, status changes, and deletions across all open tabs/apps
@@ -775,17 +775,17 @@ export default function BrowsePage({ onNavigate }) {
         url.searchParams.delete('category');
         window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
       }
-    } catch (e) {}
+    } catch (e) { }
   };
 
   return (
     <div className="pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-24 bg-off-white min-h-screen font-supreme relative overflow-hidden">
       {/* Background Matrix Pattern Header */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[520px] pointer-events-none opacity-50 z-0">
-        <img 
-          alt="LED Matrix pattern" 
-          src="/images/led-matrix.png" 
-          className="w-full h-full object-cover scale-y-[-1]" 
+        <img
+          alt="LED Matrix pattern"
+          src="/images/led-matrix.png"
+          className="w-full h-full object-cover scale-y-[-1]"
         />
       </div>
 
@@ -870,11 +870,10 @@ export default function BrowsePage({ onNavigate }) {
                         setSortBy(opt.value);
                         setIsSortOpen(false);
                       }}
-                      className={`w-full text-left px-3 py-2.5 rounded-xl text-xs transition-all flex items-center justify-between cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#70D100]/20 text-[#70D100] font-semibold'
-                          : 'text-white/80 hover:bg-white/10 hover:text-white'
-                      }`}
+                      className={`w-full text-left px-3 py-2.5 rounded-xl text-xs transition-all flex items-center justify-between cursor-pointer ${isSelected
+                        ? 'bg-[#70D100]/20 text-[#70D100] font-semibold'
+                        : 'text-white/80 hover:bg-white/10 hover:text-white'
+                        }`}
                     >
                       <span>{opt.label}</span>
                       {isSelected && <span className="text-[#70D100] font-bold text-xs">✓</span>}
@@ -928,9 +927,9 @@ export default function BrowsePage({ onNavigate }) {
             <div className="text-center py-16 bg-[#0f110d] rounded-3xl border border-red-500/30 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6 animate-fadeIn">
               <div className="w-14 h-14 rounded-2xl bg-red-500/10 text-red-400 flex items-center justify-center mx-auto text-xl font-bold border border-red-500/30">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10"/>
-                  <line x1="12" y1="8" x2="12" y2="12"/>
-                  <line x1="12" y1="16" x2="12.01" y2="16"/>
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
                 </svg>
               </div>
               <h3 className="font-unica text-2xl text-white uppercase tracking-wider">
@@ -1026,8 +1025,8 @@ export default function BrowsePage({ onNavigate }) {
             <div className="text-center py-16 bg-[#0f110d] rounded-3xl border border-white/15 p-8 text-white shadow-2xl space-y-4 max-w-xl mx-auto my-6">
               <div className="w-14 h-14 rounded-2xl bg-[#70D100]/10 text-[#70D100] flex items-center justify-center mx-auto text-xl font-bold border border-[#70D100]/30">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="11" cy="11" r="8"/>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
               </div>
               <h3 className="font-unica text-3xl text-white uppercase tracking-wider">NO RESULTS FOUND</h3>

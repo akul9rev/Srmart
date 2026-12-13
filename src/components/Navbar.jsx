@@ -3,9 +3,12 @@ import { useMarketplace } from '../context/MarketplaceContext';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { preloadRoute } from '../App';
+import { useIsAppView } from '../utils/deviceDetection';
 
 export default function Navbar({ currentPath, onNavigate }) {
   const { currentUser, openAuthModal, setSelectedCategory } = useMarketplace();
+  const isAppView = useIsAppView();
+  if (isAppView) return null;
 
   const navPath = currentPath || (typeof window !== 'undefined' ? (window.location.pathname + window.location.search) : '/');
   const cleanPath = (navPath.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/').toLowerCase();
