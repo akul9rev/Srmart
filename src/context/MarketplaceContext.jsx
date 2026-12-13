@@ -4066,7 +4066,7 @@ export function MarketplaceProvider({ children }) {
       refreshTimer = setTimeout(() => {
         if (currentUser?.id && isSupabaseConfigured) {
           chatService.getConversations(currentUser.id, bypassCache).then((updatedConvs) => {
-            if (Array.isArray(updatedConvs) && updatedConvs.length > 0) mergeConversations(updatedConvs);
+            if (Array.isArray(updatedConvs)) mergeConversations(updatedConvs);
           }).catch(() => { });
         }
       }, 700);
@@ -4353,7 +4353,17 @@ export function MarketplaceProvider({ children }) {
         if (hadDelta || fallbackCycle % 6 === 0) {
           refreshConvsDebounced(true);
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
-            if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
+            if (Array.isArray(freshNotifs)) {
+              const unsentIds = chatService.getUnsentMessageIds();
+              const unsentTexts = chatService.getUnsentMessageTexts();
+              const cleaned = freshNotifs.filter((n) => {
+                if (!n) return false;
+                if (n.messageId && unsentIds.has(String(n.messageId))) return false;
+                if (n.body && unsentTexts.has(String(n.body).trim())) return false;
+                return true;
+              });
+              setNotifications(cleaned);
+            }
           }).catch(() => { });
         }
       };
@@ -4708,7 +4718,7 @@ export function MarketplaceProvider({ children }) {
                   // Do NOT insert an incomplete placeholderConv into UI state
                   if (currentUser?.id && isSupabaseConfigured && convId) {
                     chatService.fetchSingleConversation(convId, currentUser.id).then((fresh) => {
-                      if (fresh) {
+                      if (fresh && !chatService.isMessageUnsent(formattedMsg.id)) {
                         const msgs = fresh.messages || [];
                         if (!msgs.some((m) => String(m.id) === String(formattedMsg.id))) {
                           fresh.messages = [...msgs, formattedMsg];
@@ -4752,6 +4762,9 @@ export function MarketplaceProvider({ children }) {
                 chatService.rememberUnsentMessageId(unsendMsgId);
                 chatService.purgeMessageFromAllCaches(unsendMsgId, currentUser?.id, targetText);
               }
+              if (targetText) {
+                chatService.rememberUnsentMessageText(targetText);
+              }
               if (targetConvId) {
                 chatService.invalidateMessagesCache(targetConvId);
               }
@@ -4771,8 +4784,8 @@ export function MarketplaceProvider({ children }) {
               if (!unsendMsgId && !targetConvId) return;
 
               // INSTANT optimistic real-time update to conversation cards in inbox!
-              setConversations((prev) =>
-                prev
+              setConversations((prev) => {
+                const nextList = prev
                   .map((conv) => {
                     const matches =
                       (targetConvId && String(conv.id) === targetConvId) ||
@@ -4837,8 +4850,10 @@ export function MarketplaceProvider({ children }) {
                     }
                     return conv;
                   })
-                  .filter(Boolean)
-              );
+                  .filter(Boolean);
+                chatService.setStoredConversations(currentUser?.id, nextList);
+                return nextList;
+              });
 
               // Clear any notification associated with this unsent message immediately
               const parsedUnsentTarget = targetText ? chatService.parseMessageContent(targetText) : null;
@@ -5268,7 +5283,17 @@ export function MarketplaceProvider({ children }) {
             }
           }).catch(() => { });
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
-            if (Array.isArray(freshNotifs)) setNotifications(freshNotifs);
+            if (Array.isArray(freshNotifs)) {
+              const unsentIds = chatService.getUnsentMessageIds();
+              const unsentTexts = chatService.getUnsentMessageTexts();
+              const cleaned = freshNotifs.filter((n) => {
+                if (!n) return false;
+                if (n.messageId && unsentIds.has(String(n.messageId))) return false;
+                if (n.body && unsentTexts.has(String(n.body).trim())) return false;
+                return true;
+              });
+              setNotifications(cleaned);
+            }
           }).catch(() => { });
         }
         wasTabHidden = false;
