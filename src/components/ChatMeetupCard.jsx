@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { featureService } from '../services/featureService';
@@ -15,35 +15,44 @@ const CAMPUS_SPOTS = [
   'Estancia',
 ];
 
-function formatTime12h(hhmm) {
-  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return String(hhmm || '').trim();
-  let h = Number(m[1]);
-  const mins = m[2];
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  h = h % 12 || 12;
-  return `${h}:${mins} ${ampm}`;
-}
-
-function getLocalIsoDate(offsetDays = 0) {
-  const d = new Date(Date.now() + offsetDays * 86400000);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function formatDateLabel(isoOrText) {
-  const clean = String(isoOrText || '').trim();
-  if (!clean) return 'Tomorrow';
-  if (clean === getLocalIsoDate(0)) return 'Today';
-  if (clean === getLocalIsoDate(1)) return 'Tomorrow';
-  const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (m) {
-    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+function getDateOptions() {
+  const options = [];
+  const now = Date.now();
+  for (let i = 0; i < 7; i += 1) {
+    const d = new Date(now + i * 86400000);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const iso = `${y}-${m}-${day}`;
+    const label =
+      i === 0
+        ? 'Today'
+        : i === 1
+          ? 'Tomorrow'
+          : d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+    const shortLabel =
+      i === 0
+        ? 'Today'
+        : i === 1
+          ? 'Tomorrow'
+          : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    options.push({ value: iso, label, shortLabel });
   }
-  return clean;
+  return options;
+}
+
+function getTimeOptions() {
+  const options = [];
+  for (let mins = 8 * 60; mins <= 22 * 60; mins += 30) {
+    const h24 = Math.floor(mins / 60);
+    const m = mins % 60;
+    const value = `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    const ampm = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 || 12;
+    const label = `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
+    options.push({ value, label });
+  }
+  return options;
 }
 
 /**
@@ -266,31 +275,67 @@ export function ChatMeetupModal({
   const defaultItemTitle = product?.title || conversation?.productTitle || 'Campus Item';
   const defaultPrice = product?.price ?? conversation?.productPrice ?? 0;
   const rawPickup = product?.pickupLocation || product?.pickup_location || '';
-  const defaultPickup = CAMPUS_SPOTS.includes(rawPickup) ? rawPickup : CAMPUS_SPOTS[0];
+  const defaultPickup = rawPickup || CAMPUS_SPOTS[0];
+
+  const dateOptions = useMemo(() => getDateOptions(), [isOpen]);
+  const timeOptions = useMemo(() => getTimeOptions(), []);
 
   const [priceInput, setPriceInput] = useState(String(defaultPrice));
-  const [dateInput, setDateInput] = useState(() => getLocalIsoDate(1));
+  const [dateInput, setDateInput] = useState(() => dateOptions[1]?.value || dateOptions[0]?.value || '');
   const [timeInput, setTimeInput] = useState('17:30');
   const [spotInput, setSpotInput] = useState(defaultPickup);
+  const [openDropdown, setOpenDropdown] = useState(null); // 'date' | 'time' | 'location' | null
   const [saving, setSaving] = useState(false);
+
   const modalRef = useRef(null);
+  const dateWrapRef = useRef(null);
+  const timeWrapRef = useRef(null);
+  const locationWrapRef = useRef(null);
   const wasOpenRef = useRef(false);
-  useModalFocusTrap(isOpen, modalRef, onClose);
+  useModalFocusTrap(isOpen, modalRef, () => {
+    if (openDropdown) {
+      setOpenDropdown(null);
+    } else {
+      onClose?.();
+    }
+  });
 
   useEffect(() => {
     if (!isOpen) {
       wasOpenRef.current = false;
+      setOpenDropdown(null);
       return;
     }
     if (wasOpenRef.current) return;
     wasOpenRef.current = true;
     setPriceInput(String(defaultPrice));
-    setDateInput(getLocalIsoDate(1));
+    setDateInput(dateOptions[1]?.value || dateOptions[0]?.value || '');
     setTimeInput('17:30');
     setSpotInput(defaultPickup);
-  }, [isOpen, defaultPrice, defaultPickup]);
+    setOpenDropdown(null);
+  }, [isOpen, defaultPrice, defaultPickup, dateOptions]);
+
+  useEffect(() => {
+    if (!openDropdown) return undefined;
+    const handlePointerDown = (e) => {
+      const target = e.target;
+      if (
+        (dateWrapRef.current && dateWrapRef.current.contains(target)) ||
+        (timeWrapRef.current && timeWrapRef.current.contains(target)) ||
+        (locationWrapRef.current && locationWrapRef.current.contains(target))
+      ) {
+        return;
+      }
+      setOpenDropdown(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [openDropdown]);
 
   if (!isOpen || typeof document === 'undefined') return null;
+
+  const selectedDateOption = dateOptions.find((o) => o.value === dateInput) || dateOptions[0];
+  const selectedTimeOption = timeOptions.find((o) => o.value === timeInput) || { value: timeInput, label: timeInput };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -302,8 +347,8 @@ export function ChatMeetupModal({
       showToast?.('Send your first message before arranging a meetup.');
       return;
     }
-    const cleanDate = formatDateLabel(dateInput);
-    const cleanTime = formatTime12h(timeInput);
+    const cleanDate = selectedDateOption?.shortLabel || '';
+    const cleanTime = selectedTimeOption?.label || '';
     const cleanSpot = spotInput.trim();
     if (!cleanDate || !cleanTime || !cleanSpot) {
       showToast?.('Please fill in date, time, and location.');
@@ -344,6 +389,20 @@ export function ChatMeetupModal({
       setSaving(false);
     }
   };
+
+  const renderChevron = (isOpenMenu) => (
+    <svg
+      width="10"
+      height="6"
+      viewBox="0 0 12 8"
+      fill="none"
+      className={`flex-shrink-0 transition-transform duration-200 ${
+        isOpenMenu ? 'rotate-180 text-[#70D100]' : 'text-white/50'
+      }`}
+    >
+      <path d="M1.5 2L6 6.5L10.5 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 
   return createPortal(
     <div
@@ -386,46 +445,147 @@ export function ChatMeetupModal({
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <div>
+          {/* Date Dropdown (SRMART Sort Filter style) */}
+          <div ref={dateWrapRef} className="relative">
             <label className="block text-[10px] text-white/55 uppercase mb-1">Date</label>
-            <input
-              type="date"
-              min={getLocalIsoDate(0)}
-              value={dateInput}
-              onChange={(e) => setDateInput(e.target.value)}
-              style={{ colorScheme: 'dark' }}
-              required
-              className="w-full bg-[#171914] border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-[#70D100]"
-            />
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={openDropdown === 'date'}
+              onClick={() => setOpenDropdown((v) => (v === 'date' ? null : 'date'))}
+              className={`w-full flex items-center justify-between gap-2 bg-[#171914] border ${
+                openDropdown === 'date' ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-white/15 hover:border-white/30'
+              } rounded-xl px-3 py-2 text-xs text-white transition-all cursor-pointer`}
+            >
+              <span className="truncate">{selectedDateOption?.label}</span>
+              {renderChevron(openDropdown === 'date')}
+            </button>
+
+            {openDropdown === 'date' && (
+              <div className="absolute left-0 top-full mt-1.5 w-full max-h-48 overflow-y-auto no-scrollbar z-50 bg-[#161813] border border-white/20 rounded-2xl shadow-[0_15px_35px_rgba(0,0,0,0.85)] p-1.5 space-y-0.5 backdrop-blur-xl">
+                {dateOptions.map((opt) => {
+                  const isSelected = dateInput === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setDateInput(opt.value);
+                        setOpenDropdown(null);
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all flex items-center justify-between cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#70D100]/20 text-[#70D100] font-semibold'
+                          : 'text-white/80 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <span className="truncate">{opt.label}</span>
+                      {isSelected && <span className="text-[#70D100] font-bold text-xs">✓</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          <div>
+          {/* Time Dropdown (SRMART Sort Filter style) */}
+          <div ref={timeWrapRef} className="relative">
             <label className="block text-[10px] text-white/55 uppercase mb-1">Time</label>
-            <input
-              type="time"
-              value={timeInput}
-              onChange={(e) => setTimeInput(e.target.value)}
-              style={{ colorScheme: 'dark' }}
-              required
-              className="w-full bg-[#171914] border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-[#70D100]"
-            />
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={openDropdown === 'time'}
+              onClick={() => setOpenDropdown((v) => (v === 'time' ? null : 'time'))}
+              className={`w-full flex items-center justify-between gap-2 bg-[#171914] border ${
+                openDropdown === 'time' ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-white/15 hover:border-white/30'
+              } rounded-xl px-3 py-2 text-xs text-white transition-all cursor-pointer`}
+            >
+              <span className="truncate">{selectedTimeOption?.label}</span>
+              {renderChevron(openDropdown === 'time')}
+            </button>
+
+            {openDropdown === 'time' && (
+              <div className="absolute right-0 top-full mt-1.5 w-full max-h-48 overflow-y-auto no-scrollbar z-50 bg-[#161813] border border-white/20 rounded-2xl shadow-[0_15px_35px_rgba(0,0,0,0.85)] p-1.5 space-y-0.5 backdrop-blur-xl">
+                {timeOptions.map((opt) => {
+                  const isSelected = timeInput === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setTimeInput(opt.value);
+                        setOpenDropdown(null);
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all flex items-center justify-between cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#70D100]/20 text-[#70D100] font-semibold'
+                          : 'text-white/80 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {isSelected && <span className="text-[#70D100] font-bold text-xs">✓</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
-        <div>
+        {/* Location Combobox: Type custom location OR pick from SRMART dropdown */}
+        <div ref={locationWrapRef} className="relative">
           <label className="block text-[10px] text-white/55 uppercase mb-1">Location</label>
-          <select
-            value={spotInput}
-            onChange={(e) => setSpotInput(e.target.value)}
-            style={{ colorScheme: 'dark' }}
-            className="w-full bg-[#171914] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#70D100] cursor-pointer"
+          <div
+            className={`flex items-center bg-[#171914] border ${
+              openDropdown === 'location' ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-white/15 focus-within:border-[#70D100]'
+            } rounded-xl transition-all`}
           >
-            {CAMPUS_SPOTS.map((spot) => (
-              <option key={spot} value={spot} className="bg-[#171914] text-white">
-                {spot}
-              </option>
-            ))}
-          </select>
+            <input
+              type="text"
+              maxLength={60}
+              value={spotInput}
+              onFocus={() => setOpenDropdown('location')}
+              onChange={(e) => setSpotInput(e.target.value)}
+              placeholder="Select or type location"
+              required
+              className="flex-1 min-w-0 bg-transparent px-3 py-2 text-xs text-white placeholder:text-white/40 outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setOpenDropdown((v) => (v === 'location' ? null : 'location'))}
+              aria-label="Toggle location options"
+              aria-expanded={openDropdown === 'location'}
+              className="px-3 py-2 text-white/60 hover:text-white cursor-pointer flex items-center"
+            >
+              {renderChevron(openDropdown === 'location')}
+            </button>
+          </div>
+
+          {openDropdown === 'location' && (
+            <div className="absolute left-0 top-full mt-1.5 w-full max-h-48 overflow-y-auto no-scrollbar z-50 bg-[#161813] border border-white/20 rounded-2xl shadow-[0_15px_35px_rgba(0,0,0,0.85)] p-1.5 space-y-0.5 backdrop-blur-xl">
+              {CAMPUS_SPOTS.map((spot) => {
+                const isSelected = spotInput.trim().toLowerCase() === spot.toLowerCase();
+                return (
+                  <button
+                    key={spot}
+                    type="button"
+                    onClick={() => {
+                      setSpotInput(spot);
+                      setOpenDropdown(null);
+                    }}
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all flex items-center justify-between cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#70D100]/20 text-[#70D100] font-semibold'
+                        : 'text-white/80 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <span>{spot}</span>
+                    {isSelected && <span className="text-[#70D100] font-bold text-xs">✓</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <button
