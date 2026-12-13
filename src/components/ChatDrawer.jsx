@@ -275,6 +275,7 @@ export default function ChatDrawer({ onNavigate }) {
   const firstUnreadRef = useRef(null);
   const scrolledForConvIdRef = useRef(null);
   const scrolledToUnreadRef = useRef(false);
+  const unreadAlignUntilRef = useRef(0);
   const trackedConvIdRef = useRef(null);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
   const userScrolledRef = useRef(false);
@@ -1010,6 +1011,7 @@ export default function ChatDrawer({ onNavigate }) {
     };
     scrolledForConvIdRef.current = null;
     scrolledToUnreadRef.current = false;
+    unreadAlignUntilRef.current = isConvUnread ? Date.now() + 2500 : 0;
     userScrolledRef.current = false;
     hasUserInteractedRef.current = false;
     lastSettledMeetupIdRef.current = null;
@@ -1156,6 +1158,7 @@ export default function ChatDrawer({ onNavigate }) {
   useEffect(() => {
     scrolledForConvIdRef.current = null;
     scrolledToUnreadRef.current = false;
+    unreadAlignUntilRef.current = 0;
     userScrolledRef.current = false;
     hasUserInteractedRef.current = false;
     lastSettledMeetupIdRef.current = null;
@@ -1272,6 +1275,55 @@ export default function ChatDrawer({ onNavigate }) {
     return Math.max(0, container.scrollTop + (targetRect.top - containerRect.top) - 56);
   };
 
+  const observeContentResize = (el, onShift, onUserStop, durationMs = 2500) => {
+    let stopped = false;
+    let resizeObs = null;
+    let mutObs = null;
+    const observeChildren = () => {
+      if (!resizeObs || stopped) return;
+      resizeObs.disconnect();
+      resizeObs.observe(el);
+      Array.from(el.children).forEach((child) => resizeObs.observe(child));
+    };
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      el.removeEventListener('load', handleShift, true);
+      el.removeEventListener('wheel', handleUserStop);
+      el.removeEventListener('touchstart', handleUserStop);
+      resizeObs?.disconnect();
+      mutObs?.disconnect();
+    };
+    const handleShift = () => {
+      if (!stopped) onShift();
+    };
+    const handleUserStop = () => {
+      onUserStop?.();
+      stop();
+    };
+    el.addEventListener('load', handleShift, true);
+    el.addEventListener('wheel', handleUserStop, { passive: true, once: true });
+    el.addEventListener('touchstart', handleUserStop, { passive: true, once: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObs = new ResizeObserver(handleShift);
+      observeChildren();
+    }
+    if (typeof MutationObserver !== 'undefined') {
+      mutObs = new MutationObserver(() => {
+        observeChildren();
+        handleShift();
+      });
+      mutObs.observe(el, { childList: true });
+    }
+    const timer = setTimeout(() => {
+      stop();
+    }, durationMs);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  };
+
   // Synchronous pre-paint scroll positioning: eliminate abrupt visual jumping from top
   useLayoutEffect(() => {
     if (!currentConvId || !isChatDrawerOpen) return;
@@ -1313,7 +1365,8 @@ export default function ChatDrawer({ onNavigate }) {
       (Boolean(activeMeetup?.id) && lastSettledMeetupIdRef.current !== activeMeetup?.id);
 
     // Pre-position scrollbar synchronously BEFORE paint so there is zero jump from top (scrollTop=0)
-    if (hasUnreadDivider && !userScrolledRef.current && !scrolledToUnreadRef.current) {
+    const isUnreadAlignWindow = !scrolledToUnreadRef.current || Date.now() < unreadAlignUntilRef.current;
+    if (hasUnreadDivider && !userScrolledRef.current && isUnreadAlignWindow) {
       const target = firstUnreadRef.current || document.getElementById('first-unread-marker') || document.getElementById('first-unread-message');
       if (target) {
         const scrollTarget = getUnreadBannerScrollTop(el, target);
@@ -1405,8 +1458,11 @@ export default function ChatDrawer({ onNavigate }) {
 
     if (userScrolledRef.current) return;
 
-    if (hasUnreadDivider && !scrolledToUnreadRef.current) {
+    if (hasUnreadDivider && (!scrolledToUnreadRef.current || Date.now() < unreadAlignUntilRef.current)) {
       let progTimer = null;
+      if (unreadAlignUntilRef.current <= Date.now()) {
+        unreadAlignUntilRef.current = Date.now() + 2500;
+      }
       const alignUnreadTarget = () => {
         const container = messagesContainerRef.current;
         if (!container || userScrolledRef.current) return false;
@@ -1423,22 +1479,19 @@ export default function ChatDrawer({ onNavigate }) {
         return true;
       };
       if (alignUnreadTarget()) {
-        // Re-align if photos or cards resize scrollHeight while opening unread messages
-        el.addEventListener('load', alignUnreadTarget, true);
-        let resizeObs = null;
-        if (typeof ResizeObserver !== 'undefined') {
-          resizeObs = new ResizeObserver(() => alignUnreadTarget());
-          resizeObs.observe(el);
-        }
-        const stopImgAlign = setTimeout(() => {
-          el.removeEventListener('load', alignUnreadTarget, true);
-          resizeObs?.disconnect();
-        }, 2500);
+        requestAnimationFrame(alignUnreadTarget);
+        const cleanupObs = observeContentResize(
+          el,
+          alignUnreadTarget,
+          () => {
+            unreadAlignUntilRef.current = 0;
+            scrolledToUnreadRef.current = true;
+          },
+          2500
+        );
         return () => {
-          clearTimeout(stopImgAlign);
           if (progTimer) clearTimeout(progTimer);
-          el.removeEventListener('load', alignUnreadTarget, true);
-          resizeObs?.disconnect();
+          cleanupObs();
         };
       }
     } else if (!hasUnreadDivider && !isPendingUnreadResolution) {
@@ -1463,31 +1516,10 @@ export default function ChatDrawer({ onNavigate }) {
         if (activeMeetup?.id) {
           lastSettledMeetupIdRef.current = activeMeetup.id;
         }
-
-        let stopped = false;
-        const stopPin = () => {
-          stopped = true;
-          el.removeEventListener('load', onShift, true);
-          el.removeEventListener('wheel', stopPin);
-          el.removeEventListener('touchstart', stopPin);
-          resizeObs?.disconnect();
-        };
-        const onShift = () => {
-          if (!stopped && !userScrolledRef.current) pinBottom();
-        };
-        el.addEventListener('load', onShift, true);
-        el.addEventListener('wheel', stopPin, { passive: true, once: true });
-        el.addEventListener('touchstart', stopPin, { passive: true, once: true });
-        let resizeObs = null;
-        if (typeof ResizeObserver !== 'undefined') {
-          resizeObs = new ResizeObserver(onShift);
-          resizeObs.observe(el);
-        }
-        const stopTimer = setTimeout(stopPin, 2500);
+        const cleanupObs = observeContentResize(el, pinBottom, null, 2500);
         return () => {
-          clearTimeout(stopTimer);
           if (progTimer) clearTimeout(progTimer);
-          stopPin();
+          cleanupObs();
         };
       }
     }
@@ -1742,6 +1774,7 @@ export default function ChatDrawer({ onNavigate }) {
               if (unreadId) {
                 setNewMessagesDividerId(unreadId);
                 scrolledToUnreadRef.current = false;
+                unreadAlignUntilRef.current = Date.now() + 2500;
                 scrolledForConvIdRef.current = null;
               } else {
                 setNewMessagesDividerId(null);
@@ -1804,6 +1837,7 @@ export default function ChatDrawer({ onNavigate }) {
             if (unreadId) {
               setNewMessagesDividerId(unreadId);
               scrolledToUnreadRef.current = false;
+              unreadAlignUntilRef.current = Date.now() + 2500;
               scrolledForConvIdRef.current = null;
             } else {
               setNewMessagesDividerId(null);
@@ -2722,6 +2756,7 @@ export default function ChatDrawer({ onNavigate }) {
     unreadSessionRef.current = { convId: null, isUnread: false, unreadCount: 0 };
     scrolledForConvIdRef.current = null;
     scrolledToUnreadRef.current = false;
+    unreadAlignUntilRef.current = 0;
     trackedConvIdRef.current = null;
     hasUserInteractedRef.current = false;
     lastSettledMeetupIdRef.current = null;
