@@ -834,24 +834,26 @@ export const chatService = {
   /**
    * Fetch all conversations for user (both buying and selling roles)
    */
-  async getConversations(userId) {
+  async getConversations(userId, bypassCache = false) {
     if (!isSupabaseConfigured || !userId || !isUUID(String(userId))) return [];
 
     const userKey = String(userId);
-    const cached = convsCache.get(userKey);
-    if (cached && (Date.now() - cached.timestamp < CONVS_CACHE_TTL_MS)) {
-      return cached.data;
-    }
-    try {
-      const sessRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_convs_${userKey}`) : null;
-      if (sessRaw) {
-        const sessParsed = JSON.parse(sessRaw);
-        if (sessParsed && Array.isArray(sessParsed.data) && (Date.now() - sessParsed.timestamp < CONVS_CACHE_TTL_MS)) {
-          convsCache.set(userKey, sessParsed);
-          return sessParsed.data;
-        }
+    if (!bypassCache) {
+      const cached = convsCache.get(userKey);
+      if (cached && (Date.now() - cached.timestamp < CONVS_CACHE_TTL_MS)) {
+        return cached.data;
       }
-    } catch (e) { }
+      try {
+        const sessRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_convs_${userKey}`) : null;
+        if (sessRaw) {
+          const sessParsed = JSON.parse(sessRaw);
+          if (sessParsed && Array.isArray(sessParsed.data) && (Date.now() - sessParsed.timestamp < CONVS_CACHE_TTL_MS)) {
+            convsCache.set(userKey, sessParsed);
+            return sessParsed.data;
+          }
+        }
+      } catch (e) { }
+    }
 
     if (inFlightConvsReq.has(userKey)) {
       return inFlightConvsReq.get(userKey);
