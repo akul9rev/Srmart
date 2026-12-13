@@ -1586,9 +1586,10 @@ export default function ChatDrawer({ onNavigate }) {
       const isSentByMe = checkIsMe(lastMsg);
 
       if (isSentByMe) {
-        // User just sent a message: do a clean, uninterrupted smooth scroll
+        // User just sent a message: pin cleanly to bottom without smooth-scroll undershoot
+        scrollToBottom('auto');
         requestAnimationFrame(() => {
-          scrollToBottom('smooth');
+          scrollToBottom('auto');
         });
         setShowScrollBottomBtn(false);
       } else {
@@ -1596,8 +1597,9 @@ export default function ChatDrawer({ onNavigate }) {
         const el = messagesContainerRef.current;
         const isNearBottom = el && el.scrollHeight - el.scrollTop - el.clientHeight < 60;
         if (!userScrolledRef.current && !newMessagesDividerId && isNearBottom) {
+          scrollToBottom('auto');
           requestAnimationFrame(() => {
-            scrollToBottom('smooth');
+            scrollToBottom('auto');
           });
           setShowScrollBottomBtn(false);
         } else {
@@ -3804,6 +3806,8 @@ export default function ChatDrawer({ onNavigate }) {
     };
 
     unreadSessionRef.current = { convId: currentConvId ? String(currentConvId) : null, isUnread: false, unreadCount: 0 };
+    hadUnreadDividerInSessionRef.current = false;
+    unreadAlignUntilRef.current = 0;
     setNewMessagesDividerId(null);
     userScrolledRef.current = false;
     hasUserInteractedRef.current = false;
@@ -3827,8 +3831,9 @@ export default function ChatDrawer({ onNavigate }) {
         return (a._seq || 0) - (b._seq || 0);
       });
     });
+    scrollToBottom('auto');
     requestAnimationFrame(() => {
-      scrollToBottom('smooth');
+      scrollToBottom('auto');
     });
 
     sendQueueRef.current.push({
