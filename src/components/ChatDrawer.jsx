@@ -282,6 +282,7 @@ export default function ChatDrawer({ onNavigate }) {
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
   const userScrolledRef = useRef(false);
   const hasUserInteractedRef = useRef(false);
+  const lockedScrollTopRef = useRef(null);
   const lastSettledMeetupIdRef = useRef(null);
   const fileInputRef = useRef(null);
   const animatedMsgIdsRef = useRef(new Set());
@@ -1015,6 +1016,7 @@ export default function ChatDrawer({ onNavigate }) {
     hadUnreadDividerInSessionRef.current = false;
     userScrolledRef.current = false;
     hasUserInteractedRef.current = false;
+    lockedScrollTopRef.current = null;
     lastSettledMeetupIdRef.current = null;
     setIsDividerFading(false);
 
@@ -1164,6 +1166,7 @@ export default function ChatDrawer({ onNavigate }) {
     hadUnreadDividerInSessionRef.current = false;
     userScrolledRef.current = false;
     hasUserInteractedRef.current = false;
+    lockedScrollTopRef.current = null;
     lastSettledMeetupIdRef.current = null;
     setShowScrollBottomBtn(false);
     setIsCurrentConvUnsent(false);
@@ -1372,7 +1375,16 @@ export default function ChatDrawer({ onNavigate }) {
     const isAlreadyScrolledUpInConv =
       scrolledForConvIdRef.current === currentConvId &&
       hasUserInteractedRef.current &&
-      (userScrolledRef.current || el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
+      (userScrolledRef.current || el.scrollHeight - el.scrollTop - el.clientHeight >= 60);
+
+    if (isAlreadyScrolledUpInConv && lockedScrollTopRef.current !== null && !isProgrammaticScrollRef.current) {
+      if (Math.abs(el.scrollTop - lockedScrollTopRef.current) > 1) {
+        isProgrammaticScrollRef.current = true;
+        el.scrollTop = lockedScrollTopRef.current;
+        setTimeout(() => { isProgrammaticScrollRef.current = false; }, 120);
+      }
+      return;
+    }
 
     const isSingleLiveAppend =
       scrolledForConvIdRef.current === currentConvId &&
@@ -1520,7 +1532,7 @@ export default function ChatDrawer({ onNavigate }) {
       const isAlreadyScrolledUpInConv =
         scrolledForConvIdRef.current === currentConvId &&
         hasUserInteractedRef.current &&
-        (userScrolledRef.current || el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
+        (userScrolledRef.current || el.scrollHeight - el.scrollTop - el.clientHeight >= 60);
       const isSingleLiveAppend =
         scrolledForConvIdRef.current === currentConvId &&
         lastScrolledCountRef.current > 0 &&
@@ -1582,7 +1594,7 @@ export default function ChatDrawer({ onNavigate }) {
       } else {
         // Incoming message from other user: only auto-scroll if user is genuinely at the bottom and not scrolled up
         const el = messagesContainerRef.current;
-        const isNearBottom = el && el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+        const isNearBottom = el && el.scrollHeight - el.scrollTop - el.clientHeight < 60;
         if (!userScrolledRef.current && !newMessagesDividerId && isNearBottom) {
           requestAnimationFrame(() => {
             scrollToBottom('smooth');
@@ -1613,9 +1625,11 @@ export default function ChatDrawer({ onNavigate }) {
   const handleContainerScroll = () => {
     const el = messagesContainerRef.current;
     if (!el) return;
-    const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const isNearBottom = distFromBottom < 60;
     if (!isProgrammaticScrollRef.current && hasUserInteractedRef.current) {
       userScrolledRef.current = !isNearBottom;
+      lockedScrollTopRef.current = isNearBottom ? null : el.scrollTop;
       if (currentConvId && activeMessages.length > 0 && scrolledForConvIdRef.current === currentConvId) {
         try {
           const snapshot = {
@@ -1668,6 +1682,7 @@ export default function ChatDrawer({ onNavigate }) {
         return;
       }
     }
+    lockedScrollTopRef.current = null;
     scrollToBottom('smooth');
     setShowScrollBottomBtn(false);
     if (currentConvId) {
@@ -2017,7 +2032,7 @@ export default function ChatDrawer({ onNavigate }) {
 
           // If user is currently scrolled up reading history, anchor the "New" divider to this incoming message and show arrow button
           const el = messagesContainerRef.current;
-          const isScrolledUp = scrolledForConvIdRef.current === currentConvId && Boolean(el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 140));
+          const isScrolledUp = scrolledForConvIdRef.current === currentConvId && Boolean(el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 60));
           const isTabActive = typeof document === 'undefined' || document.visibilityState === 'visible';
           const isUserViewingNow = isChatDrawerOpen && isTabActive && !isScrolledUp;
 
@@ -2316,7 +2331,7 @@ export default function ChatDrawer({ onNavigate }) {
         const unreadIncoming = toAdd.filter((m) => !checkIsMe(m) && !m.read);
         if (unreadIncoming.length > 0 && scrolledForConvIdRef.current === currentConvId) {
           const el = messagesContainerRef.current;
-          const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 140);
+          const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 60);
           if (isScrolledUp) {
             scrolledToUnreadRef.current = true;
             unreadAlignUntilRef.current = 0;
@@ -2834,6 +2849,7 @@ export default function ChatDrawer({ onNavigate }) {
     hadUnreadDividerInSessionRef.current = false;
     trackedConvIdRef.current = null;
     hasUserInteractedRef.current = false;
+    lockedScrollTopRef.current = null;
     lastSettledMeetupIdRef.current = null;
     reloadScrollTargetRef.current = { convId: null, state: null };
     setNewMessagesDividerId(null);
@@ -3788,6 +3804,7 @@ export default function ChatDrawer({ onNavigate }) {
     setNewMessagesDividerId(null);
     userScrolledRef.current = false;
     hasUserInteractedRef.current = false;
+    lockedScrollTopRef.current = null;
     setShowScrollBottomBtn(false);
     setIsCurrentConvUnsent(false);
     if (currentConvId) {
