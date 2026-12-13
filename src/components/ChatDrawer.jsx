@@ -194,7 +194,7 @@ export default function ChatDrawer({ onNavigate }) {
   const [messagesRetryTick, setMessagesRetryTick] = useState(0);
   const [newMessagesDividerId, setNewMessagesDividerId] = useState(null);
   const [isDividerFading, setIsDividerFading] = useState(false);
-  const unreadSessionRef = useRef({ convId: null, isUnread: false });
+  const unreadSessionRef = useRef({ convId: null, isUnread: false, unreadCount: 0 });
   const isProgrammaticScrollRef = useRef(false);
   const dismissTimerRef = useRef(null);
   const dividerInnerTimerRef = useRef(null);
@@ -934,7 +934,7 @@ export default function ChatDrawer({ onNavigate }) {
     executeMark();
   };
 
-  const getFirstUnreadMessageId = (msgs) => {
+  const getFirstUnreadMessageId = (msgs, expectedUnreadCount = 0) => {
     if (!Array.isArray(msgs) || msgs.length === 0) return null;
     const validMsgs = msgs.filter((m) => m && m.id && m.text !== '[UNSENT]');
     if (validMsgs.length === 0) return null;
@@ -954,7 +954,13 @@ export default function ChatDrawer({ onNavigate }) {
     );
     const cutoffTime = Math.max(lastReadIncomingTime, lastMyMsgTime);
 
-    const firstUnread = incoming.find((m) => (!m.read || m.read === false) && getMsgTimeMs(m) > cutoffTime);
+    const unreadAfterCutoff = incoming.filter((m) => !m.read && getMsgTimeMs(m) > cutoffTime);
+    if (unreadAfterCutoff.length === 0) return null;
+
+    const targetCount = Number(expectedUnreadCount) || 0;
+    const firstUnread = targetCount > 0 && unreadAfterCutoff.length > targetCount
+      ? unreadAfterCutoff[unreadAfterCutoff.length - targetCount]
+      : unreadAfterCutoff[0];
     return firstUnread?.id ? String(firstUnread.id) : null;
   };
 
@@ -996,6 +1002,7 @@ export default function ChatDrawer({ onNavigate }) {
     unreadSessionRef.current = {
       convId: String(conv.id),
       isUnread: isConvUnread,
+      unreadCount: isConvUnread ? unreadCountNum : 0,
     };
     scrolledForConvIdRef.current = null;
     scrolledToUnreadRef.current = false;
@@ -1003,7 +1010,7 @@ export default function ChatDrawer({ onNavigate }) {
     setIsDividerFading(false);
 
     if (isConvUnread && initialMsgs.length > 0) {
-      const uId = getFirstUnreadMessageId(initialMsgs);
+      const uId = getFirstUnreadMessageId(initialMsgs, unreadCountNum);
       setNewMessagesDividerId(uId || null);
     } else {
       setNewMessagesDividerId(null);
@@ -1174,20 +1181,22 @@ export default function ChatDrawer({ onNavigate }) {
       // If switching to a new conversation without handleOpenConversation (e.g. direct url or state switch)
       if (currentConv) {
         if (currentConv.id) markSellerInquiryRead(currentConv.id);
-        const isUnread = Boolean(currentConv.unread || Number(currentConv.unreadCount) > 0);
+        const unreadCountNum = Number(currentConv.unreadCount) || 0;
+        const isUnread = Boolean(currentConv.unread || unreadCountNum > 0);
         unreadSessionRef.current = {
           convId: String(currentConv.id || currentConvId),
           isUnread,
+          unreadCount: isUnread ? unreadCountNum : 0,
         };
         if (isUnread && Array.isArray(currentConv.messages) && currentConv.messages.length > 0) {
-          const uId = getFirstUnreadMessageId(currentConv.messages);
+          const uId = getFirstUnreadMessageId(currentConv.messages, unreadCountNum);
           setNewMessagesDividerId(uId || null);
         } else {
           setNewMessagesDividerId(null);
         }
       } else {
         setNewMessagesDividerId(null);
-        unreadSessionRef.current = { convId: null, isUnread: false };
+        unreadSessionRef.current = { convId: null, isUnread: false, unreadCount: 0 };
       }
     }
   }, [currentConvId, currentConv]);
@@ -1526,7 +1535,7 @@ export default function ChatDrawer({ onNavigate }) {
 
     if (isNearBottom && isChatDrawerOpen && currentConvId) {
       if (scrolledToUnreadRef.current) {
-        unreadSessionRef.current = { convId: String(currentConvId), isUnread: false };
+        unreadSessionRef.current = { convId: String(currentConvId), isUnread: false, unreadCount: 0 };
       }
       const isTabActive = typeof document === 'undefined' || document.visibilityState === 'visible';
       if (isTabActive) {
@@ -1554,7 +1563,7 @@ export default function ChatDrawer({ onNavigate }) {
     scrollToBottom('smooth');
     setShowScrollBottomBtn(false);
     if (currentConvId) {
-      unreadSessionRef.current = { convId: String(currentConvId), isUnread: false };
+      unreadSessionRef.current = { convId: String(currentConvId), isUnread: false, unreadCount: 0 };
       setNewMessagesDividerId(null);
     }
     if (isChatDrawerOpen && currentConvId) {
@@ -1714,14 +1723,14 @@ export default function ChatDrawer({ onNavigate }) {
               unreadSessionRef.current.isUnread;
 
             if (isSessionUnread) {
-              const unreadId = getFirstUnreadMessageId(freshFiltered);
+              const unreadId = getFirstUnreadMessageId(freshFiltered, unreadSessionRef.current.unreadCount);
               if (unreadId) {
                 setNewMessagesDividerId(unreadId);
                 scrolledToUnreadRef.current = false;
                 scrolledForConvIdRef.current = null;
               } else {
                 setNewMessagesDividerId(null);
-                unreadSessionRef.current = { convId: String(currentConvId), isUnread: false };
+                unreadSessionRef.current = { convId: String(currentConvId), isUnread: false, unreadCount: 0 };
               }
             } else {
               setNewMessagesDividerId(null);
@@ -1776,14 +1785,14 @@ export default function ChatDrawer({ onNavigate }) {
             unreadSessionRef.current.isUnread;
 
           if (isSessionUnread && filtered.length > 0) {
-            const unreadId = getFirstUnreadMessageId(filtered);
+            const unreadId = getFirstUnreadMessageId(filtered, unreadSessionRef.current.unreadCount);
             if (unreadId) {
               setNewMessagesDividerId(unreadId);
               scrolledToUnreadRef.current = false;
               scrolledForConvIdRef.current = null;
             } else {
               setNewMessagesDividerId(null);
-              unreadSessionRef.current = { convId: String(currentConvId), isUnread: false };
+              unreadSessionRef.current = { convId: String(currentConvId), isUnread: false, unreadCount: 0 };
             }
           } else {
             setNewMessagesDividerId(null);
@@ -2695,7 +2704,7 @@ export default function ChatDrawer({ onNavigate }) {
         sessionStorage.removeItem(`srmart_chat_scroll_${targetConvId}`);
       } catch { }
     }
-    unreadSessionRef.current = { convId: null, isUnread: false };
+    unreadSessionRef.current = { convId: null, isUnread: false, unreadCount: 0 };
     scrolledForConvIdRef.current = null;
     scrolledToUnreadRef.current = false;
     trackedConvIdRef.current = null;
@@ -3649,7 +3658,7 @@ export default function ChatDrawer({ onNavigate }) {
       _seq: nextSeq,
     };
 
-    unreadSessionRef.current = { convId: currentConvId ? String(currentConvId) : null, isUnread: false };
+    unreadSessionRef.current = { convId: currentConvId ? String(currentConvId) : null, isUnread: false, unreadCount: 0 };
     setNewMessagesDividerId(null);
     userScrolledRef.current = false;
     setShowScrollBottomBtn(false);
