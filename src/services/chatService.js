@@ -2288,11 +2288,17 @@ export const chatService = {
     }
 
     if (isSupabaseConfigured) {
-      // 2. Fetch message row BEFORE deleting to extract image attachment & verify authorization
-      let foundInDb = false;
+      // 2. Fetch message row BEFORE deleting only if metadata (convId / text / DB id) is incomplete
+      let foundInDb = Boolean(
+        convId &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(convId)) &&
+        targetMessageText &&
+        passedMsg?.id &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(passedMsg.id))
+      );
       try {
         const uuidCands = Array.from(idsToDelete).filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
-        if (uuidCands.length > 0) {
+        if (!foundInDb && uuidCands.length > 0) {
           const { data: targetMsgs } = await supabase
             .from('messages')
             .select('id, conversation_id, sender_id, text')
@@ -2447,17 +2453,21 @@ export const chatService = {
       } catch (storageErr) { }
     }
 
-    // 4. Calculate remaining messages, snippet, timestamp, and unread count upfront
+    // 4. Calculate remaining messages, snippet, unread count, and start primary DELETE in parallel
     let newLastMsg = '';
     let newLastTime = null;
     let hasRemaining = false;
     let recipientUnreadCount = 0;
+    let parallelDeleteDone = false;
+    let parallelDeleteErr = null;
+    let parallelDeleteUuid = null;
 
     if (isSupabaseConfigured && convId) {
       try {
         const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
         const excludedIds = new Set(Array.from(idsToDelete).map((x) => String(x)));
         const firstUuidExclude = Array.from(excludedIds).find((x) => uuidRegex.test(x)) || (uuidRegex.test(strId) ? strId : null);
+        parallelDeleteUuid = firstUuidExclude;
 
         let remQuery = supabase
           .from('messages')
@@ -2484,12 +2494,29 @@ export const chatService = {
             cntQuery = cntQuery.neq('id', firstUuidExclude);
           }
         }
-        const [remSettled, cntSettled] = await Promise.allSettled([
+        const delPromise = firstUuidExclude
+          ? supabase.from('messages').delete().eq('id', firstUuidExclude)
+          : Promise.resolve({ skipped: true });
+
+        const [remSettled, cntSettled, delSettled] = await Promise.allSettled([
           remQuery,
           cntQuery || Promise.resolve({ count: null }),
+          delPromise,
         ]);
         const remainingRows = remSettled.status === 'fulfilled' ? remSettled.value?.data : null;
         const cntRes = cntSettled.status === 'fulfilled' ? cntSettled.value : { count: null };
+        if (delSettled.status === 'fulfilled') {
+          const dVal = delSettled.value;
+          if (!dVal?.skipped) {
+            if (dVal?.error) {
+              parallelDeleteErr = dVal.error;
+            } else {
+              parallelDeleteDone = true;
+            }
+          }
+        } else {
+          parallelDeleteErr = delSettled.reason;
+        }
 
         const remaining = (remainingRows || []).filter((m) => !excludedIds.has(String(m.id)) && !this.getUnsentMessageIds().has(String(m.id)));
         if (remaining.length > 0) {
@@ -2528,10 +2555,11 @@ export const chatService = {
 
     try {
       // 6. PERMANENT DATABASE DELETION (Hard delete only, NO soft-delete)
-      let deletedPrimary = false;
-      let lastDeleteErr = null;
-      let hasUuidCandidate = false;
-      for (const delId of idsToDelete) {
+      let deletedPrimary = parallelDeleteDone;
+      let lastDeleteErr = parallelDeleteErr;
+      let hasUuidCandidate = Boolean(parallelDeleteUuid);
+      if (!deletedPrimary) {
+        for (const delId of idsToDelete) {
         if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(delId)) {
           hasUuidCandidate = true;
           // Direct DELETE on public.messages
@@ -2572,6 +2600,7 @@ export const chatService = {
               lastDeleteErr = rpcEx;
             }
           }
+        }
         }
       }
 
