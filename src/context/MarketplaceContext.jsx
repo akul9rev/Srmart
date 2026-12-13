@@ -4461,7 +4461,19 @@ export function MarketplaceProvider({ children }) {
                   updatedAtMs > 0 &&
                   updatedAtMs <= lastReadTs
                 );
-                const isNewMsg = Boolean(updatedConv.last_message_at && !isRecentlySuppressed);
+                const isCleanUnsent = !cleanLast || String(cleanLast).trim() === '[UNSENT]' || String(cleanLast).trim().startsWith('[UNSENT]');
+                const existingLastAtMs = (() => {
+                  const conv = (conversationsRef.current || []).find((c) => c && String(c.id) === String(updatedConv.id));
+                  if (!conv) return 0;
+                  const t = conv.lastMessageAt ? new Date(conv.lastMessageAt).getTime() : 0;
+                  return Number.isFinite(t) ? t : 0;
+                })();
+                const existingLastSenderIsMe = (() => {
+                  const conv = (conversationsRef.current || []).find((c) => c && String(c.id) === String(updatedConv.id));
+                  return Boolean(conv?.lastSenderId && currentUser?.id && String(conv.lastSenderId) === String(currentUser.id));
+                })();
+                const isAlreadySeenSameTsFromMe = existingLastSenderIsMe && updatedAtMs > 0 && Math.abs(existingLastAtMs - updatedAtMs) <= 2000;
+                const isNewMsg = Boolean(!isCleanUnsent && updatedConv.last_message_at && !isRecentlySuppressed && !isAlreadySeenSameTsFromMe);
 
                 if (!isActivelyOpen && isNewMsg && snippet) {
                   const senderConvName = (conversationsRef.current || []).find((c) => c && String(c.id) === String(updatedConv.id))?.otherName;
@@ -4476,8 +4488,12 @@ export function MarketplaceProvider({ children }) {
                   if (idx >= 0) {
                     const updated = [...prev];
                     const existing = updated[idx];
-                    const nextUnread = isActivelyOpen ? false : (isNewMsg ? true : existing.unread);
-                    const nextCount = isActivelyOpen ? 0 : (isNewMsg ? Math.max(1, Number(existing.unreadCount || 1)) : (existing.unreadCount || 0));
+                    const nextUnread = isActivelyOpen
+                      ? false
+                      : (isCleanUnsent ? false : (isNewMsg ? true : existing.unread));
+                    const nextCount = isActivelyOpen
+                      ? 0
+                      : (isCleanUnsent ? 0 : (isNewMsg ? Math.max(1, Number(existing.unreadCount || 1)) : (existing.unreadCount || 0)));
                     updated[idx] = {
                       ...existing,
                       lastMessage: snippet,
@@ -5208,11 +5224,14 @@ export function MarketplaceProvider({ children }) {
             startFallbackPoll();
             if (!isCancelled && !isHiddenPause && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
               clearTimeout(reconnectTimer);
-              reconnectTimer = setTimeout(async () => {
+              reconnectTimer = setTimeout(() => {
                 if (isCancelled || isHiddenPause) return;
-                await chatService.ensureRealtimeAuth();
-                userChatChannel?.subscribe?.();
-              }, 2500);
+                if (userChatChannel) {
+                  try { supabase.removeChannel(userChatChannel); } catch (e) { }
+                  userChatChannel = null;
+                }
+                setupUserChannel();
+              }, 1500);
             }
           }
         });
