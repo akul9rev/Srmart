@@ -113,6 +113,7 @@ export async function onRequestPost(context) {
           body: `${itemTitle} just dropped in price to ₹${currentPrice.toLocaleString('en-IN')}! Tap to grab it on SRMART.`,
           url: `/product/${encodeURIComponent(itemSlug)}`,
           tag: `srmart-price-${listingId}`,
+          sentAt: Date.now(),
         },
         vapidPublicKey,
         vapidPrivateKey,

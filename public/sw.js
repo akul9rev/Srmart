@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v427';
+const CACHE_NAME = 'srmart-cache-v428';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const NOTIF_PREFS_CACHE = 'srmart-notif-prefs';
 const NOTIF_PREFS_URL = '/__notif_prefs.json';
@@ -519,37 +519,39 @@ self.addEventListener('push', (event) => {
         return;
       }
 
-      // Forward to any visible/focused SRMART window so it can show a small in-app notification if browsing/viewing another chat,
-      // and suppress the duplicate OS push banner while the user is inside SRMART.
-      try {
-        const windowClients = await self.clients.matchAll({
-          type: 'window',
-          includeUncontrolled: true,
-        });
-        const focusedClients = windowClients.filter(
-          (c) => c.focused === true || c.visibilityState === 'visible'
-        );
-        if (focusedClients.length > 0) {
-          focusedClients.forEach((client) => {
-            try {
-              client.postMessage({
-                type: 'INCOMING_PUSH_FOR_IN_APP_ALERT',
-                conversationId,
-                messageId,
-                senderName,
-                itemTitle,
-                title,
-                body,
-                url: targetUrl,
-              });
-            } catch {
-              // Ignore postMessage errors
-            }
+      // Forward chat pushes to any visible/focused SRMART window so unread badge syncs without duplicate OS banner.
+      // Price-drop alerts (!conversationId) always display as OS push notifications.
+      if (conversationId) {
+        try {
+          const windowClients = await self.clients.matchAll({
+            type: 'window',
+            includeUncontrolled: true,
           });
-          return;
+          const focusedClients = windowClients.filter(
+            (c) => c.focused === true || c.visibilityState === 'visible'
+          );
+          if (focusedClients.length > 0) {
+            focusedClients.forEach((client) => {
+              try {
+                client.postMessage({
+                  type: 'INCOMING_PUSH_FOR_IN_APP_ALERT',
+                  conversationId,
+                  messageId,
+                  senderName,
+                  itemTitle,
+                  title,
+                  body,
+                  url: targetUrl,
+                });
+              } catch {
+                // Ignore postMessage errors
+              }
+            });
+            return;
+          }
+        } catch {
+          // Proceed to show notification cleanly
         }
-      } catch {
-        // Proceed to show notification cleanly
       }
 
       const tag = conversationId ? COMBINED_CHAT_TAG : (data.tag || 'srmart-alert');
@@ -627,7 +629,7 @@ self.addEventListener('push', (event) => {
         icon: '/favicon-192x192.png',
         badge: '/favicon-96x96.png',
         tag,
-        renotify: shouldPlaySound && nextCount > 1,
+        renotify: conversationId ? (shouldPlaySound && nextCount > 1) : shouldPlaySound,
         silent: !shouldPlaySound,
         ...(shouldPlaySound ? { vibrate: [160, 60, 160] } : {}),
         data: {

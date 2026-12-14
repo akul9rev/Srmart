@@ -37,6 +37,7 @@ export const featureService = {
             user_id: userId,
             listing_id: listingId,
             target_price: cleanPrice,
+            last_notified_price: null,
           },
           { onConflict: 'user_id,listing_id' }
         )
