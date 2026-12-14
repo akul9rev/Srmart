@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v421';
+const CACHE_NAME = 'srmart-cache-v422';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -95,40 +95,10 @@ const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 </html>`;
 const PRECACHE_ASSETS = [
   '/',
-  '/index.html',
   '/manifest.json',
-  '/manifest.json?v=restore-2',
-  '/manifest.json?v=restore-5',
-  '/favicon.ico',
-  '/favicon.ico?v=restore-2',
-  '/favicon.png',
-  '/favicon.png?v=restore-2',
-  '/favicon-48x48.png',
-  '/favicon-48x48.png?v=restore-2',
-  '/favicon-96x96.png',
-  '/favicon-96x96.png?v=restore-2',
-  '/favicon-192x192.png',
-  '/favicon-192x192.png?v=restore-2',
-  '/favicon.svg',
-  '/favicon.svg?v=restore-2',
   '/fonts/Supreme_Variable-s.p.129lh6-72dinr.woff2',
-  '/fonts/56b70b6a2323ee6e-s.p.3j93zs7wynxgq.woff2',
   '/images/led-matrix.png',
-  '/images/hand-left.png',
-  '/images/hand-right.png',
-  '/images/sphere.png',
   '/images/logo-icon.png',
-  '/images/logo-icon.png?v=restore-2',
-  '/images/logo-icon-white.png',
-  '/images/apple-touch-icon.png',
-  '/images/apple-touch-icon.png?v=restore-2',
-  '/images/pwa-192x192.png',
-  '/images/pwa-192x192.png?v=restore-2',
-  '/images/pwa-192x192.png?v=pwa-orig-1',
-  '/images/pwa-512x512.png',
-  '/images/pwa-512x512.png?v=restore-2',
-  '/images/pwa-maskable-512x512.png',
-  '/images/pwa-maskable-512x512.png?v=restore-2',
   '/images/placeholder.svg'
 ];
 

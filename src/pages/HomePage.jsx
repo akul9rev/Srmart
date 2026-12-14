@@ -681,7 +681,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
             alt="LED Matrix pattern" 
             src="/images/led-matrix.png"
             loading="eager"
-            decoding="async"
+            decoding="sync"
             fetchPriority="high"
             className="w-full h-full object-cover scale-y-[-1]" 
           />
@@ -955,7 +955,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
             alt="LED matrix pattern background"
             src="/images/led-matrix.png"
             loading="eager"
-            decoding="async"
+            decoding="sync"
             fetchPriority="high"
             className="w-full h-full object-cover"
           />
