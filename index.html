@@ -421,15 +421,24 @@
               if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
                 tasks.push(
                   navigator.serviceWorker.getRegistrations().then(function (regs) {
-                    return Promise.all(regs.map(function (r) { return r.update().catch(function () {}); }));
+                    return Promise.all(regs.map(function (r) { return r.unregister().catch(function () {}); }));
                   }).catch(function () {})
                 );
               }
+              var reloadFresh = function () {
+                try {
+                  var u = new URL(window.location.href);
+                  u.searchParams.set('_cb', String(Date.now()));
+                  window.location.replace(u.toString());
+                } catch (err) {
+                  window.location.reload();
+                }
+              };
               if (tasks.length > 0) {
-                Promise.all(tasks).finally(function () { window.location.reload(); });
+                Promise.all(tasks).finally(reloadFresh);
                 return;
               }
-              window.location.reload();
+              reloadFresh();
               return;
             }
           } catch (err) { }
@@ -445,7 +454,7 @@
         if (root && root.childElementCount === 0) {
           showOfflineBootFallback();
         }
-      }, (typeof navigator !== 'undefined' && navigator.onLine === false) ? 2500 : 16000);
+      }, (typeof navigator !== 'undefined' && navigator.onLine === false) ? 2500 : 25000);
     })();
   </script>
   <noscript>

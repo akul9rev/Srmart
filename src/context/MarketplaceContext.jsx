@@ -220,7 +220,7 @@ export function MarketplaceProvider({ children }) {
       if (!isInitialBootDoneRef.current && (!productsRef.current || productsRef.current.length === 0)) {
         setListingsError((prev) => prev || 'Connection timed out. Check your Wi-Fi or mobile data and try again.');
       }
-    }, 5000);
+    }, 12000);
     return () => {
       clearTimeout(splashSafetyTimer);
       clearTimeout(loadingSafetyTimer);
@@ -2574,11 +2574,11 @@ export function MarketplaceProvider({ children }) {
         const earlyCatalogPromise = (
           hasCachedProducts && lastSyncIso
             ? Promise.all([
-                rejectOnTimeout(listingService.getDeltaListings(lastSyncIso), 4500),
-                rejectOnTimeout(listingService.getActiveListingIds(true), 4500),
+                rejectOnTimeout(listingService.getDeltaListings(lastSyncIso), 8500),
+                rejectOnTimeout(listingService.getActiveListingIds(true), 8500),
               ]).then(([delta, ids]) => ({ deltaResult: delta, activeIds: ids, earlyListingsRes: null }))
             : Promise.all([
-                rejectOnTimeout(listingService.getActiveListingIds(true), 4500),
+                rejectOnTimeout(listingService.getActiveListingIds(true), 8500),
                 rejectOnTimeout(
                   listingService.getListings({
                     page: 1,
@@ -2586,7 +2586,7 @@ export function MarketplaceProvider({ children }) {
                     status: 'available',
                     bypassCache: false,
                   }),
-                  4500
+                  8500
                 ),
               ]).then(([ids, listingsRes]) => ({ deltaResult: null, activeIds: ids, earlyListingsRes: listingsRes }))
         ).catch((err) => ({ __error: err }));
@@ -2808,7 +2808,7 @@ export function MarketplaceProvider({ children }) {
                       status: 'available',
                       bypassCache: false
                     }),
-                    4500
+                    8500
                   );
               if (fetchErr) throw fetchErr;
 

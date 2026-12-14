@@ -51,6 +51,11 @@ try {
   sessionStorage.removeItem('srmart_boot_script_recover');
   sessionStorage.removeItem('srmart_boot_script_recover_ts');
   sessionStorage.removeItem('srmart_vite_preload_reloaded');
+  if (typeof window !== 'undefined' && window.location.search.includes('_cb=')) {
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('_cb');
+    window.history.replaceState({}, '', cleanUrl.pathname + (cleanUrl.search || '') + (cleanUrl.hash || ''));
+  }
 } catch { }
 
 // In development, ensure stale service workers or caches do not hijack requests
