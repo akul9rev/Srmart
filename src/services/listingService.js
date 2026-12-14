@@ -104,7 +104,7 @@ function getSessionCache(key, ttlMs) {
     if (parsed && (Date.now() - parsed.timestamp < ttlMs)) {
       return parsed.data;
     }
-  } catch (e) {}
+  } catch (e) { }
   return null;
 }
 
@@ -112,7 +112,7 @@ function setSessionCache(key, data) {
   try {
     if (typeof sessionStorage === 'undefined') return;
     sessionStorage.setItem(`srmart_sc_${key}`, JSON.stringify({ timestamp: Date.now(), data }));
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function clearSessionQueryCache(slugOrId = null) {
@@ -136,7 +136,7 @@ function clearSessionQueryCache(slugOrId = null) {
       }
     }
     keysToRemove.forEach((k) => sessionStorage.removeItem(k));
-  } catch (e) {}
+  } catch (e) { }
 }
 
 export const listingService = {
@@ -152,7 +152,7 @@ export const listingService = {
         if (typeof sessionStorage !== 'undefined') {
           sessionStorage.removeItem(`srmart_my_listings_${sellerKey}`);
         }
-      } catch (e) {}
+      } catch (e) { }
     } else {
       myListingsCache.clear();
       inFlightMyListingsReq.clear();
@@ -165,7 +165,7 @@ export const listingService = {
           }
           keysToRemove.forEach((k) => sessionStorage.removeItem(k));
         }
-      } catch (e) {}
+      } catch (e) { }
     }
   },
 
@@ -215,7 +215,7 @@ export const listingService = {
         const cleanPath = pathname.replace('/storage/v1/render/image/public/', '/storage/v1/object/public/');
         return `https://${supabaseHost}${cleanPath}`;
       }
-    } catch (e) {}
+    } catch (e) { }
     return trimmed;
   },
 
@@ -625,7 +625,7 @@ export const listingService = {
         sessionStorage.removeItem('srmart_sc_active_ids');
         sessionStorage.removeItem('srmart_sc_active_ids_v2');
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   /**
@@ -656,8 +656,9 @@ export const listingService = {
       try {
         if (typeof sessionStorage !== 'undefined') {
           sessionStorage.removeItem('srmart_sc_active_ids');
+          sessionStorage.removeItem('srmart_sc_active_ids_v2');
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     if (!bypassCache && activeIdsCache && (now - activeIdsCacheTime < ACTIVE_IDS_CACHE_TTL_MS)) {
       return activeIdsCache;
@@ -729,7 +730,7 @@ export const listingService = {
             return parsed.data;
           }
         }
-      } catch (e) {}
+      } catch (e) { }
       if (inFlightMyListingsReq.has(sellerKey)) {
         return inFlightMyListingsReq.get(sellerKey);
       }
@@ -740,7 +741,7 @@ export const listingService = {
         if (typeof sessionStorage !== 'undefined') {
           sessionStorage.removeItem(`srmart_my_listings_${sellerKey}`);
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const fetchPromise = (async () => {
@@ -790,7 +791,7 @@ export const listingService = {
           if (typeof sessionStorage !== 'undefined') {
             sessionStorage.setItem(`srmart_my_listings_${sellerKey}`, JSON.stringify(cacheEntry));
           }
-        } catch (e) {}
+        } catch (e) { }
         return transformed;
       } finally {
         inFlightMyListingsReq.delete(sellerKey);
@@ -810,7 +811,7 @@ export const listingService = {
     let decodedSlug = String(slug);
     try {
       decodedSlug = decodeURIComponent(decodedSlug);
-    } catch (e) {}
+    } catch (e) { }
     const cleanSlug = decodedSlug.replace(/\/+$/, '').trim();
     const cacheKey = cleanSlug.toLowerCase();
 
@@ -1051,7 +1052,7 @@ export const listingService = {
       if (data?.session?.user?.id) {
         effectiveUserId = data.session.user.id;
       }
-    } catch (e) {}
+    } catch (e) { }
     if (!effectiveUserId || !isUUID(String(effectiveUserId))) {
       throw new Error('Please sign in with your student account before uploading photos.');
     }

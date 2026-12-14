@@ -3196,8 +3196,11 @@ export const chatService = {
                 if (isClosed || isHiddenPause || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
                 await this.ensureRealtimeAuth();
                 if (!isClosed && !isHiddenPause) {
-                  if (!channel) channel = createConvChannel();
-                  channel.subscribe();
+                  if (channel) {
+                    try { supabase.removeChannel(channel); } catch (e) { }
+                    channel = null;
+                  }
+                  initSubscription();
                 }
               }, 4000);
             }

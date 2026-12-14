@@ -545,6 +545,15 @@ export default function ChatDrawer({ onNavigate }) {
   const currentConvId = activeConversationId || (activeChatProduct && !isOwnActiveProduct ? `draft-${activeChatProduct.id}` : null);
   const currentConvIdRef = useRef(currentConvId);
   currentConvIdRef.current = currentConvId;
+  const currentConvRef = useRef(null);
+  const convProductRef = useRef(null);
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
+  const sellerHasEverSentRef = useRef(false);
+  const activeMeetupRef = useRef(activeMeetup);
+  activeMeetupRef.current = activeMeetup;
+  const currentOtherNameRef = useRef('');
+  const isSellingCurrentRef = useRef(false);
   const lastKnownConvMapRef = useRef(new Map());
 
   useEffect(() => {
@@ -714,6 +723,7 @@ export default function ChatDrawer({ onNavigate }) {
     : null;
 
   const currentConv = matchedConv || cachedKnownConv || (activeChatProduct ? draftConv : fallbackConv);
+  currentConvRef.current = currentConv;
 
   const isOrphanedOrUnsent = Boolean(
     !matchedConv &&
@@ -1712,6 +1722,11 @@ export default function ChatDrawer({ onNavigate }) {
     });
   };
 
+  // Sync refs for effects that intentionally omit volatile objects from deps
+  isSellingCurrentRef.current = isSellingCurrent;
+  currentOtherNameRef.current = currentOtherName;
+  sellerHasEverSentRef.current = sellerHasEverSent;
+
   // Fetch messages & subscribe to Supabase Realtime channel for active conversation
   useEffect(() => {
     // A conversation's messages are ONLY marked as seen when user opens that specific chat detail page in an open drawer (just like Instagram)
@@ -2104,7 +2119,7 @@ export default function ChatDrawer({ onNavigate }) {
       }
 
       if (isUuid) {
-        let lastPolledListingStatus = convProduct?.status || currentConv?.status || null;
+        let lastPolledListingStatus = convProductRef.current?.status || currentConvRef.current?.status || null;
         pollInterval = setInterval(() => {
           // Immediately skip if user minimized tab, phone is in background, or browser is offline
           if (
@@ -2118,6 +2133,7 @@ export default function ChatDrawer({ onNavigate }) {
             return;
           }
           chatService.getMessages(currentConvId, currentUser.id, true).then((freshMsgs) => {
+            if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
             if (freshMsgs && Array.isArray(freshMsgs)) {
               const freshFiltered = freshMsgs.filter((m) => !isDeletedMsg(m));
               setActiveMessages((prev) => {
@@ -2159,12 +2175,13 @@ export default function ChatDrawer({ onNavigate }) {
               });
             }
           }).catch((err) => {
+            if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
             const norm = normalizeError(err, 'chat');
             setMessagesLoadError(norm.message || "Couldn't load message history. Tap Retry.");
           });
 
           // Live sync listing Sold / Available / Deleted status into open chat
-          const prodIdForPoll = convProduct?.id || currentConv?.productId;
+          const prodIdForPoll = convProductRef.current?.id || currentConvRef.current?.productId;
           if (prodIdForPoll && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(prodIdForPoll))) {
             supabase
               .from('listings')
@@ -2298,7 +2315,7 @@ export default function ChatDrawer({ onNavigate }) {
           (rawMsg && incomingConvId && (String(currentConvId) === incomingConvId || String(activeConversationId) === incomingConvId)) ||
           (rawMsg && bcProductId && (String(currentConvId) === `draft-${bcProductId}` || String(activeConversationId) === `draft-${bcProductId}`)) ||
           (rawMsg && activeChatProduct?.id && bcProductId && (String(activeChatProduct.id) === bcProductId || String(activeChatProduct.slug) === bcProductId)) ||
-          (rawMsg && incomingConvId && activeChatProduct?.id && (conversations || []).some((c) => c && String(c.id) === incomingConvId && (String(c.productId) === String(activeChatProduct.id) || String(c.productId) === String(activeChatProduct.slug))));
+          (rawMsg && incomingConvId && activeChatProduct?.id && (conversationsRef.current || []).some((c) => c && String(c.id) === incomingConvId && (String(c.productId) === String(activeChatProduct.id) || String(c.productId) === String(activeChatProduct.slug))));
 
         if (rawMsg && isCurrentMatch) {
           if (incomingConvId && (String(currentConvId).startsWith('draft-') || String(activeConversationId).startsWith('draft-'))) {
@@ -2446,14 +2463,14 @@ export default function ChatDrawer({ onNavigate }) {
             });
             const hasRemainingMsgs = remaining.length > 0;
 
-            if (!hasRemainingMsgs && !sellerHasEverSent && !activeMeetup) {
+            if (!hasRemainingMsgs && !sellerHasEverSentRef.current && !activeMeetupRef.current) {
               if (unsentConvId) {
                 try {
                   const unsentMeta = {
-                    otherName: currentOtherName,
-                    isSelling: isSellingCurrent,
-                    productTitle: currentConv?.productTitle || '',
-                    productPrice: currentConv?.productPrice ?? 0,
+                    otherName: currentOtherNameRef.current,
+                    isSelling: isSellingCurrentRef.current,
+                    productTitle: currentConvRef.current?.productTitle || '',
+                    productPrice: currentConvRef.current?.productPrice ?? 0,
                   };
                   sessionStorage.setItem(`srmart_unsent_conv_${unsentConvId}`, JSON.stringify(unsentMeta));
                   const unsentList = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
@@ -2949,6 +2966,7 @@ export default function ChatDrawer({ onNavigate }) {
     }
     return null;
   })();
+  convProductRef.current = convProduct;
 
   const handleSellerStatusReply = async (statusKey) => {
     if (!convProduct || !currentConvId) return;

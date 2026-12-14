@@ -32,7 +32,6 @@ export async function onRequestPost(context) {
 
   const listingId = String(body?.listingId || '').trim();
   const offset = Math.max(0, Math.floor(Number(body?.offset) || 0));
-  const BATCH_SIZE = 40;
   if (!UUID_REGEX.test(listingId)) {
     return jsonResponse({ error: 'Valid listingId required' }, 400);
   }
@@ -90,7 +89,7 @@ export async function onRequestPost(context) {
     const targetUserIds = Array.from(new Set(matchingAlerts.map((a) => a.user_id).filter(Boolean)));
     const USER_BATCH_SIZE = 25;
     const batchUserIds = targetUserIds.slice(0, USER_BATCH_SIZE);
-    const hasMore = targetUserIds.length > USER_BATCH_SIZE;
+    let hasMore = targetUserIds.length > USER_BATCH_SIZE;
     const subsRes = await fetchWithTimeout(
       `${supabaseHost}/rest/v1/push_subscriptions?select=id,user_id,endpoint,p256dh,auth&user_id=in.(${batchUserIds.map((id) => encodeURIComponent(id)).join(',')})&order=id.asc&limit=250`,
       {
@@ -132,7 +131,7 @@ export async function onRequestPost(context) {
         .map((a) => a.id)
         .filter((id) => UUID_REGEX.test(String(id)));
       if (alertIds.length > 0) {
-        await fetchWithTimeout(
+        const patchRes = await fetchWithTimeout(
           `${supabaseHost}/rest/v1/saved_price_alerts?id=in.(${alertIds.join(',')})`,
           {
             method: 'PATCH',
@@ -143,7 +142,10 @@ export async function onRequestPost(context) {
             },
             body: JSON.stringify({ last_notified_price: currentPrice }),
           }
-        ).catch(() => {});
+        ).catch(() => null);
+        if (!patchRes?.ok) {
+          hasMore = false;
+        }
       }
     }
 

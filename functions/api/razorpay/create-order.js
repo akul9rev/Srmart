@@ -78,26 +78,26 @@ export async function onRequest(context) {
   }
 
   if (request.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, 405);
+    return respond({ error: 'Method not allowed' }, 405);
   }
 
   const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
   const keySecret = String(env.RAZORPAY_KEY_SECRET || '').trim();
   if (!keyId || !keySecret) {
-    return jsonResponse({ error: 'Razorpay is not configured on the server yet.' }, 503);
+    return respond({ error: 'Razorpay is not configured on the server yet.' }, 503);
   }
 
   const authHeader = request.headers.get('Authorization') || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (!token) {
-    return jsonResponse({ error: 'Authentication required' }, 401);
+    return respond({ error: 'Authentication required' }, 401);
   }
 
   let body;
   try {
     body = await request.json();
   } catch {
-    return jsonResponse({ error: 'Invalid JSON body' }, 400);
+    return respond({ error: 'Invalid JSON body' }, 400);
   }
 
   const listingId = String(body?.listingId || '').trim();
@@ -105,10 +105,10 @@ export async function onRequest(context) {
   const plan = BOOST_PLANS[planId];
 
   if (!UUID_REGEX.test(listingId)) {
-    return jsonResponse({ error: 'Valid listingId is required' }, 400);
+    return respond({ error: 'Valid listingId is required' }, 400);
   }
   if (!plan) {
-    return jsonResponse({ error: 'Invalid boost plan selected' }, 400);
+    return respond({ error: 'Invalid boost plan selected' }, 400);
   }
 
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
@@ -125,11 +125,11 @@ export async function onRequest(context) {
       },
     });
     if (!userRes.ok) {
-      return jsonResponse({ error: 'Invalid or expired session' }, 401);
+      return respond({ error: 'Invalid or expired session' }, 401);
     }
     const authUser = await userRes.json().catch(() => null);
     if (!authUser?.id) {
-      return jsonResponse({ error: 'Unauthorized user' }, 401);
+      return respond({ error: 'Unauthorized user' }, 401);
     }
 
     // 1b. Block suspended users from creating boost payment orders
@@ -161,25 +161,25 @@ export async function onRequest(context) {
       }
     );
     if (!listingRes.ok) {
-      return jsonResponse({ error: 'Could not verify listing ownership' }, 502);
+      return respond({ error: 'Could not verify listing ownership' }, 502);
     }
     const listings = await listingRes.json().catch(() => null);
     const listing = Array.isArray(listings) ? listings[0] : null;
     if (!listing) {
-      return jsonResponse({ error: 'Listing not found' }, 404);
+      return respond({ error: 'Listing not found' }, 404);
     }
     if (String(listing.seller_id).toLowerCase() !== String(authUser.id).toLowerCase()) {
-      return jsonResponse({ error: 'You can only boost your own listings' }, 403);
+      return respond({ error: 'You can only boost your own listings' }, 403);
     }
     if (listing.status !== 'available') {
-      return jsonResponse({ error: 'Only active listings can be boosted' }, 400);
+      return respond({ error: 'Only active listings can be boosted' }, 400);
     }
 
     // 2b. Enforce per-category active slot caps (active boosted listings + recent pending checkouts, fail-closed)
     const slotCap = CATEGORY_ACTIVE_SLOT_CAPS[plan.id];
     if (slotCap && listing.category) {
       if (!serviceRoleKey) {
-        return jsonResponse({ error: 'Payment configuration incomplete on the server.' }, 503);
+        return respond({ error: 'Payment configuration incomplete on the server.' }, 503);
       }
       const nowIso = new Date().toISOString();
       const pendingSinceIso = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -206,11 +206,11 @@ export async function onRequest(context) {
         ),
       ]);
       if (!slotRes.ok) {
-        return jsonResponse({ error: 'Unable to check category boost availability right now. Please try again.' }, 503);
+        return respond({ error: 'Unable to check category boost availability right now. Please try again.' }, 503);
       }
       const activeSlotRows = await slotRes.json().catch(() => null);
       if (!Array.isArray(activeSlotRows)) {
-        return jsonResponse({ error: 'Unable to verify category boost slots right now.' }, 502);
+        return respond({ error: 'Unable to verify category boost slots right now.' }, 502);
       }
       const takenIds = new Set(activeSlotRows.map((r) => String(r.id)));
       if (pendingRes.ok) {
@@ -222,7 +222,7 @@ export async function onRequest(context) {
         }
       }
       if (takenIds.size >= slotCap) {
-        return jsonResponse(
+        return respond(
           {
             error: `All ${slotCap} ${plan.label} spots in ${listing.category} are currently active. Try Urgent Tag instead.`,
           },
@@ -233,10 +233,10 @@ export async function onRequest(context) {
 
     // 3. Reuse recent unpaid pending order for the exact (user, listing, plan, amount) to prevent spam
     if (!serviceRoleKey) {
-      return jsonResponse({ error: 'Payment order storage is not configured on the server.' }, 503);
+      return respond({ error: 'Payment order storage is not configured on the server.' }, 503);
     }
     if (!Number.isFinite(plan.amountPaise) || plan.amountPaise < 100) {
-      return jsonResponse({ error: 'Minimum order amount is 100 paise (₹1).' }, 400);
+      return respond({ error: 'Minimum order amount is 100 paise (₹1).' }, 400);
     }
 
     const recentCutoffIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
@@ -254,7 +254,7 @@ export async function onRequest(context) {
       const existingPending = await reuseRes.json().catch(() => []);
       const pendingOrder = Array.isArray(existingPending) ? existingPending[0] : null;
       if (pendingOrder?.razorpay_order_id) {
-        return jsonResponse({
+        return respond({
           order_id: pendingOrder.razorpay_order_id,
           orderId: pendingOrder.razorpay_order_id,
           amount: pendingOrder.amount_paise,
