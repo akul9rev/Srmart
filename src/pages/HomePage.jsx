@@ -72,6 +72,22 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     checkFeedPulseAndSync,
   } = useMarketplace();
   const marketplaceRef = useRef(null);
+  const bentoRafRef = useRef(null);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (e) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => {
+      mq.removeEventListener('change', onChange);
+      if (bentoRafRef.current) cancelAnimationFrame(bentoRafRef.current);
+    };
+  }, []);
 
   // 5 top official campus categories + More (total 6 tiles)
   const displayCategoryTiles = [
@@ -281,11 +297,15 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       let hasAnyChange = false;
 
       // Update existing 6 cards IN-PLACE so card positions never jump or flicker
+      const productsById = new Map();
+      if (Array.isArray(products)) {
+        for (const p of products) {
+          if (p && p.id) productsById.set(String(p.id), p);
+        }
+      }
       const updatedInPlace = cleanPrev
         .map((oldItem) => {
-          const fresh = (Array.isArray(products) ? products : []).find(
-            (f) => f && String(f.id) === String(oldItem.id)
-          );
+          const fresh = productsById.get(String(oldItem.id));
           if (!fresh) return oldItem;
           if (areItemsIdentical(oldItem, fresh)) {
             return oldItem; // Exact same reference - zero re-render!
@@ -602,12 +622,15 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   };
 
   const handleMouseMove = (e) => {
+    const clientX = e.clientX;
+    const clientY = e.clientY;
     const card = e.currentTarget;
-    const rect = card.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    card.style.setProperty('--mouse-x', `${x}px`);
-    card.style.setProperty('--mouse-y', `${y}px`);
+    if (bentoRafRef.current) cancelAnimationFrame(bentoRafRef.current);
+    bentoRafRef.current = requestAnimationFrame(() => {
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--mouse-x', `${clientX - rect.left}px`);
+      card.style.setProperty('--mouse-y', `${clientY - rect.top}px`);
+    });
   };
 
   const bentoSteps = [
@@ -643,7 +666,8 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
   return (
     <div className="min-h-screen bg-off-white font-supreme">
-      {/* MOBILE APP HOME PAGE (Mobile Only: block md:hidden) */}
+      {/* MOBILE APP HOME PAGE (Mobile Only) */}
+      {!isDesktop && (
       <section className="block md:hidden pt-safe-top pb-16 px-5 bg-off-white relative overflow-x-clip min-h-screen">
         {/* Background Matrix Pattern Header with precise 20% top fade */}
         <div 
@@ -657,7 +681,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
             alt="LED Matrix pattern" 
             src="/images/led-matrix.png"
             loading="eager"
-            decoding="sync"
+            decoding="async"
             fetchPriority="high"
             className="w-full h-full object-cover scale-y-[-1]" 
           />
@@ -919,8 +943,11 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           </div>
         </div>
       </section>
+      )}
 
       {/* Hero Section (Desktop Only - 100% Original & Locked) */}
+      {isDesktop && (
+      <>
       <section className="hidden md:block relative min-h-0 sm:min-h-[85vh] pt-28 sm:pt-36 lg:pt-44 pb-12 sm:pb-16 overflow-hidden">
         {/* Background LED Matrix Pattern */}
         <div className="absolute inset-x-0 top-0 h-[350px] sm:h-[500px] lg:h-[700px] -translate-y-20 sm:-translate-y-40 opacity-60 pointer-events-none scale-y-[-1]">
@@ -928,7 +955,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
             alt="LED matrix pattern background"
             src="/images/led-matrix.png"
             loading="eager"
-            decoding="sync"
+            decoding="async"
             fetchPriority="high"
             className="w-full h-full object-cover"
           />
@@ -1159,7 +1186,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           <img
             alt="Sphere graphic"
             src="/images/sphere.png"
-            className="w-full h-full object-contain mix-blend-lighten animate-pulse duration-[8000ms]"
+            className="w-full h-full object-contain mix-blend-lighten animate-pulse [animation-duration:8000ms]"
           />
         </div>
 
@@ -1205,6 +1232,8 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           </button>
         </div>
       </section>
+      </>
+      )}
     </div>
   );
 }

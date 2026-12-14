@@ -842,18 +842,11 @@ select.text-white:-webkit-autofill {
 .animate-spotlight-title {
   background-image: linear-gradient(110deg,
       #E8BA55 0%,
-      #E8BA55 36%,
-      #B8801C 44%,
-      #FFFBEB 50%,
-      #FACC15 56%,
-      #E8BA55 64%,
-      #E8BA55 100%);
-  background-size: 280% 100%;
+      #FFFBEB 48%,
+      #FACC15 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 8px rgba(234, 179, 8, 0.22));
-  animation: spotlightTitleShimmer 6.4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

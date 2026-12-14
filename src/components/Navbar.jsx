@@ -5,8 +5,8 @@ import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { preloadRoute } from '../App';
 import { useIsAppView } from '../utils/deviceDetection';
 
-export default function Navbar({ currentPath, onNavigate }) {
-  const { currentUser, openAuthModal, setSelectedCategory } = useMarketplace();
+function Navbar({ currentPath, onNavigate }) {
+  const { currentUser, openAuthModal, setSelectedCategory, setSearchQuery } = useMarketplace();
   const isAppView = useIsAppView();
   if (isAppView) return null;
 
@@ -21,6 +21,7 @@ export default function Navbar({ currentPath, onNavigate }) {
     if (e) e.preventDefault();
     if (path === '/browse') {
       setSelectedCategory?.('All');
+      setSearchQuery?.('');
       try {
         sessionStorage.removeItem('srmart_selected_category');
         sessionStorage.removeItem('srmart_search_query');
@@ -157,6 +158,8 @@ export default function Navbar({ currentPath, onNavigate }) {
     </nav>
   );
 }
+
+export default React.memo(Navbar);
 
 
 

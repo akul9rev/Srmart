@@ -236,7 +236,7 @@ function ProductCardComponent({
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-[3px] overflow-hidden rounded-[13px] md:rounded-[19px] z-[15] mix-blend-screen"
+            className="pointer-events-none absolute inset-[3px] overflow-hidden rounded-[13px] md:rounded-[19px] z-[15]"
           >
             <div
               className="absolute -inset-[65%] w-[85%] h-[250%] animate-spotlight-card-sweep"
@@ -335,7 +335,7 @@ function ProductCardComponent({
           )}
 
           {/* Photo Boost Badge (Home Showcase Spotlight or legacy active Quick Boost) */}
-          {(showAnySpotlight || showLegacyQuick) && (
+          {(showAnySpotlight || showLegacyQuick) && !isInactive && (
             <div className="absolute top-2 left-2 md:top-3 md:left-3 z-20 flex flex-wrap items-center gap-1 pointer-events-none select-none max-w-[calc(100%-3rem)]">
               <span
                 className={`relative overflow-hidden inline-flex items-center gap-1 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[9px] md:text-[10px] font-bold uppercase tracking-wider ${showAnySpotlight
@@ -375,9 +375,9 @@ function ProductCardComponent({
                 e.stopPropagation();
                 onToggleSaveRef.current?.(product?.id || product?.slug, product);
               }}
-              className={`absolute top-2 right-2 md:top-3 md:right-3 p-2 md:p-2.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-full backdrop-blur-md border transition-all duration-200 z-30 cursor-pointer touch-manipulation ${isSaved
+              className={`absolute top-2 right-2 md:top-3 md:right-3 p-2 md:p-2.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-full border transition-all duration-200 z-30 cursor-pointer touch-manipulation ${isSaved
                 ? 'bg-[#70D100] text-black border-[#70D100] scale-105 shadow-[0_0_12px_rgba(112,209,0,0.4)]'
-                : 'bg-black/50 text-white/80 hover:text-white border-white/15 hover:bg-black/70 hover:scale-105'
+                : 'bg-black/70 text-white/85 hover:text-white border-white/15 hover:bg-black/85 hover:scale-105'
                 }`}
               aria-label={isSaved ? 'Unsave item' : 'Save item'}
             >
@@ -661,11 +661,16 @@ function areCardsEqual(prevProps, nextProps) {
     Boolean(pA.isDeleted) === Boolean(pB.isDeleted) &&
     pA.photos_purged === pB.photos_purged &&
     pA.specifications?.photos_purged === pB.specifications?.photos_purged &&
+    pA.seller_id === pB.seller_id &&
+    pA.seller?.id === pB.seller?.id &&
     pA.seller?.name === pB.seller?.name &&
     pA.seller?.avatar === pB.seller?.avatar &&
     pA.seller?.avatar_url === pB.seller?.avatar_url &&
     pA.seller?.year === pB.seller?.year &&
-    pA.seller?.department === pB.seller?.department
+    pA.seller?.department === pB.seller?.department &&
+    pA.specifications?.seller_name === pB.specifications?.seller_name &&
+    pA.specifications?.seller_year === pB.specifications?.seller_year &&
+    pA.specifications?.seller_department === pB.specifications?.seller_department
   );
 }
 

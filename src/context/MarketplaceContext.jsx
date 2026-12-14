@@ -26,7 +26,9 @@ const listingCache = new Map();
 export const saveProductsToLocalStorage = (productsList) => {
   if (!Array.isArray(productsList)) return;
   try {
-    const cleaned = productsList.map((p) => {
+    // Only cache the first 80 items in localStorage to stay strictly < 200 KB (well within 5MB limit)
+    // and prevent any QuotaExceededError in large catalogs
+    const safeSubset = productsList.slice(0, 80).map((p) => {
       if (!p) return p;
       const isSold = p.status === 'sold' || p.status === 'archived' || Boolean(p.sold_at);
       if (isSold && p.lastUpdated) {
@@ -35,9 +37,6 @@ export const saveProductsToLocalStorage = (productsList) => {
       }
       return p;
     });
-    // Only cache the first 80 items in localStorage to stay strictly < 200 KB (well within 5MB limit)
-    // and prevent any QuotaExceededError in large catalogs
-    const safeSubset = cleaned.slice(0, 80);
     localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(safeSubset));
   } catch (err) {
     console.warn('LocalStorage save skipped (quota protected):', err);
@@ -539,7 +538,10 @@ export function MarketplaceProvider({ children }) {
   const recentlyToggledSoldRef = useRef(new Map());
 
   useEffect(() => {
-    saveProductsToLocalStorage(products);
+    const timer = setTimeout(() => {
+      saveProductsToLocalStorage(products);
+    }, 150);
+    return () => clearTimeout(timer);
   }, [products]);
 
   // Fast shallow comparison to prevent redundant re-renders during background sync

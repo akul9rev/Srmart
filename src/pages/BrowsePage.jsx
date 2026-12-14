@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
 import SearchBar from '../components/SearchBar';
 import ProductCard from '../components/ProductCard';
@@ -108,13 +108,18 @@ export default function BrowsePage({ onNavigate }) {
     ? `srm mart ${categoryLabel.toLowerCase()}, srm ${categoryLabel.toLowerCase()}, srmart, srm marketplace, srm market, srm campus marketplace, srm chennai, buy ${categoryLabel.toLowerCase()} srm, srmist kattankulathur, srm ktr marketplace`
     : 'srm mart browse, srmart items, srm marketplace listings, srm market cycles, srm campus marketplace, srm, srm chennai, srmist kattankulathur, srm ktr marketplace, buy used srm, srm student market, srm second hand';
 
-  const handleNav = (path) => {
+  const visibleCountRef = useRef(visibleCount);
+  useEffect(() => {
+    visibleCountRef.current = visibleCount;
+  }, [visibleCount]);
+
+  const handleNav = useCallback((path) => {
     if (path && path.startsWith('/product/')) {
       try {
         const currentY = String(window.scrollY || window.pageYOffset || 0);
         sessionStorage.setItem('srmart_browse_scroll_pos', currentY);
         sessionStorage.setItem('srmart_scroll_/browse', currentY);
-        sessionStorage.setItem('srmart_browse_visible_count', String(visibleCount));
+        sessionStorage.setItem('srmart_browse_visible_count', String(visibleCountRef.current));
         sessionStorage.setItem('srmart_returning_from_product', 'true');
         sessionStorage.setItem('srmart_prev_path', window.location.pathname + window.location.search);
       } catch (e) { }
@@ -125,7 +130,7 @@ export default function BrowsePage({ onNavigate }) {
       window.history.pushState({}, '', path);
       window.dispatchEvent(new Event('popstate'));
     }
-  };
+  }, [onNavigate]);
 
   useSEO({
     title: seoTitle,
@@ -788,7 +793,7 @@ export default function BrowsePage({ onNavigate }) {
   };
 
   return (
-    <div className="pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-24 bg-off-white min-h-screen font-supreme relative overflow-hidden">
+    <div className="pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-24 bg-off-white min-h-screen font-supreme relative overflow-x-clip">
       {/* Background Matrix Pattern Header */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[520px] pointer-events-none opacity-50 z-0">
         <img
