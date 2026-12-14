@@ -10,7 +10,7 @@ export default function Toast({ toast, onDismiss, chatToasts = [], onDismissChat
   const hasChatToasts = Array.isArray(chatToasts) && chatToasts.length > 0;
   if (!hasToast && !hasChatToasts) return null;
 
-  const type = toast.type || 'info';
+  const type = toast?.type || 'info';
   const isError = type === 'error';
   const isWarning = type === 'warning';
   const isSuccess = type === 'success';
