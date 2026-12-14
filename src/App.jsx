@@ -15,13 +15,26 @@ import { useIsAppView } from './utils/deviceDetection';
 const lazyWithRetry = (importer) =>
   lazy(async () => {
     try {
-      return await importer();
+      const mod = await importer();
+      if (!mod || !mod.default) {
+        throw new Error('Chunk module missing default export');
+      }
+      return mod;
     } catch (err) {
       if (typeof window !== 'undefined' && navigator.onLine !== false) {
         try {
-          if (!sessionStorage.getItem('srmart_chunk_reloaded')) {
-            sessionStorage.setItem('srmart_chunk_reloaded', '1');
+          const lastReload = Number(sessionStorage.getItem('srmart_chunk_reloaded') || 0);
+          if (!lastReload || (Date.now() - lastReload > 15000)) {
+            sessionStorage.setItem('srmart_chunk_reloaded', String(Date.now()));
+            if ('caches' in window) {
+              caches.keys().then((keys) => {
+                keys.forEach((k) => {
+                  caches.open(k).then((c) => { c.delete('/index.html'); c.delete('/'); }).catch(() => {});
+                });
+              }).catch(() => {});
+            }
             window.location.reload();
+            return new Promise(() => {});
           }
         } catch { }
       }

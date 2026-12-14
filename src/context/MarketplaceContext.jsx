@@ -2698,72 +2698,140 @@ export function MarketplaceProvider({ children }) {
             setIsAppInitializing(false);
           }
 
-          let activeIds = null;
-          let deltaResult = null;
+            let activeIds = null;
+            let deltaResult = null;
 
-          if (hasCachedProducts && lastSyncIso) {
-            [deltaResult, activeIds] = await Promise.all([
-              rejectOnTimeout(listingService.getDeltaListings(lastSyncIso), 4500),
-              rejectOnTimeout(listingService.getActiveListingIds(true), 4500),
-            ]);
-          } else {
-            activeIds = await rejectOnTimeout(listingService.getActiveListingIds(true), 4500);
-          }
-
-          if (Array.isArray(activeIds) && activeIds.length > 0) {
-            updateTotalListingsCount(activeIds.length);
-            setHasMoreListings(activeIds.length > Math.max(18, (products || []).length));
-            activeIds.forEach((id) => unmarkListingAsDeletedLocal(id));
-            (products || []).forEach((p) => {
-              if (p && activeIds.includes(p.id)) {
-                if (p.id) unmarkListingAsDeletedLocal(p.id);
-                if (p.slug) unmarkListingAsDeletedLocal(p.slug);
-              }
-            });
-          }
-
-          const localIdSet = new Set((products || []).map((p) => String(p.id)));
-          const activeIdSet = new Set(Array.isArray(activeIds) ? activeIds.map(String) : []);
-          const isMissingActiveItems = !hasCachedProducts || !Array.isArray(deltaResult);
-
-          if (isMissingActiveItems) {
-            // Cold start or delta sync unavailable: fetch active campus listings (up to 100 items) so all 4 sort options have full catalog ordered upfront
-            const fetchLimit = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.length <= 100
-              ? Math.max(18, activeIds.length)
-              : 18;
-            const { data: dbListings, count, error: fetchErr } = await rejectOnTimeout(
-              listingService.getListings({
-                page: 1,
-                limit: fetchLimit,
-                status: 'available',
-                bypassCache: false
-              }),
-              4500
-            );
-            if (fetchErr) throw fetchErr;
-
-            if (typeof count === 'number' && count >= 0) {
-              updateTotalListingsCount(count);
-              setHasMoreListings(count > (dbListings?.length || 0));
-            } else if (Array.isArray(activeIds) && activeIds.length > 0) {
-              updateTotalListingsCount(activeIds.length);
-              setHasMoreListings(activeIds.length > (dbListings?.length || 0));
-            } else if (Array.isArray(dbListings)) {
-              setHasMoreListings(dbListings.length >= Math.min(50, fetchLimit));
+            if (hasCachedProducts && lastSyncIso) {
+              [deltaResult, activeIds] = await Promise.all([
+                rejectOnTimeout(listingService.getDeltaListings(lastSyncIso), 4500),
+                rejectOnTimeout(listingService.getActiveListingIds(true), 4500),
+              ]);
+            } else {
+              activeIds = await rejectOnTimeout(listingService.getActiveListingIds(true), 4500);
             }
 
-            if (Array.isArray(dbListings)) {
-              dbListings.forEach((p) => {
-                if (p?.id) unmarkListingAsDeletedLocal(p.id);
-                if (p?.slug) unmarkListingAsDeletedLocal(p.slug);
+            if (Array.isArray(activeIds) && activeIds.length > 0) {
+              updateTotalListingsCount(activeIds.length);
+              setHasMoreListings(activeIds.length > Math.max(18, (products || []).length));
+              activeIds.forEach((id) => unmarkListingAsDeletedLocal(id));
+              (products || []).forEach((p) => {
+                if (p && activeIds.includes(p.id)) {
+                  if (p.id) unmarkListingAsDeletedLocal(p.id);
+                  if (p.slug) unmarkListingAsDeletedLocal(p.slug);
+                }
               });
-              setProducts((prev) => {
+            }
 
-                const activeUserId = session?.user?.id || lastSyncedUserRef.current;
-                const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
+            const localIdSet = new Set((products || []).map((p) => String(p.id)));
+            const activeIdSet = new Set(Array.isArray(activeIds) ? activeIds.map(String) : []);
+            const isMissingActiveItems = !hasCachedProducts || !Array.isArray(deltaResult);
+
+            if (isMissingActiveItems) {
+              // Cold start or delta sync unavailable: fetch active campus listings (up to 100 items) so all 4 sort options have full catalog ordered upfront
+              const fetchLimit = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.length <= 100
+                ? Math.max(18, activeIds.length)
+                : 18;
+              const { data: dbListings, count, error: fetchErr } = await rejectOnTimeout(
+                listingService.getListings({
+                  page: 1,
+                  limit: fetchLimit,
+                  status: 'available',
+                  bypassCache: false
+                }),
+                4500
+              );
+              if (fetchErr) throw fetchErr;
+
+              if (typeof count === 'number' && count >= 0) {
+                updateTotalListingsCount(count);
+                setHasMoreListings(count > (dbListings?.length || 0));
+              } else if (Array.isArray(activeIds) && activeIds.length > 0) {
+                updateTotalListingsCount(activeIds.length);
+                setHasMoreListings(activeIds.length > (dbListings?.length || 0));
+              } else if (Array.isArray(dbListings)) {
+                setHasMoreListings(dbListings.length >= Math.min(50, fetchLimit));
+              }
+
+              if (Array.isArray(dbListings)) {
+                dbListings.forEach((p) => {
+                  if (p?.id) unmarkListingAsDeletedLocal(p.id);
+                  if (p?.slug) unmarkListingAsDeletedLocal(p.slug);
+                });
+                setProducts((prev) => {
+
+                  const activeUserId = session?.user?.id || lastSyncedUserRef.current;
+                  const merged = mergeWithUserOwnListings(dbListings, prev, activeUserId);
+                  if (areProductListsEqual(prev, merged)) return prev;
+                  saveProductsToLocalStorage(merged);
+                  updateFeedPulseBaseline(merged, count);
+                  return merged;
+                });
+
+                const nowTs = String(Date.now());
+                const nowIso = new Date().toISOString();
+                try {
+                  localStorage.setItem('srmart_last_sync_iso', nowIso);
+                  localStorage.setItem('srmart_listings_last_fetch', nowTs);
+                  sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
+                } catch (e) { }
+                setListingsError(null);
+
+                try {
+                  dbListings.forEach((item) => {
+                    const sId = item.seller?.id || item.seller_id;
+                    if (sId && item.seller) {
+                      setCachedProfile(sId, {
+                        name: item.seller.name || item.seller.full_name,
+                        avatar: item.seller.avatar || item.seller.avatar_url,
+                        department: item.seller.department,
+                        year: item.seller.year || item.seller.year_of_study,
+                      });
+                    }
+                  });
+                } catch (e) { }
+              }
+            } else {
+              // High-efficiency delta sync: all active IDs are present, just apply delta modifications & prunings
+              setProducts((prev) => {
+                const map = new Map((prev || []).map((p) => [String(p.id), p]));
+                deltaResult.forEach((d) => {
+                  if (d && d.id) {
+                    if (d.status === 'available') {
+                      const existing = map.get(String(d.id)) || {};
+                      map.set(String(d.id), { ...existing, ...d });
+                    } else {
+                      const isOwner = Boolean(session?.user?.id && String(d.seller_id) === String(session.user.id));
+                      const isSaved = (savedProductIds || []).some((id) => String(id).toLowerCase() === String(d.id).toLowerCase());
+                      if (!isOwner && !isSaved) {
+                        map.delete(String(d.id));
+                      } else {
+                        const existing = map.get(String(d.id)) || {};
+                        map.set(String(d.id), { ...existing, ...d });
+                      }
+                    }
+                  }
+                });
+
+                // Prune deleted listings
+                if (activeIdSet.size > 0) {
+                  for (const [id, item] of map.entries()) {
+                    const isOwner = Boolean(
+                      (session?.user?.id && String(item?.seller_id) === String(session.user.id)) ||
+                      (currentUser?.id && String(item?.seller_id) === String(currentUser.id)) ||
+                      (currentUser?.id && String(item?.seller?.id) === String(currentUser.id))
+                    );
+                    const itemAgeMs = item?.created_at ? (Date.now() - new Date(item.created_at).getTime()) : 0;
+                    const isRecent = !item?.created_at || isNaN(itemAgeMs) || itemAgeMs < 2 * 60 * 60 * 1000;
+                    const isSaved = (savedProductIds || []).some((sid) => String(sid).toLowerCase() === String(id).toLowerCase());
+                    if (!isOwner && !isSaved && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
+                      map.delete(id);
+                    }
+                  }
+                }
+
+                const merged = Array.from(map.values());
                 if (areProductListsEqual(prev, merged)) return prev;
                 saveProductsToLocalStorage(merged);
-                updateFeedPulseBaseline(merged, count);
                 return merged;
               });
 
@@ -2775,243 +2843,102 @@ export function MarketplaceProvider({ children }) {
                 sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
               } catch (e) { }
               setListingsError(null);
-
-              try {
-                dbListings.forEach((item) => {
-                  const sId = item.seller?.id || item.seller_id;
-                  if (sId && item.seller) {
-                    setCachedProfile(sId, {
-                      name: item.seller.name || item.seller.full_name,
-                      avatar: item.seller.avatar || item.seller.avatar_url,
-                      department: item.seller.department,
-                      year: item.seller.year || item.seller.year_of_study,
-                    });
-                  }
-                });
-              } catch (e) { }
             }
-          } else {
-            // High-efficiency delta sync: all active IDs are present, just apply delta modifications & prunings
-            setProducts((prev) => {
-              const map = new Map((prev || []).map((p) => [String(p.id), p]));
-              deltaResult.forEach((d) => {
-                if (d && d.id) {
-                  if (d.status === 'available') {
-                    const existing = map.get(String(d.id)) || {};
-                    map.set(String(d.id), { ...existing, ...d });
-                  } else {
-                    const isOwner = Boolean(session?.user?.id && String(d.seller_id) === String(session.user.id));
-                    const isSaved = (savedProductIds || []).some((id) => String(id).toLowerCase() === String(d.id).toLowerCase());
-                    if (!isOwner && !isSaved) {
-                      map.delete(String(d.id));
-                    } else {
-                      const existing = map.get(String(d.id)) || {};
-                      map.set(String(d.id), { ...existing, ...d });
-                    }
-                  }
-                }
-              });
-
-              // Prune deleted listings
-              if (activeIdSet.size > 0) {
-                for (const [id, item] of map.entries()) {
-                  const isOwner = Boolean(
-                    (session?.user?.id && String(item?.seller_id) === String(session.user.id)) ||
-                    (currentUser?.id && String(item?.seller_id) === String(currentUser.id)) ||
-                    (currentUser?.id && String(item?.seller?.id) === String(currentUser.id))
-                  );
-                  const itemAgeMs = item?.created_at ? (Date.now() - new Date(item.created_at).getTime()) : 0;
-                  const isRecent = !item?.created_at || isNaN(itemAgeMs) || itemAgeMs < 2 * 60 * 60 * 1000;
-                  const isSaved = (savedProductIds || []).some((sid) => String(sid).toLowerCase() === String(id).toLowerCase());
-                  if (!isOwner && !isSaved && !isRecent && item?.status === 'available' && !activeIdSet.has(id)) {
-                    map.delete(id);
-                  }
-                }
-              }
-
-              const merged = Array.from(map.values());
-              if (areProductListsEqual(prev, merged)) return prev;
-              saveProductsToLocalStorage(merged);
-              return merged;
-            });
-
-            const nowTs = String(Date.now());
-            const nowIso = new Date().toISOString();
-            try {
-              localStorage.setItem('srmart_last_sync_iso', nowIso);
-              localStorage.setItem('srmart_listings_last_fetch', nowTs);
-              sessionStorage.setItem('srmart_listings_last_fetch', nowTs);
-            } catch (e) { }
-            setListingsError(null);
+          } catch (fetchErr) {
+            console.warn('Error fetching Supabase initial listings:', fetchErr);
+            const normalized = normalizeError(fetchErr, 'listing');
+            setListingsError(normalized.message || "Couldn't load campus listings. Please check your connection and try again.");
           }
-        } catch (fetchErr) {
-          console.warn('Error fetching Supabase initial listings:', fetchErr);
-          const normalized = normalizeError(fetchErr, 'listing');
-          setListingsError(normalized.message || "Couldn't load campus listings. Please check your connection and try again.");
+        } catch (err) {
+          console.error('Error fetching Supabase initial data:', err);
+          if (!products || products.length === 0) {
+            setListingsError('No internet connection. Please check your Wi-Fi or mobile data and try again.');
+          }
+        } finally {
+          isInitialBootDoneRef.current = true;
+          setLoading(false);
+          setIsAppInitializing(false);
         }
-      } catch (err) {
-        console.error('Error fetching Supabase initial data:', err);
-        if (!products || products.length === 0) {
-          setListingsError('No internet connection. Please check your Wi-Fi or mobile data and try again.');
+      };
+
+      initAuthAndData();
+
+      // Central listener for Supabase Auth Events
+      const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
+        const hash = (typeof window !== 'undefined' ? window.location.hash : '') || '';
+        const search = (typeof window !== 'undefined' ? window.location.search : '') || '';
+        const urlParams = new URLSearchParams(search);
+        const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
+
+        const hasUrlRecovery =
+          event === 'PASSWORD_RECOVERY' ||
+          hash.includes('type=recovery') ||
+          search.includes('type=recovery') ||
+          urlParams.get('type') === 'recovery' ||
+          hashParams.get('type') === 'recovery' ||
+          (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true'));
+
+        const isGoogleUser =
+          session?.user?.app_metadata?.provider === 'google' ||
+          session?.user?.identities?.some((id) => id.provider === 'google');
+
+        if (isGoogleUser) {
+          cleanRecoveryFlagsForNormalLogin();
         }
-      } finally {
-        isInitialBootDoneRef.current = true;
-        setLoading(false);
-        setIsAppInitializing(false);
-      }
-    };
 
-    initAuthAndData();
+        const isTabRecoveryOwner =
+          !isGoogleUser &&
+          typeof sessionStorage !== 'undefined' &&
+          (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true');
 
-    // Central listener for Supabase Auth Events
-    const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
-      const hash = (typeof window !== 'undefined' ? window.location.hash : '') || '';
-      const search = (typeof window !== 'undefined' ? window.location.search : '') || '';
-      const urlParams = new URLSearchParams(search);
-      const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.substring(1) : hash);
+        // CRITICAL: A tab is ONLY the recovery tab if ITS OWN URL has recovery tokens or its own tab was marked owner!
+        const isThisTabRecovery = !isGoogleUser && (hasUrlRecovery || isTabRecoveryOwner);
 
-      const hasUrlRecovery =
-        event === 'PASSWORD_RECOVERY' ||
-        hash.includes('type=recovery') ||
-        search.includes('type=recovery') ||
-        urlParams.get('type') === 'recovery' ||
-        hashParams.get('type') === 'recovery' ||
-        (typeof sessionStorage !== 'undefined' && (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true'));
-
-      const isGoogleUser =
-        session?.user?.app_metadata?.provider === 'google' ||
-        session?.user?.identities?.some((id) => id.provider === 'google');
-
-      if (isGoogleUser) {
-        cleanRecoveryFlagsForNormalLogin();
-      }
-
-      const isTabRecoveryOwner =
-        !isGoogleUser &&
-        typeof sessionStorage !== 'undefined' &&
-        (sessionStorage.getItem('isRecoveryTabOwner') === 'true' || sessionStorage.getItem('isPasswordRecovery') === 'true');
-
-      // CRITICAL: A tab is ONLY the recovery tab if ITS OWN URL has recovery tokens or its own tab was marked owner!
-      const isThisTabRecovery = !isGoogleUser && (hasUrlRecovery || isTabRecoveryOwner);
-
-      const recoveryProgress = getRecoveryInProgress();
-      const isGlobalRecoveryActive = Boolean(
-        recoveryProgress ||
-        (typeof localStorage !== 'undefined' && (
-          localStorage.getItem('srmart_active_recovery_token') ||
-          localStorage.getItem('srmart_active_recovery_session') ||
-          localStorage.getItem('srmart_recovery_in_progress')
-        ))
-      );
-
-      const hasAuthSession = Boolean(
-        typeof localStorage !== 'undefined' &&
-        localStorage.getItem('srmart_auth_session')
-      );
-      const isAuthRouteWindow = typeof window !== 'undefined' &&
-        ['/login', '/register', '/signup', '/auth'].includes(
-          (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase()
-        );
-      const isExplicitFreshSignIn = event === 'SIGNED_IN' &&
-        isAuthRouteWindow &&
-        !isRecoverySession(session) &&
-        !hasUrlRecovery &&
-        !isThisTabRecovery &&
-        !isGlobalRecoveryActive;
-
-      // CRITICAL TAB ISOLATION:
-      // If this tab is NOT the recovery tab:
-      // 1) If recovery is globally active or session is recovery, DO NOT auto-login!
-      // 2) If tab has NO established auth session and is NOT Google or an explicit fresh auth-route sign-in, DO NOT auto-login!
-      if (!isThisTabRecovery && !isGoogleUser && !isExplicitFreshSignIn && (!hasAuthSession || isRecoverySession(session) || isGlobalRecoveryActive)) {
-        setCurrentUser(null);
-        lastSyncedUserRef.current = null;
-        setIsPasswordRecoveryMode(false);
-        handleBystanderRecoveryDisruption(session?.user?.id, session?.user?.email);
-        return;
-      }
-
-      const isRecovery = !isGoogleUser && ((isRecoverySession(session) && isThisTabRecovery) || hasUrlRecovery);
-
-      if (isRecovery) {
-        // Verify token validity before enabling recovery mode
-        const nowSec = Math.floor(Date.now() / 1000);
-        let isValidRecovery = true;
-        let isExpired = false;
-
-        const reqParam = urlParams.get('req_t') || hashParams.get('req_t') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_recovery_link_timestamp') : null);
-        const userEmail = (session?.user?.email || '').toLowerCase();
-        const latestReqTime = Number(
-          (userEmail && localStorage.getItem(`srmart_recovery_requested_${userEmail}`)) ||
-          localStorage.getItem('srmart_latest_recovery_request_time') ||
-          0
+        const recoveryProgress = getRecoveryInProgress();
+        const isGlobalRecoveryActive = Boolean(
+          recoveryProgress ||
+          (typeof localStorage !== 'undefined' && (
+            localStorage.getItem('srmart_active_recovery_token') ||
+            localStorage.getItem('srmart_active_recovery_session') ||
+            localStorage.getItem('srmart_recovery_in_progress')
+          ))
         );
 
-        if (session) {
-          if (session.expires_at && nowSec > session.expires_at) {
-            isValidRecovery = false;
-            isExpired = true;
-          }
-          const jwt = decodeJwtPayload(session.access_token);
-          if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
-            isValidRecovery = false;
-            isExpired = true;
-          }
-          const linkTime = Number(reqParam || 0);
-          if (latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 45000) {
-            isValidRecovery = false;
-            isExpired = true;
-          }
-          const tokenSig = getTokenSignature(session.access_token);
-          const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
-          const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
-          if (localStorage.getItem(usedTokenKey)) {
-            isValidRecovery = false;
-          }
-        }
+        const hasAuthSession = Boolean(
+          typeof localStorage !== 'undefined' &&
+          localStorage.getItem('srmart_auth_session')
+        );
+        const isAuthRouteWindow = typeof window !== 'undefined' &&
+          ['/login', '/register', '/signup', '/auth'].includes(
+            (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase()
+          );
+        const isExplicitFreshSignIn = event === 'SIGNED_IN' &&
+          isAuthRouteWindow &&
+          !isRecoverySession(session) &&
+          !hasUrlRecovery &&
+          !isThisTabRecovery &&
+          !isGlobalRecoveryActive;
 
-        if (isValidRecovery) {
-          // CRITICAL: Ensure currentUser is NEVER populated during recovery mode across any tab!
+        // CRITICAL TAB ISOLATION:
+        // If this tab is NOT the recovery tab:
+        // 1) If recovery is globally active or session is recovery, DO NOT auto-login!
+        // 2) If tab has NO established auth session and is NOT Google or an explicit fresh auth-route sign-in, DO NOT auto-login!
+        if (!isThisTabRecovery && !isGoogleUser && !isExplicitFreshSignIn && (!hasAuthSession || isRecoverySession(session) || isGlobalRecoveryActive)) {
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
+          setIsPasswordRecoveryMode(false);
+          handleBystanderRecoveryDisruption(session?.user?.id, session?.user?.email);
+          return;
+        }
 
-          // INDUSTRY STANDARD TAB ISOLATION (Google, GitHub, Apple, Stripe):
-          // Only the tab that received or opened the recovery URL enters recovery mode and redirects!
-          // Other tabs (e.g. browsing the store) are NOT hijacked or redirected.
-          if (isThisTabRecovery) {
-            try {
-              sessionStorage.setItem('isRecoveryTabOwner', 'true');
-              sessionStorage.setItem('isPasswordRecovery', 'true');
-              sessionStorage.removeItem('srmart_has_exited_set_password');
-              if (session?.user?.email) {
-                sessionStorage.setItem('recoveryEmail', session.user.email);
-              }
-              const tokenSig = session?.access_token ? getTokenSignature(session.access_token) : null;
-              setRecoveryInProgress({
-                userId: session?.user?.id,
-                email: session?.user?.email,
-                tokenSig,
-              });
-              try {
-                authRecoveryChannelRef.current?.postMessage({
-                  type: 'PASSWORD_RECOVERY_STARTED',
-                  userId: session?.user?.id,
-                  email: session?.user?.email,
-                });
-              } catch (e) { }
-            } catch (e) { }
-            setIsPasswordRecoveryMode(true);
-            if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-              const preservedHash = window.location.hash || '';
-              window.history.replaceState({}, '', `/login?type=recovery${preservedHash}`);
-              window.dispatchEvent(new Event('popstate'));
-            }
-          } else {
-            // BYSTANDER TABS: Enforce the 3-case isolation
-            handleBystanderRecoveryDisruption(session?.user?.id, session?.user?.email);
-          }
-        } else {
-          const jwt = session?.access_token ? decodeJwtPayload(session.access_token) : null;
+        const isRecovery = !isGoogleUser && ((isRecoverySession(session) && isThisTabRecovery) || hasUrlRecovery);
+
+        if (isRecovery) {
+          // Verify token validity before enabling recovery mode
+          const nowSec = Math.floor(Date.now() / 1000);
+          let isValidRecovery = true;
+          let isExpired = false;
+
           const reqParam = urlParams.get('req_t') || hashParams.get('req_t') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_recovery_link_timestamp') : null);
           const userEmail = (session?.user?.email || '').toLowerCase();
           const latestReqTime = Number(
@@ -3019,169 +2946,242 @@ export function MarketplaceProvider({ children }) {
             localStorage.getItem('srmart_latest_recovery_request_time') ||
             0
           );
-          const linkTime = Number(reqParam || 0);
-          const isSuperseded = Boolean(latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 45000);
-          const isExpiredCalc = isExpired || (session?.expires_at && nowSec > session.expires_at) || (jwt?.iat && (nowSec - jwt.iat > 3600)) || isSuperseded;
-          const expMsg = isExpiredCalc
-            ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
-            : 'This password reset link has already been used. Please request a new one.';
-          clearRecoveryInProgress();
-          try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) { }
-          try {
-            sessionStorage.removeItem('isPasswordRecovery');
-            sessionStorage.removeItem('recoveryEmail');
-            if (hasUrlRecovery) {
-              sessionStorage.setItem('srmart_login_flash_error', expMsg);
+
+          if (session) {
+            if (session.expires_at && nowSec > session.expires_at) {
+              isValidRecovery = false;
+              isExpired = true;
             }
-            localStorage.removeItem('srmart_active_recovery_token');
-            localStorage.removeItem('srmart_active_recovery_session');
-            localStorage.removeItem('srmart_auth_session');
-          } catch (e) { }
-          setIsPasswordRecoveryMode(false);
-          setCurrentUser(null);
-          lastSyncedUserRef.current = null;
-          if (hasUrlRecovery) {
-            showToast({
-              type: 'error',
-              title: isExpired ? 'Reset Link Expired' : 'Link Already Used',
-              message: expMsg,
-            });
-          }
-          if (typeof window !== 'undefined' && window.history?.replaceState) {
-            window.history.replaceState(null, '', '/login');
-            window.dispatchEvent(new Event('popstate'));
-          }
-          try {
-            await supabase.auth.signOut({ scope: 'local' });
-          } catch (e) {
-            try { await supabase.auth.signOut(); } catch (err) { }
-          }
-        }
-      } else if (
-        session?.user &&
-        sessionStorage.getItem('isPasswordRecovery') !== 'true' &&
-        !isRecoverySession(session) &&
-        !isPasswordRecoveryModeRef.current &&
-        !hasUrlRecovery &&
-        !isGlobalRecoveryActive
-      ) {
-        if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_prevent_auto_login_after_reset') === 'true') {
-          sessionStorage.removeItem('srmart_prevent_auto_login_after_reset');
-          setCurrentUser(null);
-          lastSyncedUserRef.current = null;
-          try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) { }
-          return;
-        }
-        chatService.ensureRealtimeAuth();
-        const isInitialDuplicate = (event === 'INITIAL_SESSION' || !isInitialBootDoneRef.current) && lastSyncedUserRef.current === session.user.id;
-        const isTokenRefresh = event === 'TOKEN_REFRESHED';
-
-        if (!isInitialDuplicate && !isTokenRefresh) {
-          if (lastSyncedUserRef.current && lastSyncedUserRef.current !== session.user.id) {
-            // Account switch detected! Reset conversation and active chat state immediately
-            setConversations([]);
-            setActiveConversationId(null);
-            setActiveChatProduct(null);
-          }
-          lastSyncedUserRef.current = session.user.id;
-          try {
-            await syncUserData(session.user);
-          } catch (syncErr) {
-            console.warn('onAuthStateChange syncUserData notice:', syncErr);
-          }
-          await refreshListings(true);
-        }
-      } else if (event === 'SIGNED_OUT') {
-        const prevUserId = lastSyncedUserRef.current;
-        lastSyncedUserRef.current = null;
-        setCurrentUser(null);
-        setSavedProductIds([]);
-        setConversations([]);
-        setActiveConversationId(null);
-        setActiveChatProduct(null);
-        setNotifications([]);
-        setSelectedCategory('All');
-        setSearchQuery('');
-        try {
-          localStorage.removeItem('srmart_auth_session');
-          localStorage.removeItem('srmart_conversations');
-          if (prevUserId) {
-            localStorage.removeItem(`srmart_conversations_${prevUserId}`);
-          }
-        } catch (e) { }
-
-        const isIntentional = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_intentional_signout') === 'true';
-        const isPendingGoogle = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_pending_google_auth') === 'true';
-        if (isIntentional || isPendingGoogle) {
-          try { sessionStorage.removeItem('srmart_intentional_signout'); } catch (e) { }
-        } else if (prevUserId) {
-          showToast({
-            type: 'warning',
-            title: 'Session Expired',
-            message: 'Your previous session has expired. You have been safely signed out.',
-          });
-        }
-      }
-    });
-
-    // Verify session integrity on window focus (detects if user was deleted in Supabase Dashboard while tab was open)
-    let lastFocusCheckTime = 0;
-    const handleFocusCheck = async () => {
-      if (!isSupabaseConfigured || !lastSyncedUserRef.current) return;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      const now = Date.now();
-      // Throttle session check to at most once every 5 minutes (eliminates continuous Auth egress)
-      if (now - lastFocusCheckTime < 300000) return;
-      lastFocusCheckTime = now;
-      try {
-        const session = await authService.getSession();
-        if (!session?.user) {
-          setCurrentUser(null);
-          lastSyncedUserRef.current = null;
-          return;
-        }
-        // Only ping Supabase Auth server over network if token is close to expiry (within 5 minutes)
-        const nowSec = Math.floor(now / 1000);
-        if (session.expires_at && (session.expires_at - nowSec < 300)) {
-          const { data: verified, error: verifyErr } = await supabase.auth.getUser();
-          const isAuthInvalid = Boolean(
-            (!verifyErr && !verified?.user) ||
-            verifyErr?.status === 401 ||
-            verifyErr?.status === 403 ||
-            verifyErr?.code === 'user_not_found'
-          );
-          if (isAuthInvalid) {
-            try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {
-              try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) { }
+            const jwt = decodeJwtPayload(session.access_token);
+            if (jwt?.iat && (nowSec - jwt.iat > 3600)) {
+              isValidRecovery = false;
+              isExpired = true;
             }
+            const linkTime = Number(reqParam || 0);
+            if (latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 45000) {
+              isValidRecovery = false;
+              isExpired = true;
+            }
+            const tokenSig = getTokenSignature(session.access_token);
+            const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
+            const usedTokenKey = `srmart_used_recovery_${tokenIdentifier}`;
+            if (localStorage.getItem(usedTokenKey)) {
+              isValidRecovery = false;
+            }
+          }
+
+          if (isValidRecovery) {
+            // CRITICAL: Ensure currentUser is NEVER populated during recovery mode across any tab!
             setCurrentUser(null);
             lastSyncedUserRef.current = null;
-            localStorage.removeItem('srmart_auth_session');
+
+            // INDUSTRY STANDARD TAB ISOLATION (Google, GitHub, Apple, Stripe):
+            // Only the tab that received or opened the recovery URL enters recovery mode and redirects!
+            // Other tabs (e.g. browsing the store) are NOT hijacked or redirected.
+            if (isThisTabRecovery) {
+              try {
+                sessionStorage.setItem('isRecoveryTabOwner', 'true');
+                sessionStorage.setItem('isPasswordRecovery', 'true');
+                sessionStorage.removeItem('srmart_has_exited_set_password');
+                if (session?.user?.email) {
+                  sessionStorage.setItem('recoveryEmail', session.user.email);
+                }
+                const tokenSig = session?.access_token ? getTokenSignature(session.access_token) : null;
+                setRecoveryInProgress({
+                  userId: session?.user?.id,
+                  email: session?.user?.email,
+                  tokenSig,
+                });
+                try {
+                  authRecoveryChannelRef.current?.postMessage({
+                    type: 'PASSWORD_RECOVERY_STARTED',
+                    userId: session?.user?.id,
+                    email: session?.user?.email,
+                  });
+                } catch (e) { }
+              } catch (e) { }
+              setIsPasswordRecoveryMode(true);
+              if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+                const preservedHash = window.location.hash || '';
+                window.history.replaceState({}, '', `/login?type=recovery${preservedHash}`);
+                window.dispatchEvent(new Event('popstate'));
+              }
+            } else {
+              // BYSTANDER TABS: Enforce the 3-case isolation
+              handleBystanderRecoveryDisruption(session?.user?.id, session?.user?.email);
+            }
+          } else {
+            const jwt = session?.access_token ? decodeJwtPayload(session.access_token) : null;
+            const reqParam = urlParams.get('req_t') || hashParams.get('req_t') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_recovery_link_timestamp') : null);
+            const userEmail = (session?.user?.email || '').toLowerCase();
+            const latestReqTime = Number(
+              (userEmail && localStorage.getItem(`srmart_recovery_requested_${userEmail}`)) ||
+              localStorage.getItem('srmart_latest_recovery_request_time') ||
+              0
+            );
+            const linkTime = Number(reqParam || 0);
+            const isSuperseded = Boolean(latestReqTime > 0 && linkTime > 0 && linkTime < latestReqTime - 45000);
+            const isExpiredCalc = isExpired || (session?.expires_at && nowSec > session.expires_at) || (jwt?.iat && (nowSec - jwt.iat > 3600)) || isSuperseded;
+            const expMsg = isExpiredCalc
+              ? 'Your password reset link has expired (valid for 1 hour only). Please request a new one.'
+              : 'This password reset link has already been used. Please request a new one.';
+            clearRecoveryInProgress();
+            try { authRecoveryChannelRef.current?.postMessage({ type: 'PASSWORD_RECOVERY_ENDED' }); } catch (e) { }
             try {
               sessionStorage.removeItem('isPasswordRecovery');
-              sessionStorage.removeItem('isRecoveryTabOwner');
-              sessionStorage.removeItem('srmart_active_conv_id');
-              sessionStorage.removeItem('srmart_active_chat_product');
-              sessionStorage.removeItem('srmart_myspace_active_tab');
+              sessionStorage.removeItem('recoveryEmail');
+              if (hasUrlRecovery) {
+                sessionStorage.setItem('srmart_login_flash_error', expMsg);
+              }
+              localStorage.removeItem('srmart_active_recovery_token');
+              localStorage.removeItem('srmart_active_recovery_session');
+              localStorage.removeItem('srmart_auth_session');
             } catch (e) { }
+            setIsPasswordRecoveryMode(false);
+            setCurrentUser(null);
+            lastSyncedUserRef.current = null;
+            if (hasUrlRecovery) {
+              showToast({
+                type: 'error',
+                title: isExpired ? 'Reset Link Expired' : 'Link Already Used',
+                message: expMsg,
+              });
+            }
+            if (typeof window !== 'undefined' && window.history?.replaceState) {
+              window.history.replaceState(null, '', '/login');
+              window.dispatchEvent(new Event('popstate'));
+            }
+            try {
+              await supabase.auth.signOut({ scope: 'local' });
+            } catch (e) {
+              try { await supabase.auth.signOut(); } catch (err) { }
+            }
+          }
+        } else if (
+          session?.user &&
+          sessionStorage.getItem('isPasswordRecovery') !== 'true' &&
+          !isRecoverySession(session) &&
+          !isPasswordRecoveryModeRef.current &&
+          !hasUrlRecovery &&
+          !isGlobalRecoveryActive
+        ) {
+          if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_prevent_auto_login_after_reset') === 'true') {
+            sessionStorage.removeItem('srmart_prevent_auto_login_after_reset');
+            setCurrentUser(null);
+            lastSyncedUserRef.current = null;
+            try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) { }
+            return;
+          }
+          chatService.ensureRealtimeAuth();
+          const isInitialDuplicate = (event === 'INITIAL_SESSION' || !isInitialBootDoneRef.current) && lastSyncedUserRef.current === session.user.id;
+          const isTokenRefresh = event === 'TOKEN_REFRESHED';
+
+          if (!isInitialDuplicate && !isTokenRefresh) {
+            if (lastSyncedUserRef.current && lastSyncedUserRef.current !== session.user.id) {
+              // Account switch detected! Reset conversation and active chat state immediately
+              setConversations([]);
+              setActiveConversationId(null);
+              setActiveChatProduct(null);
+            }
+            lastSyncedUserRef.current = session.user.id;
+            try {
+              await syncUserData(session.user);
+            } catch (syncErr) {
+              console.warn('onAuthStateChange syncUserData notice:', syncErr);
+            }
+            await refreshListings(true);
+          }
+        } else if (event === 'SIGNED_OUT') {
+          const prevUserId = lastSyncedUserRef.current;
+          lastSyncedUserRef.current = null;
+          setCurrentUser(null);
+          setSavedProductIds([]);
+          setConversations([]);
+          setActiveConversationId(null);
+          setActiveChatProduct(null);
+          setNotifications([]);
+          setSelectedCategory('All');
+          setSearchQuery('');
+          try {
+            localStorage.removeItem('srmart_auth_session');
+            localStorage.removeItem('srmart_conversations');
+            if (prevUserId) {
+              localStorage.removeItem(`srmart_conversations_${prevUserId}`);
+            }
+          } catch (e) { }
+
+          const isIntentional = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_intentional_signout') === 'true';
+          const isPendingGoogle = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_pending_google_auth') === 'true';
+          if (isIntentional || isPendingGoogle) {
+            try { sessionStorage.removeItem('srmart_intentional_signout'); } catch (e) { }
+          } else if (prevUserId) {
             showToast({
               type: 'warning',
               title: 'Session Expired',
-              message: 'Your previous session has expired. Please sign in again.',
+              message: 'Your previous session has expired. You have been safely signed out.',
             });
           }
         }
-      } catch (e) { }
-    };
+      });
 
-    window.addEventListener('focus', handleFocusCheck);
+      // Verify session integrity on window focus (detects if user was deleted in Supabase Dashboard while tab was open)
+      let lastFocusCheckTime = 0;
+      const handleFocusCheck = async () => {
+        if (!isSupabaseConfigured || !lastSyncedUserRef.current) return;
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+        const now = Date.now();
+        // Throttle session check to at most once every 5 minutes (eliminates continuous Auth egress)
+        if (now - lastFocusCheckTime < 300000) return;
+        lastFocusCheckTime = now;
+        try {
+          const session = await authService.getSession();
+          if (!session?.user) {
+            setCurrentUser(null);
+            lastSyncedUserRef.current = null;
+            return;
+          }
+          // Only ping Supabase Auth server over network if token is close to expiry (within 5 minutes)
+          const nowSec = Math.floor(now / 1000);
+          if (session.expires_at && (session.expires_at - nowSec < 300)) {
+            const { data: verified, error: verifyErr } = await supabase.auth.getUser();
+            const isAuthInvalid = Boolean(
+              (!verifyErr && !verified?.user) ||
+              verifyErr?.status === 401 ||
+              verifyErr?.status === 403 ||
+              verifyErr?.code === 'user_not_found'
+            );
+            if (isAuthInvalid) {
+              try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {
+                try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) { }
+              }
+              setCurrentUser(null);
+              lastSyncedUserRef.current = null;
+              localStorage.removeItem('srmart_auth_session');
+              try {
+                sessionStorage.removeItem('isPasswordRecovery');
+                sessionStorage.removeItem('isRecoveryTabOwner');
+                sessionStorage.removeItem('srmart_active_conv_id');
+                sessionStorage.removeItem('srmart_active_chat_product');
+                sessionStorage.removeItem('srmart_myspace_active_tab');
+              } catch (e) { }
+              showToast({
+                type: 'warning',
+                title: 'Session Expired',
+                message: 'Your previous session has expired. Please sign in again.',
+              });
+            }
+          }
+        } catch (e) { }
+      };
 
-    return () => {
-      authListener?.subscription?.unsubscribe();
-      authRecoveryChannelRef.current?.close();
-      window.removeEventListener('focus', handleFocusCheck);
-    };
-  }, []);
+      window.addEventListener('focus', handleFocusCheck);
+
+      return () => {
+        authListener?.subscription?.unsubscribe();
+        authRecoveryChannelRef.current?.close();
+        window.removeEventListener('focus', handleFocusCheck);
+      };
+    }, []);
 
   // Realtime Listings & Marketplace Synchronization (Instant multi-device live updates)
   useEffect(() => {
