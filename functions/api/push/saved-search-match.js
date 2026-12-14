@@ -72,11 +72,17 @@ export async function onRequestPost(context) {
 
     const rawCategory = String(listing.category || 'All').replace(/[,()"'\\]/g, '').trim() || 'All';
     const isBookCategory = ['Books', 'Books & Notes', 'Textbooks & Notes'].includes(rawCategory);
-    const categoryOrClause = isBookCategory
-      ? 'or=(category.eq."All",category.eq."Books",category.eq."Books & Notes",category.eq."Textbooks & Notes")'
-      : `or=(category.eq."All",category.eq."${encodeURIComponent(rawCategory.replace(/"/g, ''))}")`;
+    const categoryOrValue = isBookCategory
+      ? '(category.eq."All",category.eq."Books",category.eq."Books & Notes",category.eq."Textbooks & Notes")'
+      : `(category.eq."All",category.eq."${rawCategory.replace(/"/g, '')}")`;
+    const searchesParams = new URLSearchParams({
+      select: 'id,user_id,query,category,max_price',
+      or: categoryOrValue,
+      order: 'created_at.desc',
+      limit: '400',
+    });
     const searchesRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/saved_searches?select=id,user_id,query,category,max_price&${categoryOrClause}&order=created_at.desc&limit=400`,
+      `${supabaseHost}/rest/v1/saved_searches?${searchesParams.toString()}`,
       {
         method: 'GET',
         headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },

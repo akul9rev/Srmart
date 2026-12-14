@@ -226,9 +226,18 @@ export default function BrowsePage({ onNavigate }) {
       } catch (e) { }
     };
 
+    const handleRouteSync = () => {
+      const path = String(window.location.pathname || '').replace(/\/+$/, '') || '/';
+      if (path === '/browse') syncFromUrl();
+    };
+
     syncFromUrl();
-    window.addEventListener('popstate', syncFromUrl);
-    return () => window.removeEventListener('popstate', syncFromUrl);
+    window.addEventListener('popstate', handleRouteSync);
+    window.addEventListener('srmart_route_change', handleRouteSync);
+    return () => {
+      window.removeEventListener('popstate', handleRouteSync);
+      window.removeEventListener('srmart_route_change', handleRouteSync);
+    };
   }, [setSelectedCategory, setSearchQuery]);
 
   // Smoothly scroll to the category and items section on mobile when opening a category from HomePage
@@ -841,9 +850,8 @@ export default function BrowsePage({ onNavigate }) {
               aria-haspopup="listbox"
               aria-expanded={isSortOpen}
               onClick={() => setIsSortOpen(prev => !prev)}
-              className={`inline-flex items-center gap-2 bg-white hover:bg-black/[0.03] border ${
-                isSortOpen ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-black/20'
-              } rounded-full px-3.5 py-1.5 text-xs md:text-sm text-black font-semibold md:font-medium shadow-xs transition-all cursor-pointer`}
+              className={`inline-flex items-center gap-2 bg-white hover:bg-black/[0.03] border ${isSortOpen ? 'border-[#70D100] ring-2 ring-[#70D100]/25' : 'border-black/20'
+                } rounded-full px-3.5 py-1.5 text-xs md:text-sm text-black font-semibold md:font-medium shadow-xs transition-all cursor-pointer`}
             >
               <span>{SORT_OPTIONS.find(o => o.value === sortBy)?.label || 'Recommended'}</span>
               <svg

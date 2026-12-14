@@ -3170,6 +3170,7 @@ export function MarketplaceProvider({ children }) {
     const isSearchBot = typeof navigator !== 'undefined' && /bot|googlebot|crawler|spider|robot|crawling/i.test(navigator.userAgent || '');
     if (isSearchBot) return;
 
+    let isCancelled = false;
     let channel = null;
     let reconnectTimer = null;
     let reconnectAttempts = 0;
@@ -3196,6 +3197,7 @@ export function MarketplaceProvider({ children }) {
     };
 
     const setupMarketplaceChannel = async () => {
+      if (isCancelled) return;
       // Conserve Supabase Realtime concurrent WebSocket limits for 10,000 students:
       // Unauthenticated visitors and non-feed routes (e.g. /publish, /myspace, /product/*) do not hold a feed WebSocket.
       if ((!currentUser?.id && !lastSyncedUserRef.current) || !isFeedRoute()) {
@@ -3204,6 +3206,7 @@ export function MarketplaceProvider({ children }) {
       try {
         await chatService.ensureRealtimeAuth();
       } catch (e) { }
+      if (isCancelled) return;
 
       const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
       const existing = all.find((c) => c.topic === 'realtime:marketplace_live_feed' || c.topic === 'marketplace_live_feed');
@@ -3705,6 +3708,7 @@ export function MarketplaceProvider({ children }) {
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             isSubscribed = false;
             isListingsSubscribedRef.current = false;
+            if (isCancelled) return;
             reconnectAttempts++;
             const backoffDelay = Math.min(30000, 3000 * Math.pow(1.5, Math.min(reconnectAttempts - 1, 5))) + Math.floor(Math.random() * 1500);
             if (import.meta.env.DEV) {
@@ -3712,7 +3716,7 @@ export function MarketplaceProvider({ children }) {
             }
             clearTimeout(reconnectTimer);
             reconnectTimer = setTimeout(() => {
-              if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+              if (!isCancelled && typeof document !== 'undefined' && document.visibilityState === 'visible') {
                 setupMarketplaceChannel();
               }
             }, backoffDelay);
@@ -3878,6 +3882,7 @@ export function MarketplaceProvider({ children }) {
     }, 5000);
 
     return () => {
+      isCancelled = true;
       clearTimeout(reconnectTimer);
       clearTimeout(hiddenDisconnectTimer);
       clearInterval(heartbeatTimer);

@@ -113,9 +113,7 @@ export default function BoostListingModal({
 
   useModalFocusTrap(isOpen, modalRef, () => {
     if (!isProcessing || canForceCancel) {
-      submittingRef.current = false;
-      setPhase('idle');
-      onClose?.();
+      handlePrimaryClose();
     }
   });
 

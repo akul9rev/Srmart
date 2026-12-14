@@ -28,6 +28,7 @@ function ProductCardComponent({
 
   const rafRef = useRef(null);
   const mountedAtRef = useRef(Date.now());
+  const mountPhaseMs = useMemo(() => Date.now(), []);
 
   useEffect(() => {
     return () => {
@@ -174,7 +175,6 @@ function ProductCardComponent({
   // Spotlight & Spotlight Extended get the full golden card + orbiting gold border + diagonal sheen + title glint in both Home & Browse; Urgent gets electric-blue (#60A5FA) orbiting border & Urgent pill.
   const showAnySpotlight = Boolean(isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && !showAnySpotlight);
-  const mountPhaseMs = useMemo(() => Date.now(), []);
   const syncOrbitDelay = showAnySpotlight
     ? `-${((mountPhaseMs % 3200) / 1000).toFixed(3)}s`
     : undefined;

@@ -45,16 +45,21 @@ export async function onRequest(context) {
     });
   }
 
+  const bypassCache =
+    url.searchParams.has('t') ||
+    (request.headers.get('Cache-Control') || '').toLowerCase().includes('no-cache');
   const canonicalUrl = `${url.origin}/api/listing/${encodeURIComponent(cleanSlug.toLowerCase())}`;
   const cache = caches.default;
   const cacheKey = new Request(canonicalUrl, { method: 'GET' });
 
-  try {
-    const cached = await cache.match(cacheKey);
-    if (cached) {
-      return request.method === 'HEAD' ? new Response(null, { status: cached.status, headers: cached.headers }) : cached;
-    }
-  } catch (e) {}
+  if (!bypassCache) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        return request.method === 'HEAD' ? new Response(null, { status: cached.status, headers: cached.headers }) : cached;
+      }
+    } catch (e) {}
+  }
 
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';

@@ -336,6 +336,13 @@ export default function ImageLightboxModal({
     setIsDragging(false);
   };
 
+  useEffect(() => {
+    if (!isDragging) return;
+    const onWindowMouseUp = () => setIsDragging(false);
+    window.addEventListener('mouseup', onWindowMouseUp);
+    return () => window.removeEventListener('mouseup', onWindowMouseUp);
+  }, [isDragging]);
+
   // Touch handlers (Mobile pinch & drag & swipe & double-tap)
   const handleTouchStart = (e) => {
     if (e.touches.length === 2) {
@@ -445,6 +452,7 @@ export default function ImageLightboxModal({
       className="fixed inset-0 z-[9999] bg-black/95 select-none flex flex-col overflow-hidden"
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseUp}
     >
       {/* TOP CONTROL BAR - In-flow flex header so it NEVER gets pushed off-screen or overlapped on iOS */}
       <header
