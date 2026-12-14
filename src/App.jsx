@@ -140,10 +140,21 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   useEffect(() => {
     if (currentUser && isAuthRoute && !isRecovery) {
       const safeReturn = getSafeReturnPath();
+      const isGoogleAuthUser =
+        currentUser?.app_metadata?.provider === 'google' ||
+        currentUser?.identities?.some((id) => id.provider === 'google');
+      const isIncompleteGoogleProfile =
+        isGoogleAuthUser &&
+        (!currentUser.department ||
+          currentUser.department === 'Engineering' ||
+          currentUser.department === '—' ||
+          !currentUser.year ||
+          currentUser.year === 'Student' ||
+          currentUser.year === '—');
       try {
         sessionStorage.removeItem('authRedirectUrl');
       } catch (e) { }
-      navigate(safeReturn, { replace: true });
+      navigate(isIncompleteGoogleProfile ? '/myspace?edit=true' : safeReturn, { replace: true });
     }
   }, [currentUser, isAuthRoute, isRecovery, navigate]);
 
@@ -468,9 +479,21 @@ export default function App() {
         sessionStorage.removeItem('srmart_initial_recovery_token');
         localStorage.removeItem('srmart_active_recovery_token');
         localStorage.removeItem('srmart_active_recovery_session');
+        localStorage.removeItem('srmart_recovery_in_progress');
         localStorage.removeItem('srmart_auth_session');
         try { supabase.auth.signOut({ scope: 'local' }); } catch (e) { }
       }
+    }
+  }, [currentPath]);
+
+  useEffect(() => {
+    // Only clean up recovery flags if navigating to a non-auth route (e.g. user abandoned auth flow)
+    const hash = window.location.hash || '';
+    const search = window.location.search || '';
+    const isRecoveryIncoming = (hash.includes('type=recovery') || search.includes('type=recovery')) && (hash.includes('access_token') || search.includes('access_token'));
+    const isAuthRouteNow = isAuthRoutePath(window.location.pathname || '/');
+    if (isRecoveryIncoming || isAuthRouteNow) {
+      // Handled by AuthPage
     }
 
     const handlePopState = () => {

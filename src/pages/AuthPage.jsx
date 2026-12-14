@@ -1262,24 +1262,43 @@ export default function AuthPage({ currentPath, onNavigate }) {
     safeSession.removeItem('srmart_recovery_success_msg');
     purgeAllRecoveryFlags();
 
-    // Trigger Google Identity Services (GSI) native in-page prompt
+    const triggerOAuthRedirectFallback = async () => {
+      if (typeof loginWithGoogle === 'function') {
+        try {
+          setIsSubmitting(true);
+          const { error } = await loginWithGoogle();
+          if (error) {
+            showError(error?.message || 'Could not start Google Sign-In. Please try signing in with email.');
+          }
+          return;
+        } catch (oauthErr) {
+          showError(oauthErr?.message || 'Could not start Google Sign-In. Please try signing in with email.');
+          return;
+        } finally {
+          setIsSubmitting(false);
+        }
+      }
+      showError('Google Sign-In popup was blocked by the browser. Please allow popups or sign in with email.');
+    };
+
+    // Trigger Google Identity Services (GSI) native in-page prompt, with OAuth redirect fallback
     if (typeof window !== 'undefined' && window.google?.accounts?.id) {
       try {
         window.google.accounts.id.prompt((notification) => {
           try {
             if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
-              showError('Google Sign-In popup was blocked or dismissed by the browser. Please use the Google button above or sign in with email.');
+              triggerOAuthRedirectFallback();
             }
           } catch {}
         });
       } catch (e) {
         console.warn('Google GSI prompt notice:', e);
-        showError('Could not open Google Sign-In prompt. Please try the Google button or email sign-in.');
+        triggerOAuthRedirectFallback();
       }
       return;
     }
 
-    showError('Google Sign-In is initializing. Please wait a moment and try again.');
+    await triggerOAuthRedirectFallback();
   };
 
   const handleLoginSubmit = async (e) => {
