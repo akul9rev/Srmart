@@ -91,23 +91,6 @@ const initialRoutePromise = typeof window !== 'undefined'
   ? preloadRoute(window.location.pathname)
   : Promise.resolve();
 
-function RouteChunkFallback() {
-  const [showSpinner, setShowSpinner] = useState(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setShowSpinner(true), 150);
-    return () => clearTimeout(timer);
-  }, []);
-
-  return (
-    <div className="min-h-[60vh] flex items-center justify-center px-4 py-16">
-      {showSpinner ? (
-        <div className="w-8 h-8 rounded-full border-2 border-[#70D100] border-t-transparent animate-spin" aria-label="Loading page" />
-      ) : null}
-    </div>
-  );
-}
-
 const AUTH_ROUTES = new Set(['/login', '/register', '/signup', '/auth', '/forgot-password']);
 const normalizeRoutePath = (path) => {
   const clean = String(path || '/').split('?')[0];
@@ -368,7 +351,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
               </div>
             </div>
           ) : (
-            <Suspense fallback={<RouteChunkFallback />}>
+            <Suspense fallback={null}>
               {contentToRender}
             </Suspense>
           )}
