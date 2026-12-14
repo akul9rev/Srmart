@@ -710,12 +710,12 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                       style={{ display: 'none' }}
                       className="w-full h-full items-center justify-center leading-none text-sm font-unica font-bold bg-[#70D100] text-black"
                     >
-                      {currentUser.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'U'}
+                      {(String(currentUser?.name || '').trim().charAt(0) || 'U').toUpperCase()}
                     </span>
                   </>
                 ) : (
                   <span className="w-full h-full flex items-center justify-center leading-none text-sm font-unica font-bold bg-[#70D100] text-black">
-                    {currentUser.name ? currentUser.name.trim().charAt(0).toUpperCase() : 'U'}
+                    {(String(currentUser?.name || '').trim().charAt(0) || 'U').toUpperCase()}
                   </span>
                 )
               ) : (
@@ -1012,7 +1012,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
           {/* Product Cards Grid (Top 6 Items Preview) */}
           <div className="mt-5 sm:mt-12">
-            {(listingsError || !isOnline) && homeProducts.length === 0 && filteredProducts.length === 0 ? (
+            {(listingsError || !isOnline) && homeProducts.length === 0 ? (
               <div className="text-center py-16 bg-white rounded-card border border-black/10 p-8 max-w-md mx-auto">
                 <div className="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mx-auto mb-3">
                   <svg className="w-6 h-6 text-red-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

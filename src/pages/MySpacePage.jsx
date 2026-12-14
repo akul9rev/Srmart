@@ -2171,7 +2171,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
             role="dialog"
             aria-modal="true"
             className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn cursor-pointer"
-            onClick={() => setSoldModalItem(null)}
+            onClick={() => { if (!isTogglingSold) setSoldModalItem(null); }}
           >
             <div
               className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4 cursor-default"
@@ -2187,8 +2187,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     : 'Mark As Sold'}
                 </h3>
                 <button
-                  onClick={() => setSoldModalItem(null)}
-                  className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm"
+                  disabled={isTogglingSold}
+                  onClick={() => { if (!isTogglingSold) setSoldModalItem(null); }}
+                  className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm disabled:opacity-40"
                   aria-label="Close"
                 >
                   ✕
@@ -2305,7 +2306,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           role="dialog"
           aria-modal="true"
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn cursor-pointer"
-          onClick={() => setDeleteModalItem(null)}
+          onClick={() => { if (!isDeleting) setDeleteModalItem(null); }}
         >
           <div
             className="bg-[#0f110d] text-white border border-white/15 rounded-[22px] p-5 sm:p-6 max-w-sm w-full shadow-2xl space-y-4 cursor-default"
@@ -2317,8 +2318,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 Delete Listing
               </h3>
               <button
-                onClick={() => setDeleteModalItem(null)}
-                className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm"
+                disabled={isDeleting}
+                onClick={() => { if (!isDeleting) setDeleteModalItem(null); }}
+                className="text-white/50 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors cursor-pointer text-sm disabled:opacity-40"
                 aria-label="Close"
               >
                 ✕
@@ -2334,8 +2336,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
                 <button
                   type="button"
-                  onClick={() => setDeleteModalItem(null)}
-                  className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer"
+                  disabled={isDeleting}
+                  onClick={() => { if (!isDeleting) setDeleteModalItem(null); }}
+                  className="px-4 py-2 rounded-full text-white/60 hover:text-white bg-white/5 hover:bg-white/10 font-bold uppercase text-[11px] tracking-wider transition-colors cursor-pointer disabled:opacity-40"
                 >
                   Cancel
                 </button>

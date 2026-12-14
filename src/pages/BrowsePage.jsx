@@ -139,7 +139,7 @@ export default function BrowsePage({ onNavigate }) {
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         const sParam = params.get('sort');
-        if (sParam && ['recommended', 'recent', 'price-asc', 'price-desc'].includes(sParam)) {
+        if (sParam && ['recommended', 'recent', 'urgent', 'price-asc', 'price-desc'].includes(sParam)) {
           return sParam;
         }
       }
@@ -217,7 +217,7 @@ export default function BrowsePage({ onNavigate }) {
         }
 
         const sParam = params.get('sort');
-        if (sParam && ['recommended', 'recent', 'price-asc', 'price-desc'].includes(sParam)) {
+        if (sParam && ['recommended', 'recent', 'urgent', 'price-asc', 'price-desc'].includes(sParam)) {
           setSortBy(sParam);
         } else {
           setSortBy('recommended');

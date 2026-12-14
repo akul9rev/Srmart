@@ -156,7 +156,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       return true;
     }
     if (currentPath === '/forgot-password') return true;
-    if (currentPath.includes('type=recovery') || currentPath === '/login' || currentPath === '/register' || currentPath === '/signup') {
+    if ((currentPath && currentPath.includes('type=recovery')) || currentPath === '/login' || currentPath === '/register' || currentPath === '/signup') {
       return Boolean(isRecoveryIncoming);
     }
     return Boolean(isRecoveryIncoming);
@@ -171,7 +171,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (currentPath === '/forgot-password') {
       return savedStage === 'confirm' ? 'confirm' : 'request';
     }
-    if (currentPath.includes('type=recovery')) return isRecoveryIncoming ? 'reset' : 'request';
+    if (currentPath && currentPath.includes('type=recovery')) return isRecoveryIncoming ? 'reset' : 'request';
     if ((currentPath === '/login' || currentPath === '/register') && !isRecoveryIncoming) return 'request';
     return isRecoveryIncoming ? 'reset' : 'request';
   });

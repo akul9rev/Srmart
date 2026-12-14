@@ -1695,9 +1695,11 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
           ...(accessories && { accessories }),
         };
       } else if (category === 'Flat Deals') {
+        const cleanBrokerage = cleanRupeeInput(brokerage);
+        const cleanSecurityDeposit = cleanRupeeInput(securityDeposit);
         categorySpecs = {
-          brokerage: brokerage !== '' && !isNaN(brokerage) ? Number(brokerage) : 0,
-          securityDeposit: securityDeposit !== '' && !isNaN(securityDeposit) ? Number(securityDeposit) : null,
+          brokerage: cleanBrokerage !== '' && !isNaN(cleanBrokerage) ? Number(cleanBrokerage) : 0,
+          securityDeposit: cleanSecurityDeposit !== '' && !isNaN(cleanSecurityDeposit) ? Number(cleanSecurityDeposit) : null,
           peopleCount,
         };
       } else {
@@ -1712,7 +1714,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       const payload = {
         title: title.trim(),
         category,
-        price: Number(price),
+        price: Number(cleanRupeeInput(price)),
         condition,
         description: description.trim(),
         pickupLocation: finalPickupLocation,

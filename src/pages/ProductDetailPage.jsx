@@ -339,11 +339,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     const handleLiveSync = (e) => {
       const data = e.detail;
       if (data?.action === 'DELETE') {
-        const deletedId = String(data.listingId || '').toLowerCase();
-        const matchesThis =
-          deletedId === String(product?.id || '').toLowerCase() ||
-          deletedId === String(product?.slug || '').toLowerCase() ||
-          deletedId === String(slug || '').toLowerCase();
+        const deletedId = String(data.listingId || '').trim().toLowerCase();
+        const matchesThis = Boolean(
+          deletedId && (
+            (product?.id && deletedId === String(product.id).toLowerCase()) ||
+            (product?.slug && deletedId === String(product.slug).toLowerCase()) ||
+            (slug && deletedId === String(slug).toLowerCase())
+          )
+        );
         if (matchesThis) {
           setAsyncProduct(null);
           setFetchError('This listing has been removed by the seller or campus moderation.');
@@ -355,11 +358,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         return;
       }
       if (data?.action === 'STATUS' && data.listingId) {
-        const idStr = String(data.listingId).toLowerCase();
-        const matchesThis =
-          idStr === String(product?.id || '').toLowerCase() ||
-          idStr === String(product?.slug || '').toLowerCase() ||
-          idStr === String(slug || '').toLowerCase();
+        const idStr = String(data.listingId).trim().toLowerCase();
+        const matchesThis = Boolean(
+          idStr && (
+            (product?.id && idStr === String(product.id).toLowerCase()) ||
+            (product?.slug && idStr === String(product.slug).toLowerCase()) ||
+            (slug && idStr === String(slug).toLowerCase())
+          )
+        );
         if (matchesThis) {
           setAsyncProduct((prev) => (prev ? {
             ...prev,
@@ -390,11 +396,17 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       }
       if (data?.action === 'UPDATE' && data.listing) {
         const item = data.listing;
-        const matchesThis =
-          String(item.id).toLowerCase() === String(product?.id || '').toLowerCase() ||
-          String(item.slug || '').toLowerCase() === String(product?.slug || '').toLowerCase() ||
-          String(item.slug || '').toLowerCase() === String(slug || '').toLowerCase() ||
-          String(item.id).toLowerCase() === String(slug || '').toLowerCase();
+        const itemId = item.id ? String(item.id).toLowerCase() : '';
+        const itemSlug = item.slug ? String(item.slug).toLowerCase() : '';
+        const prodId = product?.id ? String(product.id).toLowerCase() : '';
+        const prodSlug = product?.slug ? String(product.slug).toLowerCase() : '';
+        const routeSlug = slug ? String(slug).toLowerCase() : '';
+        const matchesThis = Boolean(
+          (itemId && prodId && itemId === prodId) ||
+          (itemSlug && prodSlug && itemSlug === prodSlug) ||
+          (itemSlug && routeSlug && itemSlug === routeSlug) ||
+          (itemId && routeSlug && itemId === routeSlug)
+        );
         if (matchesThis) {
           setAsyncProduct((prev) => {
             if (!prev) return item;
@@ -1101,6 +1113,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       } else {
         showToast(res.error || 'Could not set price alert.');
       }
+    } catch (err) {
+      showToast(err?.message || 'Could not update price alert. Please try again.');
     } finally {
       setIsSavingAlert(false);
     }
@@ -1153,6 +1167,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       } else {
         showToast(res.error || 'Could not save search.');
       }
+    } catch (err) {
+      showToast(err?.message || 'Could not save search alert. Please try again.');
     } finally {
       setIsSavingSearch(false);
     }
