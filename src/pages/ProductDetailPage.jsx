@@ -240,7 +240,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
     if (isSupabaseConfigured && slug) {
       const activeLive = getProductBySlug(slug);
-      const shouldBypass = Boolean(activeLive?.isEdited || isNewSlug);
+      const shouldBypass = Boolean(activeLive?.isEdited);
       fetchListing(shouldBypass);
     } else {
       setFetchAttempted(true);

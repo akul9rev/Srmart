@@ -2690,8 +2690,10 @@ export function MarketplaceProvider({ children }) {
 
           const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
           const hasCachedProducts = Array.isArray(products) && products.length > 0;
+          const curBootPath = typeof window !== 'undefined' ? (window.location.pathname || '/').replace(/\/+$/, '') || '/' : '/';
+          const isCatalogLanding = curBootPath === '/' || curBootPath === '/browse';
 
-          if (hasCachedProducts) {
+          if (hasCachedProducts || !isCatalogLanding) {
             setLoading(false);
             setIsAppInitializing(false);
           }
