@@ -8020,8 +8020,7 @@ export function MarketplaceProvider({ children }) {
       const isEntireCatalogInMemory =
         curTotal > 0 &&
         curTotal <= 100 &&
-        curAvailCount >= curTotal &&
-        isMainFeed;
+        curAvailCount >= curTotal;
 
       if (isEntireCatalogInMemory) {
         setBrowseActionError(null);

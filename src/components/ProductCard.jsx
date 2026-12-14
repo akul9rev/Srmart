@@ -300,7 +300,7 @@ function ProductCardComponent({
             className={`w-full h-full object-cover transition-transform duration-300 md:group-hover:scale-105 ${isInactive ? 'opacity-40 grayscale' : 'opacity-100'
               }`}
             loading={priority ? 'eager' : 'lazy'}
-            fetchPriority={priority ? 'high' : 'low'}
+            fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
             width="400"
             height="400"
