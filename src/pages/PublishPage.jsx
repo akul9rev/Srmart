@@ -173,12 +173,30 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   const publishedSessionKey = `srmart_published_item_${currentUser?.id || 'anon'}_${editId || 'new'}`;
   const [publishedItem, setPublishedItemState] = useState(() => {
     try {
-      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(publishedSessionKey) : null;
+      if (typeof sessionStorage === 'undefined') return null;
+      const navEntry = typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function'
+        ? performance.getEntriesByType('navigation')?.[0]
+        : null;
+      const isReload = navEntry?.type === 'reload' || (typeof performance !== 'undefined' && performance.navigation?.type === 1);
+      if (!isReload) {
+        sessionStorage.removeItem(publishedSessionKey);
+        return null;
+      }
+      const raw = sessionStorage.getItem(publishedSessionKey);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }
   });
+  useEffect(() => {
+    return () => {
+      try {
+        if (typeof sessionStorage !== 'undefined' && typeof window !== 'undefined' && window.location.pathname !== '/publish') {
+          sessionStorage.removeItem(publishedSessionKey);
+        }
+      } catch {}
+    };
+  }, [publishedSessionKey]);
   const setPublishedItem = (updater) => {
     setPublishedItemState((prev) => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
