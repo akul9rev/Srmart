@@ -1,5 +1,8 @@
-const CACHE_NAME = 'srmart-cache-v424';
+const CACHE_NAME = 'srmart-cache-v425';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
+const NOTIF_PREFS_CACHE = 'srmart-notif-prefs';
+const NOTIF_PREFS_URL = '/__notif_prefs.json';
+const seenPushKeys = new Set();
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -141,7 +144,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME && key !== IMAGE_CACHE_NAME) {
+          if (key !== CACHE_NAME && key !== IMAGE_CACHE_NAME && key !== NOTIF_PREFS_CACHE) {
             return caches.delete(key);
           }
         })
@@ -158,8 +161,38 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  const data = event.data;
+  if (!data) return;
+  if (data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
+  }
+  if (data.type === 'SYNC_NOTIF_PREFS' && data.prefs) {
+    event.waitUntil(
+      caches
+        .open(NOTIF_PREFS_CACHE)
+        .then((cache) =>
+          cache.put(
+            NOTIF_PREFS_URL,
+            new Response(JSON.stringify(data.prefs), {
+              headers: { 'Content-Type': 'application/json' },
+            })
+          )
+        )
+        .catch(() => {})
+    );
+    return;
+  }
+  if (data.type === 'DISMISS_CONVERSATION_NOTIFICATION' && data.conversationId) {
+    const targetTag = `srmart-chat-${String(data.conversationId)}`;
+    event.waitUntil(
+      self.registration
+        .getNotifications({ tag: targetTag })
+        .then((list) => {
+          list.forEach((n) => n.close());
+        })
+        .catch(() => {})
+    );
   }
 });
 
@@ -370,6 +403,7 @@ self.addEventListener('push', (event) => {
       const conversationId = data.conversationId ? String(data.conversationId) : '';
       const listingId = data.listingId ? String(data.listingId) : '';
       const messageId = data.messageId ? String(data.messageId) : '';
+      const sentAt = Number(data.sentAt || 0);
       const actionToken = data.actionToken ? String(data.actionToken) : '';
       const showQuickReplyActions = Boolean(data.showQuickReplyActions && actionToken);
       const title = String(data.title || 'New message on SRMART').slice(0, 80);
@@ -378,6 +412,50 @@ self.addEventListener('push', (event) => {
       const itemTitle = String(data.itemTitle || title.split(' · ')[1] || 'Campus Item').trim().slice(0, 60);
       const targetUrl =
         data.url || (conversationId ? `/?openChat=${encodeURIComponent(conversationId)}` : '/');
+
+      // Stale notification prevention: drop pushes older than 10 minutes
+      if (Number.isFinite(sentAt) && sentAt > 0 && Date.now() - sentAt > 10 * 60 * 1000) {
+        return;
+      }
+
+      // Duplicate prevention: never notify twice for the same message or price-drop payload
+      const dedupeKey = messageId
+        ? `msg:${messageId}`
+        : (data.tag ? `tag:${data.tag}:${title}:${body}` : '');
+      if (dedupeKey) {
+        if (seenPushKeys.has(dedupeKey)) return;
+        seenPushKeys.add(dedupeKey);
+        if (seenPushKeys.size > 120) {
+          const oldest = seenPushKeys.values().next().value;
+          if (oldest) seenPushKeys.delete(oldest);
+        }
+      }
+
+      // Load user notification preferences (quiet hours, lock-screen privacy, muted conversations)
+      let prefs = {
+        quietHoursEnabled: false,
+        quietStartHour: 22,
+        quietEndHour: 7,
+        hidePreviewOnLockScreen: false,
+        mutedConvIds: [],
+      };
+      try {
+        const prefCache = await caches.open(NOTIF_PREFS_CACHE);
+        const prefRes = await prefCache.match(NOTIF_PREFS_URL);
+        if (prefRes) {
+          const parsedPrefs = await prefRes.json().catch(() => null);
+          if (parsedPrefs && typeof parsedPrefs === 'object') {
+            prefs = { ...prefs, ...parsedPrefs };
+          }
+        }
+      } catch {
+        // Use defaults
+      }
+
+      // Conversation muting: suppress notifications for muted conversations
+      if (conversationId && Array.isArray(prefs.mutedConvIds) && prefs.mutedConvIds.includes(conversationId)) {
+        return;
+      }
 
       // Forward to any visible/focused SRMART window so it can show a small in-app notification if browsing/viewing another chat,
       // and suppress the duplicate OS push banner while the user is inside SRMART.
@@ -416,7 +494,7 @@ self.addEventListener('push', (event) => {
       let finalTitle = title;
       let finalBody = body;
       let nextCount = 1;
-      let isSilentUpdate = false;
+      let withinSoundCooldown = false;
 
       if (conversationId) {
         try {
@@ -425,30 +503,50 @@ self.addEventListener('push', (event) => {
             const prevNotif = existingNotifs[existingNotifs.length - 1];
             const prevCount = Number(prevNotif?.data?.count || 1);
             nextCount = (Number.isFinite(prevCount) && prevCount >= 1 ? prevCount : 1) + 1;
+            const prevLastAt = Number(prevNotif?.data?.lastAt || 0);
+            withinSoundCooldown = prevLastAt > 0 && (Date.now() - prevLastAt) <= 30000;
             const resolvedSender = String(data.senderName || prevNotif?.data?.senderName || senderName).trim();
             const resolvedItem = String(data.itemTitle || prevNotif?.data?.itemTitle || itemTitle).trim();
             finalTitle = `New messages from ${resolvedSender}`;
             finalBody = `${nextCount} messages about ${resolvedItem}`;
-            isSilentUpdate = true;
           }
         } catch {
           // Fallback to single notification
         }
       }
 
+      // Quiet hours check (local device hour)
+      let inQuietHours = false;
+      if (prefs.quietHoursEnabled) {
+        const h = new Date().getHours();
+        const s = Number(prefs.quietStartHour);
+        const e = Number(prefs.quietEndHour);
+        if (s !== e) {
+          inQuietHours = s < e ? (h >= s && h < e) : (h >= s || h < e);
+        }
+      }
+
+      // Privacy control: hide message content on lock-screen notifications
+      const hidePreview = Boolean(prefs.hidePreviewOnLockScreen);
+      if (hidePreview) {
+        finalTitle = nextCount > 1 ? 'New messages on SRMART' : 'New message on SRMART';
+        finalBody = nextCount > 1 ? `${nextCount} unread messages. Tap to open.` : 'You have a new message. Tap to open.';
+      }
+
+      const shouldPlaySound = !inQuietHours && !withinSoundCooldown;
       const notifOptions = {
         body: finalBody,
         icon: '/favicon-192x192.png',
         badge: '/favicon-96x96.png',
         tag,
-        renotify: false,
-        silent: isSilentUpdate,
-        ...(isSilentUpdate ? {} : { vibrate: [160, 60, 160] }),
+        renotify: shouldPlaySound && nextCount > 1,
+        silent: !shouldPlaySound,
+        ...(shouldPlaySound ? { vibrate: [160, 60, 160] } : {}),
         data: {
           url: targetUrl,
           conversationId,
           listingId,
-          actionToken,
+          actionToken: hidePreview ? undefined : actionToken,
           senderName,
           itemTitle,
           count: nextCount,
@@ -456,7 +554,7 @@ self.addEventListener('push', (event) => {
         },
       };
 
-      if (showQuickReplyActions) {
+      if (showQuickReplyActions && !hidePreview) {
         notifOptions.actions = [
           { action: 'status_available', title: 'Available' },
           { action: 'status_sold', title: 'Sold' },

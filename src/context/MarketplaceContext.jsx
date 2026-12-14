@@ -14,6 +14,12 @@ import { normalizeError } from '../utils/errorHandler';
 import { isGoogleAvatar, sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from '../utils/safeStorage';
+import {
+  getNotificationPrefs,
+  isConversationMuted,
+  syncNotificationPrefsToSW,
+  dismissConversationPushNotification,
+} from '../utils/notificationPrefs';
 
 export { isGoogleAvatar, sanitizeAvatar };
 
@@ -929,8 +935,13 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => { isChatDrawerOpenRef.current = isChatDrawerOpen; }, [isChatDrawerOpen]);
   useEffect(() => { activeConversationIdRef.current = activeConversationId; }, [activeConversationId]);
   useEffect(() => {
+    syncNotificationPrefsToSW(getNotificationPrefs());
+  }, []);
+
+  useEffect(() => {
     if (isChatDrawerOpen && activeConversationId) {
       dismissChatToast(String(activeConversationId));
+      dismissConversationPushNotification(String(activeConversationId));
     }
   }, [isChatDrawerOpen, activeConversationId]);
 
@@ -4102,6 +4113,11 @@ export function MarketplaceProvider({ children }) {
       // Rule 1: User viewing the same conversation -> No notification
       if (isViewingConversation(strConvId)) {
         dismissChatToast(strConvId);
+        dismissConversationPushNotification(strConvId);
+        return;
+      }
+      // Rule 2: Conversation muting -> suppress in-app and OS alerts
+      if (isConversationMuted(strConvId)) {
         return;
       }
 
@@ -5050,6 +5066,8 @@ export function MarketplaceProvider({ children }) {
               if (isOwnDevice) {
                 // Multi-device sync: I read this conversation on my PC/phone!
                 if (targetConvId) {
+                  dismissChatToast(targetConvId);
+                  dismissConversationPushNotification(targetConvId);
                   chatService.setLastReadTimestamp(targetConvId, Date.now(), myId);
                   setConversations((prev) =>
                     prev.map((c) => {
@@ -7944,6 +7962,8 @@ export function MarketplaceProvider({ children }) {
   const markConversationNotificationsRead = async (conversationId) => {
     if (!conversationId) return;
     const strId = String(conversationId);
+    dismissChatToast(strId);
+    dismissConversationPushNotification(strId);
     chatService.setLastReadTimestamp(strId, Date.now(), currentUser?.id);
     setNotifications((prev) =>
       prev.map((n) => (String(n.conversationId || n.conversation_id) === strId ? { ...n, read: true } : n))

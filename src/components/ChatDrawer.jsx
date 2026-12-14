@@ -13,6 +13,12 @@ import { featureService } from '../services/featureService';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { isUUID } from '../services/authService';
 import { isAppViewDevice, useIsAppView } from '../utils/deviceDetection';
+import {
+  getNotificationPrefs,
+  updateNotificationPrefs,
+  isConversationMuted,
+  toggleMuteConversation,
+} from '../utils/notificationPrefs';
 
 const getChatDraftKey = (convId, prodId) => {
   if (convId) return `srmart_chat_draft_conv_${convId}`;
@@ -334,6 +340,8 @@ export default function ChatDrawer({ onNavigate }) {
 
   // In-app reload and pull-to-refresh state
   const [isReloading, setIsReloading] = useState(false);
+  const [notifPrefs, setNotifPrefs] = useState(() => getNotificationPrefs());
+  const [showNotifSettings, setShowNotifSettings] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
   const touchStartYRef = useRef(0);
   const isPullingRef = useRef(false);
@@ -4157,6 +4165,56 @@ export default function ChatDrawer({ onNavigate }) {
               )}
 
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {currentConvId && currentConv && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = toggleMuteConversation(currentConv.id);
+                      setNotifPrefs(res.prefs);
+                      showToast(res.muted ? 'Conversation muted' : 'Notifications unmuted');
+                    }}
+                    className={`p-2 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
+                      isConversationMuted(currentConv.id, notifPrefs)
+                        ? 'text-amber-400 bg-amber-400/15 hover:bg-amber-400/25'
+                        : 'text-white/50 hover:text-white hover:bg-white/10'
+                    }`}
+                    title={isConversationMuted(currentConv.id, notifPrefs) ? 'Unmute notifications' : 'Mute notifications'}
+                    aria-label={isConversationMuted(currentConv.id, notifPrefs) ? 'Unmute notifications' : 'Mute notifications'}
+                  >
+                    {isConversationMuted(currentConv.id, notifPrefs) ? (
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        <path d="M18.63 13A17.89 17.89 0 0 1 18 8" />
+                        <path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14" />
+                        <path d="M18 8a6 6 0 0 0-9.33-5" />
+                        <line x1="1" y1="1" x2="23" y2="23" />
+                      </svg>
+                    ) : (
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                      </svg>
+                    )}
+                  </button>
+                )}
+                {!currentConvId && (
+                  <button
+                    type="button"
+                    onClick={() => setShowNotifSettings((prev) => !prev)}
+                    className={`p-2 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
+                      showNotifSettings || notifPrefs.quietHoursEnabled || notifPrefs.hidePreviewOnLockScreen
+                        ? 'text-[#70D100] bg-[#70D100]/15 hover:bg-[#70D100]/25'
+                        : 'text-white/50 hover:text-white hover:bg-white/10'
+                    }`}
+                    title="Notification settings"
+                    aria-label="Notification settings"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                  </button>
+                )}
                 {currentConvId && currentConv && !(spamConvIds || []).includes(currentConv.id) && (
                   <button
                     type="button"
@@ -4211,6 +4269,90 @@ export default function ChatDrawer({ onNavigate }) {
                 </button>
               </div>
             </div>
+
+            {/* NOTIFICATION PREFERENCES PANEL (Quiet Hours + Lock-Screen Privacy) */}
+            {!currentConvId && showNotifSettings && (
+              <div className="px-4 py-3 bg-[#151812] border-b border-white/10 space-y-2.5 text-xs flex-shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-white">Hide preview on lock screen</div>
+                    <div className="text-[11px] text-white/50">Keep message text &amp; sender private</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={notifPrefs.hidePreviewOnLockScreen}
+                    onClick={() => {
+                      const next = updateNotificationPrefs({
+                        hidePreviewOnLockScreen: !notifPrefs.hidePreviewOnLockScreen,
+                      });
+                      setNotifPrefs(next);
+                    }}
+                    className={`w-10 h-5.5 rounded-full transition-colors p-0.5 cursor-pointer flex items-center ${
+                      notifPrefs.hidePreviewOnLockScreen ? 'bg-[#70D100] justify-end' : 'bg-white/20 justify-start'
+                    }`}
+                  >
+                    <span className="w-4.5 h-4.5 rounded-full bg-black shadow" />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-white">Quiet hours</div>
+                    <div className="text-[11px] text-white/50">Silent notifications without sound</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={notifPrefs.quietHoursEnabled}
+                    onClick={() => {
+                      const next = updateNotificationPrefs({
+                        quietHoursEnabled: !notifPrefs.quietHoursEnabled,
+                      });
+                      setNotifPrefs(next);
+                    }}
+                    className={`w-10 h-5.5 rounded-full transition-colors p-0.5 cursor-pointer flex items-center ${
+                      notifPrefs.quietHoursEnabled ? 'bg-[#70D100] justify-end' : 'bg-white/20 justify-start'
+                    }`}
+                  >
+                    <span className="w-4.5 h-4.5 rounded-full bg-black shadow" />
+                  </button>
+                </div>
+
+                {notifPrefs.quietHoursEnabled && (
+                  <div className="flex items-center gap-2 pt-0.5 text-[11px] text-white/75">
+                    <span>From</span>
+                    <select
+                      aria-label="Quiet hours start"
+                      value={notifPrefs.quietStartHour}
+                      onChange={(e) => {
+                        const next = updateNotificationPrefs({ quietStartHour: Number(e.target.value) });
+                        setNotifPrefs(next);
+                      }}
+                      className="bg-black/60 border border-white/15 rounded-lg px-2 py-1 text-white"
+                    >
+                      {Array.from({ length: 24 }, (_, h) => (
+                        <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>
+                      ))}
+                    </select>
+                    <span>to</span>
+                    <select
+                      aria-label="Quiet hours end"
+                      value={notifPrefs.quietEndHour}
+                      onChange={(e) => {
+                        const next = updateNotificationPrefs({ quietEndHour: Number(e.target.value) });
+                        setNotifPrefs(next);
+                      }}
+                      className="bg-black/60 border border-white/15 rounded-lg px-2 py-1 text-white"
+                    >
+                      {Array.from({ length: 24 }, (_, h) => (
+                        <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* PANEL BODY CONTENT */}
             {currentConvId && currentConv ? (

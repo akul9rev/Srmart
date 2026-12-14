@@ -110,7 +110,7 @@ export async function onRequestPost(context) {
     const [msgRes, meetupRes, spamRes, profileRes, subsRes] = await Promise.all([
       UUID_REGEX.test(messageId)
         ? fetchWithTimeout(
-            `${supabaseHost}/rest/v1/messages?select=id,sender_id,text,created_at&id=eq.${messageId}&conversation_id=eq.${conversationId}&limit=1`,
+            `${supabaseHost}/rest/v1/messages?select=id,sender_id,text,read,created_at&id=eq.${messageId}&conversation_id=eq.${conversationId}&limit=1`,
             {
               method: 'GET',
               headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -170,7 +170,10 @@ export async function onRequestPost(context) {
       const msgRows = await msgRes.json().catch(() => null);
       const msgRow = Array.isArray(msgRows) ? msgRows[0] : null;
       if (!msgRow) {
-        return jsonResponse({ error: 'Message not found' }, 404);
+        return jsonResponse({ ok: true, skipped: true, reason: 'Message unsent or not found' }, 200);
+      }
+      if (msgRow.read === true) {
+        return jsonResponse({ ok: true, skipped: true, reason: 'Message already read' }, 200);
       }
       if (String(msgRow.sender_id || '').toLowerCase() !== callerId) {
         return jsonResponse({ error: 'Forbidden message reference' }, 403);
@@ -233,6 +236,7 @@ export async function onRequestPost(context) {
         senderName,
         itemTitle,
         messageId: UUID_REGEX.test(messageId) ? messageId : undefined,
+        sentAt: Date.now(),
         conversationId,
         listingId: conv.listing_id || undefined,
         url: `/?openChat=${encodeURIComponent(conversationId)}`,
