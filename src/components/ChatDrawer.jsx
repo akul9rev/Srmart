@@ -342,6 +342,8 @@ export default function ChatDrawer({ onNavigate }) {
   const [isReloading, setIsReloading] = useState(false);
   const [notifPrefs, setNotifPrefs] = useState(() => getNotificationPrefs());
   const [showNotifSettings, setShowNotifSettings] = useState(false);
+  const [confirmSpamConvId, setConfirmSpamConvId] = useState(null);
+  const [isMarkingSpam, setIsMarkingSpam] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
   const touchStartYRef = useRef(0);
   const isPullingRef = useRef(false);
@@ -4218,15 +4220,7 @@ export default function ChatDrawer({ onNavigate }) {
                 {currentConvId && currentConv && !(spamConvIds || []).includes(currentConv.id) && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      try {
-                        await markConvAsSpam(currentConv.id);
-                        showToast('Moved chat to Spam');
-                        handleBackToConversations();
-                      } catch (err) {
-                        showToast(err?.message || "Couldn't move chat to Spam right now.");
-                      }
-                    }}
+                    onClick={() => setConfirmSpamConvId(currentConv.id)}
                     className="p-2 rounded-full text-white/50 hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
                     title="Mark chat as Spam"
                     aria-label="Mark as Spam"
@@ -4269,6 +4263,69 @@ export default function ChatDrawer({ onNavigate }) {
                 </button>
               </div>
             </div>
+
+            {/* MARK AS SPAM CONFIRMATION MODAL */}
+            {confirmSpamConvId && (
+              <div
+                className="absolute inset-0 z-40 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-5 animate-fadeIn"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="spam-confirm-title"
+                onClick={() => { if (!isMarkingSpam) setConfirmSpamConvId(null); }}
+              >
+                <div
+                  className="w-full max-w-xs bg-[#171914] border border-white/15 rounded-2xl p-5 shadow-2xl space-y-4 text-center"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="w-11 h-11 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-400 flex items-center justify-center mx-auto">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                  </div>
+                  <div className="space-y-1.5">
+                    <h4 id="spam-confirm-title" className="text-sm font-bold text-white">
+                      Mark conversation as Spam?
+                    </h4>
+                    <p className="text-xs text-white/65 leading-relaxed">
+                      This chat will move to your Spam folder and notifications for it will stop. You can unmark it anytime.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      disabled={isMarkingSpam}
+                      onClick={() => setConfirmSpamConvId(null)}
+                      className="flex-1 py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isMarkingSpam}
+                      onClick={async () => {
+                        const targetId = confirmSpamConvId;
+                        setIsMarkingSpam(true);
+                        try {
+                          await markConvAsSpam(targetId);
+                          setConfirmSpamConvId(null);
+                          showToast('Moved chat to Spam');
+                          handleBackToConversations();
+                        } catch (err) {
+                          showToast(err?.message || "Couldn't move chat to Spam right now.");
+                        } finally {
+                          setIsMarkingSpam(false);
+                        }
+                      }}
+                      className="flex-1 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isMarkingSpam ? 'Moving...' : 'Mark Spam'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* NOTIFICATION PREFERENCES PANEL (Quiet Hours + Lock-Screen Privacy) */}
             {!currentConvId && showNotifSettings && (
