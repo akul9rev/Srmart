@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import Navbar from './components/Navbar';
 import MobileNav from './components/MobileNav';
 import Footer from './components/Footer';
@@ -163,8 +163,12 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     }
   }, [currentUser, isAuthRoute, isRecovery, navigate]);
 
-  // Proactively check for service worker code updates across devices on route navigation
+  // Proactively check for service worker code updates at most once every 5 minutes
+  const lastSwUpdateCheckRef = useRef(0);
   useEffect(() => {
+    const now = Date.now();
+    if (now - lastSwUpdateCheckRef.current < 5 * 60 * 1000) return;
+    lastSwUpdateCheckRef.current = now;
     if (typeof navigator !== 'undefined' && navigator.onLine && 'serviceWorker' in navigator && import.meta.env.PROD) {
       navigator.serviceWorker.ready.then((reg) => {
         reg.update().catch(() => { });
@@ -285,14 +289,14 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     if (!isBooting && isFirstRouteCommitted) {
       const splash = document.getElementById('app-splash');
       if (splash) {
-        splash.style.transition = 'opacity 0.25s ease';
+        splash.style.transition = 'opacity 0.15s ease';
         splash.style.opacity = '0';
         splash.style.pointerEvents = 'none';
         const timer = setTimeout(() => {
           if (splash && splash.parentNode) {
             splash.remove();
           }
-        }, 280);
+        }, 160);
         return () => clearTimeout(timer);
       }
     }

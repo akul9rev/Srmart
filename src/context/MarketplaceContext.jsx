@@ -4384,9 +4384,9 @@ export function MarketplaceProvider({ children }) {
 
       const scheduleNext = () => {
         if (isCancelled || isHiddenPause || !isFallbackPollingActive) return;
-        // Keep a lightweight 3s delta check even when Realtime reports SUBSCRIBED,
-        // and 2.5s when reconnecting, so notification badges always update in real time.
-        const interval = isInboxSubscribed ? 3000 : 2500;
+        // Keep a lightweight 15s safety-net check when Realtime reports SUBSCRIBED,
+        // and 2.5s when reconnecting, so notification badges stay synced without constant re-renders.
+        const interval = isInboxSubscribed ? 15000 : 2500;
         fallbackPollTimer = setTimeout(async () => {
           if (isCancelled || isHiddenPause || !isFallbackPollingActive) return;
           await runPoll();
