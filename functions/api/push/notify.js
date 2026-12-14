@@ -102,7 +102,7 @@ export async function onRequestPost(context) {
       return jsonResponse({ ok: true, sent: 0 }, 200);
     }
 
-    const isMeetupEvent = !UUID_REGEX.test(messageId) && /^(📍|✅)\s*Meetup/i.test(fallbackSnippet);
+    const isMeetupEvent = !UUID_REGEX.test(messageId) && /^(?:(?:📍|✅)\s*)?Meetup\b/i.test(fallbackSnippet);
     if (!UUID_REGEX.test(messageId) && !isMeetupEvent) {
       return jsonResponse({ error: 'Valid messageId is required' }, 400);
     }

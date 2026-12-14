@@ -2134,11 +2134,13 @@ export const listingService = {
             (currentListing.sold_at && (now - new Date(currentListing.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
           );
           if (isExpired) {
-            throw new Error('This listing was marked sold more than 7 days ago and cannot be re-listed. Photos have been automatically removed.');
+            const expErr = new Error('This listing was marked sold more than 7 days ago and cannot be re-listed. Photos have been automatically removed.');
+            expErr.isExpired = true;
+            throw expErr;
           }
         }
       } catch (err) {
-        if (err.message?.includes('expired') || err.message?.includes('7-day')) {
+        if (err?.isExpired || err.message?.includes('7 days') || err.message?.includes('expired') || err.message?.includes('7-day')) {
           throw err;
         }
       }

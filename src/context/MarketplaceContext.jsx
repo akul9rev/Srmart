@@ -239,7 +239,7 @@ export function MarketplaceProvider({ children }) {
       if (latest) {
         feedPulseRef.current = {
           v: latest.updated_at || latest.created_at || '',
-          c: count !== null && count !== undefined ? count : (totalListingsCount || productList.length),
+          c: count !== null && count !== undefined ? count : (totalListingsCountRef.current || productList.length),
           head: String(latest.id || ''),
         };
       }
@@ -1084,14 +1084,16 @@ export function MarketplaceProvider({ children }) {
         handled.add(idStr);
 
         // Normalize seller role: if product belongs to currentUser, lock role to 'selling'
-        const myId = currentUser?.id ? String(currentUser.id).trim().toLowerCase() : null;
-        if (myId && fresh.productId && Array.isArray(products)) {
-          const matchedProd = products.find((p) => p && (String(p.id).toLowerCase() === String(fresh.productId).toLowerCase() || (p.slug && String(p.slug).toLowerCase() === String(fresh.productId).toLowerCase())));
+        const activeUser = currentUserRef.current;
+        const activeProds = productsRef.current;
+        const myId = activeUser?.id ? String(activeUser.id).trim().toLowerCase() : null;
+        if (myId && fresh.productId && Array.isArray(activeProds)) {
+          const matchedProd = activeProds.find((p) => p && (String(p.id).toLowerCase() === String(fresh.productId).toLowerCase() || (p.slug && String(p.slug).toLowerCase() === String(fresh.productId).toLowerCase())));
           if (matchedProd) {
             const prodSellerId = matchedProd.seller_id || matchedProd.seller?.id;
             if (prodSellerId && String(prodSellerId).trim().toLowerCase() === myId) {
               fresh.role = 'selling';
-              fresh.sellerId = currentUser.id;
+              fresh.sellerId = activeUser.id;
             }
           }
         }
@@ -4045,6 +4047,7 @@ export function MarketplaceProvider({ children }) {
     let refreshTimer = null;
     let reconnectTimer = null;
     let fallbackPollTimer = null;
+    let isFallbackPollingActive = false;
     let fallbackCycle = 0;
     let lastInboxPolledTs = null;
     const seenInboxMsgIds = new Set();
@@ -4109,6 +4112,7 @@ export function MarketplaceProvider({ children }) {
             title: 'New Message',
             body: previewSnippet || 'New chat message',
             created_at: newRow.created_at || new Date().toISOString(),
+            createdAt: newRow.created_at || new Date().toISOString(),
             read: false,
           },
           ...prev.filter((n) => String(n.messageId) !== msgIdStr && n.id !== `notif-msg-${newRow.id}`),
@@ -4288,7 +4292,8 @@ export function MarketplaceProvider({ children }) {
     };
 
     const startFallbackPoll = () => {
-      if (fallbackPollTimer || isCancelled) return;
+      if (isFallbackPollingActive || fallbackPollTimer || isCancelled || isHiddenPause) return;
+      isFallbackPollingActive = true;
 
       const runPoll = async () => {
         if (
@@ -4363,11 +4368,12 @@ export function MarketplaceProvider({ children }) {
       };
 
       const scheduleNext = () => {
-        if (isCancelled) return;
+        if (isCancelled || isHiddenPause || !isFallbackPollingActive) return;
         // Keep a lightweight 3s delta check even when Realtime reports SUBSCRIBED,
         // and 2.5s when reconnecting, so notification badges always update in real time.
         const interval = isInboxSubscribed ? 3000 : 2500;
         fallbackPollTimer = setTimeout(async () => {
+          if (isCancelled || isHiddenPause || !isFallbackPollingActive) return;
           await runPoll();
           scheduleNext();
         }, interval);
@@ -4376,6 +4382,7 @@ export function MarketplaceProvider({ children }) {
     };
 
     const stopFallbackPoll = () => {
+      isFallbackPollingActive = false;
       if (fallbackPollTimer) {
         clearTimeout(fallbackPollTimer);
         fallbackPollTimer = null;
@@ -4651,6 +4658,7 @@ export function MarketplaceProvider({ children }) {
                     title: 'New Message',
                     body: previewSnippet || 'New chat message',
                     created_at: newMsgRow.created_at || new Date().toISOString(),
+                    createdAt: newMsgRow.created_at || new Date().toISOString(),
                     read: false,
                   },
                   ...prev.filter((n) => String(n.messageId) !== String(newMsgRow.id) && n.id !== `notif-msg-${newMsgRow.id}`),
@@ -5014,6 +5022,7 @@ export function MarketplaceProvider({ children }) {
                     title: 'Meetup Update',
                     body: snippet,
                     created_at: meetup.updated_at || new Date().toISOString(),
+                    createdAt: meetup.updated_at || new Date().toISOString(),
                     read: false,
                   },
                   ...prev.filter((n) => n.id !== notifKey),
@@ -5594,6 +5603,7 @@ export function MarketplaceProvider({ children }) {
       return;
     }
 
+    if (!product) return;
     const sellerId = product.seller?.id || product.seller_id;
     if (currentUser?.id && sellerId && String(currentUser.id) === String(sellerId)) {
       // Seller clicking own item

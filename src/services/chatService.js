@@ -1971,6 +1971,7 @@ export const chatService = {
 
       return {
         id: String(msgData.id),
+        conversation_id: msgData.conversation_id || conversationId,
         clientMsgId: customMsgId || String(msgData.id),
         sender: 'me',
         sender_id: activeSenderId,
@@ -3034,11 +3035,13 @@ export const chatService = {
     let isHiddenPause = false;
     let isRealtimeSubscribed = false;
     let pollTimeout = null;
+    let isPollingActive = false;
     let reconnectTimeout = null;
     let lastPolledTimestamp = null;
     let idleCycles = 0;
 
     const stopAdaptivePolling = () => {
+      isPollingActive = false;
       if (pollTimeout) {
         clearTimeout(pollTimeout);
         pollTimeout = null;
@@ -3050,7 +3053,8 @@ export const chatService = {
     };
 
     const startAdaptivePolling = () => {
-      if (pollTimeout || isClosed) return;
+      if (isPollingActive || pollTimeout || isClosed || isHiddenPause) return;
+      isPollingActive = true;
       const seenReadIds = new Set();
 
       const runPoll = async () => {
@@ -3131,7 +3135,7 @@ export const chatService = {
       };
 
       const scheduleNext = () => {
-        if (isClosed) return;
+        if (isClosed || isHiddenPause || !isPollingActive) return;
         // Near real-time responsiveness for active chat:
         // - If Realtime WebSocket is subscribed, keep a lightweight 5s delta safety-net poll
         // - If Realtime is down/connecting, poll every 2s -> 4s -> 8s
@@ -3139,6 +3143,7 @@ export const chatService = {
           ? 5000
           : (idleCycles < 20 ? 2000 : (idleCycles < 60 ? 4000 : 8000));
         pollTimeout = setTimeout(async () => {
+          if (isClosed || isHiddenPause || !isPollingActive) return;
           await runPoll();
           scheduleNext();
         }, delay);

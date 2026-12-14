@@ -85,7 +85,7 @@ BEGIN
   IF NEW.id IS DISTINCT FROM OLD.id
      OR NEW.conversation_id IS DISTINCT FROM OLD.conversation_id
      OR NEW.created_at IS DISTINCT FROM OLD.created_at
-     OR (NEW.listing_id IS DISTINCT FROM OLD.listing_id AND NOT (NEW.listing_id IS NULL AND pg_trigger_depth() > 1)) THEN
+     OR (OLD.status NOT IN ('declined', 'cancelled') AND NEW.listing_id IS DISTINCT FROM OLD.listing_id AND NOT (NEW.listing_id IS NULL AND pg_trigger_depth() > 1)) THEN
     RAISE EXCEPTION 'Meetup identity fields cannot be altered.';
   END IF;
 

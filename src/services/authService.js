@@ -1990,7 +1990,7 @@ export async function recordServerRateLimit(email, type = 'recovery') {
           type: 'broadcast',
           event: 'email_sent',
           payload: { email: cleanEmail, rateType: type, timestamp: Date.now(), status: result },
-        }).finally(() => {
+        }).catch(() => {}).finally(() => {
           clearTimeout(safetyTimer);
           setTimeout(cleanupRateChan, 1500);
         });
