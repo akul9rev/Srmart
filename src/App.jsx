@@ -63,7 +63,7 @@ const ChatAlertsPrompt = lazyWithRetry(routeImporters.chatAlertsPrompt);
 
 const preloadedRouteKeys = new Set();
 export const preloadRoute = (path) => {
-  if (!path || typeof path !== 'string') return;
+  if (!path || typeof path !== 'string') return Promise.resolve();
   const clean = (path.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/').toLowerCase();
   let key = null;
   if (clean.startsWith('/product/')) key = 'product';
@@ -79,16 +79,17 @@ export const preloadRoute = (path) => {
 
   if (key && !preloadedRouteKeys.has(key) && routeImporters[key]) {
     preloadedRouteKeys.add(key);
-    routeImporters[key]().catch(() => {
+    return routeImporters[key]().catch(() => {
       preloadedRouteKeys.delete(key);
     });
   }
+  return Promise.resolve();
 };
 
 // Preload the initial landing route chunk immediately while #app-splash is visible
-if (typeof window !== 'undefined') {
-  preloadRoute(window.location.pathname);
-}
+const initialRoutePromise = typeof window !== 'undefined'
+  ? preloadRoute(window.location.pathname)
+  : Promise.resolve();
 
 function RouteChunkFallback() {
   const [showSpinner, setShowSpinner] = useState(false);
@@ -262,10 +263,21 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   }, [cleanPath, isAuthRoute]);
 
   const isAuthPage = isAuthRoute && (!currentUser || isRecovery);
+  const [isInitialRouteReady, setIsInitialRouteReady] = useState(false);
 
-  // Smoothly fade out and remove the initial pitch-black HTML splash loader once app initialization finishes
   useEffect(() => {
-    if (!isAppInitializing) {
+    let active = true;
+    Promise.resolve(initialRoutePromise).finally(() => {
+      if (active) setIsInitialRouteReady(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const isBooting = isAppInitializing || !isInitialRouteReady;
+
+  // Smoothly fade out and remove the initial pitch-black HTML splash loader once app initialization and landing route chunk finish
+  useEffect(() => {
+    if (!isBooting) {
       const splash = document.getElementById('app-splash');
       if (splash) {
         splash.style.transition = 'opacity 0.35s ease, transform 0.35s ease';
@@ -280,9 +292,9 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
         return () => clearTimeout(timer);
       }
     }
-  }, [isAppInitializing]);
+  }, [isBooting]);
 
-  if (isAppInitializing) {
+  if (isBooting) {
     return null;
   }
 
