@@ -962,7 +962,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               hasRestoredScrollRef.current = true;
               sessionStorage.removeItem('srmart_myspace_scroll_pos');
               sessionStorage.removeItem('srmart_returning_from_product');
-            } else if (attempts >= 180) {
+            } else if (attempts >= 24) {
               if (maxScroll > 0) {
                 applyScroll(Math.min(targetY, maxScroll));
               }
@@ -1127,7 +1127,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }
 
   return (
-    <div className="min-h-screen bg-off-white font-supreme pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-16 sm:pb-28 relative overflow-hidden flex flex-col justify-between">
+    <div className="min-h-screen bg-off-white font-supreme pt-safe-top-spacious sm:pt-36 lg:pt-40 pb-16 sm:pb-28 relative overflow-x-clip flex flex-col justify-between">
       {renderToastNotification()}
       {/* Hidden File Input for Profile Photo Upload */}
       <input

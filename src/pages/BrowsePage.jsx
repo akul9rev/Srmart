@@ -419,7 +419,7 @@ export default function BrowsePage({ onNavigate }) {
               hasRestoredScrollRef.current = true;
               sessionStorage.removeItem('srmart_browse_scroll_pos');
               sessionStorage.removeItem('srmart_returning_from_product');
-            } else if (attempts >= 180) {
+            } else if (attempts >= 24) {
               if (maxScroll > 0) {
                 applyScroll(Math.min(targetY, maxScroll));
               }
