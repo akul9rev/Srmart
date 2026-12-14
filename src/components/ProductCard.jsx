@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useMemo, memo } from 'react';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
+import { listingService } from '../services/listingService';
 import { preloadRoute } from '../App';
 import { getCachedProfile } from '../context/MarketplaceContext';
 import { getActiveBoostInfo } from '../services/paymentService';
@@ -591,10 +592,18 @@ function ProductCardComponent({
       }}
       onMouseMove={handleMouseMove}
       onMouseEnter={() => {
-        if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
+        const targetSlug = product?.slug || product?.id;
+        if (targetSlug) {
+          preloadRoute(`/product/${targetSlug}`);
+          listingService.prefetchListingBySlug(targetSlug);
+        }
       }}
       onTouchStart={() => {
-        if (product?.slug || product?.id) preloadRoute(`/product/${product.slug || product.id}`);
+        const targetSlug = product?.slug || product?.id;
+        if (targetSlug) {
+          preloadRoute(`/product/${targetSlug}`);
+          listingService.prefetchListingBySlug(targetSlug);
+        }
       }}
       onClick={handleClick}
       className={cardClassName}

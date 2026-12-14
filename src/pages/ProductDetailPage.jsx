@@ -48,7 +48,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     refreshListings,
   } = useMarketplace();
 
-  const initialProduct = getProductBySlug(slug);
+  const initialProduct = getProductBySlug(slug) || listingService.getCachedListingBySlug(slug);
   const [asyncProduct, setAsyncProduct] = useState(null);
   const [asyncRelatedProducts, setAsyncRelatedProducts] = useState([]);
   const [fetching, setFetching] = useState(false);
@@ -282,7 +282,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           photos_purged: liveProduct?.photos_purged !== undefined ? liveProduct.photos_purged : asyncProduct.photos_purged,
           isDeleted: Boolean(asyncProduct.isDeleted || liveProduct?.isDeleted),
         }
-      : (liveProduct || initialProduct);
+      : (liveProduct || listingService.getCachedListingBySlug(slug) || initialProduct);
   const deletedIds = getDeletedListingIds();
   const isDeletedLocally = Boolean(
     rawProduct?.isDeleted ||

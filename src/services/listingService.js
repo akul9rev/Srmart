@@ -802,6 +802,33 @@ export const listingService = {
     return fetchPromise;
   },
 
+  getCachedListingBySlug(slug) {
+    if (!slug) return null;
+    let decodedSlug = String(slug);
+    try {
+      decodedSlug = decodeURIComponent(decodedSlug);
+    } catch (e) { }
+    const cacheKey = decodedSlug.replace(/\/+$/, '').trim().toLowerCase();
+    if (!cacheKey) return null;
+    const cached = listingSlugCache.get(cacheKey);
+    if (cached && (Date.now() - cached.timestamp < LISTING_CACHE_TTL_MS)) {
+      return cached.data;
+    }
+    const sessionCached = getSessionCache(`slug_${cacheKey}`, LISTING_CACHE_TTL_MS);
+    if (sessionCached) {
+      setBoundedCache(listingSlugCache, cacheKey, { data: sessionCached, timestamp: Date.now() }, 100);
+      return sessionCached;
+    }
+    return null;
+  },
+
+  prefetchListingBySlug(slug) {
+    if (!isSupabaseConfigured || !slug) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (this.getCachedListingBySlug(slug)) return;
+    this.getListingBySlug(slug, false).catch(() => { });
+  },
+
   /**
    * Fetch single listing by slug or ID
    */
