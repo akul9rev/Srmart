@@ -2695,8 +2695,10 @@ export function MarketplaceProvider({ children }) {
           let deltaResult = null;
 
           if (hasCachedProducts && lastSyncIso) {
-            deltaResult = await rejectOnTimeout(listingService.getDeltaListings(lastSyncIso), 4500);
-            activeIds = await rejectOnTimeout(listingService.getActiveListingIds(true), 4500);
+            [deltaResult, activeIds] = await Promise.all([
+              rejectOnTimeout(listingService.getDeltaListings(lastSyncIso), 4500),
+              rejectOnTimeout(listingService.getActiveListingIds(true), 4500),
+            ]);
           } else {
             activeIds = await rejectOnTimeout(listingService.getActiveListingIds(true), 4500);
           }
@@ -2727,7 +2729,7 @@ export function MarketplaceProvider({ children }) {
                 page: 1,
                 limit: fetchLimit,
                 status: 'available',
-                bypassCache: true
+                bypassCache: false
               }),
               4500
             );

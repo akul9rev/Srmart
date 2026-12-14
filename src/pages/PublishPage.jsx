@@ -1115,35 +1115,42 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     let failedCount = 0;
     let lastImageError = '';
     try {
-      for (const file of filesToProcess) {
-        try {
-          // High-definition balanced compression (1600px, WebP, quality 0.85, visually lossless ~100-180KB)
-          const compressed = await compressImage(file, 1600, 0.85);
+      const processedResults = await Promise.all(
+        filesToProcess.map(async (file) => {
+          try {
+            // High-definition balanced compression (1600px, WebP, quality 0.85, visually lossless ~100-180KB)
+            const compressed = await compressImage(file, 1600, 0.85);
 
-          const dataUrl = await new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-              const res = e.target.result;
-              if (res && typeof res === 'string' && res.length >= 50) {
-                resolve(res);
-              } else {
-                resolve(null);
-              }
-            };
-            reader.onerror = () => resolve(null);
-            reader.readAsDataURL(compressed);
-          });
+            const dataUrl = await new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = (e) => {
+                const res = e.target.result;
+                if (res && typeof res === 'string' && res.length >= 50) {
+                  resolve(res);
+                } else {
+                  resolve(null);
+                }
+              };
+              reader.onerror = () => resolve(null);
+              reader.readAsDataURL(compressed);
+            });
 
-          if (dataUrl) {
-            newItems.push(dataUrl);
-          } else {
-            failedCount++;
-            lastImageError = 'Could not load one of the selected photos. Please choose a valid JPG, PNG, or WebP photo.';
+            if (dataUrl) {
+              return { ok: true, dataUrl };
+            }
+            return { ok: false, error: 'Could not load one of the selected photos. Please choose a valid JPG, PNG, or WebP photo.' };
+          } catch (singleFileErr) {
+            console.warn('Error processing single image file:', singleFileErr);
+            return { ok: false, error: singleFileErr?.message || 'Could not process selected photo. Please try a different image.' };
           }
-        } catch (singleFileErr) {
+        })
+      );
+      for (const itemRes of processedResults) {
+        if (itemRes.ok) {
+          newItems.push(itemRes.dataUrl);
+        } else {
           failedCount++;
-          lastImageError = singleFileErr?.message || 'Could not process selected photo. Please try a different image.';
-          console.warn('Error processing single image file:', singleFileErr);
+          lastImageError = itemRes.error;
         }
       }
 

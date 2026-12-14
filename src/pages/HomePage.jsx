@@ -872,7 +872,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                     ownerProfile={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId)) ? currentUser : null}
                     onToggleSave={toggleSaveProduct}
                     onOpenProfile={openUserProfileModal}
-                    priority={index < 4}
+                    priority={index < 6}
                     onNavigate={handleNav}
                     surface="home"
                   />
@@ -1050,7 +1050,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                       ownerProfile={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId)) ? currentUser : null}
                       onToggleSave={toggleSaveProduct}
                       onOpenProfile={openUserProfileModal}
-                      priority={index < 4}
+                      priority={index < 6}
                       onNavigate={handleNav}
                       surface="home"
                     />
