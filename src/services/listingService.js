@@ -1057,36 +1057,33 @@ export const listingService = {
       throw new Error('Please sign in with your student account before uploading photos.');
     }
 
-    const uploadedUrls = [];
     const newStoragePaths = [];
     const cache = uploadCache || new Map();
     if (!Array.isArray(cache._uploadedStoragePaths)) {
       cache._uploadedStoragePaths = [];
     }
 
-    for (let i = 0; i < filesOrDataUrls.length; i++) {
-      const item = filesOrDataUrls[i];
-      if (!item) continue;
+    const processOne = async (item, i) => {
+      if (!item) return null;
 
       // Ignore bundled local UI placeholder assets cleanly
       if (typeof item === 'string' && item.startsWith('/images/')) {
-        continue;
+        return null;
       }
 
       // If already a public HTTP URL, verify it is hosted on trusted storage
       if (typeof item === 'string' && item.startsWith('http')) {
         if (this.isTrustedImageUrl(item)) {
           const canonical = this.normalizeStorageUrl(item);
-          uploadedUrls.push(canonical);
           cache.set(item, canonical);
+          return canonical;
         }
-        continue;
+        return null;
       }
 
       // Check upload cache to avoid uploading identical data URLs / files multiple times
       if (cache.has(item)) {
-        uploadedUrls.push(cache.get(item));
-        continue;
+        return cache.get(item);
       }
 
       let fileToUpload;
@@ -1146,14 +1143,6 @@ export const listingService = {
 
       if (uploadError) {
         console.error('Image upload error:', uploadError);
-        // Clean up any newly uploaded files in this batch to prevent orphan storage leaks
-        if (newStoragePaths.length > 0) {
-          try {
-            await supabase.storage.from('listing-images').remove(newStoragePaths);
-          } catch (cleanErr) {
-            console.warn('Notice cleaning up partial uploads:', cleanErr);
-          }
-        }
         throw new Error(normalizeError(uploadError, 'upload').message);
       }
 
@@ -1165,12 +1154,26 @@ export const listingService = {
         .getPublicUrl(fileName);
 
       if (publicUrlData?.publicUrl) {
-        uploadedUrls.push(publicUrlData.publicUrl);
         cache.set(item, publicUrlData.publicUrl);
+        return publicUrlData.publicUrl;
       }
-    }
+      return null;
+    };
 
-    return uploadedUrls;
+    try {
+      const results = await Promise.all(filesOrDataUrls.map((item, i) => processOne(item, i)));
+      return results.filter(Boolean);
+    } catch (err) {
+      // Clean up any newly uploaded files in this batch to prevent orphan storage leaks
+      if (newStoragePaths.length > 0) {
+        try {
+          await supabase.storage.from('listing-images').remove(newStoragePaths);
+        } catch (cleanErr) {
+          console.warn('Notice cleaning up partial uploads:', cleanErr);
+        }
+      }
+      throw err;
+    }
   },
 
   async uploadCoverViewImagesMap(userId, coverViewImagesMap, uploadCache = null) {

@@ -298,7 +298,7 @@ function ProductCardComponent({
               }`}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
-            decoding="auto"
+            decoding="async"
             width="400"
             height="400"
           />
@@ -535,7 +535,7 @@ function ProductCardComponent({
                 src={sellerAvatar}
                 alt={displaySellerName}
                 loading="lazy"
-                decoding="auto"
+                decoding="async"
                 width="20"
                 height="20"
                 className="w-full h-full object-cover"
