@@ -644,7 +644,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   return (
     <div className="min-h-screen bg-off-white font-supreme">
       {/* MOBILE APP HOME PAGE (Mobile Only: block md:hidden) */}
-      <section className="block md:hidden pt-safe-top pb-16 px-5 bg-off-white relative overflow-hidden min-h-screen">
+      <section className="block md:hidden pt-safe-top pb-16 px-5 bg-off-white relative overflow-x-clip min-h-screen">
         {/* Background Matrix Pattern Header with precise 20% top fade */}
         <div 
           className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[520px] pointer-events-none opacity-50 z-0"

@@ -213,7 +213,7 @@ function ProductCardComponent({
       : showLegacyQuick
         ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85'
         : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
-    } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden will-change-[transform,border-color]`;
+    } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden`;
 
   const cardInner = (
     <>
@@ -222,7 +222,7 @@ function ProductCardComponent({
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-spotlight-orbit"
+            className="pointer-events-none absolute left-1/2 top-1/2 w-[185%] aspect-square z-0 animate-spotlight-orbit"
             style={{
               animationDelay: syncOrbitDelay,
               background:
@@ -254,7 +254,7 @@ function ProductCardComponent({
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-1/2 w-[260%] aspect-square z-0 animate-urgent-orbit"
+            className="pointer-events-none absolute left-1/2 top-1/2 w-[185%] aspect-square z-0 animate-urgent-orbit"
             style={{
               background:
                 'conic-gradient(from 0deg, rgba(96,165,250,0.22) 0deg 185deg, #3B82F6 230deg, #60A5FA 290deg, #BFDBFE 334deg, #EFF6FF 350deg, #60A5FA 358deg, rgba(96,165,250,0.22) 360deg)',
@@ -298,7 +298,7 @@ function ProductCardComponent({
               }`}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
-            decoding="async"
+            decoding="auto"
             width="400"
             height="400"
           />
@@ -535,7 +535,7 @@ function ProductCardComponent({
                 src={sellerAvatar}
                 alt={displaySellerName}
                 loading="lazy"
-                decoding="async"
+                decoding="auto"
                 width="20"
                 height="20"
                 className="w-full h-full object-cover"
