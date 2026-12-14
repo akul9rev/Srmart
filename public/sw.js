@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v425';
+const CACHE_NAME = 'srmart-cache-v426';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const NOTIF_PREFS_CACHE = 'srmart-notif-prefs';
 const NOTIF_PREFS_URL = '/__notif_prefs.json';
@@ -497,6 +497,8 @@ self.addEventListener('push', (event) => {
       let withinSoundCooldown = false;
 
       if (conversationId) {
+        let resolvedSender = senderName;
+        let resolvedItem = itemTitle;
         try {
           const existingNotifs = await self.registration.getNotifications({ tag });
           if (Array.isArray(existingNotifs) && existingNotifs.length > 0) {
@@ -505,14 +507,14 @@ self.addEventListener('push', (event) => {
             nextCount = (Number.isFinite(prevCount) && prevCount >= 1 ? prevCount : 1) + 1;
             const prevLastAt = Number(prevNotif?.data?.lastAt || 0);
             withinSoundCooldown = prevLastAt > 0 && (Date.now() - prevLastAt) <= 30000;
-            const resolvedSender = String(data.senderName || prevNotif?.data?.senderName || senderName).trim();
-            const resolvedItem = String(data.itemTitle || prevNotif?.data?.itemTitle || itemTitle).trim();
-            finalTitle = `New messages from ${resolvedSender}`;
-            finalBody = `${nextCount} messages about ${resolvedItem}`;
+            resolvedSender = String(data.senderName || prevNotif?.data?.senderName || senderName).trim();
+            resolvedItem = String(data.itemTitle || prevNotif?.data?.itemTitle || itemTitle).trim();
           }
         } catch {
           // Fallback to single notification
         }
+        finalTitle = nextCount > 1 ? `New messages from ${resolvedSender}` : `New message from ${resolvedSender}`;
+        finalBody = `${nextCount} ${nextCount === 1 ? 'new message' : 'new messages'} about ${resolvedItem}`;
       }
 
       // Quiet hours check (local device hour)
