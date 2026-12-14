@@ -165,36 +165,6 @@ export const featureService = {
     }
   },
 
-  async triggerSavedSearchMatchPush(listingId) {
-    if (!isSupabaseConfigured || !listingId || !isUUID(String(listingId))) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    try {
-      const { data } = await supabase.auth.getSession();
-      const token = data?.session?.access_token;
-      if (!token) return;
-      let offset = 0;
-      for (let batch = 0; batch < 10; batch += 1) {
-        const res = await fetch('/api/push/saved-search-match', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ listingId, offset }),
-          keepalive: batch === 0,
-        });
-        if (!res.ok) break;
-        const json = await res.json().catch(() => null);
-        if (!json?.hasMore || !Number.isFinite(json?.nextOffset) || json.nextOffset <= offset) {
-          break;
-        }
-        offset = json.nextOffset;
-      }
-    } catch {
-      // Best-effort non-blocking
-    }
-  },
-
   // ---------------------------------------------------------------------------
   // 3. Lightweight Chat Meetup Scheduling (chat_meetups)
   // States: pending, confirmed, declined, cancelled

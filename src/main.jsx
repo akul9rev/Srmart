@@ -51,17 +51,17 @@ try {
   sessionStorage.removeItem('srmart_boot_script_recover');
   sessionStorage.removeItem('srmart_boot_script_recover_ts');
   sessionStorage.removeItem('srmart_vite_preload_reloaded');
-} catch {}
+} catch { }
 
 // In development, ensure stale service workers or caches do not hijack requests
 if ('serviceWorker' in navigator && import.meta.env.DEV) {
   navigator.serviceWorker.getRegistrations().then((registrations) => {
     for (const r of registrations) r.unregister();
-  }).catch(() => {});
+  }).catch(() => { });
   if ('caches' in window) {
     caches.keys().then((names) => {
       for (const name of names) caches.delete(name);
-    }).catch(() => {});
+    }).catch(() => { });
   }
 }
 
@@ -75,7 +75,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
       .then((registration) => {
         const triggerUpdate = () => {
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-          registration.update().catch(() => {});
+          registration.update().catch(() => { });
         };
 
         // 1. Silent check on launch
@@ -132,7 +132,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
         localStorage.removeItem('srmart_local_published_products');
         localStorage.removeItem('srmart_last_sync_iso');
         localStorage.removeItem('srmart_listings_last_fetch');
-      } catch (e) {}
+      } catch (e) { }
     };
 
     const performAutoUpgradeReload = () => {
@@ -152,11 +152,11 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
       if (event.data?.type === 'PWA_AUTO_UPGRADED' && event.data.version) {
         const newVersion = event.data.version;
         let recordedVersion = null;
-        try { recordedVersion = sessionStorage.getItem('srmart_sw_active_version'); } catch (e) {}
+        try { recordedVersion = sessionStorage.getItem('srmart_sw_active_version'); } catch (e) { }
 
         if (!recordedVersion) {
           // First activation in this session: record current active version without disrupting user
-          try { sessionStorage.setItem('srmart_sw_active_version', newVersion); } catch (e) {}
+          try { sessionStorage.setItem('srmart_sw_active_version', newVersion); } catch (e) { }
           return;
         }
 
@@ -166,7 +166,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
           clearStaleCatalogCaches();
           try {
             sessionStorage.setItem('srmart_sw_active_version', newVersion);
-          } catch (e) {}
+          } catch (e) { }
           performAutoUpgradeReload();
         }
       }

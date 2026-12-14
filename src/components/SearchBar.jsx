@@ -83,7 +83,7 @@ export default function SearchBar({ placeholder, showCount = true }) {
         }
         window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
       }
-    } catch {}
+    } catch { }
   };
 
   const handleClear = () => {
@@ -96,7 +96,7 @@ export default function SearchBar({ placeholder, showCount = true }) {
         url.searchParams.delete('search');
         window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
       }
-    } catch {}
+    } catch { }
   };
 
   return (
@@ -179,13 +179,12 @@ export default function SearchBar({ placeholder, showCount = true }) {
                         window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
                       }
                     }
-                  } catch {}
+                  } catch { }
                 }}
-                className={`px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer flex-shrink-0 ${
-                  isActive
+                className={`px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer flex-shrink-0 ${isActive
                     ? 'bg-black text-[#70D100] shadow-md scale-105 border border-black font-semibold'
                     : 'bg-white text-black/70 hover:text-black border border-black/10 hover:border-black/30'
-                }`}
+                  }`}
               >
                 {category}
               </button>
@@ -233,7 +232,7 @@ export default function SearchBar({ placeholder, showCount = true }) {
                     url.searchParams.delete('category');
                     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
                   }
-                } catch {}
+                } catch { }
               }}
               className="text-[#3F7700] hover:underline font-semibold cursor-pointer"
             >

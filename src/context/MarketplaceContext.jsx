@@ -6239,9 +6239,6 @@ export function MarketplaceProvider({ children }) {
           c: (feedPulseRef.current.c || 0) + 1,
           head: String(created.id || ''),
         };
-        if (isSupabaseConfigured && created.id) {
-          featureService.triggerSavedSearchMatchPush(created.id).catch(() => { });
-        }
       }
 
       return created;
