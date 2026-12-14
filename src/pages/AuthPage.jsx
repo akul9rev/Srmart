@@ -556,13 +556,6 @@ export default function AuthPage({ currentPath, onNavigate }) {
     setSuccessMessage('');
     safeSession.removeItem('srmart_recovery_success_msg');
     setErrorShakeKey((prev) => prev + 1);
-    if (showToast) {
-      showToast({
-        type: 'error',
-        title: 'Authentication Notice',
-        message: cleanMsg,
-      });
-    }
   };
 
   useEffect(() => {
