@@ -98,7 +98,7 @@ function ProductCardComponent({
     }
   };
 
-  // Derive primary image (custom crop if present) and resilient fallback image
+  // Derive primary image (canonical cover_image_url first for feed/detail consistency, then custom crop / gallery fallback)
   const rawCoverView =
     product?.specifications?.coverViewImages?.[0] ||
     product?.specifications?.coverViewImages?.['0'] ||
@@ -109,12 +109,13 @@ function ProductCardComponent({
     product?.cover_image_url ||
     product?.coverImage ||
     product?.specifications?.coverImage ||
+    rawCoverView ||
     rawFirstGallery ||
     product?.cover_image ||
     product?.specifications?.cover_image ||
     product?.image;
 
-  const rawPrimary = rawCoverView || rawFallback;
+  const rawPrimary = product?.cover_image_url || product?.coverImage || rawCoverView || rawFallback;
   const resolvedPrimary = typeof rawPrimary === 'string' ? rawPrimary : (rawPrimary?.image_url || '/images/placeholder.svg');
   const resolvedFallbackCandidate = typeof rawFallback === 'string' ? rawFallback : (rawFallback?.image_url || '');
   const resolvedGalleryCandidate = typeof rawFirstGallery === 'string' ? rawFirstGallery : (rawFirstGallery?.image_url || '');
@@ -284,6 +285,7 @@ function ProductCardComponent({
         {/* Product Image Container (Universal 1:1 Square Ratio - Edge-to-Edge Filled for All Images) */}
         <div className={`relative ${previewOnly ? 'aspect-[16/10] sm:aspect-[4/3] rounded-[12px]' : 'aspect-square rounded-[12px] md:rounded-[18px]'} w-full overflow-hidden bg-[#12140f] ${showAnySpotlight ? 'border border-amber-400/35' : 'border border-white/10'}`}>
           <img
+            key={displayImage || '/images/placeholder.svg'}
             src={displayImage || '/images/placeholder.svg'}
             alt={`${product?.title || 'Item'} - ${product?.category || 'Item'} on SRMART`}
             onError={(e) => {
