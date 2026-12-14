@@ -263,7 +263,7 @@ self.addEventListener('fetch', (event) => {
         const isOffline = typeof self.navigator !== 'undefined' && self.navigator.onLine === false;
         if (!isOffline) {
           const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const timeoutId = controller ? setTimeout(() => controller.abort(), 6000) : null;
+          const timeoutId = controller ? setTimeout(() => controller.abort(), 2500) : null;
           try {
             // Bypasses browser HTTP disk cache completely so Ctrl+R always gets freshest index.html and Vite bundle hashes
             const networkResponse = await fetch(event.request.url, {

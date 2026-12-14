@@ -2663,7 +2663,7 @@ export function MarketplaceProvider({ children }) {
           } else {
             lastSyncedUserRef.current = session.user.id;
             try {
-              await withTimeout(syncUserData(session.user), 4000, null);
+              await withTimeout(syncUserData(session.user), 1500, null);
             } catch (syncErr) {
               console.warn('initAuthAndData syncUserData notice:', syncErr);
             }

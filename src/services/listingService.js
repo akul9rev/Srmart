@@ -7,7 +7,7 @@ import { logger } from '../utils/logger';
 import { isUUID } from './authService';
 import { normalizeError } from '../utils/errorHandler';
 
-async function fetchEdgeWithTimeout(url, options = {}, timeoutMs = 4500) {
+async function fetchEdgeWithTimeout(url, options = {}, timeoutMs = 3000) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new Error('Device offline');
   }
