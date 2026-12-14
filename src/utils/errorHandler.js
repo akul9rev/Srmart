@@ -165,10 +165,10 @@ function resolveNormalizedError(error, context = 'general') {
       };
     }
     if (msgLower.includes('too many') || msgLower.includes('rate limit') || msgLower.includes('wait')) {
-      const hasSpecificCooldown = /\d+\s*(second|minute|hour)|failed login attempts/i.test(rawMessage);
+      const hasSpecificCooldown = /\d+\s*(second|minute|hour)|failed login attempts/i.test(rawMsg);
       return {
         title: 'Too many attempts',
-        message: hasSpecificCooldown ? rawMessage : 'Please wait a moment before trying again.',
+        message: hasSpecificCooldown ? rawMsg : 'Please wait a moment before trying again.',
         category: ERROR_CATEGORIES.AUTH,
         isNetwork: false,
       };
