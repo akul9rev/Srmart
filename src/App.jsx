@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy, startTransition } from 'react';
 import Navbar from './components/Navbar';
 import MobileNav from './components/MobileNav';
 import Footer from './components/Footer';
@@ -197,6 +197,9 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     if (typeof window === 'undefined' || navigator.onLine === false) return undefined;
     const warm = () => {
       routeImporters.browse().catch(() => { });
+      routeImporters.myspace().catch(() => { });
+      routeImporters.publish().catch(() => { });
+      routeImporters.product().catch(() => { });
       routeImporters.chatDrawer().catch(() => { });
     };
     if (window.location.search.includes('openChat=')) {
@@ -386,7 +389,18 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
               </div>
             </div>
           ) : (
-            <Suspense fallback={null}>
+            <Suspense
+              fallback={
+                <div className="min-h-[70vh] max-w-6xl mx-auto px-4 sm:px-6 py-8 animate-pulse" aria-busy="true" aria-label="Loading page">
+                  <div className="h-8 w-48 bg-black/10 rounded-xl mb-6" />
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                    <div className="h-56 bg-black/5 rounded-2xl border border-black/5" />
+                    <div className="h-56 bg-black/5 rounded-2xl border border-black/5" />
+                    <div className="h-56 bg-black/5 rounded-2xl border border-black/5 hidden md:block" />
+                  </div>
+                </div>
+              }
+            >
               {contentToRender}
               {!isFirstRouteCommitted && <RouteReadySignal onReady={() => setIsFirstRouteCommitted(true)} />}
             </Suspense>
@@ -729,7 +743,9 @@ export default function App() {
         } else {
           window.history.pushState({}, '', path);
         }
-        setCurrentPath(path);
+        startTransition(() => {
+          setCurrentPath(path);
+        });
         if (isTargetAuth || !isReturningToPreserved) {
           window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
           if (document.documentElement) document.documentElement.scrollTop = 0;
@@ -756,7 +772,9 @@ export default function App() {
       window.history.pushState({}, '', path);
     }
     window.dispatchEvent(new Event('srmart_route_change'));
-    setCurrentPath(path);
+    startTransition(() => {
+      setCurrentPath(path);
+    });
     if (isTargetAuth || !isReturningToPreserved) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       if (document.documentElement) document.documentElement.scrollTop = 0;
