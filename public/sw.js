@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v422';
+const CACHE_NAME = 'srmart-cache-v423';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -233,7 +233,7 @@ self.addEventListener('fetch', (event) => {
         const isOffline = typeof self.navigator !== 'undefined' && self.navigator.onLine === false;
         if (!isOffline) {
           const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const timeoutId = controller ? setTimeout(() => controller.abort(), 2500) : null;
+          const timeoutId = controller ? setTimeout(() => controller.abort(), 6500) : null;
           try {
             // Bypasses browser HTTP disk cache completely so Ctrl+R always gets freshest index.html and Vite bundle hashes
             const networkResponse = await fetch(event.request.url, {

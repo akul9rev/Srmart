@@ -49,6 +49,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 
 try {
   sessionStorage.removeItem('srmart_boot_script_recover');
+  sessionStorage.removeItem('srmart_boot_script_recover_ts');
   sessionStorage.removeItem('srmart_vite_preload_reloaded');
 } catch {}
 

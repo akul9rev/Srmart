@@ -399,7 +399,7 @@
           '</div>' +
           '<h1 style="font-size:20px;font-weight:700;margin:0 0 8px 0;">' + title + '</h1>' +
           '<p style="font-size:13px;line-height:1.55;color:rgba(255,255,255,0.68);margin:0 0 22px 0;">' + subtitle + '</p>' +
-          '<button type="button" onclick="(function(){try{if(window.caches){caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n.indexOf(\'srmart-cache\')===0;}).map(function(n){return caches.delete(n);}));}).finally(function(){window.location.reload();});return;}}catch(e){}window.location.reload();})()" style="width:100%;padding:12px 20px;border:none;border-radius:9999px;background:#70D100;color:#000000;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;">Try Again</button>' +
+          '<button type="button" onclick="(function(){try{sessionStorage.removeItem(\'srmart_boot_script_recover\');sessionStorage.removeItem(\'srmart_boot_script_recover_ts\');if(window.caches){caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n.indexOf(\'srmart-cache\')===0;}).map(function(n){return caches.delete(n);}));}).finally(function(){window.location.reload();});return;}}catch(e){}window.location.reload();})()" style="width:100%;padding:12px 20px;border:none;border-radius:9999px;background:#70D100;color:#000000;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;">Try Again</button>' +
           '</div>' +
           '</div>';
         window.addEventListener('online', function () {
@@ -416,13 +416,28 @@
           var isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
           var recovered = false;
           try {
-            recovered = sessionStorage.getItem('srmart_boot_script_recover') === '1';
+            var lastRecoverTs = Number(sessionStorage.getItem('srmart_boot_script_recover_ts') || '0');
+            recovered = sessionStorage.getItem('srmart_boot_script_recover') === '1' && (Date.now() - lastRecoverTs < 30000);
             if (!isOffline && !recovered) {
               sessionStorage.setItem('srmart_boot_script_recover', '1');
+              sessionStorage.setItem('srmart_boot_script_recover_ts', String(Date.now()));
+              var tasks = [];
               if (window.caches) {
-                caches.keys().then(function (keys) {
-                  return Promise.all(keys.filter(function (n) { return n.indexOf('srmart-cache') === 0; }).map(function (n) { return caches.delete(n); }));
-                }).finally(function () { window.location.reload(); });
+                tasks.push(
+                  caches.keys().then(function (keys) {
+                    return Promise.all(keys.filter(function (n) { return n.indexOf('srmart-cache') === 0; }).map(function (n) { return caches.delete(n); }));
+                  })
+                );
+              }
+              if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+                tasks.push(
+                  navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    return Promise.all(regs.map(function (r) { return r.update().catch(function () {}); }));
+                  }).catch(function () {})
+                );
+              }
+              if (tasks.length > 0) {
+                Promise.all(tasks).finally(function () { window.location.reload(); });
                 return;
               }
               window.location.reload();
