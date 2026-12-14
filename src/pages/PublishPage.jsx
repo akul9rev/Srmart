@@ -170,7 +170,30 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   const previewTouchStartXRef = React.useRef(null);
   const previewTouchStartYRef = React.useRef(null);
   const [errors, setErrors] = useState({});
-  const [publishedItem, setPublishedItem] = useState(null);
+  const publishedSessionKey = `srmart_published_item_${currentUser?.id || 'anon'}_${editId || 'new'}`;
+  const [publishedItem, setPublishedItemState] = useState(() => {
+    try {
+      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(publishedSessionKey) : null;
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const setPublishedItem = (updater) => {
+    setPublishedItemState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          if (next) {
+            sessionStorage.setItem(publishedSessionKey, JSON.stringify(next));
+          } else {
+            sessionStorage.removeItem(publishedSessionKey);
+          }
+        }
+      } catch {}
+      return next;
+    });
+  };
   const [boostPublishedModalOpen, setBoostPublishedModalOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [hasRestoredDraft, setHasRestoredDraft] = useState(() => Boolean(initialDraft && (initialDraft.title || initialDraft.category || initialDraft.price || (initialDraft.images && initialDraft.images.length > 0))));
@@ -2023,7 +2046,11 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() => handleNav(`/product/${publishedItem.slug || publishedItem.id}`)}
+                onClick={() => {
+                  const dest = `/product/${publishedItem.slug || publishedItem.id}`;
+                  setPublishedItem(null);
+                  handleNav(dest);
+                }}
                 className="w-full sm:w-auto px-6 py-2.5 bg-[#70D100] hover:bg-[#7ce600] text-black text-xs font-semibold uppercase tracking-wider rounded-full transition-all cursor-pointer shadow-md active:scale-95"
               >
                 View Listing
@@ -2082,7 +2109,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
           listing={publishedItem}
           user={currentUser}
           onClose={() => setBoostPublishedModalOpen(false)}
-          onViewListing={(url) => handleNav(url)}
+          onViewListing={(url) => {
+            setPublishedItem(null);
+            handleNav(url);
+          }}
           onBoostSuccess={(payload, plan) => {
             const boostTier = payload?.boostTier || plan?.id;
             const boostedUntil = payload?.boostedUntil || null;
