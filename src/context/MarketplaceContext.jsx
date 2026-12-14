@@ -2691,6 +2691,11 @@ export function MarketplaceProvider({ children }) {
           const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
           const hasCachedProducts = Array.isArray(products) && products.length > 0;
 
+          if (hasCachedProducts) {
+            setLoading(false);
+            setIsAppInitializing(false);
+          }
+
           let activeIds = null;
           let deltaResult = null;
 

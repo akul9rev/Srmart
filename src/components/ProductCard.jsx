@@ -297,7 +297,7 @@ function ProductCardComponent({
             className={`w-full h-full object-cover transition-transform duration-300 md:group-hover:scale-105 ${isInactive ? 'opacity-40 grayscale' : 'opacity-100'
               }`}
             loading={priority ? 'eager' : 'lazy'}
-            fetchPriority={priority ? 'high' : 'auto'}
+            fetchPriority={priority ? 'high' : 'low'}
             decoding="async"
             width="400"
             height="400"
@@ -305,7 +305,7 @@ function ProductCardComponent({
 
           {/* Sold / Deleted Overlay Banner */}
           {isInactive && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 backdrop-blur-xs pointer-events-none">
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 pointer-events-none">
               <span className={`px-2.5 py-0.5 sm:px-3.5 sm:py-1 font-unica text-xs sm:text-sm uppercase tracking-widest rounded border ${isSold ? "bg-red-500/90 text-white border-red-400/40" : "bg-zinc-700/90 text-white/90 border-white/20"}`}>
                 {isSold ? 'Sold Out' : 'Deleted'}
               </span>
@@ -315,7 +315,7 @@ function ProductCardComponent({
           {/* Top-Left Readable Floating Urgent Pill Badge */}
           {showUrgentCard && !isInactive && (
             <div className="pointer-events-none select-none absolute top-2 left-2 md:top-3 md:left-3 z-20 max-w-[calc(100%-3rem)] md:max-w-[calc(100%-3.5rem)]">
-              <span className="inline-flex items-center gap-1 md:gap-2 px-2 py-1 md:px-3.5 md:py-1.5 md:min-h-[34px] rounded-full bg-gradient-to-r from-[#0b1930]/95 via-[#10264a]/95 to-[#091529]/95 backdrop-blur-md border border-[#60A5FA]/80 shadow-[0_4px_14px_rgba(37,99,235,0.4),inset_0_1px_0_rgba(191,219,254,0.25)] md:shadow-[0_6px_20px_rgba(37,99,235,0.45),inset_0_1px_0_rgba(191,219,254,0.28)]">
+              <span className="inline-flex items-center gap-1 md:gap-2 px-2 py-1 md:px-3.5 md:py-1.5 md:min-h-[34px] rounded-full bg-gradient-to-r from-[#0b1930]/95 via-[#10264a]/95 to-[#091529]/95 border border-[#60A5FA]/80 shadow-[0_4px_14px_rgba(37,99,235,0.4),inset_0_1px_0_rgba(191,219,254,0.25)] md:shadow-[0_6px_20px_rgba(37,99,235,0.45),inset_0_1px_0_rgba(191,219,254,0.28)]">
                 <svg
                   width="9"
                   height="9"
