@@ -91,6 +91,13 @@ const initialRoutePromise = typeof window !== 'undefined'
   ? preloadRoute(window.location.pathname)
   : Promise.resolve();
 
+function RouteReadySignal({ onReady }) {
+  useEffect(() => {
+    onReady?.();
+  }, [onReady]);
+  return null;
+}
+
 const AUTH_ROUTES = new Set(['/login', '/register', '/signup', '/auth', '/forgot-password']);
 const normalizeRoutePath = (path) => {
   const clean = String(path || '/').split('?')[0];
@@ -257,25 +264,39 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   }, []);
 
   const isBooting = isAppInitializing || !isInitialRouteReady;
+  const [isFirstRouteCommitted, setIsFirstRouteCommitted] = useState(false);
 
-  // Smoothly fade out and remove the initial pitch-black HTML splash loader once app initialization and landing route chunk finish
+  const isCatalogRoute = cleanPath === '/' || cleanPath === '' || cleanPath === '/browse' || cleanPath.startsWith('/product/');
+  const showFullOfflineFallback = !isOnline && (!Array.isArray(products) || products.length === 0) && !loading && isCatalogRoute;
+
+  // Safety net: if !isBooting and offline fallback is shown (or Suspense takes >1.5s), allow splash to dismiss
   useEffect(() => {
-    if (!isBooting) {
+    if (isBooting || isFirstRouteCommitted) return;
+    if (showFullOfflineFallback) {
+      setIsFirstRouteCommitted(true);
+      return;
+    }
+    const fallbackTimer = setTimeout(() => setIsFirstRouteCommitted(true), 1500);
+    return () => clearTimeout(fallbackTimer);
+  }, [isBooting, isFirstRouteCommitted, showFullOfflineFallback]);
+
+  // Smoothly fade out and remove the initial pitch-black HTML splash loader ONLY after the first page has actually committed to the DOM
+  useEffect(() => {
+    if (!isBooting && isFirstRouteCommitted) {
       const splash = document.getElementById('app-splash');
       if (splash) {
-        splash.style.transition = 'opacity 0.35s ease, transform 0.35s ease';
+        splash.style.transition = 'opacity 0.25s ease';
         splash.style.opacity = '0';
-        splash.style.transform = 'scale(1.02)';
         splash.style.pointerEvents = 'none';
         const timer = setTimeout(() => {
           if (splash && splash.parentNode) {
             splash.remove();
           }
-        }, 380);
+        }, 280);
         return () => clearTimeout(timer);
       }
     }
-  }, [isBooting]);
+  }, [isBooting, isFirstRouteCommitted]);
 
   if (isBooting) {
     return null;
@@ -284,9 +305,6 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   const contentToRender = (currentUser && isAuthRoute && !isRecovery)
     ? renderPage(getSafeReturnPath())
     : renderPage();
-
-  const isCatalogRoute = cleanPath === '/' || cleanPath === '' || cleanPath === '/browse' || cleanPath.startsWith('/product/');
-  const showFullOfflineFallback = !isOnline && (!Array.isArray(products) || products.length === 0) && !loading && isCatalogRoute;
 
   return (
     <div className={`min-h-screen min-h-[100dvh] flex flex-col justify-between ${isAuthPage ? 'bg-off-white text-black' : 'bg-off-white'} selection:bg-[#70D100]/30 selection:text-black font-supreme`}>
@@ -353,6 +371,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
           ) : (
             <Suspense fallback={null}>
               {contentToRender}
+              {!isFirstRouteCommitted && <RouteReadySignal onReady={() => setIsFirstRouteCommitted(true)} />}
             </Suspense>
           )}
         </ErrorBoundary>
