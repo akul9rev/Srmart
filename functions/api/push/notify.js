@@ -230,6 +230,9 @@ export async function onRequestPost(context) {
       payloadObj: {
         title: `${senderName} · ${itemTitle}`,
         body: formatSnippet(messageText),
+        senderName,
+        itemTitle,
+        messageId: UUID_REGEX.test(messageId) ? messageId : undefined,
         conversationId,
         listingId: conv.listing_id || undefined,
         url: `/?openChat=${encodeURIComponent(conversationId)}`,

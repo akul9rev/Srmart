@@ -120,7 +120,7 @@ const isAuthRoutePath = (path) => AUTH_ROUTES.has(normalizeRoutePath(path));
 
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage, registerNavGuard }) {
   const isAppView = useIsAppView();
-  const { toast, showToast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, conversations, isChatDrawerOpen, refreshListings, loading } = useMarketplace();
+  const { toast, showToast, dismissToast, chatToasts, dismissChatToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, conversations, isChatDrawerOpen, refreshListings, loading } = useMarketplace();
   useScrollRestoration(currentPath, isAppInitializing);
 
   const cleanPath = normalizeRoutePath(currentPath);
@@ -329,7 +329,12 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   return (
     <div className={`min-h-screen min-h-[100dvh] flex flex-col justify-between ${isAuthPage ? 'bg-off-white text-black' : 'bg-off-white'} selection:bg-[#70D100]/30 selection:text-black font-supreme`}>
       {/* Global Toast Notification System */}
-      <Toast toast={toast} onDismiss={dismissToast} />
+      <Toast
+        toast={toast}
+        onDismiss={dismissToast}
+        chatToasts={chatToasts}
+        onDismissChatToast={dismissChatToast}
+      />
 
       {!isOnline && (
         <div className="bg-[#171a14] text-white border-b border-amber-400/30 px-4 py-2 text-xs font-medium z-50 flex items-center justify-center gap-2.5 shadow-sm sticky top-0">

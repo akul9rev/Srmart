@@ -222,6 +222,9 @@ export function MarketplaceProvider({ children }) {
   }, []);
   const [toast, setToast] = useState(null);
   const toastTimeoutRef = useRef(null);
+  const [chatToasts, setChatToasts] = useState([]);
+  const chatToastTimersRef = useRef(new Map());
+  const showInAppChatAlertRef = useRef(null);
   const listingsChannelRef = useRef(null);
   const isListingsSubscribedRef = useRef(false);
   const feedPulseRef = useRef({ v: '', c: 0, head: '' });
@@ -268,6 +271,22 @@ export function MarketplaceProvider({ children }) {
   const dismissToast = () => {
     if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     setToast(null);
+  };
+
+  const dismissChatToast = (convId) => {
+    const strConvId = convId ? String(convId) : '';
+    if (!strConvId) {
+      chatToastTimersRef.current.forEach((tid) => clearTimeout(tid));
+      chatToastTimersRef.current.clear();
+      setChatToasts([]);
+      return;
+    }
+    const existingTimer = chatToastTimersRef.current.get(strConvId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      chatToastTimersRef.current.delete(strConvId);
+    }
+    setChatToasts((prev) => prev.filter((item) => item.convId !== strConvId));
   };
 
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
@@ -864,10 +883,19 @@ export function MarketplaceProvider({ children }) {
           setActiveConversationId(cid);
         }
       } else if (event.data?.type === 'INCOMING_PUSH_FOR_IN_APP_ALERT') {
-        // Refresh conversations in background so badge stays synced without showing a toast banner
         const cid = event.data.conversationId ? String(event.data.conversationId) : '';
-        if (cid && !isViewingConversation(cid) && typeof refreshConvsDebouncedRef.current === 'function') {
-          refreshConvsDebouncedRef.current(true);
+        if (cid && !isViewingConversation(cid)) {
+          if (typeof refreshConvsDebouncedRef.current === 'function') {
+            refreshConvsDebouncedRef.current(true);
+          }
+          if (typeof showInAppChatAlertRef.current === 'function') {
+            showInAppChatAlertRef.current(cid, event.data.messageId || null, {
+              senderName: event.data.senderName,
+              itemTitle: event.data.itemTitle,
+              title: event.data.title,
+              body: event.data.body,
+            });
+          }
         }
       } else if (event.data?.type === 'LISTING_STATUS_UPDATED_FROM_PUSH') {
         const lid = event.data.listingId ? String(event.data.listingId).toLowerCase() : '';
@@ -900,6 +928,11 @@ export function MarketplaceProvider({ children }) {
   const notifiedMsgIdsRef = useRef(new Set());
   useEffect(() => { isChatDrawerOpenRef.current = isChatDrawerOpen; }, [isChatDrawerOpen]);
   useEffect(() => { activeConversationIdRef.current = activeConversationId; }, [activeConversationId]);
+  useEffect(() => {
+    if (isChatDrawerOpen && activeConversationId) {
+      dismissChatToast(String(activeConversationId));
+    }
+  }, [isChatDrawerOpen, activeConversationId]);
 
   // Is the user actually looking at this conversation right now?
   const isViewingConversation = (convId) =>
@@ -4062,12 +4095,17 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => {
     if (!currentUser?.id || !isSupabaseConfigured) return;
 
-    // Single entry point for incoming-chat alerts (deduplicated, no toast banner).
-    const notifyIncomingChat = (convId, msgId = null) => {
+    // Single entry point for grouped per-conversation in-app chat notifications
+    const notifyIncomingChat = (convId, msgId = null, meta = {}) => {
       if (!convId) return;
-      const now = Date.now();
       const strConvId = String(convId);
+      // Rule 1: User viewing the same conversation -> No notification
+      if (isViewingConversation(strConvId)) {
+        dismissChatToast(strConvId);
+        return;
+      }
 
+      const now = Date.now();
       if (msgId) {
         const strMsgId = String(msgId);
         if (notifiedMsgIdsRef.current.has(strMsgId)) return;
@@ -4078,10 +4116,60 @@ export function MarketplaceProvider({ children }) {
         }
       }
 
-      const last = lastChatToastRef.current;
-      if (last.convId === strConvId && now - last.at < 1500) return;
+      const conv = (conversationsRef.current || []).find((c) => c && String(c.id) === strConvId);
+      const rawTitle = String(meta?.title || '').trim();
+      const cleanedSender = rawTitle.replace(/^Message from\s+/i, '').trim();
+      const senderName = String(
+        meta?.senderName ||
+        conv?.otherName ||
+        (cleanedSender && cleanedSender.toLowerCase() !== 'new message' ? cleanedSender : '') ||
+        'Student'
+      ).trim();
+      const itemTitle = String(
+        meta?.itemTitle ||
+        conv?.productTitle ||
+        conv?.listingTitle ||
+        conv?.listing?.title ||
+        'Campus Item'
+      ).trim();
+      const snippet = String(meta?.body || 'Sent you a message').trim();
+
+      setChatToasts((prev) => {
+        const existingIdx = prev.findIndex((item) => item.convId === strConvId);
+        const existing = existingIdx >= 0 ? prev[existingIdx] : null;
+        const withinWindow = existing && (now - (existing.firstAt || now) <= 30000);
+        const nextCount = withinWindow ? (existing.count || 1) + 1 : 1;
+        const resolvedSender = senderName || existing?.senderName || 'Student';
+        const resolvedItem = itemTitle || existing?.itemTitle || 'Campus Item';
+
+        const nextItem = {
+          convId: strConvId,
+          count: nextCount,
+          firstAt: withinWindow ? existing.firstAt : now,
+          senderName: resolvedSender,
+          itemTitle: resolvedItem,
+          title: nextCount > 1 ? `New messages from ${resolvedSender}` : `${resolvedSender} · ${resolvedItem}`,
+          message: nextCount > 1 ? `${nextCount} messages about ${resolvedItem}` : snippet,
+          onClick: () => {
+            setIsChatDrawerOpen(true);
+            setActiveConversationId(strConvId);
+            dismissChatToast(strConvId);
+          },
+        };
+
+        const filtered = prev.filter((item) => item.convId !== strConvId);
+        return [nextItem, ...filtered].slice(0, 3);
+      });
+
+      const prevTimer = chatToastTimersRef.current.get(strConvId);
+      if (prevTimer) clearTimeout(prevTimer);
+      const tid = setTimeout(() => {
+        dismissChatToast(strConvId);
+      }, 5500);
+      chatToastTimersRef.current.set(strConvId, tid);
       lastChatToastRef.current = { convId: strConvId, at: now };
     };
+    showInAppChatAlertRef.current = notifyIncomingChat;
 
     let userChatChannel = null;
     let isHiddenPause = false;
@@ -8324,6 +8412,8 @@ export function MarketplaceProvider({ children }) {
         toast,
         showToast,
         dismissToast,
+        chatToasts,
+        dismissChatToast,
         isOnline,
         listingsError,
         browseActionError,

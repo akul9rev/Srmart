@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v423';
+const CACHE_NAME = 'srmart-cache-v424';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -369,22 +369,25 @@ self.addEventListener('push', (event) => {
 
       const conversationId = data.conversationId ? String(data.conversationId) : '';
       const listingId = data.listingId ? String(data.listingId) : '';
+      const messageId = data.messageId ? String(data.messageId) : '';
       const actionToken = data.actionToken ? String(data.actionToken) : '';
       const showQuickReplyActions = Boolean(data.showQuickReplyActions && actionToken);
       const title = String(data.title || 'New message on SRMART').slice(0, 80);
       const body = String(data.body || 'Tap to view buyer message').slice(0, 140);
+      const senderName = String(data.senderName || title.split(' · ')[0] || 'SRMART Student').trim().slice(0, 50);
+      const itemTitle = String(data.itemTitle || title.split(' · ')[1] || 'Campus Item').trim().slice(0, 60);
       const targetUrl =
         data.url || (conversationId ? `/?openChat=${encodeURIComponent(conversationId)}` : '/');
 
-      // Forward to any focused SRMART window so it can show an in-app alert if viewing a different page/chat,
-      // and suppress the duplicate OS banner while the app window is actively focused.
+      // Forward to any visible/focused SRMART window so it can show a small in-app notification if browsing/viewing another chat,
+      // and suppress the duplicate OS push banner while the user is inside SRMART.
       try {
         const windowClients = await self.clients.matchAll({
           type: 'window',
           includeUncontrolled: true,
         });
         const focusedClients = windowClients.filter(
-          (c) => c.focused === true || (c.visibilityState === 'visible' && c.focused)
+          (c) => c.focused === true || c.visibilityState === 'visible'
         );
         if (focusedClients.length > 0) {
           focusedClients.forEach((client) => {
@@ -392,6 +395,9 @@ self.addEventListener('push', (event) => {
               client.postMessage({
                 type: 'INCOMING_PUSH_FOR_IN_APP_ALERT',
                 conversationId,
+                messageId,
+                senderName,
+                itemTitle,
                 title,
                 body,
                 url: targetUrl,
@@ -406,18 +412,47 @@ self.addEventListener('push', (event) => {
         // Proceed to show notification cleanly
       }
 
+      const tag = data.tag || (conversationId ? `srmart-chat-${conversationId}` : 'srmart-alert');
+      let finalTitle = title;
+      let finalBody = body;
+      let nextCount = 1;
+      let isSilentUpdate = false;
+
+      if (conversationId) {
+        try {
+          const existingNotifs = await self.registration.getNotifications({ tag });
+          if (Array.isArray(existingNotifs) && existingNotifs.length > 0) {
+            const prevNotif = existingNotifs[existingNotifs.length - 1];
+            const prevCount = Number(prevNotif?.data?.count || 1);
+            nextCount = (Number.isFinite(prevCount) && prevCount >= 1 ? prevCount : 1) + 1;
+            const resolvedSender = String(data.senderName || prevNotif?.data?.senderName || senderName).trim();
+            const resolvedItem = String(data.itemTitle || prevNotif?.data?.itemTitle || itemTitle).trim();
+            finalTitle = `New messages from ${resolvedSender}`;
+            finalBody = `${nextCount} messages about ${resolvedItem}`;
+            isSilentUpdate = true;
+          }
+        } catch {
+          // Fallback to single notification
+        }
+      }
+
       const notifOptions = {
-        body,
+        body: finalBody,
         icon: '/favicon-192x192.png',
         badge: '/favicon-96x96.png',
-        tag: data.tag || (conversationId ? `srmart-chat-${conversationId}` : 'srmart-alert'),
-        renotify: true,
-        vibrate: [160, 60, 160],
+        tag,
+        renotify: false,
+        silent: isSilentUpdate,
+        ...(isSilentUpdate ? {} : { vibrate: [160, 60, 160] }),
         data: {
           url: targetUrl,
           conversationId,
           listingId,
           actionToken,
+          senderName,
+          itemTitle,
+          count: nextCount,
+          lastAt: Date.now(),
         },
       };
 
@@ -428,7 +463,7 @@ self.addEventListener('push', (event) => {
         ];
       }
 
-      await self.registration.showNotification(title, notifOptions);
+      await self.registration.showNotification(finalTitle, notifOptions);
     })()
   );
 });
