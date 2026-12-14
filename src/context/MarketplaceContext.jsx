@@ -2662,7 +2662,11 @@ export function MarketplaceProvider({ children }) {
             }
           } else {
             lastSyncedUserRef.current = session.user.id;
-            await withTimeout(syncUserData(session.user), 4000, null);
+            try {
+              await withTimeout(syncUserData(session.user), 4000, null);
+            } catch (syncErr) {
+              console.warn('initAuthAndData syncUserData notice:', syncErr);
+            }
           }
         } else if (sessionResult !== SESSION_TIMEOUT) {
           // If no active cloud session, clear stale cached session so deleted users cannot access the site
@@ -3071,7 +3075,11 @@ export function MarketplaceProvider({ children }) {
             setActiveChatProduct(null);
           }
           lastSyncedUserRef.current = session.user.id;
-          await syncUserData(session.user);
+          try {
+            await syncUserData(session.user);
+          } catch (syncErr) {
+            console.warn('onAuthStateChange syncUserData notice:', syncErr);
+          }
           await refreshListings(true);
         }
       } else if (event === 'SIGNED_OUT') {
@@ -7322,6 +7330,9 @@ export function MarketplaceProvider({ children }) {
         try {
           syncedUser = await syncUserData(sessionUser);
         } catch (syncErr) {
+          if (syncErr?.isSuspended || /suspend|confirm|verif/i.test(syncErr?.message || '')) {
+            throw syncErr;
+          }
           console.warn('syncUserData background error on Google sign-in:', syncErr);
         }
         try {
@@ -7394,9 +7405,8 @@ export function MarketplaceProvider({ children }) {
     try {
       if (!isSupabaseConfigured) return;
       const session = await authService.getSession();
-      const activeUser = session?.user || (currentUser?.id ? currentUser : null);
-      if (activeUser?.id) {
-        await syncUserData(activeUser, includeMyListings);
+      if (session?.user?.id) {
+        await syncUserData(session.user, includeMyListings);
       }
     } catch (e) {
       console.warn('refreshUserData notice:', e);
@@ -7560,7 +7570,13 @@ export function MarketplaceProvider({ children }) {
     const sess = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
     const loc = typeof localStorage !== 'undefined' ? localStorage : null;
     safeStorageSet(sess, 'srmart_prevent_auto_login_after_reset', 'true');
-    const user = await authService.updatePassword(newPassword);
+    let user = null;
+    try {
+      user = await authService.updatePassword(newPassword);
+    } catch (err) {
+      safeStorageRemove(sess, 'srmart_prevent_auto_login_after_reset');
+      throw err;
+    }
     safeStorageSet(sess, 'srmart_login_flash_success', 'Password updated successfully! Kindly login with your new one.');
     // Cleanly clear recovery state and sign out temporary recovery session
     safeStorageRemove(sess, 'isRecoveryTabOwner');

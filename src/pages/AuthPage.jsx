@@ -805,12 +805,20 @@ export default function AuthPage({ currentPath, onNavigate }) {
         try {
           // If token was already used:
           if (isTokenAlreadyUsedSync && hasRecoveryInUrl) {
-            window.history.replaceState(null, '', '/login');
+            if (handleNav) {
+              handleNav('/login', null, { replace: true });
+            } else {
+              window.history.replaceState(null, '', '/login');
+            }
             safeSession.removeItem('isPasswordRecovery');
             safeSession.removeItem('recoveryEmail');
             setIsForgotPassword(false);
             setRecoveryStage('request');
-            showError('This password reset link has already been used or is no longer valid. Please sign in or request a new one.');
+            showError(
+              errorMessage && errorMessage.includes('expired (valid for 1 hour only)')
+                ? errorMessage
+                : 'This password reset link has already been used or is no longer valid. Please sign in or request a new one.'
+            );
             return;
           }
 
@@ -2497,7 +2505,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
                       ref={googleRegisterBtnRef} 
                       className="absolute inset-0 opacity-[0.001] cursor-pointer flex items-center justify-center [&>div]:!w-full [&>div]:!h-full [&_iframe]:!w-full [&_iframe]:!h-full [&_iframe]:!scale-[1.3]"
                       onClick={() => {
-                        if (!isGoogleGsiReady) handleGoogleSignIn();
+                        if (!isGoogleGsiReady || !googleRegisterBtnRef.current || googleRegisterBtnRef.current.childElementCount === 0) handleGoogleSignIn();
                       }}
                     />
                   </div>

@@ -6,7 +6,7 @@ import { safeStorageGet } from '../utils/safeStorage';
 const profileCache = new Map();
 const inFlightProfileReq = new Map();
 const PROFILE_CACHE_TTL_MS = 300000;
-const SAFE_PROFILE_SELECT = 'id, full_name, department, year_of_study, avatar_url, created_at, updated_at';
+const SAFE_PROFILE_SELECT = 'id, full_name, department, year_of_study, avatar_url, is_suspended, created_at, updated_at';
 
 function cacheProfile(key, entry) {
   if (profileCache.size >= 100 && !profileCache.has(key)) {
@@ -1857,7 +1857,8 @@ export async function fetchServerRateLimit(email, type = 'recovery') {
       p_type: type,
     });
 
-    if (!error && data && typeof data === 'object') {
+    if (error) throw error;
+    if (data && typeof data === 'object') {
       applyServerRateLimitToLocal(cleanEmail, type, data);
       const isLimited = Boolean(data.is_limited || data.allowed === false);
       const count = Number(data.count) || 0;
@@ -1933,7 +1934,8 @@ export async function recordServerRateLimit(email, type = 'recovery') {
       p_email: cleanEmail,
       p_type: type,
     });
-    if (!error && data && typeof data === 'object') {
+    if (error) throw error;
+    if (data && typeof data === 'object') {
       applyServerRateLimitToLocal(cleanEmail, type, data);
       const count = Math.min(3, Math.max(0, Number(data.count) || 0));
       const remainingAttempts = data.remaining_attempts !== undefined ? Number(data.remaining_attempts) : Math.max(0, 3 - count);
