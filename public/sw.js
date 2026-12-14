@@ -1,8 +1,38 @@
-const CACHE_NAME = 'srmart-cache-v426';
+const CACHE_NAME = 'srmart-cache-v427';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const NOTIF_PREFS_CACHE = 'srmart-notif-prefs';
 const NOTIF_PREFS_URL = '/__notif_prefs.json';
+const COMBINED_CHAT_TAG = 'srmart-chat-inbox';
 const seenPushKeys = new Set();
+
+function formatCombinedChatNotification(convCounts, hidePreview = false) {
+  const entries = Object.values(convCounts || {});
+  const totalMsgs = entries.reduce((sum, e) => sum + (Number(e?.count) || 1), 0);
+  const uniquePeople = new Set(entries.map((e) => String(e?.senderName || 'Student').toLowerCase())).size || entries.length;
+  if (hidePreview) {
+    return {
+      title: totalMsgs > 1 ? 'New messages on SRMART' : 'New message on SRMART',
+      body: totalMsgs > 1 ? `${totalMsgs} new messages. Tap to open.` : 'You have a new message. Tap to open.',
+    };
+  }
+  if (uniquePeople <= 1) {
+    const onlySender = entries[0]?.senderName || 'Student';
+    if (totalMsgs <= 1) {
+      return {
+        title: 'New message on SRMART',
+        body: `${onlySender} sent you a message`,
+      };
+    }
+    return {
+      title: `New messages from ${onlySender}`,
+      body: `${totalMsgs} new messages from ${onlySender}`,
+    };
+  }
+  return {
+    title: 'New messages on SRMART',
+    body: `${totalMsgs} new messages from ${uniquePeople} people`,
+  };
+}
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -184,14 +214,46 @@ self.addEventListener('message', (event) => {
     return;
   }
   if (data.type === 'DISMISS_CONVERSATION_NOTIFICATION' && data.conversationId) {
-    const targetTag = `srmart-chat-${String(data.conversationId)}`;
+    const convIdToRemove = String(data.conversationId);
     event.waitUntil(
-      self.registration
-        .getNotifications({ tag: targetTag })
-        .then((list) => {
-          list.forEach((n) => n.close());
-        })
-        .catch(() => {})
+      (async () => {
+        try {
+          const list = await self.registration.getNotifications({ tag: COMBINED_CHAT_TAG });
+          for (const n of list) {
+            const convCounts = { ...(n?.data?.convCounts || {}) };
+            if (!(convIdToRemove in convCounts)) {
+              if (Object.keys(convCounts).length === 0) n.close();
+              continue;
+            }
+            delete convCounts[convIdToRemove];
+            const remainingIds = Object.keys(convCounts);
+            if (remainingIds.length === 0) {
+              n.close();
+            } else {
+              const formatted = formatCombinedChatNotification(convCounts, Boolean(n?.data?.hidePreview));
+              const nextUrl = remainingIds.length === 1
+                ? `/?openChat=${encodeURIComponent(remainingIds[0])}`
+                : '/?openChat=inbox';
+              await self.registration.showNotification(formatted.title, {
+                body: formatted.body,
+                icon: '/favicon-192x192.png',
+                badge: '/favicon-96x96.png',
+                tag: COMBINED_CHAT_TAG,
+                renotify: false,
+                silent: true,
+                data: {
+                  ...n.data,
+                  url: nextUrl,
+                  conversationId: remainingIds.length === 1 ? remainingIds[0] : '',
+                  convCounts,
+                },
+              });
+            }
+          }
+        } catch {
+          // Non-blocking
+        }
+      })()
     );
   }
 });
@@ -490,32 +552,16 @@ self.addEventListener('push', (event) => {
         // Proceed to show notification cleanly
       }
 
-      const tag = data.tag || (conversationId ? `srmart-chat-${conversationId}` : 'srmart-alert');
+      const tag = conversationId ? COMBINED_CHAT_TAG : (data.tag || 'srmart-alert');
       let finalTitle = title;
       let finalBody = body;
       let nextCount = 1;
       let withinSoundCooldown = false;
-
-      if (conversationId) {
-        let resolvedSender = senderName;
-        let resolvedItem = itemTitle;
-        try {
-          const existingNotifs = await self.registration.getNotifications({ tag });
-          if (Array.isArray(existingNotifs) && existingNotifs.length > 0) {
-            const prevNotif = existingNotifs[existingNotifs.length - 1];
-            const prevCount = Number(prevNotif?.data?.count || 1);
-            nextCount = (Number.isFinite(prevCount) && prevCount >= 1 ? prevCount : 1) + 1;
-            const prevLastAt = Number(prevNotif?.data?.lastAt || 0);
-            withinSoundCooldown = prevLastAt > 0 && (Date.now() - prevLastAt) <= 30000;
-            resolvedSender = String(data.senderName || prevNotif?.data?.senderName || senderName).trim();
-            resolvedItem = String(data.itemTitle || prevNotif?.data?.itemTitle || itemTitle).trim();
-          }
-        } catch {
-          // Fallback to single notification
-        }
-        finalTitle = nextCount > 1 ? `New messages from ${resolvedSender}` : `New message from ${resolvedSender}`;
-        finalBody = `${nextCount} ${nextCount === 1 ? 'new message' : 'new messages'} about ${resolvedItem}`;
-      }
+      let convCounts = {};
+      let lastAudibleAt = Date.now();
+      let resolvedUrl = targetUrl;
+      let resolvedConvId = conversationId;
+      let allowQuickActions = showQuickReplyActions;
 
       // Quiet hours check (local device hour)
       let inQuietHours = false;
@@ -527,15 +573,55 @@ self.addEventListener('push', (event) => {
           inQuietHours = s < e ? (h >= s && h < e) : (h >= s || h < e);
         }
       }
-
-      // Privacy control: hide message content on lock-screen notifications
       const hidePreview = Boolean(prefs.hidePreviewOnLockScreen);
-      if (hidePreview) {
-        finalTitle = nextCount > 1 ? 'New messages on SRMART' : 'New message on SRMART';
-        finalBody = nextCount > 1 ? `${nextCount} unread messages. Tap to open.` : 'You have a new message. Tap to open.';
+
+      if (conversationId) {
+        try {
+          const existingNotifs = await self.registration.getNotifications({ tag: COMBINED_CHAT_TAG });
+          if (Array.isArray(existingNotifs) && existingNotifs.length > 0) {
+            const prevNotif = existingNotifs[existingNotifs.length - 1];
+            convCounts = { ...(prevNotif?.data?.convCounts || {}) };
+            const prevLastAudibleAt = Number(prevNotif?.data?.lastAudibleAt || prevNotif?.data?.lastAt || 0);
+            withinSoundCooldown = prevLastAudibleAt > 0 && (Date.now() - prevLastAudibleAt) < 60000;
+            if (withinSoundCooldown || inQuietHours) {
+              lastAudibleAt = prevLastAudibleAt;
+            }
+          }
+        } catch {
+          // Fallback to fresh notification
+        }
+
+        const prevEntry = convCounts[conversationId] || { count: 0, senderName, itemTitle };
+        convCounts[conversationId] = {
+          count: (Number(prevEntry.count) || 0) + 1,
+          senderName: senderName || prevEntry.senderName || 'Student',
+          itemTitle: itemTitle || prevEntry.itemTitle || 'Campus Item',
+        };
+        const convIds = Object.keys(convCounts);
+        nextCount = Object.values(convCounts).reduce((sum, e) => sum + (Number(e?.count) || 1), 0);
+
+        const formatted = formatCombinedChatNotification(convCounts, hidePreview);
+        finalTitle = formatted.title;
+        finalBody = formatted.body;
+
+        if (convIds.length > 1) {
+          resolvedUrl = '/?openChat=inbox';
+          resolvedConvId = '';
+          allowQuickActions = false;
+        } else {
+          resolvedUrl = `/?openChat=${encodeURIComponent(conversationId)}`;
+          resolvedConvId = conversationId;
+        }
+      } else if (hidePreview) {
+        finalTitle = 'New notification on SRMART';
+        finalBody = 'Tap to open SRMART.';
       }
 
       const shouldPlaySound = !inQuietHours && !withinSoundCooldown;
+      if (shouldPlaySound) {
+        lastAudibleAt = Date.now();
+      }
+
       const notifOptions = {
         body: finalBody,
         icon: '/favicon-192x192.png',
@@ -545,18 +631,21 @@ self.addEventListener('push', (event) => {
         silent: !shouldPlaySound,
         ...(shouldPlaySound ? { vibrate: [160, 60, 160] } : {}),
         data: {
-          url: targetUrl,
-          conversationId,
+          url: resolvedUrl,
+          conversationId: resolvedConvId,
           listingId,
-          actionToken: hidePreview ? undefined : actionToken,
+          actionToken: hidePreview || !allowQuickActions ? undefined : actionToken,
           senderName,
           itemTitle,
+          convCounts,
+          hidePreview,
           count: nextCount,
           lastAt: Date.now(),
+          lastAudibleAt,
         },
       };
 
-      if (showQuickReplyActions && !hidePreview) {
+      if (allowQuickActions && !hidePreview) {
         notifOptions.actions = [
           { action: 'status_available', title: 'Available' },
           { action: 'status_sold', title: 'Sold' },
