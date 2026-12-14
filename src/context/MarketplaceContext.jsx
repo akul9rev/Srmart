@@ -2518,6 +2518,35 @@ export function MarketplaceProvider({ children }) {
           return;
         }
 
+        const rejectOnTimeout = (promise, ms, label = 'Network request timed out') =>
+          Promise.race([
+            promise,
+            new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms))
+          ]);
+
+        // Start public catalog prefetch immediately in parallel with authSession so boot doesn't pay sequential roundtrips
+        const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
+        const hasCachedProducts = Array.isArray(products) && products.length > 0;
+        const earlyCatalogPromise = (
+          hasCachedProducts && lastSyncIso
+            ? Promise.all([
+                rejectOnTimeout(listingService.getDeltaListings(lastSyncIso), 4500),
+                rejectOnTimeout(listingService.getActiveListingIds(true), 4500),
+              ]).then(([delta, ids]) => ({ deltaResult: delta, activeIds: ids, earlyListingsRes: null }))
+            : Promise.all([
+                rejectOnTimeout(listingService.getActiveListingIds(true), 4500),
+                rejectOnTimeout(
+                  listingService.getListings({
+                    page: 1,
+                    limit: 50,
+                    status: 'available',
+                    bypassCache: false,
+                  }),
+                  4500
+                ),
+              ]).then(([ids, listingsRes]) => ({ deltaResult: null, activeIds: ids, earlyListingsRes: listingsRes }))
+        ).catch((err) => ({ __error: err }));
+
         // Fetch auth session with bounded timeout so slow/dead mobile networks don't hang splash
         const SESSION_TIMEOUT = Symbol('session_timeout');
         const sessionResult = await withTimeout(authService.getSession(), 3500, SESSION_TIMEOUT);
@@ -2684,14 +2713,6 @@ export function MarketplaceProvider({ children }) {
 
         // Fetch initial listings from Supabase (Stale-While-Revalidate with bounded network timeout)
         try {
-          const rejectOnTimeout = (promise, ms, label = 'Network request timed out') =>
-            Promise.race([
-              promise,
-              new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms))
-            ]);
-
-          const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
-          const hasCachedProducts = Array.isArray(products) && products.length > 0;
           const curBootPath = typeof window !== 'undefined' ? (window.location.pathname || '/').replace(/\/+$/, '') || '/' : '/';
           const isCatalogLanding = curBootPath === '/' || curBootPath === '/browse';
 
@@ -2700,17 +2721,13 @@ export function MarketplaceProvider({ children }) {
             setIsAppInitializing(false);
           }
 
-            let activeIds = null;
-            let deltaResult = null;
-
-            if (hasCachedProducts && lastSyncIso) {
-              [deltaResult, activeIds] = await Promise.all([
-                rejectOnTimeout(listingService.getDeltaListings(lastSyncIso), 4500),
-                rejectOnTimeout(listingService.getActiveListingIds(true), 4500),
-              ]);
-            } else {
-              activeIds = await rejectOnTimeout(listingService.getActiveListingIds(true), 4500);
+            const earlyCatalog = await earlyCatalogPromise;
+            if (earlyCatalog?.__error) {
+              throw earlyCatalog.__error;
             }
+            const activeIds = earlyCatalog?.activeIds ?? null;
+            const deltaResult = earlyCatalog?.deltaResult ?? null;
+            const earlyListingsRes = earlyCatalog?.earlyListingsRes ?? null;
 
             if (Array.isArray(activeIds) && activeIds.length > 0) {
               updateTotalListingsCount(activeIds.length);
@@ -2729,19 +2746,26 @@ export function MarketplaceProvider({ children }) {
             const isMissingActiveItems = !hasCachedProducts || !Array.isArray(deltaResult);
 
             if (isMissingActiveItems) {
-              // Cold start or delta sync unavailable: fetch active campus listings (up to 100 items) so all 4 sort options have full catalog ordered upfront
+              // Cold start or delta sync unavailable: reuse parallel prefetch when sufficient, else fetch active campus listings
               const fetchLimit = Array.isArray(activeIds) && activeIds.length > 0 && activeIds.length <= 100
                 ? Math.max(18, activeIds.length)
                 : 18;
-              const { data: dbListings, count, error: fetchErr } = await rejectOnTimeout(
-                listingService.getListings({
-                  page: 1,
-                  limit: fetchLimit,
-                  status: 'available',
-                  bypassCache: false
-                }),
-                4500
-              );
+              const canReuseEarlyListings =
+                earlyListingsRes &&
+                !earlyListingsRes.error &&
+                Array.isArray(earlyListingsRes.data) &&
+                !(Array.isArray(activeIds) && activeIds.length > 50 && activeIds.length <= 100);
+              const { data: dbListings, count, error: fetchErr } = canReuseEarlyListings
+                ? earlyListingsRes
+                : await rejectOnTimeout(
+                    listingService.getListings({
+                      page: 1,
+                      limit: fetchLimit,
+                      status: 'available',
+                      bypassCache: false
+                    }),
+                    4500
+                  );
               if (fetchErr) throw fetchErr;
 
               if (typeof count === 'number' && count >= 0) {

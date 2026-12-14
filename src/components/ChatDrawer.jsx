@@ -338,6 +338,45 @@ export default function ChatDrawer({ onNavigate }) {
   const touchStartYRef = useRef(0);
   const isPullingRef = useRef(false);
 
+  // Mobile swipe-down-from-tip to dismiss drawer
+  const [drawerDragY, setDrawerDragY] = useState(0);
+  const drawerDragStartYRef = useRef(0);
+  const drawerDragStartXRef = useRef(0);
+  const drawerDragStartTimeRef = useRef(0);
+  const isDrawerDraggingRef = useRef(false);
+
+  const handleDrawerTipTouchStart = (e) => {
+    if (!isMobile || !isChatDrawerOpen || !e.touches?.[0]) return;
+    drawerDragStartYRef.current = e.touches[0].clientY;
+    drawerDragStartXRef.current = e.touches[0].clientX;
+    drawerDragStartTimeRef.current = Date.now();
+    isDrawerDraggingRef.current = true;
+  };
+
+  const handleDrawerTipTouchMove = (e) => {
+    if (!isDrawerDraggingRef.current || !e.touches?.[0]) return;
+    const deltaY = e.touches[0].clientY - drawerDragStartYRef.current;
+    const deltaX = Math.abs(e.touches[0].clientX - drawerDragStartXRef.current);
+    if (deltaY > 8 && deltaY > deltaX) {
+      setDrawerDragY(deltaY);
+    } else if (deltaY <= 0) {
+      setDrawerDragY(0);
+    }
+  };
+
+  const handleDrawerTipTouchEnd = () => {
+    if (!isDrawerDraggingRef.current) return;
+    isDrawerDraggingRef.current = false;
+    const elapsed = Math.max(1, Date.now() - drawerDragStartTimeRef.current);
+    const velocity = drawerDragY / elapsed;
+    if (drawerDragY >= 90 || (drawerDragY >= 40 && velocity > 0.45)) {
+      setDrawerDragY(0);
+      handleClose();
+    } else {
+      setDrawerDragY(0);
+    }
+  };
+
   const handleReloadChat = () => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       showToast("You're offline. Connect to Wi-Fi or mobile data to reload chat.");
@@ -3979,7 +4018,11 @@ export default function ChatDrawer({ onNavigate }) {
               : 'calc(100dvh - 2.5rem)',
             bottom: keyboardOffset > 0 ? `${keyboardOffset}px` : '0px',
             top: keyboardOffset > 0 ? `${Math.max(8, Math.round(viewportTop + 8))}px` : 'auto',
-            transition: keyboardOffset > 0 ? 'none' : undefined,
+            ...(drawerDragY > 0
+              ? { transform: `translateY(${drawerDragY}px)`, transition: 'none' }
+              : keyboardOffset > 0
+                ? { transition: 'none' }
+                : {}),
           } : {})
         }}
         className={isAppView
@@ -3990,8 +4033,16 @@ export default function ChatDrawer({ onNavigate }) {
         {/* Safe area bleed to eliminate any white gap below the drawer on mobile web browsers */}
         <div className="absolute top-full inset-x-0 h-40 bg-[#0f110d] pointer-events-none" />
 
-        {/* Mobile Drag Indicator Bar */}
-        <div className="w-12 h-1 bg-white/20 rounded-full mx-auto mt-2.5 mb-1 sm:hidden flex-shrink-0" />
+        {/* Mobile Drag Indicator Bar (swipe down from tip to close) */}
+        <div
+          onTouchStart={handleDrawerTipTouchStart}
+          onTouchMove={handleDrawerTipTouchMove}
+          onTouchEnd={handleDrawerTipTouchEnd}
+          onTouchCancel={handleDrawerTipTouchEnd}
+          className="sm:hidden flex-shrink-0 flex items-center justify-center pt-2.5 pb-1.5 touch-none select-none cursor-grab active:cursor-grabbing"
+        >
+          <div className="w-12 h-1.5 bg-white/25 rounded-full" />
+        </div>
 
         {!currentUser ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-5 my-auto">
@@ -4017,8 +4068,14 @@ export default function ChatDrawer({ onNavigate }) {
           </div>
         ) : (
           <>
-            {/* PANEL HEADER */}
-            <div className="px-3.5 sm:px-5 py-2.5 sm:py-4 border-b border-white/10 flex items-center justify-between gap-2 bg-black/60 flex-shrink-0">
+            {/* PANEL HEADER (also supports swipe down on mobile to close) */}
+            <div
+              onTouchStart={handleDrawerTipTouchStart}
+              onTouchMove={handleDrawerTipTouchMove}
+              onTouchEnd={handleDrawerTipTouchEnd}
+              onTouchCancel={handleDrawerTipTouchEnd}
+              className="px-3.5 sm:px-5 py-2.5 sm:py-4 border-b border-white/10 flex items-center justify-between gap-2 bg-black/60 flex-shrink-0 touch-none sm:touch-auto"
+            >
               {currentConvId && currentConv ? (
                 <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                   <button
