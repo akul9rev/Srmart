@@ -1,6 +1,7 @@
 import React from 'react';
 import { useMarketplace } from '../context/MarketplaceContext';
 import { useIsAppView } from '../utils/deviceDetection';
+import { preloadRoute } from '../App';
 
 export default function ChatLauncher({ buttonRef }) {
   const { toggleChatDrawer, unreadUsersCount, unreadConversationsCount } = useMarketplace();
@@ -10,6 +11,8 @@ export default function ChatLauncher({ buttonRef }) {
       <button
         ref={buttonRef}
         type="button"
+        onPointerEnter={() => preloadRoute('/messages')}
+        onPointerDown={() => preloadRoute('/messages')}
         onClick={toggleChatDrawer}
         aria-label="Open messages"
         className={`${isAppView ? 'hidden' : 'hidden md:flex'} fixed bottom-6 right-6 z-40 items-center justify-center w-12 h-12 sm:w-14 sm:h-14 bg-[#0f110d] text-white border border-[#70D100]/60 rounded-full shadow-2xl hover:border-[#70D100] hover:scale-105 hover:shadow-[0_0_25px_rgba(112,209,0,0.35)] transition-all duration-300 ease-out cursor-pointer group`}

@@ -60,22 +60,45 @@ const routeImporters = {
   chatAlertsPrompt: () => import('./components/ChatAlertsPrompt'),
 };
 
-const BrowsePage = lazyWithRetry(routeImporters.browse);
-const ProcessPage = lazyWithRetry(routeImporters.process);
-const PublishPage = lazyWithRetry(routeImporters.publish);
-const MySpacePage = lazyWithRetry(routeImporters.myspace);
-const ProductDetailPage = lazyWithRetry(routeImporters.product);
-const AuthPage = lazyWithRetry(routeImporters.auth);
-const PrivacyPage = lazyWithRetry(routeImporters.privacy);
-const TermsPage = lazyWithRetry(routeImporters.terms);
-const RefundPolicyPage = lazyWithRetry(routeImporters.refund);
-const ContactPage = lazyWithRetry(routeImporters.contact);
-const ChatDrawer = lazyWithRetry(routeImporters.chatDrawer);
+// Reuse the same module request for preload and first render. Once warmed, render
+// synchronously instead of asking React.lazy to suspend for an already-loaded chunk.
+const routeModules = new Map();
+const routeRequests = new Map();
+function loadRouteModule(key) {
+  if (routeModules.has(key)) return Promise.resolve(routeModules.get(key));
+  if (!routeRequests.has(key)) {
+    const request = routeImporters[key]().then(mod => {
+      if (!mod?.default) throw new Error('Chunk module missing default export');
+      routeModules.set(key, mod);
+      return mod;
+    }).finally(() => routeRequests.delete(key));
+    routeRequests.set(key, request);
+  }
+  return routeRequests.get(key);
+}
+function createRouteComponent(key) {
+  const LazyComponent = lazyWithRetry(() => loadRouteModule(key));
+  return function LoadableRoute(props) {
+    // Keep the selected component type stable for this mount so a later
+    // provider update cannot remount an already-open editor or page.
+    const Component = useRef(routeModules.get(key)?.default || LazyComponent).current;
+    return <Component {...props} />;
+  };
+}
+const BrowsePage = createRouteComponent('browse');
+const ProcessPage = createRouteComponent('process');
+const PublishPage = createRouteComponent('publish');
+const MySpacePage = createRouteComponent('myspace');
+const ProductDetailPage = createRouteComponent('product');
+const AuthPage = createRouteComponent('auth');
+const PrivacyPage = createRouteComponent('privacy');
+const TermsPage = createRouteComponent('terms');
+const RefundPolicyPage = createRouteComponent('refund');
+const ContactPage = createRouteComponent('contact');
 const UserProfileModal = lazyWithRetry(routeImporters.userProfileModal);
 const InstallPwaBanner = lazyWithRetry(routeImporters.installPwaBanner);
 const ChatAlertsPrompt = lazyWithRetry(routeImporters.chatAlertsPrompt);
 
-const preloadedRouteKeys = new Set();
 export const preloadRoute = (path) => {
   if (!path || typeof path !== 'string') return Promise.resolve();
   const clean = (path.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/').toLowerCase();
@@ -90,15 +113,54 @@ export const preloadRoute = (path) => {
   else if (clean === '/terms' || clean === '/terms-of-service') key = 'terms';
   else if (clean === '/refund-policy' || clean === '/cancellation-policy' || clean === '/refund') key = 'refund';
   else if (clean === '/contact' || clean === '/contact-us') key = 'contact';
-
-  if (key && !preloadedRouteKeys.has(key) && routeImporters[key]) {
-    preloadedRouteKeys.add(key);
-    return routeImporters[key]().catch(() => {
-      preloadedRouteKeys.delete(key);
-    });
-  }
-  return Promise.resolve();
+  else if (clean === '/messages') key = 'chatDrawer';
+  return key ? loadRouteModule(key).catch(() => {}) : Promise.resolve();
 };
+
+// Show the drawer immediately, even while its larger JS bundle is loading.
+// The real drawer retains its existing message state and focus/history behavior.
+function ChatLoadingPanel({ isAppView, error, onClose, onRetry }) {
+  return (
+    <>
+      <div className="fixed inset-0 z-40 bg-black/25" onClick={onClose} />
+      <section role="dialog" aria-modal="true" aria-label="Messages" aria-busy={!error}
+        className={`fixed inset-x-0 bottom-0 top-10 z-50 flex flex-col bg-[#0f110d] text-white rounded-t-[28px] border border-white/15 shadow-2xl ${isAppView ? 'w-full' : 'sm:inset-x-auto sm:top-6 sm:bottom-6 sm:right-6 sm:w-[410px] sm:rounded-[24px]'}`}>
+        <header className="p-5 flex items-center justify-between border-b border-white/10">
+          <h2 className="font-unica text-2xl uppercase tracking-wider">Messages</h2>
+          <button type="button" onClick={onClose} aria-label="Close messages" className="w-10 h-10 rounded-full bg-white/5 text-white/70">✕</button>
+        </header>
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-sm text-white/65" role="status">
+          <span>{error ? 'Could not open messages.' : 'Opening messages…'}</span>
+          {error && <>
+            <button type="button" onClick={onRetry} className="px-5 py-2 rounded-full bg-[#70D100] text-black font-bold">Try again</button>
+            {navigator.onLine !== false && <button type="button" onClick={() => window.location.reload()} className="text-xs underline text-white/60">Reload page</button>}
+          </>}
+        </div>
+      </section>
+    </>
+  );
+}
+function ChatDrawerHost({ isOpen, hasOpened, isAppView, onClose, onNavigate, launcherRef }) {
+  const [loaded, setLoaded] = useState(() => routeModules.get('chatDrawer') || null);
+  const [loadError, setLoadError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!hasOpened || loaded) return;
+    let cancelled = false;
+    loadRouteModule('chatDrawer').then(mod => {
+      if (!cancelled) { setLoaded(mod); setLoadError(null); }
+    }).catch(err => { if (!cancelled) setLoadError(err); });
+    return () => { cancelled = true; };
+  }, [hasOpened, loaded, attempt]);
+  const Drawer = loaded?.default || (hasOpened ? routeModules.get('chatDrawer')?.default : null);
+  const retry = () => { setLoadError(null); setAttempt(n => n + 1); };
+  if (Drawer) {
+    return <ErrorBoundary key={attempt} renderFallback={() => isOpen ? <ChatLoadingPanel isAppView={isAppView} error onClose={onClose} onRetry={retry} /> : null}>
+      <Drawer onNavigate={onNavigate} openMessagesBtnRef={launcherRef} />
+    </ErrorBoundary>;
+  }
+  return isOpen ? <ChatLoadingPanel isAppView={isAppView} error={loadError} onClose={onClose} onRetry={retry} /> : null;
+}
 
 // Preload the initial landing route chunk immediately while #app-splash is visible
 const initialRoutePromise = typeof window !== 'undefined'
@@ -121,7 +183,7 @@ const isAuthRoutePath = (path) => AUTH_ROUTES.has(normalizeRoutePath(path));
 
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage, registerNavGuard }) {
   const isAppView = useIsAppView();
-  const { toast, showToast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, conversations, isChatDrawerOpen, refreshListings, loading } = useMarketplace();
+  const { toast, showToast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, conversations, isChatDrawerOpen, toggleChatDrawer, refreshListings, loading } = useMarketplace();
   const chatLauncherRef = useRef(null);
   const [hasOpenedChat, setHasOpenedChat] = useState(isChatDrawerOpen);
   useEffect(() => { if (isChatDrawerOpen) setHasOpenedChat(true); }, [isChatDrawerOpen]);
@@ -180,22 +242,32 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     }
   }, [currentUser, isAuthRoute, isRecovery, navigate]);
 
-  // Clear stale chunk-reload flag cleanly after successful mount & prefetch primary route chunks after idle
+  // Warm essential screens and messages one at a time after boot. Skip costly
+  // speculative downloads on data-saver / slow connections and hidden tabs.
   useEffect(() => {
-    try {
-      sessionStorage.removeItem('srmart_chunk_reloaded');
-    } catch { }
-    if (typeof window === 'undefined' || navigator.onLine === false) return undefined;
+    if (isAppInitializing) return;
+    if (typeof window === 'undefined' || navigator.onLine === false) return;
     const connection = navigator.connection;
-    if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '')) return undefined;
-    const warm = () => { preloadRoute('/browse'); };
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(warm, { timeout: 2500 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const tid = setTimeout(warm, 1500);
-    return () => clearTimeout(tid);
-  }, []);
+    if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '')) return;
+    const queue = ['chatDrawer', 'browse', 'product', ...(currentUser ? ['myspace', 'publish'] : ['auth'])];
+    let stopped = false;
+    let idleId = null;
+    let timer = null;
+    const schedule = () => {
+      if (stopped || !queue.length) return;
+      const warm = () => {
+        if (stopped) return;
+        if (document.visibilityState !== 'visible') { timer = setTimeout(schedule, 1500); return; }
+        loadRouteModule(queue.shift()).catch(() => {}).finally(() => {
+          if (!stopped) timer = setTimeout(schedule, 350);
+        });
+      };
+      if (typeof window.requestIdleCallback === 'function') idleId = window.requestIdleCallback(warm, { timeout: 2500 });
+      else timer = setTimeout(warm, 500);
+    };
+    schedule();
+    return () => { stopped = true; clearTimeout(timer); if (idleId !== null) window.cancelIdleCallback?.(idleId); };
+  }, [isAppInitializing, Boolean(currentUser)]);
 
   // Ensure fresh page transitions start cleanly at top
   useEffect(() => {
@@ -375,7 +447,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
           ) : (
             <Suspense
               fallback={
-                <div className="min-h-[70vh] max-w-6xl mx-auto px-4 sm:px-6 py-8 animate-pulse" aria-busy="true" aria-label="Loading page">
+                <div className="min-h-[70vh] max-w-6xl mx-auto px-4 sm:px-6 py-8" aria-busy="true" aria-label="Loading page">
                   <div className="h-8 w-48 bg-black/10 rounded-xl mb-6" />
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                     <div className="h-56 bg-black/5 rounded-2xl border border-black/5" />
@@ -395,9 +467,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       {!isAuthPage && <ChatLauncher buttonRef={chatLauncherRef} />}
       {!isAuthPage && (isChatDrawerOpen || hasOpenedChat) && (
         <ErrorBoundary>
-          <Suspense fallback={null}>
-            <ChatDrawer onNavigate={navigate} openMessagesBtnRef={chatLauncherRef} />
-          </Suspense>
+          <ChatDrawerHost isOpen={isChatDrawerOpen} hasOpened={isChatDrawerOpen || hasOpenedChat} isAppView={isAppView} onClose={toggleChatDrawer} onNavigate={navigate} launcherRef={chatLauncherRef} />
         </ErrorBoundary>
       )}
       <ErrorBoundary>
@@ -638,6 +708,7 @@ export default function App() {
 
   const navigate = (path, options = {}) => {
     if (!path || typeof path !== 'string') return;
+    preloadRoute(path);
     const shouldReplace = Boolean(options && options.replace);
     const fullCurrent = window.location.pathname + window.location.search;
     if (fullCurrent === path && currentPath === path) {

@@ -231,7 +231,7 @@ export default function InstallPwaBanner() {
   }
 
   return (
-    <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+74px)] sm:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-sm z-40 animate-fadeIn">
+    <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+74px)] sm:bottom-6 md:bottom-24 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-sm z-40 animate-fadeIn">
       <div className="bg-[#0f110d]/95 backdrop-blur-xl border border-[#70D100]/40 rounded-2xl p-3.5 shadow-[0_10px_35px_rgba(0,0,0,0.6)] flex items-center justify-between gap-3 text-white">
         
         {/* App Icon + Information */}

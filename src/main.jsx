@@ -23,20 +23,9 @@ if (typeof window !== 'undefined') {
     }
   });
 
-  // Handle stale Vite dynamic chunk/preload errors seamlessly when online
-  window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault();
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    try {
-      const reloadKey = 'srmart_vite_preload_reloaded';
-      if (!sessionStorage.getItem(reloadKey)) {
-        sessionStorage.setItem(reloadKey, '1');
-        window.location.reload();
-      }
-    } catch {
-      window.location.reload();
-    }
-  });
+  // Let dynamic import failures reach their callers. Speculative route warm-up
+  // must never reload an active page; foreground route recovery and the chat
+  // loading panel handle their own failures.
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(
@@ -50,7 +39,6 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 try {
   sessionStorage.removeItem('srmart_boot_script_recover');
   sessionStorage.removeItem('srmart_boot_script_recover_ts');
-  sessionStorage.removeItem('srmart_vite_preload_reloaded');
   if (typeof window !== 'undefined' && window.location.search.includes('_cb=')) {
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete('_cb');

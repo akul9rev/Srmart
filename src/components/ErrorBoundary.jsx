@@ -98,6 +98,7 @@ export class ErrorBoundary extends React.Component {
 
   render() {
     if (this.state.hasError) {
+      if (typeof this.props.renderFallback === 'function') return this.props.renderFallback(this.state.error);
       return (
         <div className="min-h-screen bg-off-white flex items-center justify-center p-4">
           <div className="bg-[#0f110d] text-white border border-white/15 rounded-[24px] p-6 sm:p-8 max-w-md w-full shadow-2xl text-center space-y-4 animate-fadeIn">

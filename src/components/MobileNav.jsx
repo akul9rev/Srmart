@@ -162,6 +162,7 @@ export default function MobileNav({ currentPath, onNavigate }) {
           return (
             <button
               key={item.id}
+              onPointerDown={() => preloadRoute('/messages')}
               onClick={toggleChatDrawer}
               className="flex flex-col items-center justify-center text-center cursor-pointer py-1 px-3 text-white/70 hover:text-[#70D100] transition-colors"
               aria-label="Open messages"
