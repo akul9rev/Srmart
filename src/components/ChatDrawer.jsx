@@ -1,3 +1,4 @@
+import { shouldFollowChatAppend, unreadAnchorFromMessages, applyIncomingReadBoundary } from '../utils/chatUnread';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
 import { chatService } from '../services/chatService';
@@ -196,12 +197,13 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const [messagesLoadError, setMessagesLoadError] = useState('');
   const [messagesRetryTick, setMessagesRetryTick] = useState(0);
   const [newMessagesDividerId, setNewMessagesDividerId] = useState(null);
-  const [isDividerFading, setIsDividerFading] = useState(false);
   const [isBannerViewed, setIsBannerViewed] = useState(false);
   const unreadSessionRef = useRef({ convId: null, isUnread: false, unreadCount: 0 });
   const isProgrammaticScrollRef = useRef(false);
-  const dismissTimerRef = useRef(null);
-  const dividerInnerTimerRef = useRef(null);
+  const bannerViewedRef = useRef(false);
+  const dividerIdRef = useRef(null);
+  dividerIdRef.current = newMessagesDividerId;
+  bannerViewedRef.current = isBannerViewed;
   const pendingFilesMapRef = useRef(new Map());
   const activeMenuMsgIdRef = useRef(activeMenuMsgId);
   activeMenuMsgIdRef.current = activeMenuMsgId;
@@ -245,35 +247,38 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     }
   }, [currentUser?.id]);
 
-  // Auto-dismiss "New Messages" divider smoothly ONLY after user has actually seen it in viewport for 4.5 seconds
+  // Keep the unread marker for this conversation session. Receipts can update
+  // immediately without collapsing the marker or jumping the message viewport.
   useEffect(() => {
     if (!newMessagesDividerId) {
-      setIsDividerFading(false);
+      bannerViewedRef.current = false;
       setIsBannerViewed(false);
       return;
     }
-    if (!isBannerViewed) return;
-    if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
-    if (dividerInnerTimerRef.current) clearTimeout(dividerInnerTimerRef.current);
-
-    dismissTimerRef.current = setTimeout(() => {
-      setIsDividerFading(true);
-      dividerInnerTimerRef.current = setTimeout(() => {
-        dividerInnerTimerRef.current = null;
-        setNewMessagesDividerId(null);
-        setIsDividerFading(false);
-        setIsBannerViewed(false);
-      }, 700);
-    }, 4500);
-
-    return () => {
-      if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
-      if (dividerInnerTimerRef.current) {
-        clearTimeout(dividerInnerTimerRef.current);
-        dividerInnerTimerRef.current = null;
+    if (!isChatDrawerOpen || typeof IntersectionObserver === 'undefined') return;
+    const root = messagesContainerRef.current;
+    const marker = root?.querySelector('#first-unread-marker');
+    if (!root || !marker) return;
+    const observer = new IntersectionObserver(entries => {
+      if (document.visibilityState === 'visible' && entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= 0.6)) {
+        bannerViewedRef.current = true;
+        setIsBannerViewed(true);
+        observer.disconnect();
       }
-    };
-  }, [newMessagesDividerId, isBannerViewed]);
+    }, { root, threshold: 0.6 });
+    observer.observe(marker);
+    return () => observer.disconnect();
+  }, [newMessagesDividerId, isChatDrawerOpen, activeMessages.length]);
+
+  const anchorIncomingUnread = (messageId) => {
+    if (!messageId) return;
+    if (!dividerIdRef.current || bannerViewedRef.current) {
+      dividerIdRef.current = String(messageId);
+      bannerViewedRef.current = false;
+      setIsBannerViewed(false);
+      setNewMessagesDividerId(String(messageId));
+    }
+  };
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const firstUnreadRef = useRef(null);
@@ -282,6 +287,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const trackedConvIdRef = useRef(null);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
   const userScrolledRef = useRef(false);
+  const stickToBottomRef = useRef(true);
+  const scrollSaveTimerRef = useRef(null);
+  const prevMsgConvRef = useRef(null);
   const lastSettledMeetupIdRef = useRef(null);
   const fileInputRef = useRef(null);
   const animatedMsgIdsRef = useRef(new Set());
@@ -430,7 +438,6 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   };
 
   const handleTouchStart = (e) => {
-    userScrolledRef.current = true;
     const container = e.currentTarget;
     if (container && container.scrollTop <= 2) {
       touchStartYRef.current = e.touches[0].clientY;
@@ -441,6 +448,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   };
 
   const handleTouchMove = (e) => {
+    isProgrammaticScrollRef.current = false;
     userScrolledRef.current = true;
     if (!isPullingRef.current) return;
     const currentY = e.touches[0].clientY;
@@ -971,7 +979,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       const resolvedUpToTs = upToMsgTs || targetIncoming?.createdAt || targetIncoming?.created_at || new Date().toISOString();
 
       const resolvedOther = otherUid || getOtherUserId();
-      chatService.setLastReadTimestamp(strConvId, Date.now(), currentUser.id);
+      chatService.setLastReadTimestamp(strConvId, new Date(resolvedUpToTs).getTime() || Date.now(), currentUser.id);
       chatService.markMessagesRead(strConvId, currentUser.id, resolvedOther, resolvedUpToId, resolvedUpToTs);
       markConversationNotificationsRead(strConvId);
 
@@ -980,25 +988,14 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           if (checkIsMe(m)) return m;
           const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
           const upToTsNum = resolvedUpToTs ? new Date(resolvedUpToTs).getTime() : Infinity;
-          const isTargetOrEarlier = (resolvedUpToId && String(m.id) === String(resolvedUpToId)) || (mTime <= upToTsNum + 2000);
+          const isTargetOrEarlier = (resolvedUpToId && String(m.id) === String(resolvedUpToId)) || (mTime <= upToTsNum);
           return isTargetOrEarlier ? { ...m, read: true } : m;
         })
       );
       setConversations((prev) =>
         prev.map((c) =>
           String(c.id) === strConvId
-            ? {
-              ...c,
-              unread: false,
-              unreadCount: 0,
-              messages: (c.messages || []).map((m) => {
-                if (checkIsMe(m)) return m;
-                const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                const upToTsNum = resolvedUpToTs ? new Date(resolvedUpToTs).getTime() : Infinity;
-                const isTargetOrEarlier = (resolvedUpToId && String(m.id) === String(resolvedUpToId)) || (mTime <= upToTsNum + 2000);
-                return isTargetOrEarlier ? { ...m, read: true } : m;
-              }),
-            }
+            ? applyIncomingReadBoundary(c, currentUser.id, resolvedUpToTs, resolvedUpToId)
             : c
         )
       );
@@ -1017,24 +1014,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       .sort((a, b) => getMsgTimeMs(a) - getMsgTimeMs(b));
     if (incoming.length === 0) return null;
 
-    const lastReadIncomingTime = incoming.reduce(
-      (maxT, m) => (m.read ? Math.max(maxT, getMsgTimeMs(m)) : maxT),
-      0
-    );
-    const lastMyMsgTime = validMsgs.reduce(
-      (maxT, m) => (checkIsMe(m) ? Math.max(maxT, getMsgTimeMs(m)) : maxT),
-      0
-    );
-    const cutoffTime = Math.max(lastReadIncomingTime, lastMyMsgTime);
-
-    const unreadAfterCutoff = incoming.filter((m) => !m.read && getMsgTimeMs(m) > cutoffTime);
-    if (unreadAfterCutoff.length === 0) return null;
-
-    const targetCount = Number(expectedUnreadCount) || 0;
-    const firstUnread = targetCount > 0 && unreadAfterCutoff.length > targetCount
-      ? unreadAfterCutoff[unreadAfterCutoff.length - targetCount]
-      : unreadAfterCutoff[0];
-    return firstUnread?.id ? String(firstUnread.id) : null;
+    return unreadAnchorFromMessages(incoming, expectedUnreadCount, getMsgTimeMs);
   };
 
   const handleOpenConversation = (conv) => {
@@ -1080,11 +1060,14 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     scrolledForConvIdRef.current = null;
     scrolledToUnreadRef.current = false;
     userScrolledRef.current = false;
+    stickToBottomRef.current = true;
     lastSettledMeetupIdRef.current = null;
-    setIsDividerFading(false);
+    bannerViewedRef.current = false;
+    setIsBannerViewed(false);
 
     if (isConvUnread && Array.isArray(conv.messages) && conv.messages.length > 0) {
       const uId = getFirstUnreadMessageId(conv.messages, unreadCountNum);
+      dividerIdRef.current = uId || null;
       setNewMessagesDividerId(uId || null);
     } else {
       setNewMessagesDividerId(null);
@@ -1095,7 +1078,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     } catch { }
     reloadScrollTargetRef.current = { convId: String(conv.id), state: null };
     // Instantly mark conversation read with timestamp so previous messages are never counted
-    chatService.setLastReadTimestamp(conv.id, Date.now(), currentUser?.id);
+    const knownLastTime = new Date(conv.lastMessageAt || conv.last_message_at || 0).getTime();
+    chatService.setLastReadTimestamp(conv.id, knownLastTime > 0 ? knownLastTime : Date.now(), currentUser?.id);
 
     // Instantly mark conversation read locally so badge disappears with 0ms lag
     setConversations((prev) =>
@@ -1281,11 +1265,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     const el = messagesContainerRef.current;
     isProgrammaticScrollRef.current = true;
     userScrolledRef.current = false;
+    stickToBottomRef.current = true;
+    clearTimeout(scrollSaveTimerRef.current);
     if (currentConvId) {
       try {
         const snapshot = { atBottom: true, scrollTop: el ? el.scrollHeight : 0, distFromBottom: 0 };
         sessionStorage.setItem(`srmart_chat_scroll_${currentConvId}`, JSON.stringify(snapshot));
-        reloadScrollTargetRef.current = { convId: String(currentConvId), state: snapshot };
       } catch { }
     }
     if (el) {
@@ -1490,7 +1475,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           progTimer = setTimeout(() => { isProgrammaticScrollRef.current = false; }, 200);
         };
         applySavedScroll();
-        requestAnimationFrame(applySavedScroll);
+        const settleFrame = requestAnimationFrame(applySavedScroll);
         scheduleClearProg();
         scrolledForConvIdRef.current = currentConvId;
         lastScrolledCountRef.current = activeMessages.length;
@@ -1506,7 +1491,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           scheduleClearProg();
         }, stopLock, 1500);
         return () => {
+          cancelAnimationFrame(settleFrame);
           if (progTimer) clearTimeout(progTimer);
+          isProgrammaticScrollRef.current = false;
           stopLock();
           cleanupObs();
         };
@@ -1530,16 +1517,18 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         scrolledToUnreadRef.current = true;
         scrolledForConvIdRef.current = currentConvId;
         lastScrolledCountRef.current = activeMessages.length;
-        setIsBannerViewed(true);
+        stickToBottomRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 60;
         return true;
       };
       if (alignUnreadTarget()) {
-        requestAnimationFrame(alignUnreadTarget);
+        const settleFrame = requestAnimationFrame(alignUnreadTarget);
         const cleanupObs = observeContentResize(el, alignUnreadTarget, () => {
           scrolledToUnreadRef.current = true;
         }, 2000);
         return () => {
+          cancelAnimationFrame(settleFrame);
           if (progTimer) clearTimeout(progTimer);
+          isProgrammaticScrollRef.current = false;
           cleanupObs();
         };
       }
@@ -1568,7 +1557,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           progTimer = setTimeout(() => { isProgrammaticScrollRef.current = false; }, 220);
         };
         pinBottom();
-        requestAnimationFrame(pinBottom);
+        const settleFrame = requestAnimationFrame(pinBottom);
         scrolledForConvIdRef.current = currentConvId;
         lastScrolledCountRef.current = activeMessages.length;
         if (activeMeetup?.id) {
@@ -1576,49 +1565,34 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         }
         const cleanupObs = observeContentResize(el, pinBottom, null, 2000);
         return () => {
+          cancelAnimationFrame(settleFrame);
           if (progTimer) clearTimeout(progTimer);
+          isProgrammaticScrollRef.current = false;
           cleanupObs();
         };
       }
     }
   }, [currentConvId, isChatDrawerOpen, activeMessages.length, newMessagesDividerId, activeMeetup?.id]);
 
-  // Buttery-smooth, uninterrupted scroll when sending a new message or when at bottom and new message arrives
+  // Keep a reader at their chosen position, including for a tall image or a
+  // burst of incoming messages. Measure bottom intent before the DOM grows.
   useEffect(() => {
-    if (isSwitchingConvRef.current) {
-      prevMsgCountRef.current = activeMessages.length;
-      return;
-    }
-    const isSingleNewMsg = activeMessages.length === prevMsgCountRef.current + 1;
-    if (isSingleNewMsg && prevMsgCountRef.current > 0) {
-      const lastMsg = activeMessages[activeMessages.length - 1];
-      const isSentByMe = checkIsMe(lastMsg);
-
-      if (isSentByMe) {
-        // User just sent a message: pin cleanly to bottom without smooth-scroll undershoot
-        scrollToBottom('auto');
-        requestAnimationFrame(() => {
-          scrollToBottom('auto');
-        });
-        setShowScrollBottomBtn(false);
-      } else {
-        // Incoming message from other user: only auto-scroll if user is genuinely at the bottom and not scrolled up
-        const el = messagesContainerRef.current;
-        const isNearBottom = el && el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-        if (!userScrolledRef.current && !newMessagesDividerId && isNearBottom) {
-          scrollToBottom('auto');
-          requestAnimationFrame(() => {
-            scrollToBottom('auto');
-          });
-          setShowScrollBottomBtn(false);
-        } else {
-          // If scrolled up reading history, keep scroll position locked and show jump button
-          setShowScrollBottomBtn(true);
-        }
-      }
-    }
+    const sameThread = prevMsgConvRef.current === currentConvId;
+    const previousCount = prevMsgCountRef.current;
+    prevMsgConvRef.current = currentConvId;
     prevMsgCountRef.current = activeMessages.length;
-  }, [activeMessages.length, currentConvId]);
+    if (!sameThread || isSwitchingConvRef.current || !isChatDrawerOpen || !previousCount || activeMessages.length <= previousCount) return;
+    const lastMsg = activeMessages[activeMessages.length - 1];
+    if (shouldFollowChatAppend({ sameThread, previousCount, nextCount: activeMessages.length, isOpen: isChatDrawerOpen, switching: isSwitchingConvRef.current, isMine: checkIsMe(lastMsg), wasAtBottom: stickToBottomRef.current, userScrolled: userScrolledRef.current })) {
+      scrollToBottom('auto');
+      setShowScrollBottomBtn(false);
+      const id = requestAnimationFrame(() => {
+        if (String(currentConvIdRef.current || '') === String(currentConvId || '') && stickToBottomRef.current) scrollToBottom('auto');
+      });
+      return () => cancelAnimationFrame(id);
+    }
+    setShowScrollBottomBtn(true);
+  }, [activeMessages.length, currentConvId, isChatDrawerOpen]);
 
   const flushReadIfAtBottom = () => {
     if (!currentConvId || !isChatDrawerOpen) return;
@@ -1639,9 +1613,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     const isNearBottom = distFromBottom < 60;
     if (!isProgrammaticScrollRef.current) {
-      if (userScrolledRef.current && isNearBottom) {
-        userScrolledRef.current = false;
-      }
+      stickToBottomRef.current = isNearBottom;
+      userScrolledRef.current = !isNearBottom;
       if (currentConvId && activeMessages.length > 0 && scrolledForConvIdRef.current === currentConvId) {
         try {
           const snapshot = {
@@ -1649,8 +1622,11 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
             scrollTop: el.scrollTop,
             distFromBottom: Math.max(0, el.scrollHeight - el.scrollTop),
           };
-          sessionStorage.setItem(`srmart_chat_scroll_${currentConvId}`, JSON.stringify(snapshot));
-          reloadScrollTargetRef.current = { convId: String(currentConvId), state: snapshot };
+          const key = `srmart_chat_scroll_${currentConvId}`;
+          clearTimeout(scrollSaveTimerRef.current);
+          scrollSaveTimerRef.current = setTimeout(() => {
+            try { sessionStorage.setItem(key, JSON.stringify(snapshot)); } catch { }
+          }, 120);
         } catch { }
       }
     }
@@ -1664,6 +1640,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         const containerRect = el.getBoundingClientRect();
         const targetRect = target.getBoundingClientRect();
         if (targetRect.top >= containerRect.top - 24 && targetRect.top <= containerRect.bottom - 16) {
+          bannerViewedRef.current = true;
           setIsBannerViewed(true);
         }
       }
@@ -1683,14 +1660,13 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const handleJumpToRelevant = () => {
     const el = messagesContainerRef.current;
     const target = firstUnreadRef.current || document.getElementById('first-unread-marker');
-    if (target && el) {
+    if (target && el && !bannerViewedRef.current) {
       const scrollTarget = getUnreadBannerScrollTop(el, target);
       if (el.scrollTop < scrollTarget - 50 || el.scrollTop > scrollTarget + 50) {
         isProgrammaticScrollRef.current = true;
         el.scrollTo({ top: scrollTarget, behavior: 'smooth' });
+        stickToBottomRef.current = false;
         setTimeout(() => { isProgrammaticScrollRef.current = false; }, 500);
-        setIsBannerViewed(true);
-        setShowScrollBottomBtn(false);
         return;
       }
     }
@@ -1698,11 +1674,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     setShowScrollBottomBtn(false);
     if (currentConvId) {
       unreadSessionRef.current = { convId: String(currentConvId), isUnread: false, unreadCount: 0 };
-      setNewMessagesDividerId(null);
     }
-    if (isChatDrawerOpen && currentConvId) {
-      safeMarkConversationAsRead(currentConvId);
-    }
+    // The scroll handler marks unread messages read when the viewport actually reaches bottom.
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 60) flushReadIfAtBottom();
   };
 
   // Real-time helper: update conversation card snippet and unread status directly from last message
@@ -1864,15 +1838,17 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
             if (isSessionUnread) {
               const unreadId = getFirstUnreadMessageId(freshFiltered, unreadSessionRef.current.unreadCount);
               if (unreadId) {
-                setNewMessagesDividerId(unreadId);
-                scrolledToUnreadRef.current = false;
-                scrolledForConvIdRef.current = null;
+                if (String(dividerIdRef.current || '') !== String(unreadId) && !userScrolledRef.current) {
+                  dividerIdRef.current = String(unreadId);
+                  setNewMessagesDividerId(unreadId);
+                  scrolledToUnreadRef.current = false;
+                  scrolledForConvIdRef.current = null;
+                  bannerViewedRef.current = false;
+                  setIsBannerViewed(false);
+                }
               } else {
-                setNewMessagesDividerId(null);
                 unreadSessionRef.current = { convId: String(currentConvId), isUnread: false, unreadCount: 0 };
               }
-            } else {
-              setNewMessagesDividerId(null);
             }
 
             const filtered = freshFiltered;
@@ -1926,15 +1902,17 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           if (isSessionUnread && filtered.length > 0) {
             const unreadId = getFirstUnreadMessageId(filtered, unreadSessionRef.current.unreadCount);
             if (unreadId) {
-              setNewMessagesDividerId(unreadId);
-              scrolledToUnreadRef.current = false;
-              scrolledForConvIdRef.current = null;
+              if (String(dividerIdRef.current || '') !== String(unreadId) && !userScrolledRef.current) {
+                dividerIdRef.current = String(unreadId);
+                setNewMessagesDividerId(unreadId);
+                scrolledToUnreadRef.current = false;
+                scrolledForConvIdRef.current = null;
+                bannerViewedRef.current = false;
+                setIsBannerViewed(false);
+              }
             } else {
-              setNewMessagesDividerId(null);
               unreadSessionRef.current = { convId: String(currentConvId), isUnread: false, unreadCount: 0 };
             }
-          } else {
-            setNewMessagesDividerId(null);
           }
           setActiveMessages((prev) => {
             const mergedFiltered = filtered.map((fm) => {
@@ -2057,10 +2035,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
           if (isScrolledUp) {
             scrolledToUnreadRef.current = true;
-            setNewMessagesDividerId((prev) => {
-              if (!prev) setIsBannerViewed(false);
-              return prev || String(newMsgRow.id);
-            });
+            stickToBottomRef.current = false;
+            anchorIncomingUnread(newMsgRow.id);
             setShowScrollBottomBtn(true);
           }
 
@@ -2122,7 +2098,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                 if (!checkIsMe(m)) return m;
                 const isUpTo = targetIdx !== -1
                   ? idx <= targetIdx
-                  : new Date(m.createdAt || m.created_at || m.time || 0).getTime() <= upToTsNum + 2000;
+                  : new Date(m.createdAt || m.created_at || m.time || 0).getTime() <= upToTsNum;
                 return isUpTo && !m.read ? { ...m, read: true } : m;
               });
             };
@@ -2354,10 +2330,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           const isScrolledUp = el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 60);
           if (isScrolledUp) {
             scrolledToUnreadRef.current = true;
-            setNewMessagesDividerId((prevId) => {
-              if (!prevId) setIsBannerViewed(false);
-              return prevId || String(unreadIncoming[0].id);
-            });
+            stickToBottomRef.current = false;
+            anchorIncomingUnread(unreadIncoming[0].id);
             setShowScrollBottomBtn(true);
           }
         }
@@ -2403,6 +2377,11 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
             time: formatTimeAmPm(rawMsg.created_at || rawMsg.createdAt || Date.now()),
           };
 
+          if (!isMe && !newMsg.read && !stickToBottomRef.current && isChatDrawerOpen) {
+            scrolledToUnreadRef.current = true;
+            anchorIncomingUnread(newMsg.id);
+            setShowScrollBottomBtn(true);
+          }
           setActiveMessages((prev) => {
             if (prev.some((m) => String(m.id) === String(newMsg.id))) return prev;
             // If sender is me, reconcile optimistic message bubble
@@ -2446,37 +2425,11 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         const upToIdStr = data.upToMessageId ? String(data.upToMessageId) : null;
 
         if (isOwnDevice) {
-          // Multi-device sync: I read this conversation on my PC/phone!
-          // Zero out unread count for this conversation in the drawer
-          setConversations((prev) =>
-            prev.map((c) =>
-              String(c.id) === incomingConvId
-                ? {
-                  ...c,
-                  unread: false,
-                  unreadCount: 0,
-                  messages: (c.messages || []).map((m) => {
-                    const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                    if (mTime <= upToTsNum + 2000) {
-                      return { ...m, read: true };
-                    }
-                    return m;
-                  }),
-                }
-                : c
-            )
-          );
-
+          // A read receipt from another signed-in device must not mark my own
+          // outgoing bubbles Seen or clear newer incoming rows.
+          setConversations(prev => prev.map(c => String(c.id) === incomingConvId ? applyIncomingReadBoundary(c, myId, upToTimestamp, upToIdStr) : c));
           if (String(currentConvId) === incomingConvId || String(activeConversationId) === incomingConvId) {
-            setActiveMessages((prev) =>
-              prev.map((m) => {
-                const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                if (mTime <= upToTsNum + 2000) {
-                  return { ...m, read: true };
-                }
-                return m;
-              })
-            );
+            setActiveMessages(prev => applyIncomingReadBoundary({ messages: prev }, myId, upToTimestamp, upToIdStr).messages);
           }
           return;
         }
@@ -2491,7 +2444,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
               if (!checkIsMe(m)) return m;
               const isUpTo = targetIdx !== -1
                 ? idx <= targetIdx
-                : new Date(m.createdAt || m.created_at || m.time || 0).getTime() <= upToTsNum + 2000;
+                : new Date(m.createdAt || m.created_at || m.time || 0).getTime() <= upToTsNum;
               return isUpTo && !m.read ? { ...m, read: true } : m;
             });
           };
@@ -2867,6 +2820,11 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     trackedConvIdRef.current = null;
     lastSettledMeetupIdRef.current = null;
     reloadScrollTargetRef.current = { convId: null, state: null };
+    clearTimeout(scrollSaveTimerRef.current);
+    stickToBottomRef.current = true;
+    bannerViewedRef.current = false;
+    dividerIdRef.current = null;
+    setIsBannerViewed(false);
     setNewMessagesDividerId(null);
   };
 
@@ -3817,8 +3775,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
     unreadSessionRef.current = { convId: currentConvId ? String(currentConvId) : null, isUnread: false, unreadCount: 0 };
     scrolledToUnreadRef.current = false;
-    setNewMessagesDividerId(null);
     userScrolledRef.current = false;
+    stickToBottomRef.current = true;
     setShowScrollBottomBtn(false);
     setIsCurrentConvUnsent(false);
     if (currentConvId) {
@@ -4664,18 +4622,15 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                       <div
                         ref={messagesContainerRef}
                         onScroll={handleContainerScroll}
-                        onWheel={() => {
-                          userScrolledRef.current = true;
-                        }}
-                        onPointerDown={(e) => {
-                          if (e.target === e.currentTarget) {
-                            userScrolledRef.current = true;
-                          }
+                        onWheel={(e) => {
+                          isProgrammaticScrollRef.current = false;
+                          const el = e.currentTarget;
+                          if (e.deltaY < 0 || el.scrollHeight - el.scrollTop - el.clientHeight >= 60) userScrolledRef.current = true;
                         }}
                         onTouchStart={handleTouchStart}
                         onTouchMove={handleTouchMove}
                         onTouchEnd={handleTouchEnd}
-                        style={{ overflowAnchor: 'none' }}
+                        style={{ overflowAnchor: showScrollBottomBtn ? 'auto' : 'none' }}
                         className="flex-1 px-4 sm:px-5 pt-3 pb-4 sm:pb-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
                       >
                         {messagesLoadError && (
@@ -4840,7 +4795,6 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                             });
 
                             // Reset divider flag before rendering messages
-                            firstUnreadRef.current = null;
                             let hasRenderedFirstUnreadDivider = false;
 
                             const renderedMessages = visibleMessages.filter((m) => {
@@ -4962,8 +4916,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                                     <div
                                       ref={firstUnreadRef}
                                       id="first-unread-marker"
-                                      className={`flex items-center gap-2.5 my-3.5 px-1 select-none transition-all duration-700 ease-in-out ${isDividerFading ? 'opacity-0 max-h-0 my-0 py-0 overflow-hidden scale-95 pointer-events-none' : 'opacity-100 max-h-12'
-                                        }`}
+                                      className="flex items-center gap-2.5 my-3.5 px-1 select-none"
                                     >
                                       <div className="flex-1 h-px bg-[#70D100]/30" />
                                       <div className="flex items-center px-2.5 py-0.5 rounded-full bg-[#70D100]/10 border border-[#70D100]/25 shadow-sm">
@@ -5246,7 +5199,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-[#70D100] group-hover:translate-y-0.5 transition-transform">
                             <path d="M12 5v14M19 12l-7 7-7-7" strokeLinecap="round" strokeLinejoin="round" />
                           </svg>
-                          {Boolean(newMessagesDividerId) ? (
+                          {Boolean(newMessagesDividerId) && !isBannerViewed ? (
                             <span className="text-[#70D100] font-bold text-[11px] tracking-wide">
                               New messages
                             </span>
@@ -5898,9 +5851,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                             const mId = m.id ? String(m.id) : null;
                             const contentKey = `${m.sender_id || m.sender}_${String(m.text || '').trim()}_${Math.floor(mTime / 15000)}`;
                             if (mId && seenMsgKeys.has(mId)) return false;
-                            if (contentKey && seenMsgKeys.has(contentKey)) return false;
+                            if (!mId && contentKey && seenMsgKeys.has(contentKey)) return false;
                             if (mId) seenMsgKeys.add(mId);
-                            seenMsgKeys.add(contentKey);
+                            else seenMsgKeys.add(contentKey);
                             return true;
                           });
 
@@ -5912,9 +5865,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                           let unreadCount = 0;
 
                           if (hasUnread) {
-                            unreadCount = typeof conv.unreadCount === 'number' && serverUnreadCount > 0
-                              ? serverUnreadCount
-                              : Math.max(localUnreadCount, serverUnreadCount);
+                            unreadCount = Math.max(localUnreadCount, serverUnreadCount);
                             if (unreadCount === 0 && uniqueNotifsCount > 0) {
                               unreadCount = uniqueNotifsCount;
                             }

@@ -1,3 +1,4 @@
+import { applyIncomingReadBoundary } from '../utils/chatUnread';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { notificationService } from './notificationService';
 import { authService, isUUID } from './authService';
@@ -2803,9 +2804,8 @@ export const chatService = {
     }
 
     const strConvId = String(conversationId);
-    this.setLastReadTimestamp(strConvId, Date.now(), currentUserId);
-
     const parsedUpToMs = upToTimestamp ? new Date(upToTimestamp).getTime() : NaN;
+    this.setLastReadTimestamp(strConvId, Number.isFinite(parsedUpToMs) ? parsedUpToMs : Date.now(), currentUserId);
     // Add +1ms when converting to ISO so Postgres microsecond precision (e.g. .123789)
     // is never excluded by JS millisecond truncation (.123Z) in `.lte('created_at', ...)`.
     const safeUpToTs = Number.isFinite(parsedUpToMs)
@@ -2816,26 +2816,7 @@ export const chatService = {
     try {
       const list = this.getStoredConversations(currentUserId);
       if (list && list.length > 0) {
-        const upToTsNum = new Date(safeUpToTs).getTime();
-        const updated = list.map((c) =>
-          String(c.id) === strConvId
-            ? {
-              ...c,
-              unread: false,
-              unreadCount: 0,
-              messages: (c.messages || []).map((m) => {
-                if (String(m.sender_id) === String(currentUserId) || m.sender === 'me') {
-                  return m;
-                }
-                const mTime = new Date(m.createdAt || m.created_at || m.time || 0).getTime();
-                if (mTime <= upToTsNum) {
-                  return { ...m, read: true };
-                }
-                return m;
-              }),
-            }
-            : c
-        );
+        const updated = list.map(c => String(c.id) === strConvId ? applyIncomingReadBoundary(c, currentUserId, safeUpToTs, upToMessageId) : c);
         this.setStoredConversations(currentUserId, updated);
       }
     } catch (e) { }
@@ -2846,8 +2827,7 @@ export const chatService = {
     if (memCached?.data && Array.isArray(memCached.data)) {
       memCached.data.forEach((c) => {
         if (String(c.id) === strConvId) {
-          c.unread = false;
-          c.unreadCount = 0;
+          Object.assign(c, applyIncomingReadBoundary(c, currentUserId, safeUpToTs, upToMessageId));
         }
       });
     }
