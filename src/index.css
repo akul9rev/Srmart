@@ -911,3 +911,5 @@ select.text-white:-webkit-autofill {
 .animate-scaleUp {
   animation: scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+/* Pause boosted card animations outside the viewport. */
+.boost-animation-paused [class*="animate-"] { animation-play-state: paused !important; }

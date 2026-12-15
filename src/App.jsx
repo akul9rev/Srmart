@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, Suspense, lazy, startTransition } from 'react';
 import Navbar from './components/Navbar';
+import ChatLauncher from './components/ChatLauncher';
 import MobileNav from './components/MobileNav';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
@@ -121,6 +122,9 @@ const isAuthRoutePath = (path) => AUTH_ROUTES.has(normalizeRoutePath(path));
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage, registerNavGuard }) {
   const isAppView = useIsAppView();
   const { toast, showToast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, conversations, isChatDrawerOpen, refreshListings, loading } = useMarketplace();
+  const chatLauncherRef = useRef(null);
+  const [hasOpenedChat, setHasOpenedChat] = useState(isChatDrawerOpen);
+  useEffect(() => { if (isChatDrawerOpen) setHasOpenedChat(true); }, [isChatDrawerOpen]);
   useScrollRestoration(currentPath, isAppInitializing);
 
   const cleanPath = normalizeRoutePath(currentPath);
@@ -176,35 +180,15 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
     }
   }, [currentUser, isAuthRoute, isRecovery, navigate]);
 
-  // Proactively check for service worker code updates at most once every 5 minutes
-  const lastSwUpdateCheckRef = useRef(0);
-  useEffect(() => {
-    const now = Date.now();
-    if (now - lastSwUpdateCheckRef.current < 5 * 60 * 1000) return;
-    lastSwUpdateCheckRef.current = now;
-    if (typeof navigator !== 'undefined' && navigator.onLine && 'serviceWorker' in navigator && import.meta.env.PROD) {
-      navigator.serviceWorker.ready.then((reg) => {
-        reg.update().catch(() => { });
-      }).catch(() => { });
-    }
-  }, [currentPath]);
-
   // Clear stale chunk-reload flag cleanly after successful mount & prefetch primary route chunks after idle
   useEffect(() => {
     try {
       sessionStorage.removeItem('srmart_chunk_reloaded');
     } catch { }
     if (typeof window === 'undefined' || navigator.onLine === false) return undefined;
-    const warm = () => {
-      routeImporters.browse().catch(() => { });
-      routeImporters.myspace().catch(() => { });
-      routeImporters.publish().catch(() => { });
-      routeImporters.product().catch(() => { });
-      routeImporters.chatDrawer().catch(() => { });
-    };
-    if (window.location.search.includes('openChat=')) {
-      routeImporters.chatDrawer().catch(() => { });
-    }
+    const connection = navigator.connection;
+    if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '')) return undefined;
+    const warm = () => { preloadRoute('/browse'); };
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(warm, { timeout: 2500 });
       return () => window.cancelIdleCallback(id);
@@ -408,10 +392,11 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
         </ErrorBoundary>
       </main>
       {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
-      {!isAuthPage && (
+      {!isAuthPage && <ChatLauncher buttonRef={chatLauncherRef} />}
+      {!isAuthPage && (isChatDrawerOpen || hasOpenedChat) && (
         <ErrorBoundary>
           <Suspense fallback={null}>
-            <ChatDrawer onNavigate={navigate} />
+            <ChatDrawer onNavigate={navigate} openMessagesBtnRef={chatLauncherRef} />
           </Suspense>
         </ErrorBoundary>
       )}

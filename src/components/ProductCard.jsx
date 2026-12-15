@@ -1,10 +1,20 @@
 import React, { useRef, useEffect, useMemo, memo } from 'react';
 import { sanitizeAvatar } from '../utils/avatarUtils';
-import { getOptimizedImageUrl } from '../utils/cdnUtils';
+import { getOptimizedImageUrl, getResponsiveListingSources } from '../utils/cdnUtils';
 import { listingService } from '../services/listingService';
 import { preloadRoute } from '../App';
 import { getCachedProfile } from '../context/MarketplaceContext';
 import { getActiveBoostInfo } from '../services/paymentService';
+
+let boostObserver;
+function observeBoostCard(node) {
+  if (!node || typeof IntersectionObserver === 'undefined') return () => {};
+  boostObserver ||= new IntersectionObserver(entries => {
+    entries.forEach(entry => entry.target.classList.toggle('boost-animation-paused', !entry.isIntersecting));
+  });
+  boostObserver.observe(node);
+  return () => boostObserver.unobserve(node);
+}
 
 function ProductCardComponent({
   product,
@@ -28,14 +38,23 @@ function ProductCardComponent({
   onNavigateRef.current = onNavigate;
 
   const rafRef = useRef(null);
+  const cardRef = useRef(null);
+  const prefetchTimerRef = useRef(null);
   const mountedAtRef = useRef(Date.now());
   const mountPhaseMs = useMemo(() => Date.now(), []);
 
   useEffect(() => {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      clearTimeout(prefetchTimerRef.current);
     };
   }, []);
+
+  const isAnimated = Boolean(product && (getActiveBoostInfo(product).isSpotlight || getActiveBoostInfo(product).hasActiveUrgent));
+  useEffect(() => {
+    if (isAnimated && !previewOnly) return observeBoostCard(cardRef.current);
+    cardRef.current?.classList.remove('boost-animation-paused');
+  }, [isAnimated, previewOnly]);
 
   if (!product) return null;
 
@@ -127,6 +146,7 @@ function ProductCardComponent({
 
   const displayImage = getOptimizedImageUrl(resolvedPrimary);
   const fallbackUrl = getOptimizedImageUrl(rawSecondaryFallback);
+  const responsiveSources = !previewOnly ? getResponsiveListingSources(displayImage) : undefined;
 
   const sellerId = product?.seller_id || product?.seller?.id;
   const cachedProfile = sellerId ? getCachedProfile(sellerId) : null;
@@ -287,8 +307,16 @@ function ProductCardComponent({
           <img
             key={displayImage || '/images/placeholder.svg'}
             src={displayImage || '/images/placeholder.svg'}
+            srcSet={responsiveSources}
+            sizes={responsiveSources ? '(max-width: 639px) 45vw, (max-width: 1023px) 30vw, 320px' : undefined}
             alt={`${product?.title || 'Item'} - ${product?.category || 'Item'} on SRMART`}
             onError={(e) => {
+              if (e.currentTarget.hasAttribute('srcset')) {
+                e.currentTarget.removeAttribute('srcset');
+                e.currentTarget.removeAttribute('sizes');
+                e.currentTarget.src = displayImage || '/images/placeholder.svg';
+                return;
+              }
               if (fallbackUrl && e.currentTarget.src !== fallbackUrl && !e.currentTarget.dataset.fallbackTried) {
                 e.currentTarget.dataset.fallbackTried = 'true';
                 e.currentTarget.src = fallbackUrl;
@@ -594,19 +622,19 @@ function ProductCardComponent({
       }}
       onMouseMove={handleMouseMove}
       onMouseEnter={() => {
-        const targetSlug = product?.slug || product?.id;
-        if (targetSlug) {
-          preloadRoute(`/product/${targetSlug}`);
-          listingService.prefetchListingBySlug(targetSlug);
-        }
+        clearTimeout(prefetchTimerRef.current);
+        const connection = navigator.connection;
+        if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '')) return;
+        prefetchTimerRef.current = setTimeout(() => {
+          const targetSlug = product?.slug || product?.id;
+          if (targetSlug && !isUnavailable) {
+            preloadRoute(`/product/${targetSlug}`);
+            listingService.prefetchListingBySlug(targetSlug);
+          }
+        }, 300);
       }}
-      onTouchStart={() => {
-        const targetSlug = product?.slug || product?.id;
-        if (targetSlug) {
-          preloadRoute(`/product/${targetSlug}`);
-          listingService.prefetchListingBySlug(targetSlug);
-        }
-      }}
+      onMouseLeave={() => clearTimeout(prefetchTimerRef.current)}
+      ref={cardRef}
       onClick={handleClick}
       className={cardClassName}
     >

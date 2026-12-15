@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabaseClient';
 import { decodeJwtPayload, getTokenSignature, getRecoveryRateLimitStatus, getVerificationRateLimitStatus, getSyncedRateLimitStatus, applyServerRateLimitToLocal, fetchServerRateLimit, isRecoverySession, recordRecoveryEmailSent, isValidEmail } from '../services/authService';
 
 let gsiInitializedClientId = null;
+let activeGsiHandler = null;
 
 const safeStorage = {
   getItem: (key) => {
@@ -1188,9 +1189,9 @@ export default function AuthPage({ currentPath, onNavigate }) {
   };
 
   useEffect(() => {
-    if (!googleClientId) return;
-
-    let checkInterval = null;
+    if (!googleClientId || isForgotPassword || isPasswordRecoveryMode || unconfirmedEmailPending) return;
+    if (!googleLoginBtnRef.current && !googleRegisterBtnRef.current) return;
+    activeGsiHandler = gsiCredentialHandlerRef;
 
     const initGoogleGsi = () => {
       if (typeof window === 'undefined' || !window.google?.accounts?.id) return false;
@@ -1199,7 +1200,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
         if (gsiInitializedClientId !== googleClientId) {
           window.google.accounts.id.initialize({
             client_id: googleClientId,
-            callback: (response) => gsiCredentialHandlerRef.current?.(response),
+            callback: (response) => activeGsiHandler?.current?.(response),
             auto_select: false,
             cancel_on_tap_outside: true,
           });
@@ -1236,18 +1237,24 @@ export default function AuthPage({ currentPath, onNavigate }) {
       }
     };
 
-    let gsiAttempts = 0;
-    if (!initGoogleGsi()) {
-      checkInterval = setInterval(() => {
-        gsiAttempts++;
-        if (initGoogleGsi() || gsiAttempts >= 30) {
-          clearInterval(checkInterval);
-        }
-      }, 300);
+    const releaseHandler = () => { if (activeGsiHandler === gsiCredentialHandlerRef) activeGsiHandler = null; };
+    if (initGoogleGsi()) return releaseHandler;
+    let script = document.getElementById('srmart-google-gsi');
+    if (!script) {
+      script = document.createElement('script');
+      script.id = 'srmart-google-gsi';
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      document.head.appendChild(script);
     }
-
+    const handleLoad = () => initGoogleGsi();
+    const handleError = () => { script.remove(); setIsGoogleGsiReady(false); };
+    script.addEventListener('load', handleLoad);
+    script.addEventListener('error', handleError);
     return () => {
-      if (checkInterval) clearInterval(checkInterval);
+      script.removeEventListener('load', handleLoad);
+      script.removeEventListener('error', handleError);
+      releaseHandler();
     };
   }, [googleClientId, isForgotPassword, recoveryStage, isPasswordRecoveryMode, unconfirmedEmailPending, isRegister]);
 

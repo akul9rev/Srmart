@@ -43,7 +43,8 @@ export const saveProductsToLocalStorage = (productsList) => {
       }
       return p;
     });
-    localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(safeSubset));
+    const serialized = JSON.stringify(safeSubset);
+    if (localStorage.getItem(PRODUCTS_STORAGE_KEY) !== serialized) localStorage.setItem(PRODUCTS_STORAGE_KEY, serialized);
   } catch (err) {
     console.warn('LocalStorage save skipped (quota protected):', err);
   }
@@ -3939,7 +3940,7 @@ export function MarketplaceProvider({ children }) {
           refreshListings(true).catch(() => { });
         }
       } catch (e) { }
-    }, 5000);
+    }, 15000);
 
     return () => {
       isCancelled = true;
@@ -3960,98 +3961,47 @@ export function MarketplaceProvider({ children }) {
   // Automatically evicts sold items that cross the 7-day mark while the tab remains open
   useEffect(() => {
     const checkExpiredSold = () => {
+      if (document.visibilityState !== 'visible') return;
       const currentList = productsRef.current;
-      if (!Array.isArray(currentList) || currentList.length === 0) return;
-      const nowMs = Date.now();
-      const expiredIds = [];
-      const activeUserIdStr = currentUserRef.current?.id ? String(currentUserRef.current.id).toLowerCase() : '';
-
-      let hasStateMutation = false;
-      setProducts((prev) => {
-        if (!Array.isArray(prev) || prev.length === 0) return prev;
-        const nextList = [];
-        for (const p of prev) {
-          if (!p) continue;
-          const isSold = p.status === 'sold' || p.status === 'archived';
-          if (!isSold) {
-            nextList.push(p);
-            continue;
-          }
-
-          const isPast = Boolean(
-            p.photos_purged ||
-            p.specifications?.photos_purged ||
-            (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= nowMs) ||
-            (p.sold_at && (nowMs - new Date(p.sold_at).getTime()) > 7 * 24 * 60 * 60 * 1000)
-          );
-
-          if (!isPast) {
-            nextList.push(p);
-            continue;
-          }
-
-          const sId = String(p?.seller?.id || p?.seller_id || '').toLowerCase();
-          const isOwner = Boolean(activeUserIdStr && sId === activeUserIdStr);
-          expiredIds.push(String(p.id));
-
-          if (!isOwner) {
-            hasStateMutation = true;
-            continue;
-          }
-
-          if (!p.photos_purged) {
-            hasStateMutation = true;
-            nextList.push({
-              ...p,
-              photos_purged: true,
-              coverImage: '/images/placeholder.svg',
-              image: '/images/placeholder.svg',
-              images: ['/images/placeholder.svg'],
-            });
-          } else {
-            nextList.push(p);
-          }
-        }
-        if (hasStateMutation) {
-          saveProductsToLocalStorage(nextList);
-          return nextList;
-        }
-        return prev;
+      if (!Array.isArray(currentList) || !currentList.length) return;
+      const now = Date.now();
+      const userId = String(currentUserRef.current?.id || '').toLowerCase();
+      const savedIds = new Set((savedProductIdsRef.current || []).map(id => String(id).toLowerCase()));
+      const isExpired = p => p && ['sold', 'archived'].includes(p.status) && Boolean(
+        p.photos_purged || p.specifications?.photos_purged ||
+        (p.auto_delete_at && new Date(p.auto_delete_at).getTime() <= now) ||
+        (p.sold_at && now - new Date(p.sold_at).getTime() > 7 * 86400000)
+      );
+      const isOwner = p => userId && String(p.seller?.id || p.seller_id || '').toLowerCase() === userId;
+      const expired = currentList.filter(isExpired);
+      const changed = expired.filter(p => !isOwner(p) || !p.photos_purged || savedIds.has(String(p.id).toLowerCase()));
+      if (!changed.length) return;
+      const expiredIds = changed.map(p => String(p.id));
+      const expiredSet = new Set(expiredIds.map(id => id.toLowerCase()));
+      const next = currentList.flatMap(p => {
+        if (!p || !expiredSet.has(String(p.id).toLowerCase())) return [p];
+        if (!isOwner(p)) return [];
+        if (p.photos_purged) return [p];
+        return [{ ...p, photos_purged: true, coverImage: '/images/placeholder.svg',
+          cover_image_url: '/images/placeholder.svg', image: '/images/placeholder.svg', images: ['/images/placeholder.svg'] }];
       });
-
-      if (expiredIds.length > 0) {
-        const expiredSet = new Set(expiredIds.map((id) => id.toLowerCase()));
+      productsRef.current = next;
+      setProducts(next);
+      saveProductsToLocalStorage(next);
+      if ([...expiredSet].some(id => savedIds.has(id))) {
+        const nextSaved = (savedProductIdsRef.current || []).filter(id => !expiredSet.has(String(id).toLowerCase()));
+        savedProductIdsRef.current = nextSaved;
+        setSavedProductIds(nextSaved);
+        try { localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSaved)); } catch {}
         savedService.clearCache?.(currentUserRef.current?.id);
-        listingService.clearMyListingsCache?.(currentUserRef.current?.id);
-
-        setSavedProductIds((prevSaved) => {
-          const nextSaved = (prevSaved || []).filter((id) => !expiredSet.has(String(id).toLowerCase()));
-          if (nextSaved.length !== (prevSaved || []).length) {
-            try {
-              localStorage.setItem('srmart_saved_product_ids', JSON.stringify(nextSaved));
-            } catch (e) { }
-            return nextSaved;
-          }
-          return prevSaved;
-        });
-
-        if (currentUserRef.current?.id) {
-          supabase
-            .from('saved_items')
-            .delete()
-            .eq('user_id', currentUserRef.current.id)
-            .in('listing_id', expiredIds)
-            .then(() => { }, () => { });
-        }
-
-        try {
-          window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'EXPIRE_SOLD', expiredIds } }));
-        } catch (e) { }
       }
+      listingService.clearMyListingsCache?.(currentUserRef.current?.id);
+      // Database cleanup is owned by the existing scheduled cleanup and listing trigger.
+      // Never issue repeated DELETE requests from this in-memory expiry watcher.
+      window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'EXPIRE_SOLD', expiredIds } }));
     };
 
-    // Client-side 15s interval: runs purely in-memory with 0 network egress for expired sold reaction
-    const interval = setInterval(checkExpiredSold, 15000);
+    const interval = setInterval(checkExpiredSold, 60000);
     const handleVisibility = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         checkExpiredSold();

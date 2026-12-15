@@ -78,8 +78,11 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then((registration) => {
+        let lastUpdateCheck = 0;
         const triggerUpdate = () => {
+          if (document.visibilityState !== 'visible' || Date.now() - lastUpdateCheck < 5 * 60 * 1000) return;
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+          lastUpdateCheck = Date.now();
           registration.update().catch(() => { });
         };
 
@@ -99,8 +102,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
         // 4. Auto-check when device reconnects to internet
         window.addEventListener('online', triggerUpdate);
 
-        // 5. Periodic check every 60 seconds while active so desktop and mobile never fall out of sync
-        const updateInterval = setInterval(triggerUpdate, 60 * 1000);
+        // 5. Periodic check every 5 minutes while active so desktop and mobile never fall out of sync
+        const updateInterval = setInterval(triggerUpdate, 5 * 60 * 1000);
         window.addEventListener('beforeunload', () => clearInterval(updateInterval));
 
         // 6. Instantly activate any waiting worker

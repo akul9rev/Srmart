@@ -111,11 +111,10 @@ const getStoredChatDraft = (convId, prodId) => {
   }
 };
 
-export default function ChatDrawer({ onNavigate }) {
+export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const {
     isChatDrawerOpen,
     setIsChatDrawerOpen,
-    toggleChatDrawer,
     conversations,
     setConversations,
     notifications,
@@ -129,8 +128,6 @@ export default function ChatDrawer({ onNavigate }) {
     unsendMessage,
     currentUser,
     isSupabaseConfigured,
-    unreadConversationsCount,
-    unreadUsersCount,
     markConversationNotificationsRead,
     activeRoleFilter,
     setActiveRoleFilter,
@@ -207,7 +204,6 @@ export default function ChatDrawer({ onNavigate }) {
   const pendingFilesMapRef = useRef(new Map());
   const activeMenuMsgIdRef = useRef(activeMenuMsgId);
   activeMenuMsgIdRef.current = activeMenuMsgId;
-  const openMessagesBtnRef = useRef(null);
   const chatDrawerPanelRef = useRef(null);
   const wasChatDrawerOpenRef = useRef(isChatDrawerOpen);
 
@@ -3293,7 +3289,6 @@ export default function ChatDrawer({ onNavigate }) {
   const countSelling = hasListedItems ? regularConversations.filter((c) => isListerOfConv(c)).length : 0;
   const countBuying = regularConversations.filter((c) => !isListerOfConv(c)).length;
   const countSpam = spamConversations.length;
-  const unreadCount = (unreadUsersCount !== undefined ? unreadUsersCount : unreadConversationsCount) || 0;
 
   // Auto-switch away from spam tab when spam list becomes empty
   useEffect(() => {
@@ -3973,38 +3968,6 @@ export default function ChatDrawer({ onNavigate }) {
 
   return (
     <>
-      {/* FLOATING CHAT BUTTON */}
-      <button
-        ref={openMessagesBtnRef}
-        type="button"
-        onClick={toggleChatDrawer}
-        aria-label="Open messages"
-        className={`${isAppView ? 'hidden' : 'hidden md:flex'} fixed bottom-6 right-6 z-40 items-center justify-center w-12 h-12 sm:w-14 sm:h-14 bg-[#0f110d] text-white border border-[#70D100]/60 rounded-full shadow-2xl hover:border-[#70D100] hover:scale-105 hover:shadow-[0_0_25px_rgba(112,209,0,0.35)] transition-all duration-300 ease-out cursor-pointer group`}
-      >
-        <div className="relative flex items-center justify-center">
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="text-[#70D100] -rotate-12 group-hover:rotate-0 group-hover:scale-110 transition-all duration-300"
-          >
-            <path d="M22 2L11 13" />
-            <path d="M22 2L15 22L11 13L2 9L22 2Z" />
-          </svg>
-
-          {unreadCount > 0 && (
-            <span className="absolute -top-3 -right-3 min-w-[20px] h-5 px-1.5 flex items-center justify-center text-[10px] font-bold font-mono text-black bg-[#70D100] rounded-full border-2 border-[#0f110d] shadow-lg">
-              {unreadCount > 99 ? '99+' : unreadCount}
-            </span>
-          )}
-        </div>
-      </button>
-
       {/* SUBTLE BACKDROP OVERLAY */}
       {isChatDrawerOpen && (
         <div

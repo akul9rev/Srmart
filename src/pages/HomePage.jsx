@@ -120,11 +120,16 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   const [manualSpotlightBatch, setManualSpotlightBatch] = useState(0);
 
   useEffect(() => {
-    const id = setInterval(() => {
-      const nextTick = Math.floor(Date.now() / 300_000);
-      setSpotlightTick((prev) => (prev === nextTick ? prev : nextTick));
-    }, 30_000);
-    return () => clearInterval(id);
+    let timer;
+    const schedule = () => {
+      clearTimeout(timer);
+      if (document.visibilityState !== 'visible') return;
+      setSpotlightTick(Math.floor(Date.now() / 300_000));
+      timer = setTimeout(schedule, 300_000 - (Date.now() % 300_000) + 50);
+    };
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', schedule); };
   }, []);
 
   const rotationKey = `${spotlightTick}_${manualSpotlightBatch}`;

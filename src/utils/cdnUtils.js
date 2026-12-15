@@ -30,7 +30,7 @@ export function getOptimizedImageUrl(url) {
       parsed.hostname.endsWith('.srmart.pages.dev') ||
       parsed.hostname === 'parsewave.ai' ||
       parsed.hostname.endsWith('.parsewave.ai');
-    if (isProxyableHost && (parsed.pathname.includes('/storage/v1/object/public/') || parsed.pathname.includes('/storage/v1/render/image/public/'))) {
+    if (isProxyableHost && (parsed.pathname.startsWith('/storage/v1/object/public/listing-images/') || parsed.pathname.startsWith('/storage/v1/render/image/public/listing-images/'))) {
       const cleanCdn = cdnBase.replace(/\/+$/, '');
       const isRenderPath = parsed.pathname.includes('/storage/v1/render/image/public/');
       let cleanSearch = '';
@@ -49,4 +49,20 @@ export function getOptimizedImageUrl(url) {
   } catch (e) {}
 
   return url;
+}
+
+
+// Supabase image transformations are not available on every plan. Only opt in
+// when explicitly configured; free-tier deployments keep the original WebP URL.
+export function getResponsiveListingSources(url) {
+  if (import.meta.env?.VITE_ENABLE_IMAGE_TRANSFORMS !== 'true' || typeof url !== 'string') return undefined;
+  try {
+    const parsed = new URL(url);
+    if (!parsed.pathname.startsWith('/storage/v1/object/public/listing-images/')) return undefined;
+    parsed.pathname = parsed.pathname.replace('/object/public/', '/render/image/public/');
+    return [200, 400, 600, 800].map(width => {
+      parsed.search = new URLSearchParams({ width: String(width), quality: '75', resize: 'contain' }).toString();
+      return `${parsed.href} ${width}w`;
+    }).join(', ');
+  } catch { return undefined; }
 }

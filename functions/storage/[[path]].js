@@ -98,7 +98,7 @@ export async function onRequest(context) {
   // Fetch from Supabase Storage origin
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
     let originResponse;
     try {
       originResponse = await fetch(targetUrl, {
@@ -113,6 +113,13 @@ export async function onRequest(context) {
     }
 
     if (!originResponse.ok) {
+      if (isRenderPath || originResponse.status === 429 || originResponse.status >= 500) {
+        originResponse.body?.cancel?.().catch(() => {});
+        const fallback = isRenderPath
+          ? `${url.origin}${normalizedPathname.replace('/render/image/public/', '/object/public/')}`
+          : targetUrl;
+        return new Response(null, { status: 302, headers: { Location: fallback, 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
+      }
       const errHeaders = new Headers(originResponse.headers);
       errHeaders.set('Access-Control-Allow-Origin', '*');
       return new Response(originResponse.body, {
@@ -156,7 +163,8 @@ export async function onRequest(context) {
     return new Response(null, {
       status: 302,
       headers: {
-        Location: targetUrl,
+        Location: isRenderPath ? `${url.origin}${normalizedPathname.replace('/render/image/public/', '/object/public/')}` : targetUrl,
+        'Cache-Control': 'no-store',
         'Access-Control-Allow-Origin': '*',
       },
     });
