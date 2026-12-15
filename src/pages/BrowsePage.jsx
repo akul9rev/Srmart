@@ -17,6 +17,7 @@ function areItemsIdentical(a, b) {
     a.status === b.status &&
     a.image === b.image &&
     a.coverImage === b.coverImage &&
+    a.cardThumbnail === b.cardThumbnail &&
     a.cover_image_url === b.cover_image_url &&
     imgA === imgB &&
     a.specifications?.coverImage === b.specifications?.coverImage &&
@@ -506,7 +507,10 @@ export default function BrowsePage({ onNavigate }) {
     ? Math.max(totalListingsCount || 0, browseProducts.length)
     : browseProducts.length;
 
-  const canLoadMore = Boolean(visibleProducts.length < browseProducts.length || hasMoreListings);
+  const availableLocalCount = useMemo(() => new Set((products || []).filter(p => p?.id && !p.isDeleted && String(p.status || 'available').toLowerCase() === 'available').map(p => String(p.id))).size, [products]);
+  const entireCatalogLoaded = totalListingsCount > 0 && availableLocalCount >= totalListingsCount;
+  const canFetchMore = hasMoreListings && !entireCatalogLoaded;
+  const canLoadMore = Boolean(visibleProducts.length < browseProducts.length || canFetchMore);
 
   const pendingPaginationAppendRef = useRef(false);
 
@@ -521,7 +525,7 @@ export default function BrowsePage({ onNavigate }) {
       return;
     }
     const nextVisible = visibleCount + PAGE_SIZE;
-    if (hasMoreListings && (browseProducts.length < nextVisible || browseProducts.length - nextVisible < PAGE_SIZE)) {
+    if (canFetchMore && (browseProducts.length < nextVisible || browseProducts.length - nextVisible < PAGE_SIZE)) {
       pendingPaginationAppendRef.current = true;
       try {
         const ok = await loadMoreListings();
@@ -1001,7 +1005,7 @@ export default function BrowsePage({ onNavigate }) {
                     ownerProfile={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId)) ? currentUser : null}
                     onToggleSave={toggleSaveProduct}
                     onOpenProfile={openUserProfileModal}
-                    priority={index < 6}
+                    priority={index < 2}
                     onNavigate={handleNav}
                   />
                 ))}

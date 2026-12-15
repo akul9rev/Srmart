@@ -383,6 +383,7 @@ export const listingService = {
             created_at,
             updated_at,
             brokerage:specifications->>brokerage,
+            card_thumbnail:specifications->coverViewImages->>cardThumbnail,
             peopleCount:specifications->>peopleCount,
             brand:specifications->>brand,
             isBundle:specifications->>isBundle,
@@ -502,6 +503,7 @@ export const listingService = {
           created_at,
           updated_at,
           brokerage:specifications->>brokerage,
+            card_thumbnail:specifications->coverViewImages->>cardThumbnail,
           peopleCount:specifications->>peopleCount,
           brand:specifications->>brand,
           isBundle:specifications->>isBundle,
@@ -767,6 +769,7 @@ export const listingService = {
             user_edited:specifications->>user_edited,
             user_edited_at:specifications->>user_edited_at,
             brokerage:specifications->>brokerage,
+            card_thumbnail:specifications->coverViewImages->>cardThumbnail,
             peopleCount:specifications->>peopleCount,
             brand:specifications->>brand,
             isBundle:specifications->>isBundle,
@@ -988,6 +991,7 @@ export const listingService = {
             status,
             cover_image_url,
             brokerage:specifications->>brokerage,
+            card_thumbnail:specifications->coverViewImages->>cardThumbnail,
             peopleCount:specifications->>peopleCount,
             brand:specifications->>brand,
             isBundle:specifications->>isBundle,
@@ -1200,6 +1204,30 @@ export const listingService = {
         }
       }
       throw err;
+    }
+  },
+
+  // Generate a separate small card-only image from the local cover; never download
+  // existing remote photos or pay for hosted image transformations.
+  async uploadCardThumbnail(userId, source, uploadCache) {
+    try {
+      let file = source;
+      if (typeof source === 'string' && /^(data:image\/|blob:)/i.test(source)) {
+        file = await (await fetch(source)).blob();
+      }
+      if (!(file instanceof Blob)) return null;
+      const thumb = await compressImage(file, 400, 0.8, 60000);
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(thumb);
+      });
+      const [url] = await this.uploadImages(userId, [dataUrl], uploadCache);
+      return url || null;
+    } catch (err) {
+      console.warn('Optional listing thumbnail unavailable:', err);
+      return null;
     }
   },
 
@@ -1485,6 +1513,12 @@ export const listingService = {
 
       const effectiveCoverCropUrl = uploadedCoverViewImages?.[0] || uploadedCoverViewImages?.['0'];
       const targetCoverUrl = effectiveCoverCropUrl || uploadedCoverUrl || (finalUrls && finalUrls[0]) || null;
+      const localCover = listingData.specifications?.coverViewImages?.[0] || targetCoverImage || sourceImages[0];
+      // Only associate the derivative with the actual uploaded canonical cover.
+      if (targetCoverUrl && localCover && this.normalizeStorageUrl(uploadCache.get(localCover) || '') === this.normalizeStorageUrl(targetCoverUrl)) {
+        const thumbnail = await this.uploadCardThumbnail(effectiveSellerId, localCover, uploadCache);
+        if (thumbnail) uploadedCoverViewImages = { ...uploadedCoverViewImages, cardThumbnail: thumbnail };
+      }
       if (targetCoverUrl || (originalUrls && originalUrls.length > 0) || uploadedCoverViewImages) {
         const updatePayload = {
           specifications: this.sanitizeSpecifications({
@@ -1678,6 +1712,18 @@ export const listingService = {
       dbPayload.cover_image_url = coverUrl;
       if (specs) specs.coverImage = coverUrl;
     }
+    const oldThumbnail = existingListing.specifications?.coverViewImages?.cardThumbnail;
+    if (specs && coverUrl) {
+      const sameCover = this.normalizeStorageUrl(coverUrl) === this.normalizeStorageUrl(existingListing.cover_image_url || '');
+      const localCover = updatedFields.specifications?.coverViewImages?.[0] || updatedFields.specifications?.coverImage || updatedFields.coverImage || updatedFields.images?.[0];
+      let thumbnail = sameCover ? oldThumbnail : null;
+      if (!thumbnail && localCover && this.normalizeStorageUrl(uploadCache.get(localCover) || '') === this.normalizeStorageUrl(coverUrl)) {
+        thumbnail = await this.uploadCardThumbnail(activeUser.id, localCover, uploadCache);
+      }
+      specs.coverViewImages = { ...specs.coverViewImages };
+      delete specs.coverViewImages.cardThumbnail;
+      if (thumbnail) specs.coverViewImages.cardThumbnail = thumbnail;
+    }
     if (!updatedFields.is_status_toggle_only) {
       dbPayload.updated_at = new Date().toISOString();
     }
@@ -1819,6 +1865,9 @@ export const listingService = {
       throw new Error(normalizeError(persistErr, 'listing').message);
     }
 
+    if (oldThumbnail && specs && coverUrl && oldThumbnail !== specs.coverViewImages?.cardThumbnail) {
+      deleteStorageFiles([oldThumbnail], 'listing-images').catch(() => {});
+    }
     this.invalidateListingCache(targetUuid);
     if (listingId && listingId !== targetUuid) this.invalidateListingCache(listingId);
     return this.getListingBySlug(targetUuid, true);
@@ -2383,6 +2432,8 @@ export const listingService = {
       short_description: row.short_description || (row.description ? (row.description.length > 100 ? row.description.substring(0, 100) + '...' : row.description) : ''),
       pickupLocation: row.pickup_location,
       negotiable: row.negotiable,
+      cardThumbnail: hasRealImages && listingService.isTrustedImageUrl(row.card_thumbnail || row.specifications?.coverViewImages?.cardThumbnail)
+        ? getOptimizedImageUrl(row.card_thumbnail || row.specifications?.coverViewImages?.cardThumbnail) : null,
       coverImage: optimizedCover,
       cover_image_url: optimizedCover,
       image: optimizedCover,

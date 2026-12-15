@@ -673,7 +673,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     <div className="min-h-screen bg-off-white font-supreme">
       {/* MOBILE APP HOME PAGE (Mobile Only) */}
       {!isDesktop && (
-      <section className="block md:hidden pt-safe-top pb-16 px-5 bg-off-white relative overflow-x-clip min-h-screen">
+      <section className="block md:hidden pt-safe-top pb-10 px-5 bg-off-white relative overflow-x-clip">
         {/* Background Matrix Pattern Header with precise 20% top fade */}
         <div 
           className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[520px] pointer-events-none opacity-50 z-0"
@@ -694,7 +694,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
         <div className="relative z-10">
           {/* Top App Bar: SRMART on left with white navbar pill, Profile avatar on right */}
-          <div className="flex items-center justify-between py-1 mb-14">
+          <div className="flex items-center justify-between py-1 mb-8">
             <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 bg-white/95 backdrop-blur-[16px] rounded-full border border-white/80 shadow-[0_10px_35px_rgba(0,0,0,0.08)]">
               <img
                 src="/images/logo-icon.png?v=restore-2"
@@ -901,7 +901,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                     ownerProfile={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId)) ? currentUser : null}
                     onToggleSave={toggleSaveProduct}
                     onOpenProfile={openUserProfileModal}
-                    priority={index < 6}
+                    priority={index < 2}
                     onNavigate={handleNav}
                     surface="home"
                   />
@@ -1011,7 +1011,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       </section>
 
       {/* MARKETPLACE PREVIEW SECTION (Desktop Only - locked) */}
-      <section ref={marketplaceRef} className="hidden md:block pt-2 md:pt-16 pb-14 sm:pb-20 lg:py-24 bg-off-white relative">
+      <section ref={marketplaceRef} className="hidden md:block pt-2 md:pt-10 pb-14 sm:pb-20 lg:py-16 bg-off-white relative">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="hidden md:block text-center mb-8 sm:mb-10">
             <h2 className="text-2xl sm:text-4xl md:text-5xl font-medium text-black mb-2 sm:mb-3">
@@ -1082,7 +1082,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                       ownerProfile={Boolean(currentUserId && String(product.seller_id || product.seller?.id) === String(currentUserId)) ? currentUser : null}
                       onToggleSave={toggleSaveProduct}
                       onOpenProfile={openUserProfileModal}
-                      priority={index < 6}
+                      priority={index < 3}
                       onNavigate={handleNav}
                       surface="home"
                     />

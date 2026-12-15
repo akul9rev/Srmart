@@ -54,13 +54,13 @@ function getLocalIsoDate(offsetDays = 0) {
 
 function formatDateLabel(isoOrText) {
   const clean = String(isoOrText || '').trim();
-  if (!clean) return 'Tomorrow';
+  if (!clean) return 'Choose date';
   if (clean === getLocalIsoDate(0)) return 'Today';
   if (clean === getLocalIsoDate(1)) return 'Tomorrow';
   const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (m) {
     const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   }
   return clean;
 }
@@ -192,7 +192,11 @@ export function ChatMeetupBubble({
         </div>
         <div className="flex items-center justify-between gap-3">
           <span className="text-white/50">Date</span>
-          <span>{datePart || meetup.meetup_time}</span>
+          <span>{/^\d{4}-\d{2}-\d{2}$/.test(datePart || '')
+            ? new Date(`${datePart}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+            : /^(today|tomorrow|yesterday)$/i.test(datePart || '')
+              ? `${datePart} (original invite; verify date)`
+              : datePart || 'Date unavailable'}</span>
         </div>
         {timePart && (
           <div className="flex items-center justify-between gap-3">
@@ -236,7 +240,7 @@ export function ChatMeetupBubble({
                 type="button"
                 disabled={saving}
                 onClick={handleCancel}
-                className="text-[11px] font-medium text-red-400/85 hover:text-red-300 cursor-pointer disabled:opacity-50"
+                className="min-h-[40px] px-3 text-xs font-medium text-red-400/85 hover:text-red-300 cursor-pointer disabled:opacity-50"
               >
                 {saving ? 'Cancelling…' : 'Cancel'}
               </button>
@@ -248,7 +252,7 @@ export function ChatMeetupBubble({
               type="button"
               disabled={saving}
               onClick={handleCancel}
-              className="text-[11px] font-medium text-white/60 hover:text-red-300 cursor-pointer disabled:opacity-50 ml-auto"
+              className="min-h-[40px] px-3 text-xs font-medium text-white/60 hover:text-red-300 cursor-pointer disabled:opacity-50 ml-auto"
             >
               {saving ? 'Cancelling…' : 'Cancel meetup'}
             </button>
@@ -375,10 +379,10 @@ export function ChatMeetupModal({
       showToast?.('Send your first message before arranging a meetup.');
       return;
     }
-    const cleanDate = formatDateLabel(dateInput);
+    const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(dateInput) ? dateInput : '';
     const cleanTime = formatTime12h(timeInput);
     const cleanSpot = spotInput.trim();
-    if (!cleanDate || !cleanTime || !cleanSpot) {
+    if (!cleanDate || cleanDate < getLocalIsoDate(0) || !cleanTime || !cleanSpot) {
       showToast?.('Please fill in date, time, and location.');
       return;
     }

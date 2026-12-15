@@ -134,7 +134,7 @@ function ProductCardComponent({
     product?.specifications?.cover_image ||
     product?.image;
 
-  const rawPrimary = product?.cover_image_url || product?.coverImage || rawCoverView || rawFallback;
+  const rawPrimary = (!previewOnly && product?.cardThumbnail) || product?.cover_image_url || product?.coverImage || rawCoverView || rawFallback;
   const resolvedPrimary = typeof rawPrimary === 'string' ? rawPrimary : (rawPrimary?.image_url || '/images/placeholder.svg');
   const resolvedFallbackCandidate = typeof rawFallback === 'string' ? rawFallback : (rawFallback?.image_url || '');
   const resolvedGalleryCandidate = typeof rawFirstGallery === 'string' ? rawFirstGallery : (rawFirstGallery?.image_url || '');
@@ -670,6 +670,7 @@ function areCardsEqual(prevProps, nextProps) {
     pA.cover_image_url === pB.cover_image_url &&
     imgA === imgB &&
     pA.specifications?.coverImage === pB.specifications?.coverImage &&
+    pA.cardThumbnail === pB.cardThumbnail &&
     (pA.specifications?.coverViewImages?.[0] || pA.specifications?.coverViewImages?.['0']) === (pB.specifications?.coverViewImages?.[0] || pB.specifications?.coverViewImages?.['0']) &&
     pA.short_description === pB.short_description &&
     pA.description === pB.description &&

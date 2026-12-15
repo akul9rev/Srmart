@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense, lazy, startTransition } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import Navbar from './components/Navbar';
 import ChatLauncher from './components/ChatLauncher';
 import MobileNav from './components/MobileNav';
@@ -728,9 +728,7 @@ export default function App() {
         } else {
           window.history.pushState({}, '', path);
         }
-        startTransition(() => {
-          setCurrentPath(path);
-        });
+        setCurrentPath(path);
         if (isTargetAuth || !isReturningToPreserved) {
           window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
           if (document.documentElement) document.documentElement.scrollTop = 0;
@@ -757,9 +755,7 @@ export default function App() {
       window.history.pushState({}, '', path);
     }
     window.dispatchEvent(new Event('srmart_route_change'));
-    startTransition(() => {
-      setCurrentPath(path);
-    });
+    setCurrentPath(path);
     if (isTargetAuth || !isReturningToPreserved) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       if (document.documentElement) document.documentElement.scrollTop = 0;

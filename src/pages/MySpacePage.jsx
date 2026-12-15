@@ -874,6 +874,18 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   }, [myListedItems, boostModalItem]);
 
   // Active items first sorted by recently listed, then Sold items sorted by recently sold
+  const [listingPage, setListingPage] = useState({ owner: null, count: 12 });
+  const myListingOwner = String(currentUser?.id || '');
+  let restoredListingCount = 12;
+  try {
+    if (sessionStorage.getItem('srmart_myspace_scroll_pos')) {
+      restoredListingCount = Math.max(12, Number(sessionStorage.getItem(`srmart_myspace_listing_count_${myListingOwner}`)) || 12);
+    }
+  } catch { }
+  const myVisibleCount = listingPage.owner === myListingOwner ? listingPage.count : restoredListingCount;
+  useEffect(() => {
+    setListingPage({ owner: myListingOwner, count: restoredListingCount });
+  }, [myListingOwner]);
   const sortedMyListings = useMemo(() => {
     return myListedItems.slice().sort((a, b) => {
       const aSold = checkIsSold(a);
@@ -1609,7 +1621,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
               </div>
 
               {sortedMyListings.length > 0 ? (
-                sortedMyListings.map((item, itemIndex) => {
+                sortedMyListings.slice(0, myVisibleCount).map((item, itemIndex) => {
                   const isItemSold = checkIsSold(item);
                   const isItemPastGrace = isPastGracePeriod(item);
                   const isFirstSoldItem = isItemSold && (
@@ -1657,6 +1669,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                   ? '/images/placeholder.svg'
                                   : (() => {
                                     const raw =
+                                      item.cardThumbnail ||
                                       item.specifications?.coverViewImages?.[0] ||
                                       item.specifications?.coverViewImages?.['0'] ||
                                       item.cover_image_url ||
@@ -1669,6 +1682,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                   })()
                               }
                               alt={item.title}
+                              loading="lazy" decoding="async"
                               onError={(e) => {
                                 const fallbackRaw = item.cover_image_url || item.coverImage || item.specifications?.coverImage || (item.images && item.images[0]);
                                 const fallbackUrl = fallbackRaw ? getOptimizedImageUrl(typeof fallbackRaw === 'string' ? fallbackRaw : fallbackRaw.image_url) : null;
@@ -1871,6 +1885,15 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                     </button>
                   </div>
                 </div>
+              )}
+              {sortedMyListings.length > myVisibleCount && (
+                <button type="button" onClick={() => {
+                  const count = myVisibleCount + 12;
+                  setListingPage({ owner: myListingOwner, count });
+                  try { sessionStorage.setItem(`srmart_myspace_listing_count_${myListingOwner}`, String(count)); } catch { }
+                }} className="w-full py-3 rounded-xl border border-black/15 text-sm font-bold text-black hover:border-[#70D100]">
+                  Load more listings ({sortedMyListings.length - myVisibleCount} remaining)
+                </button>
               )}
             </div>
           )}

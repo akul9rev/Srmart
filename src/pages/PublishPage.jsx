@@ -580,7 +580,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       const cleanCoverViews = {};
       if (found.specifications?.coverViewImages && typeof found.specifications.coverViewImages === 'object') {
         Object.entries(found.specifications.coverViewImages).forEach(([k, v]) => {
-          if (v && typeof v === 'string' && !v.includes('placeholder')) {
+          if (/^\d+$/.test(k) && v && typeof v === 'string' && !v.includes('placeholder')) {
             cleanCoverViews[k] = v;
           }
         });
@@ -2519,7 +2519,12 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   <div className="bg-[#171914] p-2.5 lg:p-3 rounded-xl border border-white/10">
                     <span className="text-[10px] lg:text-xs text-white/40 block uppercase tracking-wider lg:normal-case lg:tracking-normal">Listed Date</span>
                     <span className="font-medium lg:font-semibold text-xs sm:text-sm text-white block mt-0.5">
-                      Today (Preview)
+                      {editId && editingItem
+                        ? (() => {
+                          const date = new Date(editingItem.created_at || editingItem.createdAt || '');
+                          return Number.isNaN(date.getTime()) ? (editingItem.listedDate || editingItem.date || 'Original listed date') : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+                        })()
+                        : 'Today (Preview)'}
                     </span>
                   </div>
                 </div>

@@ -4,7 +4,7 @@
  * Caches marketplace feeds at Cloudflare Edge nodes (Chennai/Mumbai) with 0 PostgREST bytes billed to Supabase
  */
 const BASE_SELECT_FIELDS =
-  'id,seller_id,slug,title,price,category,condition,short_description,pickup_location,negotiable,status,sold_at,auto_delete_at,cover_image_url,created_at,updated_at,brokerage:specifications->>brokerage,peopleCount:specifications->>peopleCount,brand:specifications->>brand,isBundle:specifications->>isBundle,bundleItems:specifications->bundleItems,canSplitBundle:specifications->>canSplitBundle,user_edited:specifications->>user_edited,user_edited_at:specifications->>user_edited_at,seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
+  'id,seller_id,slug,title,price,category,condition,short_description,pickup_location,negotiable,status,sold_at,auto_delete_at,cover_image_url,created_at,updated_at,brokerage:specifications->>brokerage,card_thumbnail:specifications->coverViewImages->>cardThumbnail,peopleCount:specifications->>peopleCount,brand:specifications->>brand,isBundle:specifications->>isBundle,bundleItems:specifications->bundleItems,canSplitBundle:specifications->>canSplitBundle,user_edited:specifications->>user_edited,user_edited_at:specifications->>user_edited_at,seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
 
 export async function onRequest(context) {
   const { request, env } = context;

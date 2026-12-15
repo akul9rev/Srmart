@@ -7866,6 +7866,7 @@ export function MarketplaceProvider({ children }) {
       ? curProducts.filter((p) => p && !p.isDeleted && String(p.status || 'available').toLowerCase() === 'available').length
       : 0;
     if (curTotal > 0 && curTotal <= 100 && curAvailCount >= curTotal) {
+      setHasMoreListings(false);
       return;
     }
 
@@ -7912,6 +7913,7 @@ export function MarketplaceProvider({ children }) {
       ? curProducts.filter((p) => p && !p.isDeleted && String(p.status || 'available').toLowerCase() === 'available').length
       : 0;
     if (curTotal > 0 && curTotal <= 100 && curAvailCount >= curTotal) {
+      setHasMoreListings(false);
       setIsDeepSearching(false);
       setBrowseActionError(null);
       return;
@@ -8010,6 +8012,7 @@ export function MarketplaceProvider({ children }) {
         curAvailCount >= curTotal;
 
       if (isEntireCatalogInMemory) {
+        setHasMoreListings(false);
         setBrowseActionError(null);
         return;
       }
@@ -8226,6 +8229,13 @@ export function MarketplaceProvider({ children }) {
         getProductBySlug,
         activeChatProduct,
         setActiveChatProduct,
+        refreshChatInbox: async () => {
+          const id = currentUserRef.current?.id;
+          if (!id) return;
+          chatService.invalidateConversationsCache(id);
+          const fresh = await chatService.getConversations(id, true);
+          if (String(currentUserRef.current?.id) === String(id) && Array.isArray(fresh)) mergeConversations(fresh);
+        },
         isChatDrawerOpen,
         setIsChatDrawerOpen,
         toggleChatDrawer,

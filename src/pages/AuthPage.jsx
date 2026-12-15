@@ -1932,7 +1932,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
           {/* Overflow Container for Horizontal Sliding Pages */}
           <div className="overflow-hidden w-full">
             <div 
-              className={`flex w-[200%] transition-transform duration-300 ease-out will-change-transform transform-gpu ${
+              className={`flex w-[200%] transform-gpu ${
                 isRegister ? '-translate-x-1/2' : 'translate-x-0'
               }`}
             >

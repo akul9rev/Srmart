@@ -143,6 +143,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     openUserProfileModal,
     isListingReported,
     openAuthModal,
+    refreshChatInbox,
   } = useMarketplace();
 
   const handleNav = (path) => {
@@ -383,7 +384,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     }
   };
 
-  const handleReloadChat = () => {
+  const handleReloadChat = async () => {
+    if (isReloading) return;
+    if (sendQueueRef.current.length || isProcessingQueueRef.current) {
+      showToast('Please wait for your pending messages to finish sending.');
+      return;
+    }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       showToast("You're offline. Connect to Wi-Fi or mobile data to reload chat.");
       return;
@@ -413,7 +419,14 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         sessionStorage.setItem('srmart_active_chat_product', JSON.stringify(activeChatProduct));
       }
     } catch { }
-    window.location.reload();
+    try {
+      if (currentConvId) setMessagesRetryTick(t => t + 1);
+      await refreshChatInbox?.();
+    } catch (err) {
+      showToast('Could not refresh chat. Please try again.');
+    } finally {
+      setIsReloading(false);
+    }
   };
 
   const handleTouchStart = (e) => {
@@ -607,7 +620,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     setIsMeetupModalOpen(false);
     setShowAttachMenu(false);
 
-    if (!isSupabaseConfigured || !validId || !currentUser?.id) {
+    if (!isSupabaseConfigured || !validId || !currentUser?.id || !isChatDrawerOpen) {
       setActiveMeetup(null);
       return undefined;
     }
@@ -619,15 +632,20 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       }
     });
 
+    let meetupRealtimeHealthy = false;
+    let meetupPollPending = false;
+    let lastMeetupPoll = Date.now();
     const meetupPoll = setInterval(() => {
       if (
-        meetupCancelled ||
+        meetupCancelled || meetupPollPending || (meetupRealtimeHealthy && Date.now() - lastMeetupPoll < 60000) ||
         !isChatDrawerOpen ||
         (typeof document !== 'undefined' && document.visibilityState !== 'visible') ||
         (typeof navigator !== 'undefined' && navigator.onLine === false)
       ) {
         return;
       }
+      meetupPollPending = true;
+      lastMeetupPoll = Date.now();
       featureService.getMeetupForConversation(validId).then((row) => {
         if (meetupCancelled || String(currentConvIdRef.current || '') !== validId) return;
         setActiveMeetup((prev) => {
@@ -644,7 +662,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           }
           return row || null;
         });
-      }).catch(() => { });
+      }).catch(() => { }).finally(() => { meetupPollPending = false; });
     }, 4000);
 
     const channel = supabase
@@ -677,7 +695,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           }
         }
       )
-      .subscribe();
+      .subscribe(status => { meetupRealtimeHealthy = status === 'SUBSCRIBED'; });
 
     return () => {
       meetupCancelled = true;
@@ -1954,6 +1972,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       }
 
       // 3. Subscribe to Realtime incoming, deleted & updated messages
+      let messageRealtimeHealthy = false;
       const unsubscribe = chatService.subscribeToMessages(
         currentConvId,
         (newMsgRow) => {
@@ -2148,13 +2167,15 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
               )
             );
           }
-        }
+        },
+        healthy => { messageRealtimeHealthy = healthy; }
       );
 
       // 4. Fallback polling while viewing this conversation to guarantee live message sync (for DB UUIDs)
       // Pauses completely when tab is hidden/minimized or student is idle (no mouse/key/touch activity)
       let pollInterval = null;
       let lastActivityTime = Date.now();
+      let lastReconcile = Date.now();
       const markActive = () => { lastActivityTime = Date.now(); };
       if (typeof window !== 'undefined') {
         window.addEventListener('mousemove', markActive, { passive: true });
@@ -2173,6 +2194,10 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           ) {
             return;
           }
+          // The service already supplies lightweight delta polling. Reconcile the full
+          // newest window occasionally, with a longer interval while realtime is healthy.
+          if (Date.now() - lastActivityTime > 120000 || Date.now() - lastReconcile < (messageRealtimeHealthy ? 120000 : 60000)) return;
+          lastReconcile = Date.now();
           // Pause background polling while messages are actively sending to prevent race condition wipes
           if (sendQueueRef.current.length > 0 || isProcessingQueueRef.current) {
             return;
@@ -2250,7 +2275,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
               })
               .catch(() => { });
           }
-        }, 8000);
+        }, 15000);
       }
 
       return () => {
@@ -4017,8 +4042,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           <div className="w-12 h-1.5 bg-white/25 rounded-full" />
         </div>
 
-        {!currentUser ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-5 my-auto">
+        {isChatDrawerOpen && (!currentUser ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-5 my-auto relative">
+            <button type="button" onClick={handleClose} aria-label="Close messages" className="absolute top-2 right-3 w-11 h-11 flex items-center justify-center rounded-full text-white/70 hover:bg-white/10">✕</button>
             <div className="w-16 h-16 rounded-full bg-[#70D100]/20 border border-[#70D100]/50 text-[#70D100] flex items-center justify-center text-2xl shadow-[0_0_25px_rgba(112,209,0,0.25)]">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
@@ -4054,7 +4080,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   <button
                     type="button"
                     onClick={handleBackToConversations}
-                    className="text-white/70 hover:text-white transition-colors cursor-pointer text-lg font-bold p-1.5 touch-manipulation flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-95 shrink-0"
+                    className="text-white/70 hover:text-white transition-colors cursor-pointer text-lg font-bold min-w-[40px] min-h-[40px] p-1.5 touch-manipulation flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-95 shrink-0"
                     aria-label="Back to conversations"
                     title="Back to conversations"
                   >
@@ -4138,7 +4164,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                       setNotifPrefs(res.prefs);
                       showToast(res.muted ? 'Conversation muted' : 'Notifications unmuted');
                     }}
-                    className={`p-2 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
+                    className={`p-2 min-w-[40px] min-h-[40px] rounded-full transition-colors cursor-pointer flex-shrink-0 ${
                       isConversationMuted(currentConv.id, notifPrefs)
                         ? 'text-amber-400 bg-amber-400/15 hover:bg-amber-400/25'
                         : 'text-white/50 hover:text-white hover:bg-white/10'
@@ -4166,7 +4192,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   <button
                     type="button"
                     onClick={() => setShowNotifSettings((prev) => !prev)}
-                    className={`p-2 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
+                    className={`p-2 min-w-[40px] min-h-[40px] rounded-full transition-colors cursor-pointer flex-shrink-0 ${
                       showNotifSettings || notifPrefs.quietHoursEnabled || notifPrefs.hidePreviewOnLockScreen
                         ? 'text-[#70D100] bg-[#70D100]/15 hover:bg-[#70D100]/25'
                         : 'text-white/50 hover:text-white hover:bg-white/10'
@@ -4184,7 +4210,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   <button
                     type="button"
                     onClick={() => setConfirmSpamConvId(currentConv.id)}
-                    className="p-2 rounded-full text-white/50 hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
+                    className="p-2 min-w-[40px] min-h-[40px] rounded-full text-white/50 hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
                     title="Mark chat as Spam"
                     aria-label="Mark as Spam"
                   >
@@ -4201,7 +4227,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   aria-label="Reload chat"
                   title="Reload chat"
                   disabled={isReloading}
-                  className="p-2 rounded-full text-white/50 hover:text-[#70D100] hover:bg-white/10 active:scale-95 transition-all cursor-pointer flex-shrink-0"
+                  className="p-2 min-w-[40px] min-h-[40px] rounded-full text-white/50 hover:text-[#70D100] hover:bg-white/10 active:scale-95 transition-all cursor-pointer flex-shrink-0"
                 >
                   <svg
                     width="15"
@@ -4220,7 +4246,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                 <button
                   onClick={handleClose}
                   aria-label="Close messages"
-                  className="text-white/60 hover:text-white p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors cursor-pointer text-base font-bold"
+                  className="text-white/60 hover:text-white p-2 min-w-[40px] min-h-[40px] rounded-full bg-white/5 hover:bg-white/10 transition-colors cursor-pointer text-base font-bold"
                 >
                   ✕
                 </button>
@@ -4757,11 +4783,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                           }
 
                           try {
+                            const unsentIds = chatService.getUnsentMessageIds();
                             const rawVisible = activeMessages.filter(
                               (m) =>
                                 m &&
                                 !deletedMsgIdsRef.current.has(String(m.id)) &&
-                                !chatService.getUnsentMessageIds().has(String(m.id)) &&
+                                !unsentIds.has(String(m.id)) &&
                                 m.text !== '[UNSENT]' &&
                                 !m.text?.startsWith?.('[UNSENT]')
                             );
@@ -5067,7 +5094,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                                                     e.target.src = '/images/placeholder.svg';
                                                   }}
                                                   className="w-full h-auto min-h-[140px] max-h-[220px] object-cover rounded-xl hover:opacity-95 transition-opacity block"
-                                                  loading="eager"
+                                                  loading={idx >= renderedMessages.length - 4 ? "eager" : "lazy"}
+                                                  decoding="async"
                                                 />
                                               </button>
                                             )}
@@ -5075,7 +5103,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                                             {/* Optional Caption Text */}
                                             {msg.text && (
                                               <div className="px-0.5 text-left font-normal break-words [overflow-wrap:break-word] [word-break:normal] whitespace-pre-wrap leading-relaxed select-text">
-                                                {msg.text}
+                                                {activeMeetup && typeof msg.text === 'string' && msg.text.startsWith('📍 Meetup proposed:')
+                                                  ? msg.text.replace('📍 Meetup proposed:', '📍 Previous meetup proposal:')
+                                                  : msg.text}
                                               </div>
                                             )}
                                           </div>
@@ -6214,9 +6244,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
             )}
 
           </>
-        )}
+        ))}
 
-        {toastMessage && (
+        {isChatDrawerOpen && toastMessage && (
           <div
             role="alert"
             aria-live="assertive"

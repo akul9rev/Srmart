@@ -2902,7 +2902,7 @@ export const chatService = {
   /**
    * Subscribe to Supabase Realtime changes (INSERT, DELETE, UPDATE, BROADCAST) on messages for active conversation
    */
-  subscribeToMessages(conversationId, onNewMessage, onDeleteMessage, onUpdateMessage) {
+  subscribeToMessages(conversationId, onNewMessage, onDeleteMessage, onUpdateMessage, onSubscriptionStatus) {
     if (!isSupabaseConfigured || !conversationId) return () => { };
 
     this.ensureRealtimeAuth();
@@ -3137,12 +3137,13 @@ export const chatService = {
       const scheduleNext = () => {
         if (isClosed || isHiddenPause || !isPollingActive) return;
         // Near real-time responsiveness for active chat:
-        // - If Realtime WebSocket is subscribed, keep a lightweight 5s delta safety-net poll
+        // - If Realtime WebSocket is subscribed, keep a lightweight 60s delta safety-net poll
         // - If Realtime is down/connecting, poll every 2s -> 4s -> 8s
         const delay = isRealtimeSubscribed
-          ? 5000
+          ? 60000
           : (idleCycles < 20 ? 2000 : (idleCycles < 60 ? 4000 : 8000));
         pollTimeout = setTimeout(async () => {
+          pollTimeout = null;
           if (isClosed || isHiddenPause || !isPollingActive) return;
           await runPoll();
           scheduleNext();
@@ -3156,6 +3157,8 @@ export const chatService = {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
         isHiddenPause = true;
+        isRealtimeSubscribed = false;
+        onSubscriptionStatus?.(false);
         if (reconnectTimeout) {
           clearTimeout(reconnectTimeout);
           reconnectTimeout = null;
@@ -3188,8 +3191,17 @@ export const chatService = {
           if (isClosed || isHiddenPause || activeCh !== channel) return;
           if (status === 'SUBSCRIBED') {
             isRealtimeSubscribed = true;
+            onSubscriptionStatus?.(true);
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             isRealtimeSubscribed = false;
+            onSubscriptionStatus?.(false);
+            // Do not leave an offline chat waiting on the healthy 60-second timer.
+            if (pollTimeout) {
+              clearTimeout(pollTimeout);
+              pollTimeout = null;
+              isPollingActive = false;
+            }
+            idleCycles = 0;
             if (import.meta.env.DEV) {
               console.debug(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
             }
