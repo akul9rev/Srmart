@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { unreadCountAfterMessage, shouldFollowChatAppend, unreadAnchorFromMessages, applyIncomingReadBoundary } from '../src/utils/chatUnread.js';
+import { unreadCountAfterMessage, shouldFollowChatAppend, unreadAnchorFromMessages, applyIncomingReadBoundary, isUnreadMarkerVisible, startUnreadBannerDismissal } from '../src/utils/chatUnread.js';
 
 const count = options => unreadCountAfterMessage({ currentCount: 0, localUnreadCount: 1, ...options });
 const follow = options => shouldFollowChatAppend({ sameThread: true, previousCount: 4, nextCount: 5, isOpen: true, switching: false, isMine: false, wasAtBottom: true, userScrolled: false, ...options });
@@ -45,4 +45,73 @@ test('incoming message cannot jump a reader away from older history', () => asse
 test('sending own message intentionally follows latest; changing chats does not', () => {
   assert.equal(follow({ isMine: true, wasAtBottom: false, userScrolled: true }), true);
   assert.equal(follow({ sameThread: false }), false);
+});
+
+
+function bannerClock() {
+  let now = 0;
+  let id = 0;
+  const pending = new Map();
+  const events = [];
+  const timer = startUnreadBannerDismissal({
+    onFade: () => events.push('fade'),
+    onDismiss: () => events.push('dismiss'),
+    onReset: () => events.push('reset'),
+    schedule: (fn, delay) => { pending.set(++id, { fn, at: now + delay }); return id; },
+    unschedule: (key) => pending.delete(key),
+  });
+  const advance = (ms) => {
+    const end = now + ms;
+    while (true) {
+      const next = [...pending.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next || next[1].at > end) break;
+      now = next[1].at;
+      pending.delete(next[0]);
+      next[1].fn();
+    }
+    now = end;
+  };
+  return { timer, advance, events };
+}
+
+test('unread divider needs meaningful viewport visibility', () => {
+  const root = { top: 100, bottom: 400 };
+  assert.equal(isUnreadMarkerVisible(root, { top: 380, bottom: 400 }), true);
+  assert.equal(isUnreadMarkerVisible(root, { top: 390, bottom: 420 }), false);
+  assert.equal(isUnreadMarkerVisible(root, { top: 60, bottom: 99 }), false);
+  assert.equal(isUnreadMarkerVisible(root, { top: 90, bottom: 120 }), true);
+});
+test('viewed marker remains for six seconds, then fades and dismisses', () => {
+  const { timer, advance, events } = bannerClock();
+  advance(30000);
+  assert.deepEqual(events, []);
+  timer.setVisible(true);
+  advance(5999);
+  assert.deepEqual(events, []);
+  timer.setVisible(true); // unrelated visibility event must not restart
+  advance(1);
+  assert.deepEqual(events, ['fade']);
+  advance(219);
+  assert.deepEqual(events, ['fade']);
+  advance(1);
+  assert.deepEqual(events, ['fade', 'dismiss']);
+});
+test('hidden tab resets the countdown, including during fade', () => {
+  const { timer, advance, events } = bannerClock();
+  timer.setVisible(true);
+  advance(6000);
+  timer.setVisible(false);
+  advance(30000);
+  assert.deepEqual(events, ['fade', 'reset']);
+  timer.setVisible(true);
+  advance(6220);
+  assert.deepEqual(events, ['fade', 'reset', 'fade', 'dismiss']);
+});
+test('cancelled timer cannot dismiss a newer marker or conversation', () => {
+  const { timer, advance, events } = bannerClock();
+  timer.setVisible(true);
+  advance(6000);
+  timer.cancel();
+  advance(30000);
+  assert.deepEqual(events, ['fade']);
 });

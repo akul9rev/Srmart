@@ -1,4 +1,4 @@
-import { shouldFollowChatAppend, unreadAnchorFromMessages, applyIncomingReadBoundary } from '../utils/chatUnread';
+import { shouldFollowChatAppend, unreadAnchorFromMessages, applyIncomingReadBoundary, startUnreadBannerDismissal, isUnreadMarkerVisible } from '../utils/chatUnread';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
 import { chatService } from '../services/chatService';
@@ -198,6 +198,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const [messagesRetryTick, setMessagesRetryTick] = useState(0);
   const [newMessagesDividerId, setNewMessagesDividerId] = useState(null);
   const [isBannerViewed, setIsBannerViewed] = useState(false);
+  const [fadingDividerId, setFadingDividerId] = useState(null);
+  const dividerRemovalAnchorRef = useRef(null);
   const unreadSessionRef = useRef({ convId: null, isUnread: false, unreadCount: 0 });
   const isProgrammaticScrollRef = useRef(false);
   const bannerViewedRef = useRef(false);
@@ -247,28 +249,34 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     }
   }, [currentUser?.id]);
 
-  // Keep the unread marker for this conversation session. Receipts can update
-  // immediately without collapsing the marker or jumping the message viewport.
+  // Start the dismissal clock only after the divider is actually visible.
   useEffect(() => {
     if (!newMessagesDividerId) {
       bannerViewedRef.current = false;
       setIsBannerViewed(false);
       return;
     }
-    if (!isChatDrawerOpen || typeof IntersectionObserver === 'undefined') return;
+    if (!isChatDrawerOpen || isBannerViewed) return;
     const root = messagesContainerRef.current;
     const marker = root?.querySelector('#first-unread-marker');
     if (!root || !marker) return;
-    const observer = new IntersectionObserver(entries => {
-      if (document.visibilityState === 'visible' && entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= 0.6)) {
-        bannerViewedRef.current = true;
-        setIsBannerViewed(true);
-        observer.disconnect();
-      }
-    }, { root, threshold: 0.6 });
-    observer.observe(marker);
-    return () => observer.disconnect();
-  }, [newMessagesDividerId, isChatDrawerOpen, activeMessages.length]);
+    const markViewed = () => {
+      if (document.visibilityState !== 'visible' ||
+          String(dividerIdRef.current) !== String(newMessagesDividerId) ||
+          !isUnreadMarkerVisible(root.getBoundingClientRect(), marker.getBoundingClientRect())) return;
+      bannerViewedRef.current = true;
+      setIsBannerViewed(true);
+    };
+    const observer = typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver(markViewed, { root, threshold: 0.6 }) : null;
+    observer?.observe(marker);
+    document.addEventListener('visibilitychange', markViewed);
+    markViewed();
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', markViewed);
+    };
+  }, [newMessagesDividerId, isChatDrawerOpen, isBannerViewed, activeMessages.length]);
 
   const anchorIncomingUnread = (messageId) => {
     if (!messageId) return;
@@ -611,6 +619,61 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const currentConvId = activeConversationId || (activeChatProduct && !isOwnActiveProduct ? `draft-${activeChatProduct.id}` : null);
   const currentConvIdRef = useRef(currentConvId);
   currentConvIdRef.current = currentConvId;
+
+  // Read receipts are independent of the visual divider. A new marker or
+  // conversation cancels the old timer, and hidden tabs do not consume it.
+  useEffect(() => {
+    setFadingDividerId(null);
+    if (!newMessagesDividerId || !isBannerViewed || !isChatDrawerOpen || !currentConvId) return;
+    const dividerId = String(newMessagesDividerId);
+    const convId = String(currentConvId);
+    const stillCurrent = () => String(dividerIdRef.current) === dividerId &&
+      String(currentConvIdRef.current) === convId && bannerViewedRef.current;
+    const timer = startUnreadBannerDismissal({
+      onFade: () => { if (stillCurrent()) setFadingDividerId(dividerId); },
+      onReset: () => setFadingDividerId(null),
+      onDismiss: () => {
+        if (!stillCurrent()) return;
+        const el = messagesContainerRef.current;
+        const marker = firstUnreadRef.current;
+        const anchor = marker?.nextElementSibling;
+        if (el && marker && anchor) {
+          dividerRemovalAnchorRef.current = {
+            convId, el, anchor,
+            top: anchor.getBoundingClientRect().top,
+            atBottom: el.scrollHeight - el.scrollTop - el.clientHeight < 40,
+            preserve: marker.getBoundingClientRect().top < el.getBoundingClientRect().bottom,
+          };
+        }
+        // Do not reconstruct or re-align a divider that has already been read.
+        unreadSessionRef.current = { convId, isUnread: false, unreadCount: 0 };
+        scrolledToUnreadRef.current = true;
+        reloadScrollTargetRef.current = { convId, state: null };
+        dividerIdRef.current = null;
+        setNewMessagesDividerId(null);
+      },
+    });
+    const syncVisibility = () => timer.setVisible(document.visibilityState === 'visible');
+    document.addEventListener('visibilitychange', syncVisibility);
+    syncVisibility();
+    return () => {
+      timer.cancel();
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
+  }, [currentConvId, newMessagesDividerId, isBannerViewed, isChatDrawerOpen]);
+
+  // Remove the divider without moving the reader's message viewport.
+  useLayoutEffect(() => {
+    const snapshot = dividerRemovalAnchorRef.current;
+    if (!snapshot) return;
+    dividerRemovalAnchorRef.current = null;
+    const { convId, el, anchor, top, atBottom, preserve } = snapshot;
+    if (newMessagesDividerId || String(currentConvId) !== convId ||
+        el !== messagesContainerRef.current || !anchor.isConnected) return;
+    if (atBottom) el.scrollTop = el.scrollHeight;
+    else if (preserve) el.scrollTop += anchor.getBoundingClientRect().top - top;
+  }, [currentConvId, newMessagesDividerId]);
+
   const currentConvRef = useRef(null);
   const convProductRef = useRef(null);
   const conversationsRef = useRef(conversations);
@@ -1597,12 +1660,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       setShowScrollBottomBtn(!isNearBottom);
     }
 
-    if (newMessagesDividerId && !isBannerViewed) {
+    if (newMessagesDividerId && !isBannerViewed && document.visibilityState === 'visible') {
       const target = firstUnreadRef.current || document.getElementById('first-unread-marker');
       if (target) {
         const containerRect = el.getBoundingClientRect();
         const targetRect = target.getBoundingClientRect();
-        if (targetRect.top >= containerRect.top - 24 && targetRect.top <= containerRect.bottom - 16) {
+        if (isUnreadMarkerVisible(containerRect, targetRect)) {
           bannerViewedRef.current = true;
           setIsBannerViewed(true);
         }
@@ -4051,7 +4114,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                           {displayInitial}
                         </div>
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                          <h3 className="font-bold text-sm sm:text-lg text-white group-hover/convuser:text-[#70D100] transition-colors truncate">
+                          <h3 title={displayName} className="font-bold text-sm sm:text-lg text-white group-hover/convuser:text-[#70D100] transition-colors truncate">
                             {displayName}
                           </h3>
                           {isSellerView && (
@@ -4086,7 +4149,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                       setNotifPrefs(res.prefs);
                       showToast(res.muted ? 'Conversation muted' : 'Notifications unmuted');
                     }}
-                    className={`p-2 min-w-[40px] min-h-[40px] rounded-full transition-colors cursor-pointer flex-shrink-0 ${
+                    className={`inline-flex items-center justify-center w-10 h-10 p-0 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
                       isConversationMuted(currentConv.id, notifPrefs)
                         ? 'text-amber-400 bg-amber-400/15 hover:bg-amber-400/25'
                         : 'text-white/50 hover:text-white hover:bg-white/10'
@@ -4114,7 +4177,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   <button
                     type="button"
                     onClick={() => setShowNotifSettings((prev) => !prev)}
-                    className={`p-2 min-w-[40px] min-h-[40px] rounded-full transition-colors cursor-pointer flex-shrink-0 ${
+                    className={`inline-flex items-center justify-center w-10 h-10 p-0 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
                       showNotifSettings || notifPrefs.quietHoursEnabled || notifPrefs.hidePreviewOnLockScreen
                         ? 'text-[#70D100] bg-[#70D100]/15 hover:bg-[#70D100]/25'
                         : 'text-white/50 hover:text-white hover:bg-white/10'
@@ -4132,7 +4195,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   <button
                     type="button"
                     onClick={() => setConfirmSpamConvId(currentConv.id)}
-                    className="p-2 min-w-[40px] min-h-[40px] rounded-full text-white/50 hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
+                    className="inline-flex items-center justify-center w-10 h-10 p-0 rounded-full text-white/50 hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
                     title="Mark chat as Spam"
                     aria-label="Mark as Spam"
                   >
@@ -4149,7 +4212,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   aria-label="Reload chat"
                   title="Reload chat"
                   disabled={isReloading}
-                  className="p-2 min-w-[40px] min-h-[40px] rounded-full text-white/50 hover:text-[#70D100] hover:bg-white/10 active:scale-95 transition-all cursor-pointer flex-shrink-0"
+                  className="inline-flex items-center justify-center w-10 h-10 p-0 rounded-full text-white/50 hover:text-[#70D100] hover:bg-white/10 active:scale-95 transition-all cursor-pointer flex-shrink-0"
                 >
                   <svg
                     width="15"
@@ -4168,7 +4231,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                 <button
                   onClick={handleClose}
                   aria-label="Close messages"
-                  className="text-white/60 hover:text-white p-2 min-w-[40px] min-h-[40px] rounded-full bg-white/5 hover:bg-white/10 transition-colors cursor-pointer text-base font-bold"
+                  className="text-white/60 hover:text-white inline-flex items-center justify-center w-10 h-10 p-0 rounded-full bg-white/5 hover:bg-white/10 transition-colors cursor-pointer text-base leading-none font-bold shrink-0"
                 >
                   ✕
                 </button>
@@ -4885,7 +4948,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                                     <div
                                       ref={firstUnreadRef}
                                       id="first-unread-marker"
-                                      className="flex items-center gap-2.5 my-3.5 px-1 select-none"
+                                      className={`flex items-center gap-2.5 my-3.5 px-1 select-none transition-opacity duration-200 motion-reduce:transition-none ${fadingDividerId === String(newMessagesDividerId) ? "opacity-0" : "opacity-100"}`}
                                     >
                                       <div className="flex-1 h-px bg-[#70D100]/30" />
                                       <div className="flex items-center px-2.5 py-0.5 rounded-full bg-[#70D100]/10 border border-[#70D100]/25 shadow-sm">
