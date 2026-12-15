@@ -1,3 +1,4 @@
+import { sendPrivateRealtimeBroadcast } from '../lib/realtimeTransport';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { isUUID } from './authService';
 
@@ -374,14 +375,7 @@ export const featureService = {
     } catch { }
     try {
       if (isSupabaseConfigured) {
-        const chName = `chat_${conversationId}`;
-        const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-        const ch = all.find((c) => c.topic === `realtime:${chName}` || c.topic === chName) || supabase.channel(chName, { config: { private: true, broadcast: { self: false } } });
-        if (ch?.state === 'joined' || ch?.state === 'subscribed') {
-          ch.send({ type: 'broadcast', event: 'meetup_updated', payload }).catch(() => { });
-        } else if (typeof ch?.httpSend === 'function') {
-          ch.httpSend('meetup_updated', payload).catch(() => { });
-        }
+        sendPrivateRealtimeBroadcast(`chat_${conversationId}`, 'meetup_updated', payload);
 
         // Notify recipient's private inbox channel so unread badge & inbox card update live
         if (actorId && isUUID(String(conversationId))) {
@@ -396,15 +390,7 @@ export const featureService = {
               const targets = [convRow.buyer_id, convRow.seller_id]
                 .filter((id) => id && String(id).toLowerCase() !== actorLower);
               targets.forEach((uid) => {
-                const inboxName = `user_inbox_${uid}`;
-                const curAll = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-                const inboxCh = curAll.find((c) => c.topic === `realtime:${inboxName}` || c.topic === inboxName)
-                  || supabase.channel(inboxName, { config: { private: true, broadcast: { self: false } } });
-                if (inboxCh?.state === 'joined' || inboxCh?.state === 'subscribed') {
-                  inboxCh.send({ type: 'broadcast', event: 'meetup_updated', payload }).catch(() => { });
-                } else if (typeof inboxCh?.httpSend === 'function') {
-                  inboxCh.httpSend('meetup_updated', payload).catch(() => { });
-                }
+                sendPrivateRealtimeBroadcast(`user_inbox_${uid}`, 'meetup_updated', payload);
               });
             })
             .catch(() => { });

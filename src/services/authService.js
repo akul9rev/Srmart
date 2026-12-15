@@ -1,3 +1,4 @@
+import { sendPrivateRealtimeBroadcast } from '../lib/realtimeTransport';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { logger } from '../utils/logger';
 import { isGoogleAvatar, sanitizeAvatar } from '../utils/avatarUtils';
@@ -920,109 +921,18 @@ export const authService = {
 
     if (!isSupabaseConfigured) return;
 
-    // 2. Broadcast on marketplace channel (reaches all active browsing users across devices)
-    try {
-      const allChannels = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-      const existingListings = allChannels.find(
-        (c) => c.topic === 'realtime:marketplace_live_feed' || c.topic === 'marketplace_live_feed'
-      );
-      const listingsChannel = existingListings || supabase.channel('marketplace_live_feed', {
-        config: { private: true },
+    // Send-only events never create or subscribe to receive channels.
+    sendPrivateRealtimeBroadcast('marketplace_live_feed', 'profile_updated', payload);
+    const counterpartyIds = new Set();
+    if (Array.isArray(conversations)) {
+      conversations.forEach(conv => {
+        const sId = conv.sellerId || conv.seller?.id;
+        const bId = conv.buyerId || conv.buyer?.id;
+        if (sId && String(sId) !== String(userId)) counterpartyIds.add(String(sId));
+        if (bId && String(bId) !== String(userId)) counterpartyIds.add(String(bId));
       });
-      if (listingsChannel) {
-        const sendProfileBroadcast = () => {
-          listingsChannel.send({
-            type: 'broadcast',
-            event: 'profile_updated',
-            payload,
-          }).catch((err) => {
-            logger.warn('[REALTIME] listingsChannel broadcastProfileUpdate notice:', err?.message || err);
-          }).finally(() => {
-            if (!existingListings && typeof supabase.removeChannel === 'function') {
-              setTimeout(() => {
-                try { supabase.removeChannel(listingsChannel); } catch (e) { }
-              }, 2000);
-            }
-          });
-        };
-        if (listingsChannel.state === 'joined' || listingsChannel.state === 'subscribed') {
-          sendProfileBroadcast();
-        } else {
-          listingsChannel.subscribe((status) => {
-            if (status === 'SUBSCRIBED') {
-              sendProfileBroadcast();
-            } else if ((status === 'CHANNEL_ERROR' || status === 'CLOSED') && !existingListings && typeof supabase.removeChannel === 'function') {
-              try { supabase.removeChannel(listingsChannel); } catch (e) { }
-            }
-          });
-        }
-      }
-    } catch (err) {
-      logger.warn('[REALTIME] listingsChannel broadcastProfileUpdate notice:', err?.message || err);
     }
-
-    // 3. Broadcast to all active chat counterparties via their user_inbox_${counterpartyId}
-    try {
-      const counterpartyIds = new Set();
-      if (Array.isArray(conversations)) {
-        conversations.forEach((conv) => {
-          const sId = conv.sellerId || conv.seller?.id;
-          const bId = conv.buyerId || conv.buyer?.id;
-          if (sId && String(sId) !== String(userId)) counterpartyIds.add(String(sId));
-          if (bId && String(bId) !== String(userId)) counterpartyIds.add(String(bId));
-        });
-      }
-
-      counterpartyIds.forEach((cpId) => {
-        try {
-          const userChannelName = `user_inbox_${cpId}`;
-          const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-          const existing = all.find(
-            (c) => c.topic === `realtime:${userChannelName}` || c.topic === userChannelName
-          );
-          const userChannel = existing || supabase.channel(userChannelName, {
-            config: {
-              private: true,
-              broadcast: { self: false },
-            },
-          });
-
-          const cleanupIfTemp = () => {
-            if (!existing && userChannel && typeof supabase.removeChannel === 'function') {
-              setTimeout(() => {
-                try {
-                  supabase.removeChannel(userChannel);
-                } catch (e) { }
-              }, 3000);
-            }
-          };
-
-          if (userChannel) {
-            if (userChannel.state === 'joined' || userChannel.state === 'subscribed') {
-              userChannel.send({
-                type: 'broadcast',
-                event: 'profile_updated',
-                payload,
-              }).then(cleanupIfTemp).catch(cleanupIfTemp);
-            } else {
-              userChannel.subscribe((status) => {
-                if (status === 'SUBSCRIBED') {
-                  userChannel.send({
-                    type: 'broadcast',
-                    event: 'profile_updated',
-                    payload,
-                  }).then(cleanupIfTemp).catch(cleanupIfTemp);
-                } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
-                  cleanupIfTemp();
-                }
-              });
-            }
-          }
-        } catch (e) { }
-      });
-    } catch (err) {
-      logger.warn('[REALTIME] Counterparties broadcastProfileUpdate notice:', err?.message || err);
-    }
+    counterpartyIds.forEach(id => sendPrivateRealtimeBroadcast(`user_inbox_${id}`, 'profile_updated', payload));
   },
 
   /**

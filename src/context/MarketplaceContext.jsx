@@ -1,3 +1,5 @@
+import { releaseRealtimeChannel } from '../lib/realtimeTransport';
+import { recordRealtimeFailure, realtimeCapacityWait, realtimeDemanded, subscribeRealtimeDemand } from '../utils/realtimePolicy';
 import { unreadCountAfterMessage, applyIncomingReadBoundary } from '../utils/chatUnread';
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { INITIAL_PRODUCTS } from '../data/products';
@@ -906,7 +908,7 @@ export function MarketplaceProvider({ children }) {
   const activeConversationIdRef = useRef(activeConversationId);
   const lastChatToastRef = useRef({ convId: null, at: 0 });
   const notifiedMsgIdsRef = useRef(new Set());
-  useEffect(() => { isChatDrawerOpenRef.current = isChatDrawerOpen; }, [isChatDrawerOpen]);
+  useEffect(() => { isChatDrawerOpenRef.current = isChatDrawerOpen; window.dispatchEvent(new Event('srmart_chat_demand_change')); }, [isChatDrawerOpen]);
   useEffect(() => { activeConversationIdRef.current = activeConversationId; }, [activeConversationId]);
   useEffect(() => {
     syncNotificationPrefsToSW(getNotificationPrefs());
@@ -3235,6 +3237,8 @@ export function MarketplaceProvider({ children }) {
     let channel = null;
     let reconnectTimer = null;
     let reconnectAttempts = 0;
+    let feedJoining = false;
+    let feedRelease = Promise.resolve();
     let isSubscribed = false;
     let lastHiddenTime = 0;
     let lastRecoveryTime = 0;
@@ -3257,31 +3261,34 @@ export function MarketplaceProvider({ children }) {
       return p === '/' || p === '/browse';
     };
 
+    const wantsFeed = () => !isCancelled && Boolean(currentUser?.id) && isFeedRoute() && !isChatDrawerOpenRef.current && realtimeDemanded();
+    const releaseFeed = () => {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      const old = channel;
+      channel = null;
+      listingsChannelRef.current = null;
+      isSubscribed = false;
+      isListingsSubscribedRef.current = false;
+      if (old) feedRelease = feedRelease.then(() => releaseRealtimeChannel(old));
+      return feedRelease;
+    };
+    const scheduleFeedRetry = delay => {
+      clearTimeout(reconnectTimer);
+      if (wantsFeed()) reconnectTimer = setTimeout(() => { reconnectTimer = null; setupMarketplaceChannel(); }, Math.max(delay, realtimeCapacityWait()));
+    };
     const setupMarketplaceChannel = async () => {
-      if (isCancelled) return;
-      // Conserve Supabase Realtime concurrent WebSocket limits for 10,000 students:
-      // Unauthenticated visitors and non-feed routes (e.g. /publish, /myspace, /product/*) do not hold a feed WebSocket.
-      if ((!currentUser?.id && !lastSyncedUserRef.current) || !isFeedRoute()) {
-        return;
-      }
+      if (!wantsFeed() || channel || feedJoining || reconnectTimer) return;
+      const wait = realtimeCapacityWait();
+      if (wait > 0) { scheduleFeedRetry(wait); return; }
+      feedJoining = true;
       try {
+        await feedRelease;
         await chatService.ensureRealtimeAuth();
-      } catch (e) { }
-      if (isCancelled) return;
-
-      const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-      const existing = all.find((c) => c.topic === 'realtime:marketplace_live_feed' || c.topic === 'marketplace_live_feed');
-      if (existing) {
-        try {
-          supabase.removeChannel(existing);
-        } catch (e) { }
-      }
-      if (channel) {
-        try {
-          supabase.removeChannel(channel);
-        } catch (e) { }
-      }
-
+        if (!wantsFeed()) return;
+        const existing = supabase.getChannels().find(c => c.topic === 'realtime:marketplace_live_feed');
+        if (existing) await releaseRealtimeChannel(existing);
+        if (!wantsFeed()) return;
       // Standard public realtime channel for live marketplace updates across all connected students
       channel = supabase
         .channel('marketplace_live_feed', {
@@ -3291,7 +3298,8 @@ export function MarketplaceProvider({ children }) {
           },
         });
       listingsChannelRef.current = channel;
-      channel
+      const activeFeed = channel;
+      activeFeed
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'listings' },
@@ -3761,73 +3769,42 @@ export function MarketplaceProvider({ children }) {
           }
         )
         .subscribe((status, err) => {
+          if (isCancelled || channel !== activeFeed) return;
           if (status === 'SUBSCRIBED') {
             isSubscribed = true;
             isListingsSubscribedRef.current = true;
             reconnectAttempts = 0;
             lastSyncTimeRef.current = Date.now();
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            isSubscribed = false;
-            isListingsSubscribedRef.current = false;
-            if (isCancelled) return;
-            reconnectAttempts++;
-            const backoffDelay = Math.min(30000, 3000 * Math.pow(1.5, Math.min(reconnectAttempts - 1, 5))) + Math.floor(Math.random() * 1500);
-            if (import.meta.env.DEV) {
-              console.debug('Realtime marketplace channel status notice:', status, err || '', `(retry in ${backoffDelay}ms)`);
-            }
-            clearTimeout(reconnectTimer);
-            reconnectTimer = setTimeout(() => {
-              if (!isCancelled && typeof document !== 'undefined' && document.visibilityState === 'visible') {
-                setupMarketplaceChannel();
-              }
-            }, backoffDelay);
+          } else if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)) {
+            const delay = recordRealtimeFailure(++reconnectAttempts, err || status);
+            releaseFeed();
+            scheduleFeedRetry(delay);
           }
         });
-
-      listingsChannelRef.current = channel;
+      } catch (err) {
+        releaseFeed();
+        scheduleFeedRetry(recordRealtimeFailure(++reconnectAttempts, err));
+      } finally { feedJoining = false; }
     };
-
-    if ((typeof document === 'undefined' || document.visibilityState === 'visible') && isFeedRoute()) {
-      setupMarketplaceChannel();
-    }
 
     const handleRouteSwitch = () => {
-      if (!isFeedRoute()) {
-        clearTimeout(reconnectTimer);
-        if (listingsChannelRef.current) {
-          try { supabase.removeChannel(listingsChannelRef.current); } catch (e) { }
-          listingsChannelRef.current = null;
-          isSubscribed = false;
-          isListingsSubscribedRef.current = false;
-        }
-      } else if ((!isSubscribed || !listingsChannelRef.current) && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
-        setupMarketplaceChannel();
-      }
+      if (!wantsFeed()) releaseFeed();
+      else setupMarketplaceChannel();
     };
+    const unsubDemand = subscribeRealtimeDemand(handleRouteSwitch);
+    handleRouteSwitch();
     window.addEventListener('popstate', handleRouteSwitch);
     window.addEventListener('srmart_route_change', handleRouteSwitch);
 
     let lastFocusSyncTime = 0;
-    let hiddenDisconnectTimer = null;
     const handleVisibility = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
         lastHiddenTime = Date.now();
-        // Release Realtime socket after 20 seconds of background inactivity to prevent burning the 200 concurrent connection pool
-        clearTimeout(hiddenDisconnectTimer);
-        hiddenDisconnectTimer = setTimeout(() => {
-          if (document.visibilityState === 'hidden' && listingsChannelRef.current) {
-            try { supabase.removeChannel(listingsChannelRef.current); } catch (e) { }
-            listingsChannelRef.current = null;
-            isSubscribed = false;
-          }
-        }, 20000);
+        releaseFeed();
       } else if (document.visibilityState === 'visible') {
-        clearTimeout(hiddenDisconnectTimer);
         const hiddenDuration = lastHiddenTime > 0 ? Date.now() - lastHiddenTime : 0;
-        if (isFeedRoute() && (!isSubscribed || !listingsChannelRef.current)) {
-          setupMarketplaceChannel();
-        }
+        if (wantsFeed()) setupMarketplaceChannel();
         if (!isFeedRoute()) return;
         // Query the ultra-lightweight 65-byte Cloudflare Edge feed-pulse.
         // If nothing changed on campus, 0 bytes are billed to Supabase!
@@ -3861,17 +3838,8 @@ export function MarketplaceProvider({ children }) {
 
     const handleWindowFocus = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        if (!isFeedRoute()) {
-          if (listingsChannelRef.current) {
-            try { supabase.removeChannel(listingsChannelRef.current); } catch (e) { }
-            listingsChannelRef.current = null;
-            isSubscribed = false;
-          }
-          return;
-        }
-        if (!isSubscribed || !listingsChannelRef.current) {
-          setupMarketplaceChannel();
-        }
+        if (!isFeedRoute()) { releaseFeed(); return; }
+        if (wantsFeed()) setupMarketplaceChannel();
         const now = Date.now();
         const focusThreshold = isSubscribed ? 180000 : 60000;
         if (now - lastFocusSyncTime > focusThreshold) {
@@ -3907,17 +3875,9 @@ export function MarketplaceProvider({ children }) {
     const heartbeatTimer = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      if (!isFeedRoute()) {
-        if (listingsChannelRef.current) {
-          try { supabase.removeChannel(listingsChannelRef.current); } catch (e) { }
-          listingsChannelRef.current = null;
-          isSubscribed = false;
-          isListingsSubscribedRef.current = false;
-        }
-        return;
-      }
+      if (!isFeedRoute() || isChatDrawerOpenRef.current) return;
       const now = Date.now();
-      const pulseThreshold = isSubscribed ? 180000 : 45000;
+      const pulseThreshold = isSubscribed || !realtimeDemanded() ? 180000 : 45000;
       if (now - lastPulseCheckTime < pulseThreshold) return;
       lastPulseCheckTime = now;
 
@@ -3945,15 +3905,13 @@ export function MarketplaceProvider({ children }) {
     return () => {
       isCancelled = true;
       clearTimeout(reconnectTimer);
-      clearTimeout(hiddenDisconnectTimer);
       clearInterval(heartbeatTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleWindowFocus);
       window.removeEventListener('popstate', handleRouteSwitch);
       window.removeEventListener('srmart_route_change', handleRouteSwitch);
-      try {
-        if (channel) supabase.removeChannel(channel);
-      } catch (e) { }
+      unsubDemand();
+      releaseFeed();
     };
   }, [currentUser?.id]);
 
@@ -4051,14 +4009,22 @@ export function MarketplaceProvider({ children }) {
     let isHiddenPause = false;
     let isCancelled = false;
     let isInboxSubscribed = false;
+    let inboxJoining = false;
+    let inboxAttempts = 0;
+    let inboxRelease = Promise.resolve();
+    let pollEpoch = 0;
     let refreshTimer = null;
     let reconnectTimer = null;
     let fallbackPollTimer = null;
     let isFallbackPollingActive = false;
     let fallbackCycle = 0;
     let lastInboxPolledTs = null;
+    let lastInboxPolledId = null;
+    let inboxBaselineReady = false;
+    let hasMoreDelta = false;
     const seenInboxMsgIds = new Set();
     const creditedNotificationIds = new Set();
+    const seenMeetupUpdates = new Set();
     (conversationsRef.current || []).forEach((c) => {
       (c?.messages || []).forEach((m) => {
         if (m?.id) seenInboxMsgIds.add(String(m.id));
@@ -4327,6 +4293,7 @@ export function MarketplaceProvider({ children }) {
     const startFallbackPoll = () => {
       if (isFallbackPollingActive || fallbackPollTimer || isCancelled || isHiddenPause) return;
       isFallbackPollingActive = true;
+      const epoch = ++pollEpoch;
 
       const runPoll = async () => {
         if (
@@ -4340,6 +4307,7 @@ export function MarketplaceProvider({ children }) {
 
         fallbackCycle++;
         let hadDelta = false;
+        hasMoreDelta = false;
         try {
           let query = supabase
             .from('messages')
@@ -4348,21 +4316,25 @@ export function MarketplaceProvider({ children }) {
             .eq('read', false);
 
           if (lastInboxPolledTs) {
-            query = query.gt('created_at', lastInboxPolledTs).order('created_at', { ascending: true }).limit(20);
+            query = query.or(`created_at.gt.${lastInboxPolledTs},and(created_at.eq.${lastInboxPolledTs},id.gt.${lastInboxPolledId})`).order('created_at', { ascending: true }).order('id', { ascending: true }).limit(20);
           } else {
-            query = query.order('created_at', { ascending: false }).limit(20);
+            query = query.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(20);
           }
 
-          const isBaselineInit = !lastInboxPolledTs;
-          const { data: rawDeltaMsgs } = await query;
+          const isBaselineInit = !inboxBaselineReady;
+          const { data: rawDeltaMsgs, error: deltaError } = await query;
+          if (deltaError || isCancelled || isHiddenPause || epoch !== pollEpoch) return;
+          inboxBaselineReady = true;
+          hasMoreDelta = !isBaselineInit && rawDeltaMsgs?.length === 20;
           const deltaMsgs = Array.isArray(rawDeltaMsgs)
             ? (lastInboxPolledTs ? rawDeltaMsgs : [...rawDeltaMsgs].reverse())
             : [];
 
           if (deltaMsgs.length > 0) {
             deltaMsgs.forEach((msg) => {
-              if (msg?.created_at && (!lastInboxPolledTs || msg.created_at > lastInboxPolledTs)) {
+              if (msg?.created_at && msg?.id) {
                 lastInboxPolledTs = msg.created_at;
+                lastInboxPolledId = String(msg.id);
               }
               const idStr = msg?.id ? String(msg.id) : '';
               if (isBaselineInit) {
@@ -4381,7 +4353,8 @@ export function MarketplaceProvider({ children }) {
         } catch (e) { }
 
         // Reconcile full inbox & notifications on deltas and roughly every 30 seconds.
-        if (hadDelta || fallbackCycle % (isInboxSubscribed ? 6 : 12) === 0) {
+        if (isCancelled || isHiddenPause || epoch !== pollEpoch) return;
+        if (hadDelta || fallbackCycle % (realtimeDemanded(isChatDrawerOpenRef.current) ? (isInboxSubscribed ? 6 : 12) : 3) === 0) {
           refreshConvsDebounced(true);
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
             if (Array.isArray(freshNotifs)) {
@@ -4400,13 +4373,13 @@ export function MarketplaceProvider({ children }) {
       };
 
       const scheduleNext = () => {
-        if (isCancelled || isHiddenPause || !isFallbackPollingActive) return;
+        if (isCancelled || isHiddenPause || !isFallbackPollingActive || epoch !== pollEpoch) return;
         // A bounded lightweight delta query repairs missed events every 5s while
         // visible, or every 2.5s while reconnecting; full inbox sync stays infrequent.
-        const interval = isInboxSubscribed ? 5000 : 2500;
+        const interval = hasMoreDelta ? 250 : (!realtimeDemanded(isChatDrawerOpenRef.current) ? 20000 : (isInboxSubscribed ? 5000 : 2500));
         fallbackPollTimer = setTimeout(async () => {
           fallbackPollTimer = null;
-          if (isCancelled || isHiddenPause || !isFallbackPollingActive) return;
+          if (isCancelled || isHiddenPause || !isFallbackPollingActive || epoch !== pollEpoch) return;
           await runPoll();
           scheduleNext();
         }, interval);
@@ -4416,32 +4389,42 @@ export function MarketplaceProvider({ children }) {
 
     const stopFallbackPoll = () => {
       isFallbackPollingActive = false;
+      pollEpoch++;
       if (fallbackPollTimer) {
         clearTimeout(fallbackPollTimer);
         fallbackPollTimer = null;
       }
     };
 
+    const wantsInbox = () => !isCancelled && !isHiddenPause && Boolean(currentUser?.id) && realtimeDemanded(isChatDrawerOpenRef.current);
+    const releaseInbox = () => {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      const old = userChatChannel;
+      userChatChannel = null;
+      isInboxSubscribed = false;
+      if (old) inboxRelease = inboxRelease.then(() => releaseRealtimeChannel(old));
+      return inboxRelease;
+    };
+    const scheduleInboxRetry = delay => {
+      clearTimeout(reconnectTimer);
+      if (wantsInbox()) reconnectTimer = setTimeout(() => { reconnectTimer = null; setupUserChannel(); }, Math.max(delay, realtimeCapacityWait()));
+    };
     const setupUserChannel = async () => {
-      if (isCancelled || !currentUser?.id || !isSupabaseConfigured) return;
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-
+      if (isCancelled || isHiddenPause || document.visibilityState !== 'visible' || navigator.onLine === false) return;
+      startFallbackPoll();
+      if (!wantsInbox() || userChatChannel || inboxJoining || reconnectTimer) return;
+      const wait = realtimeCapacityWait();
+      if (wait > 0) { scheduleInboxRetry(wait); return; }
+      inboxJoining = true;
       try {
+        await inboxRelease;
         await chatService.ensureRealtimeAuth();
-        if (isCancelled) return;
-
+        if (!wantsInbox()) return;
         const inboxChannelName = `user_inbox_${currentUser.id}`;
-        const allExisting = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-        const existingInbox = allExisting.find((c) => c.topic === `realtime:${inboxChannelName}` || c.topic === inboxChannelName);
-        if (existingInbox) {
-          if (existingInbox === userChatChannel && (existingInbox.state === 'joined' || existingInbox.state === 'subscribed' || existingInbox.state === 'joining')) {
-            return;
-          }
-          try {
-            supabase.removeChannel(existingInbox);
-          } catch (e) { }
-        }
-
+        const existingInbox = supabase.getChannels().find(c => c.topic === `realtime:${inboxChannelName}`);
+        if (existingInbox) await releaseRealtimeChannel(existingInbox);
+        if (!wantsInbox()) return;
         userChatChannel = supabase
           .channel(inboxChannelName, {
             config: {
@@ -4873,6 +4856,11 @@ export function MarketplaceProvider({ children }) {
               const myId = currentUser?.id ? String(currentUser.id) : null;
               if (!targetConvId || !meetup) return;
               if (myId && actorId && actorId.toLowerCase() === myId.toLowerCase()) return;
+              const eventKey = [targetConvId, meetup.id, meetup.updated_at, meetup.status, meetup.accepted_by_buyer, meetup.accepted_by_seller].join(':');
+              if (seenMeetupUpdates.has(eventKey)) return;
+              seenMeetupUpdates.add(eventKey);
+              if (seenMeetupUpdates.size > 100) seenMeetupUpdates.delete(seenMeetupUpdates.values().next().value);
+              chatService.broadcastSync({ type: 'MEETUP_UPDATED', conversationId: targetConvId, meetup, actorId });
 
               const status = String(meetup.status || 'pending').toLowerCase();
               const priceStr = `₹${Number(meetup.agreed_price || 0).toLocaleString('en-IN')}`;
@@ -5092,46 +5080,40 @@ export function MarketplaceProvider({ children }) {
               }
             }
           )
-        startFallbackPoll();
-        userChatChannel.subscribe(async (status, err) => {
-          if (isCancelled || isHiddenPause) return;
+        const activeInbox = userChatChannel;
+        activeInbox.subscribe((status, err) => {
+          if (!wantsInbox() || activeInbox !== userChatChannel) return;
           if (status === 'SUBSCRIBED') {
+            inboxAttempts = 0;
             isInboxSubscribed = true;
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            isInboxSubscribed = false;
-            if (fallbackPollTimer) {
-              clearTimeout(fallbackPollTimer);
-              fallbackPollTimer = null;
-              isFallbackPollingActive = false;
-            }
-            if (import.meta.env.DEV) {
-              console.debug('Realtime user_inbox status notice:', status, err || '');
-            }
-            startFallbackPoll();
-            if (!isCancelled && !isHiddenPause && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
-              clearTimeout(reconnectTimer);
-              reconnectTimer = setTimeout(() => {
-                if (isCancelled || isHiddenPause) return;
-                if (userChatChannel) {
-                  try { supabase.removeChannel(userChatChannel); } catch (e) { }
-                  userChatChannel = null;
-                }
-                setupUserChannel();
-              }, 1500);
-            }
+          } else if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)) {
+            const delay = recordRealtimeFailure(++inboxAttempts, err || status);
+            releaseInbox();
+            if (fallbackPollTimer) { stopFallbackPoll(); startFallbackPoll(); }
+            scheduleInboxRetry(delay);
           }
         });
       } catch (err) {
-        if (import.meta.env.DEV) {
-          console.debug('Realtime user_inbox setup notice:', err);
+        releaseInbox();
+        scheduleInboxRetry(recordRealtimeFailure(++inboxAttempts, err));
+      } finally { inboxJoining = false; }
+    };
+    const handleDemand = () => {
+      if (isCancelled) return;
+      if (document.visibilityState !== 'visible' || navigator.onLine === false) {
+        isHiddenPause = true;
+        stopFallbackPoll(); releaseInbox();
+      } else {
+        isHiddenPause = false;
+        if (!wantsInbox()) { releaseInbox(); startFallbackPoll(); }
+        else {
+          if (!userChatChannel && fallbackPollTimer) { stopFallbackPoll(); }
+          setupUserChannel();
         }
-        startFallbackPoll();
       }
     };
-
-    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-      setupUserChannel();
-    }
+    const unsubInboxDemand = subscribeRealtimeDemand(handleDemand);
+    handleDemand();
 
     let lastUserSyncTime = Date.now();
     let wasTabHidden = false;
@@ -5143,10 +5125,7 @@ export function MarketplaceProvider({ children }) {
         isHiddenPause = true;
         clearTimeout(reconnectTimer);
         stopFallbackPoll();
-        if (userChatChannel) {
-          try { supabase.removeChannel(userChatChannel); } catch (e) { }
-          userChatChannel = null;
-        }
+        releaseInbox();
       } else if (document.visibilityState === 'visible') {
         isHiddenPause = false;
         setupUserChannel();
@@ -5203,18 +5182,19 @@ export function MarketplaceProvider({ children }) {
     };
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('focus', handleFocus);
+    const pauseInboxOnPageHide = () => { isHiddenPause = true; stopFallbackPoll(); releaseInbox(); };
+    window.addEventListener('pagehide', pauseInboxOnPageHide);
     return () => {
       isCancelled = true;
+      window.removeEventListener('pagehide', pauseInboxOnPageHide);
       window.removeEventListener('focus', handleFocus);
       clearTimeout(reconnectTimer);
       stopFallbackPoll();
       if (refreshTimer) clearTimeout(refreshTimer);
       if (refreshConvsDebouncedRef.current === refreshConvsDebounced) refreshConvsDebouncedRef.current = null;
       document.removeEventListener('visibilitychange', handleVisibility);
-      if (userChatChannel) {
-        try { supabase.removeChannel(userChatChannel); } catch (e) { }
-        userChatChannel = null;
-      }
+      unsubInboxDemand();
+      releaseInbox();
     };
   }, [currentUser?.id]);
 

@@ -4,6 +4,7 @@ const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const activeBodyScrollLocks = new Set();
+let savedOverflow = null;
 const activeModalHistoryKeys = new Set();
 
 export function registerModalHistoryKey(key) {
@@ -29,15 +30,19 @@ export function consumePoppedModalHistory() {
 
 export function acquireBodyScrollLock(lockKey) {
   if (typeof document === 'undefined') return;
+  if (activeBodyScrollLocks.size === 0) savedOverflow = { body: document.body.style.overflow, html: document.documentElement.style.overflow };
   activeBodyScrollLocks.add(String(lockKey));
   document.body.style.overflow = 'hidden';
+  document.documentElement.style.overflow = 'hidden';
 }
 
 export function releaseBodyScrollLock(lockKey) {
   if (typeof document === 'undefined') return;
   activeBodyScrollLocks.delete(String(lockKey));
-  if (activeBodyScrollLocks.size === 0) {
-    document.body.style.overflow = '';
+  if (activeBodyScrollLocks.size === 0 && savedOverflow) {
+    document.body.style.overflow = savedOverflow.body;
+    document.documentElement.style.overflow = savedOverflow.html;
+    savedOverflow = null;
   }
 }
 

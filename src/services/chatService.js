@@ -1,3 +1,5 @@
+import { releaseRealtimeChannel, sendPrivateRealtimeBroadcast } from '../lib/realtimeTransport';
+import { recordRealtimeFailure, realtimeCapacityWait, canUseRealtime } from '../utils/realtimePolicy';
 import { applyIncomingReadBoundary } from '../utils/chatUnread';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { notificationService } from './notificationService';
@@ -2030,82 +2032,19 @@ export const chatService = {
     } catch (e) { }
   },
 
+  // These descriptors are send-only. Actual receive subscriptions are owned
+  // exclusively by the inbox/active thread lifecycle.
   getOrCreateChannel(conversationId) {
-    if (!isSupabaseConfigured || !conversationId) return null;
-    this.ensureRealtimeAuth().catch(() => { });
-    const channelName = `chat_${conversationId}`;
-    const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-    const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
-    if (existing) return existing;
-    return supabase.channel(channelName, {
-      config: {
-        private: true,
-        broadcast: { self: false },
-      },
-    });
+    return isSupabaseConfigured && conversationId ? { topic: `chat_${conversationId}` } : null;
   },
 
   getOrCreateUserChannel(userId) {
-    if (!isSupabaseConfigured || !userId) return null;
-    this.ensureRealtimeAuth().catch(() => { });
-    const channelName = `user_inbox_${userId}`;
-    const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-    const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
-    if (existing) return existing;
-    return supabase.channel(channelName, {
-      config: {
-        private: true,
-        broadcast: { self: false },
-      },
-    });
+    return isSupabaseConfigured && userId ? { topic: `user_inbox_${userId}` } : null;
   },
 
   sendBroadcast(channel, event, payload) {
-    if (!channel) return;
-    this.ensureRealtimeAuth().catch(() => { });
-
-    const sendViaHttp = (attempts = 0) => {
-      if (typeof channel.httpSend !== 'function') return false;
-      Promise.resolve(this.ensureRealtimeAuth())
-        .catch(() => {})
-        .then(() => channel.httpSend(event, payload))
-        .then((res) => {
-          if ((res === 'timed out' || res === 'error') && attempts < 2) {
-            setTimeout(() => sendViaHttp(attempts + 1), 200);
-          }
-        })
-        .catch((err) => {
-          if (attempts < 2) {
-            setTimeout(() => sendViaHttp(attempts + 1), 200);
-          } else {
-            logger.warn('[REALTIME] httpSend failed:', err?.message || err);
-          }
-        });
-      return true;
-    };
-
-    if (channel.state === 'joined' || channel.state === 'subscribed') {
-      try {
-        channel.send({
-          type: 'broadcast',
-          event,
-          payload,
-        }).then((res) => {
-          if (res === 'timed out' || res === 'error') {
-            sendViaHttp(0);
-          }
-        }).catch(() => {
-          sendViaHttp(0);
-        });
-      } catch {
-        sendViaHttp(0);
-      }
-      return;
-    }
-
-    // Use HTTP Broadcast directly when channel is not joined (especially private user_inbox_<otherId>
-    // channels which the sender cannot subscribe to due to realtime_inbox_select_policy).
-    if (sendViaHttp(0)) return;
+    if (!channel?.topic) return Promise.resolve(false);
+    return sendPrivateRealtimeBroadcast(channel.topic, event, payload);
   },
 
   /**
@@ -2882,26 +2821,13 @@ export const chatService = {
   /**
    * Subscribe to Supabase Realtime changes (INSERT, DELETE, UPDATE, BROADCAST) on messages for active conversation
    */
-  subscribeToMessages(conversationId, onNewMessage, onDeleteMessage, onUpdateMessage, onSubscriptionStatus) {
+  subscribeToMessages(conversationId, onNewMessage, onDeleteMessage, onUpdateMessage, onSubscriptionStatus, onMeetupUpdate) {
     if (!isSupabaseConfigured || !conversationId) return () => { };
 
-    this.ensureRealtimeAuth();
-
     const channelName = `chat_${conversationId}`;
-    const all = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-    const existing = all.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
-    if (existing) {
-      try {
-        supabase.removeChannel(existing);
-      } catch (e) { }
-    }
-
-    const createConvChannel = () => {
-      const allNow = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
-      const dup = allNow.find((c) => c.topic === `realtime:${channelName}` || c.topic === channelName);
-      if (dup) {
-        try { supabase.removeChannel(dup); } catch (e) { }
-      }
+    const createConvChannel = async () => {
+      const dup = supabase.getChannels().find(c => c.topic === `realtime:${channelName}` || c.topic === channelName);
+      if (dup) await releaseRealtimeChannel(dup);
       const ch = supabase.channel(channelName, {
         config: {
           private: true,
@@ -2918,9 +2844,7 @@ export const chatService = {
             filter: `conversation_id=eq.${conversationId}`,
           },
           (payload) => {
-            if (onNewMessage && payload.new) {
-              onNewMessage(payload.new);
-            }
+            if (payload.new) deliverNew(payload.new);
           }
         )
         .on(
@@ -2928,9 +2852,7 @@ export const chatService = {
           { event: 'new_message' },
           (payload) => {
             const newRow = payload?.payload?.newMsgRow || payload?.newMsgRow;
-            if (onNewMessage && newRow) {
-              onNewMessage(newRow);
-            }
+            if (newRow) deliverNew(newRow);
           }
         )
         .on(
@@ -3007,21 +2929,46 @@ export const chatService = {
             }
           }
         );
+      if (onMeetupUpdate) {
+        ch.on('postgres_changes', { event: '*', schema: 'public', table: 'chat_meetups', filter: `conversation_id=eq.${conversationId}` }, payload => {
+          if (payload.eventType === 'DELETE') onMeetupUpdate(null);
+          else if (payload.new) onMeetupUpdate(payload.new);
+        }).on('broadcast', { event: 'meetup_updated' }, payload => {
+          const p = payload?.payload || payload;
+          if (String(p?.conversationId || '') === String(conversationId)) onMeetupUpdate(p.meetup || null);
+        });
+      }
       return ch;
     };
 
-    let channel = createConvChannel();
+    let channel = null;
     let isClosed = false;
-    let isHiddenPause = false;
+    let isHiddenPause = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    let isJoining = false;
+    let reconnectAttempts = 0;
+    let releaseTask = Promise.resolve();
     let isRealtimeSubscribed = false;
     let pollTimeout = null;
     let isPollingActive = false;
     let reconnectTimeout = null;
     let lastPolledTimestamp = null;
+    let lastPolledId = null;
+    let pendingDeltaPage = false;
     let idleCycles = 0;
+    let pollGeneration = 0;
+    let lastUnsendCheck = 0;
+    let lastReadCheck = 0;
+    const deliveredIds = new Set();
+    const deliverNew = row => {
+      if (!row?.id || deliveredIds.has(String(row.id))) return;
+      deliveredIds.add(String(row.id));
+      if (deliveredIds.size > 500) deliveredIds.delete(deliveredIds.values().next().value);
+      onNewMessage?.(row);
+    };
 
     const stopAdaptivePolling = () => {
       isPollingActive = false;
+      pollGeneration++;
       if (pollTimeout) {
         clearTimeout(pollTimeout);
         pollTimeout = null;
@@ -3035,6 +2982,7 @@ export const chatService = {
     const startAdaptivePolling = () => {
       if (isPollingActive || pollTimeout || isClosed || isHiddenPause) return;
       isPollingActive = true;
+      const generation = ++pollGeneration;
       const seenReadIds = new Set();
 
       const runPoll = async () => {
@@ -3043,6 +2991,7 @@ export const chatService = {
           (typeof document !== 'undefined' && document.visibilityState === 'hidden') ||
           (typeof navigator !== 'undefined' && navigator.onLine === false)
         ) return;
+        pendingDeltaPage = false;
         try {
           // 1. Fetch new messages with minimal field projection (never compare server created_at against client Date.now())
           let msgQuery = supabase
@@ -3050,29 +2999,34 @@ export const chatService = {
             .select('id, conversation_id, sender_id, text, created_at, read')
             .eq('conversation_id', conversationId);
           if (lastPolledTimestamp) {
-            msgQuery = msgQuery.gt('created_at', lastPolledTimestamp).order('created_at', { ascending: true }).limit(20);
+            msgQuery = msgQuery.or(`created_at.gt.${lastPolledTimestamp},and(created_at.eq.${lastPolledTimestamp},id.gt.${lastPolledId})`).order('created_at', { ascending: true }).order('id', { ascending: true }).limit(20);
           } else {
-            msgQuery = msgQuery.order('created_at', { ascending: false }).limit(20);
+            msgQuery = msgQuery.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(20);
           }
-          const { data: rawNewMsgs } = await msgQuery;
+          const { data: rawNewMsgs, error: deltaError } = await msgQuery;
+          if (deltaError) return;
           const newMsgs = Array.isArray(rawNewMsgs)
             ? (lastPolledTimestamp ? rawNewMsgs : [...rawNewMsgs].reverse())
             : [];
 
+          if (isClosed || isHiddenPause || generation !== pollGeneration) return;
+          pendingDeltaPage = Boolean(lastPolledTimestamp && newMsgs.length === 20);
           if (newMsgs.length > 0) {
             idleCycles = 0;
             newMsgs.forEach((msg) => {
-              if (msg?.created_at && (!lastPolledTimestamp || msg.created_at > lastPolledTimestamp)) {
+              if (msg?.created_at && msg?.id) {
                 lastPolledTimestamp = msg.created_at;
+                lastPolledId = String(msg.id);
               }
-              if (onNewMessage) onNewMessage(msg);
+              deliverNew(msg);
             });
           } else {
             idleCycles++;
           }
 
           // 1b. Sync read receipts when WebSocket messages_read broadcast is unavailable
-          if (onUpdateMessage) {
+          if (onUpdateMessage && Date.now() - lastReadCheck >= (isRealtimeSubscribed ? 60000 : 4000)) {
+            lastReadCheck = Date.now();
             const { data: readRows } = await supabase
               .from('messages')
               .select('id, conversation_id, sender_id, read, created_at')
@@ -3080,6 +3034,7 @@ export const chatService = {
               .eq('read', true)
               .order('created_at', { ascending: false })
               .limit(5);
+            if (isClosed || isHiddenPause || generation !== pollGeneration) return;
             if (Array.isArray(readRows)) {
               readRows.forEach((row) => {
                 const rid = row?.id ? String(row.id) : '';
@@ -3091,13 +3046,15 @@ export const chatService = {
           }
 
           // 2. Periodically check for unsent messages (every 4th cycle = ~10s)
-          if (idleCycles % 4 === 0) {
+          if (Date.now() - lastUnsendCheck >= (isRealtimeSubscribed ? 60000 : 8000)) {
+            lastUnsendCheck = Date.now();
             const { data: convRow } = await supabase
               .from('conversations')
               .select('last_message')
               .eq('id', conversationId)
               .maybeSingle();
 
+            if (isClosed || isHiddenPause || generation !== pollGeneration) return;
             if (convRow?.last_message) {
               const { unsentIds } = chatService.decodeConversationLastMessage(convRow.last_message);
               const hasUnsent = unsentIds instanceof Set
@@ -3115,16 +3072,16 @@ export const chatService = {
       };
 
       const scheduleNext = () => {
-        if (isClosed || isHiddenPause || !isPollingActive) return;
+        if (isClosed || isHiddenPause || !isPollingActive || generation !== pollGeneration) return;
         // Near real-time responsiveness for active chat:
-        // - If Realtime WebSocket is subscribed, keep a lightweight 60s delta safety-net poll
+        // - If Realtime is subscribed, keep a lightweight 15s delta safety net
         // - If Realtime is down/connecting, poll every 2s -> 4s -> 8s
-        const delay = isRealtimeSubscribed
-          ? 60000
-          : (idleCycles < 20 ? 2000 : (idleCycles < 60 ? 4000 : 8000));
+        const delay = pendingDeltaPage ? 250 : (isRealtimeSubscribed
+          ? 15000
+          : (idleCycles < 20 ? 2000 : 4000));
         pollTimeout = setTimeout(async () => {
           pollTimeout = null;
-          if (isClosed || isHiddenPause || !isPollingActive) return;
+          if (isClosed || isHiddenPause || !isPollingActive || generation !== pollGeneration) return;
           await runPoll();
           scheduleNext();
         }, delay);
@@ -3133,94 +3090,88 @@ export const chatService = {
       runPoll().then(() => scheduleNext());
     };
 
-    const handleVisibility = () => {
-      if (typeof document === 'undefined') return;
-      if (document.visibilityState === 'hidden') {
-        isHiddenPause = true;
-        isRealtimeSubscribed = false;
-        onSubscriptionStatus?.(false);
-        if (reconnectTimeout) {
-          clearTimeout(reconnectTimeout);
-          reconnectTimeout = null;
-        }
-        stopAdaptivePolling();
-        // Immediately release WebSocket slot to return socket to pool for active users
-        if (channel) {
-          try { supabase.removeChannel(channel); } catch (e) { }
-          channel = null;
-        }
-      } else if (document.visibilityState === 'visible' && !isClosed) {
-        isHiddenPause = false;
-        lastPolledTimestamp = null;
-        idleCycles = 0;
-        initSubscription();
-      }
+    const releaseCurrent = () => {
+      const old = channel;
+      channel = null;
+      if (old) releaseTask = releaseTask.then(() => releaseRealtimeChannel(old));
+      return releaseTask;
     };
-    document.addEventListener('visibilitychange', handleVisibility);
-
+    const canJoin = () => !isClosed && !isHiddenPause && canUseRealtime({
+      visible: typeof document === 'undefined' || document.visibilityState === 'visible',
+      online: typeof navigator === 'undefined' || navigator.onLine !== false,
+    });
+    const scheduleReconnect = delay => {
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+      if (!canJoin()) return;
+      reconnectTimeout = setTimeout(() => { reconnectTimeout = null; initSubscription(); }, Math.max(delay, realtimeCapacityWait()));
+    };
     const initSubscription = async () => {
+      if (!canJoin()) return;
+      startAdaptivePolling(); // Works even if the connection limit rejects every join.
+      if (channel || isJoining) return;
+      const wait = realtimeCapacityWait();
+      if (wait > 0) { scheduleReconnect(wait); return; }
+      isJoining = true;
       try {
+        await releaseTask;
         await this.ensureRealtimeAuth();
-        if (isClosed || isHiddenPause) return;
-        if (!channel) {
-          channel = createConvChannel();
-        }
-        const activeCh = channel;
-        startAdaptivePolling();
+        if (!canJoin()) return;
+        const activeCh = await createConvChannel();
+        if (!canJoin()) { await releaseRealtimeChannel(activeCh); return; }
+        channel = activeCh;
         activeCh.subscribe((status, err) => {
-          if (isClosed || isHiddenPause || activeCh !== channel) return;
+          if (!canJoin() || channel !== activeCh) return;
           if (status === 'SUBSCRIBED') {
+            reconnectAttempts = 0;
             isRealtimeSubscribed = true;
             onSubscriptionStatus?.(true);
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
             isRealtimeSubscribed = false;
             onSubscriptionStatus?.(false);
-            // Do not leave an offline chat waiting on the healthy 60-second timer.
-            if (pollTimeout) {
-              clearTimeout(pollTimeout);
-              pollTimeout = null;
-              isPollingActive = false;
-            }
+            // Stop SDK auto-rejoin of the failed channel and avoid tight retry loops.
+            const delay = recordRealtimeFailure(++reconnectAttempts, err || status);
+            releaseCurrent();
+            if (pollTimeout) { stopAdaptivePolling(); }
             idleCycles = 0;
-            if (import.meta.env.DEV) {
-              console.debug(`Realtime message channel [${conversationId}] status notice:`, status, err || '');
-            }
             startAdaptivePolling();
-            if (!isClosed && !isHiddenPause && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
-              if (reconnectTimeout) clearTimeout(reconnectTimeout);
-              reconnectTimeout = setTimeout(async () => {
-                reconnectTimeout = null;
-                if (isClosed || isHiddenPause || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
-                await this.ensureRealtimeAuth();
-                if (!isClosed && !isHiddenPause) {
-                  if (channel) {
-                    try { supabase.removeChannel(channel); } catch (e) { }
-                    channel = null;
-                  }
-                  initSubscription();
-                }
-              }, 4000);
-            }
+            scheduleReconnect(delay);
           }
         });
-      } catch (e) {
-        if (!isClosed && !isHiddenPause) startAdaptivePolling();
-      }
+      } catch (err) {
+        scheduleReconnect(recordRealtimeFailure(++reconnectAttempts, err));
+      } finally { isJoining = false; }
     };
-    initSubscription();
-
+    const pause = () => {
+      isHiddenPause = true;
+      isRealtimeSubscribed = false;
+      onSubscriptionStatus?.(false);
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+      reconnectTimeout = null;
+      stopAdaptivePolling();
+      releaseCurrent();
+    };
+    const resume = () => {
+      if (isClosed || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+      isHiddenPause = false;
+      idleCycles = 0;
+      lastReadCheck = lastUnsendCheck = 0;
+      initSubscription();
+    };
+    const handleVisibility = () => document.visibilityState === 'hidden' ? pause() : resume();
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('offline', pause);
+    window.addEventListener('pagehide', pause);
+    window.addEventListener('online', resume);
+    window.addEventListener('pageshow', resume);
+    if (canJoin()) initSubscription();
     return () => {
       isClosed = true;
-      isHiddenPause = true;
-      if (reconnectTimeout) clearTimeout(reconnectTimeout);
-      stopAdaptivePolling();
+      pause();
       document.removeEventListener('visibilitychange', handleVisibility);
-      if (channel) {
-        try {
-          supabase.removeChannel(channel);
-        } catch (e) { }
-        channel = null;
-      }
+      window.removeEventListener('offline', pause);
+      window.removeEventListener('pagehide', pause);
+      window.removeEventListener('online', resume);
+      window.removeEventListener('pageshow', resume);
     };
   },
 

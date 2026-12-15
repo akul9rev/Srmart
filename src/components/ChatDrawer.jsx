@@ -618,6 +618,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const sellerHasEverSentRef = useRef(false);
   const activeMeetupRef = useRef(activeMeetup);
   activeMeetupRef.current = activeMeetup;
+  const messageRealtimeHealthyRef = useRef(false);
   const currentOtherNameRef = useRef('');
   const isSellingCurrentRef = useRef(false);
   const lastKnownConvMapRef = useRef(new Map());
@@ -640,12 +641,11 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       }
     });
 
-    let meetupRealtimeHealthy = false;
     let meetupPollPending = false;
     let lastMeetupPoll = Date.now();
     const meetupPoll = setInterval(() => {
       if (
-        meetupCancelled || meetupPollPending || (meetupRealtimeHealthy && Date.now() - lastMeetupPoll < 60000) ||
+        meetupCancelled || meetupPollPending || (messageRealtimeHealthyRef.current && Date.now() - lastMeetupPoll < 60000) ||
         !isChatDrawerOpen ||
         (typeof document !== 'undefined' && document.visibilityState !== 'visible') ||
         (typeof navigator !== 'undefined' && navigator.onLine === false)
@@ -673,46 +673,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       }).catch(() => { }).finally(() => { meetupPollPending = false; });
     }, 4000);
 
-    const channel = supabase
-      .channel(`meetup_${validId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'chat_meetups',
-          filter: `conversation_id=eq.${validId}`,
-        },
-        (payload) => {
-          if (String(currentConvIdRef.current || '') !== validId) return;
-          if (payload.eventType === 'DELETE') {
-            setActiveMeetup(null);
-          } else if (payload.new) {
-            setActiveMeetup(featureService.normalizeMeetupRow(payload.new));
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'meetup_updated' },
-        (payload) => {
-          if (String(currentConvIdRef.current || '') !== validId) return;
-          const p = payload?.payload || payload;
-          if (p && String(p.conversationId || '') === validId) {
-            setActiveMeetup(featureService.normalizeMeetupRow(p.meetup || null));
-          }
-        }
-      )
-      .subscribe(status => { meetupRealtimeHealthy = status === 'SUBSCRIBED'; });
-
     return () => {
       meetupCancelled = true;
       clearInterval(meetupPoll);
-      try {
-        supabase.removeChannel(channel);
-      } catch {
-        // Ignore cleanup errors
-      }
     };
   }, [currentConvId, currentUser?.id, isChatDrawerOpen]);
 
@@ -1951,6 +1914,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
       // 3. Subscribe to Realtime incoming, deleted & updated messages
       let messageRealtimeHealthy = false;
+      messageRealtimeHealthyRef.current = false;
       const unsubscribe = chatService.subscribeToMessages(
         currentConvId,
         (newMsgRow) => {
@@ -2033,7 +1997,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
           // Do not show New Messages divider banner during ongoing active chat; it only appears when opening from inbox
 
-          if (isScrolledUp) {
+          if (isScrolledUp && !formatted.read) {
             scrolledToUnreadRef.current = true;
             stickToBottomRef.current = false;
             anchorIncomingUnread(newMsgRow.id);
@@ -2050,7 +2014,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           });
 
           // If user is present in ongoing chat and has seen new message, dispatch read receipt immediately
-          if (isUserViewingNow) {
+          if (isUserViewingNow && !newMsgRow.read) {
             const otherUid = formatted.sender_id || getOtherUserId();
             safeMarkConversationAsRead(currentConvId, otherUid, true, formatted.id, formatted.createdAt);
           }
@@ -2144,7 +2108,11 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
             );
           }
         },
-        healthy => { messageRealtimeHealthy = healthy; }
+        healthy => { messageRealtimeHealthy = healthy; messageRealtimeHealthyRef.current = healthy; },
+        meetupRow => {
+          if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
+          setActiveMeetup(featureService.normalizeMeetupRow(meetupRow));
+        }
       );
 
       // 4. Fallback polling while viewing this conversation to guarantee live message sync (for DB UUIDs)
@@ -2256,6 +2224,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
       return () => {
         isEffectCancelled = true;
+        messageRealtimeHealthyRef.current = false;
         if (pollInterval) clearInterval(pollInterval);
         if (typeof window !== 'undefined') {
           window.removeEventListener('mousemove', markActive);
@@ -2603,7 +2572,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       return;
     }
 
-    const handleViewportChange = () => {
+    let viewportFrame = null;
+    const updateViewport = () => {
       if (window.visualViewport) {
         const vv = window.visualViewport;
         const winHeight = window.innerHeight;
@@ -2619,7 +2589,11 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       }
     };
 
-    handleViewportChange();
+    const handleViewportChange = () => {
+      if (viewportFrame !== null) return;
+      viewportFrame = requestAnimationFrame(() => { viewportFrame = null; updateViewport(); });
+    };
+    updateViewport();
 
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', handleViewportChange);
@@ -2628,6 +2602,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     window.addEventListener('resize', handleViewportChange);
 
     return () => {
+      if (viewportFrame !== null) cancelAnimationFrame(viewportFrame);
       if (window.visualViewport) {
         window.visualViewport.removeEventListener('resize', handleViewportChange);
         window.visualViewport.removeEventListener('scroll', handleViewportChange);
@@ -2900,16 +2875,17 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         const firstFocusable = Array.from(
           chatDrawerPanelRef.current.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
         ).find((el) => el.offsetParent !== null);
-        firstFocusable?.focus?.();
+        firstFocusable?.focus?.({ preventScroll: true });
+        if (chatDrawerPanelRef.current) chatDrawerPanelRef.current.scrollTop = 0;
       }, 30);
     } else if (!isChatDrawerOpen && wasDrawerOpenRef.current) {
       const returnTarget = lastDrawerTriggerRef.current;
       lastDrawerTriggerRef.current = null;
       setTimeout(() => {
         if (returnTarget && returnTarget.isConnected && returnTarget.offsetParent !== null && typeof returnTarget.focus === 'function') {
-          returnTarget.focus();
+          returnTarget.focus({ preventScroll: true });
         } else if (openMessagesBtnRef.current && openMessagesBtnRef.current.offsetParent !== null) {
-          openMessagesBtnRef.current.focus();
+          openMessagesBtnRef.current.focus({ preventScroll: true });
         }
       }, 30);
     }
@@ -3179,7 +3155,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       const cProdId = c.productId ? String(c.productId) : null;
       const cTitle = (c.productTitle || '').trim().toLowerCase();
       const matchesId = (targetId && cProdId === targetId) || (targetSlug && cProdId === targetSlug);
-      const matchesTitle = targetTitle && cTitle && (cTitle === targetTitle || cTitle.includes(targetTitle) || targetTitle.includes(cTitle));
+      const matchesTitle = !cProdId && targetTitle && cTitle && cTitle === targetTitle;
       return matchesId || matchesTitle;
     }).length;
   };
@@ -3205,16 +3181,6 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       const hasLocalUnread = unreadMsgs.length > 0;
 
       if (!isServerUnread && !hasLocalUnread) return false;
-
-      // If user sent the latest message, it is not unread
-      const rawSnippet = String(c.lastMessage || '').trim();
-      let isFromMe = false;
-      if (c.lastSenderId && currentUser?.id && String(c.lastSenderId) === String(currentUser.id)) {
-        isFromMe = true;
-      } else if (rawSnippet.startsWith('You: ')) {
-        isFromMe = true;
-      }
-      if (isFromMe) return false;
 
       const cProdId = c.productId ? String(c.productId) : null;
       const cTitle = (c.productTitle || '').trim().toLowerCase();
@@ -3248,7 +3214,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         const convTitle = (conv.productTitle || '').trim().toLowerCase();
 
         const matchesId = convProdId && (convProdId === targetId || convProdId === targetSlug);
-        const matchesTitle = targetTitle && convTitle && (convTitle === targetTitle || convTitle.includes(targetTitle) || targetTitle.includes(convTitle));
+        const matchesTitle = !convProdId && targetTitle && convTitle && convTitle === targetTitle;
 
         if (!matchesId && !matchesTitle) {
           return false;
@@ -3982,12 +3948,10 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           } : {})
         }}
         className={isAppView
-          ? `fixed inset-x-0 bottom-0 top-10 z-50 w-full h-[calc(100dvh-40px)] bg-[#0f110d] text-white border-t border-white/15 rounded-t-[28px] shadow-2xl overflow-hidden flex flex-col overscroll-contain transition-transform duration-300 ease-out ${isChatDrawerOpen ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'}`
-          : `fixed inset-x-0 bottom-0 top-10 sm:top-6 sm:bottom-6 sm:left-auto sm:right-6 z-50 w-full sm:w-[410px] h-[calc(100dvh-40px)] sm:h-[calc(100dvh-48px)] bg-[#0f110d] text-white border-t sm:border border-white/15 rounded-t-[28px] sm:rounded-[24px] shadow-2xl overflow-hidden flex flex-col overscroll-contain transition-transform duration-300 ease-out ${isChatDrawerOpen ? 'translate-y-0 sm:translate-x-0 opacity-100' : 'translate-y-full sm:translate-y-0 sm:translate-x-[110%] opacity-0 pointer-events-none'}`
+          ? `fixed inset-x-0 bottom-0 top-10 z-50 w-full h-[calc(100dvh-40px)] bg-[#0f110d] text-white border-t border-white/15 rounded-t-[28px] shadow-2xl overflow-clip flex flex-col overscroll-contain transition-transform duration-300 ease-out ${isChatDrawerOpen ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0 pointer-events-none'}`
+          : `fixed inset-x-0 bottom-0 top-10 sm:top-6 sm:bottom-6 sm:left-auto sm:right-6 z-50 w-full sm:w-[410px] h-[calc(100dvh-40px)] sm:h-[calc(100dvh-48px)] bg-[#0f110d] text-white border-t sm:border border-white/15 rounded-t-[28px] sm:rounded-[24px] shadow-2xl overflow-clip flex flex-col overscroll-contain transition-transform duration-300 ease-out ${isChatDrawerOpen ? 'translate-y-0 sm:translate-x-0 opacity-100' : 'translate-y-full sm:translate-y-0 sm:translate-x-[110%] opacity-0 pointer-events-none'}`
         }
       >
-        {/* Safe area bleed to eliminate any white gap below the drawer on mobile web browsers */}
-        <div className="absolute top-full inset-x-0 h-40 bg-[#0f110d] pointer-events-none" />
 
         {/* Mobile Drag Indicator Bar (swipe down from tip to close) */}
         <div
@@ -4631,7 +4595,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                         onTouchMove={handleTouchMove}
                         onTouchEnd={handleTouchEnd}
                         style={{ overflowAnchor: showScrollBottomBtn ? 'auto' : 'none' }}
-                        className="flex-1 px-4 sm:px-5 pt-3 pb-4 sm:pb-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
+                        className="flex-1 min-h-0 px-4 sm:px-5 pt-3 pb-4 sm:pb-5 overflow-y-auto overscroll-contain space-y-1 no-scrollbar bg-[#0f110d]"
                       >
                         {messagesLoadError && (
                           <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-xs text-amber-200 flex items-center justify-between gap-2">
@@ -4750,8 +4714,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
                             // Strictly deduplicate messages so duplicate bubbles can NEVER be displayed
                             const visibleMessages = [];
+                            const identityIndex = new Map();
                             for (const m of rawVisible) {
-                              const dupIdx = visibleMessages.findIndex((em) => isSameMsg(em, m));
+                              const ids = [m.id, m.clientMsgId].filter(Boolean).map(String);
+                              const indexes = ids.map(id => identityIndex.get(id)).filter(i => i !== undefined);
+                              const dupIdx = indexes.length ? Math.min(...indexes) : -1;
+                              const indexToStore = dupIdx < 0 ? visibleMessages.length : dupIdx;
                               if (dupIdx < 0) {
                                 visibleMessages.push(m);
                               } else {
@@ -4779,6 +4747,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                                   };
                                 }
                               }
+                              for (const id of ids) identityIndex.set(id, indexToStore);
                             }
 
                             // ⚡ STRICT CHRONOLOGICAL SORTING:
@@ -5220,8 +5189,6 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                     onSubmit={handleSend}
                     className="p-3 sm:p-4 mobile-safe-bottom-lg bg-black border-t border-white/10 flex flex-col gap-2 sm:gap-2.5 flex-shrink-0 relative z-20"
                   >
-                    {/* Safe area bleed under chat input */}
-                    <div className="absolute top-full inset-x-0 h-40 bg-black pointer-events-none" />
                     {/* Buyer & Seller Conversation Starter Suggestions */}
                     {!imagePreviewUrl && !uploadingImage && currentConv && (() => {
                       const hasUserReplied = activeMessages.some((m) => checkIsMe(m));
@@ -5786,7 +5753,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                       onTouchStart={handleTouchStart}
                       onTouchMove={handleTouchMove}
                       onTouchEnd={handleTouchEnd}
-                      className="flex-1 overflow-y-auto divide-y divide-white/10 no-scrollbar"
+                      className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-white/10 no-scrollbar"
                     >
                       {/* PERMANENT SPAM FOLDER BANNER */}
                       {activeRoleFilter === 'spam' && (
