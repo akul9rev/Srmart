@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useMarketplace, unmarkListingAsDeletedLocal } from '../context/MarketplaceContext';
-import { CATEGORIES } from '../data/products';
+import { CATEGORIES, BUYERS_CHOICE_PICKUP } from '../data/products';
 import { compressImage } from '../utils/imageCompressor';
 import ImageCropModal from '../components/ImageCropModal';
 import ImageLightboxModal from '../components/ImageLightboxModal';
@@ -415,7 +415,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   const buildItemSnapshot = useCallback((found) => {
     if (!found) return null;
     const specs = found.specifications || {};
-    const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Tech Park / Java Canteen', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
+    const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Tech Park / Java Canteen', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area', ...(found.category !== 'Flat Deals' ? [BUYERS_CHOICE_PICKUP] : [])];
     let pickupLocation = 'Arch Gate';
     if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
       pickupLocation = found.pickupLocation;
@@ -501,7 +501,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     setCondition(found.condition || 'Good');
     setDescription(found.description || found.short_description || '');
 
-    const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Tech Park / Java Canteen', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area'];
+    const standardLocs = ['Arch Gate', 'Abode Valley', 'Estancia', 'Potheri', 'Tech Park', 'Tech Park / Java Canteen', 'Java Canteen', 'Library', 'Boys Hostel', 'Girls Hostel', 'Clock Tower Area', 'UB Building Main Entrance', 'Potheri Station Area', ...(found.category !== 'Flat Deals' ? [BUYERS_CHOICE_PICKUP] : [])];
     if (found.pickupLocation && standardLocs.includes(found.pickupLocation)) {
       setLocationSelect(found.pickupLocation);
       setCustomLocation('');
@@ -3032,6 +3032,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   onChange={(newCat) => {
                     setCategory(newCat);
                     if (newCat === 'Flat Deals') {
+                      if (locationSelect === BUYERS_CHOICE_PICKUP) {
+                        setLocationSelect('Custom');
+                        setCustomLocation('');
+                      }
                       if (['Like New', 'Excellent', 'Good', 'Fair', 'Used'].includes(condition)) {
                         setCondition('Furnished');
                       }
@@ -3114,6 +3118,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                     { value: 'Clock Tower Area', label: 'Clock Tower Area' },
                     { value: 'Boys Hostel', label: 'Boys Hostel' },
                     { value: 'Girls Hostel', label: 'Girls Hostel' },
+                    ...(category !== 'Flat Deals' ? [{ value: BUYERS_CHOICE_PICKUP, label: BUYERS_CHOICE_PICKUP }] : []),
                     { value: 'Custom', label: '✍️ Custom Location (Type below...)' },
                   ]}
                   onChange={(val) => {

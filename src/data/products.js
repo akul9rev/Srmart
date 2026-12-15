@@ -14,3 +14,5 @@ export const CATEGORIES = [
 ];
 
 export const INITIAL_PRODUCTS = [];
+
+export const BUYERS_CHOICE_PICKUP = 'Buyer’s Choice';

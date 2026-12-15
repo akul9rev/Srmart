@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useMemo, memo } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, memo } from 'react';
 import { sanitizeAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl, getResponsiveListingSources } from '../utils/cdnUtils';
 import { listingService } from '../services/listingService';
@@ -6,14 +6,37 @@ import { preloadRoute } from '../App';
 import { getCachedProfile } from '../context/MarketplaceContext';
 import { getActiveBoostInfo } from '../services/paymentService';
 
+// All Spotlight effects use the same document timeline origin, not a card's
+// mount time. Rejoining that clock after an offscreen pause prevents drift.
+const spotlightAnimationNames = new Set(['urgentBorderOrbit', 'spotlightCardDiagonalSweep', 'spotlightBeamSweep']);
+function syncSpotlightAnimations(card) {
+  if (!card || card.dataset.spotlight !== 'true' || card.classList.contains('boost-animation-paused')) return;
+  const effects = card.querySelectorAll('.animate-spotlight-orbit, .animate-spotlight-card-sweep, .animate-spotlight-beam');
+  for (const effect of effects) {
+    if (typeof effect.getAnimations !== 'function') continue;
+    for (const animation of effect.getAnimations()) {
+      if (spotlightAnimationNames.has(animation.animationName)) {
+        animation.startTime = 0;
+      }
+    }
+  }
+}
+
 let boostObserver;
 function observeBoostCard(node) {
   if (!node || typeof IntersectionObserver === 'undefined') return () => {};
   boostObserver ||= new IntersectionObserver(entries => {
-    entries.forEach(entry => entry.target.classList.toggle('boost-animation-paused', !entry.isIntersecting));
+    entries.forEach(entry => {
+      const card = entry.target;
+      card.classList.toggle('boost-animation-paused', !entry.isIntersecting);
+      if (entry.isIntersecting) syncSpotlightAnimations(card);
+    });
   });
   boostObserver.observe(node);
-  return () => boostObserver.unobserve(node);
+  return () => {
+    boostObserver.unobserve(node);
+    node.classList.remove('boost-animation-paused');
+  };
 }
 
 function ProductCardComponent({
@@ -41,7 +64,6 @@ function ProductCardComponent({
   const cardRef = useRef(null);
   const prefetchTimerRef = useRef(null);
   const mountedAtRef = useRef(Date.now());
-  const mountPhaseMs = useMemo(() => Date.now(), []);
 
   useEffect(() => {
     return () => {
@@ -50,11 +72,15 @@ function ProductCardComponent({
     };
   }, []);
 
-  const isAnimated = Boolean(product && (getActiveBoostInfo(product).isSpotlight || getActiveBoostInfo(product).hasActiveUrgent));
-  useEffect(() => {
-    if (isAnimated && !previewOnly) return observeBoostCard(cardRef.current);
-    cardRef.current?.classList.remove('boost-animation-paused');
-  }, [isAnimated, previewOnly]);
+  const boostInfo = getActiveBoostInfo(product);
+  const isAnimated = Boolean(boostInfo.isSpotlight || boostInfo.hasActiveUrgent);
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    card.classList.remove('boost-animation-paused');
+    syncSpotlightAnimations(card);
+    if (isAnimated && !previewOnly) return observeBoostCard(card);
+  }, [isAnimated, boostInfo.isSpotlight, previewOnly, product?.id]);
 
   if (!product) return null;
 
@@ -188,7 +214,6 @@ function ProductCardComponent({
     (product?.specifications?.seller_department && product.specifications.seller_department !== 'Engineering' && product.specifications.seller_department !== '—' ? product.specifications.seller_department : null) ||
     (product?.seller?.department && product.seller.department !== 'Engineering' ? product.seller.department : '—');
 
-  const boostInfo = getActiveBoostInfo(product);
   const activeTier = boostInfo.isActive && !isUnavailable ? boostInfo.tier : null;
   const isSpotlightTier = Boolean(boostInfo.isSpotlight && !isUnavailable);
   const hasUrgentBoost = Boolean(boostInfo.hasActiveUrgent && !isUnavailable);
@@ -197,12 +222,6 @@ function ProductCardComponent({
   // Spotlight & Spotlight Extended get the full golden card + orbiting gold border + diagonal sheen + title glint in both Home & Browse; Urgent gets electric-blue (#60A5FA) orbiting border & Urgent pill.
   const showAnySpotlight = Boolean(isSpotlightTier);
   const showUrgentCard = Boolean(hasUrgentBoost && !showAnySpotlight);
-  const syncOrbitDelay = showAnySpotlight
-    ? `-${((mountPhaseMs % 3200) / 1000).toFixed(3)}s`
-    : undefined;
-  const glintDelay = showAnySpotlight
-    ? `-${((mountPhaseMs % 6400) / 1000).toFixed(3)}s`
-    : undefined;
   const showLegacyQuick = Boolean(!isHomeShowcase && !showUrgentCard && activeTier === 'quick');
   const isFlatDeal = product.category === 'Flat Deals';
   const safePrice = Number.isFinite(Number(product?.price)) ? Number(product.price) : 0;
@@ -246,7 +265,6 @@ function ProductCardComponent({
             aria-hidden="true"
             className="pointer-events-none absolute left-1/2 top-1/2 w-[185%] aspect-square z-0 animate-spotlight-orbit"
             style={{
-              animationDelay: syncOrbitDelay,
               background:
                 'conic-gradient(from 0deg, rgba(245,158,11,0.22) 0deg 185deg, #D97706 230deg, #FBBF24 290deg, #FDE68A 334deg, #FFFBEB 350deg, #F59E0B 358deg, rgba(245,158,11,0.22) 360deg)',
             }}
@@ -262,7 +280,6 @@ function ProductCardComponent({
             <div
               className="absolute -inset-[65%] w-[85%] h-[250%] animate-spotlight-card-sweep"
               style={{
-                animationDelay: glintDelay,
                 background:
                   'linear-gradient(90deg, transparent 0%, rgba(251,191,36,0.03) 30%, rgba(255,251,235,0.13) 50%, rgba(251,191,36,0.03) 70%, transparent 100%)',
               }}
@@ -379,7 +396,6 @@ function ProductCardComponent({
                     className="pointer-events-none absolute inset-y-0 w-7 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-spotlight-beam"
                     style={{
                       animationDuration: '6.4s',
-                      animationDelay: glintDelay,
                     }}
                   />
                 )}
@@ -433,7 +449,6 @@ function ProductCardComponent({
         {/* Title & Price Section */}
         <div className="space-y-1 md:space-y-1">
           <h3
-            style={showAnySpotlight ? { animationDelay: glintDelay } : undefined}
             className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} ${showAnySpotlight ? 'animate-spotlight-title' : 'text-white group-hover:text-[#70D100]'} transition-colors`}
           >
             {product.title}
@@ -606,7 +621,7 @@ function ProductCardComponent({
   );
 
   if (previewOnly) {
-    return <div className={cardClassName}>{cardInner}</div>;
+    return <div className={cardClassName} ref={cardRef} data-spotlight={showAnySpotlight}>{cardInner}</div>;
   }
 
   return (
@@ -635,6 +650,7 @@ function ProductCardComponent({
       }}
       onMouseLeave={() => clearTimeout(prefetchTimerRef.current)}
       ref={cardRef}
+      data-spotlight={showAnySpotlight}
       onClick={handleClick}
       className={cardClassName}
     >

@@ -4,6 +4,7 @@ import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
 import { featureService } from '../services/featureService';
 import { sendChatPushAlert } from '../services/pushService';
 import { isUUID } from '../services/authService';
+import { BUYERS_CHOICE_PICKUP } from '../data/products';
 
 const CAMPUS_SPOTS = [
   'Arch Gate',
@@ -289,7 +290,7 @@ export function ChatMeetupModal({
   const defaultItemTitle = product?.title || conversation?.productTitle || 'Campus Item';
   const defaultPrice = product?.price ?? conversation?.productPrice ?? 0;
   const rawPickup = product?.pickupLocation || product?.pickup_location || '';
-  const defaultPickup = rawPickup || CAMPUS_SPOTS[0];
+  const defaultPickup = rawPickup === BUYERS_CHOICE_PICKUP ? '' : (rawPickup || CAMPUS_SPOTS[0]);
 
   const [priceInput, setPriceInput] = useState(String(defaultPrice));
   const [dateInput, setDateInput] = useState(() => getLocalIsoDate(1));
