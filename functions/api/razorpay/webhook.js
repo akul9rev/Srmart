@@ -1,3 +1,5 @@
+import { reconcileBoostRefund } from '../../../lib/boostRefund.js';
+
 /**
  * Cloudflare Pages Function: Razorpay Webhook Handler
  * POST /api/razorpay/webhook
@@ -138,23 +140,11 @@ export async function onRequest(context) {
 
   const paymentEntity = event?.payload?.payment?.entity;
   const orderEntity = event?.payload?.order?.entity;
-  const hasUsableNotes = (n) => n && typeof n === 'object' && !Array.isArray(n) && Object.keys(n).length > 0;
-  const notes = hasUsableNotes(paymentEntity?.notes)
-    ? paymentEntity.notes
-    : (hasUsableNotes(orderEntity?.notes) ? orderEntity.notes : {});
-
   const orderId = paymentEntity?.order_id || orderEntity?.id || '';
   const paymentId = paymentEntity?.id || '';
-  const listingId = String(notes.listing_id || '').trim();
-  const userId = String(notes.user_id || '').trim();
-  const planId = String(notes.plan_id || '').trim().toLowerCase();
-  const durationHours = BOOST_PLANS[planId];
 
-  if (!orderId || !UUID_REGEX.test(listingId) || !UUID_REGEX.test(userId) || !durationHours) {
-    return new Response(JSON.stringify({ received: true, skipped: 'Missing boost metadata' }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+  if (!/^order_[a-zA-Z0-9]+$/.test(orderId)) {
+    return new Response('Missing Razorpay order', { status: 400 });
   }
 
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
@@ -174,7 +164,7 @@ export async function onRequest(context) {
   try {
     // Verify boost_orders record for idempotency & amount integrity
     const orderLookupRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&select=id,user_id,listing_id,plan_id,amount_paise,currency,status,paid_at&limit=1`,
+      `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&select=id,user_id,listing_id,checkout_listing_id,plan_id,amount_paise,currency,status,paid_at&limit=1`,
       {
         method: 'GET',
         headers: {
@@ -189,18 +179,16 @@ export async function onRequest(context) {
     const orderRows = await orderLookupRes.json().catch(() => []);
     const order = Array.isArray(orderRows) ? orderRows[0] : null;
     if (!order) {
+      const notes = paymentEntity?.notes || orderEntity?.notes;
+      if (!UUID_REGEX.test(String(notes?.listing_id || '')) || !BOOST_PLANS[notes?.plan_id]) {
+        return Response.json({ received: true, ignored: true });
+      }
       return new Response('Order record is not available yet', { status: 503 });
     }
-    if (
-      String(order.user_id).toLowerCase() !== userId.toLowerCase() ||
-      String(order.listing_id).toLowerCase() !== listingId.toLowerCase() ||
-      String(order.plan_id).toLowerCase() !== planId ||
-      paidAmount !== Number(order.amount_paise)
-    ) {
-      return new Response(JSON.stringify({ received: true, skipped: 'Order mismatch' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+    const durationHours = BOOST_PLANS[order.plan_id];
+    if (!durationHours || String(order.currency).toUpperCase() !== paidCurrency || paidAmount !== Number(order.amount_paise)) {
+      console.error('Captured boost payment did not match the stored order.', { orderId, paymentId });
+      return new Response('Captured payment does not match boost order', { status: 503 });
     }
 
     // The database commits the order and listing together.
@@ -215,7 +203,7 @@ export async function onRequest(context) {
         p_order_id: orderId,
         p_payment_id: paymentId || null,
         p_user_id: order.user_id,
-        p_listing_id: order.listing_id,
+        p_listing_id: order.checkout_listing_id || order.listing_id,
         p_plan_id: order.plan_id,
         p_duration_hours: durationHours,
       }),
@@ -230,6 +218,14 @@ export async function onRequest(context) {
         });
       }
       if (rpcOut?.refunded) return Response.json({ received: true, refunded: true });
+      if (rpcOut?.refund_state) {
+        const state = await reconcileBoostRefund({
+          env, supabaseHost, serviceRoleKey, orderId, paymentId, amount: paidAmount,
+          state: rpcOut.refund_state, fetchWithTimeout,
+        });
+        if (state) return Response.json({ received: true, refundState: state });
+        console.error('Boost refund requires another attempt.', { orderId, paymentId });
+      }
       return new Response('Captured payment requires boost reconciliation', { status: 503 });
     }
     return new Response('Atomic boost activation unavailable', { status: 503 });

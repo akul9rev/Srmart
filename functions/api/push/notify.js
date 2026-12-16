@@ -2,6 +2,7 @@ import {
   UUID_REGEX,
   deriveQuickActionSecret,
   dispatchPushToSubscriptions,
+  isChatPushAllowed,
   fetchWithTimeout,
   getSupabaseConfig,
   jsonResponse,
@@ -107,7 +108,7 @@ export async function onRequestPost(context) {
       return jsonResponse({ error: 'Valid messageId is required' }, 400);
     }
 
-    const [msgRes, meetupRes, spamRes, profileRes, subsRes] = await Promise.all([
+    const [msgRes, meetupRes, pushAllowed, profileRes, subsRes] = await Promise.all([
       UUID_REGEX.test(messageId)
         ? fetchWithTimeout(
             `${supabaseHost}/rest/v1/messages?select=id,sender_id,text,read,created_at&id=eq.${messageId}&conversation_id=eq.${conversationId}&limit=1`,
@@ -126,13 +127,7 @@ export async function onRequestPost(context) {
             }
           )
         : Promise.resolve(null),
-      fetchWithTimeout(
-        `${supabaseHost}/rest/v1/user_spam_conversations?select=id&user_id=eq.${recipientId}&conversation_id=eq.${conversationId}&limit=1`,
-        {
-          method: 'GET',
-          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
-        }
-      ),
+      isChatPushAllowed({ supabaseHost, serviceRoleKey, userId: recipientId, conversationId }),
       fetchWithTimeout(
         `${supabaseHost}/rest/v1/profiles?select=full_name&id=eq.${authUser.id}&limit=1`,
         {
@@ -149,8 +144,7 @@ export async function onRequestPost(context) {
       ),
     ]);
 
-    const spamRows = spamRes?.ok ? await spamRes.json().catch(() => []) : [];
-    if (Array.isArray(spamRows) && spamRows.length > 0) {
+    if (!pushAllowed) {
       return jsonResponse({ ok: true, sent: 0, muted: true }, 200);
     }
 

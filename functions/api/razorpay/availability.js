@@ -42,18 +42,24 @@ export async function onRequestGet(context) {
     spotlight_ext: { available: true, cap: null, taken: 0, remaining: null, nextAvailableAt: null, reason: null },
   };
 
-  if (env.ENABLE_PAID_BOOSTS !== 'true') {
+  const unavailable = () => {
     const plans = Object.fromEntries(Object.entries(defaultPlans).map(([id, plan]) =>
       [id, { ...plan, available: false, reason: 'Paid boosts are currently unavailable.' }]
     ));
     return jsonResponse({ ok: true, measured: false, category: category || null, plans });
-  }
+  };
 
-  if (!serviceRoleKey) {
-    return jsonResponse({ ok: true, measured: false, category: category || null, plans: defaultPlans });
-  }
+  if (env.ENABLE_PAID_BOOSTS !== 'true' || !serviceRoleKey ||
+    !String(env.RAZORPAY_KEY_ID || '').trim() || !String(env.RAZORPAY_KEY_SECRET || '').trim()) return unavailable();
 
   try {
+    const readiness = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/boost_refunds_ready`, {
+      method: 'POST',
+      headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    if (!readiness.ok || await readiness.json().catch(() => false) !== true) return unavailable();
+
     let listingStatus = 'available';
     let isPublicOrSold = true;
     if (listingId) {
@@ -67,21 +73,24 @@ export async function onRequestGet(context) {
           },
         }
       );
-      if (lRes.ok) {
-        const lRows = await lRes.json().catch(() => []);
-        const lRow = Array.isArray(lRows) ? lRows[0] : null;
-        if (lRow) {
-          const st = String(lRow.status || '').toLowerCase().trim();
-          isPublicOrSold = st === 'available' || st === 'sold';
-          if (isPublicOrSold) {
-            if (lRow.category) category = String(lRow.category).trim();
-            listingStatus = st;
-          } else {
-            // Do not leak hidden/deleted/archived metadata on unauthenticated availability checks
-            category = '';
-            listingStatus = 'unavailable';
-          }
+      if (!lRes.ok) return unavailable();
+      const lRows = await lRes.json().catch(() => []);
+      const lRow = Array.isArray(lRows) ? lRows[0] : null;
+      if (lRow) {
+        const st = String(lRow.status || '').toLowerCase().trim();
+        isPublicOrSold = st === 'available' || st === 'sold';
+        if (isPublicOrSold) {
+          if (lRow.category) category = String(lRow.category).trim();
+          listingStatus = st;
+        } else {
+          // Do not leak hidden/deleted/archived metadata on unauthenticated availability checks
+          category = '';
+          listingStatus = 'unavailable';
         }
+      } else {
+        category = '';
+        listingStatus = 'unavailable';
+        isPublicOrSold = false;
       }
     }
 

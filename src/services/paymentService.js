@@ -291,7 +291,12 @@ export async function verifyBoostPayment(pendingPayload, { retries = 1, fallback
       if (!verifyRes.ok || !verifyPayload?.verified) {
         const err = new Error(verifyPayload?.error || 'Payment verification failed. Tap Retry Verification.');
         err.status = verifyRes.status;
-        err.pendingVerification = pendingPayload;
+        if (verifyPayload?.refundState === 'refunded') {
+          clearPendingBoostVerification(pendingPayload.listingId);
+          err.paymentRefunded = true;
+        } else {
+          err.pendingVerification = pendingPayload;
+        }
         // Retry only on transient 5xx/504 server responses
         if (verifyRes.status >= 500 && attempt < retries) {
           lastErr = err;
@@ -305,7 +310,7 @@ export async function verifyBoostPayment(pendingPayload, { retries = 1, fallback
       return verifyPayload;
     } catch (err) {
       lastErr = err;
-      if (!err.pendingVerification) err.pendingVerification = pendingPayload;
+      if (!err.pendingVerification && !err.paymentRefunded) err.pendingVerification = pendingPayload;
       const isRetryable = (!err.status || err.status >= 500) && attempt < retries;
       if (isRetryable && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         await new Promise((r) => setTimeout(r, 1200));

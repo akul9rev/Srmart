@@ -104,6 +104,7 @@ export async function onRequestPost(context) {
 
     let sent = 0;
     let deliveredUserIds = [];
+    let retryableFailures = false;
     if (subsBatch.length > 0) {
       const dispatchRes = await dispatchPushToSubscriptions({
         subs: subsBatch,
@@ -122,6 +123,7 @@ export async function onRequestPost(context) {
       });
       sent = dispatchRes.sent;
       deliveredUserIds = dispatchRes.deliveredUserIds || [];
+      retryableFailures = Number(dispatchRes.failed || 0) > Number(dispatchRes.staleRemoved || 0);
     }
 
     const delivered = new Set(deliveredUserIds);
@@ -136,7 +138,7 @@ export async function onRequestPost(context) {
     }
 
     return jsonResponse(
-      { ok: true, matched: matchingAlerts.length, sent, totalDevices: subsBatch.length, nextCursor: matchingAlerts.at(-1).id, hasMore: alertRows.length > USER_BATCH_SIZE },
+      { ok: true, matched: matchingAlerts.length, sent, retryableFailures, totalDevices: subsBatch.length, nextCursor: matchingAlerts.at(-1).id, hasMore: alertRows.length > USER_BATCH_SIZE },
       200
     );
   } catch (err) {

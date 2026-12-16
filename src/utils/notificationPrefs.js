@@ -8,6 +8,7 @@ const DEFAULT_PREFS = {
   quietEndHour: 7,
   hidePreviewOnLockScreen: false,
   mutedConvIds: [],
+  spamConvIds: [],
 };
 
 function sanitizePrefs(raw) {
@@ -19,6 +20,7 @@ function sanitizePrefs(raw) {
     quietStartHour: Number.isInteger(start) && start >= 0 && start <= 23 ? start : 22,
     quietEndHour: Number.isInteger(end) && end >= 0 && end <= 23 ? end : 7,
     hidePreviewOnLockScreen: Boolean(src.hidePreviewOnLockScreen),
+    spamConvIds: Array.isArray(src.spamConvIds) ? [...new Set(src.spamConvIds.map(String))] : [],
     mutedConvIds: Array.isArray(src.mutedConvIds)
       ? Array.from(new Set(src.mutedConvIds.map((id) => String(id).trim()).filter(Boolean))).slice(0, 200)
       : [],

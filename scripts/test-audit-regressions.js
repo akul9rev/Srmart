@@ -5,6 +5,8 @@ import { onRequestGet as listingVisibility } from '../functions/api/listing-visi
 import { onRequest as storageProxy } from '../functions/storage/[[path]].js';
 import { onRequestPost as chatPhoto } from '../functions/api/chat-photo.js';
 import { onRequestPost as priceDrop } from '../functions/api/push/price-drop.js';
+import { onRequestPost as notifyChat } from '../functions/api/push/notify.js';
+import { createServer } from 'vite';
 import { encodeChatPhotoReference, parseChatPhotoReference } from '../src/utils/chatPhoto.js';
 
 const id = '24420443-1f9a-45e8-9329-8637458f7770';
@@ -15,6 +17,82 @@ const env = {
   VITE_SUPABASE_ANON_KEY: 'public-key',
   SUPABASE_SERVICE_ROLE_KEY: 'service-key',
 };
+
+test('chat push is suppressed for Spam and when the spam lookup fails', async t => {
+  for (const lookup of [() => Response.json([{ id }]), () => new Response(null, { status: 503 })]) {
+    const fetchMock = t.mock.method(globalThis, 'fetch', async input => {
+      const url = new URL(input);
+      assert.equal(url.hostname, 'storage.test');
+      switch (url.pathname) {
+        case '/auth/v1/user': return Response.json({ id: sender });
+        case '/rest/v1/conversations': return Response.json([{ id, buyer_id: sender, seller_id: id }]);
+        case '/rest/v1/user_spam_conversations':
+          assert.equal(url.searchParams.get('user_id'), `eq.${id}`);
+          assert.equal(url.searchParams.get('conversation_id'), `eq.${id}`);
+          return lookup();
+        case '/rest/v1/messages': return Response.json([{ id, sender_id: sender, read: false }]);
+        case '/rest/v1/profiles': return Response.json([]);
+        case '/rest/v1/push_subscriptions': return Response.json([{ endpoint: 'https://push.example.com/test' }]);
+        default: assert.fail(`Unexpected request to ${url.pathname}`);
+      }
+    });
+    try {
+      const result = await notifyChat({
+        env: { ...env, VAPID_PUBLIC_KEY: 'fake-public-vapid', VAPID_PRIVATE_KEY: 'fake-private-vapid' },
+        request: new Request('https://srmart.test/api/push/notify', {
+          method: 'POST', headers: { Authorization: 'Bearer test-user' },
+          body: JSON.stringify({ conversationId: id, messageId: id }),
+        }),
+      });
+      assert.deepEqual(await result.json(), { ok: true, sent: 0, muted: true });
+    } finally {
+      fetchMock.mock.restore();
+    }
+  }
+});
+
+test('reporting resolves a listing slug and uses the signed-in reporter', async t => {
+  const app = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  t.after(() => app.close());
+  const { listingService } = await app.ssrLoadModule('/src/services/listingService.js');
+  const { supabase } = await app.ssrLoadModule('/src/lib/supabaseClient.js');
+  let activeUser = sender;
+  let insertError = null;
+  const writes = [];
+  t.mock.method(supabase.auth, 'getSession', async () => ({
+    data: { session: activeUser ? { user: { id: activeUser } } : null },
+  }));
+  t.mock.method(supabase, 'from', table => {
+    if (table === 'listings') {
+      return {
+        select(fields) {
+          assert.equal(fields, 'id,seller_id');
+          return { eq(column, value) {
+            assert.equal(column, 'slug');
+            assert.equal(value, 'campus-book');
+            return { maybeSingle: async () => ({ data: { id, seller_id: id } }) };
+          } };
+        },
+      };
+    }
+    assert.equal(table, 'reports');
+    return { insert: async payload => {
+      writes.push(payload);
+      return { error: insertError };
+    } };
+  });
+  const submit = () => listingService.submitReport(id, 'campus-book', 'Wrong category', ' Wrong category ');
+  assert.equal((await submit()).success, true);
+  assert.deepEqual(writes, [{ reporter_id: sender, listing_id: id, reason: 'Wrong category', description: 'Wrong category' }]);
+
+  insertError = { code: '23505' };
+  await assert.rejects(submit, /already submitted/);
+  activeUser = id;
+  await assert.rejects(submit, /cannot report your own listing/);
+  activeUser = null;
+  await assert.rejects(submit, /sign in/);
+  assert.equal(writes.length, 2);
+});
 
 test('private attachments and legacy references resolve to the same storage object', () => {
   assert.deepEqual(parseChatPhotoReference(encodeChatPhotoReference(path)), { path, private: true });

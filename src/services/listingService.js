@@ -1886,7 +1886,7 @@ export const listingService = {
       const review = await moderateListingWithAI(targetUuid);
       if (review.allowed) {
         this.invalidateListingCache(targetUuid);
-        saved = { ...saved, status: review.status };
+        saved = { ...saved, status: review.status, priceDropScheduled: review.priceDropScheduled };
       } else {
         saved = { ...saved, reviewMessage: review.reason };
       }
@@ -2313,8 +2313,8 @@ export const listingService = {
   /**
    * Submit item report
    */
-  async submitReport(reporterId, listingId, reason, description, reportedUserId = null) {
-    if (!isSupabaseConfigured) return { success: true };
+  async submitReport(reporterId, listingId, reason, description) {
+    if (!isSupabaseConfigured) throw new Error('Reporting is temporarily unavailable.');
 
     const { data: sessionData } = await supabase.auth.getSession();
     const activeUserId = sessionData?.session?.user?.id;
@@ -2332,27 +2332,18 @@ export const listingService = {
       ? String(reason).trim().slice(0, 100)
       : 'Spam or misleading information';
 
-    let targetUserId = reportedUserId;
-    let effectiveListingId = listingId && isUUID(String(listingId)) ? String(listingId) : null;
+    const identifier = String(listingId || '').trim();
+    if (!identifier) throw new Error('Listing could not be identified. Please refresh the page and try again.');
 
-    // Resolve target user and canonical UUID from listing if not explicitly provided
-    if (listingId && (!targetUserId || !effectiveListingId)) {
-      try {
-        let query = supabase.from('listings').select('id, seller_id');
-        if (effectiveListingId) {
-          query = query.eq('id', effectiveListingId);
-        } else {
-          query = query.eq('slug', String(listingId).trim());
-        }
-        const { data: lData } = await query.maybeSingle();
-        if (lData?.id) effectiveListingId = lData.id;
-        if (lData?.seller_id && !targetUserId) targetUserId = lData.seller_id;
-      } catch (e) { }
-    }
-
-    if (!effectiveListingId) {
-      throw new Error('Listing could not be identified. Please refresh the page and try again.');
-    }
+    const { data: listing, error: lookupError } = await supabase
+      .from('listings')
+      .select('id,seller_id')
+      .eq(isUUID(identifier) ? 'id' : 'slug', identifier)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!listing?.id) throw new Error('This listing is no longer available to report.');
+    if (String(listing.seller_id) === String(effectiveReporterId)) throw new Error('You cannot report your own listing.');
+    const effectiveListingId = listing.id;
 
     const payload = {
       reporter_id: effectiveReporterId,

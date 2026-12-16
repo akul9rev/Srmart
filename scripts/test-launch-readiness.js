@@ -5,6 +5,7 @@ import { onRequest as moderate } from '../functions/api/moderate.js';
 import { onRequest as webhook } from '../functions/api/razorpay/webhook.js';
 import { onRequest as activeIds } from '../functions/api/active-ids.js';
 import { onRequest as createOrder } from '../functions/api/razorpay/create-order.js';
+import { onRequestGet as boostAvailability } from '../functions/api/razorpay/availability.js';
 
 const host = 'https://listing.test';
 const listingId = '24420443-1f9a-45e8-9329-8637458f7770';
@@ -135,6 +136,133 @@ test('partial refund preserves paid entitlement', async (t) => {
 test('new boost orders stay off until release configuration enables them', async () => {
   const response = await createOrder({ env, request: new Request('https://srmart.test/api/razorpay/create-order', { method: 'POST' }) });
   assert.equal(response.status, 503);
+});
+
+const captureRequest = () => {
+  const body = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: {
+    id: 'pay_test', order_id: 'order_test', amount: 900, currency: 'INR', status: 'captured',
+  } } } });
+  return {
+    env,
+    request: new Request('https://srmart.test/api/razorpay/webhook', {
+      method: 'POST',
+      headers: { 'X-Razorpay-Signature': createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(body).digest('hex') },
+      body,
+    }),
+  };
+};
+
+test('unavailable listing refunds retry with the same key and stop after submission', async t => {
+  const refundKeys = [];
+  let state = 'pending';
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    switch (url.pathname) {
+      case '/rest/v1/boost_orders':
+        return Response.json([{ user_id: ownerId, listing_id: null, checkout_listing_id: listingId,
+          plan_id: 'urgent', amount_paise: 900, currency: 'INR' }]);
+      case '/rest/v1/rpc/activate_listing_boost_atomically':
+        assert.equal(JSON.parse(options.body).p_listing_id, listingId);
+        return Response.json({ ok: false, refund_state: state });
+      case '/v1/payments/pay_test':
+        return Response.json({ id: 'pay_test', order_id: 'order_test', amount: 900, amount_refunded: 0, currency: 'INR', status: 'captured' });
+      case '/v1/payments/pay_test/refund':
+        refundKeys.push(options.headers['X-Refund-Idempotency']);
+        assert.deepEqual(JSON.parse(options.body), { amount: 900, speed: 'normal' });
+        if (refundKeys.length === 1) throw new Error('Simulated provider timeout');
+        return Response.json({ id: 'rfnd_test', payment_id: 'pay_test', amount: 900, status: 'pending' });
+      case '/rest/v1/boost_payment_refunds':
+        assert.equal(url.searchParams.get('state'), 'eq.pending');
+        state = JSON.parse(options.body).state;
+        return new Response(null, { status: 204 });
+      default:
+        assert.fail(`Unexpected request to ${url.pathname}`);
+    }
+  });
+  assert.equal((await webhook(captureRequest())).status, 503);
+  assert.equal((await (await webhook(captureRequest())).json()).refundState, 'submitted');
+  assert.equal((await (await webhook(captureRequest())).json()).refundState, 'submitted');
+  assert.deepEqual(refundKeys, ['srmart-boost-pay_test', 'srmart-boost-pay_test']);
+});
+
+test('a paid Razorpay order still marked pending locally is never reused or replaced', async t => {
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    switch (url.pathname) {
+      case '/auth/v1/user': return Response.json({ id: ownerId });
+      case '/rest/v1/profiles': return Response.json([{ is_suspended: false }]);
+      case '/rest/v1/listings': return Response.json([{ id: listingId, seller_id: ownerId, status: 'available' }]);
+      case '/rest/v1/rpc/boost_refunds_ready': return Response.json(true);
+      case '/rest/v1/boost_orders':
+        return Response.json([{ razorpay_order_id: 'order_test', amount_paise: 900, currency: 'INR', created_at: new Date().toISOString() }]);
+      case '/v1/orders/order_test':
+        assert.equal(options.method, undefined);
+        return Response.json({ id: 'order_test', amount: 900, amount_paid: 900, currency: 'INR', status: 'paid' });
+      default:
+        assert.fail(`Unexpected request to ${url.pathname}`);
+    }
+  });
+  const response = await createOrder({
+    env: { ...env, ENABLE_PAID_BOOSTS: 'true' },
+    request: new Request('https://srmart.test/api/razorpay/create-order', {
+      method: 'POST', headers: { Authorization: 'Bearer fake-user-token' },
+      body: JSON.stringify({ listingId, planId: 'urgent' }),
+    }),
+  });
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /recorded a payment/);
+});
+
+test('availability does not advertise checkout before the reconciliation migration', async t => {
+  t.mock.method(globalThis, 'fetch', async input => {
+    assert.equal(new URL(input).pathname, '/rest/v1/rpc/boost_refunds_ready');
+    return new Response(null, { status: 404 });
+  });
+  const response = await boostAvailability({
+    env: { ...env, ENABLE_PAID_BOOSTS: 'true' },
+    request: new Request('https://srmart.test/api/razorpay/availability'),
+  });
+  assert.ok(Object.values((await response.json()).plans).every(plan => !plan.available));
+});
+
+test('approval of a previously reduced listing queues its price alert', async t => {
+  const tasks = [];
+  const alertPages = [];
+  let baselineCleared = false;
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    if (url.pathname === '/auth/v1/user') return Response.json({ id: ownerId });
+    if (url.pathname === '/rest/v1/listings' && options.method === 'PATCH') {
+      baselineCleared = JSON.parse(options.body).review_price_baseline === null;
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === '/rest/v1/listings') {
+      return Response.json([{ id: listingId, seller_id: ownerId, price: 500, review_price_baseline: 700,
+        title: 'Textbook', status: url.searchParams.has('listing_images.limit') ? 'pending_review' : 'available',
+        updated_at: version, listing_images: [photos[0]] }]);
+    }
+    if (url.pathname.startsWith('/rest/v1/rpc/')) return Response.json(true);
+    if (url.pathname === '/rest/v1/saved_price_alerts') {
+      alertPages.push(url.searchParams.get('target_price'));
+      return Response.json([]);
+    }
+    if (url.pathname.includes('/listing-images/')) {
+      return new Response(Uint8Array.of(1, 2, 3), { headers: { 'Content-Type': 'image/webp' } });
+    }
+    if (url.hostname === 'generativelanguage.googleapis.com') {
+      return Response.json({ candidates: [{ content: { parts: [{ text: '{"allowed":true}' }] } }] });
+    }
+    assert.fail(`Unexpected request to ${url.pathname}`);
+  });
+  const response = await moderate({
+    ...reviewRequest(),
+    env: { ...env, VAPID_PUBLIC_KEY: 'fake-vapid-public', VAPID_PRIVATE_KEY: 'fake-vapid-private' },
+    waitUntil: task => tasks.push(task),
+  });
+  assert.equal((await response.json()).priceDropScheduled, true);
+  await Promise.all(tasks);
+  assert.deepEqual(alertPages, ['gte.500']);
+  assert.equal(baselineCleared, true);
 });
 
 

@@ -187,7 +187,7 @@ export async function onRequest(context) {
     }
 
     if (!serviceRoleKey) return respond({ error: 'Payment configuration incomplete.' }, 503);
-    const ready = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/boost_payments_ready`, {
+    const ready = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/boost_refunds_ready`, {
       method: 'POST',
       headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
       body: '{}',
@@ -260,9 +260,9 @@ export async function onRequest(context) {
       return respond({ error: 'Minimum order amount is 100 paise (₹1).' }, 400);
     }
 
-    const recentCutoffIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const basicAuth = btoa(`${keyId}:${keySecret}`);
     const reuseRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/boost_orders?user_id=eq.${authUser.id}&listing_id=eq.${listingId}&plan_id=eq.${plan.id}&status=eq.pending&amount_paise=eq.${plan.amountPaise}&created_at=gt.${encodeURIComponent(recentCutoffIso)}&select=razorpay_order_id,amount_paise,currency&order=created_at.desc&limit=1`,
+      `${supabaseHost}/rest/v1/boost_orders?user_id=eq.${authUser.id}&listing_id=eq.${listingId}&plan_id=eq.${plan.id}&status=eq.pending&amount_paise=eq.${plan.amountPaise}&select=razorpay_order_id,amount_paise,currency,created_at&order=created_at.desc&limit=1`,
       {
         method: 'GET',
         headers: {
@@ -271,18 +271,33 @@ export async function onRequest(context) {
         },
       }
     );
-    if (reuseRes.ok) {
-      const existingPending = await reuseRes.json().catch(() => []);
-      const pendingOrder = Array.isArray(existingPending) ? existingPending[0] : null;
-      if (pendingOrder?.razorpay_order_id) {
+    if (!reuseRes.ok) return respond({ error: 'Could not check existing checkout. Please try again.' }, 503);
+    const existingPending = await reuseRes.json().catch(() => null);
+    if (!Array.isArray(existingPending)) return respond({ error: 'Could not check existing checkout.' }, 503);
+    const pendingOrder = existingPending[0];
+    if (pendingOrder?.razorpay_order_id) {
+      const orderUrl = `https://api.razorpay.com/v1/orders/${encodeURIComponent(pendingOrder.razorpay_order_id)}`;
+      const headers = { Authorization: `Basic ${basicAuth}` };
+      const providerRes = await fetchWithTimeout(orderUrl, { headers });
+      const providerOrder = providerRes.ok ? await providerRes.json().catch(() => null) : null;
+      if (providerOrder?.id !== pendingOrder.razorpay_order_id || Number(providerOrder.amount) !== plan.amountPaise ||
+        providerOrder.currency !== 'INR' || !Number.isFinite(Number(providerOrder.amount_paid))) {
+        return respond({ error: 'Could not confirm the existing Razorpay order. Please try again.' }, 503);
+      }
+      if (providerOrder.status === 'paid' || Number(providerOrder.amount_paid) > 0) {
+        return respond({ error: 'Razorpay has recorded a payment for this boost. Check MySpace or contact support before paying again.' }, 409);
+      }
+      let unpaid = providerOrder.status === 'created';
+      if (providerOrder.status === 'attempted') {
+        const attemptsRes = await fetchWithTimeout(`${orderUrl}/payments`, { headers });
+        const attempts = attemptsRes.ok ? await attemptsRes.json().catch(() => null) : null;
+        unpaid = Array.isArray(attempts?.items) && attempts.items.length > 0 && attempts.items.every(payment => payment.status === 'failed');
+      }
+      if (!unpaid) return respond({ error: 'The previous payment attempt is still being checked. Wait before paying again.' }, 409);
+      if (Date.now() - Date.parse(pendingOrder.created_at) <= 15 * 60 * 1000) {
         return respond({
-          order_id: pendingOrder.razorpay_order_id,
-          orderId: pendingOrder.razorpay_order_id,
-          amount: pendingOrder.amount_paise,
-          currency: pendingOrder.currency || 'INR',
-          keyId,
-          plan,
-          reused: true,
+          order_id: pendingOrder.razorpay_order_id, orderId: pendingOrder.razorpay_order_id,
+          amount: pendingOrder.amount_paise, currency: 'INR', keyId, plan, reused: true,
         });
       }
     }
@@ -307,7 +322,6 @@ export async function onRequest(context) {
     }
 
     const receipt = `boost_${listingId.slice(0, 8)}_${Date.now()}`;
-    const basicAuth = btoa(`${keyId}:${keySecret}`);
 
     const rzpRes = await fetchWithTimeout('https://api.razorpay.com/v1/orders', {
       method: 'POST',

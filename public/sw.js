@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v441';
+const CACHE_NAME = 'srmart-cache-v442';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v4';
 const NOTIF_PREFS_CACHE = 'srmart-notif-prefs';
 const NOTIF_PREFS_URL = '/__notif_prefs.json';
@@ -520,8 +520,10 @@ self.addEventListener('push', (event) => {
         // Use defaults
       }
 
-      // Conversation muting: suppress notifications for muted conversations
-      if (conversationId && Array.isArray(prefs.mutedConvIds) && prefs.mutedConvIds.includes(conversationId)) {
+      // Spam and manual mute are independent so restoring a chat keeps its prior mute preference.
+      if (conversationId && [prefs.mutedConvIds, prefs.spamConvIds].some(
+        ids => Array.isArray(ids) && ids.includes(conversationId)
+      )) {
         return;
       }
 

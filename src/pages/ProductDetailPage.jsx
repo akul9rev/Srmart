@@ -992,13 +992,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       const targetPayload = {
         listingId: product.id,
         slug: product.slug,
-        reportedUserId: product.seller?.id || product.seller_id,
       };
       const res = await submitReport(targetPayload, reportReason, trimmedDesc);
-      if (res && res.success !== false) {
+      if (res?.success === true) {
         setReportModalOpen(false);
         setReportDescription('');
-        showToast('Report submitted! Our campus moderation team will review it within 24 hours.');
+        showToast('Report submitted for review.');
       } else {
         const norm = normalizeError(res?.error || new Error('Submission failed'), 'general');
         showToast(norm.message || "Couldn't submit the report. Please try again.");

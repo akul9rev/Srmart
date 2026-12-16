@@ -21,6 +21,7 @@ import {
   getNotificationPrefs,
   isConversationMuted,
   syncNotificationPrefsToSW,
+  updateNotificationPrefs,
   dismissConversationPushNotification,
 } from '../utils/notificationPrefs';
 
@@ -1376,6 +1377,7 @@ export function MarketplaceProvider({ children }) {
     );
   };
 
+  const spamChangeRevisionRef = useRef(0);
   const [spamConvIds, setSpamConvIds] = useState(() => {
     try {
       const saved = localStorage.getItem('srmart_spam_conv_ids');
@@ -1388,10 +1390,11 @@ export function MarketplaceProvider({ children }) {
   useEffect(() => {
     try {
       localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(spamConvIds));
+      updateNotificationPrefs({ spamConvIds: currentUser?.id ? spamConvIds : [] });
     } catch (err) {
       console.warn('Error persisting spam conversations:', err);
     }
-  }, [spamConvIds]);
+  }, [spamConvIds, currentUser?.id]);
 
   // Permanent cross-device tracking of reports submitted by the active student
   const [reportedListingIds, setReportedListingIds] = useState(() => {
@@ -1442,58 +1445,6 @@ export function MarketplaceProvider({ children }) {
     return (reportedListingIds || []).some((item) => String(item).toLowerCase() === str);
   };
 
-  const toggleSpamConv = (convId, e) => {
-    if (e && e.stopPropagation) e.stopPropagation();
-    if (!convId) return;
-    const strId = String(convId);
-    let willBeSpam = false;
-    setSpamConvIds((prev) => {
-      const isSpam = prev.some((id) => String(id) === strId);
-      willBeSpam = !isSpam;
-      if (isSpam) {
-        return prev.filter((id) => String(id) !== strId);
-      } else {
-        setPinnedConvIds((p) => p.filter((id) => String(id) !== strId));
-        return [...prev, strId];
-      }
-    });
-
-    if (currentUser?.id && isSupabaseConfigured) {
-      if (willBeSpam) {
-        chatService.markConversationSpam(currentUser.id, strId).catch(() => { });
-      } else {
-        chatService.unmarkConversationSpam(currentUser.id, strId).catch(() => { });
-      }
-    }
-
-    if (willBeSpam) {
-      setConversations((prev) =>
-        prev.map((c) =>
-          String(c.id) === strId
-            ? {
-              ...c,
-              unread: false,
-              unreadCount: 0,
-              // Only incoming messages become read; my own messages stay unseen until the OTHER user views them
-              messages: (c.messages || []).map((m) =>
-                m.sender === 'me' || String(m.sender_id) === String(currentUser?.id) ? m : { ...m, read: true }
-              ),
-            }
-            : c
-        )
-      );
-      setNotifications((prev) =>
-        prev.map((n) =>
-          String(n.conversationId || n.conversation_id) === strId ? { ...n, read: true } : n
-        )
-      );
-      if (isSupabaseConfigured && currentUser?.id) {
-        chatService.markMessagesRead(strId, currentUser.id).catch(() => { });
-        notificationService.markConversationNotificationsRead(strId, currentUser.id).catch(() => { });
-      }
-    }
-  };
-
   const markConvAsSpam = async (convId) => {
     if (!convId) return;
     if (isSupabaseConfigured && currentUser?.id && typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -1503,8 +1454,9 @@ export function MarketplaceProvider({ children }) {
     }
 
     const strId = String(convId);
-    const prevSpam = spamConvIds;
-    const prevPinned = pinnedConvIds;
+    spamChangeRevisionRef.current++;
+    const wasSpam = spamConvIds.some(id => String(id) === strId);
+    const wasPinned = pinnedConvIds.some(id => String(id) === strId);
 
     setSpamConvIds((prev) => (prev.some((id) => String(id) === strId) ? prev : [...prev, strId]));
     setPinnedConvIds((prev) => prev.filter((id) => String(id) !== strId));
@@ -1513,14 +1465,15 @@ export function MarketplaceProvider({ children }) {
       try {
         await chatService.markConversationSpam(currentUser.id, strId);
       } catch (err) {
-        setSpamConvIds(prevSpam);
-        setPinnedConvIds(prevPinned);
+        if (!wasSpam) setSpamConvIds(prev => prev.filter(id => String(id) !== strId));
+        if (wasPinned) setPinnedConvIds(prev => prev.some(id => String(id) === strId) ? prev : [...prev, strId]);
         const norm = normalizeError(err, 'chat');
         showToast({ type: 'error', title: norm.title, message: norm.message });
         throw new Error(norm.message);
       }
     }
 
+    dismissConversationPushNotification(strId);
     setConversations((prev) =>
       prev.map((c) =>
         String(c.id) === strId
@@ -1555,14 +1508,15 @@ export function MarketplaceProvider({ children }) {
     }
 
     const strId = String(convId);
-    const prevSpam = spamConvIds;
+    spamChangeRevisionRef.current++;
+    const wasSpam = spamConvIds.some(id => String(id) === strId);
     setSpamConvIds((prev) => prev.filter((id) => String(id) !== strId));
 
     if (currentUser?.id && isSupabaseConfigured) {
       try {
         await chatService.unmarkConversationSpam(currentUser.id, strId);
       } catch (err) {
-        setSpamConvIds(prevSpam);
+        if (wasSpam) setSpamConvIds(prev => prev.some(id => String(id) === strId) ? prev : [...prev, strId]);
         const norm = normalizeError(err, 'chat');
         showToast({ type: 'error', title: norm.title, message: norm.message });
         throw new Error(norm.message);
@@ -1573,17 +1527,12 @@ export function MarketplaceProvider({ children }) {
   // Cross-device sync: Load cloud spam conversations for active user
   useEffect(() => {
     if (!currentUser?.id || !isSupabaseConfigured) return;
+    let cancelled = false;
+    const revision = spamChangeRevisionRef.current;
     chatService.getSpamConversationIds(currentUser.id).then((cloudIds) => {
-      if (Array.isArray(cloudIds) && cloudIds.length > 0) {
-        setSpamConvIds((prev) => {
-          const merged = Array.from(new Set([...(prev || []).map(String), ...cloudIds.map(String)]));
-          try {
-            localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(merged));
-          } catch (e) { }
-          return merged;
-        });
-      }
-    }).catch(() => { });
+      if (!cancelled && revision === spamChangeRevisionRef.current) setSpamConvIds(cloudIds);
+    }).catch(() => {});
+    return () => { cancelled = true; };
   }, [currentUser?.id]);
 
   // Cross-device sync: Listen to realtime changes on user_spam_conversations (consolidated into userChatChannel)
@@ -2242,16 +2191,6 @@ export function MarketplaceProvider({ children }) {
     };
 
     setCurrentUser(userObj);
-
-    // Cross-device sync: Load cloud spam conversations from user metadata
-    if (Array.isArray(sessionUser.user_metadata?.spam_conv_ids) && sessionUser.user_metadata.spam_conv_ids.length > 0) {
-      const cloudSpam = sessionUser.user_metadata.spam_conv_ids.map(String);
-      setSpamConvIds((prev) => {
-        const merged = Array.from(new Set([...(prev || []).map(String), ...cloudSpam]));
-        try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(merged)); } catch (e) { }
-        return merged;
-      });
-    }
 
     // If user arrived from Google Auth and has unconfigured or default department/year,
     // take them directly to MySpace with Edit Profile opened so they can pick their real details
@@ -6752,6 +6691,7 @@ export function MarketplaceProvider({ children }) {
             if (savedListing.slug) listingService.invalidateListingCache(savedListing.slug);
             evictEdgeListingCache([savedListing.id, savedListing.slug]).catch(() => { });
             if (
+              savedListing.status === 'available' && !savedListing.priceDropScheduled &&
               updatedFields.price !== undefined &&
               (previousPriceNum === null ||
                 (Number.isFinite(previousPriceNum) && Number(savedListing.price) < previousPriceNum))
@@ -7457,7 +7397,7 @@ export function MarketplaceProvider({ children }) {
     }
 
     if (!isSupabaseConfigured) {
-      return { success: true };
+      return { success: false, error: 'Reporting is temporarily unavailable.' };
     }
 
     try {
@@ -7465,10 +7405,10 @@ export function MarketplaceProvider({ children }) {
       let targetListingId = null;
       let targetSlug = null;
       if (target && typeof target === 'object') {
-        const { listingId, reportedUserId, slug } = target;
+        const { listingId, slug } = target;
         targetListingId = listingId;
         targetSlug = slug;
-        res = await listingService.submitReport(currentUser.id, listingId || null, reason, description, reportedUserId || null);
+        res = await listingService.submitReport(currentUser.id, listingId || slug || null, reason, description);
       } else {
         targetListingId = target;
         res = await listingService.submitReport(currentUser.id, target, reason, description);
@@ -8102,7 +8042,6 @@ export function MarketplaceProvider({ children }) {
         togglePinConv,
         spamConvIds,
         setSpamConvIds,
-        toggleSpamConv,
         markConvAsSpam,
         unmarkConvSpam,
         openOwnerRequestsForProduct,

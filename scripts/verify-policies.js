@@ -404,7 +404,9 @@ assert(
 );
 
 assert(
-  pushNotifyContent.includes('user_spam_conversations') &&
+  pushNotifyContent.includes('isChatPushAllowed') &&
+  webpushContent.includes('user_spam_conversations') &&
+  webpushContent.includes('Array.isArray(rows) && rows.length === 0') &&
   pushNotifyContent.includes('deriveQuickActionSecret') &&
   listingServiceSecContent.includes('return false;'),
   'push/notify.js enforces spam & server-verified message state, and listingService trusted-URL validator fails closed'

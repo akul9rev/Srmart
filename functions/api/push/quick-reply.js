@@ -2,6 +2,7 @@ import {
   UUID_REGEX,
   deriveQuickActionSecret,
   dispatchPushToSubscriptions,
+  isChatPushAllowed,
   fetchWithTimeout,
   getSupabaseConfig,
   jsonResponse,
@@ -136,7 +137,9 @@ export async function onRequestPost(context) {
     }
 
     // 3. Push buyer so they immediately see the seller's reply
-    if (UUID_REGEX.test(String(conv.buyer_id))) {
+    if (await isChatPushAllowed({
+      supabaseHost, serviceRoleKey, userId: conv.buyer_id, conversationId: claims.cid,
+    })) {
       const subsRes = await fetchWithTimeout(
         `${supabaseHost}/rest/v1/push_subscriptions?select=id,endpoint,p256dh,auth&user_id=eq.${conv.buyer_id}&order=updated_at.desc&limit=10`,
         {

@@ -1,3 +1,4 @@
+import { ArrowLeft, Bell, BellOff, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import PrivateChatPhoto from './PrivateChatPhoto';
 import { shouldFollowChatAppend, unreadAnchorFromMessages, applyIncomingReadBoundary, startUnreadBannerDismissal, isUnreadMarkerVisible } from '../utils/chatUnread';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
@@ -21,6 +22,8 @@ import {
   isConversationMuted,
   toggleMuteConversation,
 } from '../utils/notificationPrefs';
+
+const headerActionClass = "inline-flex size-9 items-center justify-center rounded-full transition-colors shrink-0 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#70D100] disabled:opacity-50 sm:size-10";
 
 const getChatDraftKey = (convId, prodId) => {
   if (convId) return `srmart_chat_draft_conv_${convId}`;
@@ -138,7 +141,6 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     pinnedConvIds,
     togglePinConv,
     spamConvIds = [],
-    toggleSpamConv,
     markConvAsSpam,
     unmarkConvSpam,
     submitReport,
@@ -373,8 +375,6 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const [isReloading, setIsReloading] = useState(false);
   const [notifPrefs, setNotifPrefs] = useState(() => getNotificationPrefs());
   const [showNotifSettings, setShowNotifSettings] = useState(false);
-  const [showChatActions, setShowChatActions] = useState(false);
-  const chatActionsRef = useRef(null);
   const [confirmSpamConvId, setConfirmSpamConvId] = useState(null);
   const [isMarkingSpam, setIsMarkingSpam] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
@@ -637,29 +637,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   );
 
   const currentConvId = activeConversationId || (activeChatProduct && !isOwnActiveProduct ? `draft-${activeChatProduct.id}` : null);
+  const chatMarkedSpam = Boolean(currentConvId && spamConvIds.some(id => String(id) === String(currentConvId)));
+  const chatManuallyMuted = isConversationMuted(currentConvId, notifPrefs);
+  const chatMutedLabel = chatMarkedSpam ? 'Push notifications muted while in Spam' :
+    chatManuallyMuted ? 'Unmute notifications' : 'Mute notifications';
   const currentConvIdRef = useRef(currentConvId);
   currentConvIdRef.current = currentConvId;
-
-  useEffect(() => setShowChatActions(false), [currentConvId, isChatDrawerOpen]);
-  useEffect(() => {
-    if (!showChatActions) return;
-    const closeOutside = (event) => {
-      if (!chatActionsRef.current?.contains(event.target)) setShowChatActions(false);
-    };
-    const closeOnEscape = (event) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      setShowChatActions(false);
-      chatActionsRef.current?.querySelector('button')?.focus();
-    };
-    document.addEventListener('pointerdown', closeOutside);
-    document.addEventListener('keydown', closeOnEscape, true);
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside);
-      document.removeEventListener('keydown', closeOnEscape, true);
-    };
-  }, [showChatActions]);
-
 
   // Read receipts are independent of the visual divider. A new marker or
   // conversation cancels the old timer, and hidden tabs do not consume it.
@@ -1291,9 +1274,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     prevMsgCountRef.current = 0;
   }, [currentConvId]);
 
-  // Capture unread status when switching conversation
+  // Capture the unread anchor only after the inbox row arrives. Cached and
+  // fallback headers can render before the current unread count is known.
+  const unreadSessionConversation = matchedConv || (String(currentConvId || '').startsWith('draft-') ? currentConv : null);
   useEffect(() => {
-    if (trackedConvIdRef.current !== currentConvId || (currentConvId && currentConv && !unreadSessionRef.current.convId && (currentConv.unread || Number(currentConv.unreadCount) > 0))) {
+    if (currentConvId && !unreadSessionConversation) return;
+    if (trackedConvIdRef.current !== currentConvId || (currentConvId && unreadSessionConversation && !unreadSessionRef.current.convId && (unreadSessionConversation.unread || Number(unreadSessionConversation.unreadCount) > 0))) {
       const wasSwitchingFromAnother = Boolean(trackedConvIdRef.current && currentConvId && trackedConvIdRef.current !== currentConvId);
       trackedConvIdRef.current = currentConvId;
       if (wasSwitchingFromAnother) {
@@ -1305,17 +1291,17 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         return;
       }
       // If switching to a new conversation without handleOpenConversation (e.g. direct url or state switch)
-      if (currentConv) {
-        if (currentConv.id) markSellerInquiryRead(currentConv.id);
-        const unreadCountNum = Number(currentConv.unreadCount) || 0;
-        const isUnread = Boolean(currentConv.unread || unreadCountNum > 0);
+      if (unreadSessionConversation) {
+        if (unreadSessionConversation.id) markSellerInquiryRead(unreadSessionConversation.id);
+        const unreadCountNum = Number(unreadSessionConversation.unreadCount) || 0;
+        const isUnread = Boolean(unreadSessionConversation.unread || unreadCountNum > 0);
         unreadSessionRef.current = {
-          convId: String(currentConv.id || currentConvId),
+          convId: String(unreadSessionConversation.id || currentConvId),
           isUnread,
           unreadCount: isUnread ? unreadCountNum : 0,
         };
-        if (isUnread && Array.isArray(currentConv.messages) && currentConv.messages.length > 0) {
-          const uId = getFirstUnreadMessageId(currentConv.messages, unreadCountNum);
+        if (isUnread && Array.isArray(unreadSessionConversation.messages) && unreadSessionConversation.messages.length > 0) {
+          const uId = getFirstUnreadMessageId(unreadSessionConversation.messages, unreadCountNum);
           setNewMessagesDividerId(uId || null);
         } else {
           setNewMessagesDividerId(null);
@@ -1325,7 +1311,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         unreadSessionRef.current = { convId: null, isUnread: false, unreadCount: 0 };
       }
     }
-  }, [currentConvId, currentConv]);
+  }, [currentConvId, unreadSessionConversation]);
 
   // Reliable bottom scroll: directly scrolls container without dual-engine fighting
   const scrollToBottom = (behavior = 'auto') => {
@@ -4105,11 +4091,11 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   <button
                     type="button"
                     onClick={handleBackToConversations}
-                    className="text-white/70 hover:text-white transition-colors cursor-pointer text-lg font-bold min-w-[40px] min-h-[40px] p-1.5 touch-manipulation flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-95 shrink-0"
+                    className="text-white/70 hover:text-white transition-colors cursor-pointer text-lg font-bold size-9 sm:size-10 p-1.5 touch-manipulation flex items-center justify-center rounded-lg hover:bg-white/10 active:scale-95 shrink-0"
                     aria-label="Back to conversations"
                     title="Back to conversations"
                   >
-                    ←
+                    <ArrowLeft size={18} aria-hidden="true" />
                   </button>
                   {(() => {
                     const isSellerView = Boolean(isSellingCurrent || isOrphanedOrUnsent || currentConv.role === 'selling');
@@ -4180,43 +4166,38 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                 </div>
               )}
 
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                {currentConvId && (
-                  <div ref={chatActionsRef} className="relative">
+              <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+                {currentConvId && isUUID(String(currentConvId)) && (
+                  <>
                     <button
-                      type="button" aria-label="Chat options" aria-expanded={showChatActions}
-                      aria-controls={showChatActions ? 'chat-header-actions' : undefined}
-                      onClick={() => setShowChatActions(value => !value)}
-                      className="flex h-10 w-10 items-center justify-center rounded-full text-xl text-white/70 hover:bg-white/10 hover:text-white"
+                      type="button"
+                      aria-label={chatMutedLabel}
+                      title={chatMutedLabel}
+                      aria-pressed={chatManuallyMuted || chatMarkedSpam}
+                      disabled={chatMarkedSpam}
+                      onClick={() => {
+                        const result = toggleMuteConversation(currentConvId);
+                        setNotifPrefs(result.prefs);
+                        showToast(result.muted ? 'Conversation muted' : 'Notifications unmuted');
+                      }}
+                      className={`${headerActionClass} ${chatManuallyMuted || chatMarkedSpam ? 'text-[#70D100]' : 'text-white/60'}`}
                     >
-                      <span aria-hidden="true">⋮</span>
+                      {chatManuallyMuted || chatMarkedSpam
+                        ? <BellOff size={16} aria-hidden="true" />
+                        : <Bell size={16} aria-hidden="true" />}
                     </button>
-                    {showChatActions && (
-                      <div id="chat-header-actions" className="absolute right-0 top-full z-40 mt-2 w-48 rounded-xl border border-white/15 bg-[#171914] p-1 shadow-xl">
-                        {currentConv && (
-                          <button type="button" className="block w-full rounded-lg px-3 py-2.5 text-left text-sm hover:bg-white/10"
-                            onClick={() => {
-                              setShowChatActions(false);
-                              const res = toggleMuteConversation(currentConv.id);
-                              setNotifPrefs(res.prefs);
-                              showToast(res.muted ? 'Conversation muted' : 'Notifications unmuted');
-                            }}>
-                            {isConversationMuted(currentConv.id, notifPrefs) ? 'Unmute notifications' : 'Mute notifications'}
-                          </button>
-                        )}
-                        <button type="button" disabled={isReloading} className="block w-full rounded-lg px-3 py-2.5 text-left text-sm hover:bg-white/10 disabled:opacity-50"
-                          onClick={() => { setShowChatActions(false); handleReloadChat(); }}>
-                          Refresh chat
-                        </button>
-                        {currentConv && !(spamConvIds || []).includes(currentConv.id) && (
-                          <button type="button" className="block w-full rounded-lg px-3 py-2.5 text-left text-sm text-amber-300 hover:bg-white/10"
-                            onClick={() => { setShowChatActions(false); setConfirmSpamConvId(currentConv.id); }}>
-                            Mark as spam
-                          </button>
-                        )}
-                      </div>
+                    {!chatMarkedSpam && (
+                      <button
+                        type="button"
+                        aria-label="Mark as spam"
+                        title="Mark as spam"
+                        onClick={() => setConfirmSpamConvId(currentConvId)}
+                        className={`${headerActionClass} text-white/60 hover:text-amber-300`}
+                      >
+                        <ShieldAlert size={16} aria-hidden="true" />
+                      </button>
                     )}
-                  </div>
+                  </>
                 )}
                 {!currentConvId && (
                   <button
@@ -4236,36 +4217,23 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                     </svg>
                   </button>
                 )}
-                {!currentConvId && (
                 <button
                   type="button"
                   onClick={handleReloadChat}
                   aria-label="Reload chat"
                   title="Reload chat"
                   disabled={isReloading}
-                  className="inline-flex items-center justify-center w-10 h-10 p-0 rounded-full text-white/50 hover:text-[#70D100] hover:bg-white/10 active:scale-95 transition-all cursor-pointer flex-shrink-0"
+                  className={`${headerActionClass} text-white/60 hover:text-[#70D100]`}
                 >
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className={isReloading ? "animate-spin text-[#70D100]" : ""}
-                  >
-                    <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-                  </svg>
+                  <RefreshCw size={16} aria-hidden="true" className={isReloading ? 'animate-spin text-[#70D100]' : ''} />
                 </button>
-                )}
                 <button
                   onClick={handleClose}
+                  type="button"
                   aria-label="Close messages"
-                  className="text-white/60 hover:text-white inline-flex items-center justify-center w-10 h-10 p-0 rounded-full bg-white/5 hover:bg-white/10 transition-colors cursor-pointer text-base leading-none font-bold shrink-0"
+                  className={`${headerActionClass} bg-white/5 text-white/60 hover:text-white`}
                 >
-                  ✕
+                  <X size={18} aria-hidden="true" />
                 </button>
               </div>
             </div>

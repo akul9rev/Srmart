@@ -1,3 +1,5 @@
+import { reconcileBoostRefund } from '../../../lib/boostRefund.js';
+
 /**
  * Cloudflare Pages Function: Verify Razorpay Payment & Activate Listing Boost
  * POST /api/razorpay/verify-payment
@@ -182,7 +184,7 @@ export async function onRequest(context) {
 
     // 1. Verify the order record in boost_orders (prevents plan tampering, replay, and ownership bypass)
     const orderLookupRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${authUser.id}&select=id,listing_id,plan_id,amount_paise,currency,status,razorpay_payment_id,paid_at&limit=1`,
+      `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${authUser.id}&select=id,listing_id,checkout_listing_id,plan_id,amount_paise,currency,status,razorpay_payment_id,paid_at&limit=1`,
       {
         method: 'GET',
         headers: {
@@ -201,7 +203,7 @@ export async function onRequest(context) {
     }
     if (
       String(order.plan_id).toLowerCase() !== plan.id ||
-      String(order.listing_id).toLowerCase() !== listingId.toLowerCase() ||
+      String(order.checkout_listing_id || order.listing_id).toLowerCase() !== listingId.toLowerCase() ||
       Number(order.amount_paise) !== plan.amountPaise ||
       String(order.currency || '').toUpperCase() !== 'INR'
     ) {
@@ -232,7 +234,12 @@ export async function onRequest(context) {
       return jsonResponse({ error: 'Payment amount or currency mismatch' }, 400, request);
     }
     if (Number(rzpPayment.amount_refunded || 0) > 0 || String(rzpPayment.status || '').toLowerCase() === 'refunded') {
-      return jsonResponse({ error: 'Refunded payments cannot be used to activate a boost.' }, 409, request);
+      const fullyRefunded = String(rzpPayment.status).toLowerCase() === 'refunded' &&
+        Number(rzpPayment.amount_refunded) === Number(order.amount_paise);
+      return jsonResponse({
+        error: fullyRefunded ? 'This payment was refunded.' : 'This payment has a refund in progress.',
+        refundState: fullyRefunded ? 'refunded' : 'submitted',
+      }, 409, request);
     }
     if (String(rzpPayment.status || '').toLowerCase() === 'authorized') {
       const capRes = await fetchWithTimeout(
@@ -294,6 +301,17 @@ export async function onRequest(context) {
           boostTier: rpcOut.boost_tier || plan.id,
           boostedUntil: rpcOut.boosted_until || null,
         });
+      }
+      if (rpcOut?.refunded) return respond({ error: 'This payment was refunded.', refundState: 'refunded' }, 409);
+      if (rpcOut?.refund_state) {
+        const state = await reconcileBoostRefund({
+          env, supabaseHost, serviceRoleKey, orderId, paymentId, amount: Number(order.amount_paise),
+          state: rpcOut.refund_state, fetchWithTimeout,
+        });
+        const message = state === 'refunded' ? 'This payment was refunded.' :
+          state === 'submitted' ? 'Your boost could not be applied. A refund was submitted to Razorpay.' :
+            'Your payment was recorded for a refund. Check the refund status before paying again.';
+        return respond({ error: message, refundState: state || 'pending' }, 409);
       }
       return respond({ error: rpcOut?.error || 'Could not activate boost' }, Number(rpcOut?.status) || 400);
     }
