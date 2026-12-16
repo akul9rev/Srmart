@@ -731,7 +731,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     let lastMeetupPoll = Date.now();
     const meetupPoll = setInterval(() => {
       if (
-        meetupCancelled || meetupPollPending || (messageRealtimeHealthyRef.current && Date.now() - lastMeetupPoll < 60000) ||
+        meetupCancelled || meetupPollPending || Date.now() - lastMeetupPoll < (messageRealtimeHealthyRef.current ? 180000 : 16000) ||
         !isChatDrawerOpen ||
         (typeof document !== 'undefined' && document.visibilityState !== 'visible') ||
         (typeof navigator !== 'undefined' && navigator.onLine === false)
@@ -2198,7 +2198,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         meetupRow => {
           if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
           setActiveMeetup(featureService.normalizeMeetupRow(meetupRow));
-        }
+        },
+        currentUser.id
       );
 
       // 4. Fallback polling while viewing this conversation to guarantee live message sync (for DB UUIDs)
@@ -2226,7 +2227,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           }
           // The service already supplies lightweight delta polling. Reconcile the full
           // newest window occasionally, with a longer interval while realtime is healthy.
-          if (Date.now() - lastActivityTime > 120000 || Date.now() - lastReconcile < (messageRealtimeHealthy ? 120000 : 60000)) return;
+          if (Date.now() - lastActivityTime > 120000 || Date.now() - lastReconcile < (messageRealtimeHealthy ? 300000 : 120000)) return;
           lastReconcile = Date.now();
           // Pause background polling while messages are actively sending to prevent race condition wipes
           if (sendQueueRef.current.length > 0 || isProcessingQueueRef.current) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v438';
+const CACHE_NAME = 'srmart-cache-v439';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const NOTIF_PREFS_CACHE = 'srmart-notif-prefs';
 const NOTIF_PREFS_URL = '/__notif_prefs.json';

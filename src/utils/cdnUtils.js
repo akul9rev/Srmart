@@ -62,7 +62,7 @@ export function getResponsiveListingSources(url) {
     parsed.pathname = parsed.pathname.replace('/object/public/', '/render/image/public/');
     return [200, 400, 600, 800].map(width => {
       parsed.search = new URLSearchParams({ width: String(width), quality: '75', resize: 'contain' }).toString();
-      return `${parsed.href} ${width}w`;
+      return `${getOptimizedImageUrl(parsed.href)} ${width}w`;
     }).join(', ');
   } catch { return undefined; }
 }

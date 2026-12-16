@@ -1005,6 +1005,7 @@ export default function BrowsePage({ onNavigate }) {
                   <ProductCard
                     key={product.id || product.slug || index}
                     product={product}
+                    surface="browse"
                     isSaved={Boolean(
                       (product.id && savedSet.has(String(product.id).toLowerCase())) ||
                       (product.slug && savedSet.has(String(product.slug).toLowerCase()))

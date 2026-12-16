@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isRealtimeCapacityError, realtimeRetryDelay, recordRealtimeFailure, realtimeCapacityWait, hasRealtimeDemand, REALTIME_IDLE_MS } from '../src/utils/realtimePolicy.js';
+import { isRealtimeCapacityError, realtimeRetryDelay, recordRealtimeFailure, realtimeCapacityWait, hasRealtimeDemand, REALTIME_IDLE_MS, chatPollDelay, inboxReconcileDue } from '../src/utils/realtimePolicy.js';
 import { createRealtimeTransport } from '../src/utils/realtimeTransportCore.js';
 
 const active = { visible: true, online: true, activeThread: false, idleMs: 0 };
@@ -76,4 +76,32 @@ test('teardown retries a failed removal but does not disconnect another active c
   await Promise.all([f.releaseRealtimeChannel(old), f.releaseRealtimeChannel(old)]);
   assert.deepEqual(f.client.getChannels(), [keep]);
   assert.equal(f.removes, 2); assert.equal(f.disconnects, 0);
+});
+
+
+test('healthy inbox and active thread repair reads are spread over 45 to 54 seconds', () => {
+  for (const scope of ['inbox', 'thread']) {
+    const settings = { scope, subscribed: true };
+    assert.equal(chatPollDelay(settings, () => 0), 45000);
+    assert.equal(chatPollDelay(settings, () => 0.5), 49500);
+    assert.equal(chatPollDelay(settings, () => 1), 54000);
+  }
+});
+
+test('outage polls start promptly and back off when empty or the capacity limit is active', () => {
+  const start = { subscribed: false, active: true, emptyPolls: 0 };
+  assert.equal(chatPollDelay({ ...start, scope: 'thread' }, () => 0), 2500);
+  assert.equal(chatPollDelay({ ...start, scope: 'inbox', capacityLimited: true }, () => 0), 12000);
+  assert.equal(chatPollDelay({ ...start, scope: 'inbox', emptyPolls: 6 }, () => 0), 30000);
+  assert.equal(chatPollDelay({ ...start, scope: 'thread', emptyPolls: 8 }, () => 0), 12000);
+  assert.equal(chatPollDelay({ ...start, scope: 'inbox', active: false }, () => 0), 60000);
+});
+
+test('a full delta page drains promptly and full inbox pulls have their own time budget', () => {
+  assert.equal(chatPollDelay({ scope: 'thread', subscribed: false, hasMore: true }, () => 1), 250);
+  assert.equal(inboxReconcileDue({ elapsed: 20000, active: true, subscribed: true, hadDelta: false }), false);
+  assert.equal(inboxReconcileDue({ elapsed: 20000, active: true, subscribed: true, hadDelta: true }), true);
+  assert.equal(inboxReconcileDue({ elapsed: 120000, active: true, subscribed: false }), true);
+  assert.equal(inboxReconcileDue({ elapsed: 120000, active: false, subscribed: false }), false);
+  assert.equal(inboxReconcileDue({ elapsed: 300000, active: false, subscribed: false }), true);
 });

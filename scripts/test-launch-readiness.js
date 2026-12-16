@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { onRequest as moderate } from '../functions/api/moderate.js';
 import { onRequest as webhook } from '../functions/api/razorpay/webhook.js';
+import { onRequest as activeIds } from '../functions/api/active-ids.js';
 import { onRequest as createOrder } from '../functions/api/razorpay/create-order.js';
 
 const host = 'https://listing.test';
@@ -117,4 +118,36 @@ test('partial refund preserves paid entitlement', async (t) => {
 test('new boost orders stay off until release configuration enables them', async () => {
   const response = await createOrder({ env, request: new Request('https://srmart.test/api/razorpay/create-order', { method: 'POST' }) });
   assert.equal(response.status, 503);
+});
+
+
+async function activeIndexResponse(t, handlePage) {
+  const cache = { match: async () => null, put: async () => {} };
+  const oldCaches = globalThis.caches;
+  globalThis.caches = { default: cache };
+  t.after(() => {
+    if (oldCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = oldCaches;
+  });
+  t.mock.method(globalThis, 'fetch', async input => handlePage(Number(new URL(input).searchParams.get('offset'))));
+  return activeIds({ env, request: new Request('https://srmart.test/api/active-ids'), waitUntil: () => {} });
+}
+const fakeIds = (offset, length) => Array.from({ length }, (_, i) => ({ id: String(offset + i) }));
+
+test('catalog index never returns or caches the first page as a complete result after a failed second page', async t => {
+  const response = await activeIndexResponse(t, offset =>
+    offset === 0 ? Response.json(fakeIds(0, 1000)) : new Response(null, { status: 503 }));
+  assert.equal(response.status, 502);
+});
+
+test('catalog index explicitly declines to enumerate very large catalogs', async t => {
+  const response = await activeIndexResponse(t, offset => Response.json(fakeIds(offset, 1000)));
+  assert.deepEqual(await response.json(), { complete: false });
+});
+
+test('catalog index still returns a complete list when the final page fits the budget', async t => {
+  const response = await activeIndexResponse(t, offset => Response.json(fakeIds(offset, offset ? 18 : 1000)));
+  const result = await response.json();
+  assert.equal(result.length, 1018);
+  assert.equal(result.at(-1), '1017');
 });

@@ -648,7 +648,7 @@ export const listingService = {
 
   /**
    * Ultra-lightweight ID projection to reconcile deleted items against local cache.
-   * Consumes only ~1 KB of network egress for 100 listings!
+   * Returns null when completeness cannot be guaranteed.
    */
   async getActiveListingIds(bypassCache = false) {
     if (!isSupabaseConfigured) return [];
@@ -668,7 +668,7 @@ export const listingService = {
     }
     if (!bypassCache) {
       const sessionCached = getSessionCache('active_ids_v2', ACTIVE_IDS_CACHE_TTL_MS);
-      if (sessionCached && Array.isArray(sessionCached)) {
+      if (Array.isArray(sessionCached) && sessionCached.length < 2000) {
         activeIdsCache = sessionCached;
         activeIdsCacheTime = now;
         return sessionCached;
@@ -681,9 +681,12 @@ export const listingService = {
           const edgeRes = await fetchEdgeWithTimeout('/api/active-ids', bypassCache ? { headers: { 'Cache-Control': 'no-cache' } } : {});
           if (edgeRes.ok) {
             const ids = await edgeRes.json();
-            if (Array.isArray(ids) && ids.length < 1000) {
+            if (ids?.complete === false) return null;
+            if (Array.isArray(ids)) {
+              if (ids.length >= 2000) return null;
               activeIdsCache = ids;
               activeIdsCacheTime = now;
+              setSessionCache('active_ids_v2', ids);
               return ids;
             }
           }
@@ -702,6 +705,7 @@ export const listingService = {
           break;
         }
       }
+      if (result.length >= 2000) return null;
       activeIdsCache = result;
       activeIdsCacheTime = now;
       setSessionCache('active_ids_v2', result);

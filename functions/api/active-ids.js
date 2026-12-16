@@ -1,7 +1,7 @@
 /**
  * Cloudflare Pages Function: Active Listings IDs Edge Cache Proxy
  * Intercepts /api/active-ids on Cloudflare Pages
- * Caches active available IDs at Cloudflare Edge nodes with 0 PostgREST bytes billed to Supabase
+ * Caches active available IDs at Cloudflare Edge nodes so cache hits avoid an origin request
  */
 export async function onRequest(context) {
   const { request, env } = context;
@@ -77,13 +77,19 @@ export async function onRequest(context) {
 
     let combinedData = firstData;
     if (firstData.length === 1000) {
-      const secondResponse = await fetchPage(1000).catch(() => null);
-      if (secondResponse && secondResponse.ok) {
-        const secondData = await secondResponse.json().catch(() => null);
-        if (Array.isArray(secondData) && secondData.length > 0) {
-          combinedData = [...firstData, ...secondData];
-        }
+      const secondResponse = await fetchPage(1000);
+      const secondData = secondResponse.ok ? await secondResponse.json().catch(() => null) : null;
+      if (!Array.isArray(secondData)) return Response.json({ error: 'Catalog index unavailable' }, { status: 502 });
+      if (secondData.length === 1000) {
+        // Never distribute a partial list as authoritative. Large catalogs use
+        // paginated listings and deltas instead of a full list of IDs.
+        const disabled = Response.json({ complete: false }, {
+          headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300', 'Access-Control-Allow-Origin': '*' },
+        });
+        context.waitUntil(cache.put(cacheKey, disabled.clone()).catch(() => {}));
+        return request.method === 'HEAD' ? new Response(null, { headers: disabled.headers }) : disabled;
       }
+      combinedData = [...firstData, ...secondData];
     }
     const ids = Array.from(new Set(combinedData.map((row) => String(row.id))));
 

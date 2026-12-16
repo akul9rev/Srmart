@@ -81,3 +81,22 @@ export function subscribeRealtimeDemand(listener) {
     }
   };
 }
+
+
+// Keep repair traffic small while Realtime is delivering events. Add jitter
+// so clients recovering from the same outage do not read Postgres in lockstep.
+export function chatPollDelay({ scope, subscribed, active = true, emptyPolls = 0, capacityLimited = false, hasMore = false }, random = Math.random) {
+  if (hasMore) return 250;
+  let base;
+  if (scope === 'thread') {
+    base = subscribed ? 45000 : emptyPolls >= 8 ? 12000 : (capacityLimited ? 5000 : 2500);
+  } else {
+    base = !active ? 60000 : subscribed ? 45000 : emptyPolls >= 6 ? 30000 : (capacityLimited ? 12000 : 5000);
+  }
+  return Math.round(base * (1 + 0.20 * random()));
+}
+
+export function inboxReconcileDue({ elapsed, hadDelta, subscribed, active }) {
+  if (hadDelta && elapsed >= 15000) return true;
+  return elapsed >= (!active || subscribed ? 300000 : 120000);
+}

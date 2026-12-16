@@ -49,7 +49,7 @@ function ProductCardComponent({
   onOpenProfile,
   priority = false,
   previewOnly = false,
-  surface = 'browse',
+  surface = 'listing',
 }) {
   const onToggleSaveRef = useRef(onToggleSave);
   onToggleSaveRef.current = onToggleSave;
@@ -252,6 +252,23 @@ function ProductCardComponent({
         ? 'bg-[#161913] border border-[#70D100]/50 shadow-[inset_0_1px_0_0_rgba(112,209,0,0.22),0_6px_22px_rgba(112,209,0,0.11)] md:hover:border-[#70D100]/85'
         : 'bg-[#171914] border border-white/10 shadow-lg md:hover:border-[#70D100]/60 md:hover:shadow-2xl'
     } ${isUnavailable ? "cursor-default opacity-75" : previewOnly ? "cursor-default" : "md:hover:-translate-y-1 cursor-pointer"} h-full overflow-hidden`;
+
+  const showFlatBadgesByPrice = isFlatDeal && surface === 'browse' && !previewOnly;
+  const mobileFlatBadges = isFlatDeal && (
+    <div className="flex flex-wrap items-center gap-1 min-w-0 md:hidden">
+      <span className={`inline-flex items-center max-w-full text-[9.5px] leading-tight font-sans font-medium px-2 py-0.5 rounded-full ${isZeroBrokerage
+        ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
+        : 'bg-white/10 text-white/80 border border-white/15'
+        }`}>
+        <span className="truncate">{brokerageText}</span>
+      </span>
+      {flatConfigText && (
+        <span className="inline-flex items-center max-w-full text-[9.5px] leading-tight font-sans font-medium px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
+          <span className="truncate">{flatConfigText}</span>
+        </span>
+      )}
+    </div>
+  );
 
   const cardInner = (
     <>
@@ -473,6 +490,7 @@ function ProductCardComponent({
               </span>
             )}
           </div>
+          {showFlatBadgesByPrice && mobileFlatBadges}
         </div>
 
         {/* Desktop Website View (Aligned description across all categories) */}
@@ -508,22 +526,8 @@ function ProductCardComponent({
         </div>
 
         {/* Mobile Web App View */}
-        <div className="block md:hidden pt-0.5">
-          {isFlatDeal && (
-            <div className="flex flex-wrap items-center gap-1 min-w-0">
-              <span className={`inline-flex items-center max-w-full text-[9.5px] leading-tight font-sans font-medium px-2 py-0.5 rounded-full ${isZeroBrokerage
-                ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
-                : 'bg-white/10 text-white/80 border border-white/15'
-                }`}>
-                <span className="truncate">{brokerageText}</span>
-              </span>
-              {flatConfigText && (
-                <span className="inline-flex items-center max-w-full text-[9.5px] leading-tight font-sans font-medium px-2 py-0.5 rounded-full bg-white/10 text-white/80 border border-white/15">
-                  <span className="truncate">{flatConfigText}</span>
-                </span>
-              )}
-            </div>
-          )}
+        <div className={`block md:hidden ${showFlatBadgesByPrice ? "pt-2" : "pt-0.5"}`}>
+          {!showFlatBadgesByPrice && mobileFlatBadges}
           <div className="flex min-w-0 items-center gap-1 text-[11px] leading-[19px] text-white/80"
             title={pickupLocation || undefined}>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="shrink-0 text-[#70D100]" aria-hidden="true">

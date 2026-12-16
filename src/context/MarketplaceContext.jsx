@@ -1,5 +1,5 @@
 import { releaseRealtimeChannel } from '../lib/realtimeTransport';
-import { recordRealtimeFailure, realtimeCapacityWait, realtimeDemanded, subscribeRealtimeDemand } from '../utils/realtimePolicy';
+import { recordRealtimeFailure, realtimeCapacityWait, realtimeDemanded, subscribeRealtimeDemand, chatPollDelay, inboxReconcileDue } from '../utils/realtimePolicy';
 import { unreadCountAfterMessage, applyIncomingReadBoundary } from '../utils/chatUnread';
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { INITIAL_PRODUCTS } from '../data/products';
@@ -2564,20 +2564,14 @@ export function MarketplaceProvider({ children }) {
           hasCachedProducts && lastSyncIso
             ? Promise.all([
                 rejectOnTimeout(listingService.getDeltaListings(lastSyncIso), 8500),
-                rejectOnTimeout(listingService.getActiveListingIds(true), 8500),
+                rejectOnTimeout(listingService.getActiveListingIds(), 8500).catch(() => null),
               ]).then(([delta, ids]) => ({ deltaResult: delta, activeIds: ids, earlyListingsRes: null }))
-            : Promise.all([
-                rejectOnTimeout(listingService.getActiveListingIds(true), 8500),
-                rejectOnTimeout(
-                  listingService.getListings({
-                    page: 1,
-                    limit: 50,
-                    status: 'available',
-                    bypassCache: false,
-                  }),
-                  8500
-                ),
-              ]).then(([ids, listingsRes]) => ({ deltaResult: null, activeIds: ids, earlyListingsRes: listingsRes }))
+            : rejectOnTimeout(listingService.getListings({
+                page: 1,
+                limit: 50,
+                status: 'available',
+                bypassCache: false,
+              }), 8500).then(earlyListingsRes => ({ earlyListingsRes }))
         ).catch((err) => ({ __error: err }));
 
         // Fetch auth session with bounded timeout so slow/dead mobile networks don't hang splash
@@ -4032,7 +4026,8 @@ export function MarketplaceProvider({ children }) {
     let reconnectTimer = null;
     let fallbackPollTimer = null;
     let isFallbackPollingActive = false;
-    let fallbackCycle = 0;
+    let emptyInboxPolls = 0;
+    let lastInboxReconcile = Date.now();
     let lastInboxPolledTs = null;
     let lastInboxPolledId = null;
     let inboxBaselineReady = false;
@@ -4320,8 +4315,8 @@ export function MarketplaceProvider({ children }) {
         }
         if (!currentUser?.id || !isSupabaseConfigured) return;
 
-        fallbackCycle++;
         let hadDelta = false;
+        let baselineNeedsSync = false;
         hasMoreDelta = false;
         try {
           let query = supabase
@@ -4338,7 +4333,8 @@ export function MarketplaceProvider({ children }) {
 
           const isBaselineInit = !inboxBaselineReady;
           const { data: rawDeltaMsgs, error: deltaError } = await query;
-          if (deltaError || isCancelled || isHiddenPause || epoch !== pollEpoch) return;
+          if (isCancelled || isHiddenPause || epoch !== pollEpoch) return;
+          if (deltaError) throw deltaError;
           inboxBaselineReady = true;
           hasMoreDelta = !isBaselineInit && rawDeltaMsgs?.length === 20;
           const deltaMsgs = Array.isArray(rawDeltaMsgs)
@@ -4361,18 +4357,23 @@ export function MarketplaceProvider({ children }) {
                 processIncomingMessageRow(msg);
               }
             });
-            if (isBaselineInit) {
-              hadDelta = true;
-            }
+            baselineNeedsSync = isBaselineInit;
           }
         } catch (e) { }
 
-        // Reconcile full inbox & notifications on deltas and roughly every 30 seconds.
         if (isCancelled || isHiddenPause || epoch !== pollEpoch) return;
-        if (hadDelta || fallbackCycle % (realtimeDemanded(isChatDrawerOpenRef.current) ? (isInboxSubscribed ? 6 : 12) : 3) === 0) {
+        emptyInboxPolls = hadDelta ? 0 : Math.min(6, emptyInboxPolls + 1);
+        const now = Date.now();
+        if ((baselineNeedsSync && !isInboxSubscribed) || inboxReconcileDue({
+          elapsed: now - lastInboxReconcile,
+          hadDelta,
+          subscribed: isInboxSubscribed,
+          active: realtimeDemanded(isChatDrawerOpenRef.current),
+        })) {
+          lastInboxReconcile = now;
           refreshConvsDebounced(true);
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
-            if (Array.isArray(freshNotifs)) {
+            if (!isCancelled && !isHiddenPause && epoch === pollEpoch && Array.isArray(freshNotifs)) {
               const unsentIds = chatService.getUnsentMessageIds();
               const unsentTexts = chatService.getUnsentMessageTexts();
               const cleaned = freshNotifs.filter((n) => {
@@ -4389,9 +4390,14 @@ export function MarketplaceProvider({ children }) {
 
       const scheduleNext = () => {
         if (isCancelled || isHiddenPause || !isFallbackPollingActive || epoch !== pollEpoch) return;
-        // A bounded lightweight delta query repairs missed events every 10s while
-        // visible, or every 2.5s while reconnecting; full inbox sync stays infrequent.
-        const interval = hasMoreDelta ? 250 : (!realtimeDemanded(isChatDrawerOpenRef.current) ? 20000 : (isInboxSubscribed ? 10000 : 4000));
+        const interval = chatPollDelay({
+          scope: 'inbox',
+          active: realtimeDemanded(isChatDrawerOpenRef.current),
+          subscribed: isInboxSubscribed,
+          emptyPolls: emptyInboxPolls,
+          capacityLimited: realtimeCapacityWait() > 0,
+          hasMore: hasMoreDelta,
+        });
         fallbackPollTimer = setTimeout(async () => {
           fallbackPollTimer = null;
           if (isCancelled || isHiddenPause || !isFallbackPollingActive || epoch !== pollEpoch) return;
@@ -5104,6 +5110,7 @@ export function MarketplaceProvider({ children }) {
           } else if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)) {
             const delay = recordRealtimeFailure(++inboxAttempts, err || status);
             releaseInbox();
+            emptyInboxPolls = 0;
             if (fallbackPollTimer) { stopFallbackPoll(); startFallbackPoll(); }
             scheduleInboxRetry(delay);
           }
@@ -5147,9 +5154,9 @@ export function MarketplaceProvider({ children }) {
         const now = Date.now();
         // Because userChatChannel is paused while the tab is hidden to conserve WebSocket slots,
         // immediately catch up on any messages/notifications that arrived while hidden (2s anti-bounce).
-        if (wasTabHidden && now - lastUserSyncTime > 150 && currentUser?.id && isSupabaseConfigured) {
+        if (wasTabHidden && now - lastUserSyncTime > 3000 && currentUser?.id && isSupabaseConfigured) {
           wasTabHidden = false;
-          lastUserSyncTime = now;
+          lastUserSyncTime = lastInboxReconcile = now;
           const prevConvs = conversationsRef.current || [];
           chatService.getConversations(currentUser.id, true).then((freshConvs) => {
             if (Array.isArray(freshConvs) && freshConvs.length > 0) {
@@ -5188,8 +5195,8 @@ export function MarketplaceProvider({ children }) {
       }
     };
     const handleFocus = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastUserSyncTime > 500) {
-        lastUserSyncTime = Date.now();
+      if (document.visibilityState === 'visible' && Date.now() - lastUserSyncTime > 30000) {
+        lastUserSyncTime = lastInboxReconcile = Date.now();
         chatService.getConversations(currentUser.id, true).then(fresh => {
           if (!isCancelled && Array.isArray(fresh)) mergeConversations(fresh);
         }).catch(() => {});

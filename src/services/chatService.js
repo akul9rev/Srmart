@@ -1,5 +1,5 @@
 import { releaseRealtimeChannel, sendPrivateRealtimeBroadcast } from '../lib/realtimeTransport';
-import { recordRealtimeFailure, realtimeCapacityWait, canUseRealtime } from '../utils/realtimePolicy';
+import { recordRealtimeFailure, realtimeCapacityWait, canUseRealtime, chatPollDelay } from '../utils/realtimePolicy';
 import { applyIncomingReadBoundary } from '../utils/chatUnread';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { notificationService } from './notificationService';
@@ -909,7 +909,9 @@ export const chatService = {
         `)
           .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`)
           .order('last_message_at', { ascending: false })
-          .limit(100);
+          .limit(100)
+          .order('sort_order', { referencedTable: 'listing.images', ascending: true })
+          .limit(2, { referencedTable: 'listing.images' });
 
         if (error) {
           console.warn('Supabase getConversations notice:', error);
@@ -2821,7 +2823,7 @@ export const chatService = {
   /**
    * Subscribe to Supabase Realtime changes (INSERT, DELETE, UPDATE, BROADCAST) on messages for active conversation
    */
-  subscribeToMessages(conversationId, onNewMessage, onDeleteMessage, onUpdateMessage, onSubscriptionStatus, onMeetupUpdate) {
+  subscribeToMessages(conversationId, onNewMessage, onDeleteMessage, onUpdateMessage, onSubscriptionStatus, onMeetupUpdate, viewerId) {
     if (!isSupabaseConfigured || !conversationId) return () => { };
 
     const channelName = `chat_${conversationId}`;
@@ -2959,6 +2961,7 @@ export const chatService = {
     let lastUnsendCheck = 0;
     let lastReadCheck = 0;
     const deliveredIds = new Set();
+    const seenUnsendIds = new Set();
     const deliverNew = row => {
       if (!row?.id || deliveredIds.has(String(row.id))) return;
       deliveredIds.add(String(row.id));
@@ -3004,7 +3007,7 @@ export const chatService = {
             msgQuery = msgQuery.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(20);
           }
           const { data: rawNewMsgs, error: deltaError } = await msgQuery;
-          if (deltaError) return;
+          if (deltaError) { idleCycles++; return; }
           const newMsgs = Array.isArray(rawNewMsgs)
             ? (lastPolledTimestamp ? rawNewMsgs : [...rawNewMsgs].reverse())
             : [];
@@ -3025,12 +3028,13 @@ export const chatService = {
           }
 
           // 1b. Sync read receipts when WebSocket messages_read broadcast is unavailable
-          if (onUpdateMessage && Date.now() - lastReadCheck >= (isRealtimeSubscribed ? 60000 : 4000)) {
+          if (onUpdateMessage && viewerId && Date.now() - lastReadCheck >= (isRealtimeSubscribed ? 180000 : 5000)) {
             lastReadCheck = Date.now();
             const { data: readRows } = await supabase
               .from('messages')
               .select('id, conversation_id, sender_id, read, created_at')
               .eq('conversation_id', conversationId)
+              .eq('sender_id', viewerId)
               .eq('read', true)
               .order('created_at', { ascending: false })
               .limit(5);
@@ -3040,13 +3044,14 @@ export const chatService = {
                 const rid = row?.id ? String(row.id) : '';
                 if (!rid || seenReadIds.has(rid)) return;
                 seenReadIds.add(rid);
+                if (seenReadIds.size > 500) seenReadIds.delete(seenReadIds.values().next().value);
                 onUpdateMessage(row);
               });
             }
           }
 
-          // 2. Periodically check for unsent messages (every 4th cycle = ~10s)
-          if (Date.now() - lastUnsendCheck >= (isRealtimeSubscribed ? 60000 : 8000)) {
+          // A slower metadata check covers missed unsend events.
+          if (Date.now() - lastUnsendCheck >= (isRealtimeSubscribed ? 180000 : 10000)) {
             lastUnsendCheck = Date.now();
             const { data: convRow } = await supabase
               .from('conversations')
@@ -3062,23 +3067,28 @@ export const chatService = {
                 : Array.isArray(unsentIds) && unsentIds.length > 0;
               if (hasUnsent) {
                 unsentIds.forEach((id) => {
+                  const key = String(id);
+                  if (seenUnsendIds.has(key)) return;
+                  seenUnsendIds.add(key);
+                  if (seenUnsendIds.size > 500) seenUnsendIds.delete(seenUnsendIds.values().next().value);
                   chatService.rememberUnsentMessageId(id);
                   if (onDeleteMessage) onDeleteMessage({ id: String(id) });
                 });
               }
             }
           }
-        } catch (e) { }
+        } catch { idleCycles++; }
       };
 
       const scheduleNext = () => {
         if (isClosed || isHiddenPause || !isPollingActive || generation !== pollGeneration) return;
-        // Near real-time responsiveness for active chat:
-        // - If Realtime is subscribed, keep a lightweight 15s delta safety net
-        // - If Realtime is down/connecting, poll every 2s -> 4s -> 8s
-        const delay = pendingDeltaPage ? 250 : (isRealtimeSubscribed
-          ? 15000
-          : (idleCycles < 20 ? 2000 : 4000));
+        const delay = chatPollDelay({
+          scope: 'thread',
+          subscribed: isRealtimeSubscribed,
+          emptyPolls: idleCycles,
+          capacityLimited: realtimeCapacityWait() > 0,
+          hasMore: pendingDeltaPage,
+        });
         pollTimeout = setTimeout(async () => {
           pollTimeout = null;
           if (isClosed || isHiddenPause || !isPollingActive || generation !== pollGeneration) return;
