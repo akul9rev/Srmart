@@ -133,6 +133,35 @@ test('partial refund preserves paid entitlement', async (t) => {
   assert.equal(fetchMock.mock.callCount(), 1);
 });
 
+test('a signed failed refund records operator review and never reopens a completed refund', async (t) => {
+  const refund = { id: 'rfnd_test', payment_id: 'pay_test', currency: 'INR', amount: 900 };
+  const body = JSON.stringify({ event: 'refund.failed', payload: { refund: { entity: refund } } });
+  const headers = {
+    'X-Razorpay-Signature': createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(body).digest('hex'),
+  };
+  let state = 'pending';
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    assert.equal(url.pathname, '/rest/v1/boost_payment_refunds');
+    assert.equal(url.searchParams.get('payment_id'), 'eq.pay_test');
+    assert.equal(url.searchParams.get('amount_paise'), 'eq.900');
+    assert.equal(url.searchParams.get('or'), '(and(state.eq.pending,refund_id.is.null),and(state.eq.submitted,refund_id.eq.rfnd_test))');
+    assert.equal(options.method, 'PATCH');
+    assert.equal(JSON.parse(options.body).state, 'failed');
+    if (state === 'refunded' || state === 'failed') return Response.json([]);
+    state = 'failed';
+    return Response.json([{ payment_id: refund.payment_id }]);
+  });
+  const handle = () => webhook({
+    env, request: new Request('https://srmart.test/api/razorpay/webhook', { method: 'POST', headers, body }),
+  });
+  assert.equal((await (await handle()).json()).failedRefundRecorded, true);
+  assert.equal((await (await handle()).json()).failedRefundRecorded, false);
+  state = 'refunded';
+  assert.equal((await (await handle()).json()).failedRefundRecorded, false);
+  assert.equal(state, 'refunded');
+});
+
 test('new boost orders stay off until release configuration enables them', async () => {
   const response = await createOrder({ env, request: new Request('https://srmart.test/api/razorpay/create-order', { method: 'POST' }) });
   assert.equal(response.status, 503);
@@ -174,7 +203,7 @@ test('unavailable listing refunds retry with the same key and stop after submiss
       case '/rest/v1/boost_payment_refunds':
         assert.equal(url.searchParams.get('state'), 'eq.pending');
         state = JSON.parse(options.body).state;
-        return new Response(null, { status: 204 });
+        return Response.json([{ state }]);
       default:
         assert.fail(`Unexpected request to ${url.pathname}`);
     }

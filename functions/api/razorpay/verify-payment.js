@@ -310,6 +310,7 @@ export async function onRequest(context) {
         });
         const message = state === 'refunded' ? 'This payment was refunded.' :
           state === 'submitted' ? 'Your boost could not be applied. A refund was submitted to Razorpay.' :
+            state === 'failed' ? 'The refund attempt failed. Contact SRMART support with your payment reference before paying again.' :
             'Your payment was recorded for a refund. Check the refund status before paying again.';
         return respond({ error: message, refundState: state || 'pending' }, 409);
       }

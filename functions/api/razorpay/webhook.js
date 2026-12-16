@@ -88,6 +88,42 @@ export async function onRequest(context) {
     return new Response('Invalid JSON', { status: 400 });
   }
 
+  if (event?.event === 'refund.failed') {
+    const refund = event.payload?.refund?.entity;
+    if (!/^rfnd_[a-zA-Z0-9]+$/.test(refund?.id || '') ||
+      !/^pay_[a-zA-Z0-9]+$/.test(refund?.payment_id || '') ||
+      !Number.isSafeInteger(refund.amount) || refund.amount <= 0 || refund.currency !== 'INR') {
+      return new Response('Invalid failed refund', { status: 400 });
+    }
+
+    const host = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
+    const filters = new URLSearchParams({
+      payment_id: `eq.${refund.payment_id}`,
+      amount_paise: `eq.${refund.amount}`,
+      // Also handle delivery before the refund API caller saves the provider ID.
+      or: `(and(state.eq.pending,refund_id.is.null),and(state.eq.submitted,refund_id.eq.${refund.id}))`,
+      select: 'payment_id',
+    });
+    try {
+      const result = await fetchWithTimeout(`${host}/rest/v1/boost_payment_refunds?${filters}`, {
+        method: 'PATCH',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation',
+        },
+        body: JSON.stringify({ state: 'failed', refund_id: refund.id, updated_at: new Date().toISOString() }),
+      });
+      const changed = result.ok ? await result.json().catch(() => null) : null;
+      if (!Array.isArray(changed)) return new Response('Failed refund could not be recorded', { status: 503 });
+      if (changed.length) console.error('Boost refund needs operator review', { paymentId: refund.payment_id, refundId: refund.id });
+      return Response.json({ received: true, failedRefundRecorded: changed.length > 0 });
+    } catch {
+      return new Response('Failed refund could not be recorded', { status: 503 });
+    }
+  }
+
   if (event?.event === 'refund.processed') {
     const paymentId = String(event?.payload?.refund?.entity?.payment_id || '').trim();
     const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
