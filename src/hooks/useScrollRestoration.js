@@ -30,13 +30,18 @@ export function useScrollRestoration(currentPath, isAppInitializing) {
       return;
     }
 
+    const legacyKey = { '/': 'home', '/browse': 'browse', '/myspace': 'myspace' }[cleanPath];
     let rAFId = null;
     const saveCurrentScroll = () => {
       if (isNavigatingRef.current) return;
       const y = window.scrollY || document.documentElement.scrollTop || 0;
       const pathKey = `srmart_scroll_${cleanPath}`;
       try {
-        sessionStorage.setItem(pathKey, String(Math.round(y)));
+        const offset = String(Math.round(y));
+        if (sessionStorage.getItem(pathKey) !== offset) sessionStorage.setItem(pathKey, offset);
+        if (legacyKey && sessionStorage.getItem(`srmart_${legacyKey}_scroll_pos`) !== offset) {
+          sessionStorage.setItem(`srmart_${legacyKey}_scroll_pos`, offset);
+        }
       } catch {}
     };
 

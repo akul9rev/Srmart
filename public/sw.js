@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v440';
+const CACHE_NAME = 'srmart-cache-v441';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v4';
 const NOTIF_PREFS_CACHE = 'srmart-notif-prefs';
 const NOTIF_PREFS_URL = '/__notif_prefs.json';
@@ -365,7 +365,8 @@ self.addEventListener('fetch', (event) => {
             // Network timed out or device is offline - serve precached shell
           }
         }
-        const indexMatch = await caches.match('/index.html');
+        const currentCache = await caches.open(CACHE_NAME);
+        const indexMatch = await currentCache.match('/index.html') || await currentCache.match('/');
         if (indexMatch) return indexMatch;
         const rootMatch = await caches.match('/');
         if (rootMatch) return rootMatch;
@@ -736,10 +737,12 @@ self.addEventListener('notificationclick', (event) => {
             if (typeof client.focus === 'function') {
               await client.focus();
             }
-            if (conversationId) {
+            const openChat = typeof targetUrl === 'string' && targetUrl.startsWith('/') && !targetUrl.startsWith('//')
+              ? new URL(targetUrl, self.location.origin).searchParams.get('openChat') : null;
+            if (conversationId || openChat === 'inbox') {
               client.postMessage({
                 type: 'OPEN_CHAT_FROM_PUSH',
-                conversationId,
+                conversationId: conversationId || 'inbox',
               });
             } else if (typeof targetUrl === 'string' && targetUrl.startsWith('/') && !targetUrl.startsWith('//') && typeof client.navigate === 'function') {
               await client.navigate(targetUrl).catch(() => { });

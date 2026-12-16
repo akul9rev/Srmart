@@ -427,49 +427,23 @@ export default function AuthPage({ currentPath, onNavigate }) {
     if (!activeEmail || !isValidEmail(activeEmail)) return;
 
     let isMounted = true;
-    let channel = null;
-
-    const timer = setTimeout(() => {
-      const syncType = isForgotPassword ? 'recovery' : 'verification';
-
-      // 1. Fetch live authoritative rate limit from server
-      fetchServerRateLimit(activeEmail, syncType).then((res) => {
-        if (isMounted && res) {
-          setRateLimitSyncTick((prev) => prev + 1);
-        }
-      }).catch(() => {});
-
-      // 2. Real-time multi-device sync: if another device sends a link, update immediately
-      try {
-        if (supabase && typeof supabase.channel === 'function') {
-          const cleanChanName = `rate_sync_${activeEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
-          channel = supabase.channel(cleanChanName, { config: { broadcast: { self: false } } });
-          channel.on('broadcast', { event: 'email_sent' }, (payload) => {
-            if (!isMounted) return;
-            if (payload?.payload?.status) {
-              applyServerRateLimitToLocal(activeEmail, syncType, payload.payload.status);
-              setRateLimitSyncTick((prev) => prev + 1);
-            }
-            fetchServerRateLimit(activeEmail, syncType).then(() => {
-              if (isMounted) setRateLimitSyncTick((prev) => prev + 1);
-            }).catch(() => {});
-          }).subscribe();
-        }
-      } catch (e) {}
-    }, 400);
-
+    let timer;
+    const synchronize = () => {
+      clearTimeout(timer);
+      if (document.visibilityState !== 'visible') return;
+      timer = setTimeout(() => {
+        const syncType = isForgotPassword ? 'recovery' : 'verification';
+        fetchServerRateLimit(activeEmail, syncType).then(result => {
+          if (isMounted && result) setRateLimitSyncTick(tick => tick + 1);
+        }).catch(() => {});
+      }, 400);
+    };
+    synchronize();
+    document.addEventListener('visibilitychange', synchronize);
     return () => {
       isMounted = false;
       clearTimeout(timer);
-      if (channel) {
-        try {
-          if (typeof supabase.removeChannel === 'function') {
-            supabase.removeChannel(channel);
-          } else {
-            channel.unsubscribe();
-          }
-        } catch (e) {}
-      }
+      document.removeEventListener('visibilitychange', synchronize);
     };
   }, [forgotEmail, unconfirmedEmailPending, loginEmail, regEmail, recoveryStage, isForgotPassword, isRegister]);
 
@@ -1895,7 +1869,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
       </header>
 
       {/* Main Container - Spacious Glass Floating Card */}
-      <main className="w-full max-w-2xl px-4 py-6 my-auto">
+      <div className="w-full max-w-2xl px-4 py-6 my-auto">
         
         <div className="bg-white/95 backdrop-blur-[16px] rounded-3xl p-5 sm:p-7 border border-white/80 shadow-[0_10px_35px_rgba(0,0,0,0.06)] relative">
           
@@ -2821,7 +2795,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
 
         </div>
 
-      </main>
+      </div>
 
     </div>
   );

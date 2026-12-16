@@ -388,7 +388,6 @@ export const listingService = {
             peopleCount:specifications->>peopleCount,
             brand:specifications->>brand,
             isBundle:specifications->>isBundle,
-            bundleItems:specifications->bundleItems,
             canSplitBundle:specifications->>canSplitBundle,
             user_edited:specifications->>user_edited,
             user_edited_at:specifications->>user_edited_at,
@@ -512,7 +511,6 @@ export const listingService = {
           peopleCount:specifications->>peopleCount,
           brand:specifications->>brand,
           isBundle:specifications->>isBundle,
-          bundleItems:specifications->bundleItems,
           canSplitBundle:specifications->>canSplitBundle,
           user_edited:specifications->>user_edited,
           user_edited_at:specifications->>user_edited_at,
@@ -785,7 +783,6 @@ export const listingService = {
             peopleCount:specifications->>peopleCount,
             brand:specifications->>brand,
             isBundle:specifications->>isBundle,
-            bundleItems:specifications->bundleItems,
             canSplitBundle:specifications->>canSplitBundle
           `;
         const { data, error } = await runWithBoostColumnFallback(() =>
@@ -1007,7 +1004,6 @@ export const listingService = {
             peopleCount:specifications->>peopleCount,
             brand:specifications->>brand,
             isBundle:specifications->>isBundle,
-            bundleItems:specifications->bundleItems,
             canSplitBundle:specifications->>canSplitBundle,
             user_edited:specifications->>user_edited,
             user_edited_at:specifications->>user_edited_at,
@@ -1890,7 +1886,7 @@ export const listingService = {
       const review = await moderateListingWithAI(targetUuid);
       if (review.allowed) {
         this.invalidateListingCache(targetUuid);
-        saved = { ...saved, status: 'available' };
+        saved = { ...saved, status: review.status };
       } else {
         saved = { ...saved, reviewMessage: review.reason };
       }

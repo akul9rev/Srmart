@@ -189,7 +189,7 @@ export async function onRequest(context) {
   try {
     const params = new URLSearchParams({
       id: `eq.${listingId}`, seller_id: `eq.${user.id}`, limit: '1',
-      select: 'id,title,description,category,pickup_location,condition,specifications,cover_image_url,updated_at,status,listing_images(image_url)',
+      select: 'id,title,description,category,pickup_location,condition,specifications,cover_image_url,updated_at,status,review_restore_sold,seller:profiles!seller_id(is_suspended),listing_images(image_url)',
       'listing_images.limit': '5',
     });
     const stored = await fetch(`${supabaseHost}/rest/v1/listings?${params}`, {
@@ -201,8 +201,9 @@ export async function onRequest(context) {
     return respond({ error: 'Could not load the listing for review.' }, 503);
   }
   if (!listing) return respond({ error: 'Listing not found.' }, 404);
+  if (listing.seller?.is_suspended) return respond({ error: 'Listing review is unavailable.' }, 403);
   if (listing.status !== 'pending_review') {
-    return listing.status === 'available' ? respond({ allowed: true }) : respond({ error: 'Listing is unavailable.' }, 409);
+    return ['available', 'sold'].includes(listing.status) ? respond({ allowed: true, status: listing.status }) : respond({ error: 'Listing is unavailable.' }, 409);
   }
 
   const sanitizeTagText = value => String(value || '').replace(/<\/?untrusted_listing_data>/gi, '').trim();
@@ -211,10 +212,35 @@ export async function onRequest(context) {
   const category = sanitizeTagText(listing.category).slice(0, 60);
   const publicSpecs = Object.fromEntries(Object.entries(listing.specifications || {})
     .filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value)));
-  const details = sanitizeTagText(JSON.stringify({ ...publicSpecs, pickup: listing.pickup_location, condition: listing.condition })).slice(0, 4000);
-  const photos = (listing.listing_images || []).map(image => image.image_url).filter(Boolean);
-  if (!photos.length) return respond({ error: 'At least one saved photo is needed for review.' }, 422);
-  const images = [...new Set([...photos, listing.cover_image_url, listing.specifications?.coverViewImages?.cardThumbnail].filter(Boolean))];
+  const specs = listing.specifications || {};
+  const bundleItems = Array.isArray(specs.bundleItems) ? specs.bundleItems.slice(0, 20) : [];
+  const details = sanitizeTagText(JSON.stringify({
+    ...publicSpecs, pickup: listing.pickup_location, condition: listing.condition,
+    bundleItems: bundleItems.map(item => ({ title: item?.title || item?.name, description: item?.description })),
+  })).slice(0, 4000);
+  const photos = (listing.listing_images || []).map(image => image.image_url);
+  const originalPhotos = Array.isArray(specs.originalImages) ? specs.originalImages.slice(0, 5) : [];
+  const images = [...new Set([
+    ...photos, listing.cover_image_url, specs.coverImage, specs.cover_image,
+    ...Object.values(specs.coverViewImages || {}).slice(0, 6), ...originalPhotos,
+    ...bundleItems.map(item => item?.image || item?.imageUrl || item?.image_url),
+  ].map(photo => typeof photo === 'string' ? photo : photo?.image_url)
+    .filter(photo => photo && photo !== '/images/placeholder.svg'))];
+  if (!images.length) return respond({ error: 'At least one saved photo is needed for review.' }, 422);
+  if (images.length > 16) return respond({ error: 'Remove extra saved photos and try again.' }, 422);
+  try {
+    const reservation = await fetch(`${supabaseHost}/rest/v1/rpc/reserve_listing_review`, {
+      method: 'POST',
+      headers: { ...dbHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_user_id: user.id }),
+      signal: AbortSignal.timeout(5000),
+      redirect: 'error',
+    });
+    if (!reservation.ok) return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
+    if (await reservation.json() !== true) return respond({ error: 'Too many listing reviews. Try again in a few minutes.' }, 429);
+  } catch {
+    return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
+  }
 
   const parts = [
     {
@@ -326,7 +352,7 @@ export async function onRequest(context) {
         caches.default.delete(new Request(`${origin}/api/active-ids`)),
       ]));
     }
-    return respond({ allowed: true, category: 'safe' });
+    return respond({ allowed: true, category: 'safe', status: listing.review_restore_sold ? 'sold' : 'available' });
   } catch {
     return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
   }

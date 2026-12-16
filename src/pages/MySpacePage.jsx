@@ -154,36 +154,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   const hasRestoredScrollRef = useRef(false);
 
-  // Continuously track scroll position on MySpace and save on navigation/unmount
-  useEffect(() => {
-    let ticking = false;
-    const updateScrollPos = () => {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => {
-        ticking = false;
-        try {
-          const y = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
-          if (Number(y) > 0) {
-            sessionStorage.setItem('srmart_myspace_scroll_pos', y);
-            sessionStorage.setItem('srmart_scroll_/myspace', y);
-          }
-        } catch (e) { }
-      });
-    };
-
-    window.addEventListener('scroll', updateScrollPos, { passive: true });
-    window.addEventListener('beforeunload', updateScrollPos);
-    window.addEventListener('pagehide', updateScrollPos);
-
-    return () => {
-      updateScrollPos();
-      window.removeEventListener('scroll', updateScrollPos);
-      window.removeEventListener('beforeunload', updateScrollPos);
-      window.removeEventListener('pagehide', updateScrollPos);
-    };
-  }, []);
-
   // Persist activeTab across browser page reloads & keep URL query param in sync
   useEffect(() => {
     try {

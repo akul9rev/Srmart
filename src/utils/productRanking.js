@@ -246,17 +246,7 @@ export function sortProducts(
 
   if (sortBy === 'urgent') {
     const nowMs = Date.now();
-    const getUrgentExpiryMs = (item, info) => {
-      const rawUrgentUntil =
-        item.urgent_until ||
-        item.urgentUntil ||
-        item.specifications?.urgent_until ||
-        item.specifications?.urgentUntil ||
-        null;
-      const urgentMs = rawUrgentUntil ? new Date(rawUrgentUntil).getTime() : NaN;
-      if (Number.isFinite(urgentMs) && urgentMs > nowMs) return urgentMs;
-      return Number.isFinite(info?.boostedUntilMs) ? info.boostedUntilMs : 0;
-    };
+    const getUrgentExpiryMs = (_item, info) => info?.boostedUntilMs || 0;
 
     const urgentOnly = cleanProducts.filter((item) => {
       const info = getActiveBoostInfo(item, nowMs);

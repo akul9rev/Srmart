@@ -3,12 +3,9 @@ import { useMarketplace } from '../context/MarketplaceContext';
 import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { preloadRoute } from '../App';
-import { useIsAppView } from '../utils/deviceDetection';
 
 function Navbar({ currentPath, onNavigate }) {
   const { currentUser, openAuthModal, setSelectedCategory, setSearchQuery } = useMarketplace();
-  const isAppView = useIsAppView();
-  if (isAppView) return null;
 
   const navPath = currentPath || (typeof window !== 'undefined' ? (window.location.pathname + window.location.search) : '/');
   const cleanPath = (navPath.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/').toLowerCase();
@@ -59,7 +56,7 @@ function Navbar({ currentPath, onNavigate }) {
         <a 
           href="/" 
           onClick={(e) => handleNav('/', e)} 
-          className="flex items-center gap-2.5 flex-shrink-0 cursor-pointer group outline-none focus:outline-none"
+          className="flex items-center gap-2.5 flex-shrink-0 cursor-pointer group focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
         >
           <img 
             alt="SRMART Logo" 
@@ -78,7 +75,7 @@ function Navbar({ currentPath, onNavigate }) {
             onMouseEnter={() => preloadRoute('/browse')}
             onTouchStart={() => preloadRoute('/browse')}
             onClick={(e) => handleNav('/browse', e)}
-            className={`transition-colors cursor-pointer whitespace-nowrap outline-none focus:outline-none ${
+            className={`transition-colors cursor-pointer whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 ${
               isBrowseActive 
                 ? 'text-[#70D100] font-semibold' 
                 : 'text-[#535353] hover:text-black'

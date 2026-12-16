@@ -195,6 +195,8 @@ export async function unsubscribeFromPushNotifications(userId) {
     const reg = await navigator.serviceWorker.getRegistration('/');
     const sub = await reg?.pushManager?.getSubscription();
     const endpoint = sub?.endpoint || '';
+    const notifications = await reg?.getNotifications().catch(() => []);
+    notifications?.forEach(notification => notification.close());
     if (sub) {
       await sub.unsubscribe().catch(() => {});
     }

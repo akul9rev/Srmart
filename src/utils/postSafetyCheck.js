@@ -85,7 +85,7 @@ export async function moderateListingWithAI(listingId) {
     });
     if (!res.ok) return retry;
     const data = await res.json();
-    if (data?.allowed === true) return { allowed: true };
+    if (data?.allowed === true) return { allowed: true, status: data.status === 'sold' ? 'sold' : 'available' };
     return data?.allowed === false ? { allowed: false, reason: data.reason || retry.reason } : retry;
   } catch {
     return retry;

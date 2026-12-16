@@ -2091,7 +2091,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
           // If user is currently scrolled up reading history, anchor the "New" divider to this incoming message and show arrow button
           const el = messagesContainerRef.current;
-          const isScrolledUp = scrolledForConvIdRef.current === currentConvId && Boolean(el && (el.scrollHeight - el.scrollTop - el.clientHeight >= 60));
+          const isScrolledUp = scrolledForConvIdRef.current !== currentConvId || !el || el.scrollHeight - el.scrollTop - el.clientHeight >= 60;
           const isTabActive = typeof document === 'undefined' || document.visibilityState === 'visible';
           const isUserViewingNow = isChatDrawerOpen && isTabActive && !isScrolledUp;
 
@@ -4344,6 +4344,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   <button
                     type="button"
                     role="switch"
+                    aria-label="Hide preview on lock screen"
                     aria-checked={notifPrefs.hidePreviewOnLockScreen}
                     onClick={() => {
                       const next = updateNotificationPrefs({
@@ -4351,11 +4352,11 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                       });
                       setNotifPrefs(next);
                     }}
-                    className={`w-10 h-5.5 rounded-full transition-colors p-0.5 cursor-pointer flex items-center ${
+                    className={`w-10 h-[22px] shrink-0 rounded-full transition-colors p-0.5 cursor-pointer flex items-center ${
                       notifPrefs.hidePreviewOnLockScreen ? 'bg-[#70D100] justify-end' : 'bg-white/20 justify-start'
                     }`}
                   >
-                    <span className="w-4.5 h-4.5 rounded-full bg-black shadow" />
+                    <span className="size-[18px] shrink-0 rounded-full bg-black shadow" />
                   </button>
                 </div>
 
@@ -4367,6 +4368,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   <button
                     type="button"
                     role="switch"
+                    aria-label="Quiet hours"
                     aria-checked={notifPrefs.quietHoursEnabled}
                     onClick={() => {
                       const next = updateNotificationPrefs({
@@ -4374,11 +4376,11 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                       });
                       setNotifPrefs(next);
                     }}
-                    className={`w-10 h-5.5 rounded-full transition-colors p-0.5 cursor-pointer flex items-center ${
+                    className={`w-10 h-[22px] shrink-0 rounded-full transition-colors p-0.5 cursor-pointer flex items-center ${
                       notifPrefs.quietHoursEnabled ? 'bg-[#70D100] justify-end' : 'bg-white/20 justify-start'
                     }`}
                   >
-                    <span className="w-4.5 h-4.5 rounded-full bg-black shadow" />
+                    <span className="size-[18px] shrink-0 rounded-full bg-black shadow" />
                   </button>
                 </div>
 

@@ -4,6 +4,7 @@ import { onRequestPost as recover } from '../functions/api/auth/recovery.js';
 import { onRequestGet as listingVisibility } from '../functions/api/listing-visibility.js';
 import { onRequest as storageProxy } from '../functions/storage/[[path]].js';
 import { onRequestPost as chatPhoto } from '../functions/api/chat-photo.js';
+import { onRequestPost as priceDrop } from '../functions/api/push/price-drop.js';
 import { encodeChatPhotoReference, parseChatPhotoReference } from '../src/utils/chatPhoto.js';
 
 const id = '24420443-1f9a-45e8-9329-8637458f7770';
@@ -69,6 +70,43 @@ test('homepage availability returns only active IDs from the origin', async t =>
   const request = new Request(`https://srmart.test/api/listing-visibility?ids=${id},${sender}`);
   const response = await listingVisibility({ request, env });
   assert.deepEqual(await response.json(), { available: [id] });
+});
+
+test('price alert pages advance past users with no push subscription without recording delivery', async t => {
+  const alerts = Array.from({ length: 26 }, (_, index) => ({
+    id: `24420443-1f9a-45e8-9329-${String(index + 1).padStart(12, '0')}`,
+    user_id: sender,
+  }));
+  const seenCursors = [];
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    const url = new URL(input);
+    assert.notEqual(init?.method, 'PATCH');
+    if (url.pathname === '/auth/v1/user') return Response.json({ id });
+    if (url.pathname === '/rest/v1/listings') return Response.json([{ id, seller_id: id, price: 100, status: 'available' }]);
+    if (url.pathname === '/rest/v1/saved_price_alerts') {
+      const after = url.searchParams.get('id');
+      seenCursors.push(after);
+      return Response.json(after ? alerts.slice(25) : alerts);
+    }
+    assert.equal(url.pathname, '/rest/v1/push_subscriptions');
+    return Response.json([]);
+  });
+
+  const send = async after => {
+    const request = new Request('https://srmart.test/api/push/price-drop', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer seller' },
+      body: JSON.stringify({ listingId: id, after }),
+    });
+    return (await priceDrop({ request, env: { ...env, VAPID_PUBLIC_KEY: 'public', VAPID_PRIVATE_KEY: 'private' } })).json();
+  };
+  const first = await send(null);
+  assert.equal(first.hasMore, true);
+  assert.equal(first.nextCursor, alerts[24].id);
+  const last = await send(first.nextCursor);
+  assert.equal(last.hasMore, false);
+  assert.equal(last.sent, 0);
+  assert.deepEqual(seenCursors, [null, `gt.${alerts[24].id}`]);
 });
 
 test('recovery releases an explicit provider rate-limit rejection and keeps ambiguous requests reserved', async t => {

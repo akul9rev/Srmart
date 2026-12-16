@@ -256,15 +256,6 @@ export const authService = {
    */
   async isEmailSuspended(email) {
     if (!email || !isSupabaseConfigured) return false;
-    if (this._suspendedEmailsSupported === false) return false;
-    try {
-      const rpcMissingAt = typeof sessionStorage !== 'undefined' ? Number(sessionStorage.getItem('srmart_suspended_rpc_missing_at') || 0) : 0;
-      if (rpcMissingAt && Date.now() - rpcMissingAt < 3600000) {
-        this._suspendedEmailsSupported = false;
-        return false;
-      }
-    } catch (e) { }
-
     const cleanEmail = email.trim().toLowerCase();
     try {
       const cached = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_suspended_${cleanEmail}`) : null;
@@ -288,15 +279,6 @@ export const authService = {
           }
         } catch (e) { }
         return data;
-      }
-      if (error && (error.code === '42P01' || error.code === '42883' || error.code === 'PGRST202' || error.status === 404 || error.message?.includes('does not exist') || error.message?.includes('schema cache'))) {
-        this._suspendedEmailsSupported = false;
-        try {
-          if (typeof sessionStorage !== 'undefined') {
-            sessionStorage.setItem('srmart_suspended_rpc_missing_at', String(Date.now()));
-          }
-        } catch (e) { }
-        return false;
       }
     } catch (e) { }
 
@@ -1820,40 +1802,6 @@ export async function recordServerRateLimit(email, type = 'recovery') {
       minutesLeft: local.minutesLeft,
     };
   }
-
-  // 3. Broadcast real-time event across devices (mobile <-> PC)
-  try {
-    const cleanChanName = `rate_sync_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
-    const broadcastChan = supabase.channel(cleanChanName, { config: { broadcast: { self: false } } });
-    let cleanedUp = false;
-    const cleanupRateChan = () => {
-      if (cleanedUp) return;
-      cleanedUp = true;
-      try {
-        if (typeof supabase.removeChannel === 'function') {
-          supabase.removeChannel(broadcastChan);
-        } else {
-          broadcastChan.unsubscribe();
-        }
-      } catch (e) { }
-    };
-    const safetyTimer = setTimeout(cleanupRateChan, 5000);
-    broadcastChan.subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        broadcastChan.send({
-          type: 'broadcast',
-          event: 'email_sent',
-          payload: { email: cleanEmail, rateType: type, timestamp: Date.now(), status: result },
-        }).catch(() => {}).finally(() => {
-          clearTimeout(safetyTimer);
-          setTimeout(cleanupRateChan, 1500);
-        });
-      } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        clearTimeout(safetyTimer);
-        cleanupRateChan();
-      }
-    });
-  } catch (e) { }
 
   return result;
 }

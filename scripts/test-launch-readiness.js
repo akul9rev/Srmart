@@ -31,7 +31,7 @@ const reviewRequest = () => ({
   }),
 });
 
-function mockReview(t, { verdict, approve } = {}) {
+function mockReview(t, { verdict, approve, restoreSold = false, reserved = true } = {}) {
   let photoCount = 0;
   let approvals = 0;
   t.mock.method(globalThis, 'fetch', async (input, options) => {
@@ -42,6 +42,8 @@ function mockReview(t, { verdict, approve } = {}) {
       return Response.json([{
         id: listingId, title: 'Textbook', description: 'Used textbook',
         status: 'pending_review', updated_at: version, listing_images: photos,
+        review_restore_sold: restoreSold,
+        specifications: { coverViewImages: { 0: photos[0].image_url, cardThumbnail: '/images/placeholder.svg' } },
       }]);
     }
     if (url.pathname.includes('/listing-images/')) {
@@ -53,6 +55,7 @@ function mockReview(t, { verdict, approve } = {}) {
       if (verdict === undefined) return new Response(null, { status: 503 });
       return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(verdict) }] } }] });
     }
+    if (url.pathname.endsWith('/reserve_listing_review')) return Response.json(reserved);
     if (url.pathname.endsWith('/complete_listing_review')) {
       approvals++;
       assert.deepEqual(JSON.parse(options.body), { p_id: listingId, p_owner: ownerId, p_version: version });
@@ -62,6 +65,20 @@ function mockReview(t, { verdict, approve } = {}) {
   });
   return () => ({ photoCount, approvals });
 }
+
+test('a successful review returns the listing to its sold state', async t => {
+  const counts = mockReview(t, { verdict: { allowed: true }, approve: true, restoreSold: true });
+  const response = await moderate(reviewRequest());
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).status, 'sold');
+  assert.deepEqual(counts(), { photoCount: 5, approvals: 1 });
+});
+
+test('moderation quota stops image and model requests', async t => {
+  const counts = mockReview(t, { reserved: false });
+  assert.equal((await moderate(reviewRequest())).status, 429);
+  assert.deepEqual(counts(), { photoCount: 0, approvals: 0 });
+});
 
 test('publishing reviews all five saved photos and approves the version it examined', async (t) => {
   const counts = mockReview(t, { verdict: { allowed: true }, approve: true });

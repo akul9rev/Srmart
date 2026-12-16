@@ -146,6 +146,7 @@ export default function CoverViewModal({
       setImageLoaded(true);
     };
     img.onerror = () => {
+      setCrop(null);
       setImageLoaded(true);
     };
     img.src = optimizedUrl;
@@ -745,7 +746,7 @@ export default function CoverViewModal({
               </div>
             </div>
           ) : (
-            <div className="text-white/40 text-xs font-mono">Loading image...</div>
+            <div className="text-white/40 text-xs font-mono" role="status">{imageLoaded ? 'This photo could not be loaded. Close the editor and try the photo again.' : 'Loading image…'}</div>
           )}
         </div>
 

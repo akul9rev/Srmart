@@ -4,7 +4,7 @@
  * Caches marketplace feeds at Cloudflare Edge nodes (Chennai/Mumbai) with 0 PostgREST bytes billed to Supabase
  */
 const BASE_SELECT_FIELDS =
-  'id,seller_id,slug,title,price,category,condition,short_description,pickup_location,negotiable,status,sold_at,auto_delete_at,cover_image_url,created_at,updated_at,brokerage:specifications->>brokerage,card_thumbnail:specifications->coverViewImages->>cardThumbnail,peopleCount:specifications->>peopleCount,brand:specifications->>brand,isBundle:specifications->>isBundle,bundleItems:specifications->bundleItems,canSplitBundle:specifications->>canSplitBundle,user_edited:specifications->>user_edited,user_edited_at:specifications->>user_edited_at,seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
+  'id,seller_id,slug,title,price,category,condition,short_description,pickup_location,negotiable,status,sold_at,auto_delete_at,cover_image_url,created_at,updated_at,brokerage:specifications->>brokerage,card_thumbnail:specifications->coverViewImages->>cardThumbnail,peopleCount:specifications->>peopleCount,brand:specifications->>brand,isBundle:specifications->>isBundle,canSplitBundle:specifications->>canSplitBundle,user_edited:specifications->>user_edited,user_edited_at:specifications->>user_edited_at,seller:profiles!seller_id!left(id,full_name,year_of_study,department,avatar_url)';
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -29,13 +29,13 @@ export async function onRequest(context) {
 
   const rawSinceTimestamp = url.searchParams.get('sinceTimestamp');
   const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
-  const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get('limit') || '18', 10) || 18));
+  const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit') || '18', 10) || 18));
   const offset = (page - 1) * limit;
   const category = (url.searchParams.get('category') || 'All').trim();
   const searchQuery = (url.searchParams.get('searchQuery') || '').trim().slice(0, 100).toLowerCase();
   const sortBy = (url.searchParams.get('sortBy') || 'recent').trim().toLowerCase();
   const rawStatus = (url.searchParams.get('status') || 'available').trim().toLowerCase();
-  const status = ['available', 'sold'].includes(rawStatus) ? rawStatus : 'available';
+  const status = ['available', 'sold', 'available,sold'].includes(rawStatus) ? rawStatus : 'available';
 
   // Build canonical cache key with 15s bucketing for delta sync to eliminate cache fragmentation
   let effectiveSinceTimestamp = '';
@@ -53,7 +53,7 @@ export async function onRequest(context) {
   const isDelta = Boolean(effectiveSinceTimestamp);
 
   const canonicalParams = new URLSearchParams();
-  canonicalParams.set('revision', '440');
+  canonicalParams.set('revision', '441');
   if (isDelta) {
     canonicalParams.set('since', effectiveSinceTimestamp);
   } else {
@@ -94,7 +94,7 @@ export async function onRequest(context) {
     params.set('limit', '100');
   } else {
     if (status && status !== 'all') {
-      params.set('status', `eq.${status}`);
+      params.set('status', status.includes(',') ? `in.(${status})` : `eq.${status}`);
     } else if (!status) {
       params.set('status', 'eq.available');
     }
@@ -131,7 +131,7 @@ export async function onRequest(context) {
       Authorization: `Bearer ${anonKey}`,
       'Content-Type': 'application/json',
     };
-    if (!isDelta) {
+    if (!isDelta && page === 1) {
       originHeaders.Prefer = 'count=exact';
     }
 

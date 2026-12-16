@@ -503,36 +503,6 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
   const hasRestoredScrollRef = useRef(false);
 
-  // Continuously track scroll position on HomePage and save on navigation/unmount
-  useEffect(() => {
-    let ticking = false;
-    const updateScrollPos = () => {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => {
-        ticking = false;
-        try {
-          const y = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
-          if (Number(y) > 0) {
-            sessionStorage.setItem('srmart_home_scroll_pos', y);
-            sessionStorage.setItem('srmart_scroll_/', y);
-          }
-        } catch (e) {}
-      });
-    };
-
-    window.addEventListener('scroll', updateScrollPos, { passive: true });
-    window.addEventListener('beforeunload', updateScrollPos);
-    window.addEventListener('pagehide', updateScrollPos);
-
-    return () => {
-      updateScrollPos();
-      window.removeEventListener('scroll', updateScrollPos);
-      window.removeEventListener('beforeunload', updateScrollPos);
-      window.removeEventListener('pagehide', updateScrollPos);
-    };
-  }, []);
-
   // Restore scroll position ONLY when returning from product detail page or publish page
   useEffect(() => {
     if (hasRestoredScrollRef.current) return;
@@ -989,7 +959,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
       {/* Hero Section (Desktop Only - 100% Original & Locked) */}
       {isDesktop && (
       <>
-      <section className="hidden md:block relative min-h-0 sm:min-h-[85vh] pt-28 sm:pt-36 lg:pt-44 pb-12 sm:pb-16 overflow-hidden">
+      <section className="hidden md:block relative min-h-0 sm:min-h-[85vh] pt-24 sm:pt-36 lg:pt-44 pb-12 sm:pb-16 overflow-hidden">
         {/* Background LED Matrix Pattern */}
         <div className="absolute inset-x-0 top-0 h-[350px] sm:h-[500px] lg:h-[700px] -translate-y-20 sm:-translate-y-40 opacity-60 pointer-events-none scale-y-[-1]">
           <img

@@ -316,8 +316,8 @@ assert(storageEdgeContent.includes("decodedPath.startsWith('/storage/v1/object/p
        storageEdgeContent.includes('decodeURIComponent(url.pathname)'),
   'Edge storage proxy strictly enforces public listing-images prefix and blocks path traversal');
 
-assert(listingsEdgeContent.includes("const status = ['available', 'sold'].includes(rawStatus) ? rawStatus : 'available';"),
-  'Public listings edge API restricts status parameter strictly to available or sold');
+assert(listingsEdgeContent.includes("const status = ['available', 'sold', 'available,sold'].includes(rawStatus) ? rawStatus : 'available';"),
+  'Public listings edge API allows only available and sold public states');
 
 assert(detailContent.includes('if (!isOwner) {') && detailContent.includes('Unauthorized: You can only mark your own listings as sold'),
   'ProductDetailPage guards handleConfirmMarkSold against unauthorized client calls');

@@ -22,47 +22,12 @@ export class ErrorBoundary extends React.Component {
     });
   }
 
-  clearAppCaches = async () => {
-    // Never wipe CacheStorage or unregister Service Worker while offline — doing so bricks offline recovery
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      return false;
-    }
-    try {
-      if (typeof window !== 'undefined' && 'caches' in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
-      }
-      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        for (const r of regs) await r.unregister();
-      }
-      if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('srmart_local_published_products');
-        localStorage.removeItem('srmart_products');
-        localStorage.removeItem('srmart_last_sync_iso');
-        localStorage.removeItem('srmart_listings_last_fetch');
-        localStorage.removeItem('srmart_saved_product_ids');
-        localStorage.removeItem('srmart_deleted_listing_ids');
-        localStorage.removeItem('srmart_profiles_cache');
-        localStorage.removeItem('srmart_conversations');
-        localStorage.removeItem('srmart_total_listings_count');
-        localStorage.removeItem('srmart_search_query');
-        localStorage.removeItem('srmart_selected_category');
-      }
-      return true;
-    } catch (e) {
-      return false;
-    }
-  };
-
   handleReload = async () => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       this.setState({ offlineNotice: true });
       return;
     }
     this.setState({ offlineNotice: false });
-    await this.clearAppCaches();
     if (typeof window !== 'undefined') {
       try {
         const url = new URL(window.location.href);
@@ -80,7 +45,6 @@ export class ErrorBoundary extends React.Component {
       return;
     }
     this.setState({ offlineNotice: false });
-    await this.clearAppCaches();
     window.location.href = '/';
   };
 

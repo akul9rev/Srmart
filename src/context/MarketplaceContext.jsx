@@ -9,7 +9,7 @@ import { listingService } from '../services/listingService';
 import { savedService } from '../services/savedService';
 import { chatService } from '../services/chatService';
 import { notificationService } from '../services/notificationService';
-import { sendChatPushAlert } from '../services/pushService';
+import { sendChatPushAlert, unsubscribeFromPushNotifications } from '../services/pushService';
 import { featureService } from '../services/featureService';
 import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
@@ -885,9 +885,8 @@ export function MarketplaceProvider({ children }) {
       if (event.data?.type === 'OPEN_CHAT_FROM_PUSH') {
         const cid = event.data.conversationId ? String(event.data.conversationId) : '';
         setIsChatDrawerOpen(true);
-        if (cid) {
-          setActiveConversationId(cid);
-        }
+        setActiveChatProduct(null);
+        setActiveConversationId(cid && cid !== 'inbox' ? cid : null);
       } else if (event.data?.type === 'INCOMING_PUSH_FOR_IN_APP_ALERT') {
         // Refresh conversations in background so badge stays synced without showing an in-app toast banner
         const cid = event.data.conversationId ? String(event.data.conversationId) : '';
@@ -4109,7 +4108,7 @@ export function MarketplaceProvider({ children }) {
           const msgs = conv.messages || [];
           const wasConvRead = !conv.unread && Number(conv.unreadCount || 0) === 0;
           const normalizedMsgs = (wasConvRead && !isMe && !isActivelyOpen && !alreadyRead)
-            ? msgs.map((m) => (m && !m.read ? { ...m, read: true } : m))
+            ? msgs.map((m) => (m && !m.read && m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id) ? { ...m, read: true } : m))
             : msgs;
           const alreadyHasMsg = normalizedMsgs.some((m) => isSameIncomingOrOutgoingMsg(m, formattedMsg));
           const newMsgs = alreadyHasMsg
@@ -4556,7 +4555,7 @@ export function MarketplaceProvider({ children }) {
                         }
 
                         const normalizedRemaining = nextUnreadCount === 0
-                          ? remaining.map((m) => (m && !m.read ? { ...m, read: true } : m))
+                          ? remaining.map((m) => (m && !m.read && m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id) ? { ...m, read: true } : m))
                           : remaining;
 
                         return {
@@ -4711,7 +4710,7 @@ export function MarketplaceProvider({ children }) {
                       }
 
                       const finalMsgs = finalUnreadCount === 0
-                        ? updatedMsgs.map((m) => (m && !m.read ? { ...m, read: true } : m))
+                        ? updatedMsgs.map((m) => (m && !m.read && m.sender !== 'me' && String(m.sender_id) !== String(currentUser?.id) ? { ...m, read: true } : m))
                         : updatedMsgs;
 
                       return {
@@ -5658,11 +5657,11 @@ export function MarketplaceProvider({ children }) {
             const productKey = String(targetProduct.id || targetProduct.slug || 'item');
             let createPromise = pendingCreationsRef.current.get(productKey);
             if (!createPromise) {
-              createPromise = chatService.createOrGetConversation(targetProduct, currentUser.id);
+              createPromise = chatService.createOrGetConversation(targetProduct, currentUser.id)
+                .finally(() => pendingCreationsRef.current.delete(productKey));
               pendingCreationsRef.current.set(productKey, createPromise);
             }
             const newConvId = await createPromise;
-            pendingCreationsRef.current.delete(productKey);
 
             if (newConvId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(newConvId))) {
               const previousTempIds = new Set([
@@ -7258,6 +7257,7 @@ export function MarketplaceProvider({ children }) {
     }
     if (isSupabaseConfigured) {
       try {
+        await unsubscribeFromPushNotifications(currentUserRef.current?.id);
         await authService.signOut(options);
       } catch (err) {
         console.error('Logout error:', err);

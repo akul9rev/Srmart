@@ -120,7 +120,7 @@ export const savedService = {
 
       (data || []).forEach((item) => {
         if (!item.listing) {
-          expiredIds.push(item.listing_id);
+          validIds.push(item.listing_id);
           return;
         }
         const l = item.listing;
@@ -256,10 +256,7 @@ export const savedService = {
         const expiredListingIds = [];
 
         (data || []).forEach((item) => {
-          if (!item.listing) {
-            expiredListingIds.push(item.listing_id);
-            return;
-          }
+          if (!item.listing) return;
           const p = listingService.transformListing(item.listing);
           const isSold = p.status === 'sold' || p.status === 'archived';
           const isPastGrace = isSold && Boolean(
@@ -351,17 +348,13 @@ export const savedService = {
         .from('saved_items')
         .upsert(
           { user_id: effectiveUserId, listing_id: listingId },
-          { onConflict: 'user_id, listing_id' }
+          { onConflict: 'user_id, listing_id', ignoreDuplicates: true }
         );
 
       this.clearCache(effectiveUserId);
       if (error) {
         console.warn('Supabase save notice:', error.message);
-        // If error is foreign key constraint (listing not in DB), keep local save active
-        const msg = String(error?.message || '');
-        if (error.code === '23503' || msg.includes('foreign key constraint') || msg.includes('invalid input syntax')) {
-          return true;
-        }
+        if (error.code === '23503') throw new Error('This listing is no longer available.');
         throw new Error(normalizeError(error, 'listing').message);
       }
       return true;

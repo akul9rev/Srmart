@@ -191,13 +191,15 @@ export default function InstallPwaBanner() {
     };
     checkModalState();
     const observer = new MutationObserver(checkModalState);
-    observer.observe(document.body, {
+    observer.observe(document.body, { attributes: true, attributeFilter: ['style'] });
+    const dialogObserver = new MutationObserver(checkModalState);
+    dialogObserver.observe(document.body, {
       attributes: true,
-      attributeFilter: ['style', 'role', 'aria-modal'],
+      attributeFilter: ['role', 'aria-modal'],
       childList: true,
       subtree: true,
     });
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); dialogObserver.disconnect(); };
   }, []);
 
   // NEVER render if running inside the installed standalone app, dismissed in this session, or a modal/editor is open
@@ -231,7 +233,7 @@ export default function InstallPwaBanner() {
   }
 
   return (
-    <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+74px)] sm:bottom-6 md:bottom-24 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-sm z-40 animate-fadeIn">
+    <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+74px)] left-3 right-3 z-40 md:relative md:inset-auto md:mx-auto md:my-5 md:max-w-sm animate-fadeIn">
       <div className="bg-[#0f110d]/95 backdrop-blur-xl border border-[#70D100]/40 rounded-2xl p-3.5 shadow-[0_10px_35px_rgba(0,0,0,0.6)] flex items-center justify-between gap-3 text-white">
         
         {/* App Icon + Information */}

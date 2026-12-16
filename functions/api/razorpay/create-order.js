@@ -155,7 +155,7 @@ export async function onRequest(context) {
 
     // 2. Verify listing exists and belongs to the authenticated seller
     const listingRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status,category&id=eq.${listingId}&limit=1`,
+      `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status,category,boost_tier,boosted_until&id=eq.${listingId}&limit=1`,
       {
         method: 'GET',
         headers: {
@@ -177,6 +177,13 @@ export async function onRequest(context) {
     }
     if (listing.status !== 'available') {
       return respond({ error: 'Only active listings can be boosted' }, 400);
+    }
+
+    const spotlightPlans = ['spotlight', 'spotlight_ext'];
+    const sameFamily = listing.boost_tier === plan.id ||
+      (spotlightPlans.includes(listing.boost_tier) && spotlightPlans.includes(plan.id));
+    if (listing.boost_tier && !sameFamily && Date.parse(listing.boosted_until) > Date.now()) {
+      return respond({ error: 'Wait for the current boost to end before selecting a different boost.' }, 409);
     }
 
     if (!serviceRoleKey) return respond({ error: 'Payment configuration incomplete.' }, 503);

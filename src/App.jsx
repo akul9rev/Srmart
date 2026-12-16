@@ -5,7 +5,6 @@ import ChatLauncher from './components/ChatLauncher';
 import MobileNav from './components/MobileNav';
 import Footer from './components/Footer';
 import Toast from './components/Toast';
-import AppLoader from './components/AppLoader';
 import { supabase } from './lib/supabaseClient';
 import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
 import { useScrollRestoration } from './hooks/useScrollRestoration';
@@ -163,7 +162,7 @@ const isAuthRoutePath = (path) => AUTH_ROUTES.has(normalizeRoutePath(path));
 function NotFoundPage({ onNavigate }) {
   useSEO({ title: 'Page not found', noindex: true });
   return (
-    <main className="mx-auto max-w-xl px-6 py-28 text-center">
+    <section className="mx-auto max-w-xl px-6 py-28 text-center">
       <h1 className="text-3xl font-bold">Page not found</h1>
       <p className="mt-3">This page may have moved or the link may be out of date.</p>
       <a href="/browse" onClick={event => {
@@ -173,7 +172,7 @@ function NotFoundPage({ onNavigate }) {
       }} className="mt-6 inline-block rounded-full bg-[#70D100] px-5 py-3 font-bold text-black">
         Browse marketplace
       </a>
-    </main>
+    </section>
   );
 }
 
@@ -459,7 +458,7 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
           )}
         </ErrorBoundary>
       </main>
-      {!isAuthPage && <MobileNav currentPath={currentPath} onNavigate={navigate} />}
+      {!isAuthPage && <MobileNav isProductPage={isProductPage} currentPath={currentPath} onNavigate={navigate} />}
       {!isAuthPage && <ChatLauncher buttonRef={chatLauncherRef} />}
       {!isAuthPage && (isChatDrawerOpen || hasOpenedChat) && (
         <ErrorBoundary>
@@ -642,7 +641,7 @@ export default function App() {
         const safeReturn = exited && !isAuthRoutePath(exited)
           ? exited
           : '/browse';
-        window.history.pushState(null, '', safeReturn);
+        window.history.replaceState(null, '', safeReturn);
         setCurrentPath(safeReturn);
         return;
       }
@@ -688,7 +687,7 @@ export default function App() {
             if (document.documentElement) document.documentElement.scrollTop = 0;
             if (document.body) document.body.scrollTop = 0;
           }
-        }, nextPath);
+        }, nextPath, { fromHistory: true });
 
         if (!canLeave) {
           window.history.pushState(null, '', currentPathRef.current);
@@ -708,9 +707,7 @@ export default function App() {
     const shouldReplace = Boolean(options && options.replace);
     const fullCurrent = window.location.pathname + window.location.search;
     if (fullCurrent === path && currentPath === path) {
-      if (path === '/publish') {
-        window.dispatchEvent(new CustomEvent('srmart_reset_publish'));
-      } else if (path === '/browse') {
+      if (path === '/browse') {
         window.dispatchEvent(new CustomEvent('srmart_refresh_browse'));
       } else if (path === '/' || path === '') {
         window.dispatchEvent(new CustomEvent('srmart_refresh_home'));
@@ -796,6 +793,7 @@ export default function App() {
           window.history.pushState({}, '', path);
         }
         setCurrentPath(path);
+        window.dispatchEvent(new CustomEvent('srmart_route_change', { detail: { path } }));
         if (isTargetAuth || !isReturningToPreserved) {
           window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
           if (document.documentElement) document.documentElement.scrollTop = 0;

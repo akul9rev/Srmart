@@ -341,36 +341,6 @@ export default function BrowsePage({ onNavigate }) {
 
   const hasRestoredScrollRef = useRef(false);
 
-  // Continuously track scroll position on Browse and save on navigation/unmount
-  useEffect(() => {
-    let ticking = false;
-    const updateScrollPos = () => {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => {
-        ticking = false;
-        try {
-          const y = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
-          if (Number(y) > 0) {
-            sessionStorage.setItem('srmart_browse_scroll_pos', y);
-            sessionStorage.setItem('srmart_scroll_/browse', y);
-          }
-        } catch (e) { }
-      });
-    };
-
-    window.addEventListener('scroll', updateScrollPos, { passive: true });
-    window.addEventListener('beforeunload', updateScrollPos);
-    window.addEventListener('pagehide', updateScrollPos);
-
-    return () => {
-      updateScrollPos();
-      window.removeEventListener('scroll', updateScrollPos);
-      window.removeEventListener('beforeunload', updateScrollPos);
-      window.removeEventListener('pagehide', updateScrollPos);
-    };
-  }, []);
-
   // Restore scroll position ONLY when returning from product detail page or publish page
   useEffect(() => {
     if (hasRestoredScrollRef.current) return;
@@ -815,7 +785,7 @@ export default function BrowsePage({ onNavigate }) {
         />
       </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 md:px-24 2xl:px-6">
         {/* Header */}
         <div className="text-center mb-10 max-w-2xl mx-auto">
           <span className="text-[#3F7700] text-xs font-semibold uppercase tracking-widest bg-[#70D100]/15 border border-[#70D100]/30 px-3.5 py-1 rounded-full inline-block mb-3 shadow-sm">

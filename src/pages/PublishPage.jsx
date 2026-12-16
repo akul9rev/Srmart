@@ -213,6 +213,8 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   };
   const [boostPublishedModalOpen, setBoostPublishedModalOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const draftOwner = currentUser?.id ?? null;
+  const [hydratedDraftOwner, setHydratedDraftOwner] = useState(undefined);
   const [hasRestoredDraft, setHasRestoredDraft] = useState(() => Boolean(initialDraft && (initialDraft.title || initialDraft.category || initialDraft.price || (initialDraft.images && initialDraft.images.length > 0))));
   const [editLoadError, setEditLoadError] = useState('');
   const [editRetry, setEditRetry] = useState(0);
@@ -382,7 +384,11 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       const originals = [];
       d.images.forEach((entry, index) => {
         const img = typeof entry === 'string' ? entry : entry?.image_url;
-        if (!img || img.includes('placeholder')) return;
+        if (!img || img.includes('placeholder')) {
+          gallery.push('');
+          originals.push('');
+          return;
+        }
         const original = d.originalImages?.[index];
         const url = typeof original === 'string' ? original : original?.image_url;
         gallery.push(img);
@@ -613,9 +619,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
         ? indexed : cached;
       if (draft) applyDraftToForm(draft);
       setHasRestoredDraft(Boolean(draft));
+      setHydratedDraftOwner(draftOwner);
     });
     return () => { cancelled = true; };
-  }, [editId, currentUser?.id]);
+  }, [editId, draftOwner]);
 
   const hasUnsavedEdits = useMemo(() => {
     // If not in edit mode or item is still loading, never treat as unsaved edits
@@ -722,7 +729,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     notesIncluded.trim() ||
     securityDeposit.trim() ||
     (brokerage && brokerage !== '0') ||
-    (images && images.length > 0)
+    images.some(Boolean)
   );
 
   const hasUnsavedChanges = Boolean(editId ? hasUnsavedEdits : hasFormContent);
@@ -731,7 +738,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
   // Auto-save form data to storage whenever user inputs or updates details
   useEffect(() => {
-    if (publishedItem) return; // Don't persist once published/updated
+    if (publishedItem || (!editId && hydratedDraftOwner !== draftOwner)) return;
     if (editId && (!editingItem || !hasUnsavedEdits || !isInitialEditLoadedRef.current)) return; // Wait until editingItem loads & user actually modifies details
 
     // In edit mode: only auto-save if user actually has unsaved edits
@@ -772,7 +779,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     departmentSpec, author, edition, subject, notesIncluded,
     brokerage, securityDeposit, peopleCount, previewFitMode,
     images, originalImages, savedCropConfigs, coverViewConfigs, coverViewImages, coverIndex,
-    editId, editingItem, publishedItem, currentUser?.id, hasUnsavedEdits,
+    editId, editingItem, publishedItem, currentUser?.id, hasUnsavedEdits, hydratedDraftOwner, draftOwner,
   ]);
 
   const resetForm = () => {
@@ -819,9 +826,11 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       const eId = editId || 'new';
       sessionStorage.removeItem(`srmart_publish_preview_${eId}`);
       sessionStorage.removeItem('srmart_publish_preview_new');
-      const currentUrl = new URL(window.location.href);
-      currentUrl.searchParams.delete('preview');
-      window.history.replaceState({}, '', currentUrl.toString());
+      if (updateLocation) {
+        const currentUrl = new URL(window.location.href);
+        currentUrl.searchParams.delete('preview');
+        window.history.replaceState({}, '', currentUrl.toString());
+      }
     } catch (e) { }
     setPreviewActiveImageIndex(0);
     setErrors({});
@@ -935,14 +944,14 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     if (!registerNavGuard) return;
 
     if (hasUnsavedChanges && !isSubmitting && !publishedItem && !(editId && (!editingItem || !isInitialEditLoadedRef.current))) {
-      return registerNavGuard((onConfirmLeave, targetPath) => {
+      return registerNavGuard((onConfirmLeave, targetPath, { fromHistory = false } = {}) => {
         // Navigating within /publish or staying on the same route after modal history pop needs no discard confirmation
         if (targetPath && (targetPath.startsWith('/publish') || targetPath.includes('edit='))) {
           return true;
         }
         // Only intercept Preview Back-step when targetPath isn't an explicit Navbar route transition
-        if (showPreview && !targetPath) {
-          handleBackToEdit();
+        if (showPreview && fromHistory) {
+          handleBackToEdit(false);
           return false;
         }
         pendingNavigationRef.current = onConfirmLeave;
@@ -1857,7 +1866,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleBackToEdit = () => {
+  const handleBackToEdit = (updateLocation = true) => {
     setShowPreview(false);
     try {
       const eId = editId || 'new';

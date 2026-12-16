@@ -128,23 +128,12 @@ export function getActiveBoostInfo(listing, nowMs = Date.now()) {
   }
   const rawUntil = listing.boosted_until || listing.boostedUntil || null;
   const rawTier = listing.boost_tier || listing.boostTier || null;
-  const rawUrgentUntil =
-    listing.urgent_until ||
-    listing.urgentUntil ||
-    listing.specifications?.urgent_until ||
-    listing.specifications?.urgentUntil ||
-    null;
-  const urgentUntilMs = rawUrgentUntil ? new Date(rawUrgentUntil).getTime() : NaN;
-  const hasSeparateUrgent =
-    Boolean(listing.hasUrgent) ||
-    (Number.isFinite(urgentUntilMs) && urgentUntilMs > nowMs);
-
   const tier = rawTier ? String(rawTier).toLowerCase().trim() : '';
   const plan = tier ? (BOOST_PLANS[tier] || LEGACY_BOOST_PLANS[tier] || null) : null;
   const untilMs = rawUntil ? new Date(rawUntil).getTime() : NaN;
   const hasActiveTier = Boolean(plan && Number.isFinite(untilMs) && untilMs > nowMs);
 
-  if (!hasActiveTier && !hasSeparateUrgent) {
+  if (!hasActiveTier) {
     return {
       isActive: false,
       tier: null,
@@ -155,20 +144,16 @@ export function getActiveBoostInfo(listing, nowMs = Date.now()) {
     };
   }
 
-  const resolvedTier = hasActiveTier ? tier : 'urgent';
-  const resolvedPlan = hasActiveTier ? plan : BOOST_PLANS.urgent;
-  const resolvedUntilMs = hasActiveTier ? untilMs : (Number.isFinite(urgentUntilMs) ? urgentUntilMs : null);
-  const isSpotlightTier = hasActiveTier && (tier === 'spotlight' || tier === 'spotlight_ext');
-  const hasActiveUrgent = (hasActiveTier && tier === 'urgent') || hasSeparateUrgent;
+  const isSpotlightTier = tier === 'spotlight' || tier === 'spotlight_ext';
 
   return {
     isActive: true,
-    tier: resolvedTier,
-    plan: resolvedPlan,
-    boostedUntilMs: resolvedUntilMs,
+    tier,
+    plan,
+    boostedUntilMs: untilMs,
     isSpotlight: isSpotlightTier,
-    hasActiveUrgent,
-    badgeLabel: isSpotlightTier ? 'Spotlight' : resolvedTier === 'quick' ? 'Boosted' : 'Urgent',
+    hasActiveUrgent: tier === 'urgent' || tier === 'spotlight_ext',
+    badgeLabel: isSpotlightTier ? 'Spotlight' : tier === 'quick' ? 'Boosted' : 'Urgent',
   };
 }
 

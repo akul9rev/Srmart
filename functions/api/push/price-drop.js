@@ -31,7 +31,8 @@ export async function onRequestPost(context) {
   }
 
   const listingId = String(body?.listingId || '').trim();
-  const offset = Math.max(0, Math.floor(Number(body?.offset) || 0));
+  const after = String(body?.after || '');
+  if (after && !UUID_REGEX.test(after)) return jsonResponse({ error: 'Invalid alert cursor' }, 400);
   if (!UUID_REGEX.test(listingId)) {
     return jsonResponse({ error: 'Valid listingId required' }, 400);
   }
@@ -68,43 +69,41 @@ export async function onRequestPost(context) {
 
     const currentPrice = Math.round(Number(listing.price));
 
-    const alertsRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/saved_price_alerts?select=id,user_id,target_price,last_notified_price&listing_id=eq.${listingId}&target_price=gte.${currentPrice}&order=id.asc&limit=400`,
-      {
-        method: 'GET',
-        headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
-      }
-    );
-    const alertRows = alertsRes.ok ? await alertsRes.json().catch(() => []) : [];
-    const matchingAlerts = (Array.isArray(alertRows) ? alertRows : []).filter(
-      (a) =>
-        String(a.user_id).toLowerCase() !== String(authUser.id).toLowerCase() &&
-        (a.last_notified_price === null || a.last_notified_price === undefined || Number(a.last_notified_price) > currentPrice)
-    );
-
-    if (matchingAlerts.length === 0) {
-      return jsonResponse({ ok: true, notified: 0, hasMore: false }, 200);
-    }
-
-    const targetUserIds = Array.from(new Set(matchingAlerts.map((a) => a.user_id).filter(Boolean)));
     const USER_BATCH_SIZE = 25;
-    const batchUserIds = targetUserIds.slice(0, USER_BATCH_SIZE);
-    let hasMore = targetUserIds.length > USER_BATCH_SIZE;
-    const subsRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/push_subscriptions?select=id,user_id,endpoint,p256dh,auth&user_id=in.(${batchUserIds.map((id) => encodeURIComponent(id)).join(',')})&order=id.asc&limit=250`,
-      {
-        method: 'GET',
-        headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
-      }
-    );
-    const allSubs = subsRes.ok ? await subsRes.json().catch(() => []) : [];
-    const subsBatch = Array.isArray(allSubs) ? allSubs : [];
-    const nextOffset = offset + 1;
+    const alertParams = new URLSearchParams({
+      select: 'id,user_id', listing_id: `eq.${listingId}`, target_price: `gte.${currentPrice}`,
+      user_id: `neq.${authUser.id}`, order: 'id.asc', limit: String(USER_BATCH_SIZE + 1),
+      or: `(last_notified_price.is.null,last_notified_price.gt.${currentPrice})`,
+    });
+    if (after) alertParams.set('id', `gt.${after}`);
+    const headers = { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` };
+    const alertsRes = await fetchWithTimeout(`${supabaseHost}/rest/v1/saved_price_alerts?${alertParams}`, { headers });
+    if (!alertsRes.ok) return jsonResponse({ error: 'Could not load price alerts' }, 503);
+    const alertRows = await alertsRes.json();
+    const matchingAlerts = alertRows.slice(0, USER_BATCH_SIZE);
+    if (!matchingAlerts.length) return jsonResponse({ ok: true, notified: 0, hasMore: false }, 200);
+
+    const batchUserIds = [...new Set(matchingAlerts.map(alert => alert.user_id))];
+    const subsBatch = [];
+    let afterSubscription = null;
+    do {
+      const params = new URLSearchParams({
+        select: 'id,user_id,endpoint,p256dh,auth', user_id: `in.(${batchUserIds.join(',')})`,
+        order: 'id.asc', limit: '50',
+      });
+      if (afterSubscription) params.set('id', `gt.${afterSubscription}`);
+      const response = await fetchWithTimeout(`${supabaseHost}/rest/v1/push_subscriptions?${params}`, { headers });
+      if (!response.ok) return jsonResponse({ error: 'Could not load push subscriptions' }, 503);
+      const page = await response.json();
+      subsBatch.push(...page);
+      afterSubscription = page.length === 50 ? page.at(-1).id : null;
+    } while (afterSubscription);
 
     const itemSlug = listing.slug || listing.id;
     const itemTitle = String(listing.title || 'Saved item').slice(0, 60);
 
     let sent = 0;
+    let deliveredUserIds = [];
     if (subsBatch.length > 0) {
       const dispatchRes = await dispatchPushToSubscriptions({
         subs: subsBatch,
@@ -122,36 +121,22 @@ export async function onRequestPost(context) {
         serviceRoleKey,
       });
       sent = dispatchRes.sent;
+      deliveredUserIds = dispatchRes.deliveredUserIds || [];
     }
 
-    // Mark all users in this batch (including users with 0 subscriptions) so subsequent calls advance cleanly without skipping
-    if (batchUserIds.length > 0) {
-      const batchUserSet = new Set(batchUserIds.map((id) => String(id).toLowerCase()));
-      const alertIds = matchingAlerts
-        .filter((a) => batchUserSet.has(String(a.user_id || '').toLowerCase()))
-        .map((a) => a.id)
-        .filter((id) => UUID_REGEX.test(String(id)));
-      if (alertIds.length > 0) {
-        const patchRes = await fetchWithTimeout(
-          `${supabaseHost}/rest/v1/saved_price_alerts?id=in.(${alertIds.join(',')})`,
-          {
-            method: 'PATCH',
-            headers: {
-              'Content-Type': 'application/json',
-              apikey: serviceRoleKey,
-              Authorization: `Bearer ${serviceRoleKey}`,
-            },
-            body: JSON.stringify({ last_notified_price: currentPrice }),
-          }
-        ).catch(() => null);
-        if (!patchRes?.ok) {
-          hasMore = false;
-        }
-      }
+    const delivered = new Set(deliveredUserIds);
+    const alertIds = matchingAlerts.filter(alert => delivered.has(alert.user_id)).map(alert => alert.id);
+    if (alertIds.length) {
+      const patchRes = await fetchWithTimeout(
+        `${supabaseHost}/rest/v1/saved_price_alerts?id=in.(${alertIds.join(',')})&or=(last_notified_price.is.null,last_notified_price.gt.${currentPrice})`,
+        { method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ last_notified_price: currentPrice }) }
+      );
+      if (!patchRes.ok) return jsonResponse({ error: 'Could not record price alert delivery' }, 503);
     }
 
     return jsonResponse(
-      { ok: true, matched: matchingAlerts.length, sent, totalDevices: subsBatch.length, nextOffset, hasMore },
+      { ok: true, matched: matchingAlerts.length, sent, totalDevices: subsBatch.length, nextCursor: matchingAlerts.at(-1).id, hasMore: alertRows.length > USER_BATCH_SIZE },
       200
     );
   } catch (err) {

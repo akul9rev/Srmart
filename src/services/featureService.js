@@ -76,23 +76,23 @@ export const featureService = {
       const { data } = await supabase.auth.getSession();
       const token = data?.session?.access_token;
       if (!token) return;
-      let offset = 0;
-      for (let batch = 0; batch < 10; batch += 1) {
+      let after = null;
+      for (let batch = 0; batch < 200; batch += 1) {
         const res = await fetch('/api/push/price-drop', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ listingId, offset }),
+          body: JSON.stringify({ listingId, after }),
           keepalive: batch === 0,
         });
         if (!res.ok) break;
         const json = await res.json().catch(() => null);
-        if (!json?.hasMore || !Number.isFinite(json?.nextOffset) || json.nextOffset <= offset) {
+        if (!json?.hasMore || !isUUID(json?.nextCursor) || json.nextCursor === after) {
           break;
         }
-        offset = json.nextOffset;
+        after = json.nextCursor;
       }
     } catch {
       // Best-effort non-blocking

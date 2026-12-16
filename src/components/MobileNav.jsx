@@ -5,7 +5,7 @@ import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { preloadRoute } from '../App';
 import { useIsAppView } from '../utils/deviceDetection';
 
-export default function MobileNav({ currentPath, onNavigate }) {
+export default function MobileNav({ currentPath, onNavigate, isProductPage = false }) {
   const { unreadUsersCount, unreadConversationsCount, toggleChatDrawer, currentUser, setSelectedCategory } = useMarketplace();
   const isAppView = useIsAppView();
   const unreadCount = (unreadUsersCount !== undefined ? unreadUsersCount : unreadConversationsCount) || 0;
@@ -138,7 +138,7 @@ export default function MobileNav({ currentPath, onNavigate }) {
   };
 
   return (
-    <div className={`${isAppView ? 'flex' : 'md:hidden flex'} fixed bottom-0 inset-x-0 z-40 bg-[#0f110d]/95 backdrop-blur-xl border-t border-white/10 px-3 pt-1.5 mobile-safe-bottom items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.15)]`}>
+    <div className={`${isProductPage ? (isAppView ? 'hidden md:flex' : 'hidden') : (isAppView ? 'flex' : 'md:hidden flex')} fixed bottom-0 inset-x-0 z-40 bg-[#0f110d]/95 backdrop-blur-xl border-t border-white/10 px-3 pt-1.5 mobile-safe-bottom items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.15)]`}>
       {/* Safe area bleed to eliminate any white gap below the bar on mobile web browsers */}
       <div className="absolute top-full inset-x-0 h-40 bg-[#0f110d] pointer-events-none" />
       {navItems.map((item) => {

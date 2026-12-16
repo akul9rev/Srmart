@@ -119,7 +119,7 @@ export async function onRequestPost(context) {
         : Promise.resolve(null),
       isMeetupEvent
         ? fetchWithTimeout(
-            `${supabaseHost}/rest/v1/chat_meetups?select=id,item_title,agreed_price,meetup_time,pickup_point,status,updated_at&conversation_id=eq.${conversationId}&limit=1`,
+            `${supabaseHost}/rest/v1/chat_meetups?select=id,item_title,agreed_price,meetup_time,pickup_point,status,updated_at,proposed_by&conversation_id=eq.${conversationId}&limit=1`,
             {
               method: 'GET',
               headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -187,7 +187,9 @@ export async function onRequestPost(context) {
       const mRows = meetupRes?.ok ? await meetupRes.json().catch(() => []) : [];
       const mRow = Array.isArray(mRows) ? mRows[0] : null;
       const ageMs = mRow?.updated_at ? Date.now() - new Date(mRow.updated_at).getTime() : Infinity;
-      if (!mRow || !Number.isFinite(ageMs) || ageMs > 120 * 1000) {
+      const isActor = mRow?.status === 'pending' ? mRow.proposed_by === authUser.id
+        : mRow?.status === 'confirmed' && Boolean(mRow.proposed_by) && mRow.proposed_by !== authUser.id;
+      if (!isActor || !Number.isFinite(ageMs) || ageMs > 120 * 1000) {
         return jsonResponse({ error: 'No recent meetup update found' }, 400);
       }
       const priceLabel = `₹${Number(mRow.agreed_price || 0).toLocaleString('en-IN')}`;
