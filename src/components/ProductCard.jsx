@@ -102,6 +102,8 @@ function ProductCardComponent({
   const isSold = product?.status === 'sold' || product?.status === 'archived';
   const isUnavailable = product?.status === 'deleted' || product?.status === 'hidden' || product?.status === 'unavailable' || Boolean(product?.isDeleted);
   const isInactive = isSold || isUnavailable;
+  const pickupLocation = String(product?.pickupLocation || product?.pickup_location || '').trim();
+
 
   const listingHref = !previewOnly && !isUnavailable && (product.slug || product.id)
     ? `/product/${encodeURIComponent(product.slug || product.id)}` : null;
@@ -507,7 +509,7 @@ function ProductCardComponent({
 
         {/* Mobile Web App View */}
         <div className="block md:hidden pt-0.5">
-          {isFlatDeal ? (
+          {isFlatDeal && (
             <div className="flex flex-wrap items-center gap-1 min-w-0">
               <span className={`inline-flex items-center max-w-full text-[9.5px] leading-tight font-sans font-medium px-2 py-0.5 rounded-full ${isZeroBrokerage
                 ? 'bg-[#70D100]/20 text-[#70D100] border border-[#70D100]/40'
@@ -521,18 +523,16 @@ function ProductCardComponent({
                 </span>
               )}
             </div>
-          ) : (product.short_description || product.description) ? (
-            <p
-              className="text-[11px] text-white/60 truncate block leading-[19px] h-[19px]"
-              title={product.short_description || product.description}
-            >
-              {product.short_description || product.description}
-            </p>
-          ) : (
-            <p className="text-[11px] text-white/40 italic truncate block leading-[19px] h-[19px]">
-              Verified campus listing
-            </p>
           )}
+          <div className="flex min-w-0 items-center gap-1 text-[11px] leading-[19px] text-white/80"
+            title={pickupLocation || undefined}>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="shrink-0 text-[#70D100]" aria-hidden="true">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
+            <span className="sr-only">Pickup: </span>
+            <span className="truncate">{pickupLocation || 'Pickup to be arranged'}</span>
+          </div>
         </div>
       </div>
 

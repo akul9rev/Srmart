@@ -3825,8 +3825,17 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       _seq: nextSeq,
     };
 
+    // A reply acknowledges the divider only if the reader has seen it.
+    // Clear its ref immediately so a fresh incoming message can set a new marker.
+    if (dividerIdRef.current && bannerViewedRef.current) {
+      dividerIdRef.current = null;
+      bannerViewedRef.current = false;
+      setNewMessagesDividerId(null);
+      setIsBannerViewed(false);
+      setFadingDividerId(null);
+    }
     unreadSessionRef.current = { convId: currentConvId ? String(currentConvId) : null, isUnread: false, unreadCount: 0 };
-    scrolledToUnreadRef.current = false;
+    scrolledToUnreadRef.current = Boolean(dividerIdRef.current);
     userScrolledRef.current = false;
     stickToBottomRef.current = true;
     setShowScrollBottomBtn(false);
