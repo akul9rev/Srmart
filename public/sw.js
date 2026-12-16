@@ -1,5 +1,5 @@
-const CACHE_NAME = 'srmart-cache-v439';
-const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
+const CACHE_NAME = 'srmart-cache-v440';
+const IMAGE_CACHE_NAME = 'srmart-storage-images-v4';
 const NOTIF_PREFS_CACHE = 'srmart-notif-prefs';
 const NOTIF_PREFS_URL = '/__notif_prefs.json';
 const COMBINED_CHAT_TAG = 'srmart-chat-inbox';
@@ -176,7 +176,8 @@ self.addEventListener('activate', (event) => {
       const previous = keys.filter(key => /^srmart-cache-v\d+$/.test(key) && key !== CACHE_NAME)
         .sort((a, b) => Number(b.split('-v')[1]) - Number(a.split('-v')[1]))[0];
       return Promise.all(keys
-        .filter(key => key.startsWith('srmart-cache-') && key !== CACHE_NAME && key !== previous)
+        .filter(key => (key.startsWith('srmart-cache-') && key !== CACHE_NAME && key !== previous) ||
+          (key.startsWith('srmart-storage-images-') && key !== IMAGE_CACHE_NAME))
         .map(key => caches.delete(key)));
     }).then(async () => {
       await self.clients.claim();
@@ -270,6 +271,11 @@ self.addEventListener('fetch', (event) => {
     url.pathname.includes('/storage/v1/render/image/public/') ||
     (url.hostname.includes('supabase.co') && (url.pathname.includes('/storage/v1/object/public/') || url.pathname.includes('/storage/v1/render/image/public/')))
   );
+
+  if (/\/listing-images\/[0-9a-f-]{36}\/chat\//i.test(url.pathname)) {
+    event.respondWith(new Response('', { status: 404, headers: { 'Cache-Control': 'no-store' } }));
+    return;
+  }
 
   if (isPublicStorageImage) {
     event.respondWith(

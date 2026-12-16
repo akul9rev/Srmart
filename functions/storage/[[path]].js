@@ -54,6 +54,10 @@ export async function onRequest(context) {
     return new Response('Forbidden: Only public listing images may be proxied.', { status: 403 });
   }
 
+  if (/\/listing-images\/[0-9a-f-]{36}\/chat(?:\/|$)/i.test(decodedPath.replace(/\/{2,}/g, '/'))) {
+    return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  }
+
   // Derive target Supabase storage URL & canonicalize query string to prevent cache-busting egress drain
   const supabaseHost = env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co';
   const cleanHost = supabaseHost.replace(/\/+$/, '');

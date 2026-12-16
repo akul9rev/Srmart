@@ -1,3 +1,4 @@
+import { useSEO } from './hooks/useSEO';
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import Navbar from './components/Navbar';
 import ChatLauncher from './components/ChatLauncher';
@@ -158,6 +159,23 @@ const normalizeRoutePath = (path) => {
   return clean.length > 1 ? clean.replace(/\/+$/, '').toLowerCase() : (clean || '/');
 };
 const isAuthRoutePath = (path) => AUTH_ROUTES.has(normalizeRoutePath(path));
+
+function NotFoundPage({ onNavigate }) {
+  useSEO({ title: 'Page not found', noindex: true });
+  return (
+    <main className="mx-auto max-w-xl px-6 py-28 text-center">
+      <h1 className="text-3xl font-bold">Page not found</h1>
+      <p className="mt-3">This page may have moved or the link may be out of date.</p>
+      <a href="/browse" onClick={event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        onNavigate('/browse');
+      }} className="mt-6 inline-block rounded-full bg-[#70D100] px-5 py-3 font-bold text-black">
+        Browse marketplace
+      </a>
+    </main>
+  );
+}
 
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage, registerNavGuard }) {
   const isAppView = useIsAppView();
@@ -865,8 +883,9 @@ export default function App() {
       case '/browse':
         return <BrowsePage onNavigate={navigate} />;
       case '/':
-      default:
         return <HomePage onNavigate={navigate} />;
+      default:
+        return <NotFoundPage onNavigate={navigate} />;
     }
   };
 
@@ -875,30 +894,12 @@ export default function App() {
   const isProductPage = normalizedCleanPath.startsWith('/product/');
 
   useEffect(() => {
-    const knownRoutes = new Set([
-      '/',
-      '/login', '/register', '/signup', '/auth', '/forgot-password',
-      '/publish', '/sell', '/post',
-      '/myspace', '/saved', '/profile', '/my-items', '/myitems',
-      '/process',
-      '/privacy', '/privacy-policy', '/privacy.html', '/legal/privacy',
-      '/terms', '/terms-of-service',
-      '/refund-policy', '/cancellation-policy', '/refund',
-      '/contact', '/contact-us',
-      '/browse',
-    ]);
     if (normalizedCleanPath === '/product') {
       try {
         window.history.replaceState(null, '', '/browse');
       } catch (e) { }
       setCurrentPath('/browse');
       return;
-    }
-    if (!normalizedCleanPath.startsWith('/product/') && !knownRoutes.has(normalizedCleanPath)) {
-      try {
-        window.history.replaceState(null, '', '/');
-      } catch (e) { }
-      setCurrentPath('/');
     }
   }, [normalizedCleanPath]);
 

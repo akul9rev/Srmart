@@ -61,7 +61,7 @@ export default function ProcessPage({ onNavigate }) {
   const tabs = [
     { labelShort: 'Posting', labelFull: 'Posting & Listing' },
     { labelShort: 'Safety', labelFull: 'Student Safety' },
-    { labelShort: 'Rentals', labelFull: 'Meet & Exchange' },
+    { labelShort: 'Handover', labelFull: 'Meet & Exchange' },
     { labelShort: 'Community', labelFull: 'Campus Guidelines' },
   ];
 

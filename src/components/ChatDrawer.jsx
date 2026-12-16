@@ -1,3 +1,4 @@
+import PrivateChatPhoto from './PrivateChatPhoto';
 import { shouldFollowChatAppend, unreadAnchorFromMessages, applyIncomingReadBoundary, startUnreadBannerDismissal, isUnreadMarkerVisible } from '../utils/chatUnread';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
@@ -145,7 +146,24 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     isListingReported,
     openAuthModal,
     refreshChatInbox,
+    fetchOlderConversations,
   } = useMarketplace();
+
+  const [olderInbox, setOlderInbox] = useState({ userId: null, cursor: null, status: 'idle' });
+  const inboxUserId = currentUser?.id;
+  const inboxPage = olderInbox.userId === inboxUserId ? olderInbox : { cursor: null, status: 'idle' };
+  const loadOlderInbox = async () => {
+    if (inboxPage.status === 'loading') return;
+    setOlderInbox({ userId: inboxUserId, cursor: inboxPage.cursor, status: 'loading' });
+    try {
+      const cursor = await fetchOlderConversations(inboxPage.cursor);
+      setOlderInbox(previous => previous.userId === inboxUserId
+        ? { userId: inboxUserId, cursor, status: cursor ? 'idle' : 'done' }
+        : previous);
+    } catch {
+      setOlderInbox(previous => previous.userId === inboxUserId ? { ...previous, status: 'error' } : previous);
+    }
+  };
 
   const handleNav = (path) => {
     if (typeof onNavigate === 'function') {
@@ -2107,10 +2125,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         },
         (deletedMsgRow) => {
           const targetId = deletedMsgRow?.id || deletedMsgRow?.messageId;
-          const targetText = deletedMsgRow?.targetText || null;
           if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
-          const parsedTarget = targetText ? chatService.parseMessageContent(targetText) : null;
-          if (targetId || targetText) {
+          if (targetId) {
             const strId = targetId ? String(targetId) : '';
             if (strId) {
               deletedMsgIdsRef.current.add(strId);
@@ -2120,7 +2136,6 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
             setActiveMessages((prev) => {
               const remaining = prev.filter((m) => {
                 if (strId && (String(m.id) === strId || String(m.clientMsgId) === strId)) return false;
-                if (parsedTarget?.imageUrl && m.imageUrl === parsedTarget.imageUrl) return false;
                 return true;
               });
               updateConvFromLastMessage(currentConvId, remaining, true);
@@ -2516,13 +2531,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       } else if (data.type === 'UNSEND_MESSAGE') {
         const unsendId = String(data.messageId || '');
         const targetConvId = String(data.conversationId || '');
-        const targetText = data.targetText || null;
         const hasRemaining = data.hasRemaining ?? false;
 
         if (unsendId) {
           deletedMsgIdsRef.current.add(unsendId);
           chatService.rememberUnsentMessageId(unsendId);
-          chatService.purgeMessageFromAllCaches(unsendId, currentUser?.id, targetText);
+          chatService.purgeMessageFromAllCaches(unsendId, currentUser?.id);
         }
         if (targetConvId) {
           chatService.invalidateMessagesCache(targetConvId);
@@ -2534,10 +2548,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           const unsentConvId = currentConvId || targetConvId;
           setActiveMessages((prev) => {
             if (targetConvId && String(currentConvIdRef.current || '') !== targetConvId) return prev;
-            const parsedTarget = targetText ? chatService.parseMessageContent(targetText) : null;
             const remaining = prev.filter((m) => {
               if (String(m.id) === unsendId || (m.clientMsgId && String(m.clientMsgId) === unsendId)) return false;
-              if (parsedTarget?.imageUrl && m.imageUrl === parsedTarget.imageUrl) return false;
               return true;
             });
             const hasRemainingMsgs = remaining.length > 0;
@@ -3371,14 +3383,10 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     }
     const uniqueIds = [...new Set(idList.filter(Boolean))];
 
-    if (targetMsg?.text) {
-      chatService.rememberUnsentMessageText(targetMsg.text);
-    }
-
     uniqueIds.forEach((id) => {
       deletedMsgIdsRef.current.add(id);
       chatService.rememberUnsentMessageId(id);
-      chatService.purgeMessageFromAllCaches(id, currentUser?.id, targetMsg?.text);
+      chatService.purgeMessageFromAllCaches(id, currentUser?.id);
     });
 
     // Calculate remaining active messages
@@ -3386,8 +3394,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       (m) =>
         m &&
         !uniqueIds.includes(String(m.id)) &&
-        (!m.clientMsgId || !uniqueIds.includes(String(m.clientMsgId))) &&
-        (!targetMsg || !isSameMsg(m, targetMsg))
+        (!m.clientMsgId || !uniqueIds.includes(String(m.clientMsgId)))
     );
     lastScrolledCountRef.current = remaining.length;
     setActiveMessages(remaining);
@@ -5084,30 +5091,16 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                                           >
                                             {/* Image Attachment in Chat Bubble */}
                                             {msg.imageUrl && (
-                                              <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                  e.stopPropagation();
-                                                  lightboxReturnFocusRef.current = e.currentTarget;
-                                                  const imgEl = e.currentTarget.querySelector('img');
-                                                  const effectiveSrc = imgEl?.currentSrc || imgEl?.src || msg.imageUrl;
-                                                  setLightboxImage(effectiveSrc);
+                                              <PrivateChatPhoto
+                                                key={msg.id}
+                                                messageId={msg.id}
+                                                previewUrl={isMe ? msg.imageUrl : null}
+                                                eager={idx >= renderedMessages.length - 4}
+                                                onOpen={(url, button) => {
+                                                  lightboxReturnFocusRef.current = button;
+                                                  setLightboxImage(url);
                                                 }}
-                                                aria-label="Open attached photo"
-                                                className="block relative rounded-xl overflow-hidden border border-black/10 min-h-[140px] max-w-[240px] sm:max-w-[280px] bg-black/20 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#70D100]"
-                                              >
-                                                <img
-                                                  src={getOptimizedImageUrl(msg.imageUrl)}
-                                                  alt="Attached photo"
-                                                  onError={(e) => {
-                                                    e.target.onerror = null;
-                                                    e.target.src = '/images/placeholder.svg';
-                                                  }}
-                                                  className="w-full h-auto min-h-[140px] max-h-[220px] object-cover rounded-xl hover:opacity-95 transition-opacity block"
-                                                  loading={idx >= renderedMessages.length - 4 ? "eager" : "lazy"}
-                                                  decoding="async"
-                                                />
-                                              </button>
+                                              />
                                             )}
 
                                             {/* Optional Caption Text */}
@@ -6239,6 +6232,15 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                               ? 'No buyer inquiries for this specific item yet.'
                               : 'Start a conversation from a listing.'}
                           </p>
+                        </div>
+                      )}
+                      {(conversations.length >= 100 || inboxPage.cursor) && inboxPage.status !== 'done' && (
+                        <div className="flex justify-center py-4">
+                          <button type="button" onClick={loadOlderInbox} disabled={inboxPage.status === 'loading'}
+                            className="rounded-full border border-white/20 px-4 py-2 text-sm text-white disabled:opacity-60">
+                            {inboxPage.status === 'loading' ? 'Loading conversations…' :
+                              inboxPage.status === 'error' ? 'Retry loading older conversations' : 'Load older conversations'}
+                          </button>
                         </div>
                       )}
                     </div>

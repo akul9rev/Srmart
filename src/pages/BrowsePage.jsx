@@ -830,7 +830,7 @@ export default function BrowsePage({ onNavigate }) {
           </h1>
           <p className="text-dark-grey text-base sm:text-lg">
             {selectedCategory && selectedCategory !== 'All'
-              ? `Showing verified student deals and listings for ${selectedCategory}.`
+              ? `Showing campus listings for ${selectedCategory}.`
               : 'Campus deals on projects, uniforms, calculators, and everyday essentials.'}
           </p>
         </div>

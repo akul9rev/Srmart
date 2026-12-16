@@ -132,8 +132,11 @@ assert(chatServiceContent.includes('user_inbox_'),
   'chatService.js broadcasts to scoped user_inbox_${userId} channels');
 assert(contextContent.includes('user_inbox_${currentUser.id}'),
   'MarketplaceContext.jsx subscribes exclusively to private user_inbox_${currentUser.id}');
-assert(chatServiceContent.includes('String(targetMsg.sender_id) !== String(currentUserId)'),
-  'chatService.unsendMessage validates currentUserId matches targetMsg.sender_id');
+const exactUnsendSql = fs.readFileSync(path.resolve('supabase/migrations/20261216210000_private_chat_and_exact_unread.sql'), 'utf8');
+assert(chatServiceContent.includes("rpc('unsend_chat_message_by_id'") &&
+  exactUnsendSql.includes('DELETE FROM public.messages WHERE id = p_message_id AND sender_id = caller') &&
+  !exactUnsendSql.includes('WHERE text = p_text'),
+  "Unsend deletes only the caller's selected message ID");
 
 // 9. SUPABASE REALTIME AUTHORIZATION ON REALTIME.MESSAGES
 console.log('\n--- 9. Testing Supabase Realtime Authorization (realtime.messages) ---');

@@ -951,70 +951,28 @@ export const authService = {
       throw new Error('Please enter a valid email address (e.g. user@gmail.com).');
     }
 
-    const isSuspended = await this.isEmailSuspended(cleanEmail);
-    if (isSuspended) {
-      throw new Error('Your account has been suspended for violating community guidelines. Please contact campus support.');
-    }
-
-    // Reserve the slot transactionally before asking the provider to send.
-    const { data: reservation, error: reservationError } = await supabase.rpc('record_email_rate_limit', {
-      p_email: cleanEmail,
-      p_type: 'recovery',
-    });
-    if (reservationError || typeof reservation?.allowed !== 'boolean') {
-      throw new Error('Password recovery is temporarily unavailable. Please try again.');
-    }
-    applyServerRateLimitToLocal(cleanEmail, 'recovery', reservation);
-    if (!reservation.allowed) {
-      throw new Error(reservation.message || 'Recovery email limit reached. Please try again later.');
-    }
-
-    // Determine redirect origin: prioritize current domain, defaulting to live production domain
-    const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    const origin = isLocal ? window.location.origin : (typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'https://srmart.pages.dev');
-
     const reqTimestamp = Date.now();
-    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-      redirectTo: `${origin}/login?type=recovery&req_t=${reqTimestamp}`,
+    const response = await fetch('/api/auth/recovery', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail, requestTime: reqTimestamp }),
     });
-
-    if (!error) {
-      try {
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem(`srmart_recovery_requested_${cleanEmail}`, String(reqTimestamp));
-          localStorage.setItem('srmart_latest_recovery_request_time', String(reqTimestamp));
-        }
-      } catch (e) { }
+    const result = await response.json().catch(() => null);
+    if (typeof result?.reservation?.count === 'number') {
+      applyServerRateLimitToLocal(cleanEmail, 'recovery', result.reservation);
     }
-
-    if (error) {
-      const msg = error.message || error.error_description || String(error);
-      const isRateLimit = error.status === 429 ||
-        error.code === 'over_email_send_rate_limit' ||
-        msg.includes('rate limit') ||
-        msg.includes('wait') ||
-        msg.includes('once every') ||
-        msg.includes('security purposes');
-
-      if (isRateLimit) {
-        throw new Error('Please wait 60 seconds before requesting another recovery email.');
-      }
-
-      // Security: never disclose whether an email address exists or not
-      if (msg.includes('User not found') || msg.includes('user_not_found')) {
-        return {
-          success: true,
-          message: 'If an account exists with this email, a password recovery link has been sent to your inbox.',
-        };
-      }
-
-      throw new Error(formatAuthError(error));
+    if (!response.ok || !result?.success) {
+      throw new Error(result?.error || 'Password recovery is temporarily unavailable. Please try again.');
     }
+    try {
+      localStorage.setItem(`srmart_recovery_requested_${cleanEmail}`, String(reqTimestamp));
+      localStorage.setItem('srmart_latest_recovery_request_time', String(reqTimestamp));
+    } catch {}
 
     return {
       success: true,
       message: 'If an account exists with this email, a password recovery link has been sent to your inbox.',
-      rateLimit: reservation,
+      rateLimit: result.reservation,
     };
   },
 

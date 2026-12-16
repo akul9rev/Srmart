@@ -53,6 +53,7 @@ export async function onRequest(context) {
   const isDelta = Boolean(effectiveSinceTimestamp);
 
   const canonicalParams = new URLSearchParams();
+  canonicalParams.set('revision', '440');
   if (isDelta) {
     canonicalParams.set('since', effectiveSinceTimestamp);
   } else {
@@ -84,10 +85,12 @@ export async function onRequest(context) {
   const params = new URLSearchParams();
   params.set('select', `${BASE_SELECT_FIELDS},boosted_until,boost_tier`);
 
+  const syncThrough = isDelta ? new Date().toISOString() : null;
   if (effectiveSinceTimestamp) {
+    params.set('and', `(updated_at.lte.${syncThrough})`);
     params.set('updated_at', `gt.${effectiveSinceTimestamp}`);
     params.set('status', 'in.(available,sold)');
-    params.set('order', 'updated_at.desc');
+    params.set('order', 'updated_at.desc,id.desc');
     params.set('limit', '100');
   } else {
     if (status && status !== 'all') {
@@ -194,6 +197,7 @@ export async function onRequest(context) {
     const payload = JSON.stringify({
       data: data || [],
       count: totalCount,
+      syncThrough,
     });
 
     // ⚡ Ultra-Efficient Real-Time Edge Caching Headers:

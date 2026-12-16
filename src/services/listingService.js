@@ -478,7 +478,11 @@ export const listingService = {
           if (edgeRes.ok) {
             const edgeJson = await edgeRes.json();
             if (edgeJson && Array.isArray(edgeJson.data)) {
-              if (edgeJson.data.length < 100) return edgeJson.data.map((row) => listingService.transformListing(row));
+              if (edgeJson.data.length < 100 && Date.parse(edgeJson.syncThrough) > Date.parse(sinceTimestamp)) {
+                const delta = edgeJson.data.filter(row => Date.parse(row.updated_at) > Date.parse(sinceTimestamp))
+                  .map(row => listingService.transformListing(row));
+                return Object.assign(delta, { syncThrough: edgeJson.syncThrough });
+              }
             }
           }
         } catch (edgeErr) { }
@@ -536,7 +540,10 @@ export const listingService = {
       }
 
 
-      return (data || []).map((row) => listingService.transformListing(row));
+      // A full final page does not prove the delta is complete. Ask callers
+      // for a bounded feed refresh instead of advancing a partial cursor.
+      if (data.length >= 2000) return null;
+      return Object.assign(data.map(row => listingService.transformListing(row)), { syncThrough: syncEnd });
     } catch (err) {
       console.warn('Delta sync error:', err);
       return null;

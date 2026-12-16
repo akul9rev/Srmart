@@ -86,7 +86,7 @@ export const setCachedProfile = (id, profileData) => {
 };
 
 // Clean legacy deleted listings storage on load so stale client flags never suppress active server items
-const CATALOG_SYNC_VERSION = 'v25_catalog_sync_v3';
+const CATALOG_SYNC_VERSION = 'v25_catalog_sync_v4';
 try {
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem('srmart_deleted_listing_ids');
@@ -1079,6 +1079,8 @@ export function MarketplaceProvider({ children }) {
     return [];
   });
 
+  const olderInboxIds = useRef({ userId: null, ids: new Set() });
+
   const mergeConversations = (freshList) => {
     if (!freshList || !Array.isArray(freshList)) return;
     const isAuthoritative = freshList.__fromServer === true;
@@ -1170,10 +1172,7 @@ export function MarketplaceProvider({ children }) {
 
           const lastMsgObj = sortedMsgs.length > 0 ? sortedMsgs[sortedMsgs.length - 1] : null;
           const parsedLast = lastMsgObj ? chatService.parseMessageContent(lastMsgObj.text) : null;
-          const unsentTexts = chatService.getUnsentMessageTexts();
-          const freshSnippetSafe = (fresh.lastMessage && unsentTexts.has(String(fresh.lastMessage).trim()))
-            ? null
-            : fresh.lastMessage;
+          const freshSnippetSafe = fresh.lastMessage;
           const localLastTs = lastMsgObj ? new Date(lastMsgObj.createdAt || 0).getTime() : 0;
           const serverLastTs = fresh.lastMessageAt ? new Date(fresh.lastMessageAt).getTime() : 0;
           const serverIsNewer = Boolean(freshSnippetSafe) && serverLastTs > localLastTs + 1000;
@@ -1276,7 +1275,8 @@ export function MarketplaceProvider({ children }) {
             continue;
           }
           // Server is the source of truth for synced chats: drop stale cached ones
-          if (uuidRe.test(idStr)) continue;
+          const older = olderInboxIds.current;
+          if (uuidRe.test(idStr) && !(older.userId === authUserId && older.ids.has(idStr))) continue;
           // Drop unsynced local chats that belong to a different account
           if (authUserId && !idStr.startsWith('draft-')) {
             const owned = String(c.buyerId || '') === authUserId || String(c.sellerId || '') === authUserId;
@@ -2031,10 +2031,9 @@ export function MarketplaceProvider({ children }) {
           const hasRemaining = event.data.hasRemaining ?? false;
           const payloadUnreadCount = event.data.unreadCount;
 
-          const targetText = event.data?.targetText || null;
           if (unsendMsgId) {
             chatService.rememberUnsentMessageId(unsendMsgId);
-            chatService.purgeMessageFromAllCaches(unsendMsgId, currentUser?.id, targetText);
+            chatService.purgeMessageFromAllCaches(unsendMsgId, currentUser?.id);
           }
 
           if (unsendMsgId || targetConvId) {
@@ -2050,7 +2049,6 @@ export function MarketplaceProvider({ children }) {
                     const updatedMsgs = currentMsgs.filter((m) => {
                       if (!m) return false;
                       if (String(m.id) === unsendMsgId || (m.clientMsgId && String(m.clientMsgId) === unsendMsgId)) return false;
-                      if (targetText && (m.text === targetText || chatService.parseMessageContent(m.text).text === targetText)) return false;
                       if (m.text === '[UNSENT]' || m.text?.startsWith?.('[UNSENT]')) return false;
                       return true;
                     });
@@ -2102,26 +2100,11 @@ export function MarketplaceProvider({ children }) {
                 .filter(Boolean)
             );
 
-            // Clean up notifications for this unsent message immediately
-            setNotifications((prev) =>
-              prev.filter((n) => {
-                if (unsendMsgId && (String(n.messageId) === unsendMsgId || String(n.id) === unsendMsgId || String(n.id) === `notif-msg-${unsendMsgId}`)) {
-                  return false;
-                }
-                const notifConvId = String(n.conversationId || n.conversation_id || '');
-                if (targetConvId && notifConvId === targetConvId) {
-                  return false;
-                }
-                return true;
-              })
-            );
-
-            if (targetConvId && currentUser?.id) {
-              if (unsendMsgId) {
-                notificationService.deleteNotificationByMessageId(unsendMsgId, currentUser.id).catch(() => { });
-              }
-              notificationService.deleteConversationNotifications(targetConvId, currentUser.id).catch(() => { });
-              notificationService.markConversationNotificationsRead(targetConvId, currentUser.id).catch(() => { });
+            if (unsendMsgId) {
+              setNotifications(prev => prev.filter(n =>
+                String(n.messageId || n.message_id) !== unsendMsgId &&
+                String(n.id) !== unsendMsgId && String(n.id) !== `notif-msg-${unsendMsgId}`
+              ));
             }
           }
         } else if (event.data?.type === 'PROFILE_UPDATED') {
@@ -2889,7 +2872,7 @@ export function MarketplaceProvider({ children }) {
               });
 
               const nowTs = String(Date.now());
-              const nowIso = new Date().toISOString();
+              const nowIso = deltaResult.syncThrough;
               try {
                 localStorage.setItem('srmart_last_sync_iso', nowIso);
                 localStorage.setItem('srmart_listings_last_fetch', nowTs);
@@ -4375,11 +4358,9 @@ export function MarketplaceProvider({ children }) {
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
             if (!isCancelled && !isHiddenPause && epoch === pollEpoch && Array.isArray(freshNotifs)) {
               const unsentIds = chatService.getUnsentMessageIds();
-              const unsentTexts = chatService.getUnsentMessageTexts();
               const cleaned = freshNotifs.filter((n) => {
                 if (!n) return false;
                 if (n.messageId && unsentIds.has(String(n.messageId))) return false;
-                if (n.body && unsentTexts.has(String(n.body).trim())) return false;
                 return true;
               });
               setNotifications(cleaned);
@@ -4659,10 +4640,7 @@ export function MarketplaceProvider({ children }) {
               const targetText = p?.targetText || null;
               if (unsendMsgId) {
                 chatService.rememberUnsentMessageId(unsendMsgId);
-                chatService.purgeMessageFromAllCaches(unsendMsgId, currentUser?.id, targetText);
-              }
-              if (targetText) {
-                chatService.rememberUnsentMessageText(targetText);
+                chatService.purgeMessageFromAllCaches(unsendMsgId, currentUser?.id);
               }
               if (targetConvId) {
                 chatService.invalidateMessagesCache(targetConvId);
@@ -4695,7 +4673,6 @@ export function MarketplaceProvider({ children }) {
                       const updatedMsgs = currentMsgs.filter((m) => {
                         if (!m) return false;
                         if (String(m.id) === unsendMsgId || (m.clientMsgId && String(m.clientMsgId) === unsendMsgId)) return false;
-                        if (targetText && (m.text === targetText || chatService.parseMessageContent(m.text).text === targetText)) return false;
                         if (m.text === '[UNSENT]' || m.text?.startsWith?.('[UNSENT]')) return false;
                         return true;
                       });
@@ -4754,38 +4731,11 @@ export function MarketplaceProvider({ children }) {
                 return nextList;
               });
 
-              // Clear any notification associated with this unsent message immediately
-              const parsedUnsentTarget = targetText ? chatService.parseMessageContent(targetText) : null;
-              const unsentBodyText = parsedUnsentTarget?.text ? String(parsedUnsentTarget.text).trim() : '';
-              const isUnsentPhoto = Boolean(parsedUnsentTarget?.imageUrl);
-              setNotifications((prev) =>
-                prev.filter((n) => {
-                  if (unsendMsgId && (String(n.messageId) === unsendMsgId || String(n.id) === unsendMsgId || String(n.id) === `notif-msg-${unsendMsgId}`)) {
-                    return false;
-                  }
-                  const notifConvId = String(n.conversationId || n.conversation_id || '');
-                  if (targetConvId && notifConvId === targetConvId) {
-                    if (!hasRemaining || payloadUnreadCount === 0 || !newLastMsg) {
-                      return false;
-                    }
-                    if (n.body) {
-                      if (targetText && n.body.includes(targetText)) return false;
-                      if (unsentBodyText && n.body.includes(unsentBodyText)) return false;
-                      if (isUnsentPhoto && !unsentBodyText && n.body === '📷 Photo') return false;
-                    }
-                  }
-                  return true;
-                })
-              );
-
-              if (targetConvId && currentUser?.id) {
-                if (unsendMsgId) {
-                  notificationService.deleteNotificationByMessageId(unsendMsgId, currentUser.id).catch(() => { });
-                }
-                if (!hasRemaining || payloadUnreadCount === 0 || !newLastMsg) {
-                  notificationService.deleteConversationNotifications(targetConvId, currentUser.id).catch(() => { });
-                  notificationService.markConversationNotificationsRead(targetConvId, currentUser.id).catch(() => { });
-                }
+              if (unsendMsgId) {
+                setNotifications(prev => prev.filter(n =>
+                  String(n.messageId || n.message_id) !== unsendMsgId &&
+                  String(n.id) !== unsendMsgId && String(n.id) !== `notif-msg-${unsendMsgId}`
+                ));
               }
 
               // And background refresh from server to confirm
@@ -5180,11 +5130,9 @@ export function MarketplaceProvider({ children }) {
           notificationService.getNotifications(currentUser.id, 20).then((freshNotifs) => {
             if (Array.isArray(freshNotifs)) {
               const unsentIds = chatService.getUnsentMessageIds();
-              const unsentTexts = chatService.getUnsentMessageTexts();
               const cleaned = freshNotifs.filter((n) => {
                 if (!n) return false;
                 if (n.messageId && unsentIds.has(String(n.messageId))) return false;
-                if (n.body && unsentTexts.has(String(n.body).trim())) return false;
                 return true;
               });
               setNotifications(cleaned);
@@ -5915,11 +5863,8 @@ export function MarketplaceProvider({ children }) {
 
     uniqueIds.forEach((id) => {
       chatService.rememberUnsentMessageId(id);
-      chatService.purgeMessageFromAllCaches(id, currentUser?.id, targetMsg?.text);
+      chatService.purgeMessageFromAllCaches(id, currentUser?.id);
     });
-    if (targetMsg?.text) {
-      chatService.rememberUnsentMessageText(targetMsg.text);
-    }
 
     const recipientId = (targetConv?.buyerId || targetConv?.buyer_id) && (targetConv?.sellerId || targetConv?.seller_id)
       ? (String(currentUser?.id) === String(targetConv.sellerId || targetConv.seller_id) ? (targetConv.buyerId || targetConv.buyer_id) : (targetConv.sellerId || targetConv.seller_id))
@@ -5931,7 +5876,6 @@ export function MarketplaceProvider({ children }) {
         .map((conv) => {
           const matchesConv =
             (convId && String(conv.id) === String(convId)) ||
-            (activeConversationId && String(conv.id) === String(activeConversationId)) ||
             (conv.messages && conv.messages.some((m) => uniqueIds.includes(String(m.id)) || (m.clientMsgId && uniqueIds.includes(String(m.clientMsgId)))));
 
           if (matchesConv) {
@@ -6003,18 +5947,11 @@ export function MarketplaceProvider({ children }) {
       }
     }
 
-    // Clear or mark read any notification associated with this unsent message
-    setNotifications((prev) =>
-      prev.filter((n) => {
-        if (String(n.messageId) === strMsgId || String(n.id) === strMsgId || String(n.id) === `notif-msg-${strMsgId}`) return false;
-        if (convId && (String(n.conversationId) === String(convId) || String(n.conversation_id) === String(convId))) {
-          const target = conversations.find((c) => String(c.id) === String(convId));
-          const remainingUnread = (target?.messages || []).filter((m) => String(m.id) !== strMsgId && !m.read && m.sender !== 'me');
-          if (remainingUnread.length === 0) return false;
-        }
-        return true;
-      })
-    );
+    // Remove only alerts tied to the selected message.
+    setNotifications(prev => prev.filter(n =>
+      !uniqueIds.some(id => String(n.messageId || n.message_id) === id ||
+        String(n.id) === id || String(n.id) === `notif-msg-${id}`)
+    ));
 
     return true;
   };
@@ -6142,7 +6079,6 @@ export function MarketplaceProvider({ children }) {
         let activeIds = null;
         if (silent && !bypassCache && hasCachedProducts && lastSyncIso && isSyncValid) {
           // Query delta listings first (transfers only items created or updated since last visit; 20 bytes if nothing changed)
-          const deltaStartedAt = new Date().toISOString();
           const delta = await listingService.getDeltaListings(lastSyncIso);
           if ((Array.isArray(delta) && delta.length > 0) || !totalListingsCount) {
             activeIds = await listingService.getActiveListingIds();
@@ -6154,7 +6090,7 @@ export function MarketplaceProvider({ children }) {
           }
 
           if (Array.isArray(delta)) {
-            const nextSyncIso = deltaStartedAt;
+            const nextSyncIso = delta.syncThrough;
             try {
               localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
               localStorage.setItem('srmart_listings_last_fetch', String(now));
@@ -6231,10 +6167,10 @@ export function MarketplaceProvider({ children }) {
           page: 1,
           limit: fetchLimit,
           status: 'available',
-          bypassCache: false
+          bypassCache
         });
         if (fetchErr) throw fetchErr;
-        const nextSyncIso = new Date().toISOString();
+        const nextSyncIso = new Date(now).toISOString();
         try {
           localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
           localStorage.setItem('srmart_listings_last_fetch', String(now));
@@ -6302,10 +6238,13 @@ export function MarketplaceProvider({ children }) {
         feedPulseRef.current = pulse;
         const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
         if (lastSyncIso) {
-          const deltaStartedAt = new Date().toISOString();
           const delta = await listingService.getDeltaListings(lastSyncIso);
+          if (delta === null) {
+            refreshListings(true, true).catch(() => {});
+            return;
+          }
           if (Array.isArray(delta) && delta.length > 0) {
-            const nextSyncIso = deltaStartedAt;
+            const nextSyncIso = delta.syncThrough;
             try {
               localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
               localStorage.setItem('srmart_listings_last_fetch', String(Date.now()));
@@ -8126,6 +8065,20 @@ export function MarketplaceProvider({ children }) {
         getProductBySlug,
         activeChatProduct,
         setActiveChatProduct,
+        fetchOlderConversations: async (cursor) => {
+          const id = currentUserRef.current?.id;
+          if (!id) throw new Error('Sign in to load conversations.');
+          const first = cursor ? null : await chatService.getConversations(id);
+          if (first && !Object.hasOwn(first, 'nextCursor')) throw new Error('Could not load conversations.');
+          const next = cursor || first?.nextCursor;
+          if (!next) return null;
+          const older = await chatService.getConversations(id, true, next);
+          if (!older || currentUserRef.current?.id !== id) throw new Error('Could not load conversations.');
+          if (olderInboxIds.current.userId !== id) olderInboxIds.current = { userId: id, ids: new Set() };
+          older.forEach(conversation => olderInboxIds.current.ids.add(String(conversation.id)));
+          mergeConversations(older);
+          return older.nextCursor;
+        },
         refreshChatInbox: async () => {
           const id = currentUserRef.current?.id;
           if (!id) return;

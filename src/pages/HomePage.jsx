@@ -156,8 +156,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
   // Stabilized campus deals: maintain rock-solid card positions during app boot to eliminate flickering
   const [dealsItems, setDealsItems] = useState(freshDeals);
-  const activeDeals = dealsItems.length > 0 ? dealsItems : freshDeals;
-
+  const dealCandidates = dealsItems.length > 0 ? dealsItems : freshDeals;
   useEffect(() => {
     const isRotationChange = prevDealsRotationKeyRef.current !== rotationKey;
     prevDealsRotationKeyRef.current = rotationKey;
@@ -274,7 +273,40 @@ export default function HomePage({ onNavigate, scrollToSection }) {
 
   // Stabilized campus browse items: maintain rock-solid card positions during app boot to eliminate flickering
   const [displayedHomeProducts, setDisplayedHomeProducts] = useState(freshTop6);
-  const homeProducts = displayedHomeProducts.length > 0 ? displayedHomeProducts : freshTop6;
+  const homeCandidates = displayedHomeProducts.length > 0 ? displayedHomeProducts : freshTop6;
+  const [dealVisibility, setDealVisibility] = useState({ key: '', available: new Set(), failed: false });
+  const visibilityKey = [...new Set([...dealCandidates, ...homeCandidates].map(deal => String(deal.id || '').toLowerCase())
+    .filter(id => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)))].sort().join(',');
+  useEffect(() => {
+    if (!visibilityKey) return;
+    const controller = new AbortController();
+    const verify = async () => {
+      try {
+        const res = await fetch(`/api/listing-visibility?ids=${visibilityKey}`, { signal: controller.signal });
+        if (!res.ok) throw new Error('Could not check listing availability.');
+        const body = await res.json();
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(body?.available)) throw new Error('Invalid listing response.');
+        const available = new Set(body.available.map(String));
+        setDealVisibility({ key: visibilityKey, available, failed: false });
+      } catch {
+        if (!controller.signal.aborted) setDealVisibility(previous => ({ ...previous, key: visibilityKey, failed: true }));
+      }
+    };
+    verify();
+    const onVisible = () => { if (document.visibilityState === 'visible') verify(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      controller.abort();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [visibilityKey]);
+
+  const isVisibleListing = item => !visibilityKey || dealVisibility.available.has(String(item.id).toLowerCase());
+  const activeDeals = dealCandidates.filter(isVisibleListing);
+  const homeProducts = homeCandidates.filter(isVisibleListing);
+  const verifyingCards = Boolean(visibilityKey && dealVisibility.key !== visibilityKey);
+  const availabilityError = dealVisibility.key === visibilityKey && dealVisibility.failed;
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${rotationKey}`;
   const prevFilterKeyRef = useRef(filterKey);
@@ -887,6 +919,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                   Try Again
                 </button>
               </div>
+            ) : verifyingCards && activeDeals.length === 0 ? (
+              <p className="py-6 text-center text-xs text-black/60" role="status">Checking campus deals…</p>
+            ) : availabilityError && activeDeals.length === 0 ? (
+              <p className="py-6 text-center text-xs text-black/60" role="status">Campus deals are temporarily unavailable.</p>
             ) : activeDeals.length > 0 ? (
               <div className="grid grid-cols-2 gap-3.5">
                 {activeDeals.map((product, index) => (
@@ -1067,6 +1103,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                   Try Again
                 </button>
               </div>
+            ) : verifyingCards && homeProducts.length === 0 ? (
+              <p className="py-10 text-center text-sm text-black/60" role="status">Checking listing availability…</p>
+            ) : availabilityError && homeProducts.length === 0 ? (
+              <p className="py-10 text-center text-sm text-black/60" role="status">Listings are temporarily unavailable.</p>
             ) : homeProducts.length > 0 ? (
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8 items-start">

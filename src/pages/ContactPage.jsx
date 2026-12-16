@@ -19,7 +19,7 @@ export default function ContactPage({ onNavigate }) {
     }
   };
 
-  const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL || '';
+  const supportEmail = (import.meta.env.VITE_SUPPORT_EMAIL || 'support@srmart.in').trim();
   const supportPhone = import.meta.env.VITE_SUPPORT_PHONE || '';
   const whatsappCommunityUrl = 'https://chat.whatsapp.com/YOUR_COMMUNITY_INVITE';
 
@@ -48,7 +48,7 @@ export default function ContactPage({ onNavigate }) {
               Contact Us
             </h1>
             <p className="text-white/70 text-sm leading-relaxed">
-              Need help with a listing or payment? Reach us through the channels below.
+              Email support for account, safety, or payment issues. Use the community for general questions and feedback.
             </p>
           </header>
 
@@ -87,7 +87,7 @@ export default function ContactPage({ onNavigate }) {
               >
                 SRMART WhatsApp Community ↗
               </a>
-              <p className="text-xs text-white/55">Questions, updates &amp; bug reports</p>
+              <p className="text-xs text-white/55">Questions, updates &amp; bug reports. Keep account and payment details private.</p>
             </div>
           </div>
         </article>
